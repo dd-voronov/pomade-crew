@@ -3,6 +3,7 @@
   "name": "Crew",
   "version": "0.0.1",
   "hostApi": 0,
+  "skills": ["skills/pomade-crew-cards"],
   "icon": "icon.svg",
   "capabilities": ["project.read", "agentTabs.read"],
   "strip": [{ "id": "crew", "title": "Crew", "action": "tab" }],

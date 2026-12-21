@@ -43,7 +43,7 @@ npm run typecheck
 npm run test:unit
 npm run test:e2e  # builds dist/ and runs its tab, backend and command against pomade-kit's fake host
 npm run gate      # all four
-npm run process:pages  # write the generated pages of docs/process/ after a change to the ported process
+npm run process:pages  # write the generated pages of docs/process/ and the skill of app/skills/ after a change to the ported process
 ```
 
 The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4337 by default); give a second checkout another base.

@@ -7,4 +7,6 @@ kind: reference
 
 # Crew — user guide
 
-Crew opens as a tab from its icon in Pomade. It has nothing to use yet.
+Crew opens as a tab from its icon in Pomade. It lists no cards yet.
+
+- [Cards for your agents](cards-for-agents.md) — give an agent the skill that teaches it to write cards.

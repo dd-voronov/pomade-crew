@@ -42,6 +42,16 @@ its guides, sequences and summary words are on a page of their own. The pages ar
 (`npm run process:pages`) and a unit test fails when one differs from what the code builds, so a change
 to the ported text shows up as a diff of the page.
 
+## The skill for ordinary agents
+
+`app/skills/pomade-crew-cards/SKILL.md` teaches an agent the user runs in a Pomade terminal to write a
+card with the command `pomade-crew-card`. Crew's own part is in
+`src/process/pages/cards-skill.template.md`: when to write a card, the command, an example, and how an
+agent that is not a crewmate reads the rules. `cardsSkill.ts` beside it puts the ported card contract in
+the template's slots, in the words of the command: `crew-card-axi emit` becomes `pomade-crew-card emit`,
+the one name it changes. `npm run process:pages` writes the file with the pages. A sentence of the
+contract that names something Crew has not built stays as it is.
+
 ## Checks
 
 | Test | Fails when |
@@ -49,6 +59,7 @@ to the ported text shows up as a diff of the page.
 | `src/process/portedProcess.test.ts` | a ported file differs from its upstream copy other than by the map, cuts, plumbing, tool data, lifted words and exceptions |
 | `src/process/standIns.test.ts` | a stand-in under `src/process/local/` has no manifest row for the module it stands for |
 | `src/process/pages/pages.test.ts` | a page of `docs/process/` differs from what the code builds, or the inventory's counts do not add up to the manifest's rows |
+| `src/process/pages/cardsSkill.test.ts` | the skill differs from what the code builds, misses a sentence of the contract, or shows an example the card checks refuse |
 | `crewmate.test.ts`, `firstmate.test.ts`, `messages/`, `tools/`, `runbooks/`, `waiting/` tests | a text fails to render, or carries Infinitary's name outside a kept web address |
 
 `npm run process:pin` checks the upstream copies against the pinned commit; it needs Infinitary's

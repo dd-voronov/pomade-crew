@@ -13,6 +13,11 @@ body,
   margin: 0;
 }
 
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
 body {
   overflow: hidden;
   background: var(--panel-raised);
@@ -22,7 +27,8 @@ body {
 }
 
 .empty {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: grid;
   place-content: center;
   justify-items: center;

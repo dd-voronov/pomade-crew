@@ -31,7 +31,7 @@ command run on Pomade's runtime (Node 24), each bundled into one file.
 
 | Path | What |
 |---|---|
-| `app/` | the app's static files: `manifest.json`, the icon |
+| `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | the tab |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, the card call and the check of its shape |
@@ -304,12 +304,17 @@ Infinitary's process Crew holds (`inventoryPages.ts`).
 | `inventory.md` | the manifest's rows counted by kind and state (each manifest file is one kind, `KIND_OF_AREA`), the runbook catalog, the tool inventory with the texts that name each tool, the message index, the waiting texts |
 | `side-by-side.md`, `exceptions.md` | every manifest row with its place in Crew or its reason; the exceptions list |
 
-`npm run process:pages` writes them (`CREW_WRITE_PAGES=1` on `src/process/pages/pages.test.ts`);
-the same test, in `npm run test:unit`, fails when a page differs from what the code builds, when a
+`npm run process:pages` writes them (`CREW_WRITE_PAGES=1` on the tests of `src/process/pages/`);
+`pages.test.ts`, in `npm run test:unit`, fails when a page differs from what the code builds, when a
 file in `docs/process/` is not a page, or when the inventory's counts do not add up to the manifest's
 rows. A change to a ported file, a row, the catalog, the inventory or the index is followed by
 `npm run process:pages`. A new manifest file needs its kind in `KIND_OF_AREA`. The size of what tools
 answer at the pin (`SERVED_MARKS_AT_PIN`) is measured by hand, since the checkout is not in the gate.
+
+The same command writes the skill for ordinary agents, `app/skills/pomade-crew-cards/SKILL.md`: Crew's
+own words in `src/process/pages/cards-skill.template.md`, with the ported card contract in its slots
+(`cardsSkill.ts`). `cardsSkill.test.ts` fails when the file differs, and runs the skill's example
+through the kit's card checks.
 
 ### The pin check
 

@@ -1,0 +1,419 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/pi/piResources.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/piResources.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { ApprovalMode } from \"@shared/approvalMode\";"
+          ],
+          "ported": [
+            "import type { ApprovalMode } from \"../../../local/shared/approvalMode.ts\";"
+          ],
+          "why": "ApprovalMode is derived from a zod schema of the app's settings; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import type { Rigor } from \"@shared/rigor\";"
+          ],
+          "ported": [
+            "import type { Rigor } from \"../../../local/shared/rigor.ts\";"
+          ],
+          "why": "Rigor is derived from a zod schema; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import type { EffectiveTaskPolicies } from \"@shared/taskPolicies\";"
+          ],
+          "ported": [
+            "import type { EffectiveTaskPolicies } from \"../../../local/shared/taskPolicies.ts\";"
+          ],
+          "why": "EffectiveTaskPolicies is derived from zod schemas; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import careCarefulGuide from \"../../../resources/runbooks/care/careful.json\" with { type: \"json\" };"
+          ],
+          "ported": [
+            "import careCarefulGuide from \"../../../../../resources/process/runbooks/care/careful.json\" with { type: \"json\" };"
+          ],
+          "why": "The careful rigor guide is ported at its own mirrored path."
+        },
+        {
+          "upstream": [
+            "import careDefaultGuide from \"../../../resources/runbooks/care/default.json\" with { type: \"json\" };"
+          ],
+          "ported": [
+            "import careDefaultGuide from \"../../../../../resources/process/runbooks/care/default.json\" with { type: \"json\" };"
+          ],
+          "why": "The default rigor guide is ported at its own mirrored path."
+        },
+        {
+          "upstream": [
+            "import careQuickGuide from \"../../../resources/runbooks/care/quick.json\" with { type: \"json\" };"
+          ],
+          "ported": [
+            "import careQuickGuide from \"../../../../../resources/process/runbooks/care/quick.json\" with { type: \"json\" };"
+          ],
+          "why": "The quick rigor guide is ported at its own mirrored path."
+        },
+        {
+          "upstream": [
+            "export { FIRSTMATE_CONTRACT_VERSION } from \"../prompts/contractVersion\";"
+          ],
+          "ported": [
+            "export { FIRSTMATE_CONTRACT_VERSION } from \"../../../local/core/prompts/contractVersion.ts\";"
+          ],
+          "why": "The contract version is counted from the files of a folder of contract revisions at run time: mechanism. Crew's stand-in holds the version it counts at the pinned commit."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/reviewBrief.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/reviewBrief.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import { type LiveValidation, validationRevision } from \"@shared/liveValidation\";"
+          ],
+          "ported": [
+            "import { type LiveValidation, validationRevision } from \"../../../local/shared/liveValidation.ts\";"
+          ],
+          "why": "LiveValidation is derived from a zod schema of the app's data, and validationRevision reads it: mechanism. Crew's stand-in types the record and names its latest run's revision."
+        },
+        {
+          "upstream": [
+            "import type { RoundLines } from \"@shared/provenance\";"
+          ],
+          "ported": [
+            "import type { RoundLines } from \"../../../local/shared/provenance.ts\";"
+          ],
+          "why": "RoundLines is derived from zod schemas of the app's data; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import type { RequiredAction } from \"@shared/requiredActions\";"
+          ],
+          "ported": [
+            "import type { RequiredAction } from \"../../../local/shared/requiredActions.ts\";"
+          ],
+          "why": "RequiredAction is derived from zod schemas of the app's data; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import type { SinceRead } from \"@shared/work\";"
+          ],
+          "ported": [
+            "import type { SinceRead } from \"../../../local/shared/work.ts\";"
+          ],
+          "why": "SinceRead is derived from zod schemas of the app's data; Crew's stand-in types it."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/briefLines.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/briefLines.ts"
+    },
+    {
+      "upstream": "src/shared/cardHeadings.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cardHeadings.ts",
+      "cut": {
+        "lines": [[1, 1], [16, 64]],
+        "why": "Only the merge card's four headings, which the crewmate's prompt names, are ported; the rest reads a card body's headings with an HTML parser: mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/leftoverPrograms.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/leftoverPrograms.ts",
+      "cut": {
+        "lines": [[1, 30], [35, 319]],
+        "why": "Only the stops command's name, which the crewmate's prompt names, is ported; the rest is the schema and order of a task's registered stops: mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/providers.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/providers.ts",
+      "cut": {
+        "lines": [[1, 219], [229, 621]],
+        "why": "Only a provider's web search as a crewmate is told of it is ported; the provider catalog is the app's own."
+      }
+    },
+    {
+      "upstream": "src/core/axi/appToolSwitch.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/appToolSwitch.ts",
+      "cut": {
+        "lines": [[1, 122], [137, 248]],
+        "why": "Only the statements the crewmate's prompt reads are ported here; the rest of the file is not part of a crewmate's text."
+      }
+    },
+    {
+      "upstream": "src/core/integrations/index.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/integrations/index.ts",
+      "cut": {
+        "lines": [[1, 25], [32, 94]],
+        "why": "Only the re-export of the integrations' command words, which the crewmate's prompt reads, is ported; the rest re-exports the integrations' mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/prompts/firstmateGuides.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/firstmateGuides.ts",
+      "cut": {
+        "lines": [[1, 92]],
+        "why": "Only the name of the read that answers a guide, which the first mate's prompt names, is ported here; the first mate's guides themselves are ported with the first mate's prompt (T-003)."
+      }
+    },
+    {
+      "upstream": "src/core/prompts/fleetWork.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/fleetWork.ts"
+    },
+    {
+      "upstream": "src/core/prompts/publicWriting.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/publicWriting.ts"
+    },
+    {
+      "upstream": "src/core/prompts/validationResources.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/validationResources.ts"
+    },
+    {
+      "upstream": "src/core/prompts/captainLanguage.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/captainLanguage.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import * as m from \"@shared/i18n/messages.generated\";"
+          ],
+          "ported": [
+            "import * as m from \"../../../local/shared/i18n/messages.generated.ts\";"
+          ],
+          "why": "The app builds its message catalog into a generated module: mechanism. Crew's stand-in words the four merge card headings from the ported English catalog."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/runbooks/fallback.generated.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/runbooks/fallback.generated.ts"
+    },
+    {
+      "upstream": "src/core/storage/sessionReader.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/storage/sessionReader.ts",
+      "cut": {
+        "lines": [[1, 79], [86, 1024]],
+        "why": "Only the name of the app's tool server and the prefix a Claude seat calls its tools by, which the prompts name, are ported; the rest reads stored sessions: mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/crewBrief.ts",
+      "state": "waiting",
+      "ported": "src/process/ported/core/orchestrator/crewBrief.ts",
+      "reason": "CrewBrief is the class that assembles a crewmate's brief from the task record, the graph, the cards and the computers: mechanism. The words it writes inline come through the lifted words; the parts it assembles are ported where they are declared (intentBrief, reviewBrief, sideEffectBrief, taskInto, automaticChoice, knowledge/context, forge/contributions, startDirection, crewStartedWords, handedPictures). One text cannot be lifted without porting mechanism: the line for an attached text file (upstream line 256) awaits the file's hand-over inside its template. The errors a start throws (that a source computer is gone, that work is not home yet, that the work computer needs an update) are not words of a brief and are left with the refusals of other tools (S-008).",
+      "cut": {
+        "lines": [[1, 13], [15, 1045]],
+        "why": "The module is the brief's assembly, mechanism; it keeps only the type its lifted policies line reads."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { EffectiveTaskPolicies } from \"@shared/taskPolicies\";"
+          ],
+          "ported": [
+            "import type { EffectiveTaskPolicies } from \"../../../local/shared/taskPolicies.ts\";"
+          ],
+          "why": "EffectiveTaskPolicies is derived from zod schemas of the app's data; Crew's stand-in types it."
+        }
+      ],
+      "words": {
+        "why": "The words a crewmate's brief carries that CrewBrief writes inline in its assembly.",
+        "lift": [
+          {
+            "name": "currentPoliciesLine",
+            "line": 460,
+            "inputs": [
+              "policies: EffectiveTaskPolicies"
+            ]
+          },
+          {
+            "name": "savedRemoteLine",
+            "line": 596,
+            "inputs": []
+          },
+          {
+            "name": "changeKindWords",
+            "line": 880,
+            "inputs": [
+              "delivery: { prNumber?: number } | undefined"
+            ]
+          }
+        ],
+        "leave": [
+          {
+            "line": 256,
+            "why": "The attached text file's line awaits the file's hand-over to this task inside its template, which a lifted text, a plain function of its inputs, cannot do."
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/forge/contributions.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/forge/contributions.ts",
+      "cut": {
+        "lines": [[1, 1], [6, 21]],
+        "why": "Only the words a contribution's crewmate reads in its brief are ported; the rest types the host's fork reads: mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/automaticChoice.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/automaticChoice.ts",
+      "cut": {
+        "lines": [[1, 2], [4, 158], [180, 224]],
+        "why": "Only the brief's line on the Decision cards setting is ported; the rest chooses on a card and words its note for the captain: mechanism and the card's format (pomade-kit, E-007)."
+      }
+    },
+    {
+      "upstream": "src/shared/decisionCards.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/decisionCards.ts",
+      "cut": {
+        "lines": [[2, 2], [17, 22], [25, 57], [67, 87]],
+        "why": "Only the setting's values and the English a model reads for each are ported; the rest reads a saved setting and words it for a person: mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { z } from \"zod\";"
+          ],
+          "ported": [
+            "import { z } from \"../../local/zod.ts\";"
+          ],
+          "why": "Crew builds the setting's values with its own stand-in for zod's enum."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/sideEffectBrief.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/sideEffectBrief.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is the app's stored task: Crew's stand-in types the facts the section names."
+        },
+        {
+          "upstream": [
+            "import { TaskGraph } from \"../tasks/taskGraph\";"
+          ],
+          "ported": [
+            "import { TaskGraph } from \"../../../local/core/tasks/taskGraph.ts\";"
+          ],
+          "why": "The task graph is mechanism; Crew's stand-in says whether a wait's work merged."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/taskInto.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/taskInto.ts",
+      "cut": {
+        "lines": [[1, 98]],
+        "why": "Only the brief's line for a task with its own branch is ported; the rest checks a branch name where the project lives: mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/knowledge/context.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/knowledge/context.ts",
+      "cut": {
+        "lines": [[18, 30]],
+        "why": "The words a crewmate's brief and the first mate's context say of the captain's saved knowledge are ported; reading the collection's counts is mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { KnowledgeService, SavedCounts } from \"./knowledgeService\";"
+          ],
+          "ported": [
+            "import type { SavedCounts } from \"../../../local/core/knowledge/knowledgeService.ts\";"
+          ],
+          "why": "SavedCounts is the type of the counts the knowledge service keeps, served by Crew's stand-in; KnowledgeService was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/approvalMode.ts",
+      "state": "not-ported",
+      "reason": "The crew approval mode's zod schema and the rules that pick it from an administrator's policy: mechanism. Its words to a crewmate are crewApprovalNote's, in the ported crewmate prompt. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/core/prompts/contractVersion.ts",
+      "state": "not-ported",
+      "reason": "The orchestrator contract's version, counted at run time from a folder of revision files: mechanism. Crew's stand-in holds the version that count gives at the pinned commit."
+    },
+    {
+      "upstream": "src/shared/requiredActions.ts",
+      "state": "not-ported",
+      "reason": "Within the crewmate's text, only a reviewer's brief names a required action, as the JSON it serves; the steps' schema and words belong to the card (pomade-kit, E-007) and the first mate's guides. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/shared/work.ts",
+      "state": "not-ported",
+      "reason": "The schemas of the work a home sends a computer that runs work: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/shared/liveValidation.ts",
+      "state": "not-ported",
+      "reason": "The live-validation record's schema and checks: mechanism. A reviewer's brief serves the record as JSON. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/shared/rigor.ts",
+      "state": "not-ported",
+      "reason": "Rigor's schema, the evidence headings a report is checked for and the review record's rules: mechanism within the crewmate's text, which reads only the rigor and verdict types. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/shared/taskPolicies.ts",
+      "state": "not-ported",
+      "reason": "How a task's delivery, autonomy and rigor are worked out from its project and its own edits: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/shared/provenance.ts",
+      "state": "not-ported",
+      "reason": "The schemas of a change's provenance and review hand-offs: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/core/knowledge/knowledgeService.ts",
+      "state": "not-ported",
+      "reason": "The captain's saved knowledge and its store: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/core/tasks/taskGraph.ts",
+      "state": "not-ported",
+      "reason": "The task graph: links, waits and what merged, mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/core/storage/taskRecords.ts",
+      "state": "not-ported",
+      "reason": "The store of the app's tasks: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    }
+  ]
+}

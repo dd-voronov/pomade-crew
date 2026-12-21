@@ -4,6 +4,10 @@ export type FolderRefreshCause = CrewFolderRefreshCause;
 import type { FolderNoticed as CrewFolderNoticed } from "../../local/shared/folderRefresh.ts";
 export type FolderNoticed = CrewFolderNoticed;
 
+import type { FetchFailure as CrewFetchFailure } from "../../local/shared/folderRefresh.ts";
+export type FetchFailure = CrewFetchFailure;
+import type { StatusFailure as CrewStatusFailure } from "../../local/shared/folderRefresh.ts";
+export type StatusFailure = CrewStatusFailure;
 
 /** Each cause in the words a person reads, after "could not be brought up to date: ". */
 export function folderRefreshWords(cause: FolderRefreshCause): string {

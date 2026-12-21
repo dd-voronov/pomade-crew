@@ -39,6 +39,36 @@ export const workKindSchema = z.enum([
 ]);
 export type WorkKind = z.infer<typeof workKindSchema>;
 
+/**
+ * Whether a task is the captain's quick answer (INF-4344, from INF-4341's
+ * plan): retrieval, and not an internal step whose answer goes to the next
+ * step rather than to a card. Its crewmate's brief carries the quick
+ * answer's words (`renderAnswerShapeSection`) and its cards wear the app's
+ * Quick answer mark (`Card.quick`); both read this one fact.
+ */
+export function isQuickAnswer(
+  shape: { kind?: WorkKind | undefined; internal_step?: boolean } | null | undefined,
+): boolean {
+  return shape?.kind === "retrieval" && shape.internal_step !== true;
+}
+
+
+/**
+ * What a piece of work DELIVERS (the deliverable axis, crew-posture
+ * rationalization Task B, captain F1 A of 2026-09-20). Orthogonal to the
+ * kind and to the tier: an `answer` task finds something out and lands one
+ * card - its worktree is a laboratory it commits nothing from, it pushes
+ * nothing, it opens no pull request, and it closes when the captain
+ * resolves that card. A `change` task ships something through a gate and
+ * is everything the fleet did before this axis existed.
+ *
+ * An `operation` makes and verifies a named effect and closes finished on
+ * reported evidence, without code delivery. Folder work is an operation.
+ * The host derives this from the first mate's typed `read-only` or
+ * `operation` constraint (`deliverableFor`), refusing contradictory declarations.
+ */
+export const deliverableSchema = z.enum(["answer", "change", "operation"]);
+export type Deliverable = z.infer<typeof deliverableSchema>;
 
 /** The kinds a classifier may actually assert; `unclear` is its abstention. */
 export const CLASSIFIABLE_KINDS = [
@@ -51,3 +81,27 @@ export const CLASSIFIABLE_KINDS = [
   "chore",
 ] as const satisfies ReadonlyArray<WorkKind>;
 
+/**
+ * The classifiable kinds nested under what the work delivers (INF-1430
+ * piece 1). The host tells the classifier the deliverable it derived and
+ * offers only that branch, so an answer is never sorted into a change kind
+ * or a change into an answer kind. A crewmate's follow-up carries no
+ * declaration, so its kind decides the branch the other way round
+ * (`deliverableFor`).
+ */
+export const KINDS_BY_DELIVERABLE = {
+  answer: ["retrieval", "research", "plan", "reproduce"],
+  change: ["implement", "fix", "chore"],
+  operation: [],
+} as const satisfies Record<Deliverable, ReadonlyArray<(typeof CLASSIFIABLE_KINDS)[number]>>;
+
+export function isAnswerKind(kind: WorkKind | undefined): boolean {
+  return (KINDS_BY_DELIVERABLE.answer as ReadonlyArray<string>).includes(kind ?? "");
+}
+
+/** The facts of a folder a merge left behind. */
+import type { InPlaceFacts as CrewInPlaceFacts } from "../../local/shared/routingPolicy.ts";
+export type InPlaceFacts = CrewInPlaceFacts;
+/** The facts of a pull request an abandoned task could not close. */
+import type { InPlacePull as CrewInPlacePull } from "../../local/shared/routingPolicy.ts";
+export type InPlacePull = CrewInPlacePull;

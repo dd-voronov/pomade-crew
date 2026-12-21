@@ -1,5 +1,35 @@
 import type { UseFailure, UseReceipt } from "../../../local/core/secrets/requests.ts";
 
+/** The one command name, shared by its launcher, help and a granted task's instructions. */
+export const SECRETS_COMMAND = "crew-secrets-axi";
+
+const SECRETS_USE_START = `Your task can request protected secret access: run \`${SECRETS_COMMAND}\` to list the secrets the captain added, and its help for exact requests, status and cancellation. Before asking, \`check\` the exact run: it says which check fails, or whether asking raises the captain's card. Values and raw recipient output never return to you. Crew raises its own approval card; never ask for a value in a card or conversation. `;
+/**
+ * What a protected run leaves out (docs/secrets.md, "The recipient"), said
+ * before the crew writes one: it is not the crewmate's shell, so a task
+ * command inside it never reaches its task, and the load line cannot admit it.
+ */
+// i18n-exempt: served to the asking agent, which reads English
+const SECRETS_USE_RUN = `A protected run starts outside your shell, from private copies with only a few variables, so never put \`crew-load-axi\` or another Crew command inside it; run a heavy one without the load wrapper. `;
+const SECRETS_USE_END = `A waiting request releases your shell: end the turn, and its result resumes this task through its inbox. After an app restart, read its status before continuing; never repeat an unknown outcome. Listing or naming a reference grants no access, and approval to use a secret authorizes no external action; only the captain's Allow on a use's card also covers the check its request's reason named.`;
+
+/** Served only with the closed command facade, never because a task names a project or secret. */
+export const CREWMATE_SECRETS_LINE = `${SECRETS_USE_START}${SECRETS_USE_RUN}When the work needs a secret the captain has not kept, or one that stopped working, run \`${SECRETS_COMMAND} ask --help\`. ${SECRETS_USE_END}`;
+
+/**
+ * Served instead to a task on a computer that runs work whose app takes uses
+ * but not asks (docs/secrets.md, "On a computer that runs work"): the same
+ * uses, and no ask to keep a secret, which that computer's command does not
+ * offer. One whose app takes asks too reads `CREWMATE_SECRETS_LINE`.
+ */
+export const CREWMATE_SECRETS_THERE_LINE = `${SECRETS_USE_START}${SECRETS_USE_RUN}This task runs on another computer, where asking the captain to keep a new secret is not offered: when the work needs one the captain has not kept, name it and its place in your report so the first mate can ask for it. ${SECRETS_USE_END}`;
+
+/**
+ * Served instead to a task on another computer, whose command lists the
+ * home's catalog and has no use (docs/secrets.md, "Current command seam").
+ */
+export const CREWMATE_SECRETS_CATALOG_LINE = `Your task can list the secrets the captain added: run \`${SECRETS_COMMAND}\` to list them, or its \`show <reference>\` for one, by name, environment, reference and version, never a value. This task runs on another computer, so it cannot request a use; when the work needs one, say so in your report. Never ask for a value in a card or conversation, and listing or naming a reference grants no access.`;
+
 
 // i18n-exempt: served to the asking agent, which reads English
 const KEEP_FILES =

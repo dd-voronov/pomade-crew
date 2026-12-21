@@ -107,7 +107,8 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 | `tools` | `{ "why": "...", "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's tool data, but the tools `leave` names by the upstream line their declaring call starts on |
 | `words` | `{ "why": "...", "lift": [{ "name": "...", "line": n, "inputs": ["name: Type"] }], "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's lifted words, each named and found by the upstream line its expression starts on; `leave` records a text that cannot be lifted, and its reason |
 
-Every upstream text source of the epic gets a row, ported or not; one upstream path has one row.
+Every upstream text source of the epic gets a row, ported or not; one upstream path has one row. A
+module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported` row saying so.
 
 ### The word map
 
@@ -125,9 +126,9 @@ A file per area under `src/process/exceptions/`, `{ "exceptions": [ ... ] }`, ea
 `{ "file", "upstream", "crew", "reason" }` and, while its file is not ported yet, `"waitsFor"` naming
 the task that ports it. `file` is the upstream path; `upstream` and `crew` are exact text and may span
 lines (`\n`). `upstream` is matched before the word map runs, and `crew` passes through the map like
-every other line. The first entry is the host note: `CREW_HOST_NOTE`, served to a crewmate right after its
-backend note (`crewmateBackendNote` in upstream `src/core/pi/piResources.ts`), the slot Infinitary keeps
-for host notes. The first mate's prompt carries the same sentence in the same kind of slot, through an
+every other line. The first entry is the host note: `CREW_HOST_NOTE`, served to every crewmate in the place
+right after its backend note (`crewmateBackendNote` in upstream `src/core/pi/piResources.ts`), the slot
+Infinitary keeps for host notes, whether or not a backend note is served. The first mate's prompt carries the same sentence in the same kind of slot, through an
 entry of its own added with its port.
 
 ### Dependencies of a ported file

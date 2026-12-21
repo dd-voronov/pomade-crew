@@ -23,11 +23,7 @@
     {
       "upstream": "src/core/integrations/commandWords.ts",
       "state": "ported",
-      "ported": "src/process/ported/core/integrations/commandWords.ts",
-      "cut": {
-        "lines": [[9, 14], [45, 50]],
-        "why": "Only FROM_THE_COMMAND, fromWords, INTEGRATIONS_COMMAND, INFINITARY_COMMAND, SPOKEN_ON_A_CALL, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
-      }
+      "ported": "src/process/ported/core/integrations/commandWords.ts"
     },
     {
       "upstream": "src/core/jobs/jobManager.ts",
@@ -402,35 +398,21 @@
     {
       "upstream": "src/core/orchestrator/inPlaceBriefs.ts",
       "state": "ported",
-      "ported": "src/process/ported/core/orchestrator/inPlaceBriefs.ts",
-      "cut": {
-        "lines": [[1, 3], [8, 185], [190, 223]],
-        "why": "Only the titles of the repair tasks the host files are ported, which a settle's answer names; the repair briefs are a crewmate's brief, ported with the briefs."
-      }
+      "ported": "src/process/ported/core/orchestrator/inPlaceBriefs.ts"
     },
     {
       "upstream": "src/core/orchestrator/intentBrief.ts",
       "state": "ported",
       "ported": "src/process/ported/core/orchestrator/intentBrief.ts",
-      "cut": {
-        "lines": [[1, 31], [39, 496], [506, 1339]],
-        "why": "Only the statements the ported messages read are ported here; the rest of the brief is ported with the briefs."
-      },
       "plumbing": [
         {
           "upstream": [
-            "export {",
-            "  FOLDER_REPAIR_TITLE,",
-            "  IN_PLACE_OPENING,",
-            "  PULL_REPAIR_TITLE,",
-            "  renderFolderRepairBrief,",
-            "  renderPullRepairBrief,",
-            "} from \"./inPlaceBriefs\";"
+            "import type { Rigor } from \"@shared/rigor\";"
           ],
           "ported": [
-            "export { FOLDER_REPAIR_TITLE, PULL_REPAIR_TITLE } from \"./inPlaceBriefs\";"
+            "import type { Rigor } from \"../../../local/shared/rigor.ts\";"
           ],
-          "why": "IN_PLACE_OPENING, renderFolderRepairBrief, renderPullRepairBrief are re-exported for readers that are not ported here."
+          "why": "Rigor is derived from zod schemas of the app's data; Crew's stand-in types it."
         }
       ]
     },
@@ -2126,19 +2108,15 @@
     {
       "upstream": "src/core/prompts/timeZone.ts",
       "state": "ported",
-      "ported": "src/process/ported/core/prompts/timeZone.ts",
-      "cut": {
-        "lines": [[37, 61]],
-        "why": "Only formatServedLocalTime, localTimeZoneName, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
-      }
+      "ported": "src/process/ported/core/prompts/timeZone.ts"
     },
     {
       "upstream": "src/core/secrets/commandWords.ts",
       "state": "ported",
       "ported": "src/process/ported/core/secrets/commandWords.ts",
       "cut": {
-        "lines": [[1, 1], [4, 111], [132, 171], [238, 374]],
-        "why": "Only failureWords, SECRETS_FILES_WORDS, SECRETS_FAILURE_WORDS, KEEP_FILES, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[1, 1], [34, 111], [132, 171], [238, 374]],
+        "why": "Only failureWords, SECRETS_FILES_WORDS, SECRETS_FAILURE_WORDS, KEEP_FILES, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages. Also kept: CREWMATE_SECRETS_LINE, CREWMATE_SECRETS_THERE_LINE, CREWMATE_SECRETS_CATALOG_LINE and the command words they read, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {
@@ -2369,8 +2347,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/folderRefresh.ts",
       "cut": {
-        "lines": [[1, 22], [25, 32], [35, 76]],
-        "why": "Only folderRefreshWords, each cause in words, is ported; the zod schemas and the refusal's shape are validation and mechanism."
+        "lines": [[1, 22], [25, 32], [35, 50], [52, 61], [63, 76]],
+        "why": "Only folderRefreshWords, each cause in words, is ported; the zod schemas and the refusal's shape are validation and mechanism. Also kept: FetchFailure, StatusFailure, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {
@@ -2392,6 +2370,26 @@
             "export type FolderNoticed = CrewFolderNoticed;"
           ],
           "why": "FolderNoticed is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same values as a plain type."
+        },
+        {
+          "upstream": [
+            "export type FetchFailure = z.infer<typeof fetchFailureSchema>;"
+          ],
+          "ported": [
+            "import type { FetchFailure as CrewFetchFailure } from \"../../local/shared/folderRefresh.ts\";",
+            "export type FetchFailure = CrewFetchFailure;"
+          ],
+          "why": "FetchFailure is derived from zod schemas of the app's data; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "export type StatusFailure = z.infer<typeof statusFailureSchema>;"
+          ],
+          "ported": [
+            "import type { StatusFailure as CrewStatusFailure } from \"../../local/shared/folderRefresh.ts\";",
+            "export type StatusFailure = CrewStatusFailure;"
+          ],
+          "why": "StatusFailure is derived from zod schemas of the app's data; Crew's stand-in types it."
         }
       ]
     },
@@ -2418,8 +2416,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/i18n/current.ts",
       "cut": {
-        "lines": [[18, 59], [69, 90]],
-        "why": "Only languageLocale and language, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[22, 59], [69, 90]],
+        "why": "Only languageLocale and language, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages. Also kept: currentLanguage, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {
@@ -2444,8 +2442,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/i18n/languages.ts",
       "cut": {
-        "lines": [[25, 152], [166, 205]],
-        "why": "Only the words' language and its format tag, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[25, 152], [191, 205]],
+        "why": "Only the words' language and its format tag, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages. Also kept: writtenLanguage, servedLanguageName, which the crewmate's prompt and briefs read."
       }
     },
     {
@@ -2521,8 +2519,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/repos.ts",
       "cut": {
-        "lines": [[1, 563], [566, 585], [593, 765]],
-        "why": "Only the label of work run on this computer, which the wakes name, is ported; the repository schemas are the app's data, and their one type the refusals read is Crew's stand-in."
+        "lines": [[1, 96], [106, 563], [566, 585], [593, 765]],
+        "why": "Only the label of work run on this computer, which the wakes name, is ported; the repository schemas are the app's data, and their one type the refusals read is Crew's stand-in. Also kept: RepoDelivery and opensPullRequest, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {
@@ -2534,6 +2532,16 @@
             "export type RepoView = CrewRepoView;"
           ],
           "why": "RepoView is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the id and name a refusal reads as a plain type."
+        },
+        {
+          "upstream": [
+            "export type RepoDelivery = z.infer<typeof repoDeliverySchema>;"
+          ],
+          "ported": [
+            "import type { RepoDelivery as CrewRepoDelivery } from \"../../local/shared/repos.ts\";",
+            "export type RepoDelivery = CrewRepoDelivery;"
+          ],
+          "why": "RepoDelivery is derived from a zod schema of the app's data; Crew's stand-in types it."
         }
       ]
     },
@@ -2600,9 +2608,20 @@
       "state": "ported",
       "ported": "src/process/ported/shared/vocabulary.ts",
       "cut": {
-        "lines": [[2, 244], [274, 360]],
-        "why": "Only roundLinesWords, changeLinesShortWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
-      }
+        "lines": [[2, 3], [5, 5], [24, 140], [148, 244], [274, 360]],
+        "why": "Only roundLinesWords, changeLinesShortWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages. Also kept: RIGOR_WORDS, which the crewmate's prompt and briefs read."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { Rigor } from \"./rigor\";"
+          ],
+          "ported": [
+            "import type { Rigor } from \"../../local/shared/rigor.ts\";"
+          ],
+          "why": "Rigor is derived from zod schemas of the app's data; Crew's stand-in types it."
+        }
+      ]
     }
   ]
 }

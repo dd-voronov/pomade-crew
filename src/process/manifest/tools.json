@@ -1327,15 +1327,19 @@
             28
           ],
           [
-            69,
-            108
+            82,
+            91
           ],
           [
-            121,
+            139,
+            536
+          ],
+          [
+            541,
             836
           ]
         ],
-        "why": "Only the work kinds reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the work kinds reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: Deliverable, isAnswerKind, isQuickAnswer, InPlaceFacts, InPlacePull, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {
@@ -1346,6 +1350,26 @@
             "import { z } from \"../../local/zod.ts\";"
           ],
           "why": "zod is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "export type InPlaceFacts = Extract<InPlaceWork, { cause: unknown }>;"
+          ],
+          "ported": [
+            "import type { InPlaceFacts as CrewInPlaceFacts } from \"../../local/shared/routingPolicy.ts\";",
+            "export type InPlaceFacts = CrewInPlaceFacts;"
+          ],
+          "why": "InPlaceFacts is derived from zod schemas of the app's data; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "export type InPlacePull = Extract<InPlaceWork, { pull: unknown }>;"
+          ],
+          "ported": [
+            "import type { InPlacePull as CrewInPlacePull } from \"../../local/shared/routingPolicy.ts\";",
+            "export type InPlacePull = CrewInPlacePull;"
+          ],
+          "why": "InPlacePull is derived from zod schemas of the app's data; Crew's stand-in types it."
         }
       ]
     },
@@ -1512,14 +1536,14 @@
           ],
           [
             26,
-            161
+            155
           ],
           [
             171,
             237
           ]
         ],
-        "why": "Only the name of this computer reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: HERE, COMPUTER, chipWords, SYSTEM_WORDS, which the app-to-agent messages read."
+        "why": "Only the name of this computer reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: HERE, COMPUTER, chipWords, SYSTEM_WORDS, which the app-to-agent messages read. Also kept: HOME, which the crewmate's prompt and briefs read."
       },
       "plumbing": [
         {

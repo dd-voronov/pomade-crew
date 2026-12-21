@@ -9,6 +9,10 @@ import { languageFormatTag, SOURCE_LANGUAGE } from "./languages.ts";
  */
 let language: string = SOURCE_LANGUAGE;
 
+export function currentLanguage(): string {
+  return language;
+}
+
 
 /**
  * The locale for the language's own numbers, money and fixed-form dates:

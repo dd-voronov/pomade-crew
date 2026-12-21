@@ -23,6 +23,12 @@ export const HERE = {
 } as const;
 
 
+/** The computer where your first mate lives, named from another one that does not know its name. */
+export const HOME = {
+  the: "the computer where your first mate lives",
+  The: "The computer where your first mate lives",
+} as const;
+
 /** Every other computer, by its noun. */
 export const COMPUTER = {
   one: "computer",

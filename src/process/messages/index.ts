@@ -14,6 +14,7 @@ import { reportWakes } from "./wakes/report.ts";
 import { startWakes } from "./wakes/start.ts";
 import { turnWakes } from "./wakes/turn.ts";
 import { LIFTED_ENTRIES } from "./lifted.ts";
+import { CREW_BRIEF_ENTRIES } from "./liftedBrief.ts";
 import { REPORT_INTAKE_ENTRIES } from "./liftedReport.ts";
 import { WORD_ENTRIES } from "./words.ts";
 
@@ -47,5 +48,13 @@ export const WAKE_INDEX: WakeIndex = {
   ...turnWakes,
 };
 
-/** The messages worded outside the wakes: the word files, the refusals, the notes and the lifted words. */
-export const WORD_INDEX: readonly WordEntry[] = [...WORD_ENTRIES, ...LIFTED_ENTRIES, ...REPORT_INTAKE_ENTRIES];
+/**
+ * The messages worded outside the wakes: the word files, the refusals, the notes and the lifted
+ * words, a crewmate's brief's among them.
+ */
+export const WORD_INDEX: readonly WordEntry[] = [
+  ...WORD_ENTRIES,
+  ...LIFTED_ENTRIES,
+  ...REPORT_INTAKE_ENTRIES,
+  ...CREW_BRIEF_ENTRIES,
+];

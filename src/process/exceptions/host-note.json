@@ -4,8 +4,7 @@
       "file": "src/core/pi/piResources.ts",
       "upstream": "    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n",
       "crew": "    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n    \"The captain is the person this workspace's documents call the Owner.\",\n",
-      "reason": "Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to every crewmate in the slot Infinitary keeps for host notes, right after the backend note.",
-      "waitsFor": "T-002"
+      "reason": "Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to every crewmate in the slot Infinitary keeps for host notes, right after the backend note."
     }
   ]
 }

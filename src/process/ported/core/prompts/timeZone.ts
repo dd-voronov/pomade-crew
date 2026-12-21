@@ -34,3 +34,28 @@ export function formatServedLocalTime(at: number, zone = localTimeZoneName()): s
   }
 }
 
+/**
+ * A zone and its offset from UTC at `at`, such as
+ * `America/Los_Angeles (UTC-07:00)` or `Asia/Kolkata (UTC+05:30)`.
+ * A zone the runtime cannot read keeps its name alone.
+ */
+export function timeZoneFact(at: number, zone: string = localTimeZoneName()): string {
+  const offset = utcOffset(at, zone);
+  return offset ? `${zone} (${offset})` : zone;
+}
+
+/** The zone's offset at `at`, written `UTC+05:30`; undefined when the runtime cannot say. */
+function utcOffset(at: number, zone: string): string | undefined {
+  let name: string | undefined;
+  try {
+    name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
+      .formatToParts(new Date(at))
+      .find((part) => part.type === "timeZoneName")?.value;
+  } catch {
+    return undefined;
+  }
+  // `GMT` alone is the zero offset; otherwise `GMT-07:00`.
+  if (name === "GMT") return "UTC+00:00";
+  const match = name ? /^GMT([+-]\d{2}:\d{2})$/.exec(name) : null;
+  return match ? `UTC${match[1]}` : undefined;
+}

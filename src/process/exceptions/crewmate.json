@@ -1,0 +1,10 @@
+{
+  "exceptions": [
+    {
+      "file": "src/shared/routingPolicy.ts",
+      "upstream": "  shape: { kind?: WorkKind; internal_step?: boolean } | null | undefined,",
+      "crew": "  shape: { kind?: WorkKind | undefined; internal_step?: boolean } | null | undefined,",
+      "reason": "Crew compiles with exactOptionalPropertyTypes, which Infinitary does not: a crewmate's answer brief passes its work's kind, which may be undefined. A type only; no word an agent reads changes."
+    }
+  ]
+}

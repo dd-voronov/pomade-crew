@@ -1,26 +1,48 @@
 // A card's body in its own frame: the agent's HTML drawn as it wrote it, contained by `body/containment.ts`.
 // The frame is as tall as its content, so the card scrolls and the frame never does.
 
-import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CardAnswer } from "pomade-kit/cards";
+import { type ReactElement, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { BodyCommand, BodyMessage } from "./body/bridge";
+import type { BodyCommand, BodyMessage, BodyReading } from "./body/bridge";
 import { FRAME_SANDBOX } from "./body/containment";
 import { bodyDocument, type BodyParts } from "./body/document";
 import styles from "./CardBody.module.css";
 
 /** Until the body says its height: two lines. */
 const FIRST_HEIGHT = 48;
+/** How long a body may take to say what it holds. */
+const READ_MS = 2000;
+
+/** A point of the window. */
+export type Point = { x: number; y: number };
+
+export type CardBodyHandle = {
+  /** The questions as they are answered now; undefined when the body does not say. */
+  read(): Promise<BodyReading | undefined>;
+  /** Puts the keyboard in the first question that still needs an answer. */
+  showUnanswered(): void;
+};
 
 export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   title: string;
+  ref?: Ref<CardBodyHandle>;
   /** The room at the top right the body's first lines keep clear; its height may change as the card is laid out. */
   inset?: { width: number; height: number } | undefined;
-  /** A press on a link or a picture; without the callback the press does nothing. */
+  /** Answers given so far, for a body that is drawn anew: by name, where it still asks the same. */
+  given: readonly CardAnswer[];
+  /** After each change of an answer. */
+  onAnswers: (reading: BodyReading) => void;
+  /** A part of the body has to be seen: its top and height within the frame. */
+  onReveal: (frame: HTMLElement, part: { top: number; height: number }) => void;
+  /** A press on a link; without the callback it does nothing. */
   onOpenLink?: ((href: string) => void) | undefined;
-  onOpenPicture?: ((index: number) => void) | undefined;
+  /** A press on a kept picture, by its `src` in the body, and a right-click on one. */
+  onOpenPicture: (src: string) => void;
+  onPictureMenu: (src: string, at: Point) => void;
 };
 
-export function CardBody({ title, body, strip, inset, locked, picks, pictures, onOpenLink, onOpenPicture }: CardBodyProps): ReactElement {
+export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, given, onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu }: CardBodyProps): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
@@ -42,16 +64,38 @@ export function CardBody({ title, body, strip, inset, locked, picks, pictures, o
     [body, lead, trail, locked, insetWidth, picks, pictures],
   );
 
-  const tell = useRef<() => void>(() => undefined);
+  const tell = (command: BodyCommand) => {
+    // The frame has an origin of its own that no address names.
+    frame.current?.contentWindow?.postMessage({ crewBody: command }, "*");
+  };
   useLayoutEffect(() => {
-    tell.current = () => {
-      if (insetWidth === undefined) return;
-      const command: BodyCommand = { insetHeight };
-      // The frame has an origin of its own that no address names.
-      frame.current?.contentWindow?.postMessage({ crewBody: command }, "*");
-    };
-    tell.current();
+    if (insetWidth !== undefined) tell({ type: "inset", height: insetHeight });
   }, [insetWidth, insetHeight]);
+
+  const reads = useRef({ last: 0, waiting: new Map<number, (reading: BodyReading) => void>() });
+  useImperativeHandle(
+    ref,
+    () => ({
+      read: () =>
+        new Promise((done) => {
+          const { waiting } = reads.current;
+          const seq = ++reads.current.last;
+          const settle = (reading?: BodyReading) => {
+            clearTimeout(late);
+            waiting.delete(seq);
+            done(reading);
+          };
+          const late = setTimeout(settle, READ_MS);
+          waiting.set(seq, settle);
+          tell({ type: "read", seq });
+        }),
+      showUnanswered() {
+        frame.current?.focus({ preventScroll: true });
+        tell({ type: "showUnanswered" });
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     const hear = (event: MessageEvent<{ crewCard?: BodyMessage } | null>) => {
@@ -61,12 +105,26 @@ export function CardBody({ title, body, strip, inset, locked, picks, pictures, o
         case "size":
           if (Number.isFinite(said.height)) setHeight(Math.max(0, said.height));
           break;
+        case "answers": {
+          const reading = { answers: said.answers, unanswered: said.unanswered };
+          onAnswers(reading);
+          if (said.seq !== undefined) reads.current.waiting.get(said.seq)?.(reading);
+          break;
+        }
+        case "reveal":
+          onReveal(frame.current, { top: said.top, height: said.height });
+          break;
         case "link":
           onOpenLink?.(said.href);
           break;
         case "picture":
-          onOpenPicture?.(said.index);
+          onOpenPicture(said.src);
           break;
+        case "pictureMenu": {
+          const { left, top } = frame.current.getBoundingClientRect();
+          onPictureMenu(said.src, { x: left + said.x, y: top + said.y });
+          break;
+        }
         case "key": {
           const { key, code, metaKey, ctrlKey, altKey, shiftKey } = said;
           // The kit forwards the page's own shortcuts to Pomade; one pressed in the body becomes the page's.
@@ -78,7 +136,7 @@ export function CardBody({ title, body, strip, inset, locked, picks, pictures, o
     };
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
-  }, [onOpenLink, onOpenPicture]);
+  }, [onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu]);
 
   return (
     <iframe
@@ -89,7 +147,10 @@ export function CardBody({ title, body, strip, inset, locked, picks, pictures, o
       scrolling="no"
       srcDoc={document}
       style={{ height }}
-      onLoad={() => tell.current()}
+      onLoad={() => {
+        if (insetWidth !== undefined) tell({ type: "inset", height: insetHeight });
+        if (!locked) tell({ type: "fill", answers: [...given] });
+      }}
     />
   );
 }

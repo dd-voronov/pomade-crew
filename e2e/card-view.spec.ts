@@ -2,10 +2,10 @@
 // window, the cards put up by the command and changed in their files.
 
 import { expect, type Locator, test as base } from "@playwright/test";
-import { answerCard, type CardChange, type SavedCard, withdrawCard } from "pomade-kit/cards";
+import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdrawCard } from "pomade-kit/cards";
 
 import { AGENT } from "./support/crew";
-import { type CrewWindow, DECISION, MERGE, NOTE, withCrewWindow, withFile } from "./support/window";
+import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, withCrewWindow, withFile } from "./support/window";
 
 const test = base.extend<{ crew: CrewWindow }>({
   crew: async ({ page }, use) => withCrewWindow(page, use),
@@ -95,6 +95,8 @@ test("a merge card shows its risk chart, a dot's note whole, and what follows th
   const card = await openCard(crew, /order form/);
   await expect(card.getByText("Quiz timer · QuizLab")).toBeVisible();
   await expect(card.getByText("report.pdf")).toBeVisible();
+  await expect(card.getByRole("button", { name: "View" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "View" })).toHaveAttribute("title", "Crew keeps no copy of this file");
 
   const chart = card.locator("[data-risk-chart]");
   const why = bodyOf(crew).getByText(/A customer saw only/);
@@ -137,20 +139,205 @@ test("a merge card shows its risk chart, a dot's note whole, and what follows th
   await expect(bodyOf(crew).locator("html")).toHaveJSProperty("scrollTop", 0);
 });
 
-test("the buttons, the field and the body's questions are drawn and take nothing", async ({ crew }) => {
-  await crew.put(DECISION);
-  await crew.put(NOTE);
-  const card = await openCard(crew, /flour supplier/);
-  const buttons = card.locator("footer").getByRole("button");
-  await expect(buttons).toHaveText(["Decline", "Ask both again", "Go with these"]);
-  for (const button of await buttons.all()) await expect(button).toBeDisabled();
-  await expect(card.getByRole("button", { name: "Open agent" })).toBeDisabled();
-  await expect(card.getByRole("button", { name: "Open agent" })).toHaveAttribute("title", "Crew cannot do this yet");
-  await expect(card.getByPlaceholder("Anything to add?")).toBeDisabled();
-  await expect(bodyOf(crew).getByRole("radio")).toHaveCount(4);
-  for (const option of await bodyOf(crew).getByRole("radio").all()) await expect(option).toBeDisabled();
+test("a decision: a question that needs an answer holds the default button, and the answers go with it", async ({ crew }) => {
+  const id = await crew.put(ORDER);
+  const card = await openCard(crew, /January order/);
+  const body = bodyOf(crew);
+  const go = card.getByRole("button", { name: "Order it" });
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline", "Ask me on Friday", "Order it"]);
 
-  await expect((await openCard(crew, /storefront/)).locator("footer").getByRole("button")).toHaveText(["Got it"]);
+  // What is recommended is tagged and not picked; what may be skipped has a default.
+  await expect(body.locator("label[data-crew-tag=Recommended]")).toHaveText(["Old Mill Flour"]);
+  await expect(body.locator("label[data-crew-tag=Default]")).toHaveText(["Two bags", "Yeast"]);
+  await expect(body.locator("input[data-crew-default]")).toHaveCount(2);
+  await expect(body.getByText("Default: Thursday")).toBeVisible();
+  await expect(body.getByRole("radio", { checked: true })).toHaveCount(0);
+
+  await expect(card.getByRole("status")).toHaveText("1 question to answer");
+  await expect(go).toHaveAttribute("aria-disabled", "true");
+  await expect(go).toHaveAttribute("title", "Answer the card’s questions first");
+  await go.focus();
+  await go.press("Enter");
+  await expect(body.getByRole("radio", { name: "Old Mill Flour" })).toBeFocused();
+  await expect(body.locator("fieldset[data-crew-wanted] legend")).toHaveText("Which supplier?");
+
+  // "Something else" is no answer until something is written.
+  await body.getByRole("radio", { name: "Something else" }).first().check();
+  const written = body.getByRole("textbox", { name: "Your own answer to: Which supplier?" });
+  await expect(written).toBeFocused();
+  await expect(go).toHaveAttribute("aria-disabled", "true");
+  await written.fill("The new mill in town");
+  await expect(card.getByRole("status")).toBeEmpty();
+  await expect(go).not.toHaveAttribute("aria-disabled");
+  await expect(body.locator("[data-crew-wanted]")).toHaveCount(0);
+  // The first tick keeps what would have come by itself.
+  await body.getByRole("checkbox", { name: "Sea salt" }).check();
+  await expect(body.getByRole("checkbox", { name: "Yeast" })).toBeChecked();
+  await body.getByLabel("Which day?", { exact: true }).selectOption("mon");
+  await card.getByLabel("Anything to add?").fill("Before ten, please.");
+  expect((await crew.saved(id)).state).toBe("open");
+  await go.click();
+
+  await expect(card.getByText(/^You chose/)).toHaveText("You chose Order it");
+  await expect(card.getByText("Delivered to the agent")).toBeVisible();
+  const saved = await crew.saved(id);
+  const proposed = recommendedAnswers(saved.card.body)?.find(({ name }) => name === "bags");
+  expect(proposed).toBeDefined();
+  expect(saved).toMatchObject({ state: "answered", answered: { button: { id: "order", label: "Order it" }, words: "Before ten, please.", revision: 1 } });
+  expect(saved.state === "answered" && saved.answered.answers).toEqual([
+    { name: "supplier", values: [], changed: true, written: "The new mill in town" },
+    { ...proposed, skipped: true },
+    { name: "extras", values: ["yeast", "salt"], labels: ["Yeast", "Sea salt"], changed: true },
+    { name: "day", values: ["mon"], labels: ["Monday"], changed: true },
+  ]);
+  expect(crew.fake.sentAgentTexts.map(({ tabId }) => tabId)).toEqual([AGENT.tabId]);
+  expect(crew.fake.sentAgentTexts[0]?.text).toContain("The new mill in town");
+
+  // It reads back, and takes nothing more.
+  await expect(body.getByText("The new mill in town")).toBeVisible();
+  for (const name of ["Two bags", "Yeast", "Sea salt"]) await expect(body.getByLabel(name)).toBeChecked();
+  await expect(body.getByLabel("Which day?", { exact: true })).toHaveValue("mon");
+  for (const control of await body.locator("input, select").all()) await expect(control).toBeDisabled();
+  await expect(card.getByLabel("Anything to add?")).toHaveValue("Before ten, please.");
+  await expect(card.getByLabel("Anything to add?")).not.toBeEditable();
+  for (const button of await card.locator("footer").getByRole("button").all()) await expect(button).toBeDisabled();
+});
+
+test("Decline waits for no question; a merge and a note's Got it are answers too", async ({ crew }) => {
+  const [order, merge, note] = [await crew.put(ORDER), await crew.put(MERGE), await crew.put(NOTE)];
+  const answered = async (id: string) => (await crew.fake.callApi("cards.read", { cardId: id })) as { saved: { answered?: { button: { label: string } } } };
+  await (await openCard(crew, /January order/)).getByRole("button", { name: "Decline" }).click();
+  await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Decline");
+  expect((await answered(order)).saved.answered?.button.label).toBe("Decline");
+  await (await openCard(crew, /order form/)).getByRole("button", { name: "Merge the branch" }).click();
+  await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Merge the branch");
+  expect((await answered(merge)).saved.answered?.button.label).toBe("Merge the branch");
+  const opened = await openCard(crew, /storefront/);
+  await expect(opened.locator("footer").getByRole("button")).toHaveText(["Got it"]);
+  await opened.getByRole("button", { name: "Got it" }).click();
+  await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Got it");
+  expect((await answered(note)).saved.answered?.button.label).toBe("Got it");
+  await expect(crew.panel.getByText("No cards are waiting on you.")).toBeVisible();
+  await expect.poll(() => crew.fake.sentAgentTexts.length).toBe(3);
+});
+
+test("picks and words not sent are kept while another card is shown and when the agent revises the card", async ({ crew }) => {
+  await crew.put(ORDER);
+  await crew.put(NOTE);
+  const card = await openCard(crew, /January order/);
+  const body = bodyOf(crew);
+  await body.getByLabel("Grain & Co").check();
+  await body.getByRole("radio", { name: "Something else" }).nth(1).check();
+  await body.getByRole("textbox", { name: "Your own answer to: How many bags?" }).fill("Three");
+  await card.getByLabel("Anything to add?").fill("Before ten.");
+  await openCard(crew, /storefront/);
+  await expect(crew.tab().getByRole("button", { name: "Got it" })).toBeVisible();
+
+  const kept = async () => {
+    await expect(body.getByLabel("Grain & Co")).toBeChecked();
+    await expect(body.getByRole("textbox", { name: "Your own answer to: How many bags?" })).toHaveValue("Three");
+    await expect(card.getByLabel("Anything to add?")).toHaveValue("Before ten.");
+    await expect(card.getByRole("button", { name: "Order it" })).not.toHaveAttribute("aria-disabled");
+  };
+  await openCard(crew, /January order/);
+  await kept();
+  await crew.put(ORDER.map((arg) => arg.replace("<fieldset>", "<p>The mill has a new price.</p><fieldset>")));
+  await expect(body.getByText("The mill has a new price.")).toBeVisible();
+  await kept();
+});
+
+test("an answer to a card that was changed meanwhile is refused with the reason, and the card shows its new state", async ({ crew, page }) => {
+  const id = await crew.put(DECISION);
+  // A frame marked deaf misses what is told to it, as one does that presses in the same moment. It listens
+  // before the app does.
+  await page.addInitScript(() => {
+    window.addEventListener("message", (event: MessageEvent<{ type?: string } | null>) => {
+      if (event.data?.type === "event" && document.documentElement.dataset.deaf !== undefined) event.stopImmediatePropagation();
+    });
+  });
+  await page.reload();
+  const card = await openCard(crew, /flour supplier/);
+  const again = card.getByRole("button", { name: "Ask both again" });
+  await expect(again).toBeEnabled();
+  await crew.tab().locator("html").evaluate((root) => (root.dataset.deaf = ""));
+  await crew.put(DECISION.map((arg) => arg.replace("stops delivering in January", "stops delivering in March")));
+  await expect(bodyOf(crew).getByText(/in January/)).toBeVisible();
+  await again.click();
+  await expect(card.getByRole("alert")).toHaveText("Your answer was not taken. The answer is to revision 1, and the card is at revision 2.");
+  await expect(bodyOf(crew).getByText(/in March/)).toBeVisible();
+  expect((await crew.saved(id)).state).toBe("open");
+  await expect(again).toBeEnabled();
+  await again.click();
+  await expect(card.getByText(/^You chose/)).toHaveText("You chose Ask both again");
+  await expect(card.getByRole("alert")).toBeHidden();
+});
+
+test("an answered card says why its agent does not have the answer, and when it does", async ({ crew }) => {
+  crew.fake.updateAgentTab(AGENT.tabId, { state: "needs-you" });
+  await crew.put(NOTE);
+  const card = await openCard(crew, /storefront/);
+  await card.getByRole("button", { name: "Got it" }).click();
+  await expect(card.getByText(/^Not delivered yet/)).toHaveText("Not delivered yet. The agent waits for you in its terminal.");
+  crew.fake.updateAgentTab(AGENT.tabId, { state: "idle" });
+  await expect(card.getByText("Delivered to the agent")).toBeVisible();
+  await expect(card.getByText(/^Not delivered yet/)).toBeHidden();
+});
+
+test("Open agent brings the writer's terminal to the front, and is off with the reason when there is none", async ({ crew }) => {
+  await crew.put(NOTE);
+  const button = (await openCard(crew, /storefront/)).getByRole("button", { name: "Open agent" });
+  await button.click();
+  await expect.poll(() => crew.fake.focusedAgentTabs).toEqual([AGENT.tabId]);
+
+  crew.fake.updateAgentTab(AGENT.tabId, { sessionId: null });
+  await crew.put([...NOTE.slice(0, 1), "lone", "--title", "Written before a session", ...NOTE.slice(4)]);
+  crew.fake.closeAgentTab(AGENT.tabId);
+  const lone = (await openCard(crew, /before a session/)).getByRole("button", { name: "Open agent" });
+  await expect(lone).toBeDisabled();
+  await expect(lone).toHaveAttribute("title", "The agent's tab is closed, and Crew does not know its session.");
+});
+
+test("Open agent says why when the terminal is gone by the time it is pressed", async ({ crew }) => {
+  crew.fake.updateAgentTab(AGENT.tabId, { sessionId: null });
+  await crew.put(NOTE);
+  const card = await openCard(crew, /storefront/);
+  await expect(card.getByRole("button", { name: "Open agent" })).toBeEnabled();
+  crew.fake.closeAgentTab(AGENT.tabId);
+  await card.getByRole("button", { name: "Open agent" }).click();
+  await expect(card.getByRole("alert")).toHaveText("The agent's tab is closed, and Crew does not know its session.");
+});
+
+test("the body draws its pictures; a press shows them over the window, a right-click opens one in a tab", async ({ crew }) => {
+  await crew.writePicture("before.png");
+  // Another picture of the window: the card's row is in it.
+  await crew.put(NOTE);
+  await expect(row(crew, /storefront/)).toBeVisible();
+  await crew.writePicture("after.png");
+  const id = await crew.put(["--id", "header", "--title", "The header, before and after", "--body", '<p>Before:</p><img src="before.png" alt="The old header"><p>After:</p><img src="after.png" alt="The new header">']);
+  const card = await openCard(crew, /before and after/);
+  const pictures = bodyOf(crew).getByRole("img");
+  await expect(pictures).toHaveCount(2);
+  for (const picture of await pictures.all()) await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+
+  const paths = [...(await crew.saved(id)).card.body.matchAll(/crew-picture:([^"]+)/g)].map(([, name]) => `Apps/pomade-crew/cards/project-${AGENT.projectId}/${id}/${name}`);
+  expect(new Set(paths).size).toBe(2);
+  await bodyOf(crew).getByAltText("The new header").click();
+  await expect.poll(() => crew.fake.pictureShows).toEqual([{ paths, start: 1 }]);
+  await bodyOf(crew).getByAltText("The old header").press("Enter");
+  await expect.poll(() => crew.fake.pictureShows).toHaveLength(2);
+  expect(crew.fake.pictureShows[1]).toEqual({ paths, start: 0 });
+
+  // The kept file is on the disk; the fake's own tree does not see it.
+  crew.fake.writeFile(paths[0] ?? "", "");
+  await bodyOf(crew).getByAltText("The old header").click({ button: "right" });
+  const item = card.getByRole("menuitem", { name: "Open in a new tab" });
+  await expect(item).toBeVisible();
+  await card.page().keyboard.press("Escape");
+  await expect(item).toBeHidden();
+  await bodyOf(crew).getByAltText("The old header").click({ button: "right" });
+  await item.click();
+  await expect(item).toBeHidden();
+  await expect.poll(() => crew.fake.openedTabs.filter(({ kind }) => kind === "file")).toEqual([{ kind: "file", projectId: AGENT.projectId, path: paths[0] }]);
 });
 
 test("an answered and a withdrawn card say what became of them and are read-only", async ({ crew }) => {

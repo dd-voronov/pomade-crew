@@ -16,3 +16,6 @@ export function bodyMarkup(body: string): string {
 
 /** Whether the author's own scripts or handlers are in the body: they never run, so its drawings may be off. */
 export const hasScript = (body: string): boolean => /<script[\s>/]/i.test(body);
+
+/** Whether the body may ask something: it has a control a user can answer with. */
+export const hasControls = (body: string): boolean => /<(?:input|select|textarea)[\s>/]/i.test(body);

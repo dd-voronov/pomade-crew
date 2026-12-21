@@ -65,22 +65,22 @@
 }
 
 /* Off: dimmed, and no look answers the pointer. */
-.button:disabled {
+.button:is(:disabled, [aria-disabled]) {
   opacity: 0.5;
   cursor: default;
 }
 
-.button:disabled:is(:hover, :active) {
+.button:is(:disabled, [aria-disabled]):is(:hover, :active) {
   border-color: var(--border-strong);
   background: var(--panel-raised);
 }
 
-.button[data-look="primary"]:disabled:is(:hover, :active) {
+.button[data-look="primary"]:is(:disabled, [aria-disabled]):is(:hover, :active) {
   border-color: var(--accent);
   background: var(--accent);
 }
 
-.button[data-look="ghost"]:disabled:is(:hover, :active) {
+.button[data-look="ghost"]:is(:disabled, [aria-disabled]):is(:hover, :active) {
   border-color: transparent;
   background: none;
   color: var(--text-muted);

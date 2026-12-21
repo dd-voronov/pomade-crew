@@ -78,6 +78,9 @@ const MARKUP = `
   svg :is(path, polyline, line):not([fill]):not([style*="fill"]) { fill: none; }
   :is(body, figure, details) > svg { display: block; }
   img { display: block; max-width: 100%; height: auto; max-height: 360px; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+  [data-crew-picture][tabindex] { cursor: zoom-in; }
+  /* As wide as its height allows: a tall one keeps its shape. */
+  img[data-crew-picture] { width: auto; }
   :is(body, details) > :is(img, svg) { margin: 0 0 var(--space-3); }
 
   /* A group of pictures: the first large, the rest thumbnails, the fifth followed by a count of the others. */
@@ -139,19 +142,31 @@ const QUESTIONS = `
   [type="checkbox"] { border-radius: var(--radius-sm); }
   label > :is([type="radio"], [type="checkbox"]) { float: inline-start; margin-inline: -28px 0; }
 
-  /* Chosen, or recommended while nothing in the question is chosen: what an answer without a choice takes. */
   label:has(> :is([type="radio"], [type="checkbox"]):checked) { border-color: var(--accent); background: var(--accent-soft); }
   [type="radio"]:checked { border: 5px solid var(--accent); }
   [type="checkbox"]:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 6 10.5 11 4.5'/%3E%3C/svg%3E"); }
-  html:not([data-crew-picks]) fieldset:not(:has(:checked)) label:has(> [data-inf-recommended]) { border-color: var(--accent); background: var(--accent-soft); }
-  html:not([data-crew-picks]) fieldset:not(:has(:checked)) [data-inf-recommended][type="radio"] { border: 5px solid var(--accent); }
+  /* The ring goes around the row: on the control it would look like a default's. */
+  label > :is([type="radio"], [type="checkbox"]):focus-visible { outline: none; }
+  label:has(> :is([type="radio"], [type="checkbox"]):focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  /* What is sent if the question is left alone. */
+  input[data-crew-default] { border: 2px solid var(--accent); }
 
-  label:has(> [data-inf-recommended])::after, label:has(> [data-inf-current])::before {
+  label[data-crew-tag]::after, label[data-crew-current]::before {
     display: inline-block; height: 16px; padding: 0 var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
     font: var(--fw-medium) var(--fs-xs) / 14px var(--font-ui); color: var(--text-muted); vertical-align: 1px; white-space: nowrap;
   }
-  label:has(> [data-inf-recommended])::after { content: "Recommended"; margin-inline-start: var(--space-2); }
-  label:has(> [data-inf-current])::before { content: "As built"; margin-inline-end: var(--space-1); }
+  label[data-crew-tag]::after { content: attr(data-crew-tag); margin-inline-start: var(--space-2); }
+  label[data-crew-current]::before { content: "As built"; margin-inline-end: var(--space-1); }
+  .crew-select-mark { display: block; margin-top: var(--space-1); font-size: var(--fs-sm); color: var(--text-muted); }
+
+  /* The field of a "Something else": under its option, from where the option's words start. */
+  .crew-write-in { min-height: 0; max-height: 72px; margin: var(--space-2) 0 0; field-sizing: content; resize: none; }
+  label + .crew-write-in { width: calc(100% - 39px); margin-inline-start: 39px; }
+  .crew-write-in[hidden] { display: none; }
+  .crew-write-in + label { margin-top: var(--space-2); }
+  fieldset[data-crew-wanted] > legend::after, label[data-crew-wanted]::before { content: "Needs an answer"; margin-inline: var(--space-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--warning); }
+  label[data-crew-wanted]::before { float: inline-end; margin-inline-end: 0; }
+  select + .crew-written { margin-top: var(--space-1); }
   .crew-written { display: block; color: var(--text-muted); white-space: pre-wrap; }
   [data-crew-locked] :is(label, input, select, textarea, button) { cursor: default; }
   [data-crew-picks] label:has(> :is([type="radio"], [type="checkbox"]):not(:checked)) { opacity: 0.6; }

@@ -2,9 +2,19 @@
 // may find nobody: they are asked again until it answers.
 
 import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { type CardList, type CardsChanged, CARD_METHODS, CARDS_CHANGED, type ReadAnswer } from "../../cards/api";
+import {
+  type AnswerAnswer,
+  type AnswerRequest,
+  type CardList,
+  type CardsChanged,
+  CARD_METHODS,
+  CARDS_CHANGED,
+  type OpenAgentAnswer,
+  type PictureAnswer,
+  type ReadAnswer,
+} from "../../cards/api";
 import { APP_ID } from "../../app";
 
 /** `silent`: the backend has not answered for a while; asking goes on. */
@@ -12,18 +22,33 @@ export type Loaded<T> = { status: "loading" | "silent" } | { status: "ready"; va
 
 const ASK_AGAIN_MS = 1000;
 const SILENT_AFTER = 5;
+/** Resuming a session starts its agent, which takes a while. */
+const OPEN_AGENT_MS = 20_000;
+
+/** The backend is not there, or did not answer in time. */
+export const isSilent = (error: unknown): boolean => error instanceof HostError && (error.code === "app-absent" || error.code === "app-not-responding");
 
 export const listCards = (host: HostClient, projectId: string): Promise<CardList> => host.apps.call(APP_ID, CARD_METHODS.list, { projectId }) as Promise<CardList>;
 
 export const readCard = (host: HostClient, projectId: string, cardId: string): Promise<ReadAnswer> =>
   host.apps.call<JsonValue>(APP_ID, CARD_METHODS.read, { projectId, cardId }) as Promise<ReadAnswer>;
 
+export const answerCard = (host: HostClient, request: AnswerRequest & { projectId: string }): Promise<AnswerAnswer> =>
+  host.apps.call<JsonValue>(APP_ID, CARD_METHODS.answer, JSON.parse(JSON.stringify(request)) as JsonValue) as Promise<AnswerAnswer>;
+
+export const readPicture = (host: HostClient, projectId: string, cardId: string, src: string): Promise<PictureAnswer> =>
+  host.apps.call(APP_ID, CARD_METHODS.picture, { projectId, cardId, src }) as Promise<PictureAnswer>;
+
+export const openAgent = (host: HostClient, projectId: string, cardId: string): Promise<OpenAgentAnswer> =>
+  host.apps.call(APP_ID, CARD_METHODS.openAgent, { projectId, cardId }, { timeoutMs: OPEN_AGENT_MS }) as Promise<OpenAgentAnswer>;
+
 /**
- * What `load` answers, read again after each change of cards `concerns` picks. Another `load` starts from
- * nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
+ * What `load` answers, read again after each change of cards `concerns` picks and at `reload`. Another `load`
+ * starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
  */
-export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean): Loaded<T> {
+export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean): { loaded: Loaded<T>; reload: () => void } {
   const [state, setState] = useState<{ load: () => Promise<T>; loaded: Loaded<T> }>();
+  const askNow = useRef<() => void>(undefined);
   useEffect(() => {
     let current = true;
     let asking = false;
@@ -48,7 +73,7 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
           (error: unknown) => {
             if (!current) return;
             failures += 1;
-            if (!(error instanceof HostError && (error.code === "app-absent" || error.code === "app-not-responding"))) console.error("Crew: the cards could not be read", error);
+            if (!isSilent(error)) console.error("Crew: the cards could not be read", error);
             if (failures >= SILENT_AFTER) setState((old) => (old?.load === load && old.loaded.status === "ready" ? old : { load, loaded: { status: "silent" } }));
             timer = setTimeout(ask, ASK_AGAIN_MS);
           },
@@ -59,6 +84,7 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
         });
     };
 
+    askNow.current = ask;
     const subscription = host.events.subscribe(`${APP_ID}:${CARDS_CHANGED}`, (payload) => {
       if (current && concerns(payload as CardsChanged)) ask();
     });
@@ -73,5 +99,6 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
       subscription.then((heard) => heard.close()).catch(() => undefined);
     };
   }, [host, load, concerns]);
-  return state?.load === load ? state.loaded : { status: "loading" };
+  const reload = useCallback(() => askNow.current?.(), []);
+  return { loaded: state?.load === load ? state.loaded : { status: "loading" }, reload };
 }

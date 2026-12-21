@@ -18,6 +18,10 @@ export type CrewWindow = CrewWorld & {
   put(args: string[]): Promise<string>;
   /** Changes a card's file by another hand, as a sync or another Mac would. */
   rewrite(cardId: string, change: (saved: SavedCard) => SavedCard): Promise<void>;
+  /** The card's file as it is now. */
+  saved(cardId: string): Promise<SavedCard>;
+  /** A picture file in the folder the command runs in. */
+  writePicture(name: string): Promise<void>;
   /** A file in the project's cards folder, whatever it holds. */
   writeCardFile(name: string, text: string): Promise<void>;
   /** The project's tab with a card or the settings, once there is one. */
@@ -30,6 +34,12 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
   before?.(world);
   const relay = await serveFrameRelay(world.fake, { app: `http://localhost:${APP_PORT}/` });
   const folder = join(world.cards, `project-${AGENT.projectId}`);
+  const savedCard = async (cardId: string): Promise<SavedCard> => {
+    const path = join(folder, `${cardId}.card.json`);
+    const read = parseCardFile(await readFile(path, "utf8"));
+    if (read.status !== "ok") throw new Error(`${path}: ${read.status}`);
+    return read.saved;
+  };
   const replace = async (path: string, text: string) => {
     await writeFile(`${path}.tmp`, text);
     await rename(`${path}.tmp`, path);
@@ -48,10 +58,11 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
         return id;
       },
       async rewrite(cardId, change) {
-        const path = join(folder, `${cardId}.card.json`);
-        const read = parseCardFile(await readFile(path, "utf8"));
-        if (read.status !== "ok") throw new Error(`${path}: ${read.status}`);
-        await replace(path, cardFileText(change(read.saved)));
+        await replace(join(folder, `${cardId}.card.json`), cardFileText(change(await savedCard(cardId))));
+      },
+      saved: savedCard,
+      async writePicture(name) {
+        await writeFile(join(world.tmp, name), await page.screenshot({ clip: { x: 0, y: 0, width: 480, height: 200 } }));
       },
       writeCardFile: (name, text) => replace(join(folder, name), text),
       tab() {
@@ -98,6 +109,33 @@ export const DECISION = [
   JSON.stringify([
     { id: "go", label: "Go with these", default: true },
     { id: "ask", label: "Ask both again" },
+  ]),
+];
+
+/** Questions of each sort: one that needs an answer, and three that send their default when left alone. */
+export const ORDER = [
+  "--id",
+  "order",
+  "--title",
+  "What goes into the January order?",
+  "--body",
+  `<fieldset><legend>Which supplier?</legend>
+<label><input type="radio" name="supplier" value="mill" data-inf-recommended required> Old Mill Flour</label>
+<label><input type="radio" name="supplier" value="grain" data-inf-current> Grain &amp; Co</label>
+<label><input type="radio" name="supplier" value="other" data-inf-write-in> Something else</label></fieldset>
+<fieldset><legend>How many bags?</legend>
+<label><input type="radio" name="bags" value="two" data-inf-recommended> Two bags</label>
+<label><input type="radio" name="bags" value="four"> Four bags</label>
+<label><input type="radio" name="bags" value="other" data-inf-write-in> Something else</label></fieldset>
+<fieldset><legend>What else comes along?</legend>
+<label><input type="checkbox" name="extras" value="yeast" data-inf-recommended> Yeast</label>
+<label><input type="checkbox" name="extras" value="salt"> Sea salt</label>
+<label><input type="checkbox" name="extras" value="other" data-inf-write-in> Something else</label></fieldset>
+<p><label for="day">Which day?</label> <select id="day" name="day"><option value="">Choose</option><option value="mon">Monday</option><option value="thu" data-inf-recommended>Thursday</option><option value="other" data-inf-write-in>Something else</option></select></p>`,
+  "--actions-json",
+  JSON.stringify([
+    { id: "order", label: "Order it", default: true },
+    { id: "later", label: "Ask me on Friday" },
   ]),
 ];
 

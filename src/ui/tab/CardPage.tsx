@@ -1,59 +1,141 @@
+// One card in the tab: what it shows comes from Crew's backend, what it does goes there or to Pomade.
+
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useRef } from "react";
 
 import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
-import { CardView } from "../cards/CardView";
+import type { CardPictures } from "../cards/body/document";
+import { type CardDraft, CardView, type GivenAnswer } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useMarkSeen } from "../cards/seen";
-import { listCards, readCard, useLoaded } from "../core/backend";
+import { answerCard, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import styles from "./CardPage.module.css";
 
+type OkCard = Extract<ReadAnswer, { status: "ok" }>;
 type UnreadableRow = Exclude<CardRow, { status: "ok" }>;
-type Shown = Extract<ReadAnswer, { status: "ok" | "missing" }> | UnreadableRow;
+type Shown = { status: "ok"; card: OkCard; pictures: CardPictures } | { status: "missing" } | UnreadableRow;
 
-/** The card, or the row of its file when Crew cannot read it: the row knows the file's path. */
-async function loadCard(host: HostClient, projectId: string, cardId: string): Promise<Shown> {
-  const read = await readCard(host, projectId, cardId);
-  if (read.status === "ok") return read;
-  const { cards } = await listCards(host, projectId);
-  return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? { status: "missing" };
+/**
+ * The bytes of a card's pictures as `data:` addresses. A kept picture never changes, so one that is in `had` is
+ * not asked for again. One that cannot be read is left out: the body shows its words.
+ */
+async function loadPictures(host: HostClient, projectId: string, { saved, pictures }: OkCard, had: CardPictures): Promise<CardPictures> {
+  const loaded = await Promise.all(
+    [...new Set(pictures.map(({ src }) => src))].map(async (src): Promise<[string, string][]> => {
+      if (had[src] !== undefined) return [[src, had[src]]];
+      const picture = await readPicture(host, projectId, saved.card.id, src).catch((error: unknown) => {
+        console.error("Crew: a picture could not be read", error);
+        return { status: "missing" as const };
+      });
+      return picture.status === "ok" ? [[src, `data:${picture.type};base64,${picture.base64}`]] : [];
+    }),
+  );
+  return Object.fromEntries(loaded.flat());
 }
+
+/** What was given to a card and not sent, kept while the tab shows another card: project and card id → draft. */
+const drafts = new Map<string, CardDraft>();
+
+const SILENT = "Crew’s background part does not answer.";
 
 /** Where the cards folder is in the workspace. */
 const CARDS_FOLDER = "Apps/pomade-crew/cards";
 
 export function CardPage({ host, project, cardId }: { host: HostClient; project: ProjectRef; cardId: string }): ReactElement | null {
-  const load = useCallback(() => loadCard(host, project.id, cardId), [host, project.id, cardId]);
+  const pictures = useRef<CardPictures>({});
+  // The card, or the row of its file when Crew cannot read it: the row knows the file's path.
+  const load = useCallback(async (): Promise<Shown> => {
+    const read = await readCard(host, project.id, cardId);
+    if (read.status === "ok") {
+      pictures.current = await loadPictures(host, project.id, read, pictures.current);
+      return { status: "ok", card: read, pictures: pictures.current };
+    }
+    const { cards } = await listCards(host, project.id);
+    return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? { status: "missing" };
+  }, [host, project.id, cardId]);
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some((changed) => changed.cardId === cardId), [cardId]);
-  const loaded = useLoaded(host, load, concerns);
+  const { loaded, reload } = useLoaded(host, load, concerns);
   const [width] = useCardWidth(host);
   const now = useNow();
-  const card = loaded.status === "ready" ? loaded.value : undefined;
+  const shown = loaded.status === "ready" ? loaded.value : undefined;
   const holder = useRef<HTMLDivElement>(null);
-  useMarkSeen(host, project.id, holder, card?.status === "ok" && card.saved.state === "open" ? { cardId, revision: card.saved.revision } : undefined);
+  useMarkSeen(host, project.id, holder, shown?.status === "ok" && shown.card.saved.state === "open" ? { cardId, revision: shown.card.saved.revision } : undefined);
+  const draftKey = `${project.id}/${cardId}`;
+  const keepDraft = useCallback(
+    (draft: CardDraft | undefined) => {
+      if (draft) drafts.set(draftKey, draft);
+      else drafts.delete(draftKey);
+    },
+    [draftKey],
+  );
 
-  if (loaded.status === "silent") return <StatePage tone="warning" title="Crew’s background part does not answer">Asking again…</StatePage>;
-  if (!card) return null;
-  if (card.status === "missing") return <StatePage title="This card is not here any more">Its file is gone from the cards folder.</StatePage>;
-  if (card.status !== "ok") {
-    const path = `${CARDS_FOLDER}/${card.path}`;
+  if (loaded.status === "silent") return <StatePage tone="warning" title={SILENT.slice(0, -1)}>Asking again…</StatePage>;
+  if (!shown) return null;
+  if (shown.status === "missing") return <StatePage title="This card is not here any more">Its file is gone from the cards folder.</StatePage>;
+  if (shown.status !== "ok") {
+    const path = `${CARDS_FOLDER}/${shown.path}`;
     return (
       <StatePage
         tone="warning"
-        title={card.status === "broken" ? "This card file can’t be read" : "This card was written by a newer Crew"}
+        title={shown.status === "broken" ? "This card file can’t be read" : "This card was written by a newer Crew"}
         path={path}
         action={{ label: "Show in files", run: () => inBackground(host.files.reveal({ path }), "the file was not shown") }}
       >
-        {card.reason.replace(/[^.]$/, "$&.")} The file is left as it is.
+        {shown.reason.replace(/[^.]$/, "$&.")} The file is left as it is.
       </StatePage>
     );
   }
+
+  const { card } = shown;
+  const answer = async (given: GivenAnswer): Promise<string | undefined> => {
+    try {
+      const said = await answerCard(host, { projectId: project.id, cardId, ...given });
+      if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
+      return said.status === "missing" ? "Your answer was not taken. The card’s file is gone." : undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the answer was not taken", error);
+      return isSilent(error) ? `${SILENT} Your answer may not be saved.` : "Your answer was not taken. Something went wrong in Crew.";
+    } finally {
+      // The card as it is now, whether or not its change is heard.
+      reload();
+    }
+  };
+  const goToAgent = async (): Promise<string | undefined> => {
+    try {
+      const said = await openAgent(host, project.id, cardId);
+      return said.status === "unavailable" ? said.reason : undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the agent was not opened", error);
+      return isSilent(error) ? SILENT : "The agent could not be opened. Something went wrong in Crew.";
+    }
+  };
+  const placeOf = (src: string): number => card.pictures.findIndex((picture) => picture.src === src);
   return (
     <div ref={holder} className={styles.holder}>
-      <CardView saved={card.saved} projectName={project.name} now={now} width={width} />
+      <CardView
+        saved={card.saved}
+        projectName={project.name}
+        now={now}
+        width={width}
+        pictures={shown.pictures}
+        delivery={card.delivery}
+        draft={drafts.get(draftKey)}
+        onDraft={keepDraft}
+        onAnswer={answer}
+        agent={card.openAgent}
+        onOpenAgent={goToAgent}
+        onOpenPicture={(src) => {
+          const start = placeOf(src);
+          if (start >= 0) inBackground(host.pictures.show({ paths: card.pictures.map(({ path }) => path), start }), "the picture was not shown");
+        }}
+        onOpenPictureInTab={(src) => {
+          const picture = card.pictures[placeOf(src)];
+          if (picture) inBackground(host.tabs.openFile({ path: picture.path, projectId: project.id }), "the picture was not opened in a tab");
+        }}
+      />
     </div>
   );
 }

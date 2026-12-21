@@ -18,8 +18,13 @@ describe("a card's buttons", () => {
     expect(looks([{ id: "a", label: "Discard", danger: true, default: true }, { id: "b", label: "Keep" }])).toMatch(/\| Keep:plain Discard:danger$/);
   });
 
+  it("holds only the default for the questions the card needs answered", () => {
+    const { quiet, own } = footerButtons({ author: "crewmate", actions: [{ id: "a", label: "Go", default: true }, { id: "b", label: "Ask again", variant: "primary" }] });
+    expect([...quiet, ...own].filter(({ waits }) => waits).map(({ id }) => id)).toEqual(["a"]);
+  });
+
   it("gives a note one button", () => {
     expect(looks([])).toBe("| Got it:primary");
-    expect(looks([], { noteDone: { label: "Done" } as NonNullable<Card["noteDone"]> })).toBe("| Done:primary");
+    expect(looks([], { noteDone: { closesTask: true } as NonNullable<Card["noteDone"]> })).toBe("| Done:primary");
   });
 });

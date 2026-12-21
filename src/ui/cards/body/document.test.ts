@@ -34,9 +34,10 @@ describe("the document of a card's body", () => {
   });
 
   it("puts a kept picture's bytes where its file is named, and leaves the others", () => {
-    const pictures = { "shelf.png": "data:image/png;base64,AA" };
-    expect(withPictures(`<img alt="Shelf" src="shelf.png"><img src='./shelf.png'><img src=shelf.png><img src="other.png">`, pictures)).toBe(
-      `<img alt="Shelf" src="data:image/png;base64,AA"><img src="data:image/png;base64,AA"><img src="data:image/png;base64,AA"><img src="other.png">`,
+    const pictures = { "crew-picture:a.png": "data:image/png;base64,AA" };
+    const drawn = 'src="data:image/png;base64,AA" data-crew-picture="crew-picture:a.png"';
+    expect(withPictures(`<img alt="Shelf" src="crew-picture:a.png"><img src='crew-picture:a.png'><img src=crew-picture:a.png><img src="crew-picture:b.png">`, pictures)).toBe(
+      `<img alt="Shelf" ${drawn}><img ${drawn}><img ${drawn}><img src="crew-picture:b.png">`,
     );
   });
 });

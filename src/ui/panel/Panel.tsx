@@ -28,7 +28,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
   const load = useCallback(() => listCards(host, projectId), [host, projectId]);
   // A file in a folder that names no owner is in every project's list.
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some(({ owner }) => owner === null || (owner.kind === "workspace" ? "__workspace__" : owner.id) === projectId), [projectId]);
-  const loaded = useLoaded(host, load, concerns);
+  const { loaded } = useLoaded(host, load, concerns);
   const cards = loaded.status === "ready" ? loaded.value.cards : NONE;
   const [answeredShown, setAnsweredShown] = useState(false);
 

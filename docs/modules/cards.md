@@ -200,22 +200,47 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
   its row is lit, and the icon's own empty tab brings the card's tab forward and closes itself.
 - **State in Pomade:** `cardWidth` (560 or 800, for every project) and `seen.<project id>` (the revision
   of each card last on the screen; a later revision is unread again).
-- **What waits for a callback.** `CardView` disables whatever has no callback: `onAnswer` (buttons, "Anything
-  to add?"), `onOpenAgent`, `onViewFile`, `onOpenPicture`, `onOpenLink`.
+- **Answering.** `CardView` reads the body's answers at the press and gives `onAnswer` the button, the words and
+  the answers; `CardPage` sends them with the revision on the screen. While the call runs no button takes a press.
+  A refusal gives its `reason` as a line under the head, and the card is read again.
+- **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
+- **Open agent** follows `cards.read`'s `openAgent`: off, with the reason as its hint, when it is not possible.
+- **Pictures.** `CardPage` reads each picture with `cards.picture`. A click gives `host.pictures.show` the paths of
+  all the card's pictures; the menu of a right-click gives `host.tabs.openFile` the one.
+- **What has no callback is off:** `onViewFile` has none, since a card file holds no path of an attached file, and
+  neither has `onOpenLink`.
 
 ### The body's frame
 
 A body is an agent's markup, shown in a sandboxed frame of no origin (`src/ui/cards/body/`, after
 Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs one script,
-Crew's bridge, by its hash; the bridge reports the body's height, clicks on links and pictures, and the picks.
+Crew's bridge, by its hash; the bridge reports the body's height, clicks on links and pictures, and the answers.
 The page around it allows no framed address, so a body cannot send its frame to one. An author's own scripts
 do not run, and a line under the body says so. `pictures` gives the body pictures by file name, as `data:`
 addresses. After a change to the bridge's text, `bridge.test.ts` gives the new `BRIDGE_HASH`.
 
+### The body's questions
+
+The bridge (`bridge.ts`, with `questions.ts`) reads plain radios, checkboxes, selects and text fields, by
+Infinitary's rules:
+
+- **Sent at a press only.** `CardBody`'s handle asks the frame with `read`; the reply is `answers` and the number of
+  required questions `unanswered`.
+- **Required** (`required`): holds the card's `default: true` button and no other. A press on the held button sends
+  `showUnanswered`, which marks the questions and brings the first into view.
+- **`data-inf-recommended`** picks nothing. On a required question it is tagged "Recommended". On another it is tagged
+  "Default" and, left alone, is sent with `skipped: true`; the first tick in such a set of checkboxes ticks its
+  defaults too.
+- **`data-inf-current`** is tagged "As built". **`data-inf-write-in`** opens a field of 500 characters, sent as
+  `written`.
+- **Filling in.** `fill` puts a draft, or a card's saved answers, back into the controls; an answered card's are locked.
+
 ## Known limits
 
-- **The card in the tab is read-only:** no button, field, file, link or picture in it acts, and "Open agent"
-  does not either.
+- **A link in a body does nothing,** and an attached file cannot be viewed.
+- **A draft is lost** when the tab closes or reloads.
+- **Not in the body, of what Infinitary has:** keys that move between questions, charts of tradeoffs, `inf.stage` and
+  `data-inf-check-all`.
 - The list reads each card for its writer's name, which a `CardRow` does not carry.
 
 - **Parameters not offered**, since Crew would take them and do nothing: `files`, `reads`, `sql`,

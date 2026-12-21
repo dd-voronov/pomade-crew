@@ -8,7 +8,7 @@ import { bodyPolicy } from "./containment";
 import { bodyMarkup, escapeHtml } from "./html";
 import { BODY_STYLE } from "./style";
 
-/** The card's kept pictures: the file's name in the card's folder → its bytes as a `data:` address. */
+/** The card's kept pictures: a picture's `src` in the body → its bytes as a `data:` address. */
 export type CardPictures = Readonly<Record<string, string>>;
 
 export type BodyParts = {
@@ -25,11 +25,15 @@ export type BodyParts = {
   theme?: string;
 };
 
-/** Each `<img>` whose `src` names a kept picture gets its bytes; the frame can load no file by itself. */
+/**
+ * Each `<img>` whose `src` names a kept picture gets its bytes, since the frame can load no file by itself, and
+ * keeps the name it had, by which the bridge tells which picture was pressed.
+ */
 export function withPictures(markup: string, pictures: CardPictures): string {
   return markup.replace(/(<img\b[^>]*?\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, (whole, before: string, double?: string, single?: string, bare?: string) => {
-    const address = pictures[(double ?? single ?? bare ?? "").replace(/^\.\//, "")];
-    return address === undefined ? whole : `${before}"${escapeHtml(address)}"`;
+    const src = double ?? single ?? bare ?? "";
+    const address = pictures[src];
+    return address === undefined ? whole : `${before}"${escapeHtml(address)}" data-crew-picture="${escapeHtml(src)}"`;
   });
 }
 

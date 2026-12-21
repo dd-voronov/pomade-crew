@@ -1,0 +1,9 @@
+{
+  "id": "pomade-crew",
+  "name": "Crew",
+  "version": "0.0.1",
+  "hostApi": 0,
+  "icon": "icon.svg",
+  "capabilities": ["project.read"],
+  "strip": [{ "id": "crew", "title": "Crew", "action": "tab" }]
+}

@@ -1,0 +1,26 @@
+import { defineConfig, devices } from "@playwright/test";
+
+import { APP_PORT, HARNESS_PORT } from "./e2e/support/ports";
+
+// The built app folder `dist/` (the first web server builds it before any test runs) in pomade-kit's
+// fake host.
+export default defineConfig({
+  testDir: "e2e",
+  fullyParallel: true,
+  forbidOnly: true,
+  retries: 0,
+  reporter: "list",
+  projects: [{ name: "ui", testMatch: "ui.spec.ts", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    {
+      command: `npm run build && npx vite preview --port ${APP_PORT} --strictPort`,
+      url: `http://localhost:${APP_PORT}/manifest.json`,
+      reuseExistingServer: false,
+    },
+    {
+      command: `npx vite --config e2e/vite.config.ts --port ${HARNESS_PORT} --strictPort`,
+      url: `http://localhost:${HARNESS_PORT}/harness.html`,
+      reuseExistingServer: false,
+    },
+  ],
+});

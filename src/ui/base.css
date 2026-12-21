@@ -1,0 +1,42 @@
+/* The element defaults of every Crew surface. A frame never scrolls as a page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: var(--fs-base) / var(--lh) var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.empty {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.empty h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+}
+
+.empty p {
+  margin: 0;
+}

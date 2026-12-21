@@ -1,0 +1,121 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/pi/cardImages.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/cardImages.ts",
+      "cut": {
+        "lines": [
+          [1, 44],
+          [108, 109],
+          [112, 557],
+          [559, 678],
+          [680, 1197]
+        ],
+        "why": "The walk of a body, the checks and the copying are mechanism over Infinitary's task folders, htmlparser2 and its media probe; src/backend/bodyPictures.ts does them for Crew. The size limits and the names of a refusal, which the words read, are kept."
+      },
+      "words": {
+        "why": "The refusals of a picture a body names, written inline where each check throws, with those of the things in a body Crew keeps no copy of: a recording, a sound clip, a data file.",
+        "lift": [
+          {
+            "name": "fileNotFound",
+            "line": 425,
+            "inputs": [
+              "what: string",
+              "src: string"
+            ]
+          },
+          {
+            "name": "needsAltText",
+            "line": 447,
+            "inputs": [
+              "src: string"
+            ]
+          },
+          {
+            "name": "pictureRefused",
+            "line": 449,
+            "inputs": []
+          },
+          {
+            "name": "tooLarge",
+            "line": 453,
+            "inputs": [
+              "src: string"
+            ]
+          },
+          {
+            "name": "notAPicture",
+            "line": 464,
+            "inputs": [
+              "src: string"
+            ]
+          },
+          {
+            "name": "demoRefused",
+            "line": 500,
+            "inputs": []
+          },
+          {
+            "name": "noDemos",
+            "line": 535,
+            "inputs": [
+              "what: string"
+            ]
+          },
+          {
+            "name": "noSounds",
+            "line": 586,
+            "inputs": []
+          },
+          {
+            "name": "noFolder",
+            "line": 938,
+            "inputs": []
+          },
+          {
+            "name": "noDataFiles",
+            "line": 952,
+            "inputs": []
+          },
+          {
+            "name": "tooMuch",
+            "line": 964,
+            "inputs": []
+          }
+        ],
+        "leave": []
+      }
+    },
+    {
+      "upstream": "src/core/pictureFormat.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pictureFormat.ts"
+    },
+    {
+      "upstream": "src/core/gifFormat.ts",
+      "state": "not-ported",
+      "reason": "Reads a GIF recording a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs."
+    },
+    {
+      "upstream": "src/core/videoFormat.ts",
+      "state": "not-ported",
+      "reason": "Reads an MP4 recording a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs."
+    },
+    {
+      "upstream": "src/core/soundFormat.ts",
+      "state": "not-ported",
+      "reason": "Reads a sound clip a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs."
+    },
+    {
+      "upstream": "src/core/fontFormat.ts",
+      "state": "not-ported",
+      "reason": "Reads a project's font file a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs."
+    },
+    {
+      "upstream": "src/core/pi/fontFaces.ts",
+      "state": "not-ported",
+      "reason": "Finds the font files a card's style sheets name: mechanism, with no words. Crew keeps no copies of fonts."
+    }
+  ]
+}

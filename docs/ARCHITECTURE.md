@@ -14,12 +14,23 @@ process and a command for agents. Each talks to Pomade only through the Host API
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | shows Crew's tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API; raises the open cards' notices; takes answers to the agents |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
 
 The command calls the backend, and a frame can, through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts`; what they do is in
 [modules/cards](modules/cards.md).
+
+What Crew asks of Pomade, all of it from the backend:
+
+| Call or event | For | Capability |
+|---|---|---|
+| `agentTabs.list` | who writes a card, and which tab its agent is in now | `agentTabs.read` |
+| `agentTabs.sendText` | an answer, typed into the agent's session | `agentTabs.write` |
+| `agentTabs.focus`, `agentTabs.resume` | "Open agent" | `tabs.open` |
+| `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
+| `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again | none |
+| `agentTab.changed` | an answer that waits for that agent is tried again | none |
 
 ## Stack
 
@@ -34,8 +45,8 @@ command run on Pomade's runtime (Node 24), each bundled into one file.
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | the tab |
-| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
-| `src/backend/` | the backend: the card files, the index, the watch, the API |
+| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
+| `src/backend/` | the backend: the card files, their pictures, the index, the watch, the notices, the delivery of answers, the API |
 | `src/command/` | the command `pomade-crew-card` |
 | `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the command as one file each; checks the manifest |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and command as processes against it (`support/crew.ts`) |

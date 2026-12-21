@@ -53,7 +53,7 @@ async function emit(ask: Call, caller: Caller, cwd: string, params: Record<strin
       return { kind: "answer", answer: { text: error instanceof Error ? error.message : String(error), refused: "refused" } };
     }
   }
-  const request = { caller, params: rest, ...(bodyFile !== undefined ? { bodyFile } : {}) };
+  const request = { caller, cwd, params: rest, ...(bodyFile !== undefined ? { bodyFile } : {}) };
   const made = (await ask(CARD_METHODS.emit, request as JsonValue)) as EmitAnswer;
   switch (made.status) {
     case "shown":

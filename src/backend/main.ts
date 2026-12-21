@@ -1,18 +1,21 @@
 // Crew's backend (the manifest's `backend`): Pomade starts it and stops it with itself. It is the one
-// process that writes the cards folder; it keeps the card index and serves the card API to Crew's command
-// and UI through Pomade.
+// process that writes the cards folder; it keeps the card index, serves the card API to Crew's command and
+// UI through Pomade, raises the open cards' notices and takes answers to the agents.
 
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { appStateDir, resolveWorkspace, stayConnected } from "pomade-kit/node";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { APP_ID } from "../app.ts";
 import { CARDS_CHANGED, type CardsChanged } from "../cards/api.ts";
+import { answerDelivery } from "./answerDelivery.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { openCardIndex } from "./cardIndex.ts";
-import { cardService, changeOf } from "./cardService.ts";
+import { cardNotices } from "./cardNotices.ts";
+import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { watchCards } from "./watchCards.ts";
 
 const say = (words: string): void => void process.stdout.write(`${new Date().toISOString()} ${words}\n`);
@@ -25,13 +28,37 @@ function start(workspace: string, state: string): void {
   say(`cards: ${index.list({ limit: 1 }).count} in ${files.folder}`);
 
   let host: HostClient | undefined;
-  const changed = (change: CardsChanged): void => {
+  const store = { files, index, agents: cardAgents(state) };
+  const publish = (change: CardsChanged): void => {
     // With Pomade away there is nobody to tell: a UI reads its cards again when it connects.
     host?.events.publish(CARDS_CHANGED, change).catch((error: unknown) => say(`${CARDS_CHANGED} was not published: ${String(error)}`));
   };
+  const notices = cardNotices({
+    state,
+    index,
+    files,
+    host: () => host,
+    source: APP_ID,
+    // Pomade gives an app's state as `<its data>/app-state/<app id>`.
+    userData: dirname(dirname(state)),
+    say,
+  });
+  const changed = (change: CardsChanged): void => {
+    publish(change);
+    notices.follow();
+  };
+  const delivery = answerDelivery({
+    state,
+    agentOf: (place) => writerOfCard(store, place),
+    agentTabs: () => host?.agentTabs,
+    changed: ({ owner, cardId }) => publish({ cards: [{ cardId, owner }] }),
+    say,
+  });
   const service = cardService({
-    store: { files, index, agents: cardAgents(state) },
-    agentTabs: async () => (host ? host.agentTabs.list() : []),
+    store,
+    workspace: realpathSync(workspace),
+    agentTabs: () => host?.agentTabs,
+    deliveryOf: (place) => delivery.of(place),
     changed,
   });
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
@@ -41,16 +68,24 @@ function start(workspace: string, state: string): void {
       async onConnect(connected) {
         host = connected;
         await connected.api.serve(service);
+        await connected.events.subscribe("agentTab.changed", ({ tab }) => delivery.tabChanged(tab));
+        await connected.events.subscribe("pomade.ready", ({ startId }) => {
+          notices.ready(startId);
+          delivery.tryAll();
+        });
+        delivery.tryAll();
         say("connected to Pomade");
       },
       onDisconnect() {
         host = undefined;
+        notices.away();
       },
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
   );
   const stop = (): void => {
     watching.stop();
+    delivery.stop();
     pomade.stop();
     index.close();
     process.exit(0);

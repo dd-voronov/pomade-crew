@@ -1,6 +1,7 @@
 // Creating a card: the one way a card gets into the cards folder, whoever writes it. pomade-kit's
-// `createCard` checks the call against what Crew knows; then, in one step with nothing between, the file is
-// written, the writer's tab and session kept and the index entry made. A refused call writes nothing.
+// `createCard` checks the call against what Crew knows; then, in one step with nothing between, its pictures
+// are copied, the file is written, the writer's tab and session kept and the index entry made. A refused
+// call writes nothing.
 
 import {
   type CardFacts,
@@ -10,6 +11,7 @@ import {
   type CardWriter,
   createCard,
   type EmitCardParams,
+  MAX_CARD_BODY_LENGTH,
   namedCardId,
   type ResolvedCardInput,
   type SavedCard,
@@ -18,6 +20,7 @@ import {
 
 import type { CardAgent } from "../cards/api.ts";
 import { namingTheCommand } from "../cards/cardCall.ts";
+import { pictureBody, type PicturedBody } from "./bodyPictures.ts";
 import type { CardAgents } from "./cardAgents.ts";
 import type { CardFiles } from "./cardFiles.ts";
 import type { CardIndex } from "./cardIndex.ts";
@@ -30,10 +33,13 @@ export type EmitInput = {
   /** Whose card a new one is; a revision keeps its card's owner. */
   owner: CardOwner;
   agent: CardAgent;
+  /** The folder a picture's relative path starts from. */
+  cwd?: string;
   now: number;
   /** The id of a card its author names none for, unique among the writer's. */
   newId: string;
-  resolved?: ResolvedCardInput;
+  /** The text of the call's `body_file`. */
+  bodyFile?: string;
   facts?: CardFacts;
 };
 
@@ -56,17 +62,7 @@ export function waitingMessage(thread: readonly ThreadEntry[]): number | undefin
   return asked && !messages.some(({ message }) => message.answersMessage === asked.line) ? asked.line : undefined;
 }
 
-/** Crew keeps no copy of a picture yet, so a body that names a file would show a hole. */
-function pictureRefusal(body: string | undefined): string | undefined {
-  const named = [...(body ?? "").matchAll(/<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
-    .map(([, double, single, bare]) => (double ?? single ?? bare ?? "").trim())
-    .find((src) => !/^data:/i.test(src));
-  return named === undefined
-    ? undefined
-    : `Card refused: the body's picture "${named.slice(0, 80)}" would not show, since Crew keeps no copies of pictures yet. Put the picture in the body as a data: address, or draw it as svg.`;
-}
-
-export function emitCard(store: CardStore, { params, writer, owner, agent, now, newId, resolved, facts }: EmitInput): Emitted {
+export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts }: EmitInput): Emitted {
   const cardId = namedCardId(params.id, writer);
   const place = cardId ? placeOfCard(store, cardId, owner) : undefined;
   const read = place ? store.files.read(place) : undefined;
@@ -75,6 +71,17 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, now, 
   }
   const named = read?.status === "ok" ? read.saved : undefined;
   const waiting = place && named ? waitingMessage(store.files.thread(place)) : undefined;
+  const source = params.body ?? bodyFile ?? "";
+  // A body too long for a card is refused below, with nothing it names read.
+  const pictured: PicturedBody =
+    source.length <= MAX_CARD_BODY_LENGTH
+      ? pictureBody(source, { folder: cwd, kept: (name) => (place ? store.files.picture(place, name) : undefined) })
+      : ({ ok: true, body: source, pictures: [], copies: [] });
+  if (!pictured.ok) return { status: "refused", refusal: pictured.refusal };
+  const resolved: ResolvedCardInput = {
+    ...(bodyFile !== undefined ? { bodyFile } : {}),
+    ...(pictured.pictures.length > 0 ? { body: pictured.body, pictures: pictured.pictures } : {}),
+  };
   const made = createCard({
     params,
     writer,
@@ -83,7 +90,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, now, 
     newId,
     tools: "commands",
     ...(named ? { named } : {}),
-    ...(resolved ? { resolved } : {}),
+    resolved,
     facts: { ...facts, ...(waiting !== undefined ? { waitingMessage: waiting } : {}) },
   });
   if (!made.ok) return { status: "refused", refusal: namingTheCommand(made.refusal) };
@@ -92,12 +99,11 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, now, 
     const added = store.files.addMessage(place, made.reply);
     return added.ok ? { status: "replied", place, line: added.number } : { status: "refused", refusal: added.message };
   }
-  const picture = resolved?.body === undefined ? pictureRefusal(made.saved.card.body) : undefined;
-  if (picture) return { status: "refused", refusal: picture };
-
+  const written = { owner: made.saved.owner, cardId: made.saved.card.id };
+  // First, so a reader never sees a card whose picture is not there.
+  for (const { name, bytes } of pictured.copies) store.files.keepPicture(written, name, bytes);
   const kept = store.files.put(made.saved);
   if (!kept.ok) return { status: "refused", refusal: kept.message };
-  const written = { owner: made.saved.owner, cardId: made.saved.card.id };
   if (made.reply) store.files.addMessage(written, made.reply);
   store.agents.keep(written, agent);
   store.index.follow(cardPaths(written).card);

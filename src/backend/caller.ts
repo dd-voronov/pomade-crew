@@ -8,6 +8,7 @@ import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import type { AgentTabInfo } from "pomade-kit/protocol";
 
 import type { CardAgent, Caller } from "../cards/api.ts";
+import { tabAsSession } from "./cardAgents.ts";
 
 export const ownerOfProject = (projectId: string): CardOwner =>
   projectId === WORKSPACE_OWNER_ID ? { kind: "workspace", id: WORKSPACE_OWNER_ID } : { kind: "project", id: projectId };
@@ -20,7 +21,7 @@ export const projectOf = (caller: Caller, tab: AgentTabInfo | undefined): string
  * session resumed in another tab still revises its own cards; while Pomade knows no session, the tab stands
  * for it, in the card's `session` as `tab:<id>`.
  */
-export function writerOf({ tabId, sessionId }: CardAgent, title: string | undefined): CardWriter & { scope: string } {
-  const session = sessionId ?? `tab:${tabId}`;
+export function writerOf({ tabId, sessionId }: Pick<CardAgent, "tabId" | "sessionId">, title: string | undefined): CardWriter & { scope: string } {
+  const session = sessionId ?? tabAsSession(tabId);
   return { role: "crewmate", session, scope: createHash("sha256").update(session).digest("hex").slice(0, 8), meta: title ?? "" };
 }

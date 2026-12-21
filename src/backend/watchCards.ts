@@ -34,7 +34,9 @@ export function watchCards(files: CardFiles, index: CardIndex, changed: (paths: 
     if (path?.endsWith(".tmp")) return;
     if (path?.endsWith(CARD_FILE_END)) cards.add(path);
     else if (path?.endsWith(THREAD_FILE_END)) threads.add(`${path.slice(0, -THREAD_FILE_END.length)}${CARD_FILE_END}`);
-    // A folder that came, went or was renamed, or an event that names nothing.
+    // A picture in a card's folder, or that folder: no card file changed.
+    else if (path?.includes("/")) return;
+    // An owner's folder that came, went or was renamed, or an event that names nothing.
     else everything = true;
     timer ??= setTimeout(read, SETTLE_MS);
   };

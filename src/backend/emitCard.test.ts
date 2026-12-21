@@ -1,14 +1,16 @@
 // Creating a card: the file, the writer's tab and session and the index entry in one step, or the refusal
 // and nothing written.
 
+import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { answerCard, cardFileText, type EmitCardParams } from "pomade-kit/cards";
 import { describe, expect, it } from "vitest";
 
 import { writerOf } from "./caller.ts";
-import { CHOICES, NOW, QUIZLAB, testStore, type TestStore } from "./cards.fixture.ts";
+import { AGENT, CHOICES, NOW, png, QUIZLAB, testStore, type TestStore } from "./cards.fixture.ts";
 import { type Emitted, emitCard, type EmitInput } from "./emitCard.ts";
 
-const AGENT = { tabId: "tab-1", sessionId: "s-1" };
 const WRITER = writerOf(AGENT, "Count the shelf");
 const ID = `card-${WRITER.scope}-flour`;
 
@@ -46,7 +48,7 @@ describe("emitCard", () => {
   it("revises the writer's own card, by its short id or its whole one, wherever the writer's tab is now", () => {
     const store = testStore();
     emit(store, { id: "flour" });
-    expect(emit(store, { id: "flour", title: "Buy flour?", actions: CHOICES }, { now: NOW + 1000, agent: { tabId: "tab-9", sessionId: "s-1" } })).toMatchObject({
+    expect(emit(store, { id: "flour", title: "Buy flour?", actions: CHOICES }, { now: NOW + 1000, agent: { ...AGENT, tabId: "tab-9" } })).toMatchObject({
       status: "shown",
       saved: { revision: 2, card: { id: ID, createdAt: NOW } },
     });
@@ -99,11 +101,77 @@ describe("emitCard", () => {
     expect(store.files.read(place)).toMatchObject({ saved: { revision: 1 } });
   });
 
-  it("refuses a picture it would not keep, and takes one that is in the body", () => {
+  it("copies a picture named by path into the card's folder, and rewrites its tag alone", () => {
     const store = testStore();
-    expect(refusalOf(emit(store, { body: "<p>Look:</p><img alt='a' src='shots/after.png'>" }))).toContain('the body\'s picture "shots/after.png" would not show');
+    mkdirSync(join(store.tmp, "shots"));
+    writeFileSync(join(store.tmp, "shots/after.png"), png(640, 400));
+    const absolute = join(store.tmp, "before & old.png");
+    writeFileSync(absolute, png(320, 200, 1));
+    const body = `<p>Look:</p><figure class="inf-pictures"><img  alt="The &amp; new" src='shots/after.png'><img src="${absolute.replace("&", "&amp;")}" alt="Old" width="900"></figure><img src="shots/after.png" alt="Again"><img alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`;
+    const made = emit(store, { id: "flour", body }, { cwd: store.tmp });
+    if (made.status !== "shown") throw new Error(refusalOf(made));
+    const { card } = made.saved;
+    const [after, before, again] = card.pictures ?? [];
+    expect(card.pictures).toHaveLength(3);
+    expect(after).toMatchObject({ alt: "The & new", width: 640, height: 400, group: 0 });
+    expect(before).toMatchObject({ alt: "Old", width: 320, height: 200, group: 0 });
+    expect(again).toMatchObject({ id: after?.id, alt: "Again", group: 1 });
+    expect(card.body).toBe(
+      `<p>Look:</p><figure class="inf-pictures"><img  alt="The &amp; new" src="crew-picture:${after?.id}.png" width="640" height="400"><img src="crew-picture:${before?.id}.png" alt="Old" width="320" height="200"></figure><img src="crew-picture:${after?.id}.png" alt="Again" width="640" height="400"><img alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+    );
+    expect(store.files.picture(place, `${after?.id}.png`)).toEqual(png(640, 400));
+    expect(store.files.picture(place, `${before?.id}.png`)).toEqual(png(320, 200, 1));
+    expect(store.files.paths()).toHaveLength(1);
+
+    // The agent revises from the body it reads back; its own files may be gone by then.
+    const revised = emit(store, { id: "flour", body: `${card.body}<p>More.</p>` });
+    expect(revised).toMatchObject({ status: "shown", saved: { revision: 2, card: { pictures: card.pictures, body: `${card.body}<p>More.</p>` } } });
+    // Another card does not have them.
+    expect(refusalOf(emit(store, { id: "sugar", body: card.body }))).toBe(`Card picture refused: file not found: crew-picture:${after?.id}.png`);
+  });
+
+  it("refuses what it cannot keep in the ported words, and writes nothing", () => {
+    const store = testStore();
+    const file = (name: string, bytes: Buffer | string): void => writeFileSync(join(store.tmp, name), bytes);
+    file("a.png", png(4, 4));
+    file("cut.png", png(4, 4).subarray(0, 40));
+    file("a.gif", "GIF89a");
+    file("huge.png", png(4, 4));
+    truncateSync(join(store.tmp, "huge.png"), 8 * 1024 * 1024 + 1);
+    const refused = (body: string, cwd: string | undefined = store.tmp): string => refusalOf(emit(store, { body }, cwd === "" ? {} : { cwd }));
+    expect(refused('<img src="none.png" alt="x">')).toBe("Card picture refused: file not found: none.png");
+    expect(refused('<img src="a.png">')).toBe("Card picture refused: a.png needs alt text saying what it proves.");
+    expect(refused('<img src="a.png" alt=" ">')).toContain("needs alt text");
+    expect(refused('<img src="cut.png" alt="x">')).toBe("Card picture refused: cut.png is not a structurally valid PNG, JPEG or WebP.");
+    expect(refused('<img src="a.gif" alt="x">')).toContain("a.gif is not a structurally valid PNG, JPEG or WebP.");
+    expect(refused('<img src="huge.png" alt="x">')).toBe("Card picture refused: huge.png must be a regular file no larger than 8MB.");
+    expect(refused('<img src="." alt="x">')).toContain(". must be a regular file");
+    expect(refused('<img src="a.png" alt="x">', "")).toContain("there is no working copy here to name a picture from");
+    expect(refused('<figure data-inf-demo="run.mp4"><img src="a.png" alt="x"></figure>')).toContain("Card demo refused: this app cannot play a recording here");
+    expect(refused('<figure data-inf-sound="ring.mp3"></figure>')).toContain("Card sound refused: this app cannot play a sound clip here");
+    expect(refused('<script type="application/json" src="map.json"></script>')).toBe("Card data refused: this task cannot keep data files.");
+    // A card the kit refuses keeps no picture either.
+    expect(refusalOf(emit(store, { body: '<img src="a.png" alt="x">', actions: [{ id: "buy", label: "Buy flour" }] }, { cwd: store.tmp }))).toContain("a decision gives 2 or 3 actions");
     expect(store.files.paths()).toEqual([]);
-    expect(emit(store, { body: '<p>Look:</p><img alt="a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' })).toMatchObject({ status: "shown" });
+    expect(store.files.text("project-quizlab")).toBeUndefined();
+  });
+
+  it("refuses pictures of more than 64 MB together, a file named twice counting once", () => {
+    const store = testStore();
+    const big = (name: string, fill: number): void => {
+      const picture = png(4, 4, fill);
+      // One chunk more before the end, to fill the file up to the limit.
+      const length = 8 * 1024 * 1024 - picture.length - 12;
+      const pad = Buffer.alloc(length + 12);
+      pad.writeUInt32BE(length);
+      pad.write("tEXt", 4, "ascii");
+      writeFileSync(join(store.tmp, name), Buffer.concat([picture.subarray(0, -12), pad, picture.subarray(-12)]));
+    };
+    const names = Array.from({ length: 9 }, (_, at) => `p${at}.png`);
+    names.forEach(big);
+    const body = (shown: string[]): string => shown.map((name) => `<img src="${name}" alt="${name}">`).join("");
+    expect(refusalOf(emit(store, { body: body(names) }, { cwd: store.tmp }))).toContain("may total at most 64MB; show fewer or smaller ones.");
+    expect(emit(store, { body: body([...names.slice(0, 8), "p0.png"]) }, { cwd: store.tmp })).toMatchObject({ status: "shown" });
   });
 });
 

@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/cards.md
 audience: engineers, product
-holds: cards — how one is created and found, the backend's API, the command, where everything is kept, and the known limits
+holds: cards — how one is created and found, its pictures, its notice, how an answer reaches the agent, the backend's API, the command, where everything is kept, and the known limits
 kind: reference
 ---
 
@@ -19,8 +19,9 @@ agent → pomade-crew-card → Pomade's broker → backend → card file → ind
 ## Creating a card
 
 `emitCard` (`src/backend/emitCard.ts`) is the one way in. It finds the card the call's `id` names, runs the
-kit's `createCard` with what Crew knows, and then without a pause writes the file, keeps the writer's tab and
-session, and makes the index entry. A refused call writes nothing and gives the kit's words.
+kit's `createCard` with what Crew knows, and then without a pause copies the body's pictures, writes the file,
+keeps the writer's tab and session, and makes the index entry. A refused call writes nothing and gives the
+kit's words.
 
 - **The writer** is a session with no task of Crew's. Its card ids are `card-<scope>-<id>`, the scope eight
   characters made from the session's id, so a session resumed in another tab still revises its own cards.
@@ -31,13 +32,75 @@ session, and makes the index entry. A refused call writes nothing and gives the 
 - **A merge or discard card** needs a task to act on; for such a card the writer's scope stands as the task id.
 - **A message of the captain's** in the card's thread that no line answers makes the next revision answer it.
 
+## Pictures
+
+A body names a picture by its file: `<img src="shots/after.png" alt="The new timer">`. `pictureBody`
+(`src/backend/bodyPictures.ts`) checks and reads each one when the card is created, and rewrites that tag's
+`src`, `width` and `height`; every other byte of the body stays.
+
+- **The path** starts from the folder the command runs in, or is absolute. The agent may name any file.
+- **The checks:** a PNG, JPEG or WebP by its own bytes, at most 8 MB, 64 MB a card, with alt text. The first
+  that fails refuses the card, in Infinitary's words (`src/process/ported/core/pi/cardImages.ts`).
+- **The copy** is `<card-id>/<32 hex of its bytes>.<png|jpg|webp>` beside the card file, and the body names it
+  `crew-picture:<that file name>`. The scheme makes it no path, so an agent can send back the body it read with
+  `show`. Copies are never deleted: an earlier version in the thread may show them.
+- **An address** (`data:`, `https:`) is left as written, as Infinitary does; a frame draws only `data:`.
+- **A recording, a sound clip or a data file** named by the body (`data-inf-demo`, `data-inf-sound`, a JSON
+  `<script src>`) refuses the card, since Crew keeps no copy of one.
+
+To draw a card, a UI replaces each `src` of `cards.read`'s `pictures` by the bytes `cards.picture` gives. The
+`path` of each is what `pictures.show` and `tabs.openFile` take.
+
+## Notices
+
+Every open card has a notice in Pomade (`src/backend/cardNotices.ts`): the card's id is its key, "<agent's tab
+title>: <card title>" its title, and a click opens the route `card/<card-id>` (`src/cards/cardRoute.ts`) in the
+card's project. A card that is no longer open takes its notice back; with Pomade closed the withdrawal waits in
+Pomade's queue. A card whose file turned unreadable keeps its notice.
+
+Pomade keeps notices for one run. On `pomade.ready` of a new run the open cards are posted again; on a reconnect
+to the same run, or after the backend alone restarted, only what became open meanwhile.
+
+## The answer's way to the agent
+
+`deliverAnswer(place, text)` (`src/backend/answerDelivery.ts`) is the one way in. It writes the text to disk, returns,
+and sends it with `agentTabs.sendText`. It throws for a text Pomade can never send: a blank one, one of more than
+16384 characters, one that starts with "/" (`answerTextProblem`).
+
+- **To which tab:** the one the card's session is in now, wherever it was resumed. While no session is known, the
+  tab that wrote the card, and the call then names no session.
+- **Until it is sent** it is tried again when that agent's tab changes, when Pomade is ready, and 10 seconds after
+  the last try. Several texts for one card go in order.
+- **`cards.read`'s `delivery`** is `{ status: "delivered", at }`, `{ status: "waiting", why, reason }`, or `null`
+  when there was nothing to send. `cards.changed` tells when it changes. The `reason` is a sentence for the Owner
+  (`src/cards/deliveryWords.ts`):
+
+| `why` | |
+|---|---|
+| `sending` | not tried yet |
+| `no-pomade`, `not-ready` | Pomade is away, or still restores its tabs |
+| `no-agent` | neither this Mac nor the card's file names a writer |
+| `closed` | the session, or the tab, is not open |
+| `exited`, `needs-you`, `other-session`, `draft` | Pomade's refusals: no agent runs there, it waits at a prompt, the tab is on another session, the Owner's unsent text is in the input box |
+| `failed` | another refusal; the backend's log has it |
+
+## Open agent
+
+`cards.openAgent` (`src/backend/openAgent.ts`) focuses the tab the agent is in, found as for an answer. With no such
+tab it resumes the session in a new one, in the folder the agent ran in. `cards.read`'s `openAgent` says beforehand
+whether that can be done: `{ possible: true }` or `{ possible: false, reason }`. It cannot when the tab is closed
+and no session is known, when the card was written on another Mac and its session is in no tab, and when the agent
+ran outside the workspace.
+
 ## Where things are kept
 
 | What | Where | |
 |---|---|---|
-| card files and threads | `<workspace>/Apps/pomade-crew/cards/<owner>/` | the truth; travels with the workspace |
-| the writer's tab and session | `<app state>/card-agents/<owner>/<card-id>.json`: `{ tabId, sessionId \| null }` | this Mac's own, since a tab is; the card file names the session too |
+| card files and threads, kept pictures | `<workspace>/Apps/pomade-crew/cards/<owner>/` | the truth; travels with the workspace |
+| the writer's tab and session | `<app state>/card-agents/<owner>/<card-id>.json`: `{ tabId, sessionId, agentId, cwd }`, the last three `null` when unknown | this Mac's own, since a tab is; the card file names the session too |
 | the index | `<app state>/card-index.sqlite` | made anew from the files at every start |
+| answers | `<app state>/answers/<owner>/<card-id>.json`: `{ waiting: [text, …], deliveredAt \| null }` | read at a start; what waits is sent then |
+| what Pomade was told | `<app state>/notices.json`: `{ startId, posted: { <card-id>: revision } }` | for one run of Pomade |
 
 `<app state>` is Pomade's folder for the app (`POMADE_APP_STATE`).
 
@@ -57,16 +120,18 @@ Types in `src/cards/api.ts`; the handlers in `src/backend/cardService.ts`.
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file` | `{ status: "shown", cardId, title, revision }`, `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
+| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision }`, `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent }`, `newer` or `broken` with its `reason`, or `missing` |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace |
+| `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
+| `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 
 A `CardRow` of a file that cannot be read has `status` `newer` or `broken` and a `reason` instead of the
 card's attributes, and is in the list whatever `state` is asked for.
 
 **Event** `cards.changed`: `{ cards: [{ cardId, owner }] }`, when a card or its thread changed, whoever changed
-it. A frame subscribes to `pomade-crew:cards.changed` and reads its list again when an `owner` is its project.
+it, or its answer's delivery did. A frame subscribes to `pomade-crew:cards.changed` and reads its list again when an `owner` is its project.
 Changes made while Pomade is closed are not told: a frame reads when it connects.
 
 ## The command
@@ -99,8 +164,11 @@ reads `--body-file` and `@file` itself, with the agent's own rights. The kit's w
 - **Parameters not offered**, since Crew would take them and do nothing: `files`, `reads`, `sql`,
   `presentation`, `since_seen`, `parts`, `validation_request`, `allows`, `standing`, `contribution_reason`,
   `operation_id` (`NOT_OFFERED` in `src/cards/cardCall.ts`).
-- **Pictures:** Crew keeps no copies, so a body whose `<img>` names a file or an address is refused; a `data:`
-  picture or svg in the body works.
+- **Pictures by address:** an `<img>` that names `https:` or `file:` is taken and shows nothing. So does a font file
+  a style sheet names: the text falls back to another typeface.
+- **An answer can arrive twice** when the connection to Pomade ends while it is being sent: Crew cannot know whether
+  it was typed, and sends it again.
+- The same card id in two projects' folders has one notice.
 - A card emitted before Pomade knows the session is under the tab's scope; once the session is known, its
   agent cannot revise that card.
 - Help and some refusals name tools and commands Crew does not have yet.

@@ -321,9 +321,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (126)
+## Messages (133)
 
-### Ported (81)
+### Ported (83)
 
 | Infinitary | Crew |
 |---|---|
@@ -371,6 +371,8 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/wakes.ts` | `src/process/ported/core/orchestrator/wakes.ts` |
 | `src/core/overflow.ts` | `src/process/ported/core/overflow.ts` |
 | `src/core/personal/panelReadWords.ts` | `src/process/ported/core/personal/panelReadWords.ts` |
+| `src/core/pi/cardImages.ts` | `src/process/ported/core/pi/cardImages.ts` |
+| `src/core/pictureFormat.ts` | `src/process/ported/core/pictureFormat.ts` |
 | `src/core/placed/lineWait.ts` | `src/process/ported/core/placed/lineWait.ts` |
 | `src/core/prompts/appCardThread.ts` | `src/process/ported/core/prompts/appCardThread.ts` |
 | `src/core/prompts/browserSlotFree.ts` | `src/process/ported/core/prompts/browserSlotFree.ts` |
@@ -416,21 +418,24 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/reportIntake.ts` | Held at `src/process/ported/core/orchestrator/reportIntake.ts`. Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four. |
 | `src/core/orchestrator/settleRefusals.ts` | Held at `src/process/ported/core/orchestrator/settleRefusals.ts`. One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label. |
 
-### Not ported (43)
+### Not ported (48)
 
 | Infinitary | Why |
 |---|---|
 | `src/core/decisions/correctionTypes.ts` | Crew holds it only as a stand-in (src/process/local/core/decisions/correctionTypes.ts): the notice wakes read its correction types, which upstream derives from zod schemas: mechanism. |
 | `src/core/devices/captainPlaces.ts` | Crew holds it only as a stand-in (src/process/local/core/devices/captainPlaces.ts): the wakes read the type of the place the captain wrote from. Telling places apart is mechanism. |
+| `src/core/fontFormat.ts` | Reads a project's font file a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs. |
 | `src/core/forge/index.ts` | Crew holds it only as a stand-in (src/process/local/core/forge/index.ts): the messages read its types: where a project lives and what a host answered. Reading a host is mechanism; the messages take its facts as inputs. |
 | `src/core/freeze/freezeRecorder.ts` | Crew holds it only as a stand-in (src/process/local/core/freeze/freezeRecorder.ts): the notice wakes read its freeze line type. Recording a freeze is mechanism. |
 | `src/core/freeze/freezeTally.ts` | Crew holds it only as a stand-in (src/process/local/core/freeze/freezeTally.ts): the notice wakes read its freeze tally types, which upstream derives from zod schemas: mechanism. |
+| `src/core/gifFormat.ts` | Reads a GIF recording a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs. |
 | `src/core/orchestrator/accountRefusals.ts` | All mechanism: one wake per account for the same provider refusal, keyed and kept in memory; the wake's words are in outageWakes. |
 | `src/core/orchestrator/heldWords.ts` | All mechanism: which inbox rows a crewmate's conversation still holds after a failed turn, kept in memory; it holds no words. |
 | `src/core/orchestrator/keptMergeStop.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/keptMergeStop.ts): the idle wakes read its stop type. Keeping a merge stopped is mechanism. |
 | `src/core/orchestrator/seat.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seat.ts): the notice wakes read its pause class. The module is the first mate's seat: the session it runs in, mechanism. |
 | `src/core/orchestrator/seatDigest.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seatDigest.ts): the notice wakes read its turn digest type. Making the digest is mechanism. |
 | `src/core/orchestrator/threadWords.ts` | The feed's lines the captain reads (a firstmate_note broadcast to the app's window), not words served to an agent. |
+| `src/core/pi/fontFaces.ts` | Finds the font files a card's style sheets name: mechanism, with no words. Crew keeps no copies of fonts. |
 | `src/core/placed/crewMemoryNotices.ts` | Crew holds it only as a stand-in (src/process/local/core/placed/crewMemoryNotices.ts): the job wakes read its memory notice facts. Watching a computer's memory is mechanism. |
 | `src/core/placed/diskWarning.ts` | Crew holds it only as a stand-in (src/process/local/core/placed/diskWarning.ts): the notice wakes read its volume type, served as data. Watching disks is mechanism. |
 | `src/core/placed/leftBehindNotices.ts` | Crew holds it only as a stand-in (src/process/local/core/placed/leftBehindNotices.ts): the notice wakes read its left-behind types; a notice names a run's key and serves the rest as data. Finding what was left behind is mechanism. |
@@ -441,11 +446,13 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/secrets/bring.ts` | Crew holds it only as a stand-in (src/process/local/core/secrets/bring.ts): the delivery wakes read the type of an ended move of secrets. Keeping secrets is mechanism. |
 | `src/core/secrets/requests.ts` | Crew holds it only as a stand-in (src/process/local/core/secrets/requests.ts): the messages read its use receipt types. Running a command with secrets is mechanism. |
 | `src/core/session/session.ts` | Crew holds it only as a stand-in (src/process/local/core/session/session.ts): the messages read its renewal types. The module is the agent session: mechanism. |
+| `src/core/soundFormat.ts` | Reads a sound clip a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs. |
 | `src/core/storage/inboxStore.ts` | Crew holds it only as a stand-in (src/process/local/core/storage/inboxStore.ts): the wake envelope names its version. The module is the app's durable inbox: mechanism. |
 | `src/core/storage/scheduleStore.ts` | Crew holds it only as a stand-in (src/process/local/core/storage/scheduleStore.ts): the notes read its automation record type, naming a rule by its name or the start of its prompt. The store of automations is mechanism. |
 | `src/core/storage/taskRecordTypes.ts` | Crew holds it only as a stand-in (src/process/local/core/storage/taskRecordTypes.ts): the messages read its record types. The store of tasks is mechanism. |
 | `src/core/storage/usageStore.ts` | Crew holds it only as a stand-in (src/process/local/core/storage/usageStore.ts): the turn wakes type a task's latest usage row by it. The usage ledger is mechanism. |
 | `src/core/tasks/taskOrigin.ts` | Crew holds it only as a stand-in (src/process/local/core/tasks/taskOrigin.ts): the report wakes read its relayed words type. Tracing a task's origin is mechanism. |
+| `src/core/videoFormat.ts` | Reads an MP4 recording a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs. |
 | `src/core/workspace/repoRegistry.ts` | Crew holds it only as a stand-in (src/process/local/core/workspace/repoRegistry.ts): the messages look a repository up to name its host and list the ones a refusal passes. The list of registered repositories is mechanism. |
 | `src/shared/afterMerge.ts` | Crew holds it only as a stand-in (src/process/local/shared/afterMerge.ts): the delivery wakes read its after-merge step types. Running the steps is mechanism. |
 | `src/shared/authFailure.ts` | Crew holds it only as a stand-in (src/process/local/shared/authFailure.ts): the outage wakes read its cut-off class. Telling a sign-in failure apart is mechanism. |

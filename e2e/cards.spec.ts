@@ -1,7 +1,7 @@
 // Cards end to end, as an agent in a Pomade terminal has them: the built command and backend as
 // processes, the fake host between them, the card files on disk.
 
-import { access, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test as base } from "@playwright/test";
@@ -52,7 +52,12 @@ test("emit writes the card's file and index entry and prints its id; show, list 
 
   const saved = await cardIn(fileOf(crew, cardId));
   expect(saved).toMatchObject({ owner: { kind: "project", id: AGENT.projectId }, session: AGENT.sessionId, revision: 1, state: "open", card: { title: "Flour is low", meta: AGENT.title } });
-  expect(JSON.parse(await readFile(join(crew.state, "card-agents", `project-${AGENT.projectId}`, `${cardId}.json`), "utf8"))).toEqual({ tabId: AGENT.tabId, sessionId: AGENT.sessionId });
+  expect(JSON.parse(await readFile(join(crew.state, "card-agents", `project-${AGENT.projectId}`, `${cardId}.json`), "utf8"))).toEqual({
+    tabId: AGENT.tabId,
+    sessionId: AGENT.sessionId,
+    agentId: AGENT.agentId,
+    cwd: join(crew.tmp, "ws/Projects/quizlab"),
+  });
 
   const shown = await crew.card(["show", cardId]);
   expect(shown.exitCode).toBe(0);
@@ -130,6 +135,71 @@ test("an answer in the file, a broken file and a deleted index all reach the age
   expect(listed).toContain("count: 2\n");
   expect(listed).toContain(`${cardId},Buy flour?,decision,answered,Buy flour,`);
   expect(listed).toMatch(/card-shelf-half,.*,broken,/);
+});
+
+test("a card's picture is kept beside it, and one that is not there refuses the card", async ({ crew }) => {
+  const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await mkdir(join(crew.tmp, "shots"));
+  await writeFile(join(crew.tmp, "shots/shelf.png"), picture);
+  const emitted = await crew.card(["emit", "--id", "shelf", "--title", "The shelf", "--body", '<p>Now:</p><img src="shots/shelf.png" alt="An empty shelf">']);
+  const cardId = idOf(emitted.stdout);
+  const saved = await cardIn(fileOf(crew, cardId));
+  const name = /crew-picture:([0-9a-f]{32}\.png)/.exec(saved.card.body)?.[1] ?? "none";
+  expect(saved.card.body).toBe(`<p>Now:</p><img src="crew-picture:${name}" alt="An empty shelf" width="1" height="1">`);
+  expect(await readFile(join(crew.cards, `project-${AGENT.projectId}`, cardId, name))).toEqual(picture);
+  expect(await crew.fake.callApi("cards.read", { cardId })).toMatchObject({ pictures: [{ path: `Apps/pomade-crew/cards/project-${AGENT.projectId}/${cardId}/${name}`, alt: "An empty shelf" }] });
+
+  expect(await crew.card(["emit", "--title", "x", "--body", '<img src="shots/none.png" alt="x">'])).toMatchObject({
+    exitCode: 1,
+    stdout: 'error: "Card picture refused: file not found: shots/none.png"\ncode: REFUSED\n',
+  });
+});
+
+test("an open card has a notice until it is answered; a new run of Pomade gets the open ones, a reconnect nothing", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
+  const other = idOf((await crew.card(["emit", "--id", "sugar", "--title", "Sugar is low", "--body", "<p>Half a bag.</p>"])).stdout);
+  const keys = (): (string | undefined)[] => crew.fake.notices.map(({ key }) => key).sort();
+  await expect.poll(keys).toEqual([cardId, other].sort());
+  expect(crew.fake.notices.find(({ key }) => key === cardId)).toEqual({
+    title: "Quiz timer: Flour is low",
+    key: cardId,
+    action: { kind: "openApp", route: `card/${cardId}`, projectId: AGENT.projectId },
+  });
+
+  await answerInFile(fileOf(crew, cardId), { button: "note-done", revision: 1 });
+  await expect.poll(keys).toEqual([other]);
+
+  // The same run again: its notices are still in Pomade, which this fake one forgot, so none may come.
+  await crew.restartPomade("run-1");
+  const third = idOf((await crew.card(["emit", "--id", "salt", "--title", "Salt is low", "--body", "<p>A pinch.</p>"])).stdout);
+  await expect.poll(keys).toEqual([third]);
+  await crew.restartPomade("run-2");
+  await expect.poll(keys).toEqual([other, third].sort());
+});
+
+test("an answer kept for an agent reaches its session once the agent can take it", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
+  crew.fake.updateAgentTab(AGENT.tabId, { state: "needs-you" });
+  // An answer from an earlier run of the backend: what it had not sent is in its state.
+  await crew.stopBackend();
+  await mkdir(join(crew.state, "answers", `project-${AGENT.projectId}`), { recursive: true });
+  await writeFile(join(crew.state, "answers", `project-${AGENT.projectId}`, `${cardId}.json`), JSON.stringify({ waiting: ["The captain read it."], deliveredAt: null }));
+  await crew.startBackend();
+  const delivery = async (): Promise<unknown> => ((await crew.fake.callApi("cards.read", { cardId })) as { delivery: unknown }).delivery;
+  await expect.poll(delivery).toMatchObject({ status: "waiting", why: "needs-you" });
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+  crew.fake.updateAgentTab(AGENT.tabId, { state: "idle" });
+  await expect.poll(delivery).toMatchObject({ status: "delivered" });
+  expect(crew.fake.sentAgentTexts).toEqual([{ tabId: AGENT.tabId, text: "The captain read it." }]);
+});
+
+test("Open agent focuses the agent's tab, and resumes its session when the tab is closed", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
+  expect(await crew.fake.callApi("cards.openAgent", { cardId })).toEqual({ status: "opened", tabId: AGENT.tabId });
+  expect(crew.fake.focusedAgentTabs).toEqual([AGENT.tabId]);
+  crew.fake.closeAgentTab(AGENT.tabId);
+  expect(await crew.fake.callApi("cards.openAgent", { cardId })).toMatchObject({ status: "opened" });
+  expect(crew.fake.openedAgentTabs).toMatchObject([{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, projectId: AGENT.projectId, cwd: "Projects/quizlab" }]);
 });
 
 test("the command says when it is in no Pomade terminal, when Crew does not answer and when Pomade is closed", async ({ crew }) => {

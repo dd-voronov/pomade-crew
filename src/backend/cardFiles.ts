@@ -2,17 +2,23 @@
 // that imports the kit's file functions, and only the backend loads it, so one process writes the folder:
 // nothing locks a card file against a second writer. Lint refuses the import anywhere else.
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import type { CardChange, CardPlace, CardProblem, NewCardMessage, SavedCard, ThreadEntry } from "pomade-kit/cards";
+import { cardPaths } from "pomade-kit/cards";
 import { addCardMessage, type CardOnDisk, readCardFile, readCardThread, reviseCardFile, writeCardFile } from "pomade-kit/cards/node";
 
 /** How a card file's name ends; a file being written ends in `.tmp` until it is whole. */
 export const CARD_FILE_END = ".card.json";
 export const THREAD_FILE_END = ".thread.jsonl";
 
-export const cardsFolderOf = (workspace: string): string => join(workspace, "Apps", "pomade-crew", "cards");
+/** The cards folder, relative to the workspace. */
+export const CARDS_FOLDER = "Apps/pomade-crew/cards";
+export const cardsFolderOf = (workspace: string): string => join(workspace, CARDS_FOLDER);
+
+/** Where a card's kept picture is, relative to the cards folder: in the card's own folder, beside its file. */
+export const picturePath = (place: CardPlace, name: string): string => `${cardPaths(place).files}/${name}`;
 
 export type CardFiles = {
   readonly folder: string;
@@ -21,6 +27,10 @@ export type CardFiles = {
   /** Writes a new card, or the next revision of the card that is there. */
   put(saved: SavedCard): CardChange;
   addMessage(place: CardPlace, message: NewCardMessage): { ok: true; number: number } | CardProblem;
+  /** Keeps a picture in the card's folder; its name is made of its bytes, so one already there is the same. */
+  keepPicture(place: CardPlace, name: string, bytes: Buffer): void;
+  /** A kept picture's bytes; undefined when it is not there. */
+  picture(place: CardPlace, name: string): Buffer | undefined;
   /** The path of every card file, whatever it holds, relative to the folder. */
   paths(): string[];
   /** A file's text; undefined when it is gone. */
@@ -39,12 +49,26 @@ function whenThere<T>(read: () => T): T | undefined {
 }
 
 export function cardFiles(folder: string): CardFiles {
+  const picture = (place: CardPlace, name: string): Buffer | undefined => whenThere(() => readFileSync(join(folder, picturePath(place, name))));
   return {
     folder,
     read: (place) => readCardFile(folder, place),
     thread: (place) => readCardThread(folder, place),
     put: (saved) => (saved.revision === 1 ? writeCardFile(folder, saved) : reviseCardFile(folder, saved)),
     addMessage: (place, message) => addCardMessage(folder, place, message),
+    keepPicture: (place, name, bytes) => {
+      if (picture(place, name)?.equals(bytes)) return;
+      const path = join(folder, picturePath(place, name));
+      mkdirSync(dirname(path), { recursive: true });
+      try {
+        writeFileSync(`${path}.tmp`, bytes);
+        renameSync(`${path}.tmp`, path);
+      } catch (error) {
+        rmSync(`${path}.tmp`, { force: true });
+        throw error;
+      }
+    },
+    picture,
     paths: () =>
       (whenThere(() => readdirSync(folder, { withFileTypes: true })) ?? [])
         .filter((entry) => entry.isDirectory())

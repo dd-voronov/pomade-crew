@@ -11,6 +11,7 @@ import { cardIndexEntry, cardPaths, type CardOwner, cardPlaceOf, type CardPlace,
 
 import type { CardList, CardRow } from "../cards/api.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
+import { decodeEntities } from "./htmlTags.ts";
 
 const SCHEMA = `
   CREATE TABLE cards (
@@ -55,21 +56,13 @@ export function ownerOfPath(path: string): CardOwner | null {
 
 export const cardIdOfPath = (path: string): string => path.slice(path.indexOf("/") + 1, -CARD_FILE_END.length);
 
-const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-
 /** The words of a card's html body, for the search. */
 export function bodyText(html: string): string {
-  return html
+  const text = html
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
-      if (name !== undefined) return ENTITIES[name.toLowerCase()] ?? whole;
-      const code = decimal !== undefined ? Number(decimal) : Number.parseInt(hex ?? "", 16);
-      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    })
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/<[^>]*>/g, " ");
+  return decodeEntities(text).replace(/\s+/g, " ").trim();
 }
 
 type Values = Record<string, SQLInputValue>;

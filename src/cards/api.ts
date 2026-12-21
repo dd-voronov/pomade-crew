@@ -12,9 +12,13 @@ export const CARD_METHODS = {
   search: "cards.search",
   /** `ReadRequest` → `ReadAnswer`: one card whole, from its file, with its thread. */
   read: "cards.read",
+  /** `PictureRequest` → `PictureAnswer`: the bytes of a picture in a card's body, for a frame to draw. */
+  picture: "cards.picture",
+  /** `OpenAgentRequest` → `OpenAgentAnswer`: brings the terminal of the agent that wrote a card to the front. */
+  openAgent: "cards.openAgent",
 } as const;
 
-/** Published when cards change, whoever changed them; its payload is `CardsChanged`. */
+/** Published when cards change, whoever changed them, or an answer's delivery does; its payload is `CardsChanged`. */
 export const CARDS_CHANGED = "cards.changed";
 export type CardsChanged = { cards: { cardId: string; owner: CardOwner | null }[] };
 
@@ -27,6 +31,8 @@ export type EmitRequest = {
   params: EmitCardParams;
   /** The text of the call's `body_file`, read where the agent runs. */
   bodyFile?: string;
+  /** The folder the agent made the call in, absolute: a picture's relative path starts there. */
+  cwd?: string;
 };
 export type EmitAnswer =
   | { status: "shown"; cardId: string; title: string; revision: number }
@@ -73,12 +79,63 @@ export type CardRow = {
 /** `count` is every match; `cards` stops at the limit. */
 export type CardList = { count: number; cards: CardRow[] };
 
-/** The tab and session of the agent that wrote the card's last version, as Crew on this Mac saw them. */
-export type CardAgent = { tabId: string; sessionId: string | null };
+/**
+ * The agent that wrote the card's last version, as Crew on this Mac saw it: its tab, its session, its id in
+ * Pomade's roster and the absolute folder it runs in, each null when Pomade did not know it.
+ */
+export type CardAgent = { tabId: string; sessionId: string | null; agentId: string | null; cwd: string | null };
 
 export type CardLine = { number: number; who: CardMessageWho; text: string; at: number };
 
+/** A picture of a card's body, in the body's order; one the body shows twice is here twice. */
+export type CardPictureFile = {
+  /** The `src` of its `<img>` in the body, and what `cards.picture` takes. */
+  src: string;
+  /** Its file, relative to the workspace: what `pictures.show` and `tabs.openFile` take. */
+  path: string;
+  alt: string;
+  width: number;
+  height: number;
+};
+
+/** Why an answer has not reached its agent yet; `DELIVERY_WORDS` says each for a person. */
+export type DeliveryWait =
+  | "sending"
+  | "no-pomade"
+  | "not-ready"
+  | "no-agent"
+  | "closed"
+  | "exited"
+  | "needs-you"
+  | "other-session"
+  | "draft"
+  | "failed";
+
+/** Where a card's answer is on its way to the agent. */
+export type CardDelivery = { status: "delivered"; at: number } | { status: "waiting"; why: DeliveryWait; reason: string };
+
+/** Whether "Open agent" can do something; `reason` is for a person. */
+export type AgentReach = { possible: true } | { possible: false; reason: string };
+
 export type ReadAnswer =
-  | { status: "ok"; saved: SavedCard; thread: CardLine[]; agent: CardAgent | null }
+  | {
+      status: "ok";
+      saved: SavedCard;
+      thread: CardLine[];
+      agent: CardAgent | null;
+      pictures: CardPictureFile[];
+      /** `null` while nothing was sent to the agent for this card. */
+      delivery: CardDelivery | null;
+      openAgent: AgentReach;
+    }
   | { status: "newer" | "broken"; reason: string }
   | { status: "missing" };
+
+export type PictureRequest = Scope & { cardId: string; src: string };
+export type PictureAnswer = { status: "ok"; type: "image/png" | "image/jpeg" | "image/webp"; base64: string } | { status: "missing" };
+
+export type OpenAgentRequest = Scope & { cardId: string };
+export type OpenAgentAnswer =
+  | { status: "opened"; tabId: string }
+  /** There is no session to go to, or Pomade refused; the reason is for a person. */
+  | { status: "unavailable"; reason: string };

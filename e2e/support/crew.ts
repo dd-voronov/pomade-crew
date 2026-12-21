@@ -9,11 +9,16 @@ import { fileURLToPath } from "node:url";
 
 import { expect } from "@playwright/test";
 import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
-import { serveFakeHost } from "pomade-kit/fake-host/node";
+import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
+
+const PROJECTS = [
+  { id: "quizlab", name: "QuizLab", root: "Projects/quizlab" },
+  { id: "bakery", name: "Bakery", root: "Projects/bakery" },
+];
 
 /** The agent every world starts with, in the project `quizlab`. */
 export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", sessionId: "5f0c-session", title: "Quiz timer" };
@@ -21,7 +26,8 @@ export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", 
 export type Finished = { exitCode: number | null; stdout: string; stderr: string };
 
 export type CrewWorld = {
-  fake: FakeHost;
+  /** The Pomade that runs now. */
+  readonly fake: FakeHost;
   tmp: string;
   /** `<workspace>/Apps/pomade-crew/cards`. */
   cards: string;
@@ -29,6 +35,8 @@ export type CrewWorld = {
   state: string;
   startBackend(): Promise<void>;
   stopBackend(): Promise<void>;
+  /** Pomade goes away and comes back with its tabs as they were and no notices: in the run `startId` names. */
+  restartPomade(startId: string): Promise<void>;
   /** Runs `pomade-crew-card` in the agent's terminal, or with another environment. */
   card(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
   dispose(): Promise<void>;
@@ -45,29 +53,45 @@ export async function createCrewWorld(): Promise<CrewWorld> {
   await cp(DIST, app, { recursive: true });
   await mkdir(workspace);
   await mkdir(join(tmp, "home"));
-  const fake = createFakeHost({
-    manifest,
-    workspaceRoot: workspace,
-    projects: [
-      { id: "quizlab", name: "QuizLab", root: "Projects/quizlab" },
-      { id: "bakery", name: "Bakery", root: "Projects/bakery" },
-    ],
-    agentTabs: [AGENT],
-  });
-  const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
+  const startPomade = async (startId: string): Promise<{ fake: FakeHost; pomade: FakeSocket }> => {
+    const fake = createFakeHost({
+      manifest,
+      startId,
+      workspaceRoot: workspace,
+      projects: PROJECTS,
+      files: { "Projects/quizlab/notes.md": "" },
+      agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }],
+      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }],
+    });
+    const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
+    fake.ready();
+    return { fake, pomade };
+  };
+  let { fake, pomade } = await startPomade("run-1");
   const base = { PATH: process.env.PATH ?? "", HOME: join(tmp, "home"), POMADE_HOME: join(tmp, "home") };
   let backend: ChildProcess | undefined;
+  let said = "";
+  /** The backend says it is connected once more than it had. */
+  const connects = (times: number): Promise<void> => expect.poll(() => said.split("connected to Pomade").length - 1, { message: "the backend serves its API" }).toBeGreaterThanOrEqual(times);
 
   const world: CrewWorld = {
-    fake,
+    get fake() {
+      return fake;
+    },
     tmp,
     cards: join(workspace, "Apps/pomade-crew/cards"),
     state: pomade.appState,
     async startBackend() {
       backend = spawn(process.execPath, [join(app, manifest.backend.entry)], { env: { ...base, ...pomade.env() }, stdio: ["ignore", "pipe", "inherit"] });
-      let said = "";
+      said = "";
       backend.stdout?.on("data", (chunk: Buffer) => (said += chunk.toString()));
-      await expect.poll(() => said, { message: "the backend serves its API" }).toContain("connected to Pomade");
+      await connects(1);
+    },
+    async restartPomade(startId) {
+      const times = said.split("connected to Pomade").length;
+      await pomade.close();
+      ({ fake, pomade } = await startPomade(startId));
+      await connects(times);
     },
     async stopBackend() {
       if (!backend) return;

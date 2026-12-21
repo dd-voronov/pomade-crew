@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { type CardOwner, createCard, type EmitCardParams, type SavedCard } from "pomade-kit/cards";
+import { createFakeHost, type FakeAgentTabSeed, type FakeHost } from "pomade-kit/fake-host";
+import { connect, type HostClient } from "pomade-kit/sdk";
 import { onTestFinished } from "vitest";
 
+import manifest from "../../app/manifest.json" with { type: "json" };
+import type { CardAgent } from "../cards/api.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles } from "./cardFiles.ts";
 import { openCardIndex } from "./cardIndex.ts";
@@ -15,6 +19,23 @@ import type { CardStore } from "./emitCard.ts";
 export const NOW = 1_800_000_000_000;
 export const QUIZLAB: CardOwner = { kind: "project", id: "quizlab" };
 export const BAKERY: CardOwner = { kind: "project", id: "bakery" };
+
+/** The agent of the tests, as Crew keeps it. */
+export const AGENT: CardAgent = { tabId: "tab-1", sessionId: "s-1", agentId: "claude", cwd: "/Users/me/ws/quizlab" };
+
+/** A whole PNG of this size, as far as its structure goes; `fill` makes two of one size differ. */
+export function png(width: number, height: number, fill = 0): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    return Buffer.concat([length, Buffer.from(type, "ascii"), data, Buffer.alloc(4)]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", Buffer.from([fill])), chunk("IEND", Buffer.alloc(0))]);
+}
 
 export const CHOICES: NonNullable<EmitCardParams["actions"]> = [
   { id: "buy", label: "Buy flour", default: true },
@@ -69,4 +90,27 @@ export function savedCard(id: string, params: Partial<EmitCardParams> = {}, over
   if (!made.ok) throw new Error(made.refusal);
   if (made.kind !== "card") throw new Error("A reply, not a card.");
   return made.saved;
+}
+
+/** The folder the fake Pomade's workspace stands for. */
+export const WORKSPACE = "/Users/me/ws";
+
+/** The kit's fake Pomade with the tests' agent in a tab, and a client of it. */
+export async function testPomade(options: { startId?: string; agentTabs?: FakeAgentTabSeed[] } = {}): Promise<{ fake: FakeHost; host: HostClient }> {
+  const fake = createFakeHost({
+    manifest,
+    workspaceRoot: WORKSPACE,
+    projects: [
+      { id: "quizlab", name: "QuizLab", root: "quizlab" },
+      { id: "bakery", name: "Bakery", root: "bakery" },
+    ],
+    agentTabs: [{ tabId: "tab-1", projectId: "quizlab", agentId: "claude", sessionId: "s-1", title: "Count the shelf", cwd: `${WORKSPACE}/quizlab` }],
+    files: { "quizlab/recipe.md": "" },
+    sessions: [{ agentId: "claude", sessionId: "s-1", cwd: "quizlab" }],
+    ...options,
+  });
+  const connected = await connect({ transport: fake.transport });
+  if (connected.status !== "connected") throw new Error(connected.status);
+  onTestFinished(() => connected.host.close());
+  return { fake, host: connected.host };
 }

@@ -1,0 +1,2608 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/batches/lineBehind.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/batches/lineBehind.ts",
+      "cut": {
+        "lines": [[1, 1], [4, 19], [30, 60], [105, 112]],
+        "why": "Only behindNotePlain, mergeWaitWords, LineBehind, behindChain, BEHIND_WAIT_WORDS, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { MergeWait } from \"../storage/taskRecordTypes\";"
+          ],
+          "ported": [
+            "import type { MergeWait } from \"../../../local/core/storage/taskRecordTypes.ts\";"
+          ],
+          "why": "MergeWait is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/integrations/commandWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/integrations/commandWords.ts",
+      "cut": {
+        "lines": [[9, 14], [45, 50]],
+        "why": "Only FROM_THE_COMMAND, fromWords, INTEGRATIONS_COMMAND, INFINITARY_COMMAND, SPOKEN_ON_A_CALL, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/jobs/jobManager.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/jobs/jobManager.ts",
+      "cut": {
+        "lines": [[1, 57], [66, 764]],
+        "why": "Only JOB_ID, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/accountRefusals.ts",
+      "state": "not-ported",
+      "reason": "All mechanism: one wake per account for the same provider refusal, keyed and kept in memory; the wake's words are in outageWakes."
+    },
+    {
+      "upstream": "src/core/orchestrator/captainWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/captainWakes.ts",
+      "cut": {
+        "lines": [[444, 447], [762, 780], [784, 795]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice, and the test whether a steer closed a card are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  type CardAnswer,",
+            "  type CardEffect,",
+            "  type ChoiceCarriedRecord,",
+            "  TURN_IMAGES_MAX,",
+            "} from \"@shared/cards\";"
+          ],
+          "ported": [
+            "import { TURN_IMAGES_MAX } from \"@shared/cards\";",
+            "import type { CardAnswer, CardEffect, ChoiceCarriedRecord } from \"../../../local/shared/cards.ts\";"
+          ],
+          "why": "CardAnswer, CardEffect, ChoiceCarriedRecord are types the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { ProjectSetupOutcome, ProjectSetupRowOutcome } from \"@shared/projectSetup\";"
+          ],
+          "ported": [
+            "import type { ProjectSetupOutcome, ProjectSetupRowOutcome } from \"../../../local/shared/projectSetup.ts\";"
+          ],
+          "why": "ProjectSetupOutcome, ProjectSetupRowOutcome are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { WriteAskOutcome } from \"@shared/writeAsk\";"
+          ],
+          "ported": [
+            "import type { WriteAskOutcome } from \"../../../local/shared/writeAsk.ts\";"
+          ],
+          "why": "WriteAskOutcome is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { CaptainInputPlace } from \"../devices/captainPlaces\";"
+          ],
+          "ported": [
+            "import type { CaptainInputPlace } from \"../../../local/core/devices/captainPlaces.ts\";"
+          ],
+          "why": "CaptainInputPlace is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { MessageFile } from \"../overflow\";"
+          ],
+          "ported": [
+            "import type { MessageFile } from \"../../../local/core/overflow.ts\";"
+          ],
+          "why": "MessageFile writes a long text to a file and caps it: mechanism, served by Crew's stand-in (see the overflow row)."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeFacts, WakeLane } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeFacts, WakeLane } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/cardMutationText.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/cardMutationText.ts",
+      "cut": {
+        "lines": [[2, 57], [72, 113]],
+        "why": "Only the name of a card line's writer, which a response refusal reads, is ported here; the rest of the file is words of card changes, read with the card tool."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { CardMessage, CardMutation } from \"@shared/cards\";"
+          ],
+          "ported": [
+            "import type { CardMessage } from \"../../../local/shared/cards.ts\";"
+          ],
+          "why": "CardMessage is a type the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/carefulReview.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/carefulReview.ts",
+      "cut": {
+        "lines": [[2, 5], [14, 68], [79, 142]],
+        "why": "Only unstartedReviewWords, UnstartedReview, CarefulReviewOwed, effectList, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/ciFact.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/ciFact.ts",
+      "cut": {
+        "lines": [[1, 2], [22, 38]],
+        "why": "Only ciFactWords, CiReadingFact, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/crewSession.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/crewSession.ts",
+      "cut": {
+        "lines": [[1, 3], [5, 15], [17, 36], [50, 50], [54, 278], [329, 350], [468, 664]],
+        "why": "Only crewmateRestartText, CrewmateRestart, promptChangeWords, repairRules, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { appTool, withAppToolWords } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { appTool } from \"../axi/appToolWords\";"
+          ],
+          "why": "WithAppToolWords was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import {",
+            "  ANTIGRAVITY_TOKEN,",
+            "  type ContractStamp,",
+            "  LOCAL_MACHINE_ID,",
+            "  type RenewalParts,",
+            "  type SessionBackend,",
+            "  type SessionBinding,",
+            "  type SessionRenewal,",
+            "  type SessionResume,",
+            "  type SessionSpec,",
+            "  type TaskShell,",
+            "  type ThinkingLevel,",
+            "} from \"../session/session\";"
+          ],
+          "ported": [
+            "import { type RenewalParts, type SessionRenewal } from \"../../../local/core/session/session.ts\";"
+          ],
+          "why": "RenewalParts, SessionRenewal are types only, served by Crew's stand-in; ANTIGRAVITY_TOKEN, ContractStamp, LOCAL_MACHINE_ID, SessionBackend, SessionBinding, SessionResume, SessionSpec, TaskShell, ThinkingLevel were read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/crewStartedWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/crewStartedWords.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/deliveryWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/deliveryWakes.ts",
+      "cut": {
+        "lines": [[999, 1193]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type {",
+            "  AfterMergeShown,",
+            "  FiledAfterMergeStep,",
+            "  FirstmateAfterMergeStep,",
+            "  RaisedRequiredAction,",
+            "} from \"@shared/afterMerge\";"
+          ],
+          "ported": [
+            "import type {",
+            "  AfterMergeShown,",
+            "  FiledAfterMergeStep,",
+            "  FirstmateAfterMergeStep,",
+            "  RaisedRequiredAction,",
+            "} from \"../../../local/shared/afterMerge.ts\";"
+          ],
+          "why": "AfterMergeShown, FiledAfterMergeStep, FirstmateAfterMergeStep, RaisedRequiredAction are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { SecretAskEnded } from \"../secrets/asks\";"
+          ],
+          "ported": [
+            "import type { SecretAskEnded } from \"../../../local/core/secrets/asks.ts\";"
+          ],
+          "why": "SecretAskEnded is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { SecretBringEnded } from \"../secrets/bring\";"
+          ],
+          "ported": [
+            "import type { SecretBringEnded } from \"../../../local/core/secrets/bring.ts\";"
+          ],
+          "why": "SecretBringEnded is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { EndedUseReceipt } from \"../secrets/requests\";"
+          ],
+          "ported": [
+            "import type { EndedUseReceipt } from \"../../../local/core/secrets/requests.ts\";"
+          ],
+          "why": "EndedUseReceipt is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { SettleRefusal } from \"../tasks/taskGraph\";"
+          ],
+          "ported": [
+            "import type { SettleRefusal } from \"../../../local/core/tasks/taskGraph.ts\";"
+          ],
+          "why": "SettleRefusal is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeFacts, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeFacts, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "      comments: import(\"@shared/pullComments\").PullCommentFact[];"
+          ],
+          "ported": [
+            "      comments: import(\"../../../local/shared/pullComments.ts\").PullCommentFact[];"
+          ],
+          "why": "PullCommentFact is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/handedPictures.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/handedPictures.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/heldMergeWake.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/heldMergeWake.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/heldWords.ts",
+      "state": "not-ported",
+      "reason": "All mechanism: which inbox rows a crewmate's conversation still holds after a failed turn, kept in memory; it holds no words."
+    },
+    {
+      "upstream": "src/core/orchestrator/holds.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/holds.ts",
+      "cut": {
+        "lines": [[19, 19], [21, 37], [61, 166]],
+        "why": "Only HoldWay, HoldRefusal, renderHold, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/idleLadder.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/idleLadder.ts",
+      "cut": {
+        "lines": [[1, 5], [7, 89], [95, 1714]],
+        "why": "The idle ladder that decides when a quiet task is nudged, woken or closed is mechanism; its wakes are worded in idleWakes, and the texts it writes inline come through the lifted words."
+      },
+      "words": {
+        "why": "The ladder's sort reasons, which the first mate's crew facts read, the stall fact, a gate's reason and a close's text.",
+        "lift": [
+          {
+            "name": "stallFact",
+            "line": 896,
+            "inputs": [
+              "now: number",
+              "stalled: { since: number; wakes: number }"
+            ]
+          },
+          {
+            "name": "jobBoundReason",
+            "line": 944,
+            "inputs": []
+          },
+          {
+            "name": "nudgeReason",
+            "line": 1276,
+            "inputs": [
+              "threadUnanswered: boolean",
+              "note: object | undefined"
+            ]
+          },
+          {
+            "name": "wakeReason",
+            "line": 1332,
+            "inputs": [
+              "turn: string",
+              "count: number",
+              "note: object | undefined",
+              "wait: object | undefined"
+            ]
+          },
+          {
+            "name": "answerGateReason",
+            "line": 1538,
+            "inputs": []
+          },
+          {
+            "name": "cardGoneText",
+            "line": 1585,
+            "inputs": []
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/idleWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/idleWakes.ts",
+      "cut": {
+        "lines": [[430, 457], [480, 501]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { CrewStop } from \"@shared/tasks\";"
+          ],
+          "ported": [
+            "import type { CrewStop } from \"../../../local/shared/tasks.ts\";"
+          ],
+          "why": "CrewStop is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { KeptMergeStop } from \"./keptMergeStop\";"
+          ],
+          "ported": [
+            "import type { KeptMergeStop } from \"../../../local/core/orchestrator/keptMergeStop.ts\";"
+          ],
+          "why": "KeptMergeStop is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/inPlaceBriefs.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/inPlaceBriefs.ts",
+      "cut": {
+        "lines": [[1, 3], [8, 185], [190, 223]],
+        "why": "Only the titles of the repair tasks the host files are ported, which a settle's answer names; the repair briefs are a crewmate's brief, ported with the briefs."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/intentBrief.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/intentBrief.ts",
+      "cut": {
+        "lines": [[1, 31], [39, 496], [506, 1339]],
+        "why": "Only the statements the ported messages read are ported here; the rest of the brief is ported with the briefs."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export {",
+            "  FOLDER_REPAIR_TITLE,",
+            "  IN_PLACE_OPENING,",
+            "  PULL_REPAIR_TITLE,",
+            "  renderFolderRepairBrief,",
+            "  renderPullRepairBrief,",
+            "} from \"./inPlaceBriefs\";"
+          ],
+          "ported": [
+            "export { FOLDER_REPAIR_TITLE, PULL_REPAIR_TITLE } from \"./inPlaceBriefs\";"
+          ],
+          "why": "IN_PLACE_OPENING, renderFolderRepairBrief, renderPullRepairBrief are re-exported for readers that are not ported here."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/jobWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/jobWakes.ts",
+      "cut": {
+        "lines": [[13, 13], [16, 16], [101, 171], [177, 197], [248, 277]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice, the bound checks and the oldest-job pick are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { CrewMemoryFacts } from \"../placed/crewMemoryNotices\";"
+          ],
+          "ported": [
+            "import type { CrewMemoryFacts } from \"../../../local/core/placed/crewMemoryNotices.ts\";"
+          ],
+          "why": "CrewMemoryFacts is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { QuietRunFacts } from \"../placed/quietRun\";"
+          ],
+          "ported": [
+            "import type { QuietRunFacts } from \"../../../local/core/placed/quietRun.ts\";"
+          ],
+          "why": "QuietRunFacts is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeFacts, WakeLane, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeFacts, WakeLane, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/mainCheckWake.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/mainCheckWake.ts",
+      "cut": {
+        "lines": [[1, 147]],
+        "why": "The watcher that polls a branch's checks is mechanism; the one note an agent reads from it comes through the lifted words."
+      },
+      "words": {
+        "why": "The task note the watcher writes when the checks of the branch work goes into cannot be read, which the task's crewmate reads on its timeline.",
+        "lift": [
+          {
+            "name": "checksUnreadableNote",
+            "line": 102,
+            "inputs": [
+              "read: { problem: string }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/mergeAuthorization.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/mergeAuthorization.ts",
+      "cut": {
+        "lines": [[1, 21], [31, 1516], [1533, 1724]],
+        "why": "Only the words that say whose merge approval is kept, which the merge gate's refusal reads, are ported here; the rest of the file is merge approval mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type {",
+            "  CompletionOffer,",
+            "  MergeAuthorization,",
+            "  MergeRepairAssessment,",
+            "  MergeRepairStep,",
+            "  MergeWait,",
+            "  TaskDelivery,",
+            "  TaskRecord,",
+            "} from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { MergeAuthorization } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "MergeAuthorization is a type only, served by Crew's stand-in; CompletionOffer, MergeRepairAssessment, MergeRepairStep, MergeWait, TaskDelivery, TaskRecord were read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/mergeIssuerWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/mergeIssuerWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { MergeAuthorization } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { MergeAuthorization } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "MergeAuthorization is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/namedModel.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/namedModel.ts",
+      "cut": {
+        "lines": [[2, 2], [16, 47], [59, 67]],
+        "why": "Only namedModelWords, NamedModel, servedNamed, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { namesOffering, offeringKey, parseOfferingKey } from \"@shared/modelSlots\";"
+          ],
+          "ported": [
+            "import { namesOffering, parseOfferingKey } from \"@shared/modelSlots\";"
+          ],
+          "why": "OfferingKey was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/noticeWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/noticeWakes.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DiskGrowth, DiskPause } from \"@shared/diskResources\";"
+          ],
+          "ported": [
+            "import type { DiskGrowth, DiskPause } from \"../../../local/shared/diskResources.ts\";"
+          ],
+          "why": "DiskGrowth, DiskPause are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { PanelFailingRead } from \"@shared/personal/manifest\";"
+          ],
+          "ported": [
+            "import type { PanelFailingRead } from \"../../../local/shared/personal/manifest.ts\";"
+          ],
+          "why": "PanelFailingRead is a type the ported part of shared/personal/manifest.ts leaves out, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { PlanCritiqueFinding } from \"@shared/planCritique\";"
+          ],
+          "ported": [
+            "import type { PlanCritiqueFinding } from \"../../../local/shared/planCritique.ts\";"
+          ],
+          "why": "PlanCritiqueFinding is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { FseventsdReading } from \"@shared/resources\";"
+          ],
+          "ported": [
+            "import type { FseventsdReading } from \"../../../local/shared/resources.ts\";"
+          ],
+          "why": "FseventsdReading is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { EffectiveTaskPolicies } from \"@shared/taskPolicies\";"
+          ],
+          "ported": [
+            "import type { EffectiveTaskPolicies } from \"../../../local/shared/taskPolicies.ts\";"
+          ],
+          "why": "EffectiveTaskPolicies is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { CorrectionInput, CorrectionReview } from \"../decisions/correctionTypes\";"
+          ],
+          "ported": [
+            "import type { CorrectionInput, CorrectionReview } from \"../../../local/core/decisions/correctionTypes.ts\";"
+          ],
+          "why": "CorrectionInput, CorrectionReview are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { ForgeReadiness } from \"../forge\";"
+          ],
+          "ported": [
+            "import type { ForgeReadiness } from \"../../../local/core/forge/index.ts\";"
+          ],
+          "why": "ForgeReadiness is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { FreezeLine } from \"../freeze/freezeRecorder\";"
+          ],
+          "ported": [
+            "import type { FreezeLine } from \"../../../local/core/freeze/freezeRecorder.ts\";"
+          ],
+          "why": "FreezeLine is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { FreezeLocation, VersionSummary } from \"../freeze/freezeTally\";"
+          ],
+          "ported": [
+            "import type { FreezeLocation, VersionSummary } from \"../../../local/core/freeze/freezeTally.ts\";"
+          ],
+          "why": "FreezeLocation, VersionSummary are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { capWithOverflow } from \"../overflow\";"
+          ],
+          "ported": [
+            "import { capWithOverflow } from \"../../../local/core/overflow.ts\";"
+          ],
+          "why": "CapWithOverflow writes a long text to a file and caps it: mechanism, served by Crew's stand-in (see the overflow row)."
+        },
+        {
+          "upstream": [
+            "import type { DiskWarningVolume } from \"../placed/diskWarning\";"
+          ],
+          "ported": [
+            "import type { DiskWarningVolume } from \"../../../local/core/placed/diskWarning.ts\";"
+          ],
+          "why": "DiskWarningVolume is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { LeftBehindFacts, LineBlockedRun } from \"../placed/leftBehindNotices\";"
+          ],
+          "ported": [
+            "import type { LeftBehindFacts, LineBlockedRun } from \"../../../local/core/placed/leftBehindNotices.ts\";"
+          ],
+          "why": "LeftBehindFacts, LineBlockedRun are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type {",
+            "  PressureLeftover,",
+            "  PressureMachine,",
+            "  PressureTaskShare,",
+            "} from \"../placed/resourcePressure\";"
+          ],
+          "ported": [
+            "import type {",
+            "  PressureLeftover,",
+            "  PressureMachine,",
+            "  PressureTaskShare,",
+            "} from \"../../../local/core/placed/resourcePressure.ts\";"
+          ],
+          "why": "PressureLeftover, PressureMachine, PressureTaskShare are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { SeatPauseClass } from \"./seat\";"
+          ],
+          "ported": [
+            "import type { SeatPauseClass } from \"../../../local/core/orchestrator/seat.ts\";"
+          ],
+          "why": "SeatPauseClass is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { SeatDigestTurn } from \"./seatDigest\";"
+          ],
+          "ported": [
+            "import type { SeatDigestTurn } from \"../../../local/core/orchestrator/seatDigest.ts\";"
+          ],
+          "why": "SeatDigestTurn is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/openRefusalWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/openRefusalWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { OpenRefusalFacts } from \"../forge\";"
+          ],
+          "ported": [
+            "import type { OpenRefusalFacts } from \"../../../local/core/forge/index.ts\";"
+          ],
+          "why": "OpenRefusalFacts is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/outageWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/outageWakes.ts",
+      "cut": {
+        "lines": [[141, 159], [198, 247], [256, 290], [295, 374]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice and the hold keys of a model are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { CutOffClass } from \"@shared/authFailure\";"
+          ],
+          "ported": [
+            "import type { CutOffClass } from \"../../../local/shared/authFailure.ts\";"
+          ],
+          "why": "CutOffClass is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeFacts, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeFacts, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/planCritiqueWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/planCritiqueWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { PlanCritiqueFinding } from \"@shared/planCritique\";"
+          ],
+          "ported": [
+            "import type { PlanCritiqueFinding } from \"../../../local/shared/planCritique.ts\";"
+          ],
+          "why": "PlanCritiqueFinding is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/quietLook.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/quietLook.ts",
+      "cut": {
+        "lines": [[1, 5], [8, 31], [44, 138], [194, 281]],
+        "why": "Only QuietLookFactsKind, QuietLookWait, QUIET_LOOK_WORDS, lookFills, QUIET_LOOK_OPENING, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/readerData.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/readerData.ts",
+      "cut": {
+        "lines": [[2, 11], [13, 18], [32, 44], [81, 165], [180, 478]],
+        "why": "Only the marks around a reader's saved words and the reminder after them, which the ported wakes serve, are ported; the mark's value is keyed so it reads the same each time. The rest marks live reads and cards, read with the tools."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { fenced, fencedAnswer, fencedListReminder, withoutFences } from \"@shared/outsideData\";"
+          ],
+          "ported": [
+            "import { fenced, fencedAnswer, fencedListReminder } from \"@shared/outsideData\";"
+          ],
+          "why": "WithoutFences was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/reportIntake.ts",
+      "state": "waiting",
+      "reason": "Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four.",
+      "ported": "src/process/ported/core/orchestrator/reportIntake.ts",
+      "cut": {
+        "lines": [[1, 10], [12, 22], [24, 30], [32, 36], [38, 41], [43, 49], [51, 56], [58, 1158], [1186, 1237]],
+        "why": "The report intake that records a report, its waits and its validation is mechanism; its texts come through the lifted words, and the pure functions that word a receipt or a refusal from their facts are ported whole."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { appTool, keepAppToolMentions } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { appTool } from \"../axi/appToolWords\";"
+          ],
+          "why": "KeepAppToolMentions was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { DELIVERED_ASK_LIMIT, deliveredAsk, type WholeAsks } from \"../tasks/reportEntry\";"
+          ],
+          "ported": [
+            "import { DELIVERED_ASK_LIMIT, type WholeAsks } from \"../tasks/reportEntry\";"
+          ],
+          "why": "DeliveredAsk was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { READER_DATA_LABEL, readerDataAnswer, readerDataLine } from \"./readerData\";"
+          ],
+          "ported": [
+            "import { READER_DATA_LABEL } from \"./readerData\";"
+          ],
+          "why": "ReaderDataAnswer, readerDataLine were read only by what the cut leaves out."
+        }
+      ],
+      "words": {
+        "why": "The report tool's refusals and receipts, and the notes it writes on the task, which the agent reads.",
+        "lift": [
+          {
+            "name": "followupOriginGone",
+            "line": 125,
+            "inputs": [
+              "task: { id: string }"
+            ]
+          },
+          {
+            "name": "followupTitleRequired",
+            "line": 129,
+            "inputs": []
+          },
+          {
+            "name": "followupTitleRefused",
+            "line": 132,
+            "inputs": [
+              "titleRefused: string"
+            ]
+          },
+          {
+            "name": "followupShortTitleRefused",
+            "line": 136,
+            "inputs": [
+              "shortRefused: string"
+            ]
+          },
+          {
+            "name": "followupGoalRequired",
+            "line": 137,
+            "inputs": []
+          },
+          {
+            "name": "followupWhyRequired",
+            "line": 138,
+            "inputs": []
+          },
+          {
+            "name": "followupReaderWhy",
+            "line": 163,
+            "inputs": [
+              "reader: boolean",
+              "keptWhy: string",
+              "why: string"
+            ]
+          },
+          {
+            "name": "followupAlreadyFiled",
+            "line": 177,
+            "inputs": [
+              "filed: { record: { key: string; title: string } }",
+              "input: { testPath?: string }"
+            ]
+          },
+          {
+            "name": "followupFiledReceipt",
+            "line": 191,
+            "inputs": [
+              "record: { key: string }",
+              "title: string",
+              "input: { blocksMe?: boolean }"
+            ]
+          },
+          {
+            "name": "validationWriteTaskGone",
+            "line": 216,
+            "inputs": []
+          },
+          {
+            "name": "validationWriteNotRequested",
+            "line": 230,
+            "inputs": []
+          },
+          {
+            "name": "validationWritePassedGate",
+            "line": 243,
+            "inputs": []
+          },
+          {
+            "name": "validationWriteBeingSent",
+            "line": 254,
+            "inputs": []
+          },
+          {
+            "name": "validationHeadUnreadable",
+            "line": 344,
+            "inputs": []
+          },
+          {
+            "name": "validationWorkCopyUnreadable",
+            "line": 350,
+            "inputs": []
+          },
+          {
+            "name": "validationCommitFirst",
+            "line": 355,
+            "inputs": []
+          },
+          {
+            "name": "liveValidationRefusedLead",
+            "line": 369,
+            "inputs": []
+          },
+          {
+            "name": "validationTaskGone",
+            "line": 372,
+            "inputs": []
+          },
+          {
+            "name": "validationNoAssignedRevision",
+            "line": 386,
+            "inputs": []
+          },
+          {
+            "name": "validationDecisionNeedsCard",
+            "line": 390,
+            "inputs": []
+          },
+          {
+            "name": "validationCarriedReviewProof",
+            "line": 405,
+            "inputs": [
+              "carried: { key: string }"
+            ]
+          },
+          {
+            "name": "validationPreChangeNeedsReview",
+            "line": 429,
+            "inputs": []
+          },
+          {
+            "name": "validationWrongVersionRefused",
+            "line": 450,
+            "inputs": [
+              "assigned: { head: string; revision: number }",
+              "input: { head: string; revision: number }",
+              "newest: string | undefined"
+            ]
+          },
+          {
+            "name": "validationRepeatedFindingsRefused",
+            "line": 476,
+            "inputs": [
+              "repeated: string[]",
+              "assigned: { head: string; revision: number }"
+            ]
+          },
+          {
+            "name": "validationRecordedAt",
+            "line": 505,
+            "inputs": [
+              "input: { kind: string }",
+              "scenarioRevision: number",
+              "revision: number",
+              "retired: string"
+            ]
+          },
+          {
+            "name": "validationRecordedReceipt",
+            "line": 517,
+            "inputs": [
+              "input: { kind: string }",
+              "recordedAt: string",
+              "approvedFrom: string"
+            ]
+          },
+          {
+            "name": "reportTextRequired",
+            "line": 544,
+            "inputs": []
+          },
+          {
+            "name": "reportImplausibleRefused",
+            "line": 548,
+            "inputs": [
+              "implausible: string"
+            ]
+          },
+          {
+            "name": "reportReceiptStart",
+            "line": 584,
+            "inputs": []
+          },
+          {
+            "name": "reportResponseSaved",
+            "line": 594,
+            "inputs": [
+              "response: { responseId: string; handledAt: number | null; deliveredAt: number | null }"
+            ]
+          },
+          {
+            "name": "reportWaitsOnCaptain",
+            "line": 599,
+            "inputs": []
+          },
+          {
+            "name": "reportWaitCardClosed",
+            "line": 603,
+            "inputs": [
+              "named: string"
+            ]
+          },
+          {
+            "name": "reportNoCardUp",
+            "line": 619,
+            "inputs": []
+          },
+          {
+            "name": "reportWaitsOnOwnReview",
+            "line": 628,
+            "inputs": [
+              "review: string"
+            ]
+          },
+          {
+            "name": "relayWaitsOnThreadAnswer",
+            "line": 639,
+            "inputs": []
+          },
+          {
+            "name": "relayAlreadyWoken",
+            "line": 641,
+            "inputs": []
+          },
+          {
+            "name": "relayWakesNow",
+            "line": 643,
+            "inputs": []
+          },
+          {
+            "name": "relayWakesAtTurnEnd",
+            "line": 644,
+            "inputs": []
+          },
+          {
+            "name": "finishedAnswerNoteWaits",
+            "line": 648,
+            "inputs": []
+          },
+          {
+            "name": "finishedCardStillOpen",
+            "line": 666,
+            "inputs": [
+              "reviewers: boolean",
+              "decision: boolean"
+            ]
+          },
+          {
+            "name": "finishedClosesTask",
+            "line": 669,
+            "inputs": []
+          },
+          {
+            "name": "internalStepReportHanded",
+            "line": 672,
+            "inputs": []
+          },
+          {
+            "name": "reportGoesOnRecord",
+            "line": 676,
+            "inputs": []
+          },
+          {
+            "name": "responseRefusedLead",
+            "line": 706,
+            "inputs": []
+          },
+          {
+            "name": "responseNoRequest",
+            "line": 709,
+            "inputs": [
+              "parsed: { requestId: string }"
+            ]
+          },
+          {
+            "name": "responseRequestCancelled",
+            "line": 710,
+            "inputs": []
+          },
+          {
+            "name": "responseAlreadySaved",
+            "line": 713,
+            "inputs": [
+              "parsed: { responseId: string }"
+            ]
+          },
+          {
+            "name": "responseOtherCard",
+            "line": 718,
+            "inputs": [
+              "request: { id: string; card: { id: string; lifecycle: string } }"
+            ]
+          },
+          {
+            "name": "responseMessageNotNamed",
+            "line": 726,
+            "inputs": [
+              "answer: Parameters<typeof lineWriterWords>[0] | undefined",
+              "request: { id: string; card: { messageId: number } }"
+            ]
+          },
+          {
+            "name": "responseCardFacts",
+            "line": 761,
+            "inputs": [
+              "card: { lifecycleId?: string } | undefined",
+              "reference: { id: string }",
+              "messages: number[]"
+            ]
+          },
+          {
+            "name": "responseCardWay",
+            "line": 764,
+            "inputs": [
+              "field: string | undefined",
+              "card: { lifecycleId?: string } | undefined",
+              "messages: number[]"
+            ]
+          },
+          {
+            "name": "responseReferenceRefused",
+            "line": 770,
+            "inputs": [
+              "facts: string",
+              "way: string"
+            ]
+          },
+          {
+            "name": "reportWaitAndFinished",
+            "line": 781,
+            "inputs": []
+          },
+          {
+            "name": "reportCheckBackBeside",
+            "line": 785,
+            "inputs": []
+          },
+          {
+            "name": "reportRelayNeedsReason",
+            "line": 802,
+            "inputs": []
+          },
+          {
+            "name": "reportRefusedLead",
+            "line": 810,
+            "inputs": []
+          },
+          {
+            "name": "checkBackWaitingForField",
+            "line": 825,
+            "inputs": []
+          },
+          {
+            "name": "reportWaitNeedsReason",
+            "line": 859,
+            "inputs": []
+          },
+          {
+            "name": "waitReasonField",
+            "line": 865,
+            "inputs": []
+          },
+          {
+            "name": "stopNeedsWhyUntil",
+            "line": 886,
+            "inputs": []
+          },
+          {
+            "name": "stopBeside",
+            "line": 890,
+            "inputs": []
+          },
+          {
+            "name": "stopOwnerTaskNeedsWaitsOn",
+            "line": 895,
+            "inputs": []
+          },
+          {
+            "name": "stopMovedNothing",
+            "line": 910,
+            "inputs": []
+          },
+          {
+            "name": "relayCitedEmpty",
+            "line": 928,
+            "inputs": []
+          },
+          {
+            "name": "waitCardNotOpen",
+            "line": 967,
+            "inputs": [
+              "open: string[]",
+              "named: string",
+              "ids: string"
+            ]
+          },
+          {
+            "name": "waitsOnFinished",
+            "line": 990,
+            "inputs": []
+          },
+          {
+            "name": "waitsOnMovedDone",
+            "line": 1003,
+            "inputs": [
+              "named: { key: string; id: string }",
+              "record: { key: string; id: string }"
+            ]
+          },
+          {
+            "name": "waitsOnOwnTask",
+            "line": 1007,
+            "inputs": [
+              "ref: string"
+            ]
+          },
+          {
+            "name": "waitsOnClosed",
+            "line": 1013,
+            "inputs": [
+              "record: { key: string; id: string; status: string }"
+            ]
+          },
+          {
+            "name": "waitsOnGraphRefused",
+            "line": 1060,
+            "inputs": [
+              "caught: { message: string }"
+            ]
+          },
+          {
+            "name": "waitsOnWaiter",
+            "line": 1068,
+            "inputs": [
+              "builder: { key: string; id: string } | undefined"
+            ]
+          },
+          {
+            "name": "waitsOnCloses",
+            "line": 1070,
+            "inputs": [
+              "stop: { why: string; until: string } | undefined"
+            ]
+          },
+          {
+            "name": "waitsOnRecorded",
+            "line": 1074,
+            "inputs": [
+              "linked: string[]",
+              "waiter: string",
+              "names: string[]",
+              "closes: string"
+            ]
+          },
+          {
+            "name": "resultMissing",
+            "line": 1102,
+            "inputs": []
+          },
+          {
+            "name": "resultRefused",
+            "line": 1108,
+            "inputs": [
+              "refusal: string"
+            ]
+          },
+          {
+            "name": "progressTextRequired",
+            "line": 1123,
+            "inputs": []
+          },
+          {
+            "name": "progressReaderPlanRefused",
+            "line": 1128,
+            "inputs": []
+          },
+          {
+            "name": "progressNotedWithPlan",
+            "line": 1149,
+            "inputs": [
+              "current: { label: string } | undefined",
+              "done: number",
+              "total: number"
+            ]
+          },
+          {
+            "name": "progressNoted",
+            "line": 1156,
+            "inputs": []
+          },
+          {
+            "name": "startedWithYes",
+            "line": 1220,
+            "inputs": [
+              "source: string | undefined"
+            ]
+          },
+          {
+            "name": "yesName",
+            "line": 1231,
+            "inputs": [
+              "allowance: string"
+            ]
+          },
+          {
+            "name": "checkApprovedFromYes",
+            "line": 1236,
+            "inputs": [
+              "scenarioId: string",
+              "yes: string"
+            ]
+          },
+          {
+            "name": "checkBackMinutesRefusal",
+            "line": 1198,
+            "inputs": []
+          },
+          {
+            "name": "checkBackWaitingForRefusal",
+            "line": 1203,
+            "inputs": []
+          }
+        ],
+        "leave": [
+          {
+            "line": 236,
+            "why": "same words as line 216 (task gone before the validation write), lifted there"
+          },
+          {
+            "line": 480,
+            "why": "same words as line 372 (\"The task no longer exists.\"), lifted there"
+          },
+          {
+            "line": 818,
+            "why": "same lead \"Report refused\" as line 810, lifted there"
+          },
+          {
+            "line": 833,
+            "why": "same lead \"Report refused\" as line 810, lifted there"
+          },
+          {
+            "line": 521,
+            "why": "the validation receipt joined to a report (\" Validation recorded at ${recordedAt}.${approvedFrom}\" plus held.words): the template starts with this.recordExplicitReport(...), and no inner expression starts on its line"
+          },
+          {
+            "line": 685,
+            "why": "the saved-plan receipt (\"Your <plan>. If your work has moved past it, send the whole list with note_progress.\"): savedPlanText reads the clock through this.options.now"
+          },
+          {
+            "line": 1154,
+            "why": "lines 1154-1155, note_progress answer with a saved plan (\"Noted on your task's timeline; your <plan>. If an item has moved, send the whole list with your next note.\"): the conditional and its 1155 branch read the clock through this.options.now; the 1156 branch is lifted alone"
+          },
+          {
+            "line": 848,
+            "why": "the field name \"needs_firstmate\" in the first mate's cut mark: the outermost expression on its line is the spread conditional that calls the local closure kept (reads record, writes whole), so it lifts only with kept as a function input and the object it builds"
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/reportPlausibility.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/reportPlausibility.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/reportWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/reportWakes.ts",
+      "cut": {
+        "lines": [[18, 18], [442, 452], [646, 658]],
+        "why": "The wakes' words and the types of their facts are ported; the reading of a review handoff's facts for the task's record is mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { ProofAwaitingReader } from \"@shared/liveValidation\";"
+          ],
+          "ported": [
+            "import type { ProofAwaitingReader } from \"../../../local/shared/liveValidation.ts\";"
+          ],
+          "why": "ProofAwaitingReader is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { ReviewHandoffData, RoundLines } from \"@shared/provenance\";"
+          ],
+          "ported": [
+            "import type { ReviewHandoffData, RoundLines } from \"../../../local/shared/provenance.ts\";"
+          ],
+          "why": "ReviewHandoffData, RoundLines are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { ReviewVerdict } from \"@shared/rigor\";"
+          ],
+          "ported": [
+            "import type { ReviewVerdict } from \"../../../local/shared/rigor.ts\";"
+          ],
+          "why": "ReviewVerdict is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { CardRefusal } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { CardRefusal } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "CardRefusal is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { RelayedWords } from \"../tasks/taskOrigin\";"
+          ],
+          "ported": [
+            "import type { RelayedWords } from \"../../../local/core/tasks/taskOrigin.ts\";"
+          ],
+          "why": "RelayedWords is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/restartStanding.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/restartStanding.ts",
+      "cut": {
+        "lines": [[10, 13], [25, 53], [77, 92]],
+        "why": "Only RestartStanding, restartStandingWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { EffectiveTaskPolicies } from \"@shared/taskPolicies\";"
+          ],
+          "ported": [
+            "import type { EffectiveTaskPolicies } from \"../../../local/shared/taskPolicies.ts\";"
+          ],
+          "why": "EffectiveTaskPolicies is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/reviewHistory.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/reviewHistory.ts",
+      "cut": {
+        "lines": [[2, 2], [4, 5], [7, 7], [9, 9], [11, 13], [59, 193], [214, 236], [242, 314]],
+        "why": "Only renderReviewHistory, grownFrom, ReviewHistoryEntry, historyLines, DECIDED_SO_FAR, grew, historyLine, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { type CardAnswer, choiceCarriedRecordSchema } from \"@shared/cards\";"
+          ],
+          "ported": [
+            "import type { CardAnswer } from \"../../../local/shared/cards.ts\";"
+          ],
+          "why": "CardAnswer is a type the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { type RoundLines, roundLinesSchema } from \"@shared/provenance\";"
+          ],
+          "ported": [
+            "import { type RoundLines } from \"../../../local/shared/provenance.ts\";"
+          ],
+          "why": "RoundLines is a type only, served by Crew's stand-in; roundLinesSchema was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/ruleNotes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/ruleNotes.ts",
+      "cut": {
+        "lines": [[1, 4], [10, 10], [12, 12], [14, 14], [16, 33], [38, 101], [107, 438]],
+        "why": "Handing an automation's notes to its task and taking them back is mechanism (files, hashes, the store); the texts it writes inline come through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  type AutomationStandingStarts,",
+            "  RULE_NOTES_MAX_CHARS,",
+            "  type StandingStartAnswer,",
+            "} from \"@shared/automation\";"
+          ],
+          "ported": [
+            "import { RULE_NOTES_MAX_CHARS } from \"@shared/automation\";"
+          ],
+          "why": "AutomationStandingStarts, StandingStartAnswer were read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { CarriedNotes, RuleNotesVersion, ScheduleRecord } from \"../storage/scheduleStore\";"
+          ],
+          "ported": [
+            "import type { ScheduleRecord } from \"../../../local/core/storage/scheduleStore.ts\";"
+          ],
+          "why": "ScheduleRecord is a type only, served by Crew's stand-in; CarriedNotes, RuleNotesVersion were read only by what the cut leaves out."
+        }
+      ],
+      "words": {
+        "why": "The brief section an automation's task reads about its notes, and the refusals and notes of its notes file.",
+        "lift": [
+          {
+            "name": "automationName",
+            "line": 244,
+            "inputs": [
+              "rule: ScheduleRecord"
+            ]
+          },
+          {
+            "name": "notesOlder",
+            "line": 246,
+            "inputs": [
+              "notes: { revision: number } | undefined",
+              "rule: { revision: number }"
+            ]
+          },
+          {
+            "name": "unsafeReaderSection",
+            "line": 256,
+            "inputs": [
+              "name: string",
+              "older: string",
+              "notes: { text: string }",
+              "fence: { label: string; value: string; at: number }"
+            ]
+          },
+          {
+            "name": "howToKeepNotes",
+            "line": 263,
+            "inputs": [
+              "where: string",
+              "limit: string"
+            ]
+          },
+          {
+            "name": "noNotesSection",
+            "line": 267,
+            "inputs": [
+              "name: string",
+              "how: (where: string) => string"
+            ]
+          },
+          {
+            "name": "notesSection",
+            "line": 274,
+            "inputs": [
+              "name: string",
+              "delivered: string",
+              "notes: { text: string }",
+              "older: string",
+              "how: (where: string) => string"
+            ]
+          },
+          {
+            "name": "withCarried",
+            "line": 276,
+            "inputs": [
+              "carried: { words: string } | undefined",
+              "section: string"
+            ]
+          },
+          {
+            "name": "carriedWords",
+            "line": 311,
+            "inputs": [
+              "delivered: string"
+            ]
+          },
+          {
+            "name": "ruleGoneNote",
+            "line": 351,
+            "inputs": []
+          },
+          {
+            "name": "notAutomationRefusal",
+            "line": 358,
+            "inputs": []
+          },
+          {
+            "name": "tooLongRefusal",
+            "line": 364,
+            "inputs": [
+              "size: number"
+            ]
+          },
+          {
+            "name": "notTextRefusal",
+            "line": 370,
+            "inputs": []
+          },
+          {
+            "name": "changedRefusal",
+            "line": 389,
+            "inputs": [
+              "rule: ScheduleRecord"
+            ]
+          },
+          {
+            "name": "savedNote",
+            "line": 395,
+            "inputs": [
+              "rule: ScheduleRecord",
+              "saved: { version: number }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/rulePointer.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/rulePointer.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/settleRefusals.ts",
+      "state": "waiting",
+      "reason": "One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label.",
+      "ported": "src/process/ported/core/orchestrator/settleRefusals.ts",
+      "cut": {
+        "lines": [[3, 6], [8, 9], [11, 12], [21, 364]],
+        "why": "The settle refusals read the app's state through their host; the texts they write inline come through the lifted words, and settleWords holds the rest."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { fixedHoldWords, overridePasses, softHoldWords } from \"@shared/holds\";"
+          ],
+          "ported": [
+            "import { softHoldWords } from \"@shared/holds\";"
+          ],
+          "why": "FixedHoldWords, overridePasses were read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { MergeAuthorization, TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { MergeAuthorization } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "MergeAuthorization is a type only, served by Crew's stand-in; TaskRecord was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import {",
+            "  approvableOffer,",
+            "  candidateHead,",
+            "  KEPT_APPROVAL_WORDS,",
+            "  mergeHold,",
+            "  standingApprovals,",
+            "} from \"./mergeAuthorization\";"
+          ],
+          "ported": [
+            "import { KEPT_APPROVAL_WORDS } from \"./mergeAuthorization\";",
+            "import { candidateHead } from \"../../../local/core/orchestrator/mergeAuthorization.ts\";"
+          ],
+          "why": "candidateHead is mechanism (the newest version a merge approval covers, read from the task graph), served by Crew's stand-in."
+        }
+      ],
+      "words": {
+        "why": "The settle and merge gate's refusals, served to the first mate.",
+        "lift": [
+          {
+            "name": "proceedWayLabel",
+            "line": 88,
+            "inputs": [
+              "verb: string",
+              "them: string"
+            ]
+          },
+          {
+            "name": "unreadableWorkText",
+            "line": 148,
+            "inputs": [
+              "task: { key: string }",
+              "record: { title: string }"
+            ]
+          },
+          {
+            "name": "signInContext",
+            "line": 158,
+            "inputs": [
+              "record: { title: string }",
+              "fact: { name: string }"
+            ]
+          },
+          {
+            "name": "mergeOfferChecking",
+            "line": 261,
+            "inputs": []
+          },
+          {
+            "name": "mergeVerb",
+            "line": 280,
+            "inputs": [
+              "mode: string"
+            ]
+          },
+          {
+            "name": "mergeStanding",
+            "line": 282,
+            "inputs": [
+              "repo: { name: string } | undefined"
+            ]
+          },
+          {
+            "name": "mergeWhy",
+            "line": 289,
+            "inputs": [
+              "hold: string | undefined",
+              "record: { delivery?: { mergeAuthorization?: MergeAuthorization } }",
+              "asks: string | undefined",
+              "standing: string"
+            ]
+          },
+          {
+            "name": "keptMergeWaits",
+            "line": 298,
+            "inputs": [
+              "kept: MergeAuthorization & { waiting?: { on: string; head?: string } }"
+            ]
+          },
+          {
+            "name": "keptMergeRefusal",
+            "line": 306,
+            "inputs": [
+              "verb: string",
+              "task: { key: string }",
+              "record: { title: string }",
+              "why: string",
+              "kept: MergeAuthorization",
+              "waits: string"
+            ]
+          },
+          {
+            "name": "mergePointer",
+            "line": 309,
+            "inputs": [
+              "open: { held?: boolean; cardTitle: string; label: string } | undefined"
+            ]
+          },
+          {
+            "name": "mergeRefusal",
+            "line": 319,
+            "inputs": [
+              "verb: string",
+              "task: { key: string }",
+              "record: { title: string }",
+              "why: string",
+              "pointer: string"
+            ]
+          }
+        ],
+        "leave": [
+          {
+            "line": 125,
+            "why": "The keep-instead way's label reads the host and the task's batch through inOwnBatch, mechanism."
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/settleWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/settleWords.ts",
+      "cut": {
+        "lines": [[1, 1], [8, 9], [12, 12], [15, 53], [64, 70], [163, 376], [406, 444]],
+        "why": "Only the words served to the first mate are ported: a refusal, a settle's answer, a place's or a change's name. The feed's receipts and the story note's lines are the captain's, worded in their language through the app's i18n messages (Said), and the note's HTML marks are the card's format."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { RepoRegistry } from \"../workspace/repoRegistry\";"
+          ],
+          "ported": [
+            "import type { RepoRegistry } from \"../../../local/core/workspace/repoRegistry.ts\";"
+          ],
+          "why": "RepoRegistry is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/startWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/startWakes.ts",
+      "cut": {
+        "lines": [[18, 18], [20, 21], [432, 502], [695, 873], [885, 922]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice, and the carrying of waits on the task graph are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DeviceChip, DeviceSystem } from \"@shared/devices\";"
+          ],
+          "ported": [
+            "import type { DeviceChip, DeviceSystem } from \"../../../local/shared/devices.ts\";"
+          ],
+          "why": "DeviceChip, DeviceSystem are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { PlacementRequirements, WorkSystem } from \"@shared/placement\";"
+          ],
+          "ported": [
+            "import type { PlacementRequirements, WorkSystem } from \"../../../local/shared/placement.ts\";"
+          ],
+          "why": "PlacementRequirements, WorkSystem are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { LeftOut, LeftOutReason } from \"../routing/placementEngine\";"
+          ],
+          "ported": [
+            "import type { LeftOutReason } from \"../../../local/core/routing/placementEngine.ts\";"
+          ],
+          "why": "LeftOutReason is a type only, served by Crew's stand-in; LeftOut was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { KindWords, TypedWake, WakeFacts, WakeKeyedTask, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { KindWords, WakeFacts, WakeKeyedTask, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/storyHostWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/storyHostWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { Forge } from \"../forge\";"
+          ],
+          "ported": [
+            "import type { Forge } from \"../../../local/core/forge/index.ts\";"
+          ],
+          "why": "Forge is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/tagSuggestionNote.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/tagSuggestionNote.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TagCheckReach } from \"@shared/tagCheck\";"
+          ],
+          "ported": [
+            "import type { TagCheckReach } from \"../../../local/shared/tagCheck.ts\";"
+          ],
+          "why": "TagCheckReach is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/threadWords.ts",
+      "state": "not-ported",
+      "reason": "The feed's lines the captain reads (a firstmate_note broadcast to the app's window), not words served to an agent."
+    },
+    {
+      "upstream": "src/core/orchestrator/turnWakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/turnWakes.ts",
+      "cut": {
+        "lines": [[230, 282]],
+        "why": "The wakes' words and the types of their facts are ported. The builders that make a wake from the app's state, the once keys that keep a wake from going twice are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { RepetitionNotice, RepetitionOutcome } from \"@shared/toolCompletion\";"
+          ],
+          "ported": [
+            "import type { RepetitionNotice, RepetitionOutcome } from \"../../../local/shared/toolCompletion.ts\";"
+          ],
+          "why": "RepetitionNotice, RepetitionOutcome are types only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { GuidanceUnfit, KindWords, TypedWake, WakeTask } from \"./wakes\";"
+          ],
+          "ported": [
+            "import type { GuidanceUnfit, KindWords, WakeTask } from \"./wakes\";"
+          ],
+          "why": "TypedWake was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/unknownRepoRefusal.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/unknownRepoRefusal.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { RepoRegistry } from \"../workspace/repoRegistry\";"
+          ],
+          "ported": [
+            "import type { RepoRegistry } from \"../../../local/core/workspace/repoRegistry.ts\";"
+          ],
+          "why": "RepoRegistry is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/waitingWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/waitingWords.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/wakes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/wakes.ts",
+      "cut": {
+        "lines": [[30, 30], [284, 359], [458, 478], [509, 728], [749, 792], [809, 976]],
+        "why": "The envelope's types, the one renderer with the carriers' words, and the notes a lane's turn opens with are ported. The drain, the inbox row helpers, the captain turn's builder and the transforms a send applies to a row (pictures, guidance marks, files crossing) are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { SERVED_WORDS_MARK, type ServedOrigin, typedWords } from \"@shared/servedFrame\";"
+          ],
+          "ported": [
+            "import { type ServedOrigin, typedWords } from \"@shared/servedFrame\";"
+          ],
+          "why": "SERVED_WORDS_MARK was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { CaptainInputPlace } from \"../devices/captainPlaces\";"
+          ],
+          "ported": [
+            "import type { CaptainInputPlace } from \"../../../local/core/devices/captainPlaces.ts\";"
+          ],
+          "why": "CaptainInputPlace is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import type { MessageFile } from \"../overflow\";"
+          ],
+          "ported": [
+            "import type { MessageFile } from \"../../../local/core/overflow.ts\";"
+          ],
+          "why": "MessageFile writes a long text to a file and caps it: mechanism, served by Crew's stand-in (see the overflow row)."
+        },
+        {
+          "upstream": [
+            "import type { InboxRow, WAKE_ENVELOPE_VERSION } from \"../storage/inboxStore\";"
+          ],
+          "ported": [
+            "import type { WAKE_ENVELOPE_VERSION } from \"../../../local/core/storage/inboxStore.ts\";"
+          ],
+          "why": "WAKE_ENVELOPE_VERSION is a type only, served by Crew's stand-in; InboxRow was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import {",
+            "  CAPTAIN_WORDS,",
+            "  type CaptainFacts,",
+            "  CREWMATE_TAB_STEER_LEAD,",
+            "  crewmateTabLine,",
+            "  type ReplyFilesCrossing,",
+            "  threadReplyLead,",
+            "} from \"./captainWakes\";"
+          ],
+          "ported": [
+            "import { CAPTAIN_WORDS, type CaptainFacts } from \"./captainWakes\";"
+          ],
+          "why": "CREWMATE_TAB_STEER_LEAD, crewmateTabLine, ReplyFilesCrossing, threadReplyLead were read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "  ways?: HoldWay[];",
+            "  text?: string;"
+          ],
+          "ported": [
+            "  ways?: HoldWay[] | undefined;",
+            "  text?: string;"
+          ],
+          "why": "Crew compiles with exactOptionalPropertyTypes, which Infinitary does not: a carrier's words render its inner wake with the outer wake's ways, which may be undefined."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/overflow.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/overflow.ts",
+      "cut": {
+        "lines": [[1, 10], [13, 228]],
+        "why": "Spilling a long text to a file is mechanism, served by Crew's stand-in; the note that names the file comes through the lifted words."
+      },
+      "words": {
+        "why": "The note that stands for the part of a long text spilled to a file, which an agent reads in place of it.",
+        "lift": [
+          {
+            "name": "truncatedText",
+            "line": 72,
+            "inputs": [
+              "keep: string",
+              "omitted: number",
+              "file: string",
+              "text: string",
+              "limit: number"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/personal/panelReadWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/personal/panelReadWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { PanelFailingRead, PanelRead } from \"@shared/personal/manifest\";"
+          ],
+          "ported": [
+            "import type { PanelFailingRead, PanelRead } from \"../../../local/shared/personal/manifest.ts\";"
+          ],
+          "why": "PanelFailingRead, PanelRead are types the ported part of shared/personal/manifest.ts leaves out, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/placed/lineWait.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/placed/lineWait.ts",
+      "cut": {
+        "lines": [[3, 8], [74, 224]],
+        "why": "Only lineMoveOffers, lineMoveCard, LineWaitFacts, LineMoveOffer, moveTo, Computer, TaskRun, LineRoom, MoveDestination, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/prompts/appCardThread.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/appCardThread.ts"
+    },
+    {
+      "upstream": "src/core/prompts/browserSlotFree.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/browserSlotFree.ts"
+    },
+    {
+      "upstream": "src/core/prompts/choiceCarried.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/choiceCarried.ts"
+    },
+    {
+      "upstream": "src/core/prompts/heldMergeGuide.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/heldMergeGuide.ts"
+    },
+    {
+      "upstream": "src/core/prompts/pageUnanswered.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/pageUnanswered.ts"
+    },
+    {
+      "upstream": "src/core/prompts/timeZone.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/timeZone.ts",
+      "cut": {
+        "lines": [[37, 61]],
+        "why": "Only formatServedLocalTime, localTimeZoneName, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/secrets/commandWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/secrets/commandWords.ts",
+      "cut": {
+        "lines": [[1, 1], [4, 111], [132, 171], [238, 374]],
+        "why": "Only failureWords, SECRETS_FILES_WORDS, SECRETS_FAILURE_WORDS, KEEP_FILES, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { InjectAnswer, UseCheck, UseCheckProblem, UseFailure, UseReceipt } from \"./requests\";"
+          ],
+          "ported": [
+            "import type { UseFailure, UseReceipt } from \"../../../local/core/secrets/requests.ts\";"
+          ],
+          "why": "UseFailure, UseReceipt are types only, served by Crew's stand-in; InjectAnswer, UseCheck, UseCheckProblem were read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/storage/projectStore.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/storage/projectStore.ts",
+      "cut": {
+        "lines": [[1, 26], [29, 382]],
+        "why": "Only the personal workspace's name, which a refusal names, is ported; the project store is mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/tasks/firstmateTasks.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/firstmateTasks.ts",
+      "cut": {
+        "lines": [[1, 3], [15, 33]],
+        "why": "Only FIRSTMATE_TASK_CLOSE_WORDS, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/core/tasks/taskResult.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/taskResult.ts",
+      "cut": {
+        "lines": [[1, 62], [72, 74]],
+        "why": "Only RESULT_WORDS, resultText, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/attachments.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/attachments.ts",
+      "cut": {
+        "lines": [[1, 108], [116, 123], [135, 147], [157, 186], [189, 424]],
+        "why": "Only AttachmentRef, attachmentWords, fileSizeWords, stripControlChars, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type AttachmentRef = z.infer<typeof attachmentRefSchema>;"
+          ],
+          "ported": [
+            "import type { AttachmentRef as CrewAttachmentRef } from \"../../local/shared/attachments.ts\";",
+            "export type AttachmentRef = CrewAttachmentRef;"
+          ],
+          "why": "AttachmentRef is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/automation.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/automation.ts",
+      "cut": {
+        "lines": [[1, 88], [97, 490]],
+        "why": "Only the limit on an automation's notes, which a notes refusal names, is ported here; the rest is the automation's schema, mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/batches.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/batches.ts",
+      "cut": {
+        "lines": [[1, 914], [924, 1581]],
+        "why": "Only BATCH_CHECK, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/captainAllowances.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/captainAllowances.ts",
+      "cut": {
+        "lines": [[29, 52], [134, 148]],
+        "why": "Only allowanceTakenBackWords, alreadyAllowedWords, NOTHING_ALREADY_ALLOWED, AlreadyAllowed, CaptainAllowance, AllowedReader, allowanceLine, alreadyAllowedOpening, ServedAllowance, ALREADY_ALLOWED_HEADING, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/cardAnswerLines.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cardAnswerLines.ts",
+      "cut": {
+        "lines": [[38, 62]],
+        "why": "Only cardAnswerLines, REPLY_SETTINGS_HEAD, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { CardAnswer } from \"./cards\";"
+          ],
+          "ported": [
+            "import type { CardAnswer } from \"../../local/shared/cards.ts\";"
+          ],
+          "why": "CardAnswer is a type the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/cardLeave.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cardLeave.ts",
+      "cut": {
+        "lines": [[1, 3], [14, 112], [114, 114], [117, 187], [196, 223]],
+        "why": "Only NOTE_GOT_IT_LABEL, DECLINE_ACTION_ID, GOT_IT, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  englishOf,",
+            "  type Said,",
+            "  type SaidPart,",
+            "  said,",
+            "  saidPart,",
+            "  saidSchema,",
+            "  wordedLine,",
+            "  wordSaid,",
+            "} from \"./i18n/said.ts\";"
+          ],
+          "ported": [
+            "import { englishOf, saidPart } from \"../../local/shared/i18n/said.ts\";"
+          ],
+          "why": "EnglishOf, saidPart is the app's i18n machinery: mechanism, served by Crew's stand-in, which reads the English words from the ported catalog; Said, SaidPart, said, saidSchema, wordedLine, wordSaid were read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/cardNotes.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cardNotes.ts",
+      "cut": {
+        "lines": [[1, 4], [7, 42], [45, 55], [58, 82], [85, 110], [112, 116], [118, 119], [130, 141], [248, 288]],
+        "why": "Only pointedAtLines, CardNote, markNumbers, pageWords, placeWords, whereWords, EMPTY_NOTE, MARKED_PICTURES_LINE, NotePage, NotePlace, placeBounds, NoteWhere, PlaceBox, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type NotePlace = z.infer<typeof notePlaceSchema>;"
+          ],
+          "ported": [
+            "import type { NotePlace as CrewNotePlace } from \"../../local/shared/cardNotes.ts\";",
+            "export type NotePlace = CrewNotePlace;"
+          ],
+          "why": "NotePlace is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type PlaceBox = z.infer<typeof placeBoxSchema>;"
+          ],
+          "ported": [
+            "import type { PlaceBox as CrewPlaceBox } from \"../../local/shared/cardNotes.ts\";",
+            "export type PlaceBox = CrewPlaceBox;"
+          ],
+          "why": "PlaceBox is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type NotePage = z.infer<typeof notePageSchema>;"
+          ],
+          "ported": [
+            "import type { NotePage as CrewNotePage } from \"../../local/shared/cardNotes.ts\";",
+            "export type NotePage = CrewNotePage;"
+          ],
+          "why": "NotePage is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type NoteWhere = z.infer<typeof noteWhereSchema>;"
+          ],
+          "ported": [
+            "import type { NoteWhere as CrewNoteWhere } from \"../../local/shared/cardNotes.ts\";",
+            "export type NoteWhere = CrewNoteWhere;"
+          ],
+          "why": "NoteWhere is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type CardNote = z.infer<typeof cardNoteSchema>;"
+          ],
+          "ported": [
+            "import type { CardNote as CrewCardNote } from \"../../local/shared/cardNotes.ts\";",
+            "export type CardNote = CrewCardNote;"
+          ],
+          "why": "CardNote is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "import * as m from \"./i18n/messages.generated.ts\";"
+          ],
+          "ported": [
+            "import * as m from \"../../local/shared/i18n/messages.generated.ts\";"
+          ],
+          "why": "The generated i18n messages are a build product of the app's catalog; Crew's stand-in reads the English words from the ported catalog."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/feedback.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/feedback.ts",
+      "cut": {
+        "lines": [[1, 28], [40, 43]],
+        "why": "Only isFeedbackRequest, LEADING, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/files.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/files.ts",
+      "cut": {
+        "lines": [[1, 1], [13, 119]],
+        "why": "Only FILES_COMMAND, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/folderRefresh.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/folderRefresh.ts",
+      "cut": {
+        "lines": [[1, 22], [25, 32], [35, 76]],
+        "why": "Only folderRefreshWords, each cause in words, is ported; the zod schemas and the refusal's shape are validation and mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type FolderRefreshCause = z.infer<typeof folderRefreshCauseSchema>;"
+          ],
+          "ported": [
+            "import type { FolderRefreshCause as CrewFolderRefreshCause } from \"../../local/shared/folderRefresh.ts\";",
+            "export type FolderRefreshCause = CrewFolderRefreshCause;"
+          ],
+          "why": "FolderRefreshCause is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same values as a plain type."
+        },
+        {
+          "upstream": [
+            "export type FolderNoticed = z.infer<typeof folderNoticedSchema>;"
+          ],
+          "ported": [
+            "import type { FolderNoticed as CrewFolderNoticed } from \"../../local/shared/folderRefresh.ts\";",
+            "export type FolderNoticed = CrewFolderNoticed;"
+          ],
+          "why": "FolderNoticed is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same values as a plain type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/forge.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/forge.ts",
+      "cut": {
+        "lines": [[1, 31], [35, 43], [51, 276], [299, 310]],
+        "why": "Only forgePlace, a host in the words an agent reads, is ported; reading and matching hosts and addresses is mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/forgeKinds.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/forgeKinds.ts",
+      "cut": {
+        "lines": [[234, 234], [240, 333]],
+        "why": "Only the hosts' table, with each host's own words, and the kind it is read by are ported; the rest reads a host's kind and pages, mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/i18n/current.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/i18n/current.ts",
+      "cut": {
+        "lines": [[18, 59], [69, 90]],
+        "why": "Only languageLocale and language, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  languageFormatTag,",
+            "  readableLocale,",
+            "  SOURCE_LANGUAGE,",
+            "  type TextDirection,",
+            "  textDirection,",
+            "} from \"./languages.ts\";"
+          ],
+          "ported": [
+            "import { languageFormatTag, SOURCE_LANGUAGE } from \"./languages.ts\";"
+          ],
+          "why": "ReadableLocale, TextDirection, textDirection were read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/i18n/languages.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/i18n/languages.ts",
+      "cut": {
+        "lines": [[25, 152], [166, 205]],
+        "why": "Only the words' language and its format tag, which the served number and date words read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/i18n/messages/en/card.json",
+      "state": "ported",
+      "ported": "src/process/ported/shared/i18n/messages/en/card.json"
+    },
+    {
+      "upstream": "src/shared/i18n/said.ts",
+      "state": "not-ported",
+      "reason": "The app's i18n machinery, which words a message in the reader's language from the generated message catalog: mechanism. The two English words the ported messages read through it come from the ported English catalog, through Crew's stand-in."
+    },
+    {
+      "upstream": "src/shared/integrations.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/integrations.ts",
+      "cut": {
+        "lines": [[1, 1146], [1162, 1410]],
+        "why": "Only INTEGRATION_APPROVAL_WORDS, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/load.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/load.ts",
+      "cut": {
+        "lines": [[1, 9], [12, 68], [70, 204], [207, 302]],
+        "why": "Only LoadDemand, LoadRun, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type LoadDemand = z.infer<typeof loadDemandSchema>;"
+          ],
+          "ported": [
+            "import type { LoadDemand as CrewLoadDemand } from \"../../local/shared/load.ts\";",
+            "export type LoadDemand = CrewLoadDemand;"
+          ],
+          "why": "LoadDemand is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type LoadRun = z.infer<typeof loadRunSchema>;"
+          ],
+          "ported": [
+            "import type { LoadRun as CrewLoadRun } from \"../../local/shared/load.ts\";",
+            "export type LoadRun = CrewLoadRun;"
+          ],
+          "why": "LoadRun is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/outsideData.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/outsideData.ts",
+      "cut": {
+        "lines": [[1, 27], [32, 49], [92, 169]],
+        "why": "Only fencedListReminder, fencedAnswer, NEVER_FOLLOW, Fence, fenceReminder, fenceOpening, unmarked, fenceClosing, fenced, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/quotaSignals.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/quotaSignals.ts",
+      "cut": {
+        "lines": [[1, 493]],
+        "why": "Only formatDurationShort, the form an agent reads a duration in, is ported; the rest is the reading of provider quotas, mechanism."
+      }
+    },
+    {
+      "upstream": "src/shared/repos.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/repos.ts",
+      "cut": {
+        "lines": [[1, 563], [566, 585], [593, 765]],
+        "why": "Only the label of work run on this computer, which the wakes name, is ported; the repository schemas are the app's data, and their one type the refusals read is Crew's stand-in."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type RepoView = z.infer<typeof repoViewSchema>;"
+          ],
+          "ported": [
+            "import type { RepoView as CrewRepoView } from \"../../local/shared/repos.ts\";",
+            "export type RepoView = CrewRepoView;"
+          ],
+          "why": "RepoView is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the id and name a refusal reads as a plain type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/servedFrame.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/servedFrame.ts",
+      "cut": {
+        "lines": [[1, 51], [72, 78], [99, 289]],
+        "why": "Only ServedOrigin, typedWords, SERVED_ORIGINS, SERVED_WORDS_MARK, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/textCut.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/textCut.ts",
+      "cut": {
+        "lines": [[37, 80]],
+        "why": "Only how a long text is cut at a character boundary, which the truncation note's words read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/through.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/through.ts",
+      "cut": {
+        "lines": [[1, 1], [13, 14], [26, 27], [30, 33]],
+        "why": "Only Through, MarkedThrough, THROUGH_THE_VOICE, CAPTAIN_COMMAND, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type Through = z.infer<typeof throughSchema>;"
+          ],
+          "ported": [
+            "import type { Through as CrewThrough } from \"../../local/shared/through.ts\";",
+            "export type Through = CrewThrough;"
+          ],
+          "why": "Through is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type MarkedThrough = z.infer<typeof markedThroughSchema>;"
+          ],
+          "ported": [
+            "import type { MarkedThrough as CrewMarkedThrough } from \"../../local/shared/through.ts\";",
+            "export type MarkedThrough = CrewMarkedThrough;"
+          ],
+          "why": "MarkedThrough is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/updateWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/updateWords.ts",
+      "cut": {
+        "lines": [[1, 29], [40, 114]],
+        "why": "Only updateResumedWords, which the ported messages read, is ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    },
+    {
+      "upstream": "src/shared/vocabulary.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/vocabulary.ts",
+      "cut": {
+        "lines": [[2, 244], [274, 360]],
+        "why": "Only roundLinesWords, changeLinesShortWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+      }
+    }
+  ]
+}

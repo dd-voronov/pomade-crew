@@ -7,3 +7,5 @@
  */
 export const DELIVERED_ASK_LIMIT = 4000;
 
+/** A report's asks kept whole on its entry because their delivered copies were cut. */
+export type WholeAsks = { needsFirstmate?: string; waitReason?: string; waitingFor?: string };

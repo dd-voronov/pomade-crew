@@ -1,3 +1,4 @@
+import type { DeviceChip, DeviceSystem } from "../../local/shared/devices.ts";
 
 /**
  * What a device is called (design skill `copy/Vocabulary.prompt.md`, "a
@@ -21,3 +22,32 @@ export const HERE = {
   This: "This computer",
 } as const;
 
+
+/** Every other computer, by its noun. */
+export const COMPUTER = {
+  one: "computer",
+  One: "Computer",
+  many: "computers",
+  Many: "Computers",
+} as const;
+
+
+/** A system by the name its maker gives it. */
+export const SYSTEM_WORDS: Record<DeviceSystem, string> = {
+  macos: "macOS",
+  linux: "Linux",
+  windows: "Windows",
+  ios: "iOS",
+  // i18n-exempt: a product name
+  android: "Android",
+};
+
+/**
+ * A chip in a person's words: Apple silicon or Intel on a Mac, and Arm or
+ * Intel or AMD on another system. With no system said, a Mac's words.
+ */
+export function chipWords(chip: DeviceChip, system?: DeviceSystem): string {
+  const mac = system === undefined || system === "macos";
+  if (chip === "arm64") return mac ? "Apple silicon" : "Arm";
+  return mac ? "Intel" : "Intel or AMD";
+}

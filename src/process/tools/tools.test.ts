@@ -98,6 +98,8 @@ const NOT_TOOLS: Readonly<Record<string, string>> = {
   reader_account: "a card action's open field",
   reader_command: "a card action's open field",
   sign_in: "a card action's open field",
+  saved_failed: "a browser hand-off card's field",
+  browser_sign_in: "a browser hand-off card's field",
   head_sha: "a forge API field",
   per_page: "a forge API query field",
   repo_slug: "a forge API path part",

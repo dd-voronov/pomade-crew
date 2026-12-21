@@ -13,6 +13,7 @@ describe("the word map", () => {
     ["`resources/axi-bin/infinitary-crew-shell`", "`resources/axi-bin/crew-crew-shell`"],
     ["read .infinitary/settings.json", "read .crew/settings.json"],
     ["under .infinitary-artifacts/run-1", "under .crew-artifacts/run-1"],
+    ["requires the status infinitary/queue", "requires the status crew/queue"],
   ])("maps %j", (upstream, crew) => {
     expect(applyWordMap(upstream)).toBe(crew);
   });
@@ -22,6 +23,7 @@ describe("the word map", () => {
     "emit_card, check_change and report",
     '<figure class="inf-pictures"> data-inf-recommended',
     "@infinitary/ui",
+    "@infinitary/queue",
     "INFINITARY_AXI_KEY",
     "Infinitaryish",
   ])("leaves %j as it is", (text) => {

@@ -53,8 +53,9 @@ diff.
 | `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's |
 | `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
 | `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the two packages ported code builds data with (`local/typebox.ts`, `local/zod.ts`) |
-| `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the layout rule |
+| `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the lifted words, the layout rule |
 | `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`) and the tool inventory (`inventory.ts`), with their types |
+| `src/process/messages/` | the message index: every app-to-agent message the ported text words (each wake kind, each word function and constant, each lifted text), with who reads it, what occasions it, the plan step that sends it and made-up inputs it renders from |
 
 The ported code keeps Infinitary's import lines as they are: `tsconfig.json` and `vitest.config.ts`
 resolve `@shared/*` to `src/process/ported/shared/*`, and `.ts` in a relative import is allowed. Lint
@@ -63,7 +64,7 @@ gives `src/process/ported/` its own settings (the promise rules only), so ported
 ### What a ported file may differ by
 
 The comparison check (`src/process/portedProcess.test.ts`, part of `npm run test:unit`) builds each
-ported file's expected text from its upstream copy in five steps, and the ported file must equal it:
+ported file's expected text from its upstream copy in six steps, and the ported file must equal it:
 
 1. **Cut** — the row's `cut` leaves out upstream lines, by 1-based inclusive ranges, with its `why`. A
    cut takes whole top-level statements (a declaration with its leading comments) or string-free member
@@ -76,14 +77,17 @@ ported file's expected text from its upstream copy in five steps, and the ported
 3. **Tool data** — for a row with `tools`, the file ends with `PORTED_TOOLS`: each tool the upstream file
    declares, as its name, label, description and parameters copied from the upstream copy line for line
    ("Tool data" below).
-4. **Exceptions** — each entry of the exceptions list for the file replaces its upstream text, found
-   exactly once after the cut, plumbing and tool data, with Crew's text.
-5. **Word map** — the whole map is applied to every line: a word of the map left unmapped fails like a
+4. **Lifted words** — for a row with `words`, the file ends with `PORTED_WORDS`: each text an agent
+   reads that upstream writes inline in its mechanism, as the upstream expression copied line for line,
+   a function of what it reads ("Lifted words" below).
+5. **Exceptions** — each entry of the exceptions list for the file replaces its upstream text, found
+   exactly once after the cut, plumbing, tool data and lifted words, with Crew's text.
+6. **Word map** — the whole map is applied to every line: a word of the map left unmapped fails like a
    changed one.
 
 The check also fails: a row whose ported file or upstream copy is missing; an upstream copy no row
 names, or one of a row with no ported file; a file in a ported root no row names; a ported file not at
-its mirrored path; a ported root without the MIT notice; a cut, plumbing or tool data on a plain file; an exception
+its mirrored path; a ported root without the MIT notice; a cut, plumbing, tool data or lifted words on a plain file; an exception
 on an unported file without `waitsFor`, or with `waitsFor` once its file is ported. Each finding names
 the file and line, and for a changed line prints both versions around the first difference.
 
@@ -101,6 +105,7 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 | `cut` | `{ "lines": [[from, to], ...], "why": "..." }`, code files only |
 | `plumbing` | `[{ "upstream": [lines], "ported": [lines], "why": "..." }]`, code files only |
 | `tools` | `{ "why": "...", "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's tool data, but the tools `leave` names by the upstream line their declaring call starts on |
+| `words` | `{ "why": "...", "lift": [{ "name": "...", "line": n, "inputs": ["name: Type"] }], "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's lifted words, each named and found by the upstream line its expression starts on; `leave` records a text that cannot be lifted, and its reason |
 
 Every upstream text source of the epic gets a row, ported or not; one upstream path has one row.
 
@@ -108,7 +113,8 @@ Every upstream text source of the epic gets a row, ported or not; one upstream p
 
 `WORD_MAP` in `src/process/wordMap.ts`: each entry a kind (`app-name`, `folder`, `command`,
 `tool-call`), the upstream pattern, Crew's word and why. Today: `.infinitary` → `.crew`,
-`infinitary-` (a command or launcher) → `crew-`, `Infinitary` → `Crew`. Tool names, "the captain",
+`infinitary-` (a command or launcher) → `crew-`, the merge queue's check `infinitary/queue` →
+`crew/queue`, `Infinitary` → `Crew`. Tool names, "the captain",
 "first mate" and "crewmate" stay Infinitary's. A tool call's form follows from the map with no entry of
 its own: ported `appTool` renders a tool's name, or `<command> <verb>` from the ported command registry,
 whose command names the map has rewritten.
@@ -184,6 +190,41 @@ export const PORTED_TOOLS = [
 crewmate are served, and `inventory.ts` lists every tool the ported text names, with the plan step that
 delivers it.
 
+### Lifted words
+
+Upstream also writes many texts an agent reads inline in its mechanism: a refusal thrown from a
+method, a note a class writes on a task, a reason a ladder records beside the wake it sends. A cut
+takes whole statements, so it cannot keep the words and leave the code. The lifted words take them
+instead, read from TypeScript's parse of the upstream copy (`src/process/frame/liftedWords.ts`):
+
+- The row names each text by the upstream line its expression starts on. The expression is the
+  outermost one starting on that line that words a text: a string, a template, a conditional, a `+`,
+  `??` or `||` of them, an array literal or `[...].join(...)`. It must hold a string or a template.
+- It is copied as the upstream lines that hold it, whole: its first line keeps upstream's indentation and
+  drops what precedes the expression on that line (`return `, `text: `), its last line ends at the
+  expression's end. No sentence is retyped, rejoined or reindented, and the comparison proves the copy.
+- What the expression reads from the code around it (a parameter, a local) is an input, declared in the
+  row as `name: Type`; the entry is a function of those inputs. A local it reads that the inputs do not
+  name, an input it never reads, an input type that carries a string, a template or a comment, and an
+  expression that reads `this` fail the check. Names the module declares or imports are read as they
+  are, so the cut keeps them, and what they read is ported by the dependency rule.
+- The statement that holds a lifted text is cut whole, and the check fails when it is not: the text
+  reaches Crew only through the lifted words, once.
+- A text that cannot be lifted without porting mechanism (it reads `this`, or calls mechanism) goes to
+  `leave` with its line and reason; its row stays `waiting`, with its ported file and that reason.
+
+A ported file with lifted words ends:
+
+```ts
+export const PORTED_WORDS = {
+  // upstream line 102
+  checksUnreadableNote: ({ read }: { read: { problem: string } }) =>
+          `The checks of the branch work goes into cannot be read: ${read.problem}`,
+};
+```
+
+The message index (`src/process/messages/`) renders each one with made-up inputs.
+
 ### Port a file, step by step
 
 1. Add or extend your area's manifest file with a row for the file: `upstream`, `state: "ported"`,
@@ -191,7 +232,7 @@ delivers it.
 2. Copy and render it: `npm run process:port -- <upstream path> [--repo <Infinitary checkout>]`. The
    script copies the file at the pin into `upstream/infinitary/` when it is not there (read with
    `git show`; the checkout is `--repo`, else `INFINITARY_REPO`, else `../Infinitary`), writes the ported
-   file from the upstream copy, the row, its tool data and the exceptions list, and copies the MIT notice
+   file from the upstream copy, the row, its tool data, its lifted words and the exceptions list, and copies the MIT notice
    into the ported root when missing. A file that declares tools gets `tools` in its row, and a cut of
    the statements that declare them. Never edit a ported file by hand: change its row or an exception and
    render it again.

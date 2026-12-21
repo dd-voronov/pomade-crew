@@ -48,8 +48,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/cards.ts",
       "cut": {
-        "lines": [[1, 228], [233, 276], [302, 1542]],
-        "why": "Only the risk dimensions, their levels, the longest why line and the longest live attachment label are named to an agent (the risk parameter's words, and the browser button's among the card tool's words). The rest is the card's format and schema, pomade-kit's (E-007)."
+        "lines": [[1, 228], [233, 276], [302, 1123], [1125, 1128], [1131, 1542]],
+        "why": "Only the risk dimensions, their levels, the longest why line and the longest live attachment label are named to an agent (the risk parameter's words, and the browser button's among the card tool's words), and the turn's picture cap and the note on pictures not kept, which the wakes read. The rest is the card's format and schema, pomade-kit's (E-007)."
       }
     },
     {

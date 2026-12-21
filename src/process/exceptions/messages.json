@@ -1,0 +1,16 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/orchestrator/deliveryWakes.ts",
+      "upstream": "  to?: \"firstmate\";\n  ask: string;",
+      "crew": "  to?: \"firstmate\" | undefined;\n  ask: string;",
+      "reason": "Crew compiles with exactOptionalPropertyTypes, which Infinitary does not: the write-answered words pass each also-row the first answer's `to`, which may be undefined. A type only; no word an agent reads changes."
+    },
+    {
+      "file": "src/core/orchestrator/turnWakes.ts",
+      "upstream": "import(\"../storage/usageStore\").UsageStore",
+      "crew": "import(\"../../../local/core/storage/usageStore.ts\").UsageStore",
+      "reason": "The usage ledger is mechanism: the type of a task's latest usage row comes from Crew's stand-in. A plumbing entry cannot carry this line, since the type names its method by a string. A type only; no word an agent reads changes."
+    }
+  ]
+}

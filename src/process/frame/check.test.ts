@@ -303,7 +303,7 @@ describe("cuts", () => {
         }),
       }),
     );
-    expect(messages(findings)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing or tools")]);
+    expect(messages(findings)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing, tools or words")]);
   });
 
   it("passes a plain file ported under the resources root", () => {
@@ -474,7 +474,7 @@ export const PORTED_TOOLS = [
         }),
       }),
     );
-    expect(messages(plain)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing or tools")]);
+    expect(messages(plain)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing, tools or words")]);
   });
 
   it("fails a declaration with a field that is neither data nor what runs it", () => {
@@ -490,5 +490,100 @@ export const PORTED_TOOLS = [
     expect(messages(checkPortedProcess(files))).toContain(
       "src/process/manifest/tools.json:7 src/core/pi/demoTools.ts: the tool declared at upstream line 7: its field hint is neither data nor what runs it",
     );
+  });
+});
+
+describe("the lifted words", () => {
+  const WORDS_PATH = "src/core/orchestrator/demoLadder.ts";
+  const WORDS_PORTED = "src/process/ported/core/orchestrator/demoLadder.ts";
+  const WORDS_UPSTREAM = [
+    'import { roundWords } from "@shared/vocabulary";',
+    "",
+    "export class DemoLadder {",
+    "  nudge(task: { key: string }, count: number): void {",
+    "    this.host.note(",
+    "      task.key,",
+    "      count > 1",
+    "        ? `Nudged ${task.key} again: Infinitary waits ${roundWords(count)}.`",
+    '        : "Nudged once.",',
+    "    );",
+    "    this.host.say(`Reason: ${this.reason}`);",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+  const WORDS_PORTED_TEXT = [
+    'import { roundWords } from "@shared/vocabulary";',
+    "",
+    "",
+    "// The words this file writes inline in its mechanism, as data: each one the upstream expression",
+    '// as it is, a function of what it reads (docs/ARCHITECTURE.md, "Lifted words").',
+    "export const PORTED_WORDS = {",
+    "  // upstream line 7",
+    "  nudgeNote: ({ task, count }: { task: { key: string }; count: number }) =>",
+    "      count > 1",
+    "        ? `Nudged ${task.key} again: Crew waits ${roundWords(count)}.`",
+    '        : "Nudged once.",',
+    "};",
+    "",
+  ].join("\n");
+  const WORDS_ROW: Row = {
+    upstream: WORDS_PATH,
+    state: "ported",
+    ported: WORDS_PORTED,
+    cut: { lines: [[3, 13]], why: "The ladder is mechanism." },
+    words: {
+      why: "The nudge's note reaches an agent.",
+      lift: [{ name: "nudgeNote", line: 7, inputs: ["task: { key: string }", "count: number"] }],
+    },
+  };
+
+  function wordsRepo(options: { row?: Row; ported?: string } = {}): FileSource {
+    return memory({
+      "upstream/infinitary/PIN": PIN,
+      "upstream/infinitary/LICENSE": NOTICE,
+      [`upstream/infinitary/${WORDS_PATH}`]: WORDS_UPSTREAM,
+      "src/process/ported/LICENSE": NOTICE,
+      [WORDS_PORTED]: options.ported ?? WORDS_PORTED_TEXT,
+      "src/process/manifest/words.json": JSON.stringify({ rows: [{ ...WORDS_ROW, ...options.row }] }),
+    });
+  }
+
+  const lift = (entry: Row): Row => ({ words: { why: "W.", lift: [entry] } });
+
+  it("passes a text lifted whole from the code around it, a function of what it reads, through the word map", () => {
+    expect(messages(checkPortedProcess(wordsRepo()))).toEqual([]);
+  });
+
+  it("fails an altered sentence of a lifted text, naming the ported line and its upstream one", () => {
+    const findings = checkPortedProcess(wordsRepo({ ported: WORDS_PORTED_TEXT.replace("Nudged once.", "Nudged one time.") }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ file: WORDS_PORTED, line: 11 });
+    expect(findings[0]?.message).toContain(`upstream ${WORDS_PATH}:9`);
+  });
+
+  it("fails a lifted text that reads a local its inputs do not name, or names an input it never reads", () => {
+    const unnamed = messages(checkPortedProcess(wordsRepo({ row: lift({ name: "nudgeNote", line: 7, inputs: ["count: number"] }) }))).join("\n");
+    expect(unnamed).toContain("it reads task, which the code around it declares and its inputs do not name");
+    const unread = messages(
+      checkPortedProcess(wordsRepo({ row: lift({ name: "nudgeNote", line: 7, inputs: ["task: { key: string }", "count: number", "extra: number"] }) })),
+    ).join("\n");
+    expect(unread).toContain("its input extra is never read");
+  });
+
+  it("fails a text that reads this, an input type carrying a string, and a line where no text starts", () => {
+    const self = messages(checkPortedProcess(wordsRepo({ row: lift({ name: "reason", line: 11 }) }))).join("\n");
+    expect(self).toContain("it reads this, the state of the object around it");
+    const typed = messages(
+      checkPortedProcess(wordsRepo({ row: lift({ name: "nudgeNote", line: 7, inputs: ["task: { key: \"QL-1\" }", "count: number"] }) })),
+    ).join("\n");
+    expect(typed).toContain("carries a string, a template or a comment");
+    const none = messages(checkPortedProcess(wordsRepo({ row: lift({ name: "nothing", line: 2 }) }))).join("\n");
+    expect(none).toContain("no expression that words a text starts on upstream line 2");
+  });
+
+  it("fails a lifted text whose statement the cut keeps", () => {
+    const findings = messages(checkPortedProcess(wordsRepo({ row: { cut: { lines: [[3, 3]], why: "Only the opening." } } })));
+    expect(findings.join("\n")).toContain("lies in the statement at lines 3-13, which the cut keeps");
   });
 });

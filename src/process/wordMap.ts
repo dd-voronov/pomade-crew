@@ -38,6 +38,12 @@ export const WORD_MAP: readonly WordMapEntry[] = [
   },
   {
     kind: "app-name",
+    upstream: /(?<![\w.@/-])infinitary\/(?=queue\b)/g,
+    crew: "crew/",
+    why: "The check the app's merge queue posts on a pull request (`infinitary/queue`), which an agent reads by name, is named after the app; Crew's carries its name.",
+  },
+  {
+    kind: "app-name",
     upstream: /\bInfinitary\b/g,
     crew: "Crew",
     why: "The app an agent runs inside is Crew.",

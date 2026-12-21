@@ -1137,15 +1137,35 @@
             1
           ],
           [
-            157,
-            163
+            167,
+            173
           ],
           [
-            167,
+            228,
+            280
+          ],
+          [
+            290,
+            299
+          ],
+          [
+            314,
+            317
+          ],
+          [
+            338,
+            351
+          ],
+          [
+            384,
+            387
+          ],
+          [
+            410,
             456
           ]
         ],
-        "why": "Only the holds and their names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the holds and their names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: directionOverrideEndedWords, overrideTakenBackWords, standingOverrideWords, directionOverrideWords, softHoldWords, HoldOverride, HoldKind, holdNames, overrideSpan, STANDING_WORDS_FROM, reviewerOverrideWords, FixedHold, HOLDS, WRITE_SLOT, OverridableHold, BranchCheckTarget, which the app-to-agent messages read."
       }
     },
     {
@@ -1156,15 +1176,72 @@
         "lines": [
           [
             1,
-            17
+            1
+          ],
+          [
+            4,
+            16
           ],
           [
             22,
+            28
+          ],
+          [
+            31,
+            39
+          ],
+          [
+            63,
+            66
+          ],
+          [
+            74,
             85
           ]
         ],
-        "why": "Only the recovery approaches' names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
-      }
+        "why": "Only the recovery approaches' names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: WorkWait, StallFact, recoveryWay, RecoveryWay, recoveryConsent, KeptRecoveryWay, which the app-to-agent messages read."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { HOLD_KINDS, HOLDS, type HoldKind } from \"./holds\";"
+          ],
+          "ported": [
+            "import { HOLDS, type HoldKind } from \"./holds\";"
+          ],
+          "why": "HOLD_KINDS was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "export type WorkWait = z.infer<typeof workWaitSchema>;"
+          ],
+          "ported": [
+            "import type { WorkWait as CrewWorkWait } from \"../../local/shared/recovery.ts\";",
+            "export type WorkWait = CrewWorkWait;"
+          ],
+          "why": "WorkWait is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type RecoveryWay = z.infer<typeof recoveryWaySchema>;"
+          ],
+          "ported": [
+            "import type { RecoveryWay as CrewRecoveryWay } from \"../../local/shared/recovery.ts\";",
+            "export type RecoveryWay = CrewRecoveryWay;"
+          ],
+          "why": "RecoveryWay is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        },
+        {
+          "upstream": [
+            "export type KeptRecoveryWay = z.infer<typeof keptRecoveryWaySchema>;"
+          ],
+          "ported": [
+            "import type { KeptRecoveryWay as CrewKeptRecoveryWay } from \"../../local/shared/recovery.ts\";",
+            "export type KeptRecoveryWay = CrewKeptRecoveryWay;"
+          ],
+          "why": "KeptRecoveryWay is a type over the app's zod schema, which is validation, mechanism; Crew's stand-in holds the same shape as a plain type."
+        }
+      ]
     },
     {
       "upstream": "src/core/tasks/reportEntry.ts",
@@ -1177,11 +1254,11 @@
             8
           ],
           [
-            18,
+            20,
             154
           ]
         ],
-        "why": "Only the length a delivered ask is cut at reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the length a delivered ask is cut at reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: the type of a report's asks kept whole, which the report receipt's words read."
       }
     },
     {
@@ -1210,6 +1287,14 @@
         "lines": [
           [
             2,
+            30
+          ],
+          [
+            50,
+            61
+          ],
+          [
+            69,
             76
           ],
           [
@@ -1217,7 +1302,7 @@
             499
           ]
         ],
-        "why": "Only the reasoning choices reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the reasoning choices reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: namesOffering, parseOfferingKey, offeringKey, which the app-to-agent messages read."
       },
       "plumbing": [
         {
@@ -1299,10 +1384,10 @@
         "lines": [
           [
             9,
-            29
+            18
           ]
         ],
-        "why": "Only the holds a start direction names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the holds a start direction names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: startDirectionCrewWords, which the app-to-agent messages read."
       }
     },
     {
@@ -1422,16 +1507,31 @@
       "cut": {
         "lines": [
           [
-            1,
+            2,
             2
           ],
           [
             26,
-            257
+            161
+          ],
+          [
+            171,
+            237
           ]
         ],
-        "why": "Only the name of this computer reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
-      }
+        "why": "Only the name of this computer reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: HERE, COMPUTER, chipWords, SYSTEM_WORDS, which the app-to-agent messages read."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DeviceChip, DeviceSystem } from \"./devices\";"
+          ],
+          "ported": [
+            "import type { DeviceChip, DeviceSystem } from \"../../local/shared/devices.ts\";"
+          ],
+          "why": "DeviceChip, DeviceSystem are types only, served by Crew's stand-in."
+        }
+      ]
     },
     {
       "upstream": "src/core/pi/cardTool.ts",
@@ -1582,16 +1682,31 @@
       "cut": {
         "lines": [
           [
-            1,
+            2,
+            2
+          ],
+          [
+            21,
             69
           ],
           [
-            82,
+            86,
             118
           ]
         ],
-        "why": "Only how a number is written in served English reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
-      }
+        "why": "Only how a number is written in served English reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: servedDateTime, When, SERVED_LOCALE, formatNumber, which the app-to-agent messages read."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { currentLanguage, languageLocale, regionalLocale } from \"./current.ts\";"
+          ],
+          "ported": [
+            "import { languageLocale } from \"./current.ts\";"
+          ],
+          "why": "CurrentLanguage, regionalLocale were read only by what the cut leaves out."
+        }
+      ]
     },
     {
       "upstream": "src/shared/taskBrowser.ts",
@@ -1601,14 +1716,22 @@
         "lines": [
           [
             1,
+            66
+          ],
+          [
+            78,
             85
           ],
           [
             89,
+            709
+          ],
+          [
+            717,
             1048
           ]
         ],
-        "why": "Only the length of a browser hand-off's words reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "Only the length of a browser hand-off's words reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: SAVED_SIGN_IN_FAILED_WORDS, UNKNOWN_OUTCOME_WORDS, which the app-to-agent messages read."
       }
     },
     {

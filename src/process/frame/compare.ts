@@ -1,5 +1,5 @@
 // The comparison of one ported file with its upstream copy. The upstream text becomes the port's
-// expected text in four declared steps, and the ported file must equal it exactly:
+// expected text in six declared steps, and the ported file must equal it exactly:
 //
 // 1. the row's cut leaves out whole top-level statements (or string-free member lines of an import
 //    or export-from), never part of a declaration;
@@ -7,17 +7,20 @@
 //    carrying a string or a comment, on either side;
 // 3. the row's tool data, when it has one, is appended: each tool's data fields copied from the
 //    upstream copy as they are (`toolData.ts`);
-// 4. each exception of the exceptions list replaces its upstream text, found exactly once;
-// 5. the word map rewrites every line.
+// 4. the row's lifted words, when it has some, are appended: each text upstream writes inline in its
+//    mechanism, copied from the upstream copy as it is (`liftedWords.ts`);
+// 5. each exception of the exceptions list replaces its upstream text, found exactly once;
+// 6. the word map rewrites every line.
 //
 // Any other difference fails, naming the ported file, its line and the upstream line.
 
 import { applyWordMap } from "../wordMap.ts";
 import type { Finding, ManifestRow, ProcessException } from "./records.ts";
 import { fileSyntax } from "./syntax.ts";
+import { liftedWordLines } from "./liftedWords.ts";
 import { toolDataLines } from "./toolData.ts";
 
-type Origin = "upstream" | "plumbing" | "tool-data" | "exception";
+type Origin = "upstream" | "plumbing" | "tool-data" | "lifted-words" | "exception";
 type Line = { readonly text: string; readonly origin: Origin; readonly upstreamLine?: number };
 
 /** How long an excerpt of a differing line the check prints. */
@@ -175,13 +178,18 @@ export function expectedPort(
     .map((text, index): Line => ({ text, origin: "upstream", upstreamLine: index + 1 }))
     .filter((line) => !cut.has(line.upstreamLine ?? 0));
   lines = applyPlumbing(row, upstreamText, lines, findings);
-  const toolData = toolDataLines(row, upstreamText, cut, findings).map(
-    ({ text, upstreamLine }): Line => ({ text, origin: "tool-data", ...(upstreamLine !== undefined ? { upstreamLine } : {}) }),
-  );
-  if (toolData.length > 0) {
+  const appended = [
+    ...toolDataLines(row, upstreamText, cut, findings).map(
+      ({ text, upstreamLine }): Line => ({ text, origin: "tool-data", ...(upstreamLine !== undefined ? { upstreamLine } : {}) }),
+    ),
+    ...liftedWordLines(row, upstreamText, cut, findings).map(
+      ({ text, upstreamLine }): Line => ({ text, origin: "lifted-words", ...(upstreamLine !== undefined ? { upstreamLine } : {}) }),
+    ),
+  ];
+  if (appended.length > 0) {
     // Before the file's last newline, so the file still ends with one.
     const end = lines.at(-1)?.text === "" ? lines.length - 1 : lines.length;
-    lines = [...lines.slice(0, end), ...toolData, ...lines.slice(end)];
+    lines = [...lines.slice(0, end), ...appended, ...lines.slice(end)];
   }
   for (const exception of exceptions) lines = applyException(exception, lines, findings);
   lines = lines.map((line) => ({ ...line, text: applyWordMap(line.text) }));

@@ -39,6 +39,24 @@ export type ToolData = {
   readonly leave?: readonly { readonly line: number; readonly why: string }[];
 };
 
+/** One text a row lifts (`liftedWords.ts`): its name, the upstream line its expression starts on, its inputs. */
+export type LiftedWord = {
+  readonly name: string;
+  readonly line: number;
+  /** What the expression reads from the code around it, each as `name: Type`. */
+  readonly inputs: readonly string[];
+};
+
+/**
+ * The lifted words a ported file ends with (`liftedWords.ts`): texts an agent reads that upstream
+ * writes inline in its mechanism, and the ones `leave` names by upstream line, each with why.
+ */
+export type LiftedWords = {
+  readonly why: string;
+  readonly lift: readonly LiftedWord[];
+  readonly leave?: readonly { readonly line: number; readonly why: string }[];
+};
+
 export type ManifestRow = {
   readonly upstream: string;
   readonly state: PortState;
@@ -49,6 +67,7 @@ export type ManifestRow = {
   readonly cut?: Cut;
   readonly plumbing?: readonly Plumbing[];
   readonly tools?: ToolData;
+  readonly words?: LiftedWords;
   /** The manifest file that holds the row. */
   readonly source: string;
 };
@@ -126,6 +145,26 @@ function readTools(value: unknown): ToolData | undefined {
   return { why: value.why, leave };
 }
 
+function readWords(value: unknown): LiftedWords | undefined {
+  if (!isRecord(value) || typeof value.why !== "string" || value.why.trim() === "" || !Array.isArray(value.lift)) return undefined;
+  const lift: LiftedWord[] = [];
+  for (const entry of value.lift) {
+    if (!isRecord(entry) || typeof entry.name !== "string" || !Number.isInteger(entry.line)) return undefined;
+    const inputs = entry.inputs ?? [];
+    if (!isStringArray(inputs)) return undefined;
+    lift.push({ name: entry.name, line: entry.line as number, inputs });
+  }
+  if (lift.length === 0) return undefined;
+  if (value.leave === undefined) return { why: value.why, lift };
+  if (!Array.isArray(value.leave)) return undefined;
+  const leave: { line: number; why: string }[] = [];
+  for (const entry of value.leave) {
+    if (!isRecord(entry) || !Number.isInteger(entry.line) || typeof entry.why !== "string" || entry.why.trim() === "") return undefined;
+    leave.push({ line: entry.line as number, why: entry.why });
+  }
+  return { why: value.why, lift, leave };
+}
+
 /** Every manifest row, with what is malformed in the manifest's files. */
 export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings: Finding[] } {
   const rows: ManifestRow[] = [];
@@ -146,7 +185,7 @@ export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings
       const state = raw.state as PortState;
       const row: { -readonly [K in keyof ManifestRow]: ManifestRow[K] } = { upstream: raw.upstream, state, source };
       for (const key of Object.keys(raw)) {
-        if (!["upstream", "state", "ported", "reason", "cut", "plumbing", "tools"].includes(key)) {
+        if (!["upstream", "state", "ported", "reason", "cut", "plumbing", "tools", "words"].includes(key)) {
           findings.push({ file: source, message: `${at} (${raw.upstream}): unknown field "${key}"` });
         }
       }
@@ -179,18 +218,28 @@ export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings
         if (tools) row.tools = tools;
         else findings.push({ file: source, message: `${at}: "tools" is { why, leave?: [{ line, why }] }` });
       }
+      if (raw.words !== undefined) {
+        const words = readWords(raw.words);
+        if (words) row.words = words;
+        else {
+          findings.push({
+            file: source,
+            message: `${at}: "words" is { why, lift: [{ name, line, inputs?: ["name: Type"] }], leave?: [{ line, why }] }`,
+          });
+        }
+      }
       if (state === "ported" && row.ported === undefined) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a ported row names its ported file` });
       }
       if (state !== "ported" && row.reason === undefined) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a ${state} row gives its reason` });
       }
-      if (state === "not-ported" && (row.ported !== undefined || row.cut || row.plumbing || row.tools)) {
+      if (state === "not-ported" && (row.ported !== undefined || row.cut || row.plumbing || row.tools || row.words)) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a not-ported row has no ported file` });
         delete row.ported;
       }
-      if (row.ported === undefined && (row.cut || row.plumbing || row.tools)) {
-        findings.push({ file: source, message: `${at} (${row.upstream}): cut, plumbing and tools need a ported file` });
+      if (row.ported === undefined && (row.cut || row.plumbing || row.tools || row.words)) {
+        findings.push({ file: source, message: `${at} (${row.upstream}): cut, plumbing, tools and words need a ported file` });
       }
       rows.push(row);
     });

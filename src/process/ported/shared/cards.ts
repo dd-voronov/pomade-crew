@@ -27,3 +27,6 @@ export type RiskLevel = (typeof RISK_LEVELS)[number];
 
 /** The longest line a crewmate may give for one dimension. */
 export const RISK_WHY_MAX = 100;
+export const TURN_IMAGES_MAX = 4;
+/** Durable copy of a turn whose images the inbox cannot keep. */
+export const ATTACHMENTS_DROPPED_NOTE = "[image attachments could not be kept - ask to resend]";

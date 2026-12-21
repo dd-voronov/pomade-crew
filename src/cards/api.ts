@@ -1,7 +1,7 @@
 // What Crew's backend answers about cards (the manifest's `api`) and the event it publishes: the names
 // and shapes its command and its UI share. Types and names only, so any side may read it.
 
-import type { CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
+import type { CardAnswered, CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
 
 export const CARD_METHODS = {
   /** `EmitRequest` → `EmitAnswer`: an agent puts a card up, or revises its own. */
@@ -12,6 +12,8 @@ export const CARD_METHODS = {
   search: "cards.search",
   /** `ReadRequest` → `ReadAnswer`: one card whole, from its file, with its thread. */
   read: "cards.read",
+  /** `AnswerRequest` → `AnswerAnswer`: the Owner's answer to an open card, written into its file and taken to its agent. */
+  answer: "cards.answer",
   /** `PictureRequest` → `PictureAnswer`: the bytes of a picture in a card's body, for a frame to draw. */
   picture: "cards.picture",
   /** `OpenAgentRequest` → `OpenAgentAnswer`: brings the terminal of the agent that wrote a card to the front. */
@@ -139,3 +141,14 @@ export type OpenAgentAnswer =
   | { status: "opened"; tabId: string }
   /** There is no session to go to, or Pomade refused; the reason is for a person. */
   | { status: "unavailable"; reason: string };
+
+/**
+ * The Owner's answer: a button of the card's own, the app's Decline or a note's button, with the words of
+ * "Anything to add?" and the answers to the body's questions, given on the revision the Owner saw.
+ */
+export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"] };
+export type AnswerAnswer =
+  | { status: "answered"; saved: SavedCard }
+  /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */
+  | { status: "refused"; reason: string }
+  | { status: "missing" };

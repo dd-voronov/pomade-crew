@@ -26,6 +26,7 @@ tests, Playwright for e2e.
 | `e2e/` | the specs, and the harness that hosts Crew in the kit's fake host |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
+| `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |
 | `scripts/process-port.mjs`, `scripts/check-pin.mjs` | port a file through the frame; check the upstream copy against the pin |
 
 The modules are in [modules](modules/index.md).

@@ -41,14 +41,38 @@ const ui = typeAware("tsconfig.ui.json");
 const e2e = typeAware("tsconfig.e2e.json");
 
 export default tseslint.config(
-  { ignores: ["dist/**", "test-results/**", "playwright-report/**", "private/**", "**/*.d.ts"] },
+  {
+    ignores: [
+      "dist/**",
+      "test-results/**",
+      "playwright-report/**",
+      "private/**",
+      "**/*.d.ts",
+      // Infinitary's files as they are at the pin: a reference copy, never compiled or run.
+      "upstream/**",
+    ],
+  },
   tseslint.configs.base,
   { name: "pomade-crew/scripts", files: ["eslint.config.mjs", "scripts/**/*.mjs"], rules: baseHygieneRules },
   {
     name: "pomade-crew/node",
     files: ["src/**/*.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"],
-    ignores: ["src/ui/**"],
+    ignores: ["src/ui/**", "src/process/ported/**"],
     ...typeAware("tsconfig.json"),
+  },
+  // The ported process is Infinitary's code, kept as it is so upstream changes apply as plain diffs
+  // and the comparison check holds it unchanged: it is never restyled for Crew's rules. It gets the
+  // rules for defects that would misbehave in Crew whoever wrote them, and none of Crew's hygiene.
+  {
+    name: "pomade-crew/ported-process",
+    files: ["src/process/ported/**/*.ts"],
+    languageOptions: { parser: tseslint.parser, parserOptions: { project: ["tsconfig.json"], tsconfigRootDir } },
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": "error",
+      "@typescript-eslint/await-thenable": "error",
+    },
   },
   {
     name: "pomade-crew/ui",

@@ -1,0 +1,91 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/prompts/cardContract.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/cardContract.ts"
+    },
+    {
+      "upstream": "src/core/axi/appToolWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/appToolWords.ts"
+    },
+    {
+      "upstream": "src/core/axi/appToolRegistry.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/appToolRegistry.ts",
+      "plumbing": [
+        {
+          "upstream": ["import { ownTaskCommand } from \"./names.ts\";"],
+          "ported": ["import { ownTaskCommand } from \"../../../local/names.ts\";"],
+          "why": "ownTaskCommand only reads a Firstmate 3000 command name as its Infinitary one: mechanism, served by Crew's local stand-in, which has no older names."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/axi/seatRegistry.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/seatRegistry.ts"
+    },
+    {
+      "upstream": "src/shared/risk.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/risk.ts",
+      "cut": {
+        "lines": [[2, 2], [11, 12], [15, 18], [101, 231]],
+        "why": "Only RISK_WORDS and the dimension and level names reach an agent. The card's translated labels (RISK_LABELS, from the app's i18n messages), the radar's geometry and colors (riskStep, riskTone) and the wire schemas are the card's format and drawing, which are not Crew's to port."
+      },
+      "plumbing": [
+        {
+          "upstream": ["import { RISK_LEVELS, type RiskDimension, type RiskLevel } from \"./cards\";"],
+          "ported": ["import { type RiskDimension, type RiskLevel } from \"./cards\";"],
+          "why": "RISK_LEVELS was read only by riskStep, which the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/cards.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cards.ts",
+      "cut": {
+        "lines": [[1, 276], [302, 1542]],
+        "why": "Only the risk dimensions, their levels and the longest why line are named to an agent (the risk parameter's words). The rest is the card's format and schema, pomade-kit's (E-007)."
+      }
+    },
+    {
+      "upstream": "src/shared/sql.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/sql.ts",
+      "cut": {
+        "lines": [[1, 1], [3, 8], [45, 167]],
+        "why": "Only the published view names reach an agent (the sql parameter's words). The query engine's caps, schemas and refusals are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": ["} from \"./personal/contracts\";"],
+          "ported": ["} from \"../../local/contracts.ts\";"],
+          "why": "SqlViewName is a type only, served by Crew's local stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/personal/manifest.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/personal/manifest.ts",
+      "cut": {
+        "lines": [[1, 95], [122, 654]],
+        "why": "Only the names of the reads a card may declare reach an agent (the reads parameter's words). The rest is the personal panels' manifest schema and its checks, mechanism of a feature Crew does not have."
+      }
+    },
+    {
+      "upstream": "src/core/pi/cardTool.ts",
+      "state": "not-ported",
+      "reason": "The card's tool, format and schema belong to pomade-kit (E-007); Crew ports the words an agent is told about cards."
+    },
+    {
+      "upstream": "src/core/pi/cardLint.ts",
+      "state": "not-ported",
+      "reason": "The card's checks and the refusals they produce belong to pomade-kit (E-007)."
+    }
+  ]
+}

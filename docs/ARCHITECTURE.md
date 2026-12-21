@@ -24,5 +24,145 @@ tests, Playwright for e2e.
 | `src/ui/` | the tab |
 | `scripts/build.mjs` | builds `dist/` and checks the manifest |
 | `e2e/` | the specs, and the harness that hosts Crew in the kit's fake host |
+| `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
+| `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
+| `scripts/process-port.mjs`, `scripts/check-pin.mjs` | port a file through the frame; check the upstream copy against the pin |
 
 The modules are in [modules](modules/index.md).
+
+## Ported process
+
+Crew holds what Infinitary tells an agent as source code copied from Infinitary at one pinned commit,
+changed only where Crew's names differ. A check in every gate proves each ported file differs from
+its upstream copy only in ways this section allows, so a later pull of upstream changes is a plain
+diff.
+
+### Layout
+
+| Path | What |
+|---|---|
+| `upstream/infinitary/PIN` | the pinned Infinitary commit, one line |
+| `upstream/infinitary/LICENSE` | Infinitary's MIT notice, itself an upstream file |
+| `upstream/infinitary/<upstream path>` | each ported file, byte for byte as it is at the pin; outside lint, typecheck, build and tests |
+| `src/process/ported/<path under src/>` | a ported code file: upstream `src/core/prompts/cardContract.ts` is `src/process/ported/core/prompts/cardContract.ts` |
+| `resources/process/<path under resources/>` | a ported plain file: upstream `resources/runbooks/x/RUNBOOK.md` is `resources/process/runbooks/x/RUNBOOK.md` |
+| `src/process/ported/LICENSE`, `resources/process/LICENSE` | a copy of Infinitary's MIT notice in each ported root that holds a file |
+| `src/process/manifest/<area>.json` | the manifest: a row per upstream text source, one file per ported area |
+| `src/process/exceptions/<area>.json` | the exceptions list: each sentence Crew holds differently, with its reason |
+| `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's |
+| `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
+| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism |
+| `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the layout rule |
+
+The ported code keeps Infinitary's import lines as they are: `tsconfig.json` and `vitest.config.ts`
+resolve `@shared/*` to `src/process/ported/shared/*`, and `.ts` in a relative import is allowed. Lint
+gives `src/process/ported/` its own settings (the promise rules only), so ported code is never restyled.
+
+### What a ported file may differ by
+
+The comparison check (`src/process/portedProcess.test.ts`, part of `npm run test:unit`) builds each
+ported file's expected text from its upstream copy in four steps, and the ported file must equal it:
+
+1. **Cut** — the row's `cut` leaves out upstream lines, by 1-based inclusive ranges, with its `why`. A
+   cut takes whole top-level statements (a declaration with its leading comments) or string-free member
+   lines of a multi-line import or export-from; never part of any other statement. Blank lines are free.
+2. **Plumbing** — each of the row's `plumbing` entries replaces upstream lines, found together exactly
+   once, with Crew's lines, with its `why`. Every line on both sides must lie wholly in an import, an
+   export-from, a type alias or an interface, and carry no string, template, regular expression or
+   comment besides a module specifier. A changed sentence, a comment or a line of code that picks other
+   text never passes as plumbing.
+3. **Exceptions** — each entry of the exceptions list for the file replaces its upstream text, found
+   exactly once after the cut and plumbing, with Crew's text.
+4. **Word map** — the whole map is applied to every line: a word of the map left unmapped fails like a
+   changed one.
+
+The check also fails: a row whose ported file or upstream copy is missing; an upstream copy no row
+names, or one of a row with no ported file; a file in a ported root no row names; a ported file not at
+its mirrored path; a ported root without the MIT notice; a cut or plumbing on a plain file; an exception
+on an unported file without `waitsFor`, or with `waitsFor` once its file is ported. Each finding names
+the file and line, and for a changed line prints both versions around the first difference.
+
+### The manifest
+
+A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the check reads every
+`.json` there, so a port adds its own file and edits no other. A row:
+
+| Field | |
+|---|---|
+| `upstream` | the upstream path, relative to the Infinitary repo |
+| `state` | `ported`; `waiting` (ported but locked until the feature it needs exists, or not ported yet); `not-ported` |
+| `ported` | the ported path, by the layout rule; required for `ported`, allowed for `waiting`, absent for `not-ported` |
+| `reason` | why it is `waiting` or `not-ported` |
+| `cut` | `{ "lines": [[from, to], ...], "why": "..." }`, code files only |
+| `plumbing` | `[{ "upstream": [lines], "ported": [lines], "why": "..." }]`, code files only |
+
+Every upstream text source of the epic gets a row, ported or not; one upstream path has one row.
+
+### The word map
+
+`WORD_MAP` in `src/process/wordMap.ts`: each entry a kind (`app-name`, `folder`, `command`,
+`tool-call`), the upstream pattern, Crew's word and why. Today: `.infinitary` → `.crew`,
+`infinitary-` (a command or launcher) → `crew-`, `Infinitary` → `Crew`. Tool names, "the captain",
+"first mate" and "crewmate" stay Infinitary's. A tool call's form follows from the map with no entry of
+its own: ported `appTool` renders a tool's name, or `<command> <verb>` from the ported command registry,
+whose command names the map has rewritten.
+
+### The exceptions list
+
+A file per area under `src/process/exceptions/`, `{ "exceptions": [ ... ] }`, each entry
+`{ "file", "upstream", "crew", "reason" }` and, while its file is not ported yet, `"waitsFor"` naming
+the task that ports it. `file` is the upstream path; `upstream` and `crew` are exact text and may span
+lines (`\n`). `upstream` is matched before the word map runs, and `crew` passes through the map like
+every other line. The first entry is the host note: `CREW_HOST_NOTE`, served to a crewmate right after its
+backend note (`crewmateBackendNote` in upstream `src/core/pi/piResources.ts`), the slot Infinitary keeps
+for host notes. The first mate's prompt carries the same sentence in the same kind of slot, through an
+entry of its own added with its port.
+
+### Dependencies of a ported file
+
+Follow each import of a ported file:
+
+- It carries text an agent reads (word tables, labels, names, guides, command words): port it too, whole,
+  or the needed statements with the rest declared as a `cut`.
+- It carries only types or mechanism: give Crew a minimal stand-in in `src/process/local/` (a type, or a
+  function no richer than Crew needs) and point the import line at it through `plumbing`. Never port
+  mechanism.
+- It is resolved already: `@shared/*` reaches `src/process/ported/shared/`.
+
+The card contract's port shows each: `shared/risk.ts`, `shared/cards.ts`, `shared/sql.ts` and
+`shared/personal/manifest.ts` are cut to the words a card's parameters name; `core/axi/names.ts` and the
+types of `shared/personal/contracts.ts` are stand-ins in `src/process/local/`.
+
+### Port a file, step by step
+
+1. Add or extend your area's manifest file with a row for the file: `upstream`, `state: "ported"`,
+   `ported` by the layout rule. Add rows for the files you decide not to port too, with their reason.
+2. Copy and render it: `npm run process:port -- <upstream path> [--repo <Infinitary checkout>]`. The
+   script copies the file at the pin into `upstream/infinitary/` when it is not there (read with
+   `git show`; the checkout is `--repo`, else `INFINITARY_REPO`, else `../Infinitary`), writes the ported
+   file from the upstream copy, the row and the exceptions list, and copies the MIT notice into the
+   ported root when missing. Never edit a ported file by hand: change its row or an exception and
+   render it again.
+3. Run `npx tsc -p tsconfig.json`. For each import that fails to resolve or is not needed, apply the
+   dependency rule above: port the dependency (step 1 for it), or add a stand-in and a `plumbing` entry,
+   or `cut` what needs it; then render again. An import left unused by a cut is fixed by `plumbing` of
+   its line, never by editing the file.
+4. Where Crew must say something else than the map gives — a sentence, a line of code, an addition — add
+   an exception with its reason in your area's exceptions file, and render again. Keep exceptions rare:
+   each is a sentence the Owner reviews.
+5. Run `npm run process:pin` with the checkout present, then the gate. `npm run test:unit` holds the
+   comparison check.
+
+### Add a map word
+
+Add an entry to `WORD_MAP` beside the others of its kind, with a global pattern, Crew's word and why,
+and a case to `src/process/wordMap.test.ts`. The map applies to every ported file: render every ported
+file again (`npm run process:port -- --all`) and run the check, since a new word
+may change files already ported.
+
+### The pin check
+
+`npm run process:pin [-- --repo <Infinitary checkout>]`: every file of `upstream/infinitary/` but `PIN`
+equals `git show <pin>:<path>` in the checkout, byte for byte. Not in the gate, since it needs the
+checkout. Exit 0 passed; 1 a copy differs or is missing at the pin; 2 no checkout or no pinned commit,
+so nothing was checked.

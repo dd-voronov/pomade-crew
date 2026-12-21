@@ -12,7 +12,7 @@ project-management items use `meta`. A new area gets its row here first.
 
 | Module | Covers | Where in code |
 |---|---|---|
-| `ui` | the side panel's list, the card in the tab, the settings ([cards](cards.md), "On the screen") | `src/ui/` |
-| `core` | cards: the backend that writes and indexes them, and the command agents use ([cards](cards.md)) | `src/backend/`, `src/cards/`, `src/command/` |
-| `process` | the ported process: Infinitary's agent-facing text held unchanged but for Crew's names, the check that proves it, and the generated pages of what each agent is told ([process](process.md)) | `src/process/`, `resources/process/`, `upstream/infinitary/`, `docs/process/` |
-| `meta` | process, docs, repo setup, the test suites | `app/`, `scripts/`, `e2e/`, `src/app.ts`, the configs at the root |
+| `ui` | the side panel's list, the card in the tab with its body and answer buttons, the settings ([cards](cards.md), "On the screen") | `src/ui/` |
+| `core` | cards: the backend that writes and indexes them, raises their notices, takes answers to their agents and opens them, and the command agents use ([cards](cards.md)) | `src/backend/`, `src/cards/`, `src/command/` |
+| `process` | the ported process: Infinitary's agent-facing text held unchanged but for Crew's names, the check that proves it, the generated pages of what each agent is told, and the card skill for ordinary agents ([process](process.md)) | `src/process/`, `resources/process/`, `upstream/infinitary/`, `docs/process/`, `app/skills/` |
+| `meta` | process, docs, repo setup, the test suites | `app/` (but `skills/`), `scripts/`, `e2e/`, `src/app.ts`, the configs at the root |

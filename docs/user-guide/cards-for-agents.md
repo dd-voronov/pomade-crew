@@ -15,8 +15,9 @@ comes with Crew.
 
 Crew gives its skill to no agent: which agents write cards is your choice.
 
-1. Find the skill's folder. The Crew tab names it in a notice until you press **Got it**. Installing Crew
-   prints it too. It is `skills/pomade-crew-cards` inside the installed app, in Pomade's data folder:
+1. Find the skill's folder. Crew's tab, while no card is open in it, names the folder in a notice until you
+   press **Got it**. Installing Crew with `pomade apps install` prints it too. It is
+   `skills/pomade-crew-cards` inside the installed app, in Pomade's data folder:
    `~/Library/Application Support/pomade/apps/pomade-crew/skills/pomade-crew-cards`.
 2. Link or copy that folder into the agent's skills folder. A link follows Crew's updates; a copy does not.
 3. Start a new session of the agent.
@@ -28,9 +29,12 @@ write one when it needs your choice or has a result you should see, and never fo
 
 - The agent writes the card with `pomade-crew-card emit`. Crew checks it first; a card that breaks a rule
   is refused with the reason, and the agent corrects it.
-- `pomade-crew-card show`, `list` and `search` let the agent read the cards of its project, so it does not
-  ask you twice.
+- The agent ends its turn and waits for nothing. When you answer, Crew types your answer into its session.
+- With `pomade-crew-card show`, `list` and `search` the agent reads the cards there are, so it does not ask you
+  twice. `list` and `search` cover its project unless it asks for all.
 - Crew merges nothing and deletes nothing when you press a button: your choice goes to the agent, which
   carries it out.
+- A card's buttons and questions are all you can answer with: a reply the agent writes on a card is not shown in
+  Crew.
 
 The command works only in a terminal of Pomade, with Pomade open.

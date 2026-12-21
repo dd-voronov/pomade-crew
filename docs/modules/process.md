@@ -45,12 +45,15 @@ to the ported text shows up as a diff of the page.
 ## The skill for ordinary agents
 
 `app/skills/pomade-crew-cards/SKILL.md` teaches an agent the user runs in a Pomade terminal to write a
-card with the command `pomade-crew-card`. Crew's own part is in
-`src/process/pages/cards-skill.template.md`: when to write a card, the command, an example, and how an
-agent that is not a crewmate reads the rules. `cardsSkill.ts` beside it puts the ported card contract in
-the template's slots, in the words of the command: `crew-card-axi emit` becomes `pomade-crew-card emit`,
-the one name it changes. `npm run process:pages` writes the file with the pages. A sentence of the
-contract that names something Crew has not built stays as it is.
+card with the command `pomade-crew-card`. The manifest's `skills` names it, so it ships with Crew; Crew gives
+it to no agent, and its empty tab shows the folder to copy or link (`src/ui/SkillNotice.tsx`).
+
+Crew's own part is in `src/process/pages/cards-skill.template.md`: when to write a card, the command, an
+example, and how an agent that is not a crewmate reads the rules. `cardsSkill.ts` beside it puts the ported
+card contract in the template's slots, in the words of the command: `crew-card-axi emit` becomes
+`pomade-crew-card emit`, the one name it changes. `npm run process:pages` writes the file with the pages.
+A sentence of the contract that names something Crew has not built stays as it is; what Crew does not do with
+a card is in [cards](cards.md), "Known limits".
 
 ## Checks
 

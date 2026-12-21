@@ -2622,6 +2622,196 @@
           "why": "Rigor is derived from zod schemas of the app's data; Crew's stand-in types it."
         }
       ]
+    },
+    {
+      "upstream": "src/core/decisions/correctionTypes.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/decisions/correctionTypes.ts): the notice wakes read its correction types, which upstream derives from zod schemas: mechanism."
+    },
+    {
+      "upstream": "src/core/devices/captainPlaces.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/devices/captainPlaces.ts): the wakes read the type of the place the captain wrote from. Telling places apart is mechanism."
+    },
+    {
+      "upstream": "src/core/forge/index.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/forge/index.ts): the messages read its types: where a project lives and what a host answered. Reading a host is mechanism; the messages take its facts as inputs."
+    },
+    {
+      "upstream": "src/core/freeze/freezeRecorder.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/freeze/freezeRecorder.ts): the notice wakes read its freeze line type. Recording a freeze is mechanism."
+    },
+    {
+      "upstream": "src/core/freeze/freezeTally.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/freeze/freezeTally.ts): the notice wakes read its freeze tally types, which upstream derives from zod schemas: mechanism."
+    },
+    {
+      "upstream": "src/core/orchestrator/keptMergeStop.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/orchestrator/keptMergeStop.ts): the idle wakes read its stop type. Keeping a merge stopped is mechanism."
+    },
+    {
+      "upstream": "src/core/orchestrator/seat.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/orchestrator/seat.ts): the notice wakes read its pause class. The module is the first mate's seat: the session it runs in, mechanism."
+    },
+    {
+      "upstream": "src/core/orchestrator/seatDigest.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/orchestrator/seatDigest.ts): the notice wakes read its turn digest type. Making the digest is mechanism."
+    },
+    {
+      "upstream": "src/core/placed/crewMemoryNotices.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/placed/crewMemoryNotices.ts): the job wakes read its memory notice facts. Watching a computer's memory is mechanism."
+    },
+    {
+      "upstream": "src/core/placed/diskWarning.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/placed/diskWarning.ts): the notice wakes read its volume type, served as data. Watching disks is mechanism."
+    },
+    {
+      "upstream": "src/core/placed/leftBehindNotices.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/placed/leftBehindNotices.ts): the notice wakes read its left-behind types; a notice names a run's key and serves the rest as data. Finding what was left behind is mechanism."
+    },
+    {
+      "upstream": "src/core/placed/quietRun.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/placed/quietRun.ts): the job wakes read its quiet run facts. Watching a run is mechanism."
+    },
+    {
+      "upstream": "src/core/placed/resourcePressure.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/placed/resourcePressure.ts): the notice wakes read its pressure types, served as data. Measuring pressure is mechanism."
+    },
+    {
+      "upstream": "src/core/routing/placementEngine.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/routing/placementEngine.ts): the start wakes read the reason a computer was left out. Placing work is mechanism."
+    },
+    {
+      "upstream": "src/core/secrets/asks.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/secrets/asks.ts): the delivery wakes read the type of an ended ask for a secret. Keeping secrets is mechanism."
+    },
+    {
+      "upstream": "src/core/secrets/bring.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/secrets/bring.ts): the delivery wakes read the type of an ended move of secrets. Keeping secrets is mechanism."
+    },
+    {
+      "upstream": "src/core/secrets/requests.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/secrets/requests.ts): the messages read its use receipt types. Running a command with secrets is mechanism."
+    },
+    {
+      "upstream": "src/core/session/session.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/session/session.ts): the messages read its renewal types. The module is the agent session: mechanism."
+    },
+    {
+      "upstream": "src/core/storage/inboxStore.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/storage/inboxStore.ts): the wake envelope names its version. The module is the app's durable inbox: mechanism."
+    },
+    {
+      "upstream": "src/core/storage/scheduleStore.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/storage/scheduleStore.ts): the notes read its automation record type, naming a rule by its name or the start of its prompt. The store of automations is mechanism."
+    },
+    {
+      "upstream": "src/core/storage/taskRecordTypes.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/storage/taskRecordTypes.ts): the messages read its record types. The store of tasks is mechanism."
+    },
+    {
+      "upstream": "src/core/storage/usageStore.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/storage/usageStore.ts): the turn wakes type a task's latest usage row by it. The usage ledger is mechanism."
+    },
+    {
+      "upstream": "src/core/tasks/taskOrigin.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/tasks/taskOrigin.ts): the report wakes read its relayed words type. Tracing a task's origin is mechanism."
+    },
+    {
+      "upstream": "src/core/workspace/repoRegistry.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/workspace/repoRegistry.ts): the messages look a repository up to name its host and list the ones a refusal passes. The list of registered repositories is mechanism."
+    },
+    {
+      "upstream": "src/shared/afterMerge.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/afterMerge.ts): the delivery wakes read its after-merge step types. Running the steps is mechanism."
+    },
+    {
+      "upstream": "src/shared/authFailure.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/authFailure.ts): the outage wakes read its cut-off class. Telling a sign-in failure apart is mechanism."
+    },
+    {
+      "upstream": "src/shared/devices.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/devices.ts): the messages and the device names read its device types, which upstream derives from zod schemas: mechanism."
+    },
+    {
+      "upstream": "src/shared/diskResources.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/diskResources.ts): the notice wakes read its disk types, which upstream derives from zod schemas; a notice names the fields typed and serves the rest as data. The disk watch is mechanism."
+    },
+    {
+      "upstream": "src/shared/i18n/messages.generated.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/i18n/messages.generated.ts): the app builds the module from its message catalog when it is built, so it is not a file at the pin. The ported text reads only the English words it names, from the ported catalog."
+    },
+    {
+      "upstream": "src/shared/placement.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/placement.ts): the start wakes read its placement types, which upstream derives from zod schemas: mechanism."
+    },
+    {
+      "upstream": "src/shared/planCritique.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/planCritique.ts): the plan critique words read its finding type. Its schema and verdict reading are the report intake's mechanism."
+    },
+    {
+      "upstream": "src/shared/projectSetup.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/projectSetup.ts): the wakes read its outcome types. Setting a project up is mechanism."
+    },
+    {
+      "upstream": "src/shared/pullComments.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/pullComments.ts): the delivery wakes read its comment fact type. Reading a pull request's comments is mechanism."
+    },
+    {
+      "upstream": "src/shared/resources.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/resources.ts): the notice wakes read its reading type, which upstream derives from a zod schema; a notice serves it as data."
+    },
+    {
+      "upstream": "src/shared/tagCheck.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/tagCheck.ts): the tag suggestion note reads its reach type, which upstream derives from a zod schema: mechanism."
+    },
+    {
+      "upstream": "src/shared/tasks.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/tasks.ts): the idle wakes read its crew stop type, which upstream derives from a zod schema. The rest is the task's schemas: mechanism."
+    },
+    {
+      "upstream": "src/shared/toolCompletion.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/toolCompletion.ts): the turn wakes read its repetition types. Counting repeated tool calls is mechanism."
+    },
+    {
+      "upstream": "src/shared/writeAsk.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/writeAsk.ts): the wakes read its outcome type. Asking to write somewhere outside is mechanism."
     }
   ]
 }

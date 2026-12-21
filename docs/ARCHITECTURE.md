@@ -27,7 +27,9 @@ tests, Playwright for e2e.
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |
+| `src/process/pages/`, `docs/process/` | the generated pages: what each agent is told, assembled with made-up inputs, and the inventory of what Crew holds ("The pages" below) |
 | `scripts/process-port.mjs`, `scripts/check-pin.mjs` | port a file through the frame; check the upstream copy against the pin |
+| `src/process/waiting/` | the waiting texts: ported bodies of text no feature of Crew reads yet, each with the feature it waits for |
 
 The modules are in [modules](modules/index.md).
 
@@ -108,7 +110,10 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 | `words` | `{ "why": "...", "lift": [{ "name": "...", "line": n, "inputs": ["name: Type"] }], "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's lifted words, each named and found by the upstream line its expression starts on; `leave` records a text that cannot be lifted, and its reason |
 
 Every upstream text source of the epic gets a row, ported or not; one upstream path has one row. A
-module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported` row saying so.
+module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported` row saying so, and
+`src/process/standIns.test.ts` fails for a stand-in whose module has no row. A stand-in sits at its
+module's mirrored path, but for the two packages' (`typebox.ts`, `zod.ts`) and two kept at the root:
+`names.ts` for `src/core/axi/names.ts`, `contracts.ts` for `src/shared/personal/contracts.ts`.
 
 ### The word map
 
@@ -264,6 +269,28 @@ Add an entry to `WORD_MAP` beside the others of its kind, with a global pattern,
 and a case to `src/process/wordMap.test.ts`. The map applies to every ported file: render every ported
 file again (`npm run process:port -- --all`) and run the check, since a new word
 may change files already ported.
+
+### The pages
+
+`docs/process/` holds pages generated from the code, never edited by hand: what each agent is told,
+built by the ported code from made-up inputs (`src/process/pages/agentTexts.ts`), and what of
+Infinitary's process Crew holds (`inventoryPages.ts`).
+
+| Page | Built from |
+|---|---|
+| `firstmate.md`, `firstmate-guides.md` | the first mate's prompt on Claude with its tools as tools, as Infinitary's release build serves it; its guides in the order the prompt names them, the sequences, the summary words |
+| `crewmate-quick-fix.md`, `crewmate-careful-build.md` | a crewmate's prompt on Claude with its tools as commands, at Quick and Careful rigor, and its brief |
+| `reviewer.md`, `plan-brief.md` | the review brief; the brief for a plan |
+| `decision-questions.md` | every ported question to a decision model, with its answers |
+| `inventory.md` | the manifest's rows counted by kind and state (each manifest file is one kind, `KIND_OF_AREA`), the runbook catalog, the tool inventory with the texts that name each tool, the message index, the waiting texts |
+| `side-by-side.md`, `exceptions.md` | every manifest row with its place in Crew or its reason; the exceptions list |
+
+`npm run process:pages` writes them (`CREW_WRITE_PAGES=1` on `src/process/pages/pages.test.ts`);
+the same test, in `npm run test:unit`, fails when a page differs from what the code builds, when a
+file in `docs/process/` is not a page, or when the inventory's counts do not add up to the manifest's
+rows. A change to a ported file, a row, the catalog, the inventory or the index is followed by
+`npm run process:pages`. A new manifest file needs its kind in `KIND_OF_AREA`. The size of what tools
+answer at the pin (`SERVED_MARKS_AT_PIN`) is measured by hand, since the checkout is not in the gate.
 
 ### The pin check
 

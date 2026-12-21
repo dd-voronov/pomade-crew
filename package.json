@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "gate": "npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e",
     "process:port": "node scripts/process-port.mjs",
-    "process:pin": "node scripts/check-pin.mjs"
+    "process:pin": "node scripts/check-pin.mjs",
+    "process:pages": "CREW_WRITE_PAGES=1 vitest run src/process/pages"
   },
   "dependencies": {
     "pomade-kit": "github:dd-voronov/pomade-kit#v0.25.0",

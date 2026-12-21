@@ -291,6 +291,86 @@
       "upstream": "src/core/orchestrator/firstmateContext.ts",
       "state": "waiting",
       "reason": "Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context."
+    },
+    {
+      "upstream": "src/core/decisions/decisionModel.ts",
+      "state": "not-ported",
+      "reason": "The wrapper every question to a decision model is served in (the options, the one-word answer, the reasoned variant, the reply to several questions at once) is written inside the code that frames a question from its options at run time: mechanism around words, which a later step ports with the decision models' runner."
+    },
+    {
+      "upstream": "src/core/decisions/actionReview.ts",
+      "state": "not-ported",
+      "reason": "The question to the reviewer of an action a crewmate wants to take waits for the action gate's review, which Crew does not have; the module also runs mechanism to cut the facts it serves."
+    },
+    {
+      "upstream": "src/core/decisions/cardReader.ts",
+      "state": "not-ported",
+      "reason": "The questions that read one card for its owner are mixed with the code that turns a card's HTML into text, and Crew has no card reader screen."
+    },
+    {
+      "upstream": "src/core/decisions/correctionQuestion.ts",
+      "state": "not-ported",
+      "reason": "The question whether the captain's latest reply corrects the first mate belongs to the correction case, which Crew does not have; the module also holds the facts' budget code. A cut of the question alone would be a plain port when that feature comes."
+    },
+    {
+      "upstream": "src/core/decisions/decisionCheck.ts",
+      "state": "not-ported",
+      "reason": "A probe whether a model answers questions at all (\"a color or an animal\"), not guidance an agent acts on."
+    },
+    {
+      "upstream": "src/core/integrations/insideJob.ts",
+      "state": "not-ported",
+      "reason": "The question whether an integration request is inside the task's job waits for integrations, which Crew does not have; the module reads them at run time."
+    },
+    {
+      "upstream": "src/core/orchestrator/reviewerChoice.ts",
+      "state": "not-ported",
+      "reason": "The questions that pick a reviewer's model are worded from the run-time list of model slots and standing directions: mechanism around words, with model choice (plan step 6)."
+    },
+    {
+      "upstream": "src/core/placed/awakeChoice.ts",
+      "state": "not-ported",
+      "reason": "The questions whether to keep a computer awake are worded from computer names and power state, and Crew runs work on one computer."
+    },
+    {
+      "upstream": "src/core/codex/autoSavedResets.ts",
+      "state": "not-ported",
+      "reason": "The question about saved Codex limit resets belongs to a Codex feature Crew does not have."
+    },
+    {
+      "upstream": "src/core/program/programAsk.ts",
+      "state": "not-ported",
+      "reason": "The instruction a program's question to a model is served in waits for the program runner, which Crew does not have."
+    },
+    {
+      "upstream": "src/core/knowledge/directions.ts",
+      "state": "not-ported",
+      "reason": "The heading and line that serve the captain's standing directions to the first mate and the crew are written around a run-time list inside the store of directions: mechanism around words. A cut of those lines is worth it when Crew serves standing directions."
+    },
+    {
+      "upstream": "src/core/runbooks/runbooks.ts",
+      "state": "not-ported",
+      "reason": "The lead of the first mate's index of runbook guides, and each entry of it, are written around the run-time list of runbooks inside the runbook loader: mechanism around words."
+    },
+    {
+      "upstream": "src/core/session/personalResources.ts",
+      "state": "not-ported",
+      "reason": "The rules on which of the captain's own instructions win, and the wrappers of the captain's instructions and plugins, wait for personal instructions and plugins, which Crew does not have; they are mixed with the loading code."
+    },
+    {
+      "upstream": "src/core/orchestrator/promptContext.ts",
+      "state": "not-ported",
+      "reason": "The lines that frame a lane's pending answers, a review's current head and the backlog steer are written inside the code that assembles a turn's context: mechanism around words, with own agent sessions (plan step 8)."
+    },
+    {
+      "upstream": "src/core/antigravity/antigravityInstructions.ts",
+      "state": "not-ported",
+      "reason": "The Windows shell note and the instructions wrapper are for the Antigravity provider only, which no step brings to Crew."
+    },
+    {
+      "upstream": "src/core/antigravity/toolBudget.ts",
+      "state": "not-ported",
+      "reason": "The lead sentence of the Antigravity field guide wraps the run-time tool schemas, for the Antigravity provider only."
     }
   ]
 }

@@ -81,6 +81,11 @@
       "upstream": "src/core/pi/cardLint.ts",
       "state": "not-ported",
       "reason": "The card's checks and the refusals they produce belong to pomade-kit (E-007)."
+    },
+    {
+      "upstream": "src/shared/personal/contracts.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/contracts.ts): the ported SQL view names read its view-name type. The rest is the personal workspace's contracts with the app: mechanism, with no text an agent reads."
     }
   ]
 }

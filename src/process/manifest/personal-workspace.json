@@ -76,6 +76,11 @@
       "state": "waiting",
       "ported": "resources/process/personal-workspace/skills/usage/SKILL.md",
       "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "src/core/personal/seed/agentsMd.ts",
+      "state": "waiting",
+      "reason": "The personal workspace: the AGENTS.md Infinitary seeds a workspace with (which skill to open, what not to commit). Not ported yet; a plain port of the text when the workspace comes."
     }
   ]
 }

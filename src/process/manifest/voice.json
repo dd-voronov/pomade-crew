@@ -39,6 +39,26 @@
           "why": "KEYBOARD_COMMANDS is read only by a compile-time check of the move ids against the window's commands: mechanism, served by Crew's stand-in at the path that mirrors upstream's module."
         }
       ]
+    },
+    {
+      "upstream": "src/core/call/voiceSession.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/call/voiceSession.ts): the live voice prompt reads its types. The module is the call's socket session: mechanism."
+    },
+    {
+      "upstream": "src/shared/cardQuestions.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/cardQuestions.ts): the live voice prompt reads the shape of one question of a card. Reading a card's body into questions is mechanism."
+    },
+    {
+      "upstream": "src/shared/keyboardCommands.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/keyboardCommands.ts): the voice moves read it only to check that each move names a command of the window, which Crew's window does not have yet. The window's command table is text for a person, not an agent."
+    },
+    {
+      "upstream": "src/shared/liveVoice.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/liveVoice.ts): the live voice prompt reads the type of the place a card stood before a voice move. The rest is the call's mechanism."
     }
   ]
 }

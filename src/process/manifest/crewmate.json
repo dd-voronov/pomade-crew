@@ -430,6 +430,11 @@
       "upstream": "src/core/storage/taskRecords.ts",
       "state": "not-ported",
       "reason": "The store of the app's tasks: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
+    },
+    {
+      "upstream": "src/core/selfSource/resolve.ts",
+      "state": "not-ported",
+      "reason": "The block that tells a crewmate where the app's own source is, appended to its prompt, waits for the app's self-source feature; its facts are run-time JSON."
     }
   ]
 }

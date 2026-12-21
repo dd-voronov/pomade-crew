@@ -1920,6 +1920,11 @@
       "upstream": "src/core/claude/claudeTaskTools.ts",
       "state": "not-ported",
       "reason": "How the Claude runtime serves the same tool spec: mechanism. The tools and words it serves are the ported ones; step 8 (own sessions on the Claude Agent SDK) builds Crew's own."
+    },
+    {
+      "upstream": "src/shared/changePresentation.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape."
     }
   ]
 }

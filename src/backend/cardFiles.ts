@@ -5,9 +5,9 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { CardChange, CardPlace, CardProblem, NewCardMessage, SavedCard, ThreadEntry } from "pomade-kit/cards";
+import type { CardChange, CardPlace, CardProblem, NewAnswer, NewCardMessage, SavedCard, ThreadEntry } from "pomade-kit/cards";
 import { cardPaths } from "pomade-kit/cards";
-import { addCardMessage, type CardOnDisk, readCardFile, readCardThread, reviseCardFile, writeCardFile } from "pomade-kit/cards/node";
+import { addCardMessage, answerCardFile, type CardOnDisk, readCardFile, readCardThread, reviseCardFile, writeCardFile } from "pomade-kit/cards/node";
 
 /** How a card file's name ends; a file being written ends in `.tmp` until it is whole. */
 export const CARD_FILE_END = ".card.json";
@@ -26,6 +26,8 @@ export type CardFiles = {
   thread(place: CardPlace): ThreadEntry[];
   /** Writes a new card, or the next revision of the card that is there. */
   put(saved: SavedCard): CardChange;
+  /** Closes an open card with the Owner's answer; a problem leaves the file as it is. */
+  answer(place: CardPlace, answer: NewAnswer): CardChange;
   addMessage(place: CardPlace, message: NewCardMessage): { ok: true; number: number } | CardProblem;
   /** Keeps a picture in the card's folder; its name is made of its bytes, so one already there is the same. */
   keepPicture(place: CardPlace, name: string, bytes: Buffer): void;
@@ -55,6 +57,7 @@ export function cardFiles(folder: string): CardFiles {
     read: (place) => readCardFile(folder, place),
     thread: (place) => readCardThread(folder, place),
     put: (saved) => (saved.revision === 1 ? writeCardFile(folder, saved) : reviseCardFile(folder, saved)),
+    answer: (place, answer) => answerCardFile(folder, place, answer),
     addMessage: (place, message) => addCardMessage(folder, place, message),
     keepPicture: (place, name, bytes) => {
       if (picture(place, name)?.equals(bytes)) return;

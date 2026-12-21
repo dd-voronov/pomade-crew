@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/cards.md
 audience: engineers, product
-holds: cards — how one is created and found, its pictures, its notice, how an answer reaches the agent, the backend's API, the command, how the side panel and the tab show it, where everything is kept, and the known limits
+holds: cards — how one is created and found, its pictures, its notice, how it is answered and how the answer reaches the agent, the backend's API, the command, how the side panel and the tab show it, where everything is kept, and the known limits
 kind: reference
 ---
 
@@ -60,6 +60,29 @@ Pomade's queue. A card whose file turned unreadable keeps its notice.
 
 Pomade keeps notices for one run. On `pomade.ready` of a new run the open cards are posted again; on a reconnect
 to the same run, or after the backend alone restarted, only what became open meanwhile.
+
+## Answering a card
+
+```
+the Owner's answer → cards.answer → card file → the text, kept for the agent → index → cards.changed
+```
+
+`cards.answer` (`src/backend/cardService.ts`) finds the card as `cards.read` does and gives the kit's
+`answerCardFile` the button, the words, the answers to the body's questions, the revision the Owner saw and the
+time.
+
+- **The button** is one of the card's own, the app's Decline on a decision with no way to say no of its own, or a
+  note's `note-done` (`src/cards/answerButtons.ts` has the last two for a UI).
+- **Refused,** with a reason for a person and nothing written: an answer to another revision than the card is at,
+  to a card that is not open, with a button the card does not have, or to a file that cannot be read.
+- **The text for the agent** is `answerText` (`src/cards/answerText.ts`): one line saying that it is the captain's
+  answer, to which card and which revision, then Infinitary's words. What does not fit Pomade's limit is left
+  out, and the text then names `pomade-crew-card show`, which prints the answer whole, in the same words.
+- **The file is written first, then the text is handed over.** Should the backend stop between the two, the card is
+  answered and its agent is not told; `show` still gives the answer. The other order could have an agent act on an
+  answer the card does not hold.
+- **A text that cannot be handed over** leaves the card answered; the backend's log says why, and `delivery` stays as
+  it was.
 
 ## The answer's way to the agent
 
@@ -124,6 +147,7 @@ Types in `src/cards/api.ts`; the handlers in `src/backend/cardService.ts`.
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
 | `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace |
+| `cards.answer` | `{ cardId, revision, button, words?, answers?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 
@@ -141,7 +165,7 @@ Changes made while Pomade is closed are not told: a frame reads when it connects
 | Verb | Flags |
 |---|---|
 | `emit` | made from the parameters of `emit_card`: `--title`, `--body` or `--body-file`, `--id`, `--actions-json <json>` (or `@file`), `--risk <json>`, `--required-actions-json <json>`, …; `--input` takes the whole call as JSON. `emit --help` lists them |
-| `show <card-id>` | — |
+| `show <card-id>` | — ; an answered card has `answer: { text, revision, at }`, the text in the words its agent is sent |
 | `list` | `--state open\|answered\|withdrawn`, `--all` (every project), `--limit <n>` (30) |
 | `search <words>` | the same |
 
@@ -201,6 +225,9 @@ addresses. After a change to the bridge's text, `bridge.test.ts` gives the new `
   a style sheet names: the text falls back to another typeface.
 - **An answer can arrive twice** when the connection to Pomade ends while it is being sent: Crew cannot know whether
   it was typed, and sends it again.
+- **An answer whose agent is not told:** when the backend stops between writing the card file and keeping the text,
+  or the text cannot be kept, nothing sends it later. An answer written into the file by anything but `cards.answer`
+  is not sent either.
 - The same card id in two projects' folders has one notice.
 - A card emitted before Pomade knows the session is under the tab's scope; once the session is known, its
   agent cannot revise that card.

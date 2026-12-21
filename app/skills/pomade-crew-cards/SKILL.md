@@ -99,8 +99,11 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 - **Effects:** Crew merges and discards nothing. On Merge or Discard the choice comes to you like any
   other: carry it out yourself, exactly as pressed.
 - **A new card shows at once,** not at your turn's end.
-- **Pictures:** Crew keeps no copies, so a body that names a picture file is refused. Draw it as inline
-  `<svg>`, or put a small picture in as a `data:` address.
+- **Pictures:** name the file, `<img src="<path>" alt="…">`, and Crew keeps a copy with the card. The path
+  is absolute, or relative to the folder you run the command in. The file is a PNG, JPEG or WebP of at
+  most 8 MB, and `alt` says what it shows; else the card is refused. Do not name a picture by its web
+  address: it is not shown. A drawing can be inline `<svg>`. Recordings, sound clips and data files are
+  refused.
 
 ## The rules: how to call `emit`
 

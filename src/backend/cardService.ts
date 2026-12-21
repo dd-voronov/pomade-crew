@@ -4,15 +4,15 @@
 import { randomBytes } from "node:crypto";
 import { isAbsolute } from "node:path";
 
-import { CARD_STATES, type CardOwner, type CardPlace, cardOwnerSchema, type EmitCardParams } from "pomade-kit/cards";
+import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import {
   type AgentReach,
+  type AnswerAnswer,
   CARD_METHODS,
   type Caller,
-  type CardDelivery,
   type CardList,
   type CardsChanged,
   type EmitAnswer,
@@ -20,8 +20,10 @@ import {
   type PictureAnswer,
   type ReadAnswer,
 } from "../cards/api.ts";
+import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
+import type { AnswerDelivery } from "./answerDelivery.ts";
 import { keptName, picturesOf } from "./bodyPictures.ts";
 import { ownerOfProject, projectOf, writerOf } from "./caller.ts";
 import { agentInFile } from "./cardAgents.ts";
@@ -38,9 +40,10 @@ export type CardServiceOptions = {
   workspace: string;
   /** Pomade's agent tabs; undefined while Pomade is away. */
   agentTabs: () => AgentTabsCalls | undefined;
-  /** Where the card's answer is on its way to its agent. */
-  deliveryOf: (place: CardPlace) => CardDelivery | null;
+  /** Takes a card's answer to its agent, and knows where it is on its way. */
+  delivery: Pick<AnswerDelivery, "deliverAnswer" | "of">;
   changed: (change: CardsChanged) => void;
+  say: (words: string) => void;
   now?: () => number;
 };
 
@@ -69,8 +72,16 @@ function callerOf(params: Params): Caller | undefined {
   return { tabId: neededText(caller, "tabId"), projectId: neededText(caller, "projectId") };
 }
 
+/** The kit's schema of the answers to a body's questions, as a card file holds them. */
+const ANSWERS = savedCardSchema.options[1].shape.answered.shape.answers;
+
+function answersOf({ answers }: Params): CardAnswered["answers"] {
+  const read = ANSWERS.safeParse(answers);
+  return read.success ? read.data : invalid("answers are not the answers of a card.");
+}
+
 /** The kit's types say `undefined` where JSON has nothing, so an answer crosses as JSON writes it. */
-const answer = (value: CardList | EmitAnswer | ReadAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
+const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 
 /** The change of these files, as the event tells it. */
 export const changeOf = (paths: readonly string[]): CardsChanged => ({
@@ -87,7 +98,7 @@ export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agent
   return read.status === "ok" ? agentInFile(read.saved) : undefined;
 }
 
-export function cardService({ store, workspace, agentTabs, deliveryOf, changed, now = Date.now }: CardServiceOptions): Record<string, Handler> {
+export function cardService({ store, workspace, agentTabs, delivery, changed, say, now = Date.now }: CardServiceOptions): Record<string, Handler> {
   /** The tab as Pomade knows it; undefined for a plain terminal. A failed question fails the call: a card must not get a guessed writer. */
   const tabOf = async ({ tabId }: Caller): Promise<AgentTabInfo | undefined> => (await agentTabs()?.list())?.find((tab) => tab.tabId === tabId);
 
@@ -182,9 +193,35 @@ export function cardService({ store, workspace, agentTabs, deliveryOf, changed, 
         thread,
         agent: store.agents.of(place),
         pictures: picturesOf(read.saved, (name) => `${CARDS_FOLDER}/${picturePath(place, name)}`),
-        delivery: deliveryOf(place),
+        delivery: delivery.of(place),
         openAgent: await reachOf(place),
       });
+    },
+
+    [CARD_METHODS.answer]: async (raw) => {
+      const params = paramsOf(raw);
+      const revision = Number.isInteger(params.revision) ? (params.revision as number) : invalid("revision is not a whole number.");
+      const button = neededText(params, "button");
+      const words = textOf(params, "words");
+      const answers = answersOf(params);
+      const place = await placeOf(params);
+      if (!place) return answer({ status: "missing" });
+      const made = store.files.answer(place, { button, revision, at: now(), ...(words !== undefined ? { words } : {}), ...(answers ? { answers } : {}) });
+      if (!made.ok) return answer(made.problem === "missing" ? { status: "missing" } : { status: "refused", reason: made.message });
+      const { saved } = made;
+      // The file first, then the agent. A stop between the two leaves an answered card whose agent was not
+      // told: the Owner sees their answer, and the agent finds it with `show`. The other order could leave an
+      // agent acting on an answer no card holds, while the Owner presses another button on the open card.
+      if (saved.state === "answered") {
+        try {
+          delivery.deliverAnswer(place, answerText(saved, saved.answered));
+        } catch (error) {
+          say(`the answer to ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
+        }
+      }
+      store.index.follow(cardPaths(place).card);
+      changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
+      return answer({ status: "answered", saved });
     },
 
     [CARD_METHODS.picture]: async (raw) => {

@@ -1,37 +1,57 @@
-// The backend's API as a caller sees it: who is asked for, what is read, what is told, and where "Open
-// agent" goes.
+// The backend's API as a caller sees it: who is asked for, what is read, what is told, how a card is
+// answered, and where "Open agent" goes.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { type CardPlace, cardPaths } from "pomade-kit/cards";
 import type { FakeHost } from "pomade-kit/fake-host";
 import type { JsonValue } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
 import type { CardsChanged } from "../cards/api.ts";
-import { AGENT, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
+import { answerText } from "../cards/answerText.ts";
+import { AGENT, BAKERY, CHOICES, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
 import { type AgentTabsCalls, cardService } from "./cardService.ts";
 
 const caller = { tabId: "tab-1", projectId: "bakery" };
 const params = { title: "Flour is low", body: "<p>One bag left.</p>", id: "flour" };
 
-type Service = { store: TestStore; told: CardsChanged[]; fake: FakeHost; host: HostClient; call: (method: string, request: JsonValue) => Promise<JsonValue> };
+type Service = {
+  store: TestStore;
+  told: CardsChanged[];
+  /** What was handed over for the agents. */
+  handed: { place: CardPlace; text: string }[];
+  said: string[];
+   fake: FakeHost;
+  host: HostClient;
+  call: (method: string, request: JsonValue) => Promise<JsonValue>;
+};
 
-async function service(agentTabs?: AgentTabsCalls): Promise<Service> {
+async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Service> {
   const store = testStore();
   const told: CardsChanged[] = [];
+  const handed: Service["handed"] = [];
+  const said: string[] = [];
   const { fake, host } = await testPomade();
   const handlers = cardService({
     store,
     workspace: WORKSPACE,
     agentTabs: () => agentTabs ?? host.agentTabs,
-    deliveryOf: () => null,
+    delivery: {
+      deliverAnswer(place, text) {
+        if (refuses !== undefined) throw new Error(refuses);
+        handed.push({ place, text });
+      },
+      of: () => null,
+    },
     changed: (change) => told.push(change),
+    say: (words) => said.push(words),
     now: () => NOW,
   });
   const call = (method: string, request: JsonValue): Promise<JsonValue> => handlers[method]?.(request) ?? Promise.reject(new Error(method));
-  return { store, told, fake, host, call };
+  return { store, told, handed, said, fake, host, call };
 }
 const silent: AgentTabsCalls = { list: () => Promise.reject(new Error("no answer")), focus: () => Promise.reject(new Error("focus")), resume: () => Promise.reject(new Error("resume")) };
 
@@ -86,6 +106,110 @@ it("reads a card's pictures by their place in the workspace, and gives their byt
   for (const src of ["shots/shelf.png", "crew-picture:../card.png", `crew-picture:${"0".repeat(32)}.png`]) {
     expect(await call("cards.picture", { cardId, src })).toEqual({ status: "missing" });
   }
+});
+
+describe("answering", () => {
+  const place = { owner: QUIZLAB, cardId: savedCard("flour").card.id };
+  const { cardId } = place;
+  const ask = { cardId, projectId: "quizlab", revision: 1, button: "buy" };
+  const decision = savedCard("flour", { actions: CHOICES });
+
+  async function withCard(saved = decision, refuses?: string): Promise<Service> {
+    const given = await service(undefined, refuses);
+    given.store.files.put(saved);
+    given.store.index.followAll();
+    return given;
+  }
+  /** The call was turned down and nothing followed from it. */
+  function expectUntouched({ store, told, handed }: Service, before = decision): void {
+    expect(store.files.read(place)).toEqual({ status: "ok", saved: before });
+    expect(told).toEqual([]);
+    expect(handed).toEqual([]);
+  }
+
+  it("writes the answer into the file and the index, tells it, and hands its text over for the agent", async () => {
+    const { store, told, handed, call } = await withCard();
+    const answers = [{ name: "bags", values: ["2"], labels: ["Two bags"], changed: true }];
+    const answered = { button: { id: "buy", label: "Buy flour" }, words: "The mill on the corner.", answers, at: NOW, revision: 1 };
+    const saved = { ...decision, state: "answered" as const, answered };
+    expect(await call("cards.answer", { ...ask, words: " The mill on the corner. ", answers })).toEqual({ status: "answered", saved });
+    expect(store.files.read(place)).toEqual({ status: "ok", saved });
+    expect(store.index.list({ state: "answered" })).toMatchObject({ count: 1, cards: [{ cardId, answerLabel: "Buy flour" }] });
+    expect(told).toEqual([{ cards: [{ cardId, owner: QUIZLAB }] }]);
+    expect(handed).toEqual([{ place, text: answerText(saved, answered) }]);
+  });
+
+  it.each([
+    ["the app's Decline", decision, "app-decline", "Decline"],
+    ["a note's button", savedCard("flour"), "note-done", "Got it"],
+  ])("takes %s", async (_what, saved, button, label) => {
+    const { handed, call } = await withCard(saved);
+    expect(await call("cards.answer", { ...ask, button })).toMatchObject({ status: "answered", saved: { answered: { button: { id: button, label } } } });
+    expect(handed).toEqual([{ place, text: expect.stringContaining(label) }]);
+  });
+
+  it.each([
+    ["a button of no card", decision, "sell"],
+    ["a note's button on a decision", decision, "note-done"],
+    ["Decline on a note", savedCard("flour"), "app-decline"],
+    ["Decline on a decision with a way out of its own", savedCard("flour", { actions: [CHOICES[0]!, { id: "wait", label: "Wait", declines: true }] }), "app-decline"],
+  ])("refuses %s", async (_what, saved, button) => {
+    const given = await withCard(saved);
+    expect(await given.call("cards.answer", { ...ask, button })).toEqual({ status: "refused", reason: `The card has no button "${button}".` });
+    expectUntouched(given, saved);
+  });
+
+  it("refuses an answer to a revision that was replaced", async () => {
+    const given = await withCard();
+    const revised = { ...decision, revision: 2, revisedAt: NOW + 1 };
+    given.store.files.put(revised);
+    expect(await given.call("cards.answer", ask)).toEqual({ status: "refused", reason: "The answer is to revision 1, and the card is at revision 2." });
+    expectUntouched(given, revised);
+  });
+
+  it("refuses a second answer and keeps the first", async () => {
+    const { store, told, handed, call } = await withCard();
+    await call("cards.answer", ask);
+    expect(await call("cards.answer", { ...ask, button: "wait" })).toEqual({ status: "refused", reason: "The card is already answered." });
+    expect(store.files.read(place)).toMatchObject({ saved: { answered: { button: { id: "buy" } } } });
+    expect([told.length, handed.length]).toEqual([1, 1]);
+  });
+
+  it("answers the card of the project it is asked for", async () => {
+    const { store, handed, call } = await withCard();
+    store.files.put({ ...decision, owner: BAKERY });
+    store.index.followAll();
+    await call("cards.answer", ask);
+    expect(handed.map((one) => one.place)).toEqual([place]);
+    expect(store.files.read({ owner: BAKERY, cardId })).toMatchObject({ saved: { state: "open" } });
+  });
+
+  it("says when there is no card, and why a file that cannot be read takes no answer", async () => {
+    const { store, call } = await withCard();
+    expect(await call("cards.answer", { ...ask, cardId: "card-none" })).toEqual({ status: "missing" });
+    store.drop(cardPaths(place).card, "{");
+    expect(await call("cards.answer", ask)).toEqual({ status: "refused", reason: expect.stringContaining("is broken") });
+  });
+
+  it.each([
+    ["no revision", { revision: undefined }],
+    ["half a revision", { revision: 1.5 }],
+    ["no button", { button: undefined }],
+    ["words that are no text", { words: 3 }],
+    ["answers of another shape", { answers: [{ name: "bags" }] }],
+  ])("takes no call with %s", async (_what, over) => {
+    const given = await withCard();
+    await expect(given.call("cards.answer", { ...ask, ...over } as JsonValue)).rejects.toMatchObject({ code: "invalid-params" });
+    expectUntouched(given);
+  });
+
+  it("keeps the card answered when its text can never be sent, and logs it", async () => {
+    const { store, told, said, call } = await withCard(decision, "The answer's text is blank.");
+    expect(await call("cards.answer", ask)).toMatchObject({ status: "answered" });
+    expect(store.files.read(place)).toMatchObject({ saved: { state: "answered" } });
+    expect(told).toHaveLength(1);
+    expect(said).toEqual([expect.stringContaining("The answer's text is blank.")]);
+  });
 });
 
 describe("Open agent", () => {

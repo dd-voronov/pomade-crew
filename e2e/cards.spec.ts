@@ -122,7 +122,7 @@ test("an answer in the file, a broken file and a deleted index all reach the age
   const path = fileOf(crew, cardId);
   await answerInFile(path, { button: "buy", revision: 1, words: "Two bags." });
   await expect.poll(async () => (await crew.card(["list", "--state", "answered"])).stdout).toContain(`${cardId},Buy flour?,decision,answered,Buy flour,`);
-  expect((await crew.card(["show", cardId])).stdout).toContain("state: answered\nanswer:\n  button: buy\n  label: Buy flour\n  words: Two bags.\n  revision: 1\n");
+  expect((await crew.card(["show", cardId])).stdout).toContain(`state: answered\nanswer:\n  text: ${JSON.stringify('Card "Buy flour?": the user chose "Buy flour" (buy).\nThe user\'s answers to the card\'s questions:\n- anything_else: written in: "Two bags.", changed')}\n  revision: 1\n`);
 
   await writeFile(join(crew.cards, `project-${AGENT.projectId}`, "card-shelf-half.card.json"), "{");
   await expect.poll(async () => (await crew.card(["list"])).stdout).toContain("card-shelf-half,");
@@ -175,6 +175,41 @@ test("an open card has a notice until it is answered; a new run of Pomade gets t
   await expect.poll(keys).toEqual([third]);
   await crew.restartPomade("run-2");
   await expect.poll(keys).toEqual([other, third].sort());
+});
+
+test("answering a card writes its file, takes the answer to the agent that wrote it, and show prints it", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", "--title", "Buy flour?", "--body", "<p>One bag left.</p>", "--actions-json", CHOICES])).stdout);
+  await expect.poll(() => crew.fake.notices.map(({ key }) => key)).toEqual([cardId]);
+  const answers = [{ name: "bags", values: ["2"], labels: ["Two bags"], changed: true }];
+  const request = { cardId, projectId: AGENT.projectId, revision: 1, button: "buy", words: "From the mill.", answers };
+  expect(await crew.fake.callApi("cards.answer", { ...request, revision: 2 })).toMatchObject({ status: "refused" });
+  expect(await crew.fake.callApi("cards.answer", request)).toMatchObject({ status: "answered" });
+  expect(await cardIn(fileOf(crew, cardId))).toMatchObject({
+    state: "answered",
+    answered: { button: { id: "buy", label: "Buy flour" }, words: "From the mill.", answers, revision: 1 },
+  });
+
+  const words = [
+    'Card "Buy flour?": the user chose "Buy flour" (buy).',
+    "The user's answers to the card's questions:",
+    '- bags: "Two bags" (2), changed',
+    '- anything_else: written in: "From the mill.", changed',
+  ].join("\n");
+  const text = `This is the captain's answer to your card ${cardId}, revision 1. The captain gave it on the card, and Crew sends it to you.\n${words}`;
+  await expect.poll(async () => ((await crew.fake.callApi("cards.read", { cardId })) as { delivery: unknown }).delivery).toMatchObject({ status: "delivered" });
+  expect(crew.fake.sentAgentTexts).toEqual([{ tabId: AGENT.tabId, text }]);
+  await expect.poll(() => crew.fake.notices).toEqual([]);
+  expect((await crew.card(["show", cardId])).stdout).toContain(`state: answered\nanswer:\n  text: ${JSON.stringify(words)}\n  revision: 1\n`);
+});
+
+test("show prints an answer whole that was too long to send whole", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
+  const words = "w".repeat(20_000);
+  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "note-done", words })).toMatchObject({ status: "answered" });
+  await expect.poll(() => crew.fake.sentAgentTexts).toHaveLength(1);
+  expect(crew.fake.sentAgentTexts[0]?.text).toContain(`Read the whole answer with pomade-crew-card show ${cardId} before you act on it.`);
+  expect(crew.fake.sentAgentTexts[0]?.text).not.toContain(words);
+  expect((await crew.card(["show", cardId])).stdout).toContain(words);
 });
 
 test("an answer kept for an agent reaches its session once the agent can take it", async ({ crew }) => {

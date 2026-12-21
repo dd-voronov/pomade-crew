@@ -9,6 +9,7 @@ import { CARD_STATES, type CardState } from "pomade-kit/cards";
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { CARD_METHODS, type Caller, type CardList, type CardRow, type EmitAnswer, type ReadAnswer } from "../cards/api.ts";
+import { answerWords } from "../cards/answerText.ts";
 import { CARD_CALL, CARD_COMMAND } from "../cards/cardCall.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
@@ -92,10 +93,8 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
     ...(saved.state === "answered"
       ? {
           answer: {
-            button: saved.answered.button.id,
-            label: saved.answered.button.label,
-            ...(saved.answered.words !== undefined ? { words: saved.answered.words } : {}),
-            ...(saved.answered.answers?.length ? { answers: saved.answered.answers.map(({ name, labels, values }) => ({ name, value: (labels ?? values).join(", ") })) } : {}),
+            // As the agent is told it, and whole: a text too long to send points here.
+            text: answerWords(saved, saved.answered),
             revision: saved.answered.revision,
             at: time(saved.answered.at),
           },

@@ -58,8 +58,9 @@ function start(workspace: string, state: string): void {
     store,
     workspace: realpathSync(workspace),
     agentTabs: () => host?.agentTabs,
-    deliveryOf: (place) => delivery.of(place),
+    delivery,
     changed,
+    say,
   });
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
   const pomade = stayConnected(

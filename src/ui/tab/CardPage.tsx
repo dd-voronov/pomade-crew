@@ -1,5 +1,6 @@
 // One card in the tab: what it shows comes from Crew's backend, what it does goes there or to Pomade.
 
+import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useRef } from "react";
 
@@ -41,6 +42,9 @@ const drafts = new Map<string, CardDraft>();
 
 const SILENT = "Crew’s background part does not answer.";
 
+/** Whether an agent can be opened follows from which tabs there are and the session in each. */
+const movesAgent = ({ changes }: AgentTabChangedPayload): boolean => changes.some((change) => change === "opened" || change === "closed" || change === "session");
+
 /** Where the cards folder is in the workspace. */
 const CARDS_FOLDER = "Apps/pomade-crew/cards";
 
@@ -57,7 +61,7 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
     return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? { status: "missing" };
   }, [host, project.id, cardId]);
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some((changed) => changed.cardId === cardId), [cardId]);
-  const { loaded, reload } = useLoaded(host, load, concerns);
+  const { loaded, reload } = useLoaded(host, load, concerns, movesAgent);
   const [width] = useCardWidth(host);
   const now = useNow();
   const shown = loaded.status === "ready" ? loaded.value : undefined;
@@ -120,6 +124,7 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
         projectName={project.name}
         now={now}
         width={width}
+        thread={card.thread}
         pictures={shown.pictures}
         delivery={card.delivery}
         draft={drafts.get(draftKey)}

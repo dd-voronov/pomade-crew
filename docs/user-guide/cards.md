@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab and how to answer it, how the answer reaches the agent, and the width setting
+holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, and the width setting
 kind: reference
 ---
 
@@ -33,14 +33,22 @@ Click a row to open its card in Crew's tab. The next card opens in the same tab.
 - An answered card says what you chose and when; a withdrawn one says why, if a reason was given.
 - A link in the body does nothing.
 
+### What the agent says on a card
+
+When the agent changes a card it can also say something about it, such as what it changed. Its lines are the
+card's **Thread**, at the right of the card, the oldest first, each with its time. The thread stays there after
+you answer.
+
+In a narrow tab there is no room for both. **Card** and **Thread**, at the top of the card, then switch between
+them; the number beside **Thread** counts its lines. A line that comes while the card is open shows the thread.
+
 ## Answering
 
 Press a button at the bottom of the card. Your answer is saved with the card, and Crew types it into the session
 of the agent that wrote it. Nothing is sent before you press. Crew itself does nothing else with the button: a
 **Merge** or **Discard** is carried out by the agent.
 
-- **Anything to add?**, on a decision or a merge card, takes your own words; they go with whichever
-  button you press. A note has no such field.
+- **Anything to add?** takes your own words. They go with whichever button you press, on a note with **Got it**.
 - **Decline** is there on a decision that has no button for saying no. A note has **Got it**.
 - If the agent changed the card while you were reading, your answer is not taken. The card shows its new state
   and a line that says why.
@@ -87,7 +95,8 @@ An answer too long for one message arrives shortened, and tells the agent where 
 ## The agent, pictures and files
 
 - **Open agent**, at the top of the card, brings up the agent's terminal. If its tab is closed, Crew opens a new
-  one and resumes the session. When Crew cannot do that, the button is grey: point at it to read why.
+  one and resumes the session. When Crew cannot do that, the button is grey: point at it to read why. It follows the
+  agent's tab as that opens and closes.
 - Click a picture to see it large, and step through the card's other pictures. Right-click it for **Open in a
   new tab**.
 - A card file that lists an attached file shows its name and size. **View** is grey: Crew keeps no copy of it.
@@ -109,4 +118,5 @@ leaves the file as it is. If a newer Crew wrote it, update Crew.
 ## Card width
 
 The gear at the top of the panel (**Crew settings**) opens the settings. Under **Card width**, a card is
-**Regular, 560 px** or **Wide, 800 px**.
+**Regular, 560 px** or **Wide, 800 px**. A card that needs more room, for a wide table or a large picture, is
+wider: 800 or 1040 px. No card is wider than the tab.

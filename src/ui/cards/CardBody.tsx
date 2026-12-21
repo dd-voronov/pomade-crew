@@ -4,6 +4,7 @@
 import type { CardAnswer } from "pomade-kit/cards";
 import { type ReactElement, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useTheme } from "../core/useTheme";
 import type { BodyCommand, BodyMessage, BodyReading } from "./body/bridge";
 import { FRAME_SANDBOX } from "./body/containment";
 import { bodyDocument, type BodyParts } from "./body/document";
@@ -48,8 +49,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
   const { lead, trail } = strip;
   const insetWidth = inset?.width;
   const insetHeight = inset?.height ?? 0;
+  const theme = useTheme();
 
-  // The document is made once a body: a change of the inset's height is told to the frame, never reloads it.
+  // The document is made once a body and theme: a change of the inset's height is told to the frame, never reloads it.
   const document = useMemo(
     () =>
       bodyDocument({
@@ -59,9 +61,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         inset: insetWidth === undefined ? undefined : { width: insetWidth, height: 0 },
         picks,
         pictures,
-        theme: window.document.documentElement.dataset.theme ?? "light",
+        theme,
       }),
-    [body, lead, trail, locked, insetWidth, picks, pictures],
+    [body, lead, trail, locked, insetWidth, picks, pictures, theme],
   );
 
   const tell = (command: BodyCommand) => {

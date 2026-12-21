@@ -3,19 +3,23 @@
 import { type CardAnswer, cardKind, type CardFile, type SavedCard } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
-import type { AgentReach, CardDelivery } from "../../cards/api";
+import type { AgentReach, CardDelivery, CardLine } from "../../cards/api";
 import { Button } from "../core/Button";
 import { KindChip } from "../core/Chip";
 import { Menu } from "../core/Menu";
+import { Segments } from "../core/Segments";
 import { fullTime, shortTime } from "../core/time";
 import { afterMergeStrip } from "./body/afterMerge";
 import type { BodyReading } from "./body/bridge";
 import type { CardPictures } from "./body/document";
 import { hasControls, hasScript } from "./body/html";
 import { CardBody, type CardBodyHandle, type Point } from "./CardBody";
+import { cardLayout, wantedWidth } from "./cardLayout";
 import styles from "./CardView.module.css";
 import { type FooterButton, footerButtons } from "./footer";
+import { Thread } from "./Thread";
 
 export const CARD_WIDTHS = [560, 800] as const;
 export type CardWidth = (typeof CARD_WIDTHS)[number];
@@ -32,7 +36,10 @@ export type CardViewProps = {
   saved: SavedCard;
   projectName: string;
   now: number;
+  /** The width the user chose; a card that asks for more is wider. */
   width?: CardWidth;
+  /** What was said on the card, oldest first. */
+  thread: readonly CardLine[];
   /** The bytes of the pictures kept beside the card's file. */
   pictures?: CardPictures;
   /** Where the answer is on its way to the agent; null when nothing was sent. */
@@ -70,6 +77,7 @@ export function CardView({
   projectName,
   now,
   width = 560,
+  thread,
   pictures,
   delivery,
   draft,
@@ -96,6 +104,16 @@ export function CardView({
   const pressed = useRef(false);
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
+  const { room, layout } = useCardLayout(wantedWidth(width, card.width), thread.length > 0);
+  /** Which of the two the card shows where its thread has no column of its own. */
+  const [showing, setShowing] = useState<"card" | "thread">("card");
+  const [lines, setLines] = useState(thread.length);
+  if (lines !== thread.length) {
+    setLines(thread.length);
+    // A line that comes while the card is on the screen is shown at once.
+    if (thread.length > lines) setShowing("thread");
+  }
+  const threadInPlace = layout.home === "in-place" && showing === "thread";
 
   useEffect(() => {
     onDraft?.(done ? undefined : { words, answers: reading.answers });
@@ -105,7 +123,11 @@ export function CardView({
     setRefusal(undefined);
     const read = hasControls(card.body) ? await bodyFrame.current?.read() : NOTHING_ASKED;
     if (!read) return setRefusal("The card’s questions could not be read, so nothing was sent. Press again.");
-    if (waits && read.unanswered > 0) return bodyFrame.current?.showUnanswered();
+    if (waits && read.unanswered > 0) {
+      // A body behind the thread takes no keyboard: it comes forward first.
+      flushSync(() => setShowing("card"));
+      return bodyFrame.current?.showUnanswered();
+    }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
     const refused = await onAnswer({ button: id, words: words.trim(), answers: read.answers, revision });
@@ -133,6 +155,7 @@ export function CardView({
       </Button>
     );
   };
+  const charted = card.risk !== undefined && !threadInPlace;
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(card.risk !== undefined);
   const { more, scroller, content } = useMoreBelow();
@@ -150,91 +173,119 @@ export function CardView({
   );
 
   return (
-    <article className={styles.card} data-response-card="" style={{ width }} aria-label={card.title}>
-      <header className={styles.head}>
-        <KindChip kind={cardKind(card)} size="large" />
-        <span className={styles.meta} title={`${card.meta} · ${projectName}`}>
-          {card.meta} · {projectName}
-        </span>
-        <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
-          Open agent
-        </Button>
-        <time className={styles.time} title={fullTime(saved.revisedAt)}>
-          {shortTime(saved.revisedAt, now)}
-        </time>
-      </header>
-      {!open && <Outcome saved={saved} delivery={delivery} now={now} />}
-      {refusal !== undefined && (
-        <p className={styles.refusal} role="alert">
-          {refusal}
-        </p>
-      )}
-      <div ref={title} className={styles.titleRow} style={card.risk && { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP }}>
-        <h1 className={styles.title}>{card.title}</h1>
-        {card.risk && (
-          <div className={styles.chart}>
-            <RiskChart risk={card.risk} />
+    <div ref={room} className={styles.room}>
+      <article className={styles.card} data-response-card="" style={{ width: layout.card + layout.thread }} aria-label={card.title}>
+        <div className={styles.main}>
+          <header className={styles.head}>
+            <KindChip kind={cardKind(card)} size="large" />
+            <span className={styles.meta} title={`${card.meta} · ${projectName}`}>
+              {card.meta} · {projectName}
+            </span>
+            <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
+              Open agent
+            </Button>
+            <time className={styles.time} title={fullTime(saved.revisedAt)}>
+              {shortTime(saved.revisedAt, now)}
+            </time>
+          </header>
+          {!open && <Outcome saved={saved} delivery={delivery} now={now} />}
+          {refusal !== undefined && (
+            <p className={styles.refusal} role="alert">
+              {refusal}
+            </p>
+          )}
+          {layout.home === "in-place" && (
+            <div className={styles.segments}>
+              <Segments
+                label="Card or thread"
+                segments={[
+                  { id: "card", label: "Card" },
+                  { id: "thread", label: `Thread · ${thread.length}` },
+                ]}
+                shown={showing}
+                onShow={setShowing}
+              />
+            </div>
+          )}
+          <div ref={title} className={styles.titleRow} style={charted ? { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP } : undefined}>
+            <h1 className={styles.title}>{card.title}</h1>
+            {card.risk && !threadInPlace && (
+              <div className={styles.chart}>
+                <RiskChart risk={card.risk} />
+              </div>
+            )}
           </div>
+          {threadInPlace && (
+            <div className={styles.threadInPlace}>
+              <Thread lines={thread} now={now} />
+            </div>
+          )}
+          <div ref={body} className={styles.bodyArea} data-behind={threadInPlace || undefined}>
+            <div ref={scroller} className={styles.body} data-card-body="" tabIndex={0} role="region" aria-label="Card">
+              <div ref={content}>
+                <CardBody
+                  ref={bodyFrame}
+                  title={card.title}
+                  body={card.body}
+                  strip={strip}
+                  inset={inset}
+                  locked={!open}
+                  picks={open ? undefined : ((saved.state === "answered" ? saved.answered.answers : undefined) ?? NO_PICKS)}
+                  pictures={pictures}
+                  given={reading.answers}
+                  onAnswers={setReading}
+                  onReveal={reveal}
+                  onOpenLink={onOpenLink}
+                  onOpenPicture={onOpenPicture}
+                  onPictureMenu={openMenu}
+                />
+                {hasScript(card.body) && <p className={styles.still}>This card has drawings that move by a script. Crew shows them still.</p>}
+              </div>
+            </div>
+            <div className={styles.fade} data-more={more || undefined} />
+          </div>
+          {card.files?.map((file) => (
+            <div key={file.id} className={styles.file}>
+              <span className={styles.fileTag}>FILE</span>
+              <span className={styles.fileName} title={file.name}>
+                {file.name}
+              </span>
+              <span className={styles.fileSize}>· {sizeWords(file.bytes)}</span>
+              <Button size="small" onPress={onViewFile && (() => onViewFile(file))} hint={onViewFile ? undefined : "Crew keeps no copy of this file"}>
+                View
+              </Button>
+            </div>
+          ))}
+          {(said !== undefined || open) && (
+            <div className={styles.comment}>
+              <textarea
+                rows={1}
+                placeholder="Anything to add?"
+                aria-label="Anything to add?"
+                readOnly={done || sending}
+                maxLength={open ? WORDS_MAX : undefined}
+                value={said ?? words}
+                onChange={(event) => setWords(event.target.value)}
+              />
+            </div>
+          )}
+          <footer className={styles.actions}>
+            {quiet.map(button)}
+            <span className={styles.toAnswer} role="status">
+              {open && reading.unanswered > 0 && own.some(({ waits }) => waits) && (reading.unanswered === 1 ? "1 question to answer" : `${reading.unanswered} questions to answer`)}
+            </span>
+            {own.map(button)}
+          </footer>
+        </div>
+        {layout.home === "beside" && (
+          <aside className={styles.thread} style={{ width: layout.thread }}>
+            <h2>Thread</h2>
+            <Thread lines={thread} now={now} />
+          </aside>
         )}
-      </div>
-      <div ref={body} className={styles.bodyArea}>
-        <div ref={scroller} className={styles.body} data-card-body="" tabIndex={0} role="region" aria-label="Card">
-          <div ref={content}>
-            <CardBody
-              ref={bodyFrame}
-              title={card.title}
-              body={card.body}
-              strip={strip}
-              inset={inset}
-              locked={!open}
-              picks={open ? undefined : ((saved.state === "answered" ? saved.answered.answers : undefined) ?? NO_PICKS)}
-              pictures={pictures}
-              given={reading.answers}
-              onAnswers={setReading}
-              onReveal={reveal}
-              onOpenLink={onOpenLink}
-              onOpenPicture={onOpenPicture}
-              onPictureMenu={openMenu}
-            />
-            {hasScript(card.body) && <p className={styles.still}>This card has drawings that move by a script. Crew shows them still.</p>}
-          </div>
-        </div>
-        <div className={styles.fade} data-more={more || undefined} />
-      </div>
-      {card.files?.map((file) => (
-        <div key={file.id} className={styles.file}>
-          <span className={styles.fileTag}>FILE</span>
-          <span className={styles.fileName} title={file.name}>
-            {file.name}
-          </span>
-          <span className={styles.fileSize}>· {sizeWords(file.bytes)}</span>
-          <Button size="small" onPress={onViewFile && (() => onViewFile(file))} hint={onViewFile ? undefined : "Crew keeps no copy of this file"}>
-            View
-          </Button>
-        </div>
-      ))}
-      {(said !== undefined || (open && card.actions.length > 0)) && (
-        <div className={styles.comment}>
-          <textarea
-            rows={1}
-            placeholder="Anything to add?"
-            aria-label="Anything to add?"
-            readOnly={done || sending}
-            maxLength={open ? WORDS_MAX : undefined}
-            value={said ?? words}
-            onChange={(event) => setWords(event.target.value)}
-          />
-        </div>
-      )}
-      <footer className={styles.actions}>
-        {quiet.map(button)}
-        <span className={styles.toAnswer} role="status">
-          {open && reading.unanswered > 0 && own.some(({ waits }) => waits) && (reading.unanswered === 1 ? "1 question to answer" : `${reading.unanswered} questions to answer`)}
-        </span>
-        {own.map(button)}
-      </footer>
-      {menu && <Menu at={menu.at} label="Picture" items={[{ label: "Open in a new tab", run: () => onOpenPictureInTab(menu.src) }]} onClose={() => setMenu(undefined)} />}
-    </article>
+        {menu && <Menu at={menu.at} label="Picture" items={[{ label: "Open in a new tab", run: () => onOpenPictureInTab(menu.src) }]} onClose={() => setMenu(undefined)} />}
+      </article>
+    </div>
   );
 }
 
@@ -275,6 +326,23 @@ function OutcomeLine({ at, now, children }: { at?: number; now: number; children
 }
 
 const sizeWords = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
+
+/** The card's columns in the room it has on the screen, which `room` measures. */
+function useCardLayout(wanted: number, hasThread: boolean) {
+  const room = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(Infinity);
+  useLayoutEffect(() => {
+    const box = room.current;
+    if (!box) return;
+    // A tab behind another has no width.
+    const measure = () => box.clientWidth > 0 && setWidth(box.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  return { room, layout: cardLayout(width, wanted, hasThread) };
+}
 
 /** The room the chart takes from the body: from the body's top to the chart's foot, however tall the title is. */
 function useChartInset(charted: boolean) {

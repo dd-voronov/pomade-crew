@@ -24,6 +24,11 @@ export type CrewWindow = CrewWorld & {
   writePicture(name: string): Promise<void>;
   /** A file in the project's cards folder, whatever it holds. */
   writeCardFile(name: string, text: string): Promise<void>;
+  /**
+   * Reloads the window with frames that can be made deaf: `deafen` keeps from the card's tab what is told to it
+   * from then on, as a frame misses what comes in the same moment as a press.
+   */
+  withDeafFrames(): Promise<{ deafen(): Promise<void> }>;
   /** The project's tab with a card or the settings, once there is one. */
   tab(): FrameLocator;
 };
@@ -43,6 +48,11 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
   const replace = async (path: string, text: string) => {
     await writeFile(`${path}.tmp`, text);
     await rename(`${path}.tmp`, path);
+  };
+  const tab = (): FrameLocator => {
+    const shown = world.fake.appTabs.find(({ icon }) => icon === undefined);
+    if (!shown) throw new Error("no tab with a card is open");
+    return page.frameLocator(`[data-testid="tab-frame-${shown.tabId}"]`);
   };
   try {
     await world.startBackend();
@@ -65,11 +75,17 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
         await writeFile(join(world.tmp, name), await page.screenshot({ clip: { x: 0, y: 0, width: 480, height: 200 } }));
       },
       writeCardFile: (name, text) => replace(join(folder, name), text),
-      tab() {
-        const tab = world.fake.appTabs.find(({ icon }) => icon === undefined);
-        if (!tab) throw new Error("no tab with a card is open");
-        return page.frameLocator(`[data-testid="tab-frame-${tab.tabId}"]`);
+      async withDeafFrames() {
+        // It listens before the app does.
+        await page.addInitScript(() => {
+          window.addEventListener("message", (event: MessageEvent<{ type?: string } | null>) => {
+            if (event.data?.type === "event" && document.documentElement.dataset.deaf !== undefined) event.stopImmediatePropagation();
+          });
+        });
+        await page.reload();
+        return { deafen: () => tab().locator("html").evaluate((root) => void (root.dataset.deaf = "")) };
       },
+      tab,
     });
   } finally {
     await relay.close();
@@ -89,6 +105,9 @@ const LEVELS = {
 
 /** A file the card offers; the command cannot attach one yet, so a spec writes it into the card. */
 export const withFile = (saved: SavedCard): SavedCard => ({ ...saved, card: { ...saved.card, files: [{ id: `report-${"0".repeat(32)}`, name: "report.pdf", bytes: 120_000, sha256: "0".repeat(64), path: "report.pdf", kind: "pdf" }] } });
+
+/** The same card again, with what its agent says to it in the card's thread. */
+export const withReply = (card: string[], reply: string): string[] => [...card, "--reply", reply];
 
 /** Cards as an agent emits them, one a kind. */
 export const NOTE = ["--id", "note", "--title", "The new storefront header is live on staging", "--body", "<p>The header now carries the opening hours and the basket in one row. Nothing waits on you here.</p>"];

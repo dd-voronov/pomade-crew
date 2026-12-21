@@ -109,10 +109,19 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 | the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the skill's folder, until dismissed |
 | the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route |
 
-- **Fresh data.** Panel and tab read again at `cards.changed`. While the backend is not up they ask each
+- **Fresh data.** Panel and tab read again at `cards.changed`, and a card also when an agent's tab opens, closes
+  or takes another session (`agentTab.changed`), so "Open agent" follows the tabs. While the backend is not up they ask each
   second, and say so after five failed asks.
 - **One tab.** Crew's frames tell each other over a `BroadcastChannel` which card is open (`core/openTabs.ts`):
   its row is lit, and the icon's own empty tab brings the card's tab forward and closes itself.
+- **Width** (`cards/cardLayout.ts`). The Owner's setting is the least a card gets. The card file's `width`, which
+  the kit decides from the body and the call's `width`, makes it wider and never narrower: `wide` is 800 px,
+  `full` 1040 px. No card is wider than the tab.
+- **The thread** (`cards/Thread.tsx`) is there once it has a line, oldest first, with who said it: "agent",
+  "you", "mate" (the first mate) or "app". It is a column of 288 to 360 px at the card's right; the card gives
+  up width for it down to 400 px. With less room the thread takes the body's place, under a choice of "Card" and
+  "Thread · <count>", and a new line brings it forward. The list follows new lines while the reader is at its
+  end. The field and the buttons stay under the card.
 - **Unread.** An open card's row is unread until its revision has been on the screen.
 - **State in Pomade:** `cardWidth` (560 or 800, for every project), `seen.<project id>` (the revision of each
   open card last on the screen) and `skillNoticeDismissed`.
@@ -121,7 +130,7 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 
 ### The body's frame
 
-A body is an agent's markup, shown in a sandboxed frame of no origin (`src/ui/cards/body/`, after
+A body is an agent's markup, shown in a sandboxed frame of no origin, in the page's theme (`src/ui/cards/body/`, after
 Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs one script,
 Crew's bridge, by its hash; the bridge reports the body's height, clicks on links and pictures, the answers,
 and shortcuts pressed in the body. The page around it allows no framed address (`frame-src` in
@@ -147,8 +156,7 @@ time.
 - **On the screen,** `CardView` reads the body's answers at the press and gives `onAnswer` the button, the
   words and the answers; `CardPage` sends them with the revision on the screen. While the call runs no button
   takes a press. A refusal gives its `reason` as a line under the head, and the card is read again.
-- **"Anything to add?"** (up to 4000 characters) is on an open card that has buttons of its own, so not on a
-  note.
+- **"Anything to add?"** (up to 4000 characters) is on every open card. On a note its words go with "Got it".
 - **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
 
 ### The body's questions
@@ -293,7 +301,7 @@ is closed are not told: a frame reads when it connects.
 |---|---|
 | `src/backend/*.test.ts` | creating, the API, the index, the watch, notices, delivery, put-off cards, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
-| `src/ui/**/*.test.ts` | the body's document and bridge hash, the footer's buttons, routes, times |
+| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel and the card as real frames in the kit's window |
@@ -306,10 +314,8 @@ is closed are not told: a frame reads when it connects.
 - **Merge and Discard perform nothing:** the press reaches the agent as an answer, and the agent carries it out.
 - **A put-off button pressed after its time** closes the card and raises it again at once, as in Infinitary.
 - **Two Macs with Crew running on one synced workspace** each raise a put-off card.
-- **`width`, `asking`, `answering` and `design_only`** are taken and change nothing on the screen; the card's
-  width is the Owner's setting.
-- **The thread is not on the screen:** an agent's `reply` is read with `show` alone, and the Owner has no way to
-  write on a card without answering it.
+- **`asking`, `answering` and `design_only`** are taken and draw nothing on the card, as in Infinitary.
+- **The Owner cannot write in a thread:** their words go with an answer only.
 - **Nothing in Crew withdraws a card;** an obsolete one stays open until it is revised or answered.
 - **A link in a body does nothing,** and an attached file cannot be viewed.
 - **Not in the body, of what Infinitary has:** an author's scripts, `data-inf-action` and `data-inf-draft`
@@ -322,8 +328,6 @@ is closed are not told: a frame reads when it connects.
 **The screen**
 
 - **A draft is lost** when the tab closes or reloads.
-- **The body keeps the theme it was drawn in** when Pomade's theme changes, until it is drawn anew.
-- **"Open agent" says what held when the card was last read;** a change of tabs alone does not read it again.
 - The list reads each card for its writer's name, which a `CardRow` does not carry.
 
 **Delivery and identity**

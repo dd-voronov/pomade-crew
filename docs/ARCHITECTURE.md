@@ -14,7 +14,7 @@ process and a command for agents. Each talks to Pomade only through the Host API
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API; raises the open cards' notices; takes answers to the agents |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
 
 The command and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The

@@ -1,6 +1,7 @@
 // Asking Crew's backend for cards, through Pomade. The backend starts beside the frames, so the first asks
 // may find nobody: they are asked again until it answers.
 
+import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -43,10 +44,10 @@ export const openAgent = (host: HostClient, projectId: string, cardId: string): 
   host.apps.call(APP_ID, CARD_METHODS.openAgent, { projectId, cardId }, { timeoutMs: OPEN_AGENT_MS }) as Promise<OpenAgentAnswer>;
 
 /**
- * What `load` answers, read again after each change of cards `concerns` picks and at `reload`. Another `load`
- * starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
+ * What `load` answers, read again after each change of cards `concerns` picks, each change of an agent's tab
+ * `tabConcerns` picks, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
  */
-export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean): { loaded: Loaded<T>; reload: () => void } {
+export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean, tabConcerns?: (change: AgentTabChangedPayload) => boolean): { loaded: Loaded<T>; reload: () => void } {
   const [state, setState] = useState<{ load: () => Promise<T>; loaded: Loaded<T> }>();
   const askNow = useRef<() => void>(undefined);
   useEffect(() => {
@@ -85,20 +86,29 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
     };
 
     askNow.current = ask;
-    const subscription = host.events.subscribe(`${APP_ID}:${CARDS_CHANGED}`, (payload) => {
-      if (current && concerns(payload as CardsChanged)) ask();
-    });
+    const subscriptions = [
+      host.events.subscribe(`${APP_ID}:${CARDS_CHANGED}`, (payload) => {
+        if (current && concerns(payload as CardsChanged)) ask();
+      }),
+      ...(tabConcerns
+        ? [
+            host.events.subscribe("agentTab.changed", (change) => {
+              if (current && tabConcerns(change)) ask();
+            }),
+          ]
+        : []),
+    ];
     // The first read starts once changes are heard, so none falls between the two.
-    subscription.then(ask, (error: unknown) => {
-      console.error("Crew: changes of cards are not heard", error);
+    Promise.all(subscriptions).then(ask, (error: unknown) => {
+      console.error("Crew: changes are not heard", error);
       ask();
     });
     return () => {
       current = false;
       clearTimeout(timer);
-      subscription.then((heard) => heard.close()).catch(() => undefined);
+      for (const subscription of subscriptions) subscription.then((heard) => heard.close()).catch(() => undefined);
     };
-  }, [host, load, concerns]);
+  }, [host, load, concerns, tabConcerns]);
   const reload = useCallback(() => askNow.current?.(), []);
   return { loaded: state?.load === load ? state.loaded : { status: "loading" }, reload };
 }

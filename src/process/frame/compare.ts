@@ -5,16 +5,19 @@
 //    or export-from), never part of a declaration;
 // 2. the row's plumbing replaces lines at a module boundary or in a type-only declaration, none
 //    carrying a string or a comment, on either side;
-// 3. each exception of the exceptions list replaces its upstream text, found exactly once;
-// 4. the word map rewrites every line.
+// 3. the row's tool data, when it has one, is appended: each tool's data fields copied from the
+//    upstream copy as they are (`toolData.ts`);
+// 4. each exception of the exceptions list replaces its upstream text, found exactly once;
+// 5. the word map rewrites every line.
 //
 // Any other difference fails, naming the ported file, its line and the upstream line.
 
 import { applyWordMap } from "../wordMap.ts";
 import type { Finding, ManifestRow, ProcessException } from "./records.ts";
 import { fileSyntax } from "./syntax.ts";
+import { toolDataLines } from "./toolData.ts";
 
-type Origin = "upstream" | "plumbing" | "exception";
+type Origin = "upstream" | "plumbing" | "tool-data" | "exception";
 type Line = { readonly text: string; readonly origin: Origin; readonly upstreamLine?: number };
 
 /** How long an excerpt of a differing line the check prints. */
@@ -172,6 +175,14 @@ export function expectedPort(
     .map((text, index): Line => ({ text, origin: "upstream", upstreamLine: index + 1 }))
     .filter((line) => !cut.has(line.upstreamLine ?? 0));
   lines = applyPlumbing(row, upstreamText, lines, findings);
+  const toolData = toolDataLines(row, upstreamText, cut, findings).map(
+    ({ text, upstreamLine }): Line => ({ text, origin: "tool-data", ...(upstreamLine !== undefined ? { upstreamLine } : {}) }),
+  );
+  if (toolData.length > 0) {
+    // Before the file's last newline, so the file still ends with one.
+    const end = lines.at(-1)?.text === "" ? lines.length - 1 : lines.length;
+    lines = [...lines.slice(0, end), ...toolData, ...lines.slice(end)];
+  }
   for (const exception of exceptions) lines = applyException(exception, lines, findings);
   lines = lines.map((line) => ({ ...line, text: applyWordMap(line.text) }));
   return { lines, findings };

@@ -52,8 +52,9 @@ diff.
 | `src/process/exceptions/<area>.json` | the exceptions list: each sentence Crew holds differently, with its reason |
 | `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's |
 | `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
-| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism |
-| `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the layout rule |
+| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the two packages ported code builds data with (`local/typebox.ts`, `local/zod.ts`) |
+| `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the layout rule |
+| `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`) and the tool inventory (`inventory.ts`), with their types |
 
 The ported code keeps Infinitary's import lines as they are: `tsconfig.json` and `vitest.config.ts`
 resolve `@shared/*` to `src/process/ported/shared/*`, and `.ts` in a relative import is allowed. Lint
@@ -62,7 +63,7 @@ gives `src/process/ported/` its own settings (the promise rules only), so ported
 ### What a ported file may differ by
 
 The comparison check (`src/process/portedProcess.test.ts`, part of `npm run test:unit`) builds each
-ported file's expected text from its upstream copy in four steps, and the ported file must equal it:
+ported file's expected text from its upstream copy in five steps, and the ported file must equal it:
 
 1. **Cut** — the row's `cut` leaves out upstream lines, by 1-based inclusive ranges, with its `why`. A
    cut takes whole top-level statements (a declaration with its leading comments) or string-free member
@@ -72,14 +73,17 @@ ported file's expected text from its upstream copy in four steps, and the ported
    export-from, a type alias or an interface, and carry no string, template, regular expression or
    comment besides a module specifier. A changed sentence, a comment or a line of code that picks other
    text never passes as plumbing.
-3. **Exceptions** — each entry of the exceptions list for the file replaces its upstream text, found
-   exactly once after the cut and plumbing, with Crew's text.
-4. **Word map** — the whole map is applied to every line: a word of the map left unmapped fails like a
+3. **Tool data** — for a row with `tools`, the file ends with `PORTED_TOOLS`: each tool the upstream file
+   declares, as its name, label, description and parameters copied from the upstream copy line for line
+   ("Tool data" below).
+4. **Exceptions** — each entry of the exceptions list for the file replaces its upstream text, found
+   exactly once after the cut, plumbing and tool data, with Crew's text.
+5. **Word map** — the whole map is applied to every line: a word of the map left unmapped fails like a
    changed one.
 
 The check also fails: a row whose ported file or upstream copy is missing; an upstream copy no row
 names, or one of a row with no ported file; a file in a ported root no row names; a ported file not at
-its mirrored path; a ported root without the MIT notice; a cut or plumbing on a plain file; an exception
+its mirrored path; a ported root without the MIT notice; a cut, plumbing or tool data on a plain file; an exception
 on an unported file without `waitsFor`, or with `waitsFor` once its file is ported. Each finding names
 the file and line, and for a changed line prints both versions around the first difference.
 
@@ -96,6 +100,7 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 | `reason` | why it is `waiting` or `not-ported` |
 | `cut` | `{ "lines": [[from, to], ...], "why": "..." }`, code files only |
 | `plumbing` | `[{ "upstream": [lines], "ported": [lines], "why": "..." }]`, code files only |
+| `tools` | `{ "why": "...", "leave": [{ "line": n, "why": "..." }] }`, code files only: the file's tool data, but the tools `leave` names by the upstream line their declaring call starts on |
 
 Every upstream text source of the epic gets a row, ported or not; one upstream path has one row.
 
@@ -134,6 +139,51 @@ The card contract's port shows each: `shared/risk.ts`, `shared/cards.ts`, `share
 `shared/personal/manifest.ts` are cut to the words a card's parameters name; `core/axi/names.ts` and the
 types of `shared/personal/contracts.ts` are stand-ins in `src/process/local/`.
 
+### Tool data
+
+Upstream writes a tool's words inside the call that declares it, beside the code that runs it:
+`crewmateTool({ name, label, description, parameters, bind })`, `boundTool({ ..., run })`,
+`defineTool({ ..., execute })`, often inside a function that takes a words mode. A cut takes whole
+statements, so it cannot keep the words and leave the code. The tool data takes them instead, read from
+TypeScript's parse of the upstream copy (`src/process/frame/toolData.ts`):
+
+- Every call to `crewmateTool`, `boundTool` or `defineTool` with an object literal is a tool declaration.
+  Its `name`, `label`, `description` and `parameters` are its data; `bind`, `run`, `execute` and
+  `prepareArguments` are what runs it and are left out. Any other field, a spread, a shorthand or a
+  field missing fails the check, so nothing an agent reads is dropped unseen.
+- Each data field is copied as the upstream lines that hold it, whole and indented as upstream indents
+  them: no sentence is retyped, rejoined or reindented, and the comparison proves the copy.
+- An entry whose data reads a parameter of the code around it (a words mode: `mode?: AppToolWordsMode`)
+  is a function of that parameter, declared as upstream declares it. Data that reads anything else the
+  code around it declares fails the check: it is mechanism, and the row leaves that tool out with
+  `leave` and its reason.
+- The statement that holds a declaration is cut whole, and the check fails when it is not: a tool's
+  words reach Crew only through its data, once.
+- What the data reads is ported by the dependency rule: a description constant or function, a word
+  table, a limit named in a sentence. Its schema builders are stand-ins: `typebox`'s `Type` and the tool
+  spec's `stringEnum` write the same JSON Schema as data; `zodParameter` holds a description and names
+  the zod schema it stands for, whose shape Crew does not hold.
+
+A ported file with tool data ends:
+
+```ts
+export const PORTED_TOOLS = [
+  // upstream line 175
+  (mode?: AppToolWordsMode) => ({
+    name: FILE_FOLLOWUP_TOOL_NAME,
+    label: "File follow-up",
+    description: fileFollowupToolDescription(mode),
+    parameters: Type.Object({
+      title: Type.String({ description: "Short sentence-case title (max 64 chars)" }),
+      ...
+  }),
+];
+```
+
+`src/process/tools/served.ts` reads every file's `PORTED_TOOLS` into the tools a first mate and a
+crewmate are served, and `inventory.ts` lists every tool the ported text names, with the plan step that
+delivers it.
+
 ### Port a file, step by step
 
 1. Add or extend your area's manifest file with a row for the file: `upstream`, `state: "ported"`,
@@ -141,8 +191,9 @@ types of `shared/personal/contracts.ts` are stand-ins in `src/process/local/`.
 2. Copy and render it: `npm run process:port -- <upstream path> [--repo <Infinitary checkout>]`. The
    script copies the file at the pin into `upstream/infinitary/` when it is not there (read with
    `git show`; the checkout is `--repo`, else `INFINITARY_REPO`, else `../Infinitary`), writes the ported
-   file from the upstream copy, the row and the exceptions list, and copies the MIT notice into the
-   ported root when missing. Never edit a ported file by hand: change its row or an exception and
+   file from the upstream copy, the row, its tool data and the exceptions list, and copies the MIT notice
+   into the ported root when missing. A file that declares tools gets `tools` in its row, and a cut of
+   the statements that declare them. Never edit a ported file by hand: change its row or an exception and
    render it again.
 3. Run `npx tsc -p tsconfig.json`. For each import that fails to resolve or is not needed, apply the
    dependency rule above: port the dependency (step 1 for it), or add a stand-in and a `plumbing` entry,

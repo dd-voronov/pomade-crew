@@ -303,7 +303,7 @@ describe("cuts", () => {
         }),
       }),
     );
-    expect(messages(findings)).toEqual([expect.stringContaining("a plain file takes no cut or plumbing")]);
+    expect(messages(findings)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing or tools")]);
   });
 
   it("passes a plain file ported under the resources root", () => {
@@ -341,5 +341,154 @@ describe("the repo's ported card contract", () => {
     const line = text.slice(0, text.indexOf("A card leads with its answer:")).split("\n").length;
     expect(findings).toMatchObject([{ file: path, line }]);
     expect(findings[0]?.message).toContain("two sentences in the open");
+  });
+});
+
+describe("tool data", () => {
+  const TOOLS_PATH = "src/core/pi/demoTools.ts";
+  const TOOLS_PORTED = "src/process/ported/core/pi/demoTools.ts";
+  const TOOLS_UPSTREAM = `import { Type } from "typebox";
+import { boundTool } from "../session/tools";
+
+export const DEMO_DESCRIPTION = "Infinitary reads the demo.";
+
+export function demoToolFor(mode?: string) {
+  return boundTool({
+    name: "demo_tool",
+    label: "Demo",
+    description: \`\${DEMO_DESCRIPTION} Mode \${mode ?? "tools"}.\`,
+    parameters: Type.Object({
+      text: Type.String({ description: "What to say, in a few words" }),
+    }),
+    run: async (params) => ({ text: params.text }),
+  });
+}
+
+export function otherTool() {
+  const local = "a local word";
+  return boundTool({
+    name: "other_tool",
+    label: "Other",
+    description: local,
+    parameters: Type.Object({}),
+    run: async () => ({ text: "" }),
+  });
+}
+`;
+  const TOOLS_PORTED_TEXT = `import { Type } from "../../../local/typebox.ts";
+
+export const DEMO_DESCRIPTION = "Crew reads the demo.";
+
+
+// The tools this file declares, as data: each one's name, label, description and parameters as
+// upstream writes them, without the code that runs it (docs/ARCHITECTURE.md, "Tool data").
+export const PORTED_TOOLS = [
+  // upstream line 7
+  (mode?: string) => ({
+    name: "demo_tool",
+    label: "Demo",
+    description: \`\${DEMO_DESCRIPTION} Mode \${mode ?? "tools"}.\`,
+    parameters: Type.Object({
+      text: Type.String({ description: "What to say, in a few words" }),
+    }),
+  }),
+];
+`;
+  const TOOLS_ROW: Row = {
+    upstream: TOOLS_PATH,
+    state: "ported",
+    ported: TOOLS_PORTED,
+    cut: { lines: [[2, 2], [6, 27]], why: "The declarations bind the code that runs them." },
+    plumbing: [{ upstream: ['import { Type } from "typebox";'], ported: ['import { Type } from "../../../local/typebox.ts";'], why: "A stand-in." }],
+    tools: { why: "The tools' words reach an agent.", leave: [{ line: 20, why: "Its words are a local of the code around it." }] },
+  };
+
+  function toolsRepo(options: { row?: Row; ported?: string; exceptions?: Row[] } = {}): FileSource {
+    return memory({
+      "upstream/infinitary/PIN": PIN,
+      "upstream/infinitary/LICENSE": NOTICE,
+      [`upstream/infinitary/${TOOLS_PATH}`]: TOOLS_UPSTREAM,
+      "src/process/ported/LICENSE": NOTICE,
+      [TOOLS_PORTED]: options.ported ?? TOOLS_PORTED_TEXT,
+      "src/process/manifest/tools.json": JSON.stringify({ rows: [{ ...TOOLS_ROW, ...options.row }] }),
+      "src/process/exceptions/tools.json": JSON.stringify({ exceptions: options.exceptions ?? [] }),
+    });
+  }
+
+  it("passes each tool's name, label, description and parameters copied whole, through the word map", () => {
+    expect(messages(checkPortedProcess(toolsRepo()))).toEqual([]);
+  });
+
+  it("fails an altered sentence of a tool's parameters, naming the ported line and its upstream one", () => {
+    const findings = checkPortedProcess(toolsRepo({ ported: TOOLS_PORTED_TEXT.replace("in a few words", "in many words") }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ file: TOOLS_PORTED, line: 15 });
+    expect(findings[0]?.message).toContain("upstream src/core/pi/demoTools.ts:12");
+    expect(findings[0]?.message).toContain("in many words");
+  });
+
+  it("fails an altered description, a reindented line and a dropped field", () => {
+    const altered = TOOLS_PORTED_TEXT.replace("Mode ${mode", "Words ${mode");
+    expect(checkPortedProcess(toolsRepo({ ported: altered }))).toMatchObject([{ file: TOOLS_PORTED, line: 13 }]);
+    const reindented = TOOLS_PORTED_TEXT.replace('    label: "Demo",', '  label: "Demo",');
+    expect(checkPortedProcess(toolsRepo({ ported: reindented }))).toMatchObject([{ file: TOOLS_PORTED, line: 12 }]);
+    const dropped = TOOLS_PORTED_TEXT.replace('    label: "Demo",\n', "");
+    expect(checkPortedProcess(toolsRepo({ ported: dropped }))).toMatchObject([{ file: TOOLS_PORTED, line: 12 }]);
+  });
+
+  it("fails a tool added to the data that upstream does not declare", () => {
+    const added = TOOLS_PORTED_TEXT.replace("];\n", '  { name: "extra", label: "Extra", description: "Said by Crew.", parameters: Type.Object({}) },\n];\n');
+    expect(checkPortedProcess(toolsRepo({ ported: added }))).toMatchObject([{ file: TOOLS_PORTED, line: 18 }]);
+  });
+
+  it("passes an exception inside a tool's words, and only through the exceptions list", () => {
+    const exception = { file: TOOLS_PATH, upstream: "What to say, in a few words", crew: "What to say, briefly", reason: "Crew's own wording." };
+    const ported = TOOLS_PORTED_TEXT.replace("What to say, in a few words", "What to say, briefly");
+    expect(messages(checkPortedProcess(toolsRepo({ ported, exceptions: [exception] })))).toEqual([]);
+  });
+
+  it("fails a tool whose words read a local of the code around it, unless the row leaves it out", () => {
+    const findings = messages(checkPortedProcess(toolsRepo({ row: { tools: { why: "All of them." } } })));
+    expect(findings).toContain(
+      "src/process/manifest/tools.json:20 src/core/pi/demoTools.ts: the tool declared at upstream line 20: its description reads local, which the code around it declares",
+    );
+  });
+
+  it("fails a tool declared in a statement the cut keeps", () => {
+    const findings = messages(checkPortedProcess(toolsRepo({ row: { cut: { lines: [[2, 2], [18, 27]], why: "Only the other." } } })));
+    expect(findings).toEqual([expect.stringContaining("lies in the statement at lines 6-16, which the cut keeps")]);
+  });
+
+  it("fails a leave that names no tool's line, and tool data on a plain file", () => {
+    const findings = messages(checkPortedProcess(toolsRepo({ row: { tools: { why: "Some.", leave: [{ line: 20, why: "Local." }, { line: 3, why: "None." }] } } })));
+    expect(findings).toEqual([expect.stringContaining('"leave" names upstream line 3, where no tool is declared')]);
+    const plain = checkPortedProcess(
+      memory({
+        "upstream/infinitary/PIN": PIN,
+        "upstream/infinitary/LICENSE": NOTICE,
+        "upstream/infinitary/resources/runbooks/demo.md": "# Demo\n",
+        "resources/process/LICENSE": NOTICE,
+        "resources/process/runbooks/demo.md": "# Demo\n",
+        "src/process/manifest/demo.json": JSON.stringify({
+          rows: [{ upstream: "resources/runbooks/demo.md", state: "ported", ported: "resources/process/runbooks/demo.md", tools: { why: "None." } }],
+        }),
+      }),
+    );
+    expect(messages(plain)).toEqual([expect.stringContaining("a plain file takes no cut, plumbing or tools")]);
+  });
+
+  it("fails a declaration with a field that is neither data nor what runs it", () => {
+    const upstream = TOOLS_UPSTREAM.replace("    run: async (params)", "    hint: \"Say it once.\",\n    run: async (params)");
+    const files = memory({
+      "upstream/infinitary/PIN": PIN,
+      "upstream/infinitary/LICENSE": NOTICE,
+      [`upstream/infinitary/${TOOLS_PATH}`]: upstream,
+      "src/process/ported/LICENSE": NOTICE,
+      [TOOLS_PORTED]: TOOLS_PORTED_TEXT,
+      "src/process/manifest/tools.json": JSON.stringify({ rows: [{ ...TOOLS_ROW, cut: { lines: [[2, 2], [6, 28]], why: "As before." }, tools: { why: "W.", leave: [{ line: 21, why: "Local." }] } }] }),
+    });
+    expect(messages(checkPortedProcess(files))).toContain(
+      "src/process/manifest/tools.json:7 src/core/pi/demoTools.ts: the tool declared at upstream line 7: its field hint is neither data nor what runs it",
+    );
   });
 });

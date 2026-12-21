@@ -1,3 +1,7 @@
+
+/** The longest label an author may give a card's live attachment ("View booking"). */
+export const LIVE_ATTACHMENT_LABEL_MAX = 32;
+
 /**
  * A merge card's risk assessment (FI3-1127's plan, built in FI3-1128;
  * docs/card-authoring.md "The risk chart"), as the card and its task carry

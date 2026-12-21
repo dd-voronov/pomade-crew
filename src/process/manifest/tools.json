@@ -1,0 +1,1778 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/pi/crewmateTaskTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/crewmateTaskTools.ts",
+      "cut": {
+        "lines": [
+          [
+            5,
+            6
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            12,
+            12
+          ],
+          [
+            15,
+            18
+          ],
+          [
+            21,
+            21
+          ],
+          [
+            23,
+            37
+          ],
+          [
+            39,
+            41
+          ],
+          [
+            126,
+            126
+          ],
+          [
+            143,
+            143
+          ],
+          [
+            166,
+            166
+          ],
+          [
+            174,
+            238
+          ],
+          [
+            250,
+            800
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "} from \"@shared/liveValidation\";"
+          ],
+          "ported": [
+            "} from \"../../../local/shared/liveValidation.ts\";"
+          ],
+          "why": "@shared/liveValidation is mechanism or types only: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { type AppToolWordsMode, appTool, appToolWordsMode } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { type AppToolWordsMode, appTool } from \"../axi/appToolWords\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "} from \"../session/tools\";"
+          ],
+          "ported": [
+            "} from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism or types only: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { SHORT_TITLE_DESCRIPTION, TASKS_QUERY_TOOL } from \"./taskTools\";"
+          ],
+          "ported": [
+            "import { SHORT_TITLE_DESCRIPTION } from \"./taskTools\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/crewTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/crewTools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            5,
+            7
+          ],
+          [
+            10,
+            15
+          ],
+          [
+            17,
+            18
+          ],
+          [
+            34,
+            362
+          ],
+          [
+            367,
+            369
+          ],
+          [
+            516,
+            548
+          ],
+          [
+            575,
+            605
+          ],
+          [
+            615,
+            1304
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { DONE_WHYS, type DoneWhy } from \"@shared/deliveryFacts\";"
+          ],
+          "ported": [
+            "import { DONE_WHYS } from \"@shared/deliveryFacts\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { type ReasoningChoice, reasoningChoiceSchema } from \"@shared/modelSlots\";"
+          ],
+          "ported": [
+            "import { reasoningChoiceSchema } from \"@shared/modelSlots\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { CLASSIFIABLE_KINDS, type WorkKind, type WorkShapeAsk } from \"@shared/routingPolicy\";"
+          ],
+          "ported": [
+            "import { CLASSIFIABLE_KINDS } from \"@shared/routingPolicy\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/taskTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/taskTools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            3
+          ],
+          [
+            6,
+            7
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            11,
+            11
+          ],
+          [
+            14,
+            15
+          ],
+          [
+            18,
+            18
+          ],
+          [
+            20,
+            24
+          ],
+          [
+            27,
+            29
+          ],
+          [
+            33,
+            37
+          ],
+          [
+            41,
+            42
+          ],
+          [
+            47,
+            211
+          ],
+          [
+            227,
+            232
+          ],
+          [
+            242,
+            1033
+          ],
+          [
+            1059,
+            1344
+          ],
+          [
+            1393,
+            1393
+          ],
+          [
+            1398,
+            1626
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { HOLD_KINDS, isOverridable, type OverridableHold, overrideRefusal } from \"@shared/holds\";"
+          ],
+          "ported": [
+            "import { HOLD_KINDS } from \"@shared/holds\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { type ReasoningChoice, reasoningChoiceSchema } from \"@shared/modelSlots\";"
+          ],
+          "ported": [
+            "import { reasoningChoiceSchema } from \"@shared/modelSlots\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { PlanChange } from \"@shared/planParts\";"
+          ],
+          "ported": [
+            "import type { PlanChange } from \"../../../local/shared/planParts.ts\";"
+          ],
+          "why": "@shared/planParts is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { CLASSIFIABLE_KINDS, type WorkShapeAsk } from \"@shared/routingPolicy\";"
+          ],
+          "ported": [
+            "import { CLASSIFIABLE_KINDS } from \"@shared/routingPolicy\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { type Static, Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "} from \"../session/tools\";"
+          ],
+          "ported": [
+            "} from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism or types only: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/forgeTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/forgeTools.ts",
+      "cut": {
+        "lines": [
+          [
+            4,
+            4
+          ],
+          [
+            17,
+            17
+          ],
+          [
+            19,
+            21
+          ],
+          [
+            25,
+            27
+          ],
+          [
+            169,
+            272
+          ],
+          [
+            287,
+            615
+          ],
+          [
+            633,
+            709
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "} from \"@shared/changePresentation\";"
+          ],
+          "ported": [
+            "} from \"../../../local/shared/changePresentation.ts\";"
+          ],
+          "why": "@shared/changePresentation is mechanism or types only: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "} from \"../session/tools\";"
+          ],
+          "ported": [
+            "} from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism or types only: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/appTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/appTools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            28
+          ],
+          [
+            30,
+            34
+          ],
+          [
+            36,
+            519
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not.",
+        "leave": [
+          {
+            "line": 381,
+            "why": "app_change's words read the app's own action catalog (@shared/actions: Infinitary's settings, projects and computers as actions, with their schemas), which Crew has no counterpart of; app_change has no step that delivers it."
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/pi/integrationTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/integrationTools.ts",
+      "cut": {
+        "lines": [
+          [
+            3,
+            4
+          ],
+          [
+            26,
+            74
+          ],
+          [
+            82,
+            116
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/panelTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/panelTools.ts",
+      "cut": {
+        "lines": [
+          [
+            3,
+            5
+          ],
+          [
+            51,
+            145
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/personalizeTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/personalizeTool.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            21
+          ],
+          [
+            23,
+            29
+          ],
+          [
+            32,
+            471
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/projectReadTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/projectReadTools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            23,
+            37
+          ],
+          [
+            43,
+            162
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/scheduleTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/scheduleTools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            7,
+            31
+          ],
+          [
+            35,
+            172
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, parseWithZodRefusal, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/supervisionTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/supervisionTools.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            199
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/generateImageTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/generateImageTool.ts",
+      "cut": {
+        "lines": [
+          [
+            16,
+            55
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { callWithSignal, crewmateTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/pluginTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/pluginTools.ts",
+      "cut": {
+        "lines": [
+          [
+            3,
+            3
+          ],
+          [
+            6,
+            69
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/secretTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/secretTools.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            3
+          ],
+          [
+            18,
+            79
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/correctionTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/correctionTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            5
+          ],
+          [
+            8,
+            77
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { boundTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/webReadTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/webReadTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            27
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/webSearchTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/webSearchTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            25
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/locateTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/locateTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            2
+          ],
+          [
+            12,
+            30
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/openWorkTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/openWorkTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            38
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/callTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/callTool.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            43
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/bashTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/bashTool.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            32,
+            85
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { type Static, Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/knowledge/knowledgeTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/knowledge/knowledgeTools.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            2
+          ],
+          [
+            4,
+            16
+          ],
+          [
+            59,
+            415
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { callWithSignal, crewmateTool, stringEnum } from \"../session/tools\";"
+          ],
+          "ported": [
+            "import { stringEnum } from \"../../../local/core/session/tools.ts\";"
+          ],
+          "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/session/answerPages.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/session/answerPages.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            20,
+            218
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/shared/crewStopOwners.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/crewStopOwners.ts",
+      "cut": {
+        "lines": [
+          [
+            7,
+            7
+          ]
+        ],
+        "why": "Only who may end a stop reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/holds.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/holds.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            157,
+            163
+          ],
+          [
+            167,
+            456
+          ]
+        ],
+        "why": "Only the holds and their names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/recovery.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/recovery.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            17
+          ],
+          [
+            22,
+            85
+          ]
+        ],
+        "why": "Only the recovery approaches' names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/tasks/reportEntry.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/reportEntry.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            8
+          ],
+          [
+            18,
+            154
+          ]
+        ],
+        "why": "Only the length a delivered ask is cut at reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/deliveryFacts.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/deliveryFacts.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            33
+          ],
+          [
+            37,
+            70
+          ]
+        ],
+        "why": "Only the reasons a task is done reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/modelSlots.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/modelSlots.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            76
+          ],
+          [
+            79,
+            499
+          ]
+        ],
+        "why": "Only the reasoning choices reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { z } from \"zod\";"
+          ],
+          "ported": [
+            "import { z } from \"../../local/zod.ts\";"
+          ],
+          "why": "zod is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/routingPolicy.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/routingPolicy.ts",
+      "cut": {
+        "lines": [
+          [
+            2,
+            28
+          ],
+          [
+            69,
+            108
+          ],
+          [
+            121,
+            836
+          ]
+        ],
+        "why": "Only the work kinds reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { z } from \"zod\";"
+          ],
+          "ported": [
+            "import { z } from \"../../local/zod.ts\";"
+          ],
+          "why": "zod is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/taskTitle.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/taskTitle.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            11
+          ],
+          [
+            16,
+            47
+          ],
+          [
+            61,
+            94
+          ]
+        ],
+        "why": "Only a short title's limits reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/prompts/captainWait.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/captainWait.ts"
+    },
+    {
+      "upstream": "src/core/prompts/startDirection.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/startDirection.ts",
+      "cut": {
+        "lines": [
+          [
+            9,
+            29
+          ]
+        ],
+        "why": "Only the holds a start direction names reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/tasks/taskQuery.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/taskQuery.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            385
+          ],
+          [
+            390,
+            852
+          ]
+        ],
+        "why": "Only the task query's limits reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/checkRepair.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/checkRepair.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            54
+          ],
+          [
+            65,
+            124
+          ],
+          [
+            132,
+            143
+          ],
+          [
+            154,
+            377
+          ]
+        ],
+        "why": "Only the verdicts and impacts a check declares reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/workspace/projectReads.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/workspace/projectReads.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            5
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            24,
+            25
+          ],
+          [
+            29,
+            346
+          ]
+        ],
+        "why": "Only the project reads' limits and skipped folders reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/image/pictureFiles.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/image/pictureFiles.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            7
+          ],
+          [
+            18,
+            184
+          ]
+        ],
+        "why": "Only the number of reference pictures reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/pi/codexImage.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/codexImage.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            38
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            43,
+            292
+          ]
+        ],
+        "why": "Only the picture sizes and backgrounds reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/deviceNames.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/deviceNames.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            2
+          ],
+          [
+            26,
+            257
+          ]
+        ],
+        "why": "Only the name of this computer reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/pi/cardTool.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/cardTool.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            7
+          ],
+          [
+            9,
+            11
+          ],
+          [
+            15,
+            17
+          ],
+          [
+            19,
+            32
+          ],
+          [
+            35,
+            36
+          ],
+          [
+            39,
+            39
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            43,
+            43
+          ],
+          [
+            45,
+            46
+          ],
+          [
+            55,
+            74
+          ],
+          [
+            102,
+            103
+          ],
+          [
+            116,
+            615
+          ],
+          [
+            635,
+            745
+          ],
+          [
+            749,
+            765
+          ],
+          [
+            809,
+            809
+          ],
+          [
+            822,
+            854
+          ],
+          [
+            865,
+            947
+          ],
+          [
+            973,
+            974
+          ],
+          [
+            1007,
+            1593
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { PLAN_PART_GOAL_MAX, type PlanPart } from \"@shared/planParts\";"
+          ],
+          "ported": [
+            "import { PLAN_PART_GOAL_MAX } from \"@shared/planParts\";"
+          ],
+          "why": "The rest is read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { type Static, type TSchema, Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not.",
+        "leave": [
+          {
+            "line": 1489,
+            "why": "emit_card's parameters are the card's format and schema, which belong to pomade-kit (E-007); its description is the ported card contract's, and the words its parameters carry beyond the contract's are kept here as statements."
+          },
+          {
+            "line": 1527,
+            "why": "emit_card's parameters are the card's format and schema, which belong to pomade-kit (E-007); its description is the ported card contract's, and the words its parameters carry beyond the contract's are kept here as statements."
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/prompts/requiredActionWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/requiredActionWords.ts"
+    },
+    {
+      "upstream": "src/shared/planParts.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/planParts.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            39
+          ],
+          [
+            43,
+            183
+          ]
+        ],
+        "why": "Only the longest goal of a plan's part reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/i18n/format.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/i18n/format.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            69
+          ],
+          [
+            82,
+            118
+          ]
+        ],
+        "why": "Only how a number is written in served English reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/shared/taskBrowser.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/taskBrowser.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            85
+          ],
+          [
+            89,
+            1048
+          ]
+        ],
+        "why": "Only the length of a browser hand-off's words reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/browser/commandWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/browser/commandWords.ts"
+    },
+    {
+      "upstream": "src/core/session/tools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/session/tools.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            917
+          ]
+        ],
+        "why": "Only the first mate's tool set reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/pi/bashWords.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/bashWords.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import { LOAD_COMMAND } from \"@shared/load\";"
+          ],
+          "ported": [
+            "import { LOAD_COMMAND } from \"@shared/loadCommand\";"
+          ],
+          "why": "@shared/load re-exports the name from its owner, loadCommand.ts, and otherwise holds the app's message catalog and load line; the name is read from its owner."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/loadCommand.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/loadCommand.ts"
+    },
+    {
+      "upstream": "src/core/axi/seatCommands.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/seatCommands.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            2
+          ],
+          [
+            4,
+            27
+          ],
+          [
+            29,
+            29
+          ],
+          [
+            43,
+            468
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/pi/codexSearch.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/codexSearch.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            3
+          ],
+          [
+            5,
+            16
+          ],
+          [
+            36,
+            297
+          ],
+          [
+            307,
+            328
+          ]
+        ],
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Type } from \"typebox\";"
+          ],
+          "ported": [
+            "import { Type } from \"../../../local/typebox.ts\";"
+          ],
+          "why": "typebox is mechanism the kept words only build with: served by Crew's stand-in."
+        }
+      ],
+      "tools": {
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      }
+    },
+    {
+      "upstream": "src/core/axi/names.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/names.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            16
+          ],
+          [
+            27,
+            63
+          ]
+        ],
+        "why": "Only the command tool's name reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+      }
+    },
+    {
+      "upstream": "src/core/axi/crewCommandTool.ts",
+      "state": "waiting",
+      "reason": "A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held."
+    },
+    {
+      "upstream": "src/core/pi/crewmateTools.ts",
+      "state": "not-ported",
+      "reason": "The Pi placement of the crewmate tool spec: mechanism, with no words of its own."
+    },
+    {
+      "upstream": "src/core/pi/toolSpec.ts",
+      "state": "not-ported",
+      "reason": "How Pi serves a bound tool and coerces its arguments: mechanism, with no words an agent reads."
+    },
+    {
+      "upstream": "src/core/pi/fencedTools.ts",
+      "state": "not-ported",
+      "reason": "A fenced session's file reads are Pi's own read, grep and ls tools, whose words are Pi's, not Infinitary's; the fence is mechanism."
+    },
+    {
+      "upstream": "src/core/claude/claudeTaskTools.ts",
+      "state": "not-ported",
+      "reason": "How the Claude runtime serves the same tool spec: mechanism. The tools and words it serves are the ported ones; step 8 (own sessions on the Claude Agent SDK) builds Crew's own."
+    }
+  ]
+}

@@ -48,8 +48,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/cards.ts",
       "cut": {
-        "lines": [[1, 276], [302, 1542]],
-        "why": "Only the risk dimensions, their levels and the longest why line are named to an agent (the risk parameter's words). The rest is the card's format and schema, pomade-kit's (E-007)."
+        "lines": [[1, 228], [233, 276], [302, 1542]],
+        "why": "Only the risk dimensions, their levels, the longest why line and the longest live attachment label are named to an agent (the risk parameter's words, and the browser button's among the card tool's words). The rest is the card's format and schema, pomade-kit's (E-007)."
       }
     },
     {
@@ -76,11 +76,6 @@
         "lines": [[1, 95], [122, 654]],
         "why": "Only the names of the reads a card may declare reach an agent (the reads parameter's words). The rest is the personal panels' manifest schema and its checks, mechanism of a feature Crew does not have."
       }
-    },
-    {
-      "upstream": "src/core/pi/cardTool.ts",
-      "state": "not-ported",
-      "reason": "The card's tool, format and schema belong to pomade-kit (E-007); Crew ports the words an agent is told about cards."
     },
     {
       "upstream": "src/core/pi/cardLint.ts",

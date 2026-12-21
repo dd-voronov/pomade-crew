@@ -74,8 +74,8 @@ export function checkPortedProcess(files: FileSource): Finding[] {
   }
 
   for (const row of withPort) {
-    if ((row.cut || row.plumbing) && !CODE_FILE.test(row.upstream)) {
-      findings.push({ file: row.source, message: `${row.upstream}: a plain file takes no cut or plumbing; use the exceptions list` });
+    if ((row.cut || row.plumbing || row.tools) && !CODE_FILE.test(row.upstream)) {
+      findings.push({ file: row.source, message: `${row.upstream}: a plain file takes no cut, plumbing or tools; use the exceptions list` });
       continue;
     }
     const expectedPath = portedPathFor(row.upstream);

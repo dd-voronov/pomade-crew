@@ -30,6 +30,15 @@ export type Plumbing = {
   readonly why: string;
 };
 
+/**
+ * The tool data a ported file ends with (`toolData.ts`): every tool the upstream file declares,
+ * but those `leave` names by the upstream line their declaring call starts on, each with why.
+ */
+export type ToolData = {
+  readonly why: string;
+  readonly leave?: readonly { readonly line: number; readonly why: string }[];
+};
+
 export type ManifestRow = {
   readonly upstream: string;
   readonly state: PortState;
@@ -39,6 +48,7 @@ export type ManifestRow = {
   readonly reason?: string;
   readonly cut?: Cut;
   readonly plumbing?: readonly Plumbing[];
+  readonly tools?: ToolData;
   /** The manifest file that holds the row. */
   readonly source: string;
 };
@@ -104,6 +114,18 @@ function readPlumbing(value: unknown): Plumbing[] | undefined {
   return entries;
 }
 
+function readTools(value: unknown): ToolData | undefined {
+  if (!isRecord(value) || typeof value.why !== "string" || value.why.trim() === "") return undefined;
+  if (value.leave === undefined) return { why: value.why };
+  if (!Array.isArray(value.leave)) return undefined;
+  const leave: { line: number; why: string }[] = [];
+  for (const entry of value.leave) {
+    if (!isRecord(entry) || !Number.isInteger(entry.line) || typeof entry.why !== "string" || entry.why.trim() === "") return undefined;
+    leave.push({ line: entry.line as number, why: entry.why });
+  }
+  return { why: value.why, leave };
+}
+
 /** Every manifest row, with what is malformed in the manifest's files. */
 export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings: Finding[] } {
   const rows: ManifestRow[] = [];
@@ -124,7 +146,7 @@ export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings
       const state = raw.state as PortState;
       const row: { -readonly [K in keyof ManifestRow]: ManifestRow[K] } = { upstream: raw.upstream, state, source };
       for (const key of Object.keys(raw)) {
-        if (!["upstream", "state", "ported", "reason", "cut", "plumbing"].includes(key)) {
+        if (!["upstream", "state", "ported", "reason", "cut", "plumbing", "tools"].includes(key)) {
           findings.push({ file: source, message: `${at} (${raw.upstream}): unknown field "${key}"` });
         }
       }
@@ -152,18 +174,23 @@ export function loadManifest(files: FileSource): { rows: ManifestRow[]; findings
           });
         }
       }
+      if (raw.tools !== undefined) {
+        const tools = readTools(raw.tools);
+        if (tools) row.tools = tools;
+        else findings.push({ file: source, message: `${at}: "tools" is { why, leave?: [{ line, why }] }` });
+      }
       if (state === "ported" && row.ported === undefined) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a ported row names its ported file` });
       }
       if (state !== "ported" && row.reason === undefined) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a ${state} row gives its reason` });
       }
-      if (state === "not-ported" && (row.ported !== undefined || row.cut || row.plumbing)) {
+      if (state === "not-ported" && (row.ported !== undefined || row.cut || row.plumbing || row.tools)) {
         findings.push({ file: source, message: `${at} (${row.upstream}): a not-ported row has no ported file` });
         delete row.ported;
       }
-      if (row.ported === undefined && (row.cut || row.plumbing)) {
-        findings.push({ file: source, message: `${at} (${row.upstream}): cut and plumbing need a ported file` });
+      if (row.ported === undefined && (row.cut || row.plumbing || row.tools)) {
+        findings.push({ file: source, message: `${at} (${row.upstream}): cut, plumbing and tools need a ported file` });
       }
       rows.push(row);
     });

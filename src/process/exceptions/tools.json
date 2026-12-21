@@ -1,0 +1,40 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nfunction requiredActionsDescription(role: EmitCardRole): string {",
+      "crew": "\nexport function requiredActionsDescription(role: EmitCardRole): string {",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nconst PLAN_PARTS_DESCRIPTION = `",
+      "crew": "\nexport const PLAN_PARTS_DESCRIPTION = `",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nconst BROWSER_BUTTON_DESCRIPTION = [",
+      "crew": "\nexport const BROWSER_BUTTON_DESCRIPTION = [",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nconst BROWSER_PAGE_DESCRIPTION = [",
+      "crew": "\nexport const BROWSER_PAGE_DESCRIPTION = [",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nconst BROWSER_HANDOFF_DESCRIPTION = [",
+      "crew": "\nexport const BROWSER_HANDOFF_DESCRIPTION = [",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/cardTool.ts",
+      "upstream": "\nconst BROWSER_SIGN_IN_DESCRIPTION = [",
+      "crew": "\nexport const BROWSER_SIGN_IN_DESCRIPTION = [",
+      "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    }
+  ]
+}

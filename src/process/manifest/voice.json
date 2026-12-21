@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/prompts/liveVoiceCall.ts",
+      "state": "waiting",
+      "ported": "src/process/ported/core/prompts/liveVoiceCall.ts",
+      "reason": "Live voice: Crew has no call to a first mate by voice yet.",
+      "plumbing": [
+        {
+          "upstream": ["import type { QuestionForm } from \"@shared/cardQuestions\";"],
+          "ported": ["import type { QuestionForm } from \"../../../local/shared/cardQuestions.ts\";"],
+          "why": "QuestionForm is only the shape of a card's question: a type, served by Crew's stand-in at the path that mirrors upstream's module."
+        },
+        {
+          "upstream": ["import type { VoiceMovePlace } from \"@shared/liveVoice\";"],
+          "ported": ["import type { VoiceMovePlace } from \"../../../local/shared/liveVoice.ts\";"],
+          "why": "VoiceMovePlace is only a type of two place names: served by Crew's stand-in at the path that mirrors upstream's module."
+        },
+        {
+          "upstream": ["import type { Said, VoiceSetup, VoiceTool } from \"../call/voiceSession\";"],
+          "ported": ["import type { Said, VoiceSetup, VoiceTool } from \"../../../local/core/call/voiceSession.ts\";"],
+          "why": "Said, VoiceSetup and VoiceTool are types of the call's socket session, which is mechanism: served by Crew's stand-in at the path that mirrors upstream's module."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/voiceMoves.ts",
+      "state": "waiting",
+      "ported": "src/process/ported/shared/voiceMoves.ts",
+      "reason": "Live voice: the moves and acts the voice names, and the refusals it hears, wait with the call.",
+      "cut": {
+        "lines": [[37, 41], [62, 66]],
+        "why": "isVoiceMove and isVoiceCardAct, with the sets they test, are the window's check of an id: mechanism, with no word the voice reads."
+      },
+      "plumbing": [
+        {
+          "upstream": ["import type { KEYBOARD_COMMANDS } from \"./keyboardCommands\";"],
+          "ported": ["import type { KEYBOARD_COMMANDS } from \"../../local/shared/keyboardCommands.ts\";"],
+          "why": "KEYBOARD_COMMANDS is read only by a compile-time check of the move ids against the window's commands: mechanism, served by Crew's stand-in at the path that mirrors upstream's module."
+        }
+      ]
+    }
+  ]
+}

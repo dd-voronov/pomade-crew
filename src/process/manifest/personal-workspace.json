@@ -1,0 +1,81 @@
+{
+  "rows": [
+    {
+      "upstream": "resources/personal-workspace/retired-skills.json",
+      "state": "not-ported",
+      "reason": "Mechanism: the list of old skill names Infinitary deletes from a workspace when it refreshes its skills. It is no text an agent reads, and Crew's workspace has no old skills to retire."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/clock-timer-scratchpad/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/clock-timer-scratchpad/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/github-prs/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/github-prs/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/parts/lesson/manifest.json",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/parts/lesson/manifest.json",
+      "reason": "The personal workspace: the tested lesson panel template that a skill tells an agent to copy into the workspace; Crew has no such workspace yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/parts/lesson/panel.css",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/parts/lesson/panel.css",
+      "reason": "The personal workspace: the tested lesson panel template that a skill tells an agent to copy into the workspace; Crew has no such workspace yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/parts/lesson/panel.tsx",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/parts/lesson/panel.tsx",
+      "reason": "The personal workspace: the tested lesson panel template that a skill tells an agent to copy into the workspace; Crew has no such workspace yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/parts/lesson/record.ts",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/parts/lesson/record.ts",
+      "reason": "The personal workspace: the tested lesson panel template that a skill tells an agent to copy into the workspace; Crew has no such workspace yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/personal-panel/parts/lesson/server.ts",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/personal-panel/parts/lesson/server.ts",
+      "reason": "The personal workspace: the tested lesson panel template that a skill tells an agent to copy into the workspace; Crew has no such workspace yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/quota/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/quota/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/runbooks/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/runbooks/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/tasks-and-feed/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/tasks-and-feed/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    },
+    {
+      "upstream": "resources/personal-workspace/skills/usage/SKILL.md",
+      "state": "waiting",
+      "ported": "resources/process/personal-workspace/skills/usage/SKILL.md",
+      "reason": "The personal workspace: Crew has no workspace of the Owner's own, with panels and its skills, yet."
+    }
+  ]
+}

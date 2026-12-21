@@ -1,0 +1,32 @@
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.chip[data-size="large"] {
+  height: 20px;
+  padding: 0 var(--space-2);
+}
+
+.chip[data-kind="decision"] {
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+
+.chip[data-kind="merge"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.chip[data-kind="note"] {
+  background: var(--active-bg);
+  color: var(--text-muted);
+}

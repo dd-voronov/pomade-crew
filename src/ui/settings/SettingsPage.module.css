@@ -1,0 +1,84 @@
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.head {
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--fw-semibold);
+  line-height: 28px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.setting {
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setting legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.choices {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  cursor: pointer;
+}
+
+.choice + .choice {
+  border-top: 1px solid var(--border);
+}
+
+.choice:hover {
+  background: var(--hover-bg);
+}
+
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.choice input {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  outline: none;
+  background: var(--panel-raised);
+  cursor: inherit;
+}
+
+.choice input:checked {
+  border: 5px solid var(--accent);
+}

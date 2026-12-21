@@ -1,0 +1,140 @@
+// Pomade's window as the kit draws it, over a running Crew: the strip, the side panel and the tabs hold
+// Crew's real frames, which reach its real backend through the same fake host.
+
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import type { FrameLocator, Page } from "@playwright/test";
+import { cardFileText, parseCardFile, type SavedCard } from "pomade-kit/cards";
+import { serveFrameRelay } from "pomade-kit/fake-host/node";
+
+import { AGENT, type CrewWorld, createCrewWorld } from "./crew";
+import { APP_PORT } from "./ports";
+
+export type CrewWindow = CrewWorld & {
+  page: Page;
+  panel: FrameLocator;
+  /** The card's id as the command prints it. */
+  put(args: string[]): Promise<string>;
+  /** Changes a card's file by another hand, as a sync or another Mac would. */
+  rewrite(cardId: string, change: (saved: SavedCard) => SavedCard): Promise<void>;
+  /** A file in the project's cards folder, whatever it holds. */
+  writeCardFile(name: string, text: string): Promise<void>;
+  /** The project's tab with a card or the settings, once there is one. */
+  tab(): FrameLocator;
+};
+
+export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Promise<void>, before?: (world: CrewWorld) => void): Promise<void> {
+  const world = await createCrewWorld();
+  world.fake.setActiveProject(AGENT.projectId);
+  before?.(world);
+  const relay = await serveFrameRelay(world.fake, { app: `http://localhost:${APP_PORT}/` });
+  const folder = join(world.cards, `project-${AGENT.projectId}`);
+  const replace = async (path: string, text: string) => {
+    await writeFile(`${path}.tmp`, text);
+    await rename(`${path}.tmp`, path);
+  };
+  try {
+    await world.startBackend();
+    await page.goto(relay.url);
+    await use({
+      ...world,
+      page,
+      panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
+      async put(args) {
+        const { stdout } = await world.card(["emit", ...args]);
+        const id = /\((card-[a-z0-9-]+)\)/.exec(stdout)?.[1];
+        if (!id) throw new Error(`no card: ${stdout}`);
+        return id;
+      },
+      async rewrite(cardId, change) {
+        const path = join(folder, `${cardId}.card.json`);
+        const read = parseCardFile(await readFile(path, "utf8"));
+        if (read.status !== "ok") throw new Error(`${path}: ${read.status}`);
+        await replace(path, cardFileText(change(read.saved)));
+      },
+      writeCardFile: (name, text) => replace(join(folder, name), text),
+      tab() {
+        const tab = world.fake.appTabs.find(({ icon }) => icon === undefined);
+        if (!tab) throw new Error("no tab with a card is open");
+        return page.frameLocator(`[data-testid="tab-frame-${tab.tabId}"]`);
+      },
+    });
+  } finally {
+    await relay.close();
+    await world.dispose();
+  }
+}
+
+const LEVELS = {
+  blast: ["medium", "Touches the order form and the shared price formatter."],
+  behavior: ["low", "Same fields and same steps; only the messages changed."],
+  undo: ["low", "A plain revert; no saved data changes shape."],
+  evidence: ["medium", "Unit and form tests pass; no order was placed end to end."],
+  sensitivity: ["high", "Reads the customer's address and phone number before payment."],
+  novelty: ["low", "Follows the pattern of the contact form."],
+  deps: ["low", "No new packages."],
+};
+
+/** A file the card offers; the command cannot attach one yet, so a spec writes it into the card. */
+export const withFile = (saved: SavedCard): SavedCard => ({ ...saved, card: { ...saved.card, files: [{ id: `report-${"0".repeat(32)}`, name: "report.pdf", bytes: 120_000, sha256: "0".repeat(64), path: "report.pdf", kind: "pdf" }] } });
+
+/** Cards as an agent emits them, one a kind. */
+export const NOTE = ["--id", "note", "--title", "The new storefront header is live on staging", "--body", "<p>The header now carries the opening hours and the basket in one row. Nothing waits on you here.</p>"];
+
+export const DECISION = [
+  "--id",
+  "decision",
+  "--title",
+  "Which flour supplier goes on the checkout page?",
+  "--body",
+  `<p>The checkout page says where the flour comes from. The current supplier stops delivering in January.</p>
+<fieldset><legend>Which supplier should the checkout page name?</legend>
+<label><input type="radio" name="supplier" value="mill" data-inf-recommended required> Old Mill Flour. Local, delivers twice a week.</label>
+<label><input type="radio" name="supplier" value="grain"> Grain &amp; Co. Cheapest, delivers on Mondays only.</label>
+<label><input type="radio" name="supplier" value="keep" data-inf-current> Keep the current supplier.</label>
+<label><input type="radio" name="supplier" value="other" data-inf-write-in> Something else</label></fieldset>`,
+  "--actions-json",
+  JSON.stringify([
+    { id: "go", label: "Go with these", default: true },
+    { id: "ask", label: "Ask both again" },
+  ]),
+];
+
+export const MERGE = [
+  "--id",
+  "merge",
+  "--title",
+  "Merge the order form rewrite",
+  "--body",
+  `<h3>Why</h3><p>A customer saw only "Something is wrong" when a field was off, and the form lost what they typed when a step failed.</p>
+<h3>What changed</h3><ul><li>The form checks each field as the customer leaves it, and says what to fix in plain words.</li>
+<li>Prices on the form come from the shared formatter, so <code>12,50 €</code> reads the same here and in the basket.</li>
+<li>The pickup time list no longer offers hours when the bakery is closed.</li>
+<li>A failed payment returns to the form with every field still filled in.</li></ul>
+<h3>Before</h3><p>One red line above the form, whatever was wrong. A failed payment opened an empty form.</p>
+<h3>After</h3><p data-inf-no-picture>The words stand beside the field they are about, and the form keeps what was typed.</p>
+<h3>What I checked</h3><ul><li>64 unit tests and 9 form tests pass.</li>
+<li>Filled the form by hand in the preview with a wrong postcode, an empty phone and a past pickup time.</li>
+<li><strong>Not checked:</strong> a real payment. The preview has no payment keys, so no order went through end to end.</li></ul>
+<h3>What to look at</h3><p>The address and phone are read before payment to check the delivery area. They are not saved until the order is paid, but this is the part worth a second pair of eyes.</p>
+<details><summary>How to take it back</summary><p>Revert the merge. Nothing saved changes shape.</p></details>`,
+  "--actions-json",
+  '[{"id":"merge","effect":{"kind":"merge","after":"close"}}]',
+  "--required-actions-json",
+  JSON.stringify([
+    {
+      id: "test-order",
+      title: "Place one test order",
+      target: "the live shop",
+      consequence: "Only a real payment shows the whole path works. Refund it from the payments page afterwards.",
+      whyOnlyYou: "It takes your own card",
+      instructions: ["Order one loaf in the live shop.", "Refund it."],
+      criterion: "The order shows as paid.",
+      prerequisites: [],
+      completion: { kind: "manual", label: "Placed" },
+    },
+  ]),
+  "--risk",
+  JSON.stringify(Object.fromEntries(Object.entries(LEVELS).map(([name, [level, why]]) => [name, { level, why }]))),
+];

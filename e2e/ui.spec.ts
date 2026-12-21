@@ -14,8 +14,7 @@ const APP = `http://localhost:${APP_PORT}/`;
 test("the Crew tab connects to its host", async ({ page }) => {
   await page.goto(`http://localhost:${HARNESS_PORT}/harness.html?app=${encodeURIComponent(APP)}`);
   const crew = page.frameLocator("iframe");
-  await expect(crew.getByRole("heading", { name: "Crew" })).toBeVisible();
-  await expect(crew.getByText("No cards yet.")).toBeVisible();
+  await expect(crew.getByRole("heading", { name: "Pick a card in the side panel" })).toBeVisible();
 });
 
 test("the tab says where the skill for agents is until the notice is dismissed", async ({ page }) => {
@@ -28,7 +27,7 @@ test("the tab says where the skill for agents is until the notice is dismissed",
   await expect.poll(() => page.evaluate(() => window.fakeHost.state.skillNoticeDismissed)).toBe(true);
 
   await crew.locator("body").evaluate(() => location.reload());
-  await expect(crew.getByText("No cards yet.")).toBeVisible();
+  await expect(crew.getByText("Pick a card in the side panel")).toBeVisible();
   await expect(notice).toBeHidden();
 });
 

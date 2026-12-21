@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/cards.md
 audience: engineers, product
-holds: cards — how one is created and found, its pictures, its notice, how an answer reaches the agent, the backend's API, the command, where everything is kept, and the known limits
+holds: cards — how one is created and found, its pictures, its notice, how an answer reaches the agent, the backend's API, the command, how the side panel and the tab show it, where everything is kept, and the known limits
 kind: reference
 ---
 
@@ -159,7 +159,40 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 reads `--body-file` and `@file` itself, with the agent's own rights. The kit's words call the command
 `crew-card-axi emit`; `namingTheCommand` (`src/cards/cardCall.ts`) gives them the name that runs.
 
+## On the screen
+
+The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOnLaunch`), and a tab.
+
+| Part | Where | |
+|---|---|---|
+| the panel "Waiting on you" | `src/ui/panel/Panel.tsx` | the active project's cards: open ones, files that cannot be read, a folded "Answered". It sets the icon's badge to its count |
+| a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; every card of a project opens in one tab |
+| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: the card's width |
+| the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route |
+
+- **Fresh data.** Panel and tab read again at `cards.changed`. While the backend is not up they ask each
+  second, and say so after five.
+- **One tab.** Crew's frames tell each other over a `BroadcastChannel` which card is open (`core/openTabs.ts`):
+  its row is lit, and the icon's own empty tab brings the card's tab forward and closes itself.
+- **State in Pomade:** `cardWidth` (560 or 800, for every project) and `seen.<project id>` (the revision
+  of each card last on the screen; a later revision is unread again).
+- **What waits for a callback.** `CardView` disables whatever has no callback: `onAnswer` (buttons, "Anything
+  to add?"), `onOpenAgent`, `onViewFile`, `onOpenPicture`, `onOpenLink`.
+
+### The body's frame
+
+A body is an agent's markup, shown in a sandboxed frame of no origin (`src/ui/cards/body/`, after
+Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs one script,
+Crew's bridge, by its hash; the bridge reports the body's height, clicks on links and pictures, and the picks.
+The page around it allows no framed address, so a body cannot send its frame to one. An author's own scripts
+do not run, and a line under the body says so. `pictures` gives the body pictures by file name, as `data:`
+addresses. After a change to the bridge's text, `bridge.test.ts` gives the new `BRIDGE_HASH`.
+
 ## Known limits
+
+- **The card in the tab is read-only:** no button, field, file, link or picture in it acts, and "Open agent"
+  does not either.
+- The list reads each card for its writer's name, which a `CardRow` does not carry.
 
 - **Parameters not offered**, since Crew would take them and do nothing: `files`, `reads`, `sql`,
   `presentation`, `since_seen`, `parts`, `validation_request`, `allows`, `standing`, `contribution_reason`,

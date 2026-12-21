@@ -1,0 +1,111 @@
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button[data-size="small"] {
+  height: 24px;
+  padding: 0 var(--space-2);
+}
+
+.button:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+.button:active {
+  background: linear-gradient(var(--active-bg), var(--active-bg)), var(--panel-raised);
+}
+
+.button[data-look="primary"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.button[data-look="primary"]:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.button[data-look="primary"]:active {
+  border-color: var(--accent-active);
+  background: var(--accent-active);
+}
+
+.button[data-look="danger"] {
+  color: var(--danger);
+}
+
+.button[data-look="danger"]:hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.button[data-look="ghost"] {
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+.button[data-look="ghost"]:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+/* Off: dimmed, and no look answers the pointer. */
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button:disabled:is(:hover, :active) {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+}
+
+.button[data-look="primary"]:disabled:is(:hover, :active) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.button[data-look="ghost"]:disabled:is(:hover, :active) {
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.icon:active {
+  background: var(--active-bg);
+}

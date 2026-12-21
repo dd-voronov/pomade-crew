@@ -13,6 +13,7 @@ export default defineConfig({
   projects: [
     { name: "ui", testMatch: "ui.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "cards", testMatch: "cards.spec.ts" },
+    { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [
     {

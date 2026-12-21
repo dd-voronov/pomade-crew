@@ -26,23 +26,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.empty {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
+button,
+input,
+textarea {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
 }
 
-.empty h1 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
-.empty p {
-  margin: 0;
+::selection {
+  background: var(--selection);
 }

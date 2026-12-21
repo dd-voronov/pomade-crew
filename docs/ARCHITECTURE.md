@@ -7,13 +7,13 @@ kind: reference
 
 # pomade-crew — architecture
 
-Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a tab, with a background
+Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a side panel and a tab, with a background
 process and a command for agents. Each talks to Pomade only through the Host API
 (`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
 
 | Part | Runs | Does |
 |---|---|---|
-| the UI (`src/ui/`) | in Pomade's frames | shows Crew's tab |
+| the UI (`src/ui/`) | in Pomade's frames | shows the project's cards in the side panel, and one card in the tab |
 | the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API; raises the open cards' notices; takes answers to the agents |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
 
@@ -44,12 +44,12 @@ command run on Pomade's runtime (Node 24), each bundled into one file.
 |---|---|
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
-| `src/ui/` | the tab |
+| `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows; `cards/`: the list and the card, with the body's frame in `cards/body/`; `core/`: the shared elements and hooks |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/backend/` | the backend: the card files, their pictures, the index, the watch, the notices, the delivery of answers, the API |
 | `src/command/` | the command `pomade-crew-card` |
 | `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the command as one file each; checks the manifest |
-| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and command as processes against it (`support/crew.ts`) |
+| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and command as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |

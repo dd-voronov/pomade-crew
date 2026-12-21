@@ -1,17 +1,20 @@
 import type { ConnectResult } from "pomade-kit/sdk";
+import type { ReactElement } from "react";
 
-import { APP_NAME } from "../app";
-import { SkillNotice } from "./SkillNotice";
+import styles from "./App.module.css";
+import { StatePage } from "./core/StatePage";
+import { Panel } from "./panel/Panel";
+import { Tab } from "./tab/Tab";
 
-/** Crew's one surface: the tab, empty until cards exist. */
-export function App({ connection }: { connection: ConnectResult }) {
-  return (
-    <>
-      {connection.status === "connected" && <SkillNotice host={connection.host} />}
-      <main className="empty">
-        <h1>{APP_NAME}</h1>
-        <p>{connection.status === "connected" ? "No cards yet." : "Crew runs inside Pomade."}</p>
+/** What Pomade opened the frame for: the side panel or a tab. A plain browser has no host to show cards of. */
+export function App({ connection }: { connection: ConnectResult }): ReactElement {
+  if (connection.status !== "connected") {
+    return (
+      <main className={styles.alone}>
+        <StatePage title="Crew runs inside Pomade." />
       </main>
-    </>
-  );
+    );
+  }
+  const { host } = connection;
+  return host.welcome.surface === "panel" ? <Panel host={host} /> : <Tab host={host} />;
 }

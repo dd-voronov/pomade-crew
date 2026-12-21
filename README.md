@@ -7,7 +7,8 @@ It is one piece of the Pomade family. The platform and its rules live in the sib
 (`docs/PLATFORM.md`); the shared library is `pomade-kit`. How Crew is built: `docs/ARCHITECTURE.md`.
 
 **State:** an agent in a Pomade terminal can put up a card, and show, list and search cards
-(`pomade-crew-card`, below). The tab is empty: no card is shown to you yet. Crew holds the text Infinitary
+(`pomade-crew-card`, below). Crew's side panel lists the project's cards, and its tab shows one; you cannot
+answer it there yet. Crew holds the text Infinitary
 tells its agents, ported unchanged but for Crew's names; Crew runs no agent yet. What each agent is told, and
 what of that process Crew holds: [`docs/process/`](docs/process/index.md).
 

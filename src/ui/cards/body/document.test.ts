@@ -1,0 +1,60 @@
+import type { Card } from "pomade-kit/cards";
+import { describe, expect, it } from "vitest";
+
+import { afterMergeStrip } from "./afterMerge";
+import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
+import { bodyPolicy, FORBIDDEN_SANDBOX_TOKENS, FRAME_SANDBOX } from "./containment";
+import { bodyDocument, withPictures } from "./document";
+
+const made = (parts: Partial<Parameters<typeof bodyDocument>[0]> = {}): string => bodyDocument({ body: "<p>Flour</p>", strip: { lead: "", trail: "" }, locked: true, ...parts });
+
+describe("the containment of a card's body", () => {
+  it("gives the frame scripts and nothing else", () => {
+    expect(FRAME_SANDBOX).toBe("allow-scripts");
+    expect(FORBIDDEN_SANDBOX_TOKENS.filter((token) => FRAME_SANDBOX.split(" ").includes(token))).toEqual([]);
+  });
+
+  it("lets the bridge run and pictures carry their own bytes, and loads nothing", () => {
+    expect(bodyPolicy("sha256-x")).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-x'");
+    // The policy stands before anything it governs, and the author's markup comes after the bridge.
+    const document = made({ body: "<script>steal()</script>" });
+    const order = [`content="${bodyPolicy(BRIDGE_HASH)}"`, "<style>", BRIDGE_SCRIPT, "steal()"].map((part) => document.indexOf(part));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+  });
+});
+
+describe("the document of a card's body", () => {
+  it("escapes the saved answers it carries", () => {
+    expect(made({ picks: [{ name: 'a"><b>', values: ["x"], changed: false }] })).toContain('data-crew-picks="[{&quot;name&quot;:&quot;a\\&quot;&gt;&lt;b&gt;&quot;');
+  });
+
+  it("draws a body without a tag as paragraphs", () => {
+    expect(made({ body: "One bag < two\nleft\n\nBuy?" })).toContain("<p>One bag &lt; two<br>left</p><p>Buy?</p>");
+  });
+
+  it("puts a kept picture's bytes where its file is named, and leaves the others", () => {
+    const pictures = { "shelf.png": "data:image/png;base64,AA" };
+    expect(withPictures(`<img alt="Shelf" src="shelf.png"><img src='./shelf.png'><img src=shelf.png><img src="other.png">`, pictures)).toBe(
+      `<img alt="Shelf" src="data:image/png;base64,AA"><img src="data:image/png;base64,AA"><img src="data:image/png;base64,AA"><img src="other.png">`,
+    );
+  });
+});
+
+describe("the strip of what follows a merge", () => {
+  const step = { title: "Place one test order", target: "the live shop", consequence: "Only a real payment shows it.", whyOnlyYou: "It takes your card" } as NonNullable<Card["requiredActions"]>[number];
+  const merge: Card["actions"] = [{ id: "merge", label: "Merge", effect: { kind: "merge", after: "close" } }];
+
+  it("ends a merge card with the user's steps, then the crew's", () => {
+    const { lead, trail } = afterMergeStrip({ actions: merge, requiredActions: [step], afterMerge: [{ title: "Export <all>", waitsFor: ["A-1", "A-2"] }] });
+    expect(lead).toBe("");
+    expect(trail).toContain("After merging, you need to…");
+    expect(trail).toContain("<span>Place one test order · the live shop</span><p>Only a real payment shows it.</p><p>Why only you: It takes your card</p>");
+    expect(trail).toContain("<span>Export &lt;all&gt;</span><p>Starts once A-1 and A-2 merge too</p><p>A crewmate does this in a working copy</p>");
+  });
+
+  it("leads a card that merges nothing, and is not there without steps", () => {
+    expect(afterMergeStrip({ actions: [], requiredActions: [step] }).lead).toContain("Steps only you can do");
+    expect(afterMergeStrip({ actions: merge, requiredActions: [] })).toEqual({ lead: "", trail: "" });
+  });
+});

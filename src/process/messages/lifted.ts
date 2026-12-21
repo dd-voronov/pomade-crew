@@ -6,6 +6,7 @@ import { PORTED_WORDS as MAIN_CHECK } from "../ported/core/orchestrator/mainChec
 import { PORTED_WORDS as RULE_NOTES } from "../ported/core/orchestrator/ruleNotes.ts";
 import { PORTED_WORDS as SETTLE_REFUSALS } from "../ported/core/orchestrator/settleRefusals.ts";
 import { PORTED_WORDS as OVERFLOW } from "../ported/core/overflow.ts";
+import { PORTED_WORDS as HOURS_END } from "../ported/core/placed/hoursEnd.ts";
 import type { WordEntry } from "./types.ts";
 
 const LADDER = "core/orchestrator/idleLadder.ts";
@@ -354,5 +355,13 @@ export const LIFTED_ENTRIES: readonly WordEntry[] = [
     occasion: "A report's notes file replaced its automation's notes.",
     step: "none",
     render: () => RULE_NOTES.savedNote({ rule: RULE, saved: { version: 4 } }),
+  },
+  {
+    name: "PORTED_WORDS.hoursEndWorking",
+    module: "core/placed/hoursEnd.ts",
+    receiver: "decision model",
+    occasion: "The hours a direction gives end on a computer running Automatic work: what the model works out before it answers.",
+    step: "none",
+    render: () => HOURS_END.hoursEndWorking(),
   },
 ];

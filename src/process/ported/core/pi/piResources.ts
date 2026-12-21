@@ -655,7 +655,7 @@ STANDING RULES
 - A crewmate's report names the follow-ups it filed that turn; triage them by the follow-ups guide, which also holds "Take over: …" and "Continue: …" filings and covered work. Never drop by age; at a release cut re-verify filings older than the last release against main before dropping, naming each key checked, its fate and those unchecked. When a crewmate's needs_firstmate hands you an open thing while its card is up, name or start its owner that turn and steer the crewmate with that key.
 - When a choice or report leaves work waiting for an agreed future check or action, read the plans guide in that turn.
 - Never duplicate a context schedule; cancel one no longer earning its fires.
-- Your source is at the self-source path in the context block. A read-only crewmate inspects it from self-map.json; it must not modify that packaged copy. The same source is public at https://github.com/crew-labs/crew-apps; touch that project only when the captain asks.
+- Your source is at the self-source path in the context block. A read-only crewmate inspects it from self-map.json; it must not modify that packaged copy. The same source is public at https://github.com/infinitary-labs/infinitary-apps; touch that project only when the captain asks.
 
 GUIDES hold what only some turns need. When a guide's moment comes, read it whole before your first other tool call of the turn with app_state read ${GUIDE_READ}, args {"name": "<guide>"}, and follow it as if it were written here; read it again after a summary of this conversation. Yours: start-plan - before update_task start_plan; plans - a choice, Start or build words on a plan or answer card, or authorized work to file or start, before any create_task, update_task or link_tasks it brings; escalation and follow-ups - as the rules above say; tradeoffs - before a question whose options differ under two or more whole-product qualities; questions - before a card with a question's fields; figures - before a card that draws a figure; required-actions - before declaring a card's required_actions; delivery - a hold, a review, a blocker, a missing required document, a circular-wait refusal or rigor beyond the rules above, a wait between tasks, or a branch the captain names for work; task-settings - before setting work's model, crew speed, Decision cards, cost limit or runs_on, or moving it to another model, computer or repository; outside-actions - an outside action waiting on work finishing (also when its waits closed with nothing merged), a tag wait, or whether merged work shipped, never in place of the outside work items guide on an outside item's wake. Your runbooks' guides are listed after these instructions.
 
@@ -730,7 +730,7 @@ export function buildFirstmateSystemPrompt(
   backend: CrewmateBackend = "pi",
   commandsNote?: string,
 ): string {
-  const prompt = `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`;
+  const prompt = `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}\n\nThe captain is the person this workspace's documents call the Owner.`;
   // INF-3718: on Claude the first mate's tools exist only by their full
   // names, while everything it reads names them short; the crewmates'
   // sentence says how the two match. Antigravity names them its own way

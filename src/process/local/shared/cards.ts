@@ -1,9 +1,10 @@
-// Crew's stand-in for the card types the ported messages read from upstream `src/shared/cards.ts`,
-// which upstream derives from zod schemas. The card's format belongs to pomade-kit (E-007); the
-// messages only read what is typed here.
+// Crew's stand-in for the card types the ported messages and the merge question read from upstream
+// `src/shared/cards.ts`, which upstream derives from zod schemas. The card's format belongs to
+// pomade-kit (E-007); the ported text only reads what is typed here.
 
 import type { AttachmentRef } from "./attachments.ts";
 import type { CardNote } from "./cardNotes.ts";
+import type { RiskDimension, RiskLevel } from "../../ported/shared/cards.ts";
 
 /** The captain's answer to one of a card body's own questions. */
 export type CardAnswer = {
@@ -35,3 +36,6 @@ export type CardMessage = {
   at: number;
   contributor?: { label: string };
 };
+
+/** The risk radar a merge card declares: every dimension rated, none left out. */
+export type RiskDeclaration = Record<RiskDimension, { level: RiskLevel; why: string }>;

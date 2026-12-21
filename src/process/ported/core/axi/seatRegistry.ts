@@ -19,7 +19,7 @@ import {
  * tool: it reads on in the command tool's own answer.
  */
 
-export const CREW_AXI_COMMAND = "crew-crew-axi";
+export const CREW_AXI_COMMAND = "crewmate-axi";
 export const PROJECT_AXI_COMMAND = "crew-project-axi";
 
 /**

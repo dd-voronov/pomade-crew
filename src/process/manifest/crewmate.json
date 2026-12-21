@@ -141,9 +141,29 @@
       "state": "ported",
       "ported": "src/process/ported/shared/providers.ts",
       "cut": {
-        "lines": [[1, 219], [229, 621]],
-        "why": "Only a provider's web search as a crewmate is told of it is ported; the provider catalog is the app's own."
-      }
+        "lines": [[4, 75], [77, 117], [241, 247], [386, 549], [566, 621]],
+        "why": "Only a provider's web search as a crewmate is told of it is ported; the provider views, sign-in words and account rules are the app's own.\nAlso kept: the provider catalog with its types and the line of each provider's crew speeds (speedOffersLine), which the first mate's task-settings guide reads."
+      },
+      "plumbing": [
+        {
+          "upstream": ["import { z } from \"zod\";"],
+          "ported": ["import { z } from \"../../local/zod.ts\";"],
+          "why": "The backend ids are a zod enum upstream; Crew's stand-in keeps its words as data."
+        },
+        {
+          "upstream": ["import { ANTIGRAVITY_PROVIDER_ID, ANTIGRAVITY_SIGN_IN_WARNING } from \"./antigravity.ts\";"],
+          "ported": ["import { ANTIGRAVITY_PROVIDER_ID, ANTIGRAVITY_SIGN_IN_WARNING } from \"../../local/shared/antigravity.ts\";"],
+          "why": "The catalog's Antigravity entry names its provider id and the sign-in warning the person reads; neither is text an agent reads, so both are Crew's stand-in."
+        },
+        {
+          "upstream": ["export type ProviderView = z.infer<typeof providerViewSchema>;"],
+          "ported": [
+            "import type { ProviderView as CrewProviderView } from \"../../local/shared/providers.ts\";",
+            "export type ProviderView = CrewProviderView;"
+          ],
+          "why": "ProviderView is a type over the app's zod schema of a provider's view, mechanism; Crew's stand-in types the catalog placement a catalog entry reads."
+        }
+      ]
     },
     {
       "upstream": "src/core/axi/appToolSwitch.ts",
@@ -166,11 +186,7 @@
     {
       "upstream": "src/core/prompts/firstmateGuides.ts",
       "state": "ported",
-      "ported": "src/process/ported/core/prompts/firstmateGuides.ts",
-      "cut": {
-        "lines": [[1, 92]],
-        "why": "Only the name of the read that answers a guide, which the first mate's prompt names, is ported here; the first mate's guides themselves are ported with the first mate's prompt (T-003)."
-      }
+      "ported": "src/process/ported/core/prompts/firstmateGuides.ts"
     },
     {
       "upstream": "src/core/prompts/fleetWork.ts",

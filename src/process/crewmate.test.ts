@@ -23,6 +23,7 @@ import { renderIntoLine } from "./ported/core/orchestrator/taskInto.ts";
 import { captainCompletionHeadings, captainLanguageFact } from "./ported/core/prompts/captainLanguage.ts";
 import { startDirectionCrewWords } from "./ported/core/prompts/startDirection.ts";
 import * as piResources from "./ported/core/pi/piResources.ts";
+import { mappedPartOf } from "./wordMap.ts";
 
 const {
   buildCrewmateSystemPrompt,
@@ -34,10 +35,10 @@ const {
   crewmateTimeZoneNote,
 } = piResources;
 
-/** The source app's name, as a word or as a command's prefix. */
+/** The source app's name, as a word or as a command's prefix, outside a web address the map keeps. */
 function expectNoSourceName(text: string): void {
-  expect(text).not.toContain("Infinitary");
-  expect(text).not.toContain("infinitary-");
+  expect(mappedPartOf(text)).not.toContain("Infinitary");
+  expect(mappedPartOf(text)).not.toContain("infinitary-");
 }
 
 /** Each way a caller sets the words a text names tools in. */

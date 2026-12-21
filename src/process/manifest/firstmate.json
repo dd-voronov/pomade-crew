@@ -1,0 +1,296 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/prompts/firstmateSummary.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/prompts/firstmateSummary.ts"
+    },
+    {
+      "upstream": "src/shared/crewSpeed.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/crewSpeed.ts",
+      "cut": {
+        "lines": [[11, 35]],
+        "why": "Only the crew speeds and their names, which the first mate's task-settings guide reads through the provider catalog, are ported; how long a speed counts and the note of a speed served are the app's own."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { z } from \"zod\";"
+          ],
+          "ported": [
+            "import { z } from \"../../local/zod.ts\";"
+          ],
+          "why": "The crew speeds are a zod enum upstream; Crew's stand-in keeps its words as data."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/antigravity.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/antigravity.ts): the provider catalog reads its provider id and the sign-in warning a person reads in the window, neither of them text an agent reads."
+    },
+    {
+      "upstream": "src/core/personal/sequencesSkill.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/personal/sequencesSkill.ts",
+      "cut": {
+        "lines": [[1, 8], [16, 41], [200, 221], [232, 289]],
+        "why": "The first mate's sequences, served to it at every turn whether or not the captain has a workspace of their own, are ported: the built-in text with its plan step, the header of the skill file it is seeded as, and the types of what is served. Seeding the file into the personal workspace, reading the captain's edited copy back, its size limit and its hash are mechanism."
+      }
+    },
+    {
+      "upstream": "src/core/decisions/eventScreen.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/decisions/eventScreen.ts",
+      "cut": {
+        "lines": [[8, 8], [48, 86]],
+        "why": "The event screen's question and the facts it is asked about are ported; asking the decision service and reading its answer back are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type {",
+            "  DecisionAnswer,",
+            "  DecisionCaller,",
+            "  DecisionQuestion,",
+            "  DecisionState,",
+            "} from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts. The caller and the answer were read only by the asking, which the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/decisions/tagQuestion.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/decisions/tagQuestion.ts",
+      "cut": {
+        "lines": [[26, 48]],
+        "why": "The tagging question and the task as it reads it are ported; ordering the tags and keying one question per tag are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DecisionQuestion, DecisionState } from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/routing/decisionKindClassifier.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/routing/decisionKindClassifier.ts",
+      "cut": {
+        "lines": [[9, 9], [25, 54], [222, 271]],
+        "why": "The kind question, its options and the work as it reads it, with the clipping of what it reads, are ported (the tagging question reads a task the same way); its version stamp, its time limit and the classifier that asks it are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DecisionQuestion, DecisionState } from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts."
+        },
+        {
+          "upstream": [
+            "  type WorkKind,"
+          ],
+          "ported": [],
+          "why": "Read only by the classifier, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "  kindClassifierInstructionSha,"
+          ],
+          "ported": [],
+          "why": "Read only by the version stamp, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import {",
+            "  KIND_SOURCE,",
+            "  type KindClassifier,",
+            "  type KindInput,",
+            "  type KindVerdict,",
+            "} from \"./kindClassifier\";"
+          ],
+          "ported": [
+            "import type { KindInput } from \"../../../local/core/routing/kindClassifier.ts\";"
+          ],
+          "why": "The classifier seam is types and mechanism; Crew's stand-in types the work the question reads."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/decisions/mergeQuestion.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/decisions/mergeQuestion.ts",
+      "cut": {
+        "lines": [[8, 9], [12, 12], [41, 41], [253, 387]],
+        "why": "The merge question, the reading question, the facts each is asked about and the risk condition words they serve are ported; the deadline, how an answer becomes a merge choice or a start hold, its version record and the asking are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { RISK_DIMENSIONS, type RiskDeclaration, type RiskDimension } from \"@shared/cards\";"
+          ],
+          "ported": [
+            "import { RISK_DIMENSIONS, type RiskDimension } from \"@shared/cards\";",
+            "import type { RiskDeclaration } from \"../../../local/shared/cards.ts\";"
+          ],
+          "why": "A card's risk declaration is the card's format (pomade-kit, E-007); Crew's stand-in types the ratings the question reads."
+        },
+        {
+          "upstream": [
+            "import type { ChangeFileStat } from \"@shared/changeFileStat\";"
+          ],
+          "ported": [
+            "import type { ChangeFileStat } from \"../../../local/shared/changeFileStat.ts\";"
+          ],
+          "why": "A changed file's stat is the app's zod schema upstream; Crew's stand-in types it."
+        },
+        {
+          "upstream": [
+            "import type { DecisionAnswer, DecisionQuestion, DecisionState } from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts. The answer was read only by the mechanism the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { KnowledgeDirectionRow } from \"@shared/knowledge\";"
+          ],
+          "ported": [
+            "import type { KnowledgeDirectionRow } from \"../../../local/shared/knowledge.ts\";"
+          ],
+          "why": "A standing direction's row is the app's zod schema upstream; Crew's stand-in types the fields the question serves."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/decisions.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/decisions.ts): the ported questions read its question and state types. The rest is the decision models' catalog, settings and consent words for the window, none of it text a decision model or an agent reads."
+    },
+    {
+      "upstream": "src/shared/knowledge.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/knowledge.ts): the merge question reads the type of a standing direction's row."
+    },
+    {
+      "upstream": "src/shared/changeFileStat.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/changeFileStat.ts): the merge question reads the type of a changed file's stat."
+    },
+    {
+      "upstream": "src/core/routing/kindClassifier.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/routing/kindClassifier.ts): the kind question reads the type of the work it classifies; the rest is the seam's mechanism."
+    },
+    {
+      "upstream": "src/core/placed/computerChoice.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/placed/computerChoice.ts",
+      "cut": {
+        "lines": [[1, 1], [8, 8], [10, 11], [13, 14], [16, 16], [84, 119], [263, 277], [415, 546], [663, 914]],
+        "why": "The computer questions, their options and the facts each is asked about, with the computer and priority words and the short names an answer keeps, are ported. Which answerer gets which version, how answers become a pick, the asking and its record are mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type {",
+            "  DecisionAnswer,",
+            "  DecisionCaller,",
+            "  DecisionQuestion,",
+            "  DecisionState,",
+            "} from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts. The caller and the answer were read only by the asking, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { Deliverable, WorkShape } from \"@shared/routingPolicy\";"
+          ],
+          "ported": [
+            "import type { Deliverable } from \"@shared/routingPolicy\";"
+          ],
+          "why": "A work shape is read only by the asking, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { formatServedLocalTime, localTimeZoneName, timeZoneFact } from \"../prompts/timeZone\";"
+          ],
+          "ported": [
+            "import { formatServedLocalTime, timeZoneFact } from \"../prompts/timeZone\";"
+          ],
+          "why": "The local zone's name is read only by the asking, which the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/placed/hoursEnd.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/placed/hoursEnd.ts",
+      "cut": {
+        "lines": [[2, 4], [7, 7], [61, 72], [256, 612]],
+        "why": "The questions asked when the hours in a direction end, with the facts they read, are ported. Reading the answers, the sweep that asks them and acts on them, and the lines Activity and the feed show the person (from the app's message catalog) are mechanism or the window's words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { DecisionAnswer, DecisionQuestion, DecisionState } from \"@shared/decisions\";"
+          ],
+          "ported": [
+            "import type { DecisionQuestion, DecisionState } from \"../../../local/shared/decisions.ts\";"
+          ],
+          "why": "The decision types are the app's zod schemas upstream; Crew's stand-in types the question and its facts. The caller and the answer were read only by the asking, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "  type ComputerChoiceModels,"
+          ],
+          "ported": [],
+          "why": "Read only by the sweep, which the cut leaves out."
+        },
+        {
+          "upstream": [
+            "  quarterHourOf,"
+          ],
+          "ported": [],
+          "why": "Read only by the sweep, which the cut leaves out."
+        }
+      ],
+      "words": {
+        "why": "The sweep asks its questions with a line of what the decision model works out before answering, written inline in the call.",
+        "lift": [
+          {
+            "name": "hoursEndWorking",
+            "line": 535,
+            "inputs": []
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/firstmateContext.ts",
+      "state": "waiting",
+      "reason": "Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/pi/piResources.ts",
+      "upstream": "  const prompt = `${FIRSTMATE_PROMPT_CORE}\\n\\n${FLEET_WORK}\\n\\n${FIRSTMATE_CARD_AUTHORING}\\n\\n${CARD_REPLY}\\n\\n${FIRSTMATE_HANDOFF}`;\n",
+      "crew": "  const prompt = `${FIRSTMATE_PROMPT_CORE}\\n\\n${FLEET_WORK}\\n\\n${FIRSTMATE_CARD_AUTHORING}\\n\\n${CARD_REPLY}\\n\\n${FIRSTMATE_HANDOFF}\\n\\nThe captain is the person this workspace's documents call the Owner.`;\n",
+      "reason": "Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to the first mate on every backend in the slot Infinitary keeps for host notes: its own part right after the texts it shares with the crewmate, before the commands note and the backend's tool-name rule."
+    }
+  ]
+}

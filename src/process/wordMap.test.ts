@@ -10,7 +10,9 @@ describe("the word map", () => {
     ["You run inside Infinitary, not a terminal.", "You run inside Crew, not a terminal."],
     ["Infinitary's design system", "Crew's design system"],
     ["run infinitary-card-axi emit", "run crew-card-axi emit"],
-    ["`resources/axi-bin/infinitary-crew-shell`", "`resources/axi-bin/crew-crew-shell`"],
+    ["`resources/axi-bin/infinitary-crew-shell`", "`resources/axi-bin/crewmate-shell`"],
+    ["run infinitary-crew-axi report", "run crewmate-axi report"],
+    ["run infinitary-axi status", "run crew-axi status"],
     ["read .infinitary/settings.json", "read .crew/settings.json"],
     ["under .infinitary-artifacts/run-1", "under .crew-artifacts/run-1"],
     ["requires the status infinitary/queue", "requires the status crew/queue"],
@@ -26,8 +28,20 @@ describe("the word map", () => {
     "@infinitary/queue",
     "INFINITARY_AXI_KEY",
     "Infinitaryish",
+    "public at https://github.com/infinitary-labs/infinitary-apps; touch it",
+    "https://infinitary.example.com/docs/.infinitary/Infinitary",
   ])("leaves %j as it is", (text) => {
     expect(applyWordMap(text)).toBe(text);
+  });
+
+  it("keeps a web address's location and maps the words around it and in its query", () => {
+    expect(applyWordMap("Infinitary is at https://github.com/infinitary-labs/infinitary-apps, run infinitary-card-axi")).toBe(
+      "Crew is at https://github.com/infinitary-labs/infinitary-apps, run crew-card-axi",
+    );
+    expect(applyWordMap("`https://${host}/settings/tokens/new?scopes=repo&description=Infinitary`")).toBe(
+      "`https://${host}/settings/tokens/new?scopes=repo&description=Crew`",
+    );
+    expect(applyWordMap("https://example.com/a#Infinitary")).toBe("https://example.com/a#Crew");
   });
 });
 

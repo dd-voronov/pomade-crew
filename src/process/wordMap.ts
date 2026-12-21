@@ -7,6 +7,11 @@
 // `core/axi/appToolWords.ts`) renders a tool by its name, which Crew keeps, or as `<command> <verb>`,
 // whose command words are the registry's constants and so pass through the `command` entry.
 //
+// A web address's location (its scheme, host and path, up to a `?` or `#`) is kept as written: it
+// names a real place on the web, such as Infinitary's public source, and a mapped one would point
+// at a place that does not exist. Its query and fragment are words the app sends, such as the name
+// a new access token is given, and are mapped like any other text.
+//
 // The comparison check accepts a difference as a map word only where applying the whole map to the
 // upstream line gives the ported line exactly: a word left unmapped fails like a changed one.
 
@@ -22,7 +27,7 @@ export type WordMapEntry = {
 };
 
 // Order matters: a folder name is rewritten before the command prefix and the app's name could
-// read part of it.
+// read part of it, and the crewmate's commands before the general command prefix.
 export const WORD_MAP: readonly WordMapEntry[] = [
   {
     kind: "folder",
@@ -32,9 +37,15 @@ export const WORD_MAP: readonly WordMapEntry[] = [
   },
   {
     kind: "command",
+    upstream: /(?<![\w.-])infinitary-crew-(?=[a-z])/g,
+    crew: "crewmate-",
+    why: "Crew names the crewmate's own commands after the crewmate (`infinitary-crew-axi`, `infinitary-crew-shell`); `crew-axi` is the captain's.",
+  },
+  {
+    kind: "command",
     upstream: /(?<![\w.-])infinitary-(?=[a-z])/g,
     crew: "crew-",
-    why: "Infinitary's commands and launchers (`infinitary-card-axi`, `infinitary-crew-shell`) are named after the app; Crew's carry its name.",
+    why: "Infinitary's commands and launchers (`infinitary-card-axi`, `infinitary-load-axi`) are named after the app; Crew's carry its name.",
   },
   {
     kind: "app-name",
@@ -50,7 +61,27 @@ export const WORD_MAP: readonly WordMapEntry[] = [
   },
 ];
 
-/** `text` with every word of the map replaced, in the map's order. */
+/**
+ * A web address's location as written: scheme, host and path, up to a query, a fragment, an
+ * interpolation or the address's end (a space, a quote, a bracket or a `;` or `,` after it).
+ */
+export const WEB_LOCATION = /https?:\/\/[^\s?#"'`<>()[\]{};,$]*/g;
+
+/** `text` without the web address locations the map keeps as written: the part that carries Crew's names. */
+export function mappedPartOf(text: string): string {
+  return text.replace(WEB_LOCATION, "");
+}
+
+/** `text` with every word of the map replaced, in the map's order, outside each web address's location. */
 export function applyWordMap(text: string): string {
-  return WORD_MAP.reduce((mapped, entry) => mapped.replace(entry.upstream, entry.crew), text);
+  return WORD_MAP.reduce((mapped, entry) => {
+    const kept = [...mapped.matchAll(WEB_LOCATION)].map((location) => ({
+      from: location.index,
+      to: location.index + location[0].length,
+    }));
+    return mapped.replace(entry.upstream, (word: string, ...rest: unknown[]) => {
+      const at = rest.find((part): part is number => typeof part === "number") ?? -1;
+      return kept.some((location) => at >= location.from && at < location.to) ? word : entry.crew;
+    });
+  }, text);
 }

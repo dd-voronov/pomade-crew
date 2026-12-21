@@ -2183,8 +2183,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/automation.ts",
       "cut": {
-        "lines": [[1, 88], [97, 490]],
-        "why": "Only the limit on an automation's notes, which a notes refusal names, is ported here; the rest is the automation's schema, mechanism."
+        "lines": [[1, 88], [97, 425], [437, 490]],
+        "why": "Only the limit on an automation's notes, which a notes refusal names, is ported here; the rest is the automation's schema, mechanism.\nAlso kept: the type of an event a run carries, whose summary the event screen's question reads."
       }
     },
     {

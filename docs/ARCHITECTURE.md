@@ -114,9 +114,18 @@ module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported`
 
 `WORD_MAP` in `src/process/wordMap.ts`: each entry a kind (`app-name`, `folder`, `command`,
 `tool-call`), the upstream pattern, Crew's word and why. Today: `.infinitary` → `.crew`,
-`infinitary-` (a command or launcher) → `crew-`, the merge queue's check `infinitary/queue` →
-`crew/queue`, `Infinitary` → `Crew`. Tool names, "the captain",
-"first mate" and "crewmate" stay Infinitary's. A tool call's form follows from the map with no entry of
+`infinitary-crew-` (the crewmate's own commands, `infinitary-crew-axi` and `infinitary-crew-shell`)
+→ `crewmate-`, `infinitary-` (any other command or launcher) → `crew-`, the merge queue's check
+`infinitary/queue` → `crew/queue`, `Infinitary` → `Crew`. Tool names, "the captain",
+"first mate" and "crewmate" stay Infinitary's, and so does the tool server's name `infinitary` in a
+tool's full name (`mcp__infinitary__<name>`).
+
+The map leaves a web address's location (scheme, host and path, up to a `?`, a `#` or an
+interpolation) as written: it names a real place, such as Infinitary's public source
+`https://github.com/infinitary-labs/infinitary-apps`, which a mapped name would turn into a place
+that does not exist. A query or fragment is words the app sends, such as the name it gives a new
+access token, and is mapped. The checks that a ported text carries none of Infinitary's names read
+it without those locations (`mappedPartOf`). A tool call's form follows from the map with no entry of
 its own: ported `appTool` renders a tool's name, or `<command> <verb>` from the ported command registry,
 whose command names the map has rewritten.
 
@@ -128,8 +137,10 @@ the task that ports it. `file` is the upstream path; `upstream` and `crew` are e
 lines (`\n`). `upstream` is matched before the word map runs, and `crew` passes through the map like
 every other line. The first entry is the host note: `CREW_HOST_NOTE`, served to every crewmate in the place
 right after its backend note (`crewmateBackendNote` in upstream `src/core/pi/piResources.ts`), the slot
-Infinitary keeps for host notes, whether or not a backend note is served. The first mate's prompt carries the same sentence in the same kind of slot, through an
-entry of its own added with its port.
+Infinitary keeps for host notes, whether or not a backend note is served. The first mate's prompt
+(`buildFirstmateSystemPrompt`) carries the same sentence through an entry of its own
+(`exceptions/firstmate.json`): its own part right after the texts it shares with the crewmate
+(`FIRSTMATE_HANDOFF`), before the commands note and the backend's tool-name rule, on every backend.
 
 ### Dependencies of a ported file
 

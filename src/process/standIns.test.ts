@@ -12,10 +12,12 @@ import { loadManifest } from "./frame/records.ts";
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const LOCAL = "src/process/local/";
 
-/** The stand-ins not at their module's mirrored path: the two packages, and two kept at the root. */
+/** The stand-ins not at their module's mirrored path: the packages, and two kept at the root. */
 const UNMIRRORED: Readonly<Record<string, string | null>> = {
   "typebox.ts": null,
   "zod.ts": null,
+  "toon.ts": null,
+  "axiSdk.ts": null,
   "names.ts": "src/core/axi/names.ts",
   "contracts.ts": "src/shared/personal/contracts.ts",
 };

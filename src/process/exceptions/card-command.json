@@ -1,0 +1,16 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/axi/crewCommandTool.ts",
+      "upstream": "this shell has no channel to an Infinitary task, so ${tool} cannot reach its task\\ncode: NO_CHANNEL\\nhelp[1]: Run ${tool} in the shell of a task that has it, while Infinitary is open\\n",
+      "crew": "this shell is not a terminal of Pomade, so ${tool} cannot tell whose card it is\\ncode: NO_CHANNEL\\nhelp[1]: Run ${tool} in a terminal of Pomade\\n",
+      "reason": "Crew's card command is any agent's in a Pomade terminal, which names the tab and project; Infinitary's is a task's, reached through that task's channel."
+    },
+    {
+      "file": "src/core/pi/cardBodyFile.ts",
+      "upstream": "file not found in the task's card body folder.",
+      "crew": "file not found.",
+      "reason": "An agent in a Pomade terminal has no card body folder: the card command reads the file the agent names."
+    }
+  ]
+}

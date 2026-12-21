@@ -1,6 +1,7 @@
 // The index entries of the lifted words: texts upstream writes inline in its mechanism, each a
 // function of what it reads (docs/ARCHITECTURE.md, "Lifted words"), rendered with made-up inputs.
 
+import { PORTED_WORDS as CARD_CHANNEL } from "../ported/core/axi/crewCommandTool.ts";
 import { PORTED_WORDS as IDLE_LADDER } from "../ported/core/orchestrator/idleLadder.ts";
 import { PORTED_WORDS as MAIN_CHECK } from "../ported/core/orchestrator/mainCheckWake.ts";
 import { PORTED_WORDS as RULE_NOTES } from "../ported/core/orchestrator/ruleNotes.ts";
@@ -20,6 +21,22 @@ const APPROVAL = { issuer: "captain", approvedHead: "abc1234" } as const;
 const how = (where: string): string => RULE_NOTES.howToKeepNotes({ where, limit: "4,000" });
 
 export const LIFTED_ENTRIES: readonly WordEntry[] = [
+  {
+    name: "PORTED_WORDS.noChannel",
+    module: "core/axi/crewCommandTool.ts",
+    receiver: "crewmate",
+    occasion: "An agent runs the card command in a shell that is not a terminal of Pomade.",
+    step: 2,
+    render: () => CARD_CHANNEL.noChannel({ tool: "pomade-crew-card" }),
+  },
+  {
+    name: "PORTED_WORDS.unreachable",
+    module: "core/axi/crewCommandTool.ts",
+    receiver: "crewmate",
+    occasion: "An agent runs the card command while Pomade is closed or Crew's backend does not answer.",
+    step: 2,
+    render: () => CARD_CHANNEL.unreachable({ tool: "pomade-crew-card", reason: "Pomade is not open" }),
+  },
   {
     name: "PORTED_WORDS.checksUnreadableNote",
     module: "core/orchestrator/mainCheckWake.ts",

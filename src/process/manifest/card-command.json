@@ -1,0 +1,101 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/axi/appToolCommands.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/appToolCommands.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import { encode } from \"@toon-format/toon\";"
+          ],
+          "ported": [
+            "import { encode } from \"../../../local/toon.ts\";"
+          ],
+          "why": "The package that writes TOON, the format a command answers in: mechanism, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { AxiError } from \"axi-sdk-js\";"
+          ],
+          "ported": [
+            "import { AxiError } from \"../../../local/axiSdk.ts\";"
+          ],
+          "why": "The package's error, a message with a code and help lines: mechanism, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { shapeAppToolAnswer } from \"./appToolAnswers\";"
+          ],
+          "ported": [
+            "import { shapeAppToolAnswer } from \"../../../local/core/axi/appToolAnswers.ts\";"
+          ],
+          "why": "Shapes the answers of tools Crew does not serve as commands; Crew's stand-in answers as upstream does for every other tool."
+        },
+        {
+          "upstream": [
+            "import type { ChannelReply } from \"./protocol\";"
+          ],
+          "ported": [
+            "import type { ChannelReply } from \"../../../local/core/axi/protocol.ts\";"
+          ],
+          "why": "A type of the task channel, which Crew does not have: served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/axi/cli.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/cli.ts",
+      "cut": {
+        "lines": [
+          [
+            282,
+            323
+          ]
+        ],
+        "why": "Runs a command through axi-sdk-js in a process of its own; answerTaskAxiLine answers the same line with the same words without the package."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { encode } from \"@toon-format/toon\";"
+          ],
+          "ported": [
+            "import { encode } from \"../../../local/toon.ts\";"
+          ],
+          "why": "The package that writes TOON, the format a command answers in: mechanism, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { AxiError, RESERVED_COMMANDS, runAxiCli } from \"axi-sdk-js\";"
+          ],
+          "ported": [
+            "import { AxiError, RESERVED_COMMANDS } from \"../../../local/axiSdk.ts\";"
+          ],
+          "why": "The package's error and its reserved command names: mechanism, served by Crew's stand-in; its dispatcher is read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/pi/cardBodyFile.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/pi/cardBodyFile.ts"
+    },
+    {
+      "upstream": "src/core/axi/appToolAnswers.ts",
+      "state": "not-ported",
+      "reason": "Shapes the answers of the task, forge, change and knowledge tools for a shell. Crew serves none of them as a command; its stand-in (src/process/local/) answers as upstream does for any other tool, emit_card included."
+    },
+    {
+      "upstream": "src/core/axi/protocol.ts",
+      "state": "not-ported",
+      "reason": "What passes between Infinitary and the process that runs a command: types only. Crew's command reaches its backend through Pomade; its stand-in (src/process/local/) holds the one type the ported command table reads."
+    },
+    {
+      "upstream": "src/core/session/toolArgs.ts",
+      "state": "not-ported",
+      "reason": "Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts)."
+    }
+  ]
+}

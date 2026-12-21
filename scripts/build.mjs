@@ -1,16 +1,49 @@
 // Builds the Pomade app folder `dist/`: the UI (Vite) at its root with the static files of `app/`
-// (manifest, icon). The manifest is checked against the kit's rules before anything is built.
+// (manifest, icon), and the backend and the command the manifest names, each bundled into one file with
+// everything it imports but Node's own modules: an installed copy has no `node_modules`. The manifest is
+// checked against the kit's rules before anything is built, and against the files after.
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseManifest } from "pomade-kit/protocol";
 import { build } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const dist = join(root, "dist");
+
+/** Each bundled entry the manifest names: its path in the build folder → its source. */
+const NODE_ENTRIES = {
+  "backend/main.mjs": "src/backend/main.ts",
+  "command/card.mjs": "src/command/main.ts",
+};
+
 const parsed = parseManifest(JSON.parse(await readFile(join(root, "app/manifest.json"), "utf8")));
 if (!parsed.ok) throw new Error(`app/manifest.json is invalid: ${parsed.errors.map((e) => `${e.field}: ${e.message}`).join("; ")}`);
+const { manifest } = parsed;
+const named = [manifest.backend?.entry, ...(manifest.commands ?? []).map(({ entry }) => entry)].filter((entry) => entry !== undefined);
+const built = Object.keys(NODE_ENTRIES);
+if (named.toSorted().join() !== built.toSorted().join()) throw new Error(`the manifest names ${named.join(", ")}, and the build makes ${built.join(", ")}`);
 
 await build({ configFile: join(root, "vite.config.ts"), logLevel: "warn" });
+for (const [out, source] of Object.entries(NODE_ENTRIES)) {
+  await build({
+    configFile: false,
+    root,
+    publicDir: false,
+    logLevel: "warn",
+    resolve: { alias: [{ find: /^@shared\//, replacement: join(root, "src/process/ported/shared/") }] },
+    ssr: { noExternal: true },
+    build: {
+      ssr: join(root, source),
+      outDir: join(dist, dirname(out)),
+      emptyOutDir: true,
+      // The oldest Node that runs it: the repo's `engines`.
+      target: "node22",
+      rolldownOptions: { output: { format: "es", entryFileNames: basename(out), codeSplitting: false } },
+    },
+  });
+  await access(join(dist, out));
+}
 console.log("Built Crew into dist/");

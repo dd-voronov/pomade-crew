@@ -241,12 +241,14 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `resources/runbooks/outside-work-items/messages/zh-Hans.json` | A non-English message file; Crew ports the English messages only. |
 | `resources/runbooks/outside-work-items/messages/zh-Hant.json` | A non-English message file; Crew ports the English messages only. |
 
-## Tools (57)
+## Tools (63)
 
-### Ported (51)
+### Ported (54)
 
 | Infinitary | Crew |
 |---|---|
+| `src/core/axi/appToolCommands.ts` | `src/process/ported/core/axi/appToolCommands.ts` |
+| `src/core/axi/cli.ts` | `src/process/ported/core/axi/cli.ts` |
 | `src/core/axi/names.ts` | `src/process/ported/core/axi/names.ts` |
 | `src/core/axi/seatCommands.ts` | `src/process/ported/core/axi/seatCommands.ts` |
 | `src/core/browser/commandWords.ts` | `src/process/ported/core/browser/commandWords.ts` |
@@ -256,6 +258,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/pi/bashTool.ts` | `src/process/ported/core/pi/bashTool.ts` |
 | `src/core/pi/bashWords.ts` | `src/process/ported/core/pi/bashWords.ts` |
 | `src/core/pi/callTool.ts` | `src/process/ported/core/pi/callTool.ts` |
+| `src/core/pi/cardBodyFile.ts` | `src/process/ported/core/pi/cardBodyFile.ts` |
 | `src/core/pi/cardTool.ts` | `src/process/ported/core/pi/cardTool.ts` |
 | `src/core/pi/codexImage.ts` | `src/process/ported/core/pi/codexImage.ts` |
 | `src/core/pi/codexSearch.ts` | `src/process/ported/core/pi/codexSearch.ts` |
@@ -303,16 +306,19 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 
 | Infinitary | Why |
 |---|---|
-| `src/core/axi/crewCommandTool.ts` | A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held. |
+| `src/core/axi/crewCommandTool.ts` | Held at `src/process/ported/core/axi/crewCommandTool.ts`. A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held. Only the launcher's words for a command that cannot reach the app are held today, lifted, and the card command reads them. |
 
-### Not ported (5)
+### Not ported (8)
 
 | Infinitary | Why |
 |---|---|
+| `src/core/axi/appToolAnswers.ts` | Shapes the answers of the task, forge, change and knowledge tools for a shell. Crew serves none of them as a command; its stand-in (src/process/local/) answers as upstream does for any other tool, emit_card included. |
+| `src/core/axi/protocol.ts` | What passes between Infinitary and the process that runs a command: types only. Crew's command reaches its backend through Pomade; its stand-in (src/process/local/) holds the one type the ported command table reads. |
 | `src/core/claude/claudeTaskTools.ts` | How the Claude runtime serves the same tool spec: mechanism. The tools and words it serves are the ported ones; step 8 (own sessions on the Claude Agent SDK) builds Crew's own. |
 | `src/core/pi/crewmateTools.ts` | The Pi placement of the crewmate tool spec: mechanism, with no words of its own. |
 | `src/core/pi/fencedTools.ts` | A fenced session's file reads are Pi's own read, grep and ls tools, whose words are Pi's, not Infinitary's; the fence is mechanism. |
 | `src/core/pi/toolSpec.ts` | How Pi serves a bound tool and coerces its arguments: mechanism, with no words an agent reads. |
+| `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
 ## Messages (124)

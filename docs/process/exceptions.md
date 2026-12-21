@@ -11,7 +11,39 @@ Every place Crew holds text differently from Infinitary, beyond the names its wo
 
 Infinitary's text is shown before Crew's names are applied, Crew's as written in the list; both exactly, in plain-text blocks.
 
-## 1. In `src/shared/routingPolicy.ts`
+## 1. In `src/core/axi/crewCommandTool.ts`
+
+Crew's card command is any agent's in a Pomade terminal, which names the tab and project; Infinitary's is a task's, reached through that task's channel.
+
+Infinitary:
+
+```text
+this shell has no channel to an Infinitary task, so ${tool} cannot reach its task\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in the shell of a task that has it, while Infinitary is open\n
+```
+
+Crew:
+
+```text
+this shell is not a terminal of Pomade, so ${tool} cannot tell whose card it is\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in a terminal of Pomade\n
+```
+
+## 2. In `src/core/pi/cardBodyFile.ts`
+
+An agent in a Pomade terminal has no card body folder: the card command reads the file the agent names.
+
+Infinitary:
+
+```text
+file not found in the task's card body folder.
+```
+
+Crew:
+
+```text
+file not found.
+```
+
+## 3. In `src/shared/routingPolicy.ts`
 
 Crew compiles with exactOptionalPropertyTypes, which Infinitary does not: a crewmate's answer brief passes its work's kind, which may be undefined. A type only; no word an agent reads changes.
 
@@ -27,7 +59,7 @@ Crew:
   shape: { kind?: WorkKind | undefined; internal_step?: boolean } | null | undefined,
 ```
 
-## 2. In `src/core/pi/piResources.ts`
+## 4. In `src/core/pi/piResources.ts`
 
 Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to the first mate on every backend in the slot Infinitary keeps for host notes: its own part right after the texts it shares with the crewmate, before the commands note and the backend's tool-name rule.
 
@@ -45,7 +77,7 @@ Crew:
 
 ```
 
-## 3. In `src/core/pi/piResources.ts`
+## 5. In `src/core/pi/piResources.ts`
 
 Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to every crewmate in the slot Infinitary keeps for host notes, right after the backend note.
 
@@ -64,7 +96,7 @@ Crew:
 
 ```
 
-## 4. In `src/core/orchestrator/deliveryWakes.ts`
+## 6. In `src/core/orchestrator/deliveryWakes.ts`
 
 Crew compiles with exactOptionalPropertyTypes, which Infinitary does not: the write-answered words pass each also-row the first answer's `to`, which may be undefined. A type only; no word an agent reads changes.
 
@@ -82,7 +114,7 @@ Crew:
   ask: string;
 ```
 
-## 5. In `src/core/orchestrator/turnWakes.ts`
+## 7. In `src/core/orchestrator/turnWakes.ts`
 
 The usage ledger is mechanism: the type of a task's latest usage row comes from Crew's stand-in. A plumbing entry cannot carry this line, since the type names its method by a string. A type only; no word an agent reads changes.
 
@@ -98,7 +130,7 @@ Crew:
 import("../../../local/core/storage/usageStore.ts").UsageStore
 ```
 
-## 6. In `src/core/pi/cardTool.ts`
+## 8. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -116,7 +148,7 @@ Crew:
 export function requiredActionsDescription(role: EmitCardRole): string {
 ```
 
-## 7. In `src/core/pi/cardTool.ts`
+## 9. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -134,7 +166,7 @@ Crew:
 export const PLAN_PARTS_DESCRIPTION = `
 ```
 
-## 8. In `src/core/pi/cardTool.ts`
+## 10. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -152,7 +184,7 @@ Crew:
 export const BROWSER_BUTTON_DESCRIPTION = [
 ```
 
-## 9. In `src/core/pi/cardTool.ts`
+## 11. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -170,7 +202,7 @@ Crew:
 export const BROWSER_PAGE_DESCRIPTION = [
 ```
 
-## 10. In `src/core/pi/cardTool.ts`
+## 12. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -188,7 +220,7 @@ Crew:
 export const BROWSER_HANDOFF_DESCRIPTION = [
 ```
 
-## 11. In `src/core/pi/cardTool.ts`
+## 13. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 

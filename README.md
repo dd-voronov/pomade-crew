@@ -6,9 +6,24 @@ work, with the process held by code: briefs, worktrees, cards, and checks before
 It is one piece of the Pomade family. The platform and its rules live in the sibling repo `Pomade`
 (`docs/PLATFORM.md`); the shared library is `pomade-kit`. How Crew is built: `docs/ARCHITECTURE.md`.
 
-**State:** an empty app. It opens as a tab in Pomade and connects to it. Crew holds the text Infinitary
-tells its agents, ported unchanged but for Crew's names; no agent runs yet. What each agent is told, and
+**State:** an agent in a Pomade terminal can put up a card, and show, list and search cards
+(`pomade-crew-card`, below). The tab is empty: no card is shown to you yet. Crew holds the text Infinitary
+tells its agents, ported unchanged but for Crew's names; Crew runs no agent yet. What each agent is told, and
 what of that process Crew holds: [`docs/process/`](docs/process/index.md).
+
+## Cards from a terminal
+
+In any terminal of Pomade, with Crew installed:
+
+```sh
+pomade-crew-card emit --id flour --title "Buy flour?" --body-file question.html --actions-json @actions.json
+pomade-crew-card show card-1cff6f22-flour   # the card, its state and its answer
+pomade-crew-card list --state open          # this project's cards; --all for every project's
+pomade-crew-card search flour
+pomade-crew-card emit --help                # every flag
+```
+
+The cards are files in `<workspace>/Apps/pomade-crew/cards/`. More: [cards](docs/modules/cards.md).
 
 ## Develop
 
@@ -26,7 +41,7 @@ To see it in a Pomade you run: `pomade apps link <this repo>/dist` (`pomade apps
 npm run lint
 npm run typecheck
 npm run test:unit
-npm run test:e2e  # builds dist/ and opens it in pomade-kit's fake host
+npm run test:e2e  # builds dist/ and runs its tab, backend and command against pomade-kit's fake host
 npm run gate      # all four
 npm run process:pages  # write the generated pages of docs/process/ after a change to the ported process
 ```

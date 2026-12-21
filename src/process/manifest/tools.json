@@ -1899,7 +1899,37 @@
     {
       "upstream": "src/core/axi/crewCommandTool.ts",
       "state": "waiting",
-      "reason": "A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held."
+      "ported": "src/process/ported/core/axi/crewCommandTool.ts",
+      "reason": "A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held. Only the launcher's words for a command that cannot reach the app are held today, lifted, and the card command reads them.",
+      "cut": {
+        "lines": [
+          [
+            1,
+            514
+          ]
+        ],
+        "why": "The command tool, which waits; the launcher's words are lifted out of it."
+      },
+      "words": {
+        "why": "What a command prints when it cannot reach the app: in a shell with no channel, and when the app does not answer.",
+        "lift": [
+          {
+            "name": "noChannel",
+            "line": 257,
+            "inputs": [
+              "tool: string"
+            ]
+          },
+          {
+            "name": "unreachable",
+            "line": 302,
+            "inputs": [
+              "tool: string",
+              "reason: string"
+            ]
+          }
+        ]
+      }
     },
     {
       "upstream": "src/core/pi/crewmateTools.ts",

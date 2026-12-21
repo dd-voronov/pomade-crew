@@ -60,6 +60,29 @@ export default tseslint.config(
     ignores: ["src/ui/**", "src/process/ported/**"],
     ...typeAware("tsconfig.json"),
   },
+  // One process writes the cards folder, and nothing locks a card file against a second writer: the kit's
+  // file functions are imported in one module of the backend, by value or by type.
+  {
+    name: "pomade-crew/one-cards-writer",
+    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts"],
+    ignores: ["src/backend/cardFiles.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [{ name: "pomade-kit/cards/node", message: "Only src/backend/cardFiles.ts writes the cards folder." }] }],
+    },
+  },
+  {
+    name: "pomade-crew/backend-stays-in-its-process",
+    files: ["src/command/**/*.ts", "src/cards/**/*.ts", "src/ui/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [{ name: "pomade-kit/cards/node", message: "Only src/backend/cardFiles.ts writes the cards folder." }],
+          patterns: [{ group: ["**/backend/*"], message: "The backend's modules run in the backend alone: ask it through its API." }],
+        },
+      ],
+    },
+  },
   // The ported process is Infinitary's code, kept as it is so upstream changes apply as plain diffs
   // and the comparison check holds it unchanged: it is never restyled for Crew's rules. It gets the
   // rules for defects that would misbehave in Crew whoever wrote them, and none of Crew's hygiene.

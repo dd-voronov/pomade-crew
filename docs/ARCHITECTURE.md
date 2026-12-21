@@ -7,13 +7,25 @@ kind: reference
 
 # pomade-crew — architecture
 
-Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a tab. It talks to Pomade
-only through the Host API (`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
+Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a tab, with a background
+process and a command for agents. Each talks to Pomade only through the Host API
+(`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
+
+| Part | Runs | Does |
+|---|---|---|
+| the UI (`src/ui/`) | in Pomade's frames | shows Crew's tab |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API |
+| the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
+
+The command calls the backend, and a frame can, through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
+methods, their parameters and the event are typed in `src/cards/api.ts`; what they do is in
+[modules/cards](modules/cards.md).
 
 ## Stack
 
-TypeScript, React 19, Vite; `pomade-kit` for the SDK, the design tokens and the fake host; Vitest for unit
-tests, Playwright for e2e.
+TypeScript, React 19, Vite; `pomade-kit` for the SDK, the cards, the design tokens and the fake host; Node's
+own SQLite (`node:sqlite`) for the card index; Vitest for unit tests, Playwright for e2e. The backend and the
+command run on Pomade's runtime (Node 24), each bundled into one file.
 
 ## Repo layout
 
@@ -22,8 +34,11 @@ tests, Playwright for e2e.
 | `app/` | the app's static files: `manifest.json`, the icon |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | the tab |
-| `scripts/build.mjs` | builds `dist/` and checks the manifest |
-| `e2e/` | the specs, and the harness that hosts Crew in the kit's fake host |
+| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, the card call and the check of its shape |
+| `src/backend/` | the backend: the card files, the index, the watch, the API |
+| `src/command/` | the command `pomade-crew-card` |
+| `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the command as one file each; checks the manifest |
+| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and command as processes against it (`support/crew.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |
@@ -54,7 +69,7 @@ diff.
 | `src/process/exceptions/<area>.json` | the exceptions list: each sentence Crew holds differently, with its reason |
 | `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's |
 | `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
-| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the two packages ported code builds data with (`local/typebox.ts`, `local/zod.ts`) |
+| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the packages ported code reads: `typebox.ts` and `zod.ts` build data, `toon.ts` writes a command's answer, `axiSdk.ts` is its error. The card types in `local/shared/cards.ts` are pomade-kit's |
 | `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the lifted words, the layout rule |
 | `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`) and the tool inventory (`inventory.ts`), with their types |
 | `src/process/messages/` | the message index: every app-to-agent message the ported text words (each wake kind, each word function and constant, each lifted text), with who reads it, what occasions it, the plan step that sends it and made-up inputs it renders from |
@@ -112,7 +127,7 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 Every upstream text source of the epic gets a row, ported or not; one upstream path has one row. A
 module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported` row saying so, and
 `src/process/standIns.test.ts` fails for a stand-in whose module has no row. A stand-in sits at its
-module's mirrored path, but for the two packages' (`typebox.ts`, `zod.ts`) and two kept at the root:
+module's mirrored path, but for the packages' (`typebox.ts`, `zod.ts`, `toon.ts`, `axiSdk.ts`) and two kept at the root:
 `names.ts` for `src/core/axi/names.ts`, `contracts.ts` for `src/shared/personal/contracts.ts`.
 
 ### The word map
@@ -157,6 +172,10 @@ Follow each import of a ported file:
   function no richer than Crew needs) and point the import line at it through `plumbing`. Never port
   mechanism.
 - It is resolved already: `@shared/*` reaches `src/process/ported/shared/`.
+
+A function that words what it does is text, not mechanism: the card command's flags, help and refusals are
+written all through `core/axi/appToolCommands.ts` and `core/axi/cli.ts`, which are pure, so they are ported
+whole but for the part that runs a process.
 
 The card contract's port shows each: `shared/risk.ts`, `shared/cards.ts`, `shared/sql.ts` and
 `shared/personal/manifest.ts` are cut to the words a card's parameters name; `core/axi/names.ts` and the

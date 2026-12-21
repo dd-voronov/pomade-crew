@@ -10,7 +10,10 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   reporter: "list",
-  projects: [{ name: "ui", testMatch: "ui.spec.ts", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "ui", testMatch: "ui.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "cards", testMatch: "cards.spec.ts" },
+  ],
   webServer: [
     {
       command: `npm run build && npx vite preview --port ${APP_PORT} --strictPort`,

@@ -4,6 +4,10 @@
   "version": "0.0.1",
   "hostApi": 0,
   "icon": "icon.svg",
-  "capabilities": ["project.read"],
-  "strip": [{ "id": "crew", "title": "Crew", "action": "tab" }]
+  "capabilities": ["project.read", "agentTabs.read"],
+  "strip": [{ "id": "crew", "title": "Crew", "action": "tab" }],
+  "events": { "publish": ["cards.changed"], "subscribe": ["pomade-crew:cards.changed"] },
+  "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
+  "api": ["cards.emit", "cards.list", "cards.search", "cards.read"],
+  "commands": [{ "name": "pomade-crew-card", "entry": "command/card.mjs", "title": "Cards from an agent's terminal" }]
 }

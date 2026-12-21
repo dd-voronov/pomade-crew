@@ -1,0 +1,84 @@
+// What Crew's backend answers about cards (the manifest's `api`) and the event it publishes: the names
+// and shapes its command and its UI share. Types and names only, so any side may read it.
+
+import type { CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
+
+export const CARD_METHODS = {
+  /** `EmitRequest` → `EmitAnswer`: an agent puts a card up, or revises its own. */
+  emit: "cards.emit",
+  /** `ListRequest` → `CardList`: a project's cards from the index. */
+  list: "cards.list",
+  /** `SearchRequest` → `CardList`: the cards whose title or body has the words, best match first. */
+  search: "cards.search",
+  /** `ReadRequest` → `ReadAnswer`: one card whole, from its file, with its thread. */
+  read: "cards.read",
+} as const;
+
+/** Published when cards change, whoever changed them; its payload is `CardsChanged`. */
+export const CARDS_CHANGED = "cards.changed";
+export type CardsChanged = { cards: { cardId: string; owner: CardOwner | null }[] };
+
+/** Where a command runs: the terminal tab and the project it was opened in. */
+export type Caller = { tabId: string; projectId: string };
+
+export type EmitRequest = {
+  caller: Caller;
+  /** The call's fields, `body_file` left out: its text is `bodyFile`. */
+  params: EmitCardParams;
+  /** The text of the call's `body_file`, read where the agent runs. */
+  bodyFile?: string;
+};
+export type EmitAnswer =
+  | { status: "shown"; cardId: string; title: string; revision: number }
+  /** The checks refused the card; nothing was written. The words are for the agent. */
+  | { status: "refused"; refusal: string }
+  /** The call does not have the shape of an `emit_card` call. */
+  | { status: "invalid"; message: string };
+
+/** Which project's cards: the one named, else the one the caller's tab is in now, else every project's. */
+type Scope = { projectId?: string; caller?: Caller };
+/** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
+export type ListRequest = Scope & { state?: CardState; limit?: number };
+export type SearchRequest = ListRequest & { words: string };
+export type ReadRequest = Scope & { cardId: string };
+
+/** A card as the index knows it. A file it cannot read is a row too: `newer` or `broken`. */
+export type CardRow = {
+  /** The file's path under the cards folder; it names one card, whatever the file holds. */
+  path: string;
+  cardId: string;
+  /** `null` when the file is in a folder that names no owner. */
+  owner: CardOwner | null;
+} & (
+  | {
+      status: "ok";
+      title: string;
+      kind: "note" | "decision" | "merge";
+      state: CardState;
+      relatedProjects: string[];
+      taskId: string | null;
+      session: string;
+      revision: number;
+      createdAt: number;
+      revisedAt: number;
+      closedAt: number | null;
+      answerButton: string | null;
+      answerLabel: string | null;
+      answerWords: string | null;
+    }
+  /** Why it cannot be read, for a person. */
+  | { status: "newer" | "broken"; reason: string }
+);
+
+/** `count` is every match; `cards` stops at the limit. */
+export type CardList = { count: number; cards: CardRow[] };
+
+/** The tab and session of the agent that wrote the card's last version, as Crew on this Mac saw them. */
+export type CardAgent = { tabId: string; sessionId: string | null };
+
+export type CardLine = { number: number; who: CardMessageWho; text: string; at: number };
+
+export type ReadAnswer =
+  | { status: "ok"; saved: SavedCard; thread: CardLine[]; agent: CardAgent | null }
+  | { status: "newer" | "broken"; reason: string }
+  | { status: "missing" };

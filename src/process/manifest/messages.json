@@ -2230,8 +2230,8 @@
       "state": "ported",
       "ported": "src/process/ported/shared/cardLeave.ts",
       "cut": {
-        "lines": [[1, 3], [14, 112], [114, 114], [117, 187], [196, 223]],
-        "why": "Only NOTE_GOT_IT_LABEL, DECLINE_ACTION_ID, GOT_IT, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[1, 3], [14, 112], [124, 187], [196, 223]],
+        "why": "Only the labels and ids of a note's button and the id of the app's Decline, which the ported messages and Crew's card buttons read, are ported here; the rest of the file is the app's own screen and records."
       },
       "plumbing": [
         {

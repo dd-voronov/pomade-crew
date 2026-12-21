@@ -1,0 +1,30 @@
+{
+  "rows": [
+    {
+      "upstream": "src/shared/cardAnswers.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/cardAnswers.ts",
+      "cut": {
+        "lines": [[1, 46], [54, 100], [102, 103], [121, 276]],
+        "why": "Only the name the words of a card's field ride a choice under, and how they join and leave its answers, are ported here; the shape of an answer is pomade-kit's, and the rest is bounds, validation and what the app's window says."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "export type CardAnswer = z.infer<typeof cardAnswerSchema>;"
+          ],
+          "ported": [
+            "import type { CardAnswer as KitCardAnswer } from \"../../local/shared/cards.ts\";",
+            "export type CardAnswer = KitCardAnswer;"
+          ],
+          "why": "CardAnswer is a type over a zod schema, which is validation, mechanism; pomade-kit holds the schema, ported from this file, and its type."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/cardDecline.ts",
+      "state": "not-ported",
+      "reason": "pomade-kit holds it (withAppDecline), and its answerCardFile accepts the Decline it adds; Crew reads the kit's (src/cards/answerButtons.ts)."
+    }
+  ]
+}

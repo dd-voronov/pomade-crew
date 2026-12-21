@@ -69,7 +69,7 @@ export const captainWakes: FamilyIndex<CaptainFacts> = {
     receiver: "first mate or crewmate",
     occasion:
       "The captain chose an action on a card that has no effect of its own, so the choice returns to the card's author.",
-    step: 8,
+    step: 2,
     sample: {
       kind: "card-choice",
       to: "crewmate",
@@ -81,7 +81,7 @@ export const captainWakes: FamilyIndex<CaptainFacts> = {
     receiver: "crewmate",
     occasion:
       "The captain closed a crewmate's card without choosing, or pressed Got it on its note.",
-    step: 8,
+    step: 2,
     sample: {
       kind: "card-closed",
       card: { id: "card-6", title: "Leaderboard draft is ready" },

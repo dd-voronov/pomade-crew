@@ -34,7 +34,7 @@ command run on Pomade's runtime (Node 24), each bundled into one file.
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | the tab |
-| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, the card call and the check of its shape |
+| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/backend/` | the backend: the card files, the index, the watch, the API |
 | `src/command/` | the command `pomade-crew-card` |
 | `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the command as one file each; checks the manifest |

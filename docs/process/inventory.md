@@ -24,9 +24,9 @@ Each row is one upstream file. [The side-by-side list](side-by-side.md) names ev
 | Prompts and briefs | the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 38 | 2 | 35 | 75 |
 | Runbooks | the 18 built-in runbooks: guidance, skills and card parts, with their message files | 65 | 10 | 48 | 123 |
 | Tools | the tools' names, descriptions and parameters, as an agent is served them | 54 | 1 | 8 | 63 |
-| Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 80 | 2 | 42 | 124 |
+| Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 81 | 2 | 43 | 126 |
 | Other | the live voice call and the personal workspace's skills | 0 | 15 | 5 | 20 |
-| **All** |  | 237 | 30 | 138 | 405 |
+| **All** |  | 238 | 30 | 139 | 407 |
 
 ## What is not ported in this epic: what tools answer
 
@@ -241,9 +241,9 @@ What the app tells an agent between its actions: a wake that starts a turn, a no
 
 | Plan step | Messages |
 |---|---|
-| 2, cards | 2 |
+| 2, cards | 4 |
 | 4, the Crew command | 53 |
-| 8, own agent sessions | 88 |
+| 8, own agent sessions | 86 |
 | 9, strict steps | 71 |
 | none | 100 |
 | **All** | 314 |

@@ -1,5 +1,11 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client"], "jsx": "react-jsx" },
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    // What the UI shares with the ported process keeps Infinitary's `.ts` imports (tsconfig.json).
+    "allowImportingTsExtensions": true
+  },
   "include": ["src/app.ts", "src/ui/**/*.ts", "src/ui/**/*.tsx", "e2e/harness/**/*.ts"]
 }

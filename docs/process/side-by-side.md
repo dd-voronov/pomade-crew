@@ -321,9 +321,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (124)
+## Messages (126)
 
-### Ported (80)
+### Ported (81)
 
 | Infinitary | Crew |
 |---|---|
@@ -387,6 +387,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/shared/batches.ts` | `src/process/ported/shared/batches.ts` |
 | `src/shared/captainAllowances.ts` | `src/process/ported/shared/captainAllowances.ts` |
 | `src/shared/cardAnswerLines.ts` | `src/process/ported/shared/cardAnswerLines.ts` |
+| `src/shared/cardAnswers.ts` | `src/process/ported/shared/cardAnswers.ts` |
 | `src/shared/cardLeave.ts` | `src/process/ported/shared/cardLeave.ts` |
 | `src/shared/cardNotes.ts` | `src/process/ported/shared/cardNotes.ts` |
 | `src/shared/feedback.ts` | `src/process/ported/shared/feedback.ts` |
@@ -415,7 +416,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/reportIntake.ts` | Held at `src/process/ported/core/orchestrator/reportIntake.ts`. Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four. |
 | `src/core/orchestrator/settleRefusals.ts` | Held at `src/process/ported/core/orchestrator/settleRefusals.ts`. One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label. |
 
-### Not ported (42)
+### Not ported (43)
 
 | Infinitary | Why |
 |---|---|
@@ -448,6 +449,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/workspace/repoRegistry.ts` | Crew holds it only as a stand-in (src/process/local/core/workspace/repoRegistry.ts): the messages look a repository up to name its host and list the ones a refusal passes. The list of registered repositories is mechanism. |
 | `src/shared/afterMerge.ts` | Crew holds it only as a stand-in (src/process/local/shared/afterMerge.ts): the delivery wakes read its after-merge step types. Running the steps is mechanism. |
 | `src/shared/authFailure.ts` | Crew holds it only as a stand-in (src/process/local/shared/authFailure.ts): the outage wakes read its cut-off class. Telling a sign-in failure apart is mechanism. |
+| `src/shared/cardDecline.ts` | pomade-kit holds it (withAppDecline), and its answerCardFile accepts the Decline it adds; Crew reads the kit's (src/cards/answerButtons.ts). |
 | `src/shared/devices.ts` | Crew holds it only as a stand-in (src/process/local/shared/devices.ts): the messages and the device names read its device types, which upstream derives from zod schemas: mechanism. |
 | `src/shared/diskResources.ts` | Crew holds it only as a stand-in (src/process/local/shared/diskResources.ts): the notice wakes read its disk types, which upstream derives from zod schemas; a notice names the fields typed and serves the rest as data. The disk watch is mechanism. |
 | `src/shared/i18n/messages.generated.ts` | Crew holds it only as a stand-in (src/process/local/shared/i18n/messages.generated.ts): the app builds the module from its message catalog when it is built, so it is not a file at the pin. The ported text reads only the English words it names, from the ported catalog. |

@@ -19,6 +19,7 @@ import {
 } from "pomade-kit/cards";
 
 import type { CardAgent } from "../cards/api.ts";
+import { buttonRefusal } from "../cards/buttonRefusal.ts";
 import { namingTheCommand } from "../cards/cardCall.ts";
 import { pictureBody, type PicturedBody } from "./bodyPictures.ts";
 import type { CardAgents } from "./cardAgents.ts";
@@ -44,7 +45,8 @@ export type EmitInput = {
 };
 
 export type Emitted =
-  | { status: "shown"; saved: SavedCard }
+  /** `pictures`: how many Crew keeps a copy of for this version. */
+  | { status: "shown"; saved: SavedCard; pictures: number }
   /** The first mate's `reply` alone: a line on the card's thread, by its number. */
   | { status: "replied"; place: CardPlace; line: number }
   | { status: "refused"; refusal: string };
@@ -62,7 +64,25 @@ export function waitingMessage(thread: readonly ThreadEntry[]): number | undefin
   return asked && !messages.some(({ message }) => message.answersMessage === asked.line) ? asked.line : undefined;
 }
 
+/** The longest `reply`, as the kit has it for a card that is open. */
+const REPLY_MAX = 4000;
+
+/**
+ * The card with its buttons as the writer listed them; the kit puts the default last, and a UI finds it by its
+ * mark. The buttons of a card that has some of the app's stay as the kit arranged them.
+ */
+function inWritersOrder(saved: SavedCard, listed: EmitCardParams["actions"] = []): SavedCard {
+  const placeIn = ({ id }: { id: string }): number => listed.findIndex((action) => action.id === id);
+  const { actions } = saved.card;
+  if (actions.some((action) => placeIn(action) === -1)) return saved;
+  return { ...saved, card: { ...saved.card, actions: [...actions].sort((a, b) => placeIn(a) - placeIn(b)) } };
+}
+
 export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts }: EmitInput): Emitted {
+  const refusal = buttonRefusal(params.actions);
+  if (refusal) return { status: "refused", refusal };
+  const words = params.reply?.trim();
+  if (words && words.length > REPLY_MAX) return { status: "refused", refusal: `Card refused: reply is at most ${REPLY_MAX} characters; say it shorter. The card and its thread are unchanged.` };
   const cardId = namedCardId(params.id, writer);
   const place = cardId ? placeOfCard(store, cardId, owner) : undefined;
   const read = place ? store.files.read(place) : undefined;
@@ -102,10 +122,14 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
   const written = { owner: made.saved.owner, cardId: made.saved.card.id };
   // First, so a reader never sees a card whose picture is not there.
   for (const { name, bytes } of pictured.copies) store.files.keepPicture(written, name, bytes);
-  const kept = store.files.put(made.saved);
+  const saved = inWritersOrder(made.saved, params.actions);
+  const kept = store.files.put(saved);
   if (!kept.ok) return { status: "refused", refusal: kept.message };
-  if (made.reply) store.files.addMessage(written, made.reply);
+  // The kit gives the line on an open card alone. The captain's words come with an answer, which closes the
+  // card, so the reply to them is on a closed one.
+  const reply = made.reply ?? (words ? { who: writer.role, text: words, at: now, ...(params.answers_message !== undefined ? { answersMessage: params.answers_message } : {}) } : undefined);
+  if (reply) store.files.addMessage(written, reply);
   store.agents.keep(written, agent);
   store.index.follow(cardPaths(written).card);
-  return { status: "shown", saved: made.saved };
+  return { status: "shown", saved, pictures: pictured.copies.length };
 }

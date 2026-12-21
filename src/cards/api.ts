@@ -37,7 +37,8 @@ export type EmitRequest = {
   cwd?: string;
 };
 export type EmitAnswer =
-  | { status: "shown"; cardId: string; title: string; revision: number }
+  /** `pictures`: how many Crew keeps a copy of for this version. */
+  | { status: "shown"; cardId: string; title: string; revision: number; pictures: number }
   /** The checks refused the card; nothing was written. The words are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of an `emit_card` call. */
@@ -48,6 +49,7 @@ type Scope = { projectId?: string; caller?: Caller };
 /** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
 export type ListRequest = Scope & { state?: CardState; limit?: number };
 export type SearchRequest = ListRequest & { words: string };
+/** `cardId` is a card's whole id, or with a `caller` the short one that agent gave its own card. */
 export type ReadRequest = Scope & { cardId: string };
 
 /** A card as the index knows it. A file it cannot read is a row too: `newer` or `broken`. */

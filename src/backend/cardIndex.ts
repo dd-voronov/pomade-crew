@@ -10,6 +10,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { cardIndexEntry, cardPaths, type CardOwner, cardPlaceOf, type CardPlace, type CardState, parseCardFile } from "pomade-kit/cards";
 
 import type { CardList, CardRow } from "../cards/api.ts";
+import { comesBackAt } from "../cards/putOff.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
 import { decodeEntities } from "./htmlTags.ts";
 
@@ -27,7 +28,8 @@ const SCHEMA = `
     related_projects TEXT,          -- a JSON list of project ids
     task_id TEXT, session TEXT, revision INTEGER,
     created_at INTEGER, revised_at INTEGER, closed_at INTEGER,
-    answer_button TEXT, answer_label TEXT, answer_words TEXT
+    answer_button TEXT, answer_label TEXT, answer_words TEXT,
+    comes_back_at INTEGER           -- when a card its answer put off is raised again
   );
   CREATE INDEX cards_owner ON cards (owner_kind, owner_id, state);
   CREATE INDEX cards_card_id ON cards (card_id);
@@ -44,6 +46,8 @@ export type CardIndex = {
   list(query: CardQuery): CardList;
   /** The readable cards whose title or body has every word, a word's beginning counting, best first. */
   search(words: string, query: CardQuery): CardList;
+  /** The answered cards that come back, and when, the soonest first. */
+  putOffs(): { place: CardPlace; at: number }[];
   /** Every place a card of this id is in. */
   placesOf(cardId: string): CardPlace[];
   close(): void;
@@ -98,6 +102,7 @@ function rowOf(path: string, text: string): { values: Values; body: string } {
       answer_button: entry.answerButton,
       answer_label: entry.answerLabel,
       answer_words: entry.answerWords,
+      comes_back_at: comesBackAt(read.saved) ?? null,
     },
     body: bodyText(read.saved.card.body),
   };
@@ -234,6 +239,11 @@ export function openCardIndex(file: string, files: CardFiles): CardIndex {
       if (match === "") return { count: 0, cards: [] };
       return select("card_text JOIN cards ON cards.id = card_text.rowid", ["card_text MATCH ?"], [match], "bm25(card_text, 4.0, 1.0), cards.path", query);
     },
+    putOffs: () =>
+      (db.prepare("SELECT path, comes_back_at AS at FROM cards WHERE comes_back_at IS NOT NULL ORDER BY comes_back_at, path").all() as { path: string; at: number }[]).flatMap(({ path, at }) => {
+        const place = cardPlaceOf(path);
+        return place ? [{ place, at }] : [];
+      }),
     placesOf: (cardId) =>
       (db.prepare("SELECT path FROM cards WHERE card_id = ? ORDER BY path").all(cardId) as { path: string }[]).flatMap(({ path }) => {
         const place = cardPlaceOf(path);

@@ -32,9 +32,11 @@ write one when it needs your choice or has a result you should see, and never fo
 - The agent ends its turn and waits for nothing. When you answer, Crew types your answer into its session.
 - With `pomade-crew-card show`, `list` and `search` the agent reads the cards there are, so it does not ask you
   twice. `list` and `search` cover its project unless it asks for all.
+- A button can put a card off to a time ("Not until Monday"). The card closes when you press it, and Crew puts
+  the same card up again at that time, with a notice.
 - Crew merges nothing and deletes nothing when you press a button: your choice goes to the agent, which
   carries it out.
-- A card's buttons and questions are all you can answer with: a reply the agent writes on a card is not shown in
-  Crew.
+- The agent can answer the words you sent with a button: it puts the card up again as a note, with its reply in
+  the card's thread.
 
 The command works only in a terminal of Pomade, with Pomade open.

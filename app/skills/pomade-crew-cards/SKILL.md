@@ -21,8 +21,10 @@ what is wrong with it; a file written by hand skips all three.
 
 ## Steps
 
-1. Write the body, an HTML fragment, to a file in a temporary folder outside the repository.
-2. Run `pomade-crew-card emit`. `Card shown: <title> (<id>)` means the card is up; keep the id.
+1. Write the body, an HTML fragment, to a file outside the repository: in your session's scratch
+   folder if it has one, else in the folder `mktemp -d` makes and prints.
+2. Run `pomade-crew-card emit`. `Card shown: <title> (<id>)` means the card is up, and says how many
+   pictures Crew kept.
    `code: REFUSED` means nothing was shown: do what the message says and run it again.
    `code: VALIDATION_ERROR` means the call itself is wrong; the answer lists the flags.
 3. After a decision, finish what does not depend on it and end your turn. **The answer arrives in this
@@ -35,9 +37,14 @@ what is wrong with it; a file written by hand skips all three.
 |---|---|
 | `pomade-crew-card emit --title "<title>" --body-file <file>` | shows a note; with `--actions-json`, a decision |
 | `pomade-crew-card emit --id <id> …` | with the id of your own open card: replaces it with the new version |
-| `pomade-crew-card show <id>` | one card: its state, the answer, its body and its thread |
+| `pomade-crew-card show <id>` | one card: its state, the answer, whether it asks, its buttons, its body and its thread |
 | `pomade-crew-card list` | this project's cards; `--state open`, `answered` or `withdrawn`; `--all` for every project |
 | `pomade-crew-card search <words>` | the cards whose title or body has the words; the flags of `list` |
+
+**Ids:** give your card an `--id` of your own: lowercase words joined by hyphens, at most 64 characters,
+the subject first (`bakery-oven`). It comes back as `card-<8 characters of your session>-bakery-oven`, so
+two agents' ids never meet. `show` and a later `emit --id` take either form for your own card, and
+another agent's card by its whole id only.
 
 Give `--actions-json` the JSON itself or `@<file>`. Before asking something, `search` for it: the user
 may have answered it already. `pomade-crew-card emit --help --full` prints every flag in full. The ones
@@ -94,16 +101,42 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 - **The first mate, tasks, reports, runbooks, `crew-…-axi` commands and other tools** the rules name do
   not exist here; `pomade-crew-card` has only the four commands above. What a rule tells you to report
   or hand to the first mate, say to the user in this session.
-- **Close and reply:** a card is not closed by a command. When yours is out of date, emit it again
-  under its id with what holds now. To answer the user's words on a card, do the same with `--reply`.
-- **Effects:** Crew merges and discards nothing. On Merge or Discard the choice comes to you like any
-  other: carry it out yourself, exactly as pressed.
-- **A new card shows at once,** not at your turn's end.
+- **A card shows at once,** not at your next report or your turn's end.
+- **Closing:** there is no `crew-card-axi close`. When your card is out of date, emit it again under its
+  id with what holds now; without `--actions-json` it becomes a note.
+- **Replying:** the user's words come with a button's press, which closes the card. Answer by emitting it
+  again under its id, as a note, with `--reply`: a line of at most 4000 characters in the card's thread,
+  which the user sees on the card. An answered card comes back only as a note, and a note they closed
+  not at all: a new question is a new card.
+- **Merge and Discard:** Crew performs neither. The choice comes to you like any other: carry it out
+  yourself, exactly as pressed.
+- **"Not until…":** only `until` with kind `date` works. The press comes to you as the answer, and Crew
+  raises the same card again at that time. The kinds `close`, `event` and `word` are refused.
+- **The effects `open` and `request_write`** are refused: Crew opens no settings and sends no write.
+- **Width:** a card is as wide as the user's setting, 560 or 800 px. `--width wide` or `full` asks for
+  more room, and never makes a card narrower.
+- **Not in a body here:** an inline `<script>` never runs, so nothing that needs `inf.action`,
+  `inf.stage` or a control that redraws works; the markup alone must say everything. Buttons with
+  `data-inf-draft` or `data-inf-action` do nothing. A `data-inf-copy` block has no Copy button, and a
+  `data-inf-tradeoff` table stays a table, with no chart. Font files are not loaded.
 - **Pictures:** name the file, `<img src="<path>" alt="…">`, and Crew keeps a copy with the card. The path
   is absolute, or relative to the folder you run the command in. The file is a PNG, JPEG or WebP of at
   most 8 MB, and `alt` says what it shows; else the card is refused. Do not name a picture by its web
   address: it is not shown. A drawing can be inline `<svg>`. Recordings, sound clips and data files are
   refused.
+
+**What the command checks,** and refuses with the reason:
+
+- two or three buttons and one default; a button that says merge carries the merge effect;
+- each required question unpicked, a default marked on each optional one, and a Something else row or
+  `data-inf-options-only` on each that offers options;
+- no password field, no control named `anything_else`, no escaped markup, no figure text under 11 px, a
+  whole `data-inf-tradeoff` table, a body of at most 64 KB;
+- on a merge card: `--risk`, `--required-actions-json`, its headings in order, and its pictures or the
+  reason for none.
+
+The other rules on wording, length, layout and figures are style. Nothing refuses a card for them; follow
+them all the same.
 
 ## The rules: how to call `emit`
 

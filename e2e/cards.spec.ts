@@ -143,6 +143,7 @@ test("a card's picture is kept beside it, and one that is not there refuses the 
   await writeFile(join(crew.tmp, "shots/shelf.png"), picture);
   const emitted = await crew.card(["emit", "--id", "shelf", "--title", "The shelf", "--body", '<p>Now:</p><img src="shots/shelf.png" alt="An empty shelf">']);
   const cardId = idOf(emitted.stdout);
+  expect(emitted.stdout).toBe(`result: "Card shown: The shelf (${cardId}). Crew keeps a copy of 1 picture with it."\n`);
   const saved = await cardIn(fileOf(crew, cardId));
   const name = /crew-picture:([0-9a-f]{32}\.png)/.exec(saved.card.body)?.[1] ?? "none";
   expect(saved.card.body).toBe(`<p>Now:</p><img src="crew-picture:${name}" alt="An empty shelf" width="1" height="1">`);
@@ -200,6 +201,58 @@ test("answering a card writes its file, takes the answer to the agent that wrote
   expect(crew.fake.sentAgentTexts).toEqual([{ tabId: AGENT.tabId, text }]);
   await expect.poll(() => crew.fake.notices).toEqual([]);
   expect((await crew.card(["show", cardId])).stdout).toContain(`state: answered\nanswer:\n  text: ${JSON.stringify(words)}\n  revision: 1\n`);
+});
+
+test("a put-off card comes back at its time with a notice, also when Crew did not run then", async ({ crew }) => {
+  const putOff = async (id: string, wait: number): Promise<{ cardId: string; at: number }> => {
+    const at = Date.now() + wait;
+    const actions = JSON.stringify([
+      { id: "buy", label: "Buy flour", default: true },
+      { id: "later", label: "Not until later", until: { kind: "date", at: new Date(at).toISOString() } },
+    ]);
+    const cardId = idOf((await crew.card(["emit", "--id", id, "--title", `Buy ${id}?`, "--body", "<p>One bag left.</p>", "--actions-json", actions])).stdout);
+    expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "later" })).toMatchObject({ status: "answered" });
+    return { cardId, at };
+  };
+  const stateOf = async (cardId: string): Promise<unknown> => {
+    const { state, revision } = await cardIn(fileOf(crew, cardId));
+    return { state, revision };
+  };
+  const keys = (): (string | undefined)[] => crew.fake.notices.map(({ key }) => key);
+
+  const flour = await putOff("flour", 6000);
+  await expect.poll(keys).toEqual([]);
+  expect((await crew.card(["show", "flour"])).stdout).toContain(`\ncomes_back: ${JSON.stringify(new Date(flour.at).toISOString())}\n`);
+  await expect.poll(() => stateOf(flour.cardId), { timeout: 15_000 }).toEqual({ state: "open", revision: 2 });
+  expect(Date.now()).toBeGreaterThanOrEqual(flour.at);
+  await expect.poll(keys).toEqual([flour.cardId]);
+  expect(await crew.fake.callApi("cards.answer", { cardId: flour.cardId, revision: 2, button: "buy" })).toMatchObject({ status: "answered" });
+
+  const sugar = await putOff("sugar", 4000);
+  await crew.stopBackend();
+  await expect.poll(() => Date.now()).toBeGreaterThan(sugar.at);
+  expect(await stateOf(sugar.cardId)).toEqual({ state: "answered", revision: 1 });
+  await crew.startBackend();
+  await expect.poll(() => stateOf(sugar.cardId)).toEqual({ state: "open", revision: 2 });
+  await expect.poll(keys).toEqual([sugar.cardId]);
+});
+
+test("a button Crew has nothing behind refuses the card", async ({ crew }) => {
+  const refused = await crew.card(["emit", "--title", "Sign in?", "--body", "<p>GitHub.</p>", "--actions-json", JSON.stringify([{ id: "open", label: "Open settings", default: true, effect: { kind: "open", target: "settings" } }, { id: "wait", label: "Wait" }])]);
+  expect(refused).toMatchObject({ exitCode: 1, stdout: expect.stringMatching(/^error: "Card refused: action \\"open\\" opens a page of the app, and Crew opens none.*"\ncode: REFUSED\n$/) });
+  expect(await files(crew)).toEqual([]);
+});
+
+test("show takes the short id, and prints whether the card asks, its buttons in the writer's order, the default and a reply", async ({ crew }) => {
+  const cardId = idOf((await crew.card(["emit", "--id", "flour", "--title", "Buy flour?", "--body", "<p>One bag left.</p>", "--asking", "--actions-json", CHOICES])).stdout);
+  const shown = (await crew.card(["show", "flour"])).stdout;
+  expect(shown).toContain(`id: ${cardId}\n`);
+  expect(shown).toContain("\nasking: true\nactions[2]{id,label,default}:\n  buy,Buy flour,true\n  wait,Wait,false\n");
+  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "buy", words: "How many?" })).toMatchObject({ status: "answered" });
+  expect((await crew.card(["emit", "--id", cardId, ...NOTE, "--reply", "Two bags."])).stdout).toContain("Card shown");
+  const replied = (await crew.card(["show", cardId])).stdout;
+  expect(replied).toContain("\nasking: false\n");
+  expect(replied).toMatch(/thread\[1\]\{number,who,text,at\}:\n {2}2,crewmate,Two bags\.,/);
 });
 
 test("show prints an answer whole that was too long to send whole", async ({ crew }) => {

@@ -1,6 +1,6 @@
 // Crew's backend (the manifest's `backend`): Pomade starts it and stops it with itself. It is the one
 // process that writes the cards folder; it keeps the card index, serves the card API to Crew's command and
-// UI through Pomade, raises the open cards' notices and takes answers to the agents.
+// UI through Pomade, raises the open cards' notices, takes answers to the agents and raises put-off cards again.
 
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -16,6 +16,7 @@ import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import { cardNotices } from "./cardNotices.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
+import { putOffs } from "./putOffs.ts";
 import { watchCards } from "./watchCards.ts";
 
 const say = (words: string): void => void process.stdout.write(`${new Date().toISOString()} ${words}\n`);
@@ -46,7 +47,9 @@ function start(workspace: string, state: string): void {
   const changed = (change: CardsChanged): void => {
     publish(change);
     notices.follow();
+    comingBack.follow();
   };
+  const comingBack = putOffs({ store, changed, say });
   const delivery = answerDelivery({
     state,
     agentOf: (place) => writerOfCard(store, place),
@@ -63,6 +66,7 @@ function start(workspace: string, state: string): void {
     say,
   });
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
+  comingBack.follow();
   const pomade = stayConnected(
     { role: "backend" },
     {
@@ -87,6 +91,7 @@ function start(workspace: string, state: string): void {
   const stop = (): void => {
     watching.stop();
     delivery.stop();
+    comingBack.stop();
     pomade.stop();
     index.close();
     process.exit(0);

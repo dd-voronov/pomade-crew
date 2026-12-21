@@ -29,10 +29,10 @@ backend's modules from the command, the UI or `src/cards/`.
 
 ## Creating a card
 
-`emitCard` (`src/backend/emitCard.ts`) is the one way in. It finds the card the call's `id` names, checks and
+`emitCard` (`src/backend/emitCard.ts`) is the one way in. It refuses a button Crew has nothing behind, finds the card the call's `id` names, checks and
 reads the body's pictures, runs the kit's `createCard`, and then without a pause copies the pictures, writes
 the file, keeps the writer's tab and session, and makes the index entry. A refused call shows nothing and gives
-the kit's words.
+its reason, in the kit's words where the kit has the check.
 
 - **The writer** is a session with no task of Crew's. Its card ids are `card-<scope>-<id>`, the scope eight
   characters made from the session's id, so a session resumed in another tab still revises its own cards, and
@@ -43,16 +43,23 @@ the kit's words.
 - **Who wrote it,** as the list and the card name it, is the agent tab's title.
 - **The same `id` again** revises an open card, and the replaced version goes into its thread. An answered
   decision or merge card comes back only as a note; a note the Owner pressed "Got it" on stays closed.
+- **Buttons refused** (`src/cards/buttonRefusal.ts`): one with the effect `open` or `request_write`, and one
+  whose `until` waits for a task's close, an event or the captain's word. The refusal says what to write
+  instead. An `until` with a date is taken ("Putting a card off").
+- **The buttons' order** in the file is the writer's. On a card with buttons of the app's own (a merge card)
+  it is the kit's, the default last.
 - **A merge or discard button** needs a task to act on; the writer's scope stands as the task id.
 - **A message of the captain's** in the thread that no line answers makes the next revision answer it, with
   `reply`. Nothing in Crew writes such a message.
+- **`reply`** is a line on the card's thread, at most 4000 characters, whatever state the card was in: the
+  captain's words come with an answer, so the note that replies to them revises an answered card.
 
 ## The index
 
 `src/backend/cardIndex.ts` keeps a SQLite database that answers lists and searches. It is made anew from the
 files at every start and follows them after. `cards` holds a row a file, by its `path`: `status` (`ok`,
 `newer`, `broken`) with the `reason`, a `digest` of the text, `card_id`, `owner_kind`, `owner_id`, and the kit's
-`cardIndexEntry` attributes. `card_text` is full-text (FTS5) over the `title` and the words of the `body`. A
+`cardIndexEntry` attributes, and `comes_back_at` for a card that is put off. `card_text` is full-text (FTS5) over the `title` and the words of the `body`. A
 file in a newer format, a broken one and one with a name no card has are rows; `*.tmp` files are not.
 `watchCards.ts` follows the folder, so a file changed by a sync or an editor is indexed within a moment.
 
@@ -64,7 +71,7 @@ it `POMADE_TAB_ID` and `POMADE_PROJECT_ID`.
 | Verb | Does, and its flags |
 |---|---|
 | `emit` | puts a card up. Flags are made from the parameters of `emit_card`: `--title`, `--body` or `--body-file`, `--id`, `--actions-json <json>` (or `@file`), `--risk <json>`, `--required-actions-json <json>` and others; `--input` takes the whole call as JSON. `emit --help` lists them, `--full` in every word |
-| `show <card-id>` | one card: state, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent |
+| `show <card-id>` | one card: state, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off |
 | `list` | this project's cards, open first; `--state open\|answered\|withdrawn`, `--all` (every project), `--limit <n>` (30) |
 | `search <words>` | cards whose title or body has every word; the flags of `list` |
 
@@ -72,7 +79,7 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 
 | Answer | Exit |
 |---|---|
-| `result: "Card shown: <title> (<id>)"` | 0 |
+| `result: "Card shown: <title> (<id>)"`, and with pictures `. Crew keeps copies of <n> pictures with it.` | 0 |
 | `error: …`, `code: REFUSED` — the card was refused | 1 |
 | `error: …`, `code: NOT_FOUND` — `show` of a card there is not | 1 |
 | `error: …`, `code: NO_CHANNEL` — not a Pomade terminal, Pomade closed, or the backend not answering | 1 |
@@ -81,6 +88,7 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 - `emit`'s flags, help and refusals are Infinitary's code, ported (`src/process/ported/core/axi/`). The kit's
   words call the command `crew-card-axi emit`; `namingTheCommand` (`src/cards/cardCall.ts`) gives them the
   name that runs.
+- **A card's id:** `show` and `emit --id` take the whole id, or the short one the agent gave its own card.
 - The command reads `--body-file` and `@file` itself, with the agent's own rights.
 - **Parameters not offered,** since Crew would take them and do nothing: `files`, `reads`, `sql`,
   `presentation`, `since_seen`, `parts`, `validation_request`, `allows`, `standing`, `contribution_reason`,
@@ -160,6 +168,19 @@ Infinitary's rules:
 - **Filling in.** `fill` puts a draft, or a card's saved answers, back into the controls; an answered card's are
   locked.
 
+## Putting a card off
+
+A button whose `until` has the kind `date` ("Not until Monday") answers the card like any other: it closes, and
+the agent gets the answer. At that time `putOffs` (`src/backend/putOffs.ts`) raises the same card again, as
+Infinitary does: open, under its own id, with its body and buttons, and with its notice. It is the card's next
+revision, so the answer that put it off stays in the thread.
+
+- **When** is read from the card's file (`comesBackAt`, `src/cards/putOff.ts`) through the index, so nothing else
+  is kept. A time that passed while the backend was not running comes at its start.
+- **The clock** is looked at each minute while a card waits, and at its time.
+- **A card revised meanwhile** is not raised: its agent has replaced it with a note.
+- **At emit** the kit refuses a time that has passed or is no time, and an `until` beside an effect.
+
 ## The answer's way to the agent
 
 **The text** is `answerText` (`src/cards/answerText.ts`): one line saying that it is the captain's answer, to
@@ -237,13 +258,15 @@ through Pomade's broker (`host.apps.call("pomade-crew", …)`).
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision }`, `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
+| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
 | `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace |
 | `cards.answer` | `{ cardId, revision, button, words?, answers?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
+
+With a `caller`, a `cardId` may be the short id that agent gave its own card.
 
 Of an id that is in two projects' folders, a call means the card of the project it asks about. A `CardRow` of a
 file that cannot be read has `status` `newer` or `broken` and a `reason` instead of the card's attributes, and
@@ -268,7 +291,7 @@ is closed are not told: a frame reads when it connects.
 
 | Where | Covers |
 |---|---|
-| `src/backend/*.test.ts` | creating, the API, the index, the watch, notices, delivery, the body's tags |
+| `src/backend/*.test.ts` | creating, the API, the index, the watch, notices, delivery, put-off cards, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
 | `src/ui/**/*.test.ts` | the body's document and bridge hash, the footer's buttons, routes, times |
 | `src/command/toon.test.ts` | the command's answer format |
@@ -280,8 +303,9 @@ is closed are not told: a frame reads when it connects.
 
 **What a card asks for and Crew does not do**
 
-- **A button performs nothing.** Crew merges and discards nothing, opens no settings, grants no write, and a
-  "Not until…" choice raises no card again: the press reaches the agent as an answer.
+- **Merge and Discard perform nothing:** the press reaches the agent as an answer, and the agent carries it out.
+- **A put-off button pressed after its time** closes the card and raises it again at once, as in Infinitary.
+- **Two Macs with Crew running on one synced workspace** each raise a put-off card.
 - **`width`, `asking`, `answering` and `design_only`** are taken and change nothing on the screen; the card's
   width is the Owner's setting.
 - **The thread is not on the screen:** an agent's `reply` is read with `show` alone, and the Owner has no way to

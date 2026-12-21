@@ -11,6 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { CARD_METHODS, type Caller, type CardList, type CardRow, type EmitAnswer, type ReadAnswer } from "../cards/api.ts";
 import { answerWords } from "../cards/answerText.ts";
 import { CARD_CALL, CARD_COMMAND } from "../cards/cardCall.ts";
+import { comesBackAt } from "../cards/putOff.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
@@ -42,6 +43,12 @@ type Connection = AppToolConnection & { ask: Call; caller: Caller };
 
 const time = (at: number): string => new Date(at).toISOString();
 
+/** What `emit` prints for a card that is up. */
+function shownWords({ title, cardId, pictures }: Extract<EmitAnswer, { status: "shown" }>): string {
+  const kept = pictures === 0 ? "" : `. Crew keeps ${pictures === 1 ? "a copy of 1 picture" : `copies of ${pictures} pictures`} with it.`;
+  return `Card shown: ${title} (${cardId})${kept}`;
+}
+
 /** A call to the backend as the ported command table makes it; only `emit_card` is one. */
 async function emit(ask: Call, caller: Caller, cwd: string, params: Record<string, unknown>): Promise<AppToolReply> {
   const { body_file: path, ...rest } = params;
@@ -58,7 +65,7 @@ async function emit(ask: Call, caller: Caller, cwd: string, params: Record<strin
   const made = (await ask(CARD_METHODS.emit, request as JsonValue)) as EmitAnswer;
   switch (made.status) {
     case "shown":
-      return { kind: "answer", answer: { text: `Card shown: ${made.title} (${made.cardId})` } };
+      return { kind: "answer", answer: { text: shownWords(made) } };
     case "refused":
       return { kind: "answer", answer: { text: made.refusal, refused: "refused" } };
     case "invalid":
@@ -86,6 +93,7 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
   if (read.status !== "ok") return { id: cardId, state: read.status, reason: read.reason };
   const { saved, thread } = read;
   const { card } = saved;
+  const back = comesBackAt(saved);
   return {
     id: card.id,
     title: card.title,
@@ -98,6 +106,7 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
             revision: saved.answered.revision,
             at: time(saved.answered.at),
           },
+          ...(back !== undefined ? { comes_back: time(back) } : {}),
         }
       : {}),
     ...(saved.state === "withdrawn" ? { withdrawn: { ...(saved.withdrawn.reason !== undefined ? { reason: saved.withdrawn.reason } : {}), at: time(saved.withdrawn.at) } } : {}),
@@ -105,7 +114,8 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
     revision: saved.revision,
     created: time(card.createdAt),
     revised: time(saved.revisedAt),
-    ...(card.actions.length > 0 ? { actions: card.actions.map(({ id, label }) => ({ id, label })) } : {}),
+    asking: card.asking === true,
+    ...(card.actions.length > 0 ? { actions: card.actions.map(({ id, label, default: isDefault }) => ({ id, label, default: isDefault === true })) } : {}),
     body: card.body,
     ...(thread.length > 0 ? { thread: thread.map(({ number, who, text, at }) => ({ number, who, text, at: time(at) })) } : {}),
   };

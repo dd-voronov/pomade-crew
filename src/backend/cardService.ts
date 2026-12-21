@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { isAbsolute } from "node:path";
 
-import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, savedCardSchema } from "pomade-kit/cards";
+import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
@@ -123,7 +123,17 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
     return { ...(owner ? { owner } : {}), ...(state ? { state } : {}), ...(limit !== undefined ? { limit: limit as number } : {}) };
   };
 
-  const placeOf = async (params: Params): Promise<CardPlace | undefined> => placeOfCard(store, neededText(params, "cardId"), await scopeOf(params));
+  /** The card a call names: by its whole id, or by the short one its writer gave, which the caller's session completes. */
+  const placeOf = async (params: Params): Promise<CardPlace | undefined> => {
+    const cardId = neededText(params, "cardId");
+    const owner = await scopeOf(params);
+    const whole = placeOfCard(store, cardId, owner);
+    const caller = whole ? undefined : callerOf(params);
+    if (!caller) return whole;
+    const tab = await tabOf(caller);
+    const own = namedCardId(cardId, writerOf({ tabId: caller.tabId, sessionId: tab?.sessionId ?? null }, tab?.title));
+    return own === undefined ? undefined : placeOfCard(store, own, owner);
+  };
 
   const wayTo = async (place: CardPlace, pomade: AgentTabsCalls): Promise<AgentWay> =>
     wayToAgent(writerOfCard(store, place), await pomade.list(), { workspace, owner: place.owner });
@@ -168,7 +178,7 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
       }
       const { card, owner, revision } = made.saved;
       changed({ cards: [{ cardId: card.id, owner }] });
-      return answer({ status: "shown", cardId: card.id, title: card.title, revision });
+      return answer({ status: "shown", cardId: card.id, title: card.title, revision, pictures: made.pictures });
     },
 
     [CARD_METHODS.list]: async (raw) => answer(store.index.list(await queryOf(paramsOf(raw)))),

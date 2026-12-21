@@ -76,6 +76,17 @@ it("puts a card in the project its tab is in now, tells it, and reads it back wi
   expect(await call("cards.read", { cardId: "card-none" })).toEqual({ status: "missing" });
 });
 
+it("reads an agent's own card by its short id, and another agent's by the whole one alone", async () => {
+  const { call } = await service();
+  const { cardId } = (await call("cards.emit", { caller, params })) as { cardId: string };
+  const other = { ...caller, tabId: "tab-2" };
+  expect(await call("cards.read", { cardId: "flour", caller })).toMatchObject({ status: "ok", saved: { card: { id: cardId } } });
+  expect(await call("cards.read", { cardId: "flour", caller: other })).toEqual({ status: "missing" });
+  expect(await call("cards.read", { cardId, caller: other })).toMatchObject({ status: "ok" });
+  expect(await call("cards.read", { cardId: "flour", projectId: "quizlab" })).toEqual({ status: "missing" });
+  expect(await call("cards.read", { cardId: "Not an id", caller })).toEqual({ status: "missing" });
+});
+
 it("makes no card when Pomade cannot say whose tab it is", async () => {
   const { store, told, call } = await service(silent);
   await expect(call("cards.emit", { caller, params })).rejects.toThrow("no answer");

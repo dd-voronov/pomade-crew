@@ -89,6 +89,44 @@ describe("emitCard", () => {
     expect(emit(store, { id: "flour" })).toMatchObject({ status: "shown", saved: { revision: 3 } });
   });
 
+  it("puts a reply on the thread of an answered card too, where the captain's words closed it", () => {
+    const store = testStore();
+    emit(store, { id: "flour", actions: CHOICES });
+    expect(store.files.answer(place, { button: "buy", revision: 1, words: "Two bags?", at: NOW + 1 })).toMatchObject({ ok: true });
+    expect(refusalOf(emit(store, { id: "flour", reply: "x".repeat(4001) }))).toContain("reply is at most 4000 characters");
+    expect(emit(store, { id: "flour", reply: " Yes, two. " }, { now: NOW + 2 })).toMatchObject({ status: "shown", saved: { revision: 2, state: "open" } });
+    expect(store.files.thread(place)).toMatchObject([{ kind: "version" }, { kind: "message", message: { who: "crewmate", text: "Yes, two.", at: NOW + 2 } }]);
+  });
+
+  it("keeps the buttons in the writer's order, the default where the writer put it", () => {
+    const store = testStore();
+    const made = emit(store, { id: "flour", actions: [...CHOICES, { id: "ask", label: "Ask the mill" }] });
+    expect(made).toMatchObject({ saved: { card: { actions: [{ id: "buy", default: true }, { id: "wait" }, { id: "ask" }] } } });
+    expect(store.files.read(place)).toMatchObject({ saved: made.status === "shown" ? made.saved : {} });
+  });
+
+  it.each<[string, Partial<NonNullable<EmitCardParams["actions"]>[number]>, string]>([
+    ["opens a page", { effect: { kind: "open", target: "settings" } }, "Crew opens none from a card. Drop its effect"],
+    ["sends a write", { effect: { kind: "request_write", ask: "w-1" } }, "Crew sends none. Drop its effect"],
+    ["waits for a task", { until: { kind: "close", task: "T-1" } }, "Crew has no tasks. Give its until kind date"],
+    ["waits for an event", { until: { kind: "event", integration: "github", event: "merged" } }, "Crew hears of none. Give its until kind date"],
+    ["waits for the captain's word", { until: { kind: "word" } }, "no way for them to ask. Give its until kind date"],
+  ])("refuses a button that %s, since its press would do nothing", (_what, over, words) => {
+    const store = testStore();
+    const refusal = refusalOf(emit(store, { id: "flour", actions: [CHOICES[0]!, { ...CHOICES[1]!, ...over }] }));
+    expect(refusal).toMatch(/^Card refused: action "wait" .* Nothing was shown\.$/);
+    expect(refusal).toContain(words);
+    expect(store.files.paths()).toEqual([]);
+  });
+
+  it("takes a button that puts the card off to a time still to come", () => {
+    const store = testStore();
+    const later = (at: string): Emitted => emit(store, { id: "flour", actions: [CHOICES[0]!, { ...CHOICES[1]!, until: { kind: "date", at } }] });
+    expect(refusalOf(later(new Date(NOW).toISOString()))).toContain("has already passed");
+    expect(refusalOf(later("Monday"))).toContain("is not a time");
+    expect(later(new Date(NOW + 1000).toISOString())).toMatchObject({ status: "shown", saved: { card: { actions: [{ id: "buy" }, { until: { kind: "date", at: NOW + 1000 } }] } } });
+  });
+
   it("writes the first mate's reply alone on the thread of any card", () => {
     const store = testStore();
     emit(store, { id: "flour" });
@@ -110,6 +148,8 @@ describe("emitCard", () => {
     const body = `<p>Look:</p><figure class="inf-pictures"><img  alt="The &amp; new" src='shots/after.png'><img src="${absolute.replace("&", "&amp;")}" alt="Old" width="900"></figure><img src="shots/after.png" alt="Again"><img alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`;
     const made = emit(store, { id: "flour", body }, { cwd: store.tmp });
     if (made.status !== "shown") throw new Error(refusalOf(made));
+    // A file the body names twice is one copy.
+    expect(made.pictures).toBe(2);
     const { card } = made.saved;
     const [after, before, again] = card.pictures ?? [];
     expect(card.pictures).toHaveLength(3);

@@ -10,7 +10,7 @@ import { type CardDraft, type CardPlace, type CardPopup, CardView, type GivenAns
 import { useCardWidth } from "../cards/cardWidth";
 import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
-import { answerCard, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
+import { answerCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
@@ -64,11 +64,13 @@ export type CardPageProps = {
   popup?: CardPopup;
   /** Something else covers the card: the Owner does not see it. */
   covered?: boolean;
+  /** Shows a file beside the card; without it a file opens in its project. `path` is relative to the workspace. */
+  onOpenBeside?: (file: { projectId: string; path: string }) => void;
   /** An answer of the Owner's was taken. */
   onAnswered?: () => void;
 };
 
-export function CardPage({ host, project, cardId, popup, covered = false, onAnswered }: CardPageProps): ReactElement | null {
+export function CardPage({ host, project, cardId, popup, covered = false, onOpenBeside, onAnswered }: CardPageProps): ReactElement | null {
   const pictures = useRef<CardPictures>({});
   // The card, or the row of its file when Crew cannot read it: the row knows the file's path.
   const load = useCallback(async (): Promise<Shown> => {
@@ -151,6 +153,20 @@ export function CardPage({ host, project, cardId, popup, covered = false, onAnsw
       return isSilent(error) ? SILENT : "The agent could not be opened. Something went wrong in Crew.";
     }
   };
+  const openFile = async ({ link, at, apart }: { link: number; at: number; apart: boolean }): Promise<string | undefined> => {
+    const named = card.links[link]?.paths[at] ?? "";
+    try {
+      const file = await findFile(host, project.id, cardId, link, at);
+      if (file.status === "missing") return `File not found: ${named} was moved or deleted.`;
+      const { path, projectId } = file;
+      if (onOpenBeside && !apart) onOpenBeside({ path, projectId });
+      else await host.tabs.openFile({ path, projectId });
+      return undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the file was not opened", error);
+      return isSilent(error) ? SILENT : `Pomade could not open ${named}.`;
+    }
+  };
   const pictureAt = (src: string): number => card.pictures.findIndex((picture) => picture.src === src);
   return (
     <div ref={holder} className={styles.holder}>
@@ -161,6 +177,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, onAnsw
         width={width}
         thread={card.thread}
         pictures={shown.pictures}
+        links={card.links}
         delivery={card.delivery}
         landing={card.landing}
         leftOut={card.leftOut}
@@ -174,6 +191,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, onAnsw
         place={placeOf(draftKey)}
         popup={popup}
         onOpenLink={(url) => inBackground(host.tabs.openLink({ url, projectId: project.id }), "the link was not opened")}
+        onOpenFile={openFile}
         onOpenPicture={(src) => {
           const start = pictureAt(src);
           if (start >= 0) inBackground(host.pictures.show({ paths: card.pictures.map(({ path }) => path), start }), "the picture was not shown");

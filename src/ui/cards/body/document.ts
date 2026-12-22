@@ -3,6 +3,9 @@
 
 import type { CardAnswered } from "pomade-kit/cards";
 
+import type { CardFileLink } from "../../../cards/api";
+import { withFileLinks } from "../../../cards/fileNames";
+
 import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy } from "./containment";
 import { bodyMarkup, escapeHtml } from "./html";
@@ -22,6 +25,8 @@ export type BodyParts = {
   /** The answers of an answered card, drawn as chosen; undefined while the card is open. */
   picks?: CardAnswered["answers"];
   pictures?: CardPictures | undefined;
+  /** The names in the body and the strip that files were found for. */
+  links?: readonly CardFileLink[] | undefined;
   theme?: string;
 };
 
@@ -37,7 +42,7 @@ export function withPictures(markup: string, pictures: CardPictures): string {
   });
 }
 
-export function bodyDocument({ body, strip, inset, locked, picks, pictures, theme }: BodyParts): string {
+export function bodyDocument({ body, strip, inset, locked, picks, pictures, links = [], theme }: BodyParts): string {
   const root = [
     'lang="en"',
     ...(theme ? [`data-theme="${escapeHtml(theme)}"`] : []),
@@ -45,5 +50,5 @@ export function bodyDocument({ body, strip, inset, locked, picks, pictures, them
     ...(picks ? [`data-crew-picks="${escapeHtml(JSON.stringify(picks))}"`] : []),
   ].join(" ");
   const room = inset ? `<div data-crew-inset aria-hidden="true" style="width:${inset.width}px;height:${inset.height}px"></div>` : "";
-  return `<!doctype html><html ${root}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${bodyPolicy(BRIDGE_HASH)}"><style>${BODY_STYLE}</style><script>${BRIDGE_SCRIPT}</script></head><body>${room}${strip.lead}${withPictures(bodyMarkup(body), pictures ?? {})}${strip.trail}</body></html>`;
+  return `<!doctype html><html ${root}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${bodyPolicy(BRIDGE_HASH)}"><style>${BODY_STYLE}</style><script>${BRIDGE_SCRIPT}</script></head><body>${room}${withFileLinks(strip.lead, links)}${withPictures(withFileLinks(bodyMarkup(body), links), pictures ?? {})}${withFileLinks(strip.trail, links)}</body></html>`;
 }

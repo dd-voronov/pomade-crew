@@ -21,6 +21,7 @@ import {
 import type { CardAgent } from "../cards/api.ts";
 import { buttonRefusal } from "../cards/buttonRefusal.ts";
 import { kitWords } from "../cards/cardCall.ts";
+import { proseOfCard, wordsInProse } from "../cards/fileNames.ts";
 import { cardAnswerDoneRest } from "../process/local/shared/i18n/messages.generated.ts";
 import { cardMutationText } from "../process/ported/core/orchestrator/cardMutationText.ts";
 import { ANSWER_DONE_LABEL } from "../process/ported/shared/cardLeave.ts";
@@ -30,6 +31,7 @@ import type { CardAgents } from "./cardAgents.ts";
 import type { CardFiles } from "./cardFiles.ts";
 import type { CardReviews } from "./cardReviews.ts";
 import type { CardIndex } from "./cardIndex.ts";
+import { type FoundNames, linksOf } from "./fileLinks.ts";
 
 export type CardStore = { files: CardFiles; index: CardIndex; agents: CardAgents; reviews: CardReviews };
 
@@ -49,6 +51,8 @@ export type EmitInput = {
   facts?: CardFacts;
   /** The key of the task that ends when the Owner has read this card, a note that is its answer. */
   answers?: string;
+  /** What was found for the file names in the call; undefined when that is not known. */
+  found?: FoundNames | undefined;
 };
 
 export type Emitted =
@@ -62,6 +66,11 @@ export type Emitted =
 export function placeOfCard({ index }: Pick<CardStore, "index">, cardId: string, owner?: CardOwner): CardPlace | undefined {
   const places = index.placesOf(cardId);
   return places.find((place) => owner && place.owner.kind === owner.kind && place.owner.id === owner.id) ?? places[0];
+}
+
+/** Keeps the files that the names on the card, and under it, mean now. */
+export function keepLinks({ files }: Pick<CardStore, "files">, place: CardPlace, { card }: SavedCard, found: FoundNames | undefined): void {
+  files.keepLinks(place, linksOf(wordsInProse(proseOfCard(card, files.thread(place))), found, files.links(place)));
 }
 
 /** The number of the captain's last message on a thread, unless a line since answers it. */
@@ -112,7 +121,7 @@ function withDone(saved: SavedCard, before: SavedCard | undefined, key: string |
   return noteDone ? { ...saved, card: { ...saved.card, noteDone } } : saved;
 }
 
-export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts, answers }: EmitInput): Emitted {
+export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts, answers, found }: EmitInput): Emitted {
   const refusal = buttonRefusal(params.actions);
   if (refusal) return { status: "refused", refusal };
   const words = params.reply?.trim();
@@ -166,6 +175,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
   // card, so the reply to them is on a closed one.
   const reply = made.reply ?? (words ? { who: writer.role, text: words, at: now, ...(params.answers_message !== undefined ? { answersMessage: params.answers_message } : {}) } : undefined);
   if (reply) store.files.addMessage(written, reply);
+  keepLinks(store, written, saved, found);
   if (saved.revision === 1) store.reviews.raised(written, now);
   store.agents.keep(written, agent);
   store.index.follow(cardPaths(written).card);

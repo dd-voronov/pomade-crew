@@ -10,7 +10,7 @@ import type { TaskReadAnswer } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import { answerDelivery } from "./answerDelivery.ts";
 import { ownerOfProject } from "./caller.ts";
-import { CHOICES, savedCard } from "./cards.fixture.ts";
+import { CHOICES, NO_LINKS, savedCard } from "./cards.fixture.ts";
 import { cardService } from "./cardService.ts";
 import { taskService } from "./taskService.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
@@ -50,7 +50,7 @@ async function world({ sessions = true } = {}): Promise<World> {
     const delivery = answerDelivery({ state: made.state, agentOf: () => ({ tabId: null, sessionId: "c-1" }), agentTabs, changed: () => {}, say: () => {}, now });
     const handlers = {
       ...taskService({ ...made, ...crew, agentTabs, now, firstTryMs: 50 }),
-      ...cardService({ store: crew.cards, workspace: made.workspace, agentTabs, delivery, tasks: crew.cardTasks, changed: () => {}, say: () => {}, now }),
+      ...cardService({ store: crew.cards, workspace: made.workspace, agentTabs, delivery, tasks: crew.cardTasks, links: NO_LINKS, changed: () => {}, say: () => {}, now }),
     };
     return { crew, delivery, handlers };
   };

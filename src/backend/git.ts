@@ -52,6 +52,8 @@ export type Git = {
   version(repo: string, branch: string): Promise<string | undefined>;
   /** How many files in a checkout or a worktree have changes that are not committed, new files included. */
   uncommitted(folder: string): Promise<number>;
+  /** Every file in a checkout or a worktree but the ignored ones, by its path there; one that was deleted may be among them. */
+  files(folder: string): Promise<string[]>;
   /** How many commits the branch has that main does not. */
   ahead(repo: string, branch: string): Promise<number>;
   /** The messages of those commits, the oldest first, merges left out; without the commits `besides` has as well. */
@@ -159,6 +161,7 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
     main: mainOf,
     version: versionOf,
     uncommitted: async (folder) => (await asked("read the changes", folder, "status", "--porcelain", "-z", "--no-renames")).split("\0").filter((entry) => entry !== "").length,
+    files: async (folder) => [...new Set((await asked("list the files", folder, "ls-files", "--cached", "--others", "--exclude-standard", "-z")).split("\0").filter((path) => path !== ""))],
     ahead: async (repo, branch) => Number(await asked("count the commits", repo, "rev-list", "--count", `${await mainOf(repo)}..refs/heads/${branch}`)),
     messages: async (repo, branch, besides) =>
       (await asked("read the commits", repo, "log", "--reverse", "--no-merges", "-z", "--format=%B", `${await mainOf(repo)}..refs/heads/${branch}`, ...(besides === undefined ? [] : [`^${besides}`])))

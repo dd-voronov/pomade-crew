@@ -6,7 +6,7 @@ import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEff
 import { flushSync } from "react-dom";
 
 import { shownKind } from "../../cards/shownKind";
-import type { AgentReach, CardDelivery, CardLanding, CardLeftOut, CardLine } from "../../cards/api";
+import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine } from "../../cards/api";
 import { Button } from "../core/Button";
 import { KindChip } from "../core/Chip";
 import { Menu } from "../core/Menu";
@@ -21,6 +21,7 @@ import { cardLayout, wantedWidth } from "./cardLayout";
 import styles from "./CardView.module.css";
 import { type FooterButton, footerButtons } from "./footer";
 import { LeftOut, versionOf } from "./LeftOut";
+import { Linked } from "./Linked";
 import { Thread } from "./Thread";
 
 export const CARD_WIDTHS = [560, 800] as const;
@@ -65,6 +66,8 @@ export type CardViewProps = {
   thread: readonly CardLine[];
   /** The bytes of the pictures kept beside the card's file. */
   pictures?: CardPictures;
+  /** The names on the card that files were found for. */
+  links?: readonly CardFileLink[];
   /** Where the answer is on its way to the agent; null when nothing was sent. */
   delivery: CardDelivery | null;
   /** What the press made of the card's task; null when it acts on none. */
@@ -87,6 +90,8 @@ export type CardViewProps = {
   onOpenPicture: (src: string) => void;
   onOpenPictureInTab: (src: string) => void;
   onOpenLink?: (href: string) => void;
+  /** A press on a file's name: path number `at` of link number `link`. `apart`: with Cmd, in its project and not beside the card. */
+  onOpenFile?: (file: { link: number; at: number; apart: boolean }) => Promise<Refusal>;
   /** The user did something in the body, whose events do not reach the page. */
   onActed?: () => void;
   place?: CardPlace | undefined;
@@ -96,6 +101,9 @@ export type CardViewProps = {
 
 const NO_PICKS: [] = [];
 const NONE_LEFT_OUT: [] = [];
+const NO_LINKS: [] = [];
+/** The space between a name and the menu of its files, in pixels. */
+const UNDER_NAME = 4;
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
 const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most "Anything to add?" takes, and the most a card's answers may weigh: Infinitary's. */
@@ -114,6 +122,7 @@ export function CardView({
   width = 560,
   thread,
   pictures,
+  links = NO_LINKS,
   delivery,
   landing = null,
   leftOut = NONE_LEFT_OUT,
@@ -127,6 +136,7 @@ export function CardView({
   onOpenPicture,
   onOpenPictureInTab,
   onOpenLink,
+  onOpenFile,
   onActed,
   place,
   popup,
@@ -145,6 +155,8 @@ export function CardView({
   /** The revision whose answer was taken: its buttons stay off until the card's new state is here. */
   const [taken, setTaken] = useState<number>();
   const [menu, setMenu] = useState<{ src: string; at: Point }>();
+  /** The name whose file is being chosen: its number, and where the menu stands. */
+  const [choosing, setChoosing] = useState<{ link: number; at: Point }>();
   const pressed = useRef(false);
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
@@ -216,6 +228,17 @@ export function CardView({
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(card.risk !== undefined);
   const { more, scroller, content } = useMoreBelow(place);
+  const openFile = async (link: number, at: number, apart: boolean) => {
+    setRefusal(undefined);
+    setRefusal(await onOpenFile?.({ link, at, apart }));
+  };
+  /** The body's frame says which name was pressed, and nothing holds it to those there are. */
+  const pressFile = (link: number, at: Point, apart: boolean) => {
+    const paths = links[link]?.paths ?? [];
+    if (paths.length > 1) setChoosing({ link, at: { x: at.x, y: at.y + UNDER_NAME } });
+    else if (paths.length === 1) void openFile(link, 0, apart);
+  };
+  const choices = choosing === undefined ? [] : (links[choosing.link]?.paths ?? []);
   const openMenu = useCallback((src: string, at: Point) => setMenu({ src, at }), []);
   const reveal = useCallback(
     (frame: HTMLElement, { top, height }: { top: number; height: number }) => {
@@ -285,7 +308,9 @@ export function CardView({
             </div>
           )}
           <div ref={title} className={styles.titleRow} style={charted ? { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP } : undefined}>
-            <h1 className={styles.title}>{card.title}</h1>
+            <h1 className={styles.title}>
+              <Linked text={card.title} links={links} onOpenFile={pressFile} />
+            </h1>
             {card.risk && !threadInPlace && (
               <div className={styles.chart}>
                 <RiskChart risk={card.risk} />
@@ -294,7 +319,7 @@ export function CardView({
           </div>
           {threadInPlace && (
             <div className={styles.threadInPlace}>
-              <Thread lines={thread} now={now} />
+              <Thread lines={thread} now={now} links={links} onOpenFile={pressFile} />
             </div>
           )}
           <div ref={body} className={styles.bodyArea} data-behind={threadInPlace || undefined}>
@@ -309,10 +334,12 @@ export function CardView({
                   locked={!open}
                   picks={open ? undefined : ((saved.state === "answered" ? saved.answered.answers : undefined) ?? NO_PICKS)}
                   pictures={pictures}
+                  links={links}
                   given={reading.answers}
                   onAnswers={setReading}
                   onReveal={reveal}
                   onOpenLink={onOpenLink}
+                  onOpenFile={pressFile}
                   onOpenPicture={onOpenPicture}
                   onPictureMenu={openMenu}
                   onActed={onActed}
@@ -359,10 +386,21 @@ export function CardView({
         {layout.home === "beside" && (
           <aside className={styles.thread} style={{ width: layout.thread }}>
             <h2>Thread</h2>
-            <Thread lines={thread} now={now} />
+            <Thread lines={thread} now={now} links={links} onOpenFile={pressFile} />
           </aside>
         )}
         {menu && <Menu at={menu.at} label="Picture" items={[{ label: "Open in a new tab", run: () => onOpenPictureInTab(menu.src) }]} onClose={() => setMenu(undefined)} />}
+        {choosing && choices.length > 0 && (
+          <Menu
+            at={choosing.at}
+            label={links[choosing.link]?.name ?? ""}
+            items={choices.map((path, at) => {
+              const cut = path.lastIndexOf("/");
+              return { label: path.slice(cut + 1), note: cut < 0 ? "The workspace’s folder" : path.slice(0, cut), run: (apart) => void openFile(choosing.link, at, apart) };
+            })}
+            onClose={() => setChoosing(undefined)}
+          />
+        )}
       </article>
     </div>
   );

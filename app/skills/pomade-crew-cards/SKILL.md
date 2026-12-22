@@ -122,6 +122,10 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
   `inf.stage` or a control that redraws works; the markup alone must say everything. Buttons with
   `data-inf-draft` or `data-inf-action` do nothing. A `data-inf-copy` block has no Copy button, and a
   `data-inf-tradeoff` table stays a table, with no chart. Font files are not loaded.
+- **Files:** name a file as its path from the workspace's folder, in `<code>` in the body and in backticks in a
+  reply: `<code>Projects/bakery/docs/ovens.md</code>`, not `<a href="…">`. Crew looks the path up once, when the card
+  goes up, and the user opens the file from the card. For a path no file has, the command's answer says so, and
+  the card shows it as plain text.
 - **Pictures:** name the file, `<img src="<path>" alt="…">`, and Crew keeps a copy with the card. The path
   is absolute, or relative to the folder you run the command in. The file is a PNG, JPEG or WebP of at
   most 8 MB, and `alt` says what it shows; else the card is refused. Do not name a picture by its web

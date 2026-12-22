@@ -16,6 +16,7 @@ import { cardFiles } from "./cardFiles.ts";
 import { cardReviews } from "./cardReviews.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import type { CardStore } from "./emitCard.ts";
+import type { FileLinks } from "./fileLinks.ts";
 
 export const NOW = 1_800_000_000_000;
 export const QUIZLAB: CardOwner = { kind: "project", id: "quizlab" };
@@ -95,6 +96,9 @@ export function savedCard(id: string, params: Partial<EmitCardParams> = {}, over
   if (made.kind !== "card") throw new Error("A reply, not a card.");
   return made.saved;
 }
+
+/** For a test in which no card names a file. */
+export const NO_LINKS: FileLinks = { find: () => Promise.resolve(undefined), shown: () => Promise.resolve([]), fileAt: () => Promise.resolve({ status: "missing" }) };
 
 /** The folder the fake Pomade's workspace stands for. */
 export const WORKSPACE = "/Users/me/ws";

@@ -8,7 +8,7 @@ import { serveFrameRelay } from "pomade-kit/fake-host/node";
 import { type ApiHandler, connect, type JsonValue } from "pomade-kit/sdk";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
-import type { CardList, CardRow, ReadAnswer } from "../../src/cards/api";
+import type { CardFileLink, CardList, CardRow, FileAnswer, ReadAnswer } from "../../src/cards/api";
 import { shownKind } from "../../src/cards/shownKind";
 import { type DocumentAnswer, type Group, type GroupAccessAnswer, type GroupList, type GroupProject, GROUPS_CHANGED, type ProjectAccess, type SetAccessRequest, type WriteDocumentRequest } from "../../src/groups/api";
 import { type ContinueAllAnswer, type ContinueAnswer, type CrewmateNow, type PauseAnswer, type PlanItem, type StopAnswer, type TaskEvent, type TaskList, type TaskReadAnswer, TASKS_CHANGED } from "../../src/tasks/api";
@@ -128,6 +128,14 @@ const tasksInQueue = (): StageTask[] =>
     ] satisfies TaskSketch[]
   ).map((sketch, at) => taskOf(sketch, 100 + at));
 
+/** What Crew found for the names on the cards. The last one is gone since. */
+const LINKS: CardFileLink[] = [
+  { name: "limits.md", paths: ["Projects/agents/docs/limits.md"] },
+  { name: "README.md", paths: ["Projects/agents/README.md", "Projects/agents/docs/README.md"] },
+  { name: "roster-notes.pdf", paths: ["Projects/agents/docs/roster-notes.pdf"] },
+];
+const FILES = LINKS.slice(0, 2).flatMap(({ paths }) => paths);
+
 type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
 
 const low = (why: string) => ({ level: "low" as const, why });
@@ -152,7 +160,7 @@ const CARDS = (): CardSketch[] => [
       body: `<p>The page needs one line for the limits. I built the first option so you can see it.</p>
 <fieldset data-inf-options-only><legend>Which one?</legend><label><input type="radio" name="o" value="bar" data-inf-recommended required> A bar above the sessions, as in the picture</label>
 <label><input type="radio" name="o" value="number"> A number in each agent's row</label></fieldset>
-<h3>What it touches</h3><p>Only the roster page. The design is in <code>limits.md</code>, the older notes are in <code>roster-notes.pdf</code>.</p>
+<h3>What it touches</h3><p>Only the roster page. The design is in <code>limits.md</code>, the older notes are in <code>roster-notes.pdf</code>, and <code>README.md</code> says how to run it.</p>
 <h3>Decided for you by the first mate</h3><ul><li>Percent, not tokens: your words in the first message.</li></ul>`,
       actions: [
         { id: "choose", label: "Choose", default: true },
@@ -399,6 +407,7 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
         thread: [],
         agent: null,
         pictures: [],
+        links: found.projectId === "agents" ? LINKS : [],
         delivery: null,
         landing: null,
         leftOut: [],
@@ -407,6 +416,11 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
         times: { raisedAt: cardIndexEntry(found.saved).createdAt, firstShownAt: null, answeredAt: cardIndexEntry(found.saved).closedAt, reviewing: 0, whole: true },
       };
       return sent(answer);
+    },
+    "cards.file": (params) => {
+      const { link, at } = params as { link: number; at: number };
+      const path = LINKS[link]?.paths[at] ?? "";
+      return sent((FILES.includes(path) ? { status: "ok", path, projectId: "agents" } : { status: "missing" }) satisfies FileAnswer);
     },
     "cards.answer": (params) => {
       const request = params as { cardId: string; revision: number; button: string; answers?: CardAnswered["answers"] };
@@ -425,6 +439,7 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   const fake = createFakeHost({
     manifest: { ...manifest, api: [...new Set([...manifest.api, ...Object.keys(api)])] },
     projects: PROJECTS,
+    files: Object.fromEntries(FILES.map((path) => [path, ""])),
     groups: [{ id: GROUP, name: "Pomade" }],
     agentTabs: tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", projectId, agentId: "claude" })),
     apps: {

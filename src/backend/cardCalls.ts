@@ -6,6 +6,7 @@ import { CARD_REPLY_MAX_CHARS, cardPaths, type CardPlace, type CardWriter, named
 
 import type { CardCallAnswer } from "../cards/api.ts";
 import { shapeProblem } from "../cards/callShape.ts";
+import { notThereText } from "../cards/notThereText.ts";
 import { CLOSE_CALL, REPLY_CALL, REVISE_ACTION_CALL } from "../cards/cardCall.ts";
 import { appTool, withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
 import { cardMutationText } from "../process/ported/core/orchestrator/cardMutationText.ts";
@@ -14,7 +15,8 @@ import { PORTED_WORDS as REPLY } from "../process/ported/core/orchestrator/cardT
 import { PORTED_WORDS as DELIVERIES } from "../process/ported/core/tasks/taskDeliveries.ts";
 import { unknownCloseCardRefusal } from "../process/ported/shared/refusalList.ts";
 import type { ToolCall } from "../tasks/portedTool.ts";
-import { type CardStore, notYours, placeOfCard, waitingMessage } from "./emitCard.ts";
+import { type CardStore, keepLinks, notYours, placeOfCard, waitingMessage } from "./emitCard.ts";
+import type { FoundNames } from "./fileLinks.ts";
 
 /** The first mate's cards start so; Crew's agents have none. */
 const FIRSTMATE_PREFIX = "card-fm-";
@@ -22,7 +24,8 @@ const FIRSTMATE_PREFIX = "card-fm-";
 /** Who calls: the writer its cards name, and the folder of a new one. */
 export type CardCaller = { writer: CardWriter & { scope: string }; owner: CardPlace["owner"] };
 
-export type CardCalls = Record<"close" | "reply" | "reviseAction", (caller: CardCaller, params: unknown) => CardCallAnswer>;
+/** `found`: the files that the names in a `reply` mean. */
+export type CardCalls = Record<"close" | "reply" | "reviseAction", (caller: CardCaller, params: unknown, found?: FoundNames) => CardCallAnswer>;
 
 export type CardCallsOptions = {
   store: CardStore;
@@ -69,7 +72,7 @@ export function cardCalls({ store, changed, closed, now }: CardCallsOptions): Ca
     return CLOSE.closed({ card: saved.card, id: place.cardId, decision: CLOSE.closeUnchosen({ card: saved.card }), kept: false });
   };
 
-  const reply = (caller: CardCaller, params: { card_id: string; text: string; interim?: boolean; answers_message?: number }): string => {
+  const reply = (caller: CardCaller, params: { card_id: string; text: string; interim?: boolean; answers_message?: number }, names?: FoundNames): string => {
     const id = params.card_id.trim();
     if (id === "") refuse(REPLY.replyNeedsCardId());
     const { place, saved } = found(caller, id) ?? refuse(REPLY.replyUnknownCard({ id }));
@@ -87,11 +90,13 @@ export function cardCalls({ store, changed, closed, now }: CardCallsOptions): Ca
     const answers = params.interim ? undefined : named;
     const added = store.files.addMessage(place, { who: caller.writer.role, text, at: now(), ...(answers !== undefined ? { answersMessage: answers } : {}) });
     if (!added.ok) return unchanged(added.message);
+    keepLinks(store, place, saved, names);
     changed(place);
+    const note = names && names.notThere.length > 0 ? ` ${notThereText(names.notThere)}` : "";
     const waits = waitingMessage(store.files.thread(place));
     const question = waits === undefined ? undefined : { id: waits };
-    if (params.interim && question) return REPLY.replyPosted({ card: { title }, id: cardId, question, held: "" });
-    return `${REPLY.replied({ card: { title }, id: cardId })}${REPLY.replyAnswers({ mutation: { answered: answers }, question })}`;
+    if (params.interim && question) return REPLY.replyPosted({ card: { title }, id: cardId, question, held: "" }) + note;
+    return `${REPLY.replied({ card: { title }, id: cardId })}${REPLY.replyAnswers({ mutation: { answered: answers }, question })}${note}`;
   };
 
   // Crew files no required action as a task of its own, so none is there to correct.
@@ -99,12 +104,12 @@ export function cardCalls({ store, changed, closed, now }: CardCallsOptions): Ca
     refuse(cardMutationText({ effect: "refused", cardId: action, contributor: { label: writer.meta ?? "" }, display: "available", refusal: DELIVERIES.noRequiredAction({ ref: action }) }));
 
   const answering =
-    <Params>(verb: string, call: ToolCall, answer: (caller: CardCaller, params: Params) => string) =>
-    (caller: CardCaller, params: unknown): CardCallAnswer => {
+    <Params>(verb: string, call: ToolCall, answer: (caller: CardCaller, params: Params, found?: FoundNames) => string) =>
+    (caller: CardCaller, params: unknown, found?: FoundNames): CardCallAnswer => {
       const problem = shapeProblem(call.parameters, params);
       if (problem !== undefined) return { status: "invalid", text: `${verb} refused: ${problem}` };
       try {
-        return { status: "answered", text: withAppToolWords("commands", () => answer(caller, params as Params)) };
+        return { status: "answered", text: withAppToolWords("commands", () => answer(caller, params as Params, found)) };
       } catch (error) {
         if (error instanceof Refused) return { status: "refused", text: error.message };
         throw error;

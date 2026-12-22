@@ -14,6 +14,7 @@ import type { EmitAnswer } from "../cards/api.ts";
 import type { CrewmateAnswer, StartAnswer, TaskList, TaskReadAnswer } from "../tasks/api.ts";
 import { NOW } from "../tasks/record.fixture.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { NO_LINKS } from "./cards.fixture.ts";
 import { cardService } from "./cardService.ts";
 import { setAccess } from "./projectAccess.ts";
 import { CALLER, type Crew, crewOf, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
@@ -44,7 +45,7 @@ async function folder({ opened = true } = {}): Promise<Folder> {
   const agentTabs = (): TaskWorld["host"]["agentTabs"] => host.agentTabs;
   const call = async <Answer>(method: string, request: object): Promise<Answer> => {
     const handlers = {
-      ...cardService({ store: crew.cards, workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, changed: () => {}, say: () => {}, now: () => NOW }),
+      ...cardService({ store: crew.cards, workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, links: NO_LINKS, changed: () => {}, say: () => {}, now: () => NOW }),
       ...taskService({ ...world, ...crew, agentTabs, now: () => NOW }),
     };
     const handler = handlers[method];

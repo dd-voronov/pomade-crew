@@ -348,6 +348,24 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
 - **A link** in a body goes to `host.tabs.openLink`, which opens an `http:` or `https:` address where the user's
   "Web links open in" setting says and refuses any other.
 
+## Files named on a card
+
+A file's name in a card's title, body, steps or thread is a link. Which words may name a file is read by
+`src/cards/fileNames.ts`, for the backend that looks them up and for the screen that draws them. What no file
+matches stays plain text.
+
+- **Looked for once,** when the card or a reply is sent (`src/backend/fileLinks.ts`): first in the crewmate's
+  worktree through git, then by one `files.findByName` of Pomade, whose nearest level with a match counts:
+  the project, the group, the workspace. The name must be the file's whole name. The search has 3 seconds;
+  after that, and in a Pomade without the call, the card goes up without links.
+- **One name, several files:** up to ten are offered in a menu, each with its folder; more than ten make no link.
+- **Kept** in `<card>.links.json` beside the card, as project id and path in it, so a link outlives a moved
+  project and a removed worktree. A revision keeps the old link of a name the new search does not find.
+- **Opened** by `cards.file`, which takes the link's number and the file's number in it, never a path, and looks on
+  the disk: the worktree's copy while it is there, then the project's file, else "File not found". In a tab the
+  file opens in the project that owns it; on the first mate's screen beside the card, and with Cmd in its project.
+- **The agent is told** in the command's answer which paths it wrote lead to no file. The card is not refused.
+
 ## The API
 
 Types in `src/cards/api.ts`; the handlers in `src/backend/cardService.ts`. The command and the UI call it
@@ -366,10 +384,11 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), with `leftOut?: { head, files: { path, original }[] }` and `pullRequest?: { number, url, maintainer? }` on a merge card; `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, pullRequest, openAgent, times }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null`; `times` is in "The times of a card" |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, links, delivery, landing, leftOut, pullRequest, openAgent, times }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null`; `times` is in "The times of a card" |
 | `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
+| `cards.file` | `{ cardId, link, at, projectId? \| caller? }`: the number in `links`, and of a path in it | `{ status: "ok", path, projectId }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 | `cards.review` | `{ cardId, view, from, to, over, projectId? }` — one span in front of the Owner, whole each time; `view` names it, `over` ends it | `{ status: "kept" }` or `{ status: "missing" }`; no event tells of it |
 

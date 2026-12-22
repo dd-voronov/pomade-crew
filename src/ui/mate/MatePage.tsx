@@ -137,6 +137,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             project={projectOf(item.projectId)}
             cardId={item.cardId}
             covered={whole === "beside"}
+            onOpenBeside={(file) => setPopups((old) => openBeside(old, { kind: "file", ...file }))}
             onAnswered={() => {
               const next = nextAfter(waiting, at);
               if (card) setAnsweredNow((old) => new Set(old).add(revisionOf(card)));

@@ -9,6 +9,7 @@ import {
   type AnswerAnswer,
   type AnswerRequest,
   type CardList,
+  type FileAnswer,
   type CardsChanged,
   CARD_METHODS,
   CARDS_CHANGED,
@@ -42,6 +43,9 @@ export const answerCard = (host: HostClient, request: AnswerRequest & { projectI
 
 export const readPicture = (host: HostClient, projectId: string, cardId: string, src: string): Promise<PictureAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.picture, { projectId, cardId, src }) as Promise<PictureAnswer>;
+
+export const findFile = (host: HostClient, projectId: string, cardId: string, link: number, at: number): Promise<FileAnswer> =>
+  host.apps.call(APP_ID, CARD_METHODS.file, { projectId, cardId, link, at }) as Promise<FileAnswer>;
 
 export const tellReview = (host: HostClient, { projectId, cardId, view, from, to, over }: ReviewRequest & { projectId: string }): Promise<unknown> =>
   host.apps.call(APP_ID, CARD_METHODS.review, { projectId, cardId, view, from, to, over });

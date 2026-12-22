@@ -14,6 +14,7 @@ import type { EmitAnswer, ReadAnswer } from "../cards/api.ts";
 import type { TaskEvent } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import type { TaskRecord } from "../tasks/record.ts";
+import { NO_LINKS } from "./cards.fixture.ts";
 import { cardService } from "./cardService.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
 import type { PullRequests } from "./pullRequests.ts";
@@ -44,7 +45,7 @@ function backend(world: TaskWorld, over: Partial<CrewPartsOptions> = {}): Runnin
   const crew = crewOf(world, now, over);
   const agentTabs = (): TaskWorld["host"]["agentTabs"] => world.host.agentTabs;
   const handlers = {
-    ...cardService({ store: crew.cards, workspace: world.workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, changed: () => {}, say: () => {}, now }),
+    ...cardService({ store: crew.cards, workspace: world.workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, links: NO_LINKS, changed: () => {}, say: () => {}, now }),
     ...taskService({ ...world, ...crew, agentTabs, now }),
   };
   return {

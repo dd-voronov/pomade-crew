@@ -28,6 +28,8 @@ export const CARD_METHODS = {
   openAgent: "cards.openAgent",
   /** `ReviewRequest` → `ReviewAnswer`: a card's frame tells how long the card has been in front of the Owner. */
   review: "cards.review",
+  /** `FileRequest` → `FileAnswer`: where a file named on a card is now, for a frame to open. */
+  file: "cards.file",
 } as const;
 
 /** Published when cards change, whoever changed them, or an answer's delivery does; its payload is `CardsChanged`. */
@@ -63,6 +65,8 @@ export type EmitAnswer =
       pictures: number;
       leftOut?: { head: string; files: { path: string; original: string }[] };
       pullRequest?: PullRequestName & { maintainer?: string };
+      /** Paths written on the card that no file has. */
+      notThere?: string[];
     }
   /** The checks refused the card; nothing was written. The words are for the agent. */
   | { status: "refused"; refusal: string }
@@ -132,6 +136,12 @@ export type CardPictureFile = {
   height: number;
 };
 
+/**
+ * A name on the card that files were found for, as `fileNames.ts` reads it there. `paths`: one for each of them,
+ * relative to the workspace, as the projects are placed now.
+ */
+export type CardFileLink = { name: string; paths: string[] };
+
 /** Why an answer has not reached its agent yet; `DELIVERY_WORDS` says each for a person. */
 export type DeliveryWait =
   | "sending"
@@ -181,6 +191,7 @@ export type ReadAnswer =
       thread: CardLine[];
       agent: CardAgent | null;
       pictures: CardPictureFile[];
+      links: CardFileLink[];
       /** `null` while nothing was sent to the agent for this card. */
       delivery: CardDelivery | null;
       /** `null` for a card whose press acts on no task. */
@@ -196,6 +207,13 @@ export type ReadAnswer =
 
 export type PictureRequest = Scope & { cardId: string; src: string };
 export type PictureAnswer = { status: "ok"; type: "image/png" | "image/jpeg" | "image/webp"; base64: string } | { status: "missing" };
+
+/** `link` is the number of one of the card's `links`, `at` that of one of its paths. */
+export type FileRequest = Scope & { cardId: string; link: number; at: number };
+export type FileAnswer =
+  /** `path` is relative to the workspace: what `tabs.openFile` takes, with the project that owns the file. */
+  | { status: "ok"; path: string; projectId: string }
+  | { status: "missing" };
 
 export type OpenAgentRequest = Scope & { cardId: string };
 export type OpenAgentAnswer =

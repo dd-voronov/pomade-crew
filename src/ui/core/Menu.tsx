@@ -2,12 +2,13 @@ import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 
 
 import styles from "./Menu.module.css";
 
-export type MenuItem = { label: string; run: () => void };
+/** `note` is a quieter line under the label; `apart`: chosen with Cmd. */
+export type MenuItem = { label: string; note?: string; run: (apart: boolean) => void };
 
 /** The room a menu keeps to the window's edges. */
 const EDGE = 8;
 
-/** A menu at a point of the window, for a right-click. It has the keyboard, and closes when it loses it. */
+/** A menu at a point of the window, for a right-click or a name with several meanings. It has the keyboard, and closes when it loses it. */
 export function Menu({ at, label, items, onClose }: { at: { x: number; y: number }; label: string; items: readonly MenuItem[]; onClose: () => void }): ReactElement {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState(at);
@@ -49,19 +50,20 @@ export function Menu({ at, label, items, onClose }: { at: { x: number; y: number
         event.stopPropagation();
       }}
     >
-      {items.map((item) => (
+      {items.map((item, index) => (
         <button
-          key={item.label}
+          key={index}
           type="button"
           role="menuitem"
           tabIndex={-1}
           className={styles.item}
-          onClick={() => {
+          onClick={(event) => {
             onClose();
-            item.run();
+            item.run(event.metaKey || event.ctrlKey);
           }}
         >
           {item.label}
+          {item.note !== undefined && <small>{item.note}</small>}
         </button>
       ))}
     </div>

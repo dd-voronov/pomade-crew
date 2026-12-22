@@ -10,7 +10,7 @@ import { shownKind } from "../cards/shownKind.ts";
 import { comesBackAfter, comesBackAt } from "../cards/putOff.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
 import { openFileIndex, type Values } from "./fileIndex.ts";
-import { decodeEntities } from "./htmlTags.ts";
+import { decodeEntities } from "../cards/htmlTags.ts";
 
 const SCHEMA = `
   CREATE TABLE cards (

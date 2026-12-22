@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { APP_ID } from "../app.ts";
 import { CARD_METHODS, type CardsChanged } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
-import { AGENT, BAKERY, CHOICES, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
+import { AGENT, BAKERY, CHOICES, NO_LINKS, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
 import { type AgentTabsCalls, cardService, type CardTasks } from "./cardService.ts";
 
 const caller = { tabId: "tab-1", projectId: "bakery" };
@@ -59,6 +59,7 @@ async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Se
       of: () => null,
     },
     tasks: NO_TASKS,
+    links: NO_LINKS,
     changed: (change) => told.push(change),
     say: (words) => said.push(words),
     now: () => NOW,

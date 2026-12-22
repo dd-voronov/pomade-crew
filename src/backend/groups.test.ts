@@ -11,6 +11,7 @@ import type { CardList } from "../cards/api.ts";
 import type { DocumentAnswer, GroupAccessAnswer } from "../groups/api.ts";
 import type { TaskList } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
+import { NO_LINKS } from "./cards.fixture.ts";
 import { cardService } from "./cardService.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
 import { groupDocuments } from "./groupDocuments.ts";
@@ -35,7 +36,7 @@ function running(at: TaskWorld, over: Partial<CrewPartsOptions> = {}): Running {
   const { workspace, git, host } = at;
   const agentTabs = (): TaskWorld["host"]["agentTabs"] => host.agentTabs;
   const handlers = {
-    ...cardService({ store: crew.cards, workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, changed: () => {}, say: () => {}, now: () => NOW }),
+    ...cardService({ store: crew.cards, workspace, agentTabs, delivery: { deliverAnswer: () => {}, of: () => null }, tasks: crew.cardTasks, links: NO_LINKS, changed: () => {}, say: () => {}, now: () => NOW }),
     ...taskService({ ...at, ...crew, agentTabs, now: () => NOW }),
     ...groupService({ workspace, git, groups: crew.groups, documents: groupDocuments(workspace), changed: () => {} }),
   };

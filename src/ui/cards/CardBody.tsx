@@ -38,6 +38,8 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   onReveal: (frame: HTMLElement, part: { top: number; height: number }) => void;
   /** A press on a link; without the callback it does nothing. */
   onOpenLink?: ((href: string) => void) | undefined;
+  /** A press on a file's name, by its number in `links`, at a point under it; `apart`: with Cmd. */
+  onOpenFile?: ((link: number, at: Point, apart: boolean) => void) | undefined;
   /** A press on a kept picture, by its `src` in the body, and a right-click on one. */
   onOpenPicture: (src: string) => void;
   onPictureMenu: (src: string, at: Point) => void;
@@ -45,7 +47,7 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   onActed?: (() => void) | undefined;
 };
 
-export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, given, onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu, onActed }: CardBodyProps): ReactElement {
+export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, links, given, onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed }: CardBodyProps): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
@@ -63,9 +65,10 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         inset: insetWidth === undefined ? undefined : { width: insetWidth, height: 0 },
         picks,
         pictures,
+        links,
         theme,
       }),
-    [body, lead, trail, locked, insetWidth, picks, pictures, theme],
+    [body, lead, trail, locked, insetWidth, picks, pictures, links, theme],
   );
 
   const tell = (command: BodyCommand) => {
@@ -121,6 +124,11 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         case "link":
           onOpenLink?.(said.href);
           break;
+        case "file": {
+          const { left, top } = frame.current.getBoundingClientRect();
+          onOpenFile?.(said.link, { x: left + said.x, y: top + said.y }, said.meta);
+          break;
+        }
         case "picture":
           onOpenPicture(said.src);
           break;
@@ -143,7 +151,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     };
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
-  }, [onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu, onActed]);
+  }, [onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed]);
 
   return (
     <iframe

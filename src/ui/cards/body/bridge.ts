@@ -17,6 +17,8 @@ export type BodyReading = {
 export type BodyMessage =
   | { type: "size"; height: number }
   | { type: "link"; href: string }
+  /** A file's name was pressed: its number in the card's list, whether with Cmd, and where the name ends in the frame. */
+  | { type: "file"; link: number; meta: boolean; x: number; y: number }
   /** A kept picture was pressed: its `src` in the card's body. */
   | { type: "picture"; src: string }
   /** A kept picture was right-clicked, at this point of the frame. */
@@ -88,6 +90,12 @@ ${QUESTIONS_SCRIPT}
     const link = event.target.closest?.("a, area");
     if (link) {
       event.preventDefault();
+      if (link.dataset.crewFile !== undefined) {
+        const { left, bottom } = link.getBoundingClientRect();
+        send({ type: "file", link: Number(link.dataset.crewFile), meta: event.metaKey || event.ctrlKey, x: left, y: bottom });
+        return;
+      }
+      if (link.dataset.crewNoFile !== undefined) return;
       const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
       if (href) send({ type: "link", href });
       return;
@@ -116,4 +124,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-zWiyEqwfChzJ00o4hqvP/MrhRfIEpVBYjHVNA11QV5w=";
+export const BRIDGE_HASH = "sha256-tEk+Q0Rf1eXKg+gWfgck6+0nrw0KiUc9umFT+dtG+j4=";

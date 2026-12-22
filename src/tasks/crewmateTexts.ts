@@ -86,6 +86,7 @@ function crewPassage({ intent, ticket, delivery }: Briefed, { project, worktree,
     "How this task runs in Crew. Where your instructions say otherwise, this holds:",
     ...(worktree ? worktreeLines(project, worktree, deliverable === "change", delivery) : folderLines(project, deliverable === "answer", intent.deliveryNote)),
     ...(group ? [`- What this project's group shares is in ${group.document}. Read it before you start: it holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.`] : []),
+    `- Name a file on a card as its path from the workspace's folder, in \`<code>\` in the body and in backticks in a reply, and never as a link: ${CARD_COMMAND} looks the path up, and the captain opens the file from the card. ${worktree ? "Write a file of your worktree with the path it has in the project's main folder." : ""}`.trimEnd(),
     `- You may use sub-agents of your own. Start no crewmates: \`${TASK_COMMAND}\` is the first mate's.`,
     ...(MISSING_COMMANDS.length > 0
       ? [`- These commands your instructions name are not installed: ${MISSING_COMMANDS.map((name) => `\`${name}\``).join(", ")}. Go on without them, and say in your report what that leaves open.`]

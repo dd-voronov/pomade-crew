@@ -53,6 +53,9 @@ const MARKUP = `
   mark { padding: 0 var(--space-1); border-radius: 2px; background: var(--accent-soft); color: var(--text); }
   code, .inf-mono { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text); }
   code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--active-bg); }
+  /* A file's name is a link in the words around it, whatever its author set it in. */
+  code:has(> a[data-crew-whole]) { padding: 0; background: none; font: inherit; }
+  a[data-crew-no-file] { color: inherit; text-decoration: none; cursor: text; }
   pre {
     display: flow-root; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--panel);
     font: var(--fs-sm) / 18px var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere;

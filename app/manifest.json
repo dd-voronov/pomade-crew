@@ -10,7 +10,7 @@
   "startOnLaunch": true,
   "events": { "publish": ["cards.changed", "tasks.changed", "groups.changed"], "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.exited", "project.created", "project.updated", "project.renamed", "project.removed", "pomade-crew:cards.changed", "pomade-crew:tasks.changed", "pomade-crew:groups.changed", "pomade-agents:roster.changed", "pomade-agents:limits.changed", "pomade-agents:models.changed"] },
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
-  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.close", "cards.reply", "cards.reviseAction", "cards.picture", "cards.openAgent", "cards.review", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.stop", "tasks.pause", "tasks.continue", "tasks.continueAll", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query", "tasks.create", "tasks.update", "tasks.link", "tasks.settle", "groups.list", "groups.access", "groups.setAccess", "groups.document", "groups.writeDocument"],
+  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.close", "cards.reply", "cards.reviseAction", "cards.picture", "cards.openAgent", "cards.review", "cards.file", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.stop", "tasks.pause", "tasks.continue", "tasks.continueAll", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query", "tasks.create", "tasks.update", "tasks.link", "tasks.settle", "groups.list", "groups.access", "groups.setAccess", "groups.document", "groups.writeDocument"],
   "calls": ["pomade-agents"],
   "commands": [
     { "name": "pomade-crew-card", "entry": "command/card.mjs", "title": "Cards from an agent's terminal" },

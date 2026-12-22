@@ -12,7 +12,7 @@ import type { CardPicture, SavedCard } from "pomade-kit/cards";
 import type { CardPictureFile } from "../cards/api.ts";
 import { MAX_CARD_PICTURE_BYTES, MAX_PICTURE_BYTES, PORTED_WORDS as REFUSALS } from "../process/ported/core/pi/cardImages.ts";
 import { readPicture } from "../process/ported/core/pictureFormat.ts";
-import { type HtmlTag, htmlTags, withAttributes } from "./htmlTags.ts";
+import { type HtmlTag, htmlTags, withAttributes } from "../cards/htmlTags.ts";
 
 /**
  * A kept picture's address in a body: `crew-picture:<32 hex of its bytes>.<png|jpg|webp>`. It names a file

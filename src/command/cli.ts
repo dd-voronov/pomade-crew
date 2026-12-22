@@ -11,6 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { CARD_METHODS, type Caller, type CardCallAnswer, type CardList, type CardRow, type EmitAnswer, type ReadAnswer } from "../cards/api.ts";
 import { answerWords } from "../cards/answerText.ts";
 import { CARD_CALLS, CARD_COMMAND, CLOSE_CALL, REPLY_CALL, REVISE_ACTION_CALL } from "../cards/cardCall.ts";
+import { notThereText } from "../cards/notThereText.ts";
 import { comesBackAt } from "../cards/putOff.ts";
 import { leftOutText } from "../tasks/leftOutTexts.ts";
 import { cardTimeWords } from "../tasks/timeWords.ts";
@@ -34,12 +35,16 @@ type Connection = AppToolConnection & Reached;
 const time = (at: number): string => new Date(at).toISOString();
 
 /** What `emit` prints for a card that is up. */
-function shownWords({ title, cardId, pictures, leftOut, pullRequest }: Extract<EmitAnswer, { status: "shown" }>): string {
+function shownWords({ title, cardId, pictures, leftOut, pullRequest, notThere }: Extract<EmitAnswer, { status: "shown" }>): string {
   const kept = pictures === 0 ? "" : `. Crew keeps ${pictures === 1 ? "a copy of 1 picture" : `copies of ${pictures} pictures`} with it.`;
   const merges = pullRequest?.maintainer === undefined ? "Merge waits for its checks" : `The account here cannot merge it, so the card is a note, and the maintainer of ${pullRequest.maintainer} decides`;
   const pushed = pullRequest ? `${kept === "" ? "." : ""} Pull request #${pullRequest.number} shows this version: ${pullRequest.url} ${merges}.` : "";
   const shown = `Card shown: ${title} (${cardId})${kept}${pushed}`;
-  return leftOut ? `${shown}\n\n${leftOutText(leftOut.files)}\nYour branch is at ${leftOut.head.slice(0, 7)} now, which is what the card shows.` : shown;
+  return [
+    shown,
+    ...(leftOut ? [`${leftOutText(leftOut.files)}\nYour branch is at ${leftOut.head.slice(0, 7)} now, which is what the card shows.`] : []),
+    ...(notThere ? [notThereText(notThere)] : []),
+  ].join("\n\n");
 }
 
 const CALL_METHODS: Readonly<Record<string, string>> = {

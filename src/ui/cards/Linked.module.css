@@ -1,0 +1,5 @@
+.file {
+  color: var(--badge-fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

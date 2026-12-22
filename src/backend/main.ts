@@ -26,6 +26,7 @@ import { GROUPS_CHANGED } from "../groups/api.ts";
 import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
+import { fileLinks } from "./fileLinks.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
@@ -110,6 +111,7 @@ function start(root: string, state: string): void {
     agentTabs: () => host?.agentTabs,
     delivery,
     tasks: crew.cardTasks,
+    links: fileLinks({ workspace, git, host: () => host, say }),
     changed,
     say,
   });

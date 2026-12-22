@@ -4,8 +4,9 @@
 import type { CardMessageWho } from "pomade-kit/cards";
 import { type ReactElement, useLayoutEffect, useRef } from "react";
 
-import type { CardLine } from "../../cards/api";
+import type { CardFileLink, CardLine } from "../../cards/api";
 import { fullTime, shortTime } from "../core/time";
+import { Linked, type OnOpenFile } from "./Linked";
 import styles from "./Thread.module.css";
 
 const WHO: Record<CardMessageWho, string> = { captain: "you", crewmate: "agent", firstmate: "mate", host: "app" };
@@ -13,7 +14,7 @@ const WHO: Record<CardMessageWho, string> = { captain: "you", crewmate: "agent",
 /** This near its foot the list follows what is new. */
 const FOOT = 24;
 
-export function Thread({ lines, now }: { lines: readonly CardLine[]; now: number }): ReactElement {
+export function Thread({ lines, now, links, onOpenFile }: { lines: readonly CardLine[]; now: number; links: readonly CardFileLink[]; onOpenFile: OnOpenFile }): ReactElement {
   const list = useRef<HTMLDivElement>(null);
   const atFoot = useRef(true);
   const drawn = useRef(0);
@@ -38,7 +39,7 @@ export function Thread({ lines, now }: { lines: readonly CardLine[]; now: number
         <div key={number} className={styles.line} data-who={who}>
           <span className={styles.who}>{WHO[who]}</span>
           <p>
-            {text}
+            <Linked text={text} links={links} onOpenFile={onOpenFile} />
             <time title={fullTime(at)}>{shortTime(at, now)}</time>
           </p>
         </div>

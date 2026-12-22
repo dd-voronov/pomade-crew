@@ -4,6 +4,9 @@
   display: flex;
   flex-direction: column;
   min-width: 160px;
+  max-width: calc(100vw - 2 * var(--space-2));
+  max-height: calc(100vh - 2 * var(--space-2));
+  overflow-y: auto;
   padding: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -16,7 +19,8 @@
 }
 
 .item {
-  height: var(--hit-target);
+  flex: none;
+  min-height: var(--hit-target);
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
@@ -25,6 +29,18 @@
   text-align: start;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.item:has(small) {
+  padding-block: var(--space-1);
+}
+
+.item small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
 }
 
 .item:is(:hover, :focus) {

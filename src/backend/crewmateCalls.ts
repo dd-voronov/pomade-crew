@@ -191,7 +191,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     // Infinitary's receipt moves the task to a backlog, which Crew does not have.
     if (stop) receipt.push("Your stop is on your task's record. The first mate hears it when this turn ends, and you do nothing on this task until you are sent a message.");
     if (checkBack) receipt.push(checkBackReceipt(checkBack.minutes, false));
-    if (needsFirstmate !== undefined) receipt.push(told === "already" ? INTAKE.relayAlreadyWoken() : INTAKE.relayWakesNow());
+    if (needsFirstmate !== undefined) receipt.push(told === "told" ? INTAKE.relayWakesNow() : told === "already" ? INTAKE.relayAlreadyWoken() : "This task is paused, so the first mate hears of it once the task goes on.");
     else if (finished) receipt.push(open.length > 0 ? INTAKE.finishedCardStillOpen({ reviewers: false, decision: open.some(({ decides }) => decides) }) : INTAKE.finishedClosesTask());
     else if (!waitingOnCaptain && !stop) receipt.push(INTAKE.reportGoesOnRecord());
     return receipt.join(" ");

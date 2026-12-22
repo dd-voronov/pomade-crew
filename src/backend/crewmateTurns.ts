@@ -4,6 +4,9 @@
 // report asked for starts to count. After a turn with no report the crewmate is asked for one once, and when
 // that does not move it, the agent that started it hears so once.
 //
+// A crewmate that is paused, or was cut off when Pomade quit, is asked for nothing and nobody is told of it. A report
+// of its last turn is sorted at the end of the turn in which it goes on, unless that one has a newer.
+//
 // What is known of a task's turns is kept in the app's machine-local state, `turns/<task's folder>.json`, since
 // a tab is this Mac's own: a restart forgets no report, no check-back and no question already asked. A time
 // that passed while Crew was not running counts at its start.
@@ -11,15 +14,17 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { AgentTabChangedPayload, AgentTabInfo } from "pomade-kit/protocol";
+import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { ReportEvent } from "../tasks/api.ts";
+import { isQuiet } from "../tasks/held.ts";
 import { checkBackText, type FiledFollowup, type Gone, nudgeText, reportNewsText, stallText } from "../tasks/newsTexts.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import { sortReport } from "../tasks/reportSort.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { OpenCard } from "./crewmateCards.ts";
+import type { CrewmateHolds, TabState } from "./crewmateHolds.ts";
 import type { KeptTexts } from "./keptTexts.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
@@ -37,7 +42,7 @@ type Turns = {
   working: boolean;
   /** When the last turn ended. */
   idleSince?: number;
-  /** This turn has a report that its end has not sorted yet. */
+  /** A report that no turn's end has sorted yet: this turn's, or that of a turn at whose end the crewmate was held. */
   reported?: true;
   /** The last turn ended with a report, or its report said the work is finished: nobody asks for one. */
   rests?: true;
@@ -61,7 +66,7 @@ const FIRST: Turns = { working: true, filed: [] };
 export type CrewmateTurns = {
   /**
    * The crewmate reported, and the report is on its task's history. One that asks the first mate to act is told
-   * at once; `already` when this turn told the same request before.
+   * at once; `already` when this turn told the same request before; `held` while nobody is told.
    */
   reported(folder: string, report: ReportEvent): "told" | "already" | "held";
   /** The crewmate filed a follow-up. */
@@ -73,6 +78,12 @@ export type CrewmateTurns = {
    * ended (`end` gives true) nobody asks it for a report, or tells the agent that started it that it is quiet.
    */
   ending(folder: string, end: () => Promise<boolean>): Promise<boolean>;
+  /** What the crewmate was on when its session ended: a turn, or a wait for its check-back. */
+  underWay(folder: string): "turn" | "check-back" | undefined;
+  /** A held crewmate is sent on: what its last turn left to wait for is over, and the time it was held does not count. */
+  sentOn(folder: string, isOnTurn: boolean): void;
+  /** Whether Crew is ending the crewmate now. */
+  isEnding(folder: string): boolean;
   /** The task closed: nothing of its turns is kept. */
   forget(folder: string): void;
   /** Reads the tabs there are, then does what the time has come for. */
@@ -89,6 +100,7 @@ export type CrewmateTurnsOptions = {
   agentTabs: () => Pick<HostClient["agentTabs"], "list"> | undefined;
   /** The open cards of a task's crewmate. */
   openCards: (task: TaskRecord) => OpenCard[];
+  holds: Pick<CrewmateHolds, "of" | "seen">;
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "of">;
   news: Pick<KeptTexts, "deliver">;
@@ -98,7 +110,7 @@ export type CrewmateTurnsOptions = {
   now?: () => number;
 };
 
-export function crewmateTurns({ files, index, state, agentTabs, openCards, messages, news, turnEnded, say, now = Date.now }: CrewmateTurnsOptions): CrewmateTurns {
+export function crewmateTurns({ files, index, state, agentTabs, openCards, holds, messages, news, turnEnded, say, now = Date.now }: CrewmateTurnsOptions): CrewmateTurns {
   const fileOf = (folder: string): string => join(state, "turns", `${folder}.json`);
   const read = (folder: string): Turns => {
     const text = whenThere(() => readFileSync(fileOf(folder), "utf8"));
@@ -148,9 +160,11 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
   const beingEnded = new Set<string>();
 
   /** A new turn: whatever the last one left to wait for is over. */
-  const begun = ({ filed, finishTold, nudgedAt, nudgeTurn }: Turns): Turns => ({
+  const begun = ({ filed, finishTold, nudgedAt, nudgeTurn, reported, asked }: Turns): Turns => ({
     working: true,
     filed,
+    ...(reported ? { reported } : {}),
+    ...(reported && asked !== undefined ? { asked } : {}),
     ...(finishTold ? { finishTold } : {}),
     // The turn the question started is not a new one of the crewmate's own.
     ...(nudgedAt !== undefined && !nudgeTurn ? { nudgedAt, nudgeTurn: true } : {}),
@@ -159,6 +173,7 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
   const ended = (folder: string, task: TaskRecord, turns: Turns): Turns => {
     const at = now();
     const { working: _working, reported, asked, checkBack, ...rest } = turns;
+    if (isQuiet(holds.of(folder)?.state)) return { ...rest, working: false, idleSince: at, ...(reported ? { reported } : {}), ...(asked !== undefined ? { asked } : {}) };
     const report = reported ? lastReport(folder) : undefined;
     // A turn with no report after one that said the work is finished owes none.
     if (!report) return { ...rest, working: false, idleSince: at, ...(lastReport(folder)?.declared.finished ? { rests: true } : {}) };
@@ -190,7 +205,8 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
   };
 
   /** What the tab says of the turn; `needs-you` says nothing new: the turn goes on once the Owner has answered. */
-  const seen = (folder: string, task: TaskRecord, tab: AgentTabInfo["state"] | "closed"): "ended" | undefined => {
+  const seen = (folder: string, task: TaskRecord, tab: TabState): "ended" | undefined => {
+    holds.seen(folder, tab);
     const turns = read(folder);
     if (tab === "working" && !turns.working) keep(folder, begun(turns));
     if (tab === "working" || tab === "needs-you" || !turns.working) return undefined;
@@ -201,7 +217,7 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
 
   /** Does what the time has come for on a task whose crewmate has no turn; the next moment to look, if there is one. */
   const due = (folder: string, task: TaskRecord, gone: Gone | undefined): number | undefined => {
-    if (beingEnded.has(folder)) return undefined;
+    if (beingEnded.has(folder) || isQuiet(holds.of(folder)?.state)) return undefined;
     const turns = read(folder);
     const { idleSince, checkBack, nudgedAt } = turns;
     if (turns.working || idleSince === undefined) return undefined;
@@ -290,6 +306,10 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
         keep(folder, next);
         return "already";
       }
+      if (isQuiet(holds.of(folder)?.state)) {
+        keep(folder, next);
+        return "held";
+      }
       const task = taskIn(folder);
       if (task) tell(folder, task, report, turns.filed, true);
       keep(folder, { ...next, asked: needsFirstmate, filed: [] });
@@ -324,6 +344,17 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
         beingEnded.delete(folder);
       }
     },
+    underWay(folder) {
+      const { working, checkBack } = read(folder);
+      if (working) return "turn";
+      return checkBack ? "check-back" : undefined;
+    },
+    sentOn(folder, isOnTurn) {
+      if (isOnTurn) return;
+      const { checkBack: _over, nudgedAt: _asked, nudgeTurn: _turn, stallTold: _told, ...turns } = read(folder);
+      keep(folder, { ...turns, working: false, idleSince: now() });
+    },
+    isEnding: (folder) => beingEnded.has(folder),
     forget: (folder) => rmSync(fileOf(folder), { force: true }),
     look,
     stop() {

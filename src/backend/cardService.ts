@@ -55,6 +55,8 @@ export type CardTasks = {
   named(ref: string, projectId: string): TaskRecord | undefined;
   mergeCards: Pick<MergeCards, "offer" | "shapeRefusal" | "keep">;
   landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
+  /** The Owner's answer is about to go to the crewmate of the task with this id, which may be held: the text to give it first. */
+  ownersWords(taskId: string): string | undefined;
 };
 
 export type CardServiceOptions = {
@@ -320,7 +322,10 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       // when its task goes on.
       if (saved.state === "answered" && !acts) {
         try {
-          delivery.deliverAnswer(place, answerText(saved, saved.answered));
+          const text = answerText(saved, saved.answered);
+          const before = saved.card.taskId === undefined ? undefined : tasks.ownersWords(saved.card.taskId);
+          if (before !== undefined) delivery.deliverAnswer(place, before);
+          delivery.deliverAnswer(place, text);
         } catch (error) {
           say(`the answer to ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
         }

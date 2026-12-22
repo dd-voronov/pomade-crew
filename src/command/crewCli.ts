@@ -6,7 +6,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { sentWords, startedWords } from "../tasks/answerWords.ts";
-import { type ListedTask, type SendAnswer, type StartAnswer, type StopAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
+import { type ContinueAllAnswer, type ContinueAnswer, type ListedTask, type PauseAnswer, type SendAnswer, type StartAnswer, type StopAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
 import { LEVEL_NAMES } from "../tasks/models.ts";
 import { effortName, modelName } from "../tasks/modelTexts.ts";
 import { TASK_STATES } from "../tasks/record.ts";
@@ -46,7 +46,7 @@ async function start({ ask, caller }: Reached, params: Record<string, unknown>):
 /** A task in a list. A file Crew cannot read says so where its title would be. */
 const listed = (row: ListedTask): Record<string, unknown> =>
   row.status === "ok"
-    ? { key: row.key, title: row.title, state: row.state, crewmate: row.crewmate ?? "", branch: row.branch ?? "", created: time(row.createdAt) }
+    ? { key: row.key, title: row.title, state: row.state, crewmate: row.held?.state ?? row.crewmate ?? "", branch: row.branch ?? "", created: time(row.createdAt) }
     : { key: row.key, title: row.reason, state: row.status, crewmate: "", branch: "", created: "" };
 
 function listAnswer({ count, tasks }: TaskList, none: string): Record<string, unknown> {
@@ -93,6 +93,14 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
         event: event.outcome,
         text: [event.sentence, event.why, ...(event.facts ?? []), event.captainWords && `the captain said: ${event.captainWords}`].filter(Boolean).join("; "),
       };
+    case "paused":
+      return { at: time(event.at), event: "paused", text: "its crewmate was told to pause" };
+    case "continued":
+      return { at: time(event.at), event: "continued", text: "its crewmate was sent on" };
+    case "broken":
+      return { at: time(event.at), event: "broken", text: "its crewmate's session ended by an error" };
+    case "cut-off":
+      return { at: time(event.at), event: "cut off", text: "Pomade quit while its crewmate was at work" };
     case "filed":
       return { at: time(event.at), event: "filed", text: `found in ${event.origin}: ${event.why}` };
   }
@@ -111,14 +119,15 @@ function named<T extends { status: string }>(task: string, read: T | Extract<Tas
 function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
   const read = named<Extract<TaskReadAnswer, { status: "ok" | "newer" | "broken" }>>(name, answer);
   if (read.status !== "ok") return { key: name, state: read.status, reason: read.reason };
-  const { task, folder, worktree, crewmate, history, times, delivery } = read;
+  const { task, folder, worktree, crewmate, held, history, times, delivery } = read;
   const { intent } = task;
   return {
     key: task.key,
     id: task.id,
     title: task.title,
     state: task.status,
-    ...(crewmate !== undefined ? { crewmate } : {}),
+    ...(crewmate !== undefined ? { crewmate: held?.state ?? crewmate } : {}),
+    ...(held?.waits !== undefined ? { not_told_yet: held.waits } : {}),
     ...(task.level !== undefined ? { level: LEVEL_NAMES[task.level] } : {}),
     ...(task.crewmate ? { agent: task.crewmate.agentId, tab: task.crewmate.tabId, session: task.crewmate.sessionId ?? "" } : {}),
     ...(task.model !== undefined ? { model: modelName(task.model) } : {}),
@@ -161,6 +170,15 @@ const STATUS_FLAGS = { "--task-id": { kind: "value", help: "the task, as the arg
 const SEND = "send <task> <text>";
 
 const STOP = "stop <task>";
+const PAUSE = "pause <task>";
+const CONTINUE = "continue <task> | --all [--group <group>]";
+const CONTINUE_FLAGS = {
+  "--all": { kind: "switch", help: "every crewmate that was cut off when Pomade quit; those paused or stopped stay as they are" },
+  "--group": { kind: "value", help: "with --all: only in the projects of this group, by its name or id" },
+} as const;
+
+/** What a crewmate that has not been told yet waits for. */
+const untold = (waits: string | undefined): string => (waits === undefined ? "" : ` It has not been told yet. ${waits} Crew tries again.`);
 
 const refuseList = (message: string): never => {
   throw new AxiError(message, "VALIDATION_ERROR", [`${TASK_COMMAND} ${LIST}`, ...Object.entries(LIST_FLAGS).map(([flag, { help }]) => `${flag}: ${help}`)]);
@@ -206,15 +224,42 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     if (task === undefined || more.length > 0) throw new AxiError("stop takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${STOP}`]);
     const made = named<Exclude<StopAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.stop, { task, caller })) as StopAnswer);
     if (made.status === "stopped") return { result: made.already ? `The crewmate of ${made.key} was not running.` : `Stopped the crewmate of ${made.key}. Its task, branch and worktree stay.` };
-    throw new AxiError(made.status === "refused" ? made.refusal : `Nothing was stopped. The task's file cannot be read: ${made.reason}`, "REFUSED");
+    throw refusedWords(made);
+  }),
+  pause: ownCommand(PAUSE, "Have a task's crewmate finish the step it is on and wait. It does nothing more until it is sent on.", {}, async ({ positional }, { ask, caller }) => {
+    const [task, ...more] = positional;
+    if (task === undefined || more.length > 0) throw new AxiError("pause takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${PAUSE}`]);
+    const made = named<Exclude<PauseAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.pause, { task, caller })) as PauseAnswer);
+    if (made.status === "paused") return { result: `The crewmate of ${made.key} is paused.` };
+    if (made.status === "pausing") return { result: `The crewmate of ${made.key} is pausing: it ends its turn after the step it is on.${untold(made.waits)}` };
+    throw refusedWords(made);
+  }),
+  continue: ownCommand(CONTINUE, "Send on a crewmate that is paused, stopped, broken or cut off. A session that ended is opened again.", CONTINUE_FLAGS, async ({ positional, flags }, { ask, caller }) => {
+    const [task, ...more] = positional;
+    const group = flags["--group"];
+    if (flags["--all"] ? task !== undefined : task === undefined || more.length > 0 || group !== undefined) throw new AxiError("continue takes one task's key or id, or --all", "VALIDATION_ERROR", [`${TASK_COMMAND} ${CONTINUE}`]);
+    if (task === undefined) {
+      const made = (await ask(TASK_METHODS.continueAll, { caller, ...(typeof group === "string" ? { group } : {}) }, { timeoutMs: START_MS, unanswered: `not every session was open again after ${START_MS / 1000} seconds: see \`${TASK_COMMAND} list --all\`` })) as ContinueAllAnswer;
+      if (made.status === "refused") throw refusedWords(made);
+      const { sentOn, left } = made;
+      return { result: sentOn.length === 0 && left.length === 0 ? "No crewmate was cut off." : `Sent on: ${sentOn.join(", ") || "none"}.`, ...(left.length > 0 ? { left } : {}) };
+    }
+    const made = named<Exclude<ContinueAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.continue, { task, caller }, { timeoutMs: START_MS, unanswered: `its session was not open again after ${START_MS / 1000} seconds: see \`${TASK_COMMAND} show ${task}\`` })) as ContinueAnswer);
+    if (made.status === "sent-on") return { result: `The crewmate of ${made.key} goes on.${untold(made.waits)}` };
+    throw refusedWords(made);
   }),
 };
+
+/** The words of a call that did nothing. */
+function refusedWords(made: { status: "refused"; refusal: string } | { status: "newer" | "broken"; reason: string }): AxiError {
+  return new AxiError(made.status === "refused" ? made.refusal : `Nothing was changed. The task's file cannot be read: ${made.reason}`, "REFUSED");
+}
 
 const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "File, start, change, link and close tasks, list and read them, and send crewmates messages or stop them.",
+      description: "File, start, change, link and close tasks, list and read them, and send crewmates messages, pause them, send them on, or stop them.",
       verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
     },
   ],

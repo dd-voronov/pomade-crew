@@ -95,7 +95,7 @@ type StoredRow = {
 };
 
 /** The project whose tasks an owner's folder holds; null for a folder that names none. */
-function projectIdOf(owner: string): string | null {
+export function projectIdOf(owner: string): string | null {
   const projectId = owner.startsWith("project-") ? owner.slice("project-".length) : WORKSPACE_OWNER_ID;
   return ownerFolderOf(projectId) === owner ? projectId : null;
 }

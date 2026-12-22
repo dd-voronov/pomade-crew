@@ -1,24 +1,27 @@
 // Writes down what goes on with each started task: a line of its history whenever its state changes
 // (`src/tasks/times.ts` says which there are, and sums them). The state follows from the crewmate's tab and from the
-// cards of its that ask the Owner to decide.
+// cards of its that ask the Owner to decide, and from what holds it (`crewmateHolds.ts`).
 //
 // The history is synced and may be read by another Mac, whose Pomade knows nothing of the crewmate's tab. So a Mac writes
 // of the tasks whose crewmate it has had in a tab of its own, and of no others. Which those are, and the last moment Crew
 // saw its tabs, is in the app's machine-local state, `work-states.json`.
 //
 // A gap, when Crew or Pomade did not run or the Mac slept, is no work, whatever the crewmate did meanwhile: it is `waiting`
-// while a card asks the Owner to decide, and `stopped` for the rest. It starts at the last moment that was kept.
+// while a card asks the Owner to decide, and `stopped` for the rest; a pause goes on through it. It starts at the last
+// moment that was kept.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { AgentTabChangedPayload, AgentTabInfo } from "pomade-kit/protocol";
+import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import type { HeldState } from "../tasks/held.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import type { StateEvent, WorkState } from "../tasks/times.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { CrewmateCards, Decision } from "./crewmateCards.ts";
+import type { CrewmateHolds, TabState } from "./crewmateHolds.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 
@@ -26,8 +29,6 @@ import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 const LOOK_MS = 30_000;
 /** Longer than this without a look is a gap. */
 const GAP_MS = 60_000;
-
-type TabState = AgentTabInfo["state"] | "closed";
 
 type Kept = {
   /** The last moment Crew saw its tabs. */
@@ -42,6 +43,10 @@ export type CrewmateStates = {
   tabChanged(change: Pick<AgentTabChangedPayload, "tab" | "changes">): void;
   /** Cards came, were answered or went. */
   cardsChanged(): void;
+  /** What holds the crewmate changed. */
+  holdChanged(folder: string): void;
+  /** Whether this Mac has had the task's crewmate in a tab. */
+  isHere(folder: string): boolean;
   /** Reads the tabs there are, and goes on doing so. */
   look(): Promise<void>;
   /** The task's states, with a gap that is not written yet. */
@@ -57,14 +62,18 @@ export type CrewmateStatesOptions = {
   /** Pomade's agent tabs; undefined while Pomade is away. */
   agentTabs: () => Pick<HostClient["agentTabs"], "list"> | undefined;
   cards: Pick<CrewmateCards, "open" | "decisions">;
+  holds: Pick<CrewmateHolds, "of" | "seen">;
+  /** A crewmate's tab says something else than before. */
+  tabTold: (folder: string) => void;
   say: (words: string) => void;
   now?: () => number;
 };
 
-const stateOf = (tab: TabState, decides: boolean): WorkState => {
+const stateOf = (tab: TabState, decides: boolean, held: HeldState | undefined): WorkState => {
   if (tab === "working") return "working";
+  if (held === "paused") return "paused";
   if (tab === "needs-you" || decides) return "waiting";
-  return tab === "idle" ? "idle" : "stopped";
+  return tab === "idle" && (held === undefined || held === "pausing") ? "idle" : "stopped";
 };
 
 /** What a gap counts as: the wait for the Owner goes on through it as long as a card asks for a decision. */
@@ -77,7 +86,7 @@ export function acrossGap(decisions: readonly Decision[], from: number, to: numb
   return [...(start > from ? [line(from, "stopped")] : []), line(start, "waiting"), ...(end < to ? [line(end, "stopped")] : [])];
 }
 
-export function crewmateStates({ files, index, state, agentTabs, cards, say, now = Date.now }: CrewmateStatesOptions): CrewmateStates {
+export function crewmateStates({ files, index, state, agentTabs, cards, holds, tabTold, say, now = Date.now }: CrewmateStatesOptions): CrewmateStates {
   const file = join(state, "work-states.json");
   const read = (): Kept => {
     try {
@@ -120,7 +129,7 @@ export function crewmateStates({ files, index, state, agentTabs, cards, say, now
   /** The gap up to now, if there is one, as the lines of a task that tell of it. */
   const gapOf = (folder: string): StateEvent[] => {
     const { seenAt = 0 } = kept;
-    if (!isGap() || kept.tasks[folder] === undefined) return [];
+    if (!isGap() || kept.tasks[folder] === undefined || kept.tasks[folder] === "paused") return [];
     const task = taskIn(folder);
     if (!task) return [];
     // A stop may come after a line and before the moment was kept.
@@ -133,9 +142,14 @@ export function crewmateStates({ files, index, state, agentTabs, cards, say, now
     kept.seenAt = now();
   };
 
+  const note = (folder: string, task: TaskRecord, tab: TabState): void =>
+    write(folder, { at: now(), kind: "state", state: stateOf(tab, cards.open(task).some(({ decides }) => decides), holds.of(folder)?.state) });
   const put = (folder: string, task: TaskRecord, tab: TabState): void => {
+    const before = tabs.get(folder);
     tabs.set(folder, tab);
-    write(folder, { at: now(), kind: "state", state: stateOf(tab, cards.open(task).some(({ decides }) => decides)) });
+    holds.seen(folder, tab);
+    note(folder, task, tab);
+    if (before !== tab) tabTold(folder);
   };
   const atWork = (): { folder: string; task: TaskRecord; agent: { tabId: string; sessionId: string | null } }[] =>
     index.list({ state: "active" }).tasks.flatMap((row) => {
@@ -210,6 +224,15 @@ export function crewmateStates({ files, index, state, agentTabs, cards, say, now
       }
       keep();
     },
+    holdChanged(folder) {
+      const tab = tabs.get(folder);
+      const task = tab && taskIn(folder);
+      if (!tab || task?.status !== "active") return;
+      seeNow();
+      guarded(folder, () => note(folder, task, tab));
+      keep();
+    },
+    isHere: (folder) => kept.tasks[folder] !== undefined,
     look,
     of: (folder) => [...files.states(folder), ...gapOf(folder)],
     stop() {

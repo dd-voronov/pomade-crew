@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/crewmates.md
 audience: users
-holds: asking an agent to start a crewmate, what the project needs, which model the crewmate runs on, where the work goes, what the crewmate does, and how to follow, message and stop it
+holds: asking an agent to start a crewmate, what the project needs, which model the crewmate runs on, where the work goes, what the crewmate does, how to follow, message, pause and stop it, and what happens when Pomade restarts
 kind: reference
 ---
 
@@ -82,7 +82,7 @@ compares that branch with the one on GitHub:
 - A crewmate whose session is opened again runs in its agent's normal mode, so it may ask you for permission in its
   terminal.
 
-## Follow, message and stop
+## Follow, message, pause and stop
 
 Crew's screen has no list of tasks. Ask the agent, or type in a Pomade terminal:
 
@@ -91,6 +91,14 @@ Crew's screen has no list of tasks. Ask the agent, or type in a Pomade terminal:
 | `pomade-crew list` | this project's tasks and what each crewmate does now; `--all` for every project |
 | `pomade-crew show <task>` | one task, by its key: what was asked, its level, agent, model and effort, its worktree and its history |
 | `pomade-crew send <task> "<text>"` | sends the crewmate a message, also in the middle of its turn |
+| `pomade-crew pause <task>` | the crewmate finishes the step it is on, then waits; nobody asks it for anything meanwhile |
+| `pomade-crew continue <task>` | sends it on, also when its session was stopped or broke off |
+| `pomade-crew continue --all` | sends on every crewmate that was at work when Pomade quit; `--group <name>` only those of one group |
 | `pomade-crew stop <task>` | ends an idle crewmate's session and closes its tab; the branch and the worktree stay |
+
+A paused crewmate also goes on when you answer its card, or write to it in its own terminal.
+
+**When Pomade quits while crewmates work,** they are cut off: after the start each stands as `cut-off` and does nothing by
+itself. Send them on one by one or all at once; each first checks what it had already done. Those you paused or stopped stay so.
 
 A task listed as `open` is work that a crewmate noted for later: nobody has started it.

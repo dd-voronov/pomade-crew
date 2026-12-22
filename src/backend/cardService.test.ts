@@ -21,6 +21,7 @@ const params = { title: "Flour is low", body: "<p>One bag left.</p>", id: "flour
 
 /** Agents of no task. */
 const NO_TASKS: CardTasks = {
+  ownersWords: () => undefined,
   ownTask: () => undefined,
   named: () => undefined,
   mergeCards: { offer: () => Promise.reject(new Error("offer")), shapeRefusal: () => undefined, keep: () => {} },

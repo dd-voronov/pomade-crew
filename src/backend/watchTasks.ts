@@ -5,7 +5,8 @@ import type { TaskFiles } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 import { watchFolder } from "./watchFolder.ts";
 
-export function watchTasks(files: TaskFiles, index: TaskIndex): { stop(): void } {
+/** Watches until `stop`; `changed` gets the paths of the records that are not what they were. */
+export function watchTasks(files: TaskFiles, index: TaskIndex, changed: (paths: string[]) => void): { stop(): void } {
   let everything = false;
   const paths = new Set<string>();
   return watchFolder(files.folder, {
@@ -18,10 +19,10 @@ export function watchTasks(files: TaskFiles, index: TaskIndex): { stop(): void }
       return true;
     },
     read() {
-      if (everything) index.followAll();
-      else for (const path of paths) index.follow(path);
+      const all = everything ? index.followAll() : [...paths].filter((path) => index.follow(path));
       everything = false;
       paths.clear();
+      if (all.length > 0) changed(all);
     },
   });
 }

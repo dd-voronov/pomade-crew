@@ -6,7 +6,7 @@
 import { relative } from "node:path";
 
 import { type CardPlace, cardPaths, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
-import { type HostClient, HostError } from "pomade-kit/sdk";
+import type { HostClient } from "pomade-kit/sdk";
 
 import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
@@ -14,11 +14,10 @@ import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/deliveryWords.ts";
 import { closedWithWordsText, type Closing, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
 import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
-import { tabOfAgent } from "./cardAgents.ts";
+import type { BringBack } from "./bringBack.ts";
 import type { CardStore } from "./emitCard.ts";
 import { afterClose } from "./closeTask.ts";
 import type { EndCrewmate } from "./endCrewmate.ts";
-import type { CrewmateTurns } from "./crewmateTurns.ts";
 import type { Git, NotDone } from "./git.ts";
 import type { KeptTexts } from "./keptTexts.ts";
 import { type Hindrance, type Landing, type LandingKind, landings, type LandingWork } from "./landings.ts";
@@ -26,7 +25,6 @@ import { type BranchPlace, branchOf, mergeAfter, type MergeCards } from "./merge
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { OwnTask } from "./ownTasks.ts";
 import type { PullRequests } from "./pullRequests.ts";
-import { CREWMATE_MODE, nameTab } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { openWaits, taskOfId } from "./taskWaits.ts";
@@ -81,7 +79,7 @@ const STAYS: Readonly<Record<StaysWhy, (tabTitle: string) => string>> = {
   failed: () => "Pomade did not end the crewmate's session. Crew tries again.",
 };
 
-export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list" | "resume" | "setTitle"> };
+export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list"> };
 
 /** A press on a crewmate's card. */
 export type CardPress = { place: CardPlace; saved: SavedCard; revision: number; button: string; putBack?: readonly FileVersion[] };
@@ -121,7 +119,11 @@ export type TaskLandingsOptions = {
   /** Whether an agent's call is closing the task: no press of its cards is taken meanwhile. */
   isSettling?: (folder: string) => boolean;
   end: EndCrewmate;
-  turns: Pick<CrewmateTurns, "forget">;
+  bringBack: BringBack;
+  /** The crewmate of the task in a folder is held no more. */
+  goesOn: (folder: string) => void;
+  /** The task in a folder closed: nothing is kept of its crewmate. */
+  forget: (folder: string) => void;
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "drop">;
   news: Pick<KeptTexts, "deliver">;
@@ -144,7 +146,7 @@ const pressOf = ({ place, revision }: Landing): string => `${place.cardId}@${rev
 const isCardEvent = (event: TaskEvent): event is Extract<TaskEvent, CardEvent> => event.kind === "landed" || event.kind === "discarded" || event.kind === "closed";
 
 export function taskLandings(options: TaskLandingsOptions): TaskLandings {
-  const { files, index, state, workspace, store, git, host, mergeCards, end, turns, messages, news, closed, changed, say, beforeMerge = nothingAdded, isSettling = () => false, now = Date.now } = options;
+  const { files, index, state, workspace, store, git, host, mergeCards, end, bringBack, goesOn, forget, messages, news, closed, changed, say, beforeMerge = nothingAdded, isSettling = () => false, now = Date.now } = options;
   /** What there is on GitHub for a task: nothing for one that lands here. */
   const onGitHub = ({ delivery }: TaskRecord): PullRequests | undefined => (delivery === "direct-pr" ? options.pullRequests : undefined);
 
@@ -207,7 +209,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     return { ...pressed, kind: "closed", ...pullRequest, ...(kept && task.branch !== undefined ? { branch: task.branch } : {}) };
   };
 
-  const follows = afterClose({ files, index, store, turns, messages, changed, now });
+  const follows = afterClose({ files, index, store, forget, messages, changed, now });
 
   /**
    * What the agent that started the crewmate is told of a press that closed the task. As in Infinitary, a merge or a
@@ -353,26 +355,11 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     async resume(landing) {
       const { task: folder, kind, place, step, commit = null, why = "" } = landing;
       const task = taskIn(folder);
-      const pomade = host();
-      if (!pomade) return wait(STAYS["no-pomade"](""));
-      const { crewmate } = task;
-      let gone: string | undefined;
-      try {
-        const tab = crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, await pomade.agentTabs.list());
-        if (!crewmate || (!tab && crewmate.sessionId === undefined)) gone = "Crew does not know the crewmate's session, so it did not bring it back.";
-        else if (!tab) {
-          const { agentId, sessionId = "" } = crewmate;
-          const { tabId } = await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, ...(task.model !== undefined ? { model: task.model } : {}), ...(task.effort !== undefined ? { effort: task.effort } : {}), background: true });
-          await nameTab(pomade, tabId, task, say);
-        }
-      } catch (error) {
-        const code = error instanceof HostError ? error.code : undefined;
-        if (code === "not-found") gone = "Pomade could not resume the crewmate's session: the session, its agent or its folder is gone.";
-        else if (code === "invalid-params") gone = "Full autonomy is off in the profile of the crewmate's agent, so Crew did not bring its session back.";
-        else if (code === "capability-denied") gone = "The project does not offer the crewmate's agent any more, so Pomade did not bring its session back.";
-        else return wait("Pomade did not open the crewmate's session again. Crew tries again.");
-      }
-      if (gone !== undefined) say(`${task.key}: ${gone}`);
+      const back = await bringBack(task);
+      if (!back.ok && !back.gone) return wait(`${back.reason} Crew tries again.`);
+      const gone = back.ok ? undefined : back.reason;
+      // The press is the Owner's word: a crewmate that was held goes on with it.
+      if (back.ok) goesOn(folder);
       const words = wordsOf(landing);
       if (step === "settled") messages.deliver(folder, landedText(task, { commit, words, isPullRequest: onGitHub(task) !== undefined }), pressOf(landing));
       else {

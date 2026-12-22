@@ -41,6 +41,8 @@ pomade-crew start --title "Sort the answers" --goal "Each question shows its ans
 pomade-crew list                # this project's tasks and what each crewmate does now; --all for every project's
 pomade-crew show QUIZ-1         # one task: what was asked, its worktree, its history
 pomade-crew send QUIZ-1 "Use 20 seconds."
+pomade-crew pause QUIZ-1        # it finishes its step and waits
+pomade-crew continue QUIZ-1     # send it on; --all: every one cut off when Pomade quit
 pomade-crew stop QUIZ-1         # end its idle crewmate; the task and its branch stay
 pomade-crew create --title "Store the scores" --goal "A score is kept after the quiz."   # file it, start nothing
 pomade-crew link --from QUIZ-2 --to QUIZ-1 --type blocks                               # QUIZ-1 waits on QUIZ-2

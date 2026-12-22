@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { expect, test as base } from "@playwright/test";
 
-import { AGENT, AS_CREW, createCrewWorld, type CrewWorld } from "./support/crew";
+import { AGENT, AS_CREW, createCrewWorld, type CrewWorld, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
 
 const test = base.extend<{ crew: CrewWorld }>({
   crew: async ({}, use) => {
@@ -164,7 +164,7 @@ test("list and show read the task; send reaches the crewmate, at once or when it
   for (const line of [`key: ${key}`, id, "crewmate: working", "session: c-1", "user_words: Give them a clock!", `branch: ${branch}`]) expect(shown.stdout).toContain(line);
   expect(await crew.crew(["show", "ZZ-9"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NOT_FOUND") });
 
-  expect(shown.stdout).toMatch(/times:\n {2}turnaround: "\d+s"\n {2}working: "\d+s"\n {2}waiting: "0s"\n {2}stopped: "0s"\n {2}idle: "\d+s"\n {2}reviewing: "0s"\n/);
+  expect(shown.stdout).toMatch(/times:\n {2}turnaround: "\d+s"\n {2}working: "\d+s"\n {2}paused: "0s"\n {2}waiting: "0s"\n {2}stopped: "0s"\n {2}idle: "\d+s"\n {2}reviewing: "0s"\n/);
   const text = (words: string): string => `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${words}`;
   expect(await crew.crew(["send", key, "Use 20 seconds."])).toMatchObject({ exitCode: 0, stderr: "" });
   expect(crew.fake.sentAgentTexts).toEqual([{ tabId, text: text("Use 20 seconds.") }]);
@@ -187,6 +187,7 @@ test("another app may read the tasks and not act on them", async ({ crew }) => {
   expect(await crew.fake.callApi("tasks.list", {}, { from: "bakery-app" })).toMatchObject({ count: 1 });
   const start = { caller: { tabId: AGENT.tabId, projectId: AGENT.projectId }, params: { title: "Add a door", goal: "There is a door.", user_words: "A door." } };
   await expect(crew.fake.callApi("tasks.start", start, { from: "bakery-app" })).rejects.toThrow();
+  for (const method of ["tasks.pause", "tasks.continue", "tasks.continueAll"]) await expect(crew.fake.callApi(method, { task: "QUIZ-1" }, { from: "bakery-app" })).rejects.toThrow("Crew alone may call");
   expect(crew.fake.openedAgentTabs).toHaveLength(1);
   expect(await crew.fake.callApi("tasks.start", start, AS_CREW)).toMatchObject({ status: "started" });
 });
@@ -194,7 +195,7 @@ test("another app may read the tasks and not act on them", async ({ crew }) => {
 test("the command's help names its verbs, and a malformed start exits 2 with the flags", async ({ crew }) => {
   const help = await crew.crew(["--help"]);
   expect(help.exitCode).toBe(0);
-  for (const verb of ["start", "list", "show", "send", "stop"]) expect(help.stdout).toContain(verb);
+  for (const verb of ["start", "list", "show", "send", "pause", "continue", "stop"]) expect(help.stdout).toContain(verb);
   expect(await crew.crew(["start", "--title", "Add a timer"])).toMatchObject({ exitCode: 2, stdout: expect.stringContaining("--goal") });
   expect(await crew.crew(["list"], { POMADE_TAB_ID: undefined })).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NO_CHANNEL") });
   await expectNothingLeft(crew);
@@ -280,4 +281,54 @@ test("a check-back that fell due while Crew was closed wakes the crewmate once",
   await crew.startBackend();
   expect((await crew.crew(["show", key])).stdout).toContain('last_message: "delivered ');
   expect(crew.fake.sentAgentTexts).toHaveLength(1);
+});
+
+/** Two crewmates on their first turns: the keys and tabs of the timer's and the sound's. */
+async function twoAtWork(crew: CrewWorld): Promise<{ timer: Task; sound: Task }> {
+  for (const start of [TIMER, SOUND]) expect(await crew.crew(start)).toMatchObject({ exitCode: 0 });
+  const read = (): Promise<Task[]> => taskFolders(crew).then((names) => Promise.all(names.map((name) => taskIn(crew, name.split("-").slice(0, 2).join("-")))));
+  const tasks = await read();
+  for (const [title, sessionId] of [["Add a timer", CREWMATE_SESSION], ["Play a sound", SECOND_SESSION]] as const) {
+    crew.fake.updateAgentTab(titled(tasks, title).crewmate.tabId, { sessionId, state: "working" }, "first");
+  }
+  await expect.poll(async () => (await read()).map(({ crewmate }) => crewmate.sessionId).sort()).toEqual([CREWMATE_SESSION, SECOND_SESSION]);
+  return { timer: titled(await read(), "Add a timer"), sound: titled(await read(), "Play a sound") };
+}
+
+test("after a restart of Pomade a paused crewmate is still paused, and Continue all sends on only the one that was at work", async ({ crew }) => {
+  const { timer, sound } = await twoAtWork(crew);
+  const stateOf = async ({ key }: Task): Promise<string | undefined> => /^crewmate: (.*)$/m.exec((await crew.crew(["show", key])).stdout)?.[1];
+
+  const pausing = await crew.crew(["pause", timer.key]);
+  expect(pausing).toMatchObject({ exitCode: 0, stderr: "", stdout: expect.stringContaining(`The crewmate of ${timer.key} is pausing`) });
+  expect(sentTo(crew, timer.crewmate.tabId)).toEqual([expect.stringContaining("This task is paused.")]);
+  expect(await crew.task(["report", "The timer is half done."], timer.crewmate.tabId)).toMatchObject({ exitCode: 0 });
+  expect(await stateOf(timer)).toBe("pausing");
+  crew.fake.updateAgentTab(timer.crewmate.tabId, { state: "idle" });
+  await expect.poll(() => stateOf(timer)).toBe("paused");
+  expect(crew.fake.published.filter(({ name }) => name === "tasks.changed").at(-1)?.payload).toMatchObject({ tasks: [{ id: timer.id, projectId: AGENT.projectId }] });
+
+  await crew.restartPomade("run-2", { tabs: true });
+  await expect.poll(() => stateOf(sound)).toBe("cut-off");
+  expect(await stateOf(timer)).toBe("paused");
+  expect(crew.fake.openedAgentTabs).toEqual([]);
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+
+  const all = await crew.crew(["continue", "--all"]);
+  expect(all).toMatchObject({ exitCode: 0, stderr: "", stdout: expect.stringContaining(`Sent on: ${sound.key}.`) });
+  expect(crew.fake.openedAgentTabs).toEqual([expect.objectContaining({ sessionId: SECOND_SESSION, cwd: sound.worktreeDir, mode: "full-autonomy", background: true })]);
+  await expect.poll(() => crew.fake.sentAgentTexts.map(({ text }) => text)).toEqual([expect.stringContaining("Before you repeat a step, check what already took effect")]);
+  expect(await stateOf(timer)).toBe("paused");
+
+  // One of Crew alone cuts nobody off.
+  crew.fake.updateAgentTab(crew.fake.openedAgentTabs[0]?.tabId ?? "", { state: "working" });
+  await expect.poll(() => stateOf(sound)).toBe("working");
+  await crew.stopBackend();
+  await crew.startBackend();
+  await expect.poll(() => stateOf(sound)).toBe("working");
+
+  expect(await crew.crew(["continue", timer.key])).toMatchObject({ exitCode: 0, stdout: expect.stringContaining(`The crewmate of ${timer.key} goes on.`) });
+  await expect.poll(() => crew.fake.sentAgentTexts.at(-1)?.text).toContain("The pause is over.");
+  expect(await crew.crew(["continue", timer.key, "--all"])).toMatchObject({ exitCode: 2 });
+  expect(await crew.crew(["continue", "--all", "--group", "Nowhere"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("There is no group Nowhere.") });
 });

@@ -13,6 +13,7 @@ export const MESSAGE_WAIT_WORDS: Readonly<Record<DeliveryWait, string>> = {
   "needs-you": "The crewmate waits for the Owner in its terminal.",
   "other-session": "The crewmate's tab is on another session now.",
   draft: "The crewmate's input box holds text the Owner has not sent.",
+  held: `The crewmate is paused, was stopped or was cut off. It reads the message once it is sent on with \`${TASK_COMMAND} continue <task>\`.`,
   failed: "Pomade refused the message. Crew tries again.",
 };
 

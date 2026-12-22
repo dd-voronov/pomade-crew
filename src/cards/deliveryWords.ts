@@ -12,5 +12,6 @@ export const DELIVERY_WORDS: Readonly<Record<DeliveryWait, string>> = {
   "needs-you": "The agent waits for you in its terminal.",
   "other-session": "The agent's tab is on another session now.",
   draft: "The agent's input box holds text you have not sent.",
+  held: "The crewmate is paused or stopped. It gets the answer once it goes on.",
   failed: "Pomade refused the answer. Crew tries again.",
 };

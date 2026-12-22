@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, its times, the first mate's edits: filing, changing, linking and closing a task, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, pausing a crewmate and sending it on, what a restart of Pomade does, its times, the first mate's edits: filing, changing, linking and closing a task, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -29,7 +29,7 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped`, `created`, `changed`, `not-started` (a queued start failed), `settled` (closed on an agent's word); and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
+| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `paused`, `continued`, `stopped`, `broken`, `cut-off`, `created`, `changed`, `not-started` (a queued start failed), `settled` (closed on an agent's word); and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
 | `crewmate.md`, `brief.md` | what the crewmate was given to read; a filed task has its `brief.md` from its filing |
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
@@ -456,6 +456,48 @@ nothing kept of its turns.
 
 What is known of the turns is in the app's machine-local state, `turns/<owner>/<key>-<id>.json`.
 
+## Pause, Continue and a restart
+
+Something may hold a crewmate, and then it does nothing until it is sent on (`src/backend/crewmateHolds.ts`; kept in
+the machine-local `holds.json`):
+
+| Held | Since |
+|---|---|
+| `pausing` | Pause, until its turn ends |
+| `paused` | its turn ended after Pause, or there was none |
+| `cut-off` | Pomade quit while its turn ran, or while it waited for its check-back |
+| `stopped` | Stop ended its session, or its tab was closed or its agent left by hand |
+| `broken` | its session ended by an error |
+
+- **Pause is a message, not an interrupt:** the crewmate is told to finish the step it is on and end its turn. A text Pomade
+  cannot deliver yet leaves it `pausing`, and `held.waits` says why. One with no turn is paused at once and is told nothing.
+- **Stop** ends an idle crewmate's session and none at work. `stop` in `src/backend/steerCrewmates.ts` is the one place
+  where a stop in the middle of a turn would begin.
+- **Continue** sends on a crewmate that is held, or whose session has ended: an ended session is opened again
+  (`src/backend/bringBack.ts`) in Full autonomy, on the model and effort it started on. The first text it gets
+  (`src/tasks/steerTexts.ts`) says what happened, and after a turn cut short that it checks what it already did before it
+  repeats a step. When the session cannot be opened again the hold stays, and the answer says why.
+- **Continue all** sends on those that are `cut-off`, in every project or in those of a group and its sub-groups, and no other.
+- **A restart** is a new `startId` of Pomade's: one of Crew alone holds nobody. Nobody goes on unasked after it. What was
+  `pausing` is `paused`; a crewmate that was neither on a turn nor waiting for a check-back is as it was.
+
+What reaches a held crewmate:
+
+| | Pausing, paused, cut off | Stopped, broken |
+|---|---|---|
+| the question for a report, a check-back | does not come, and the check-back is over | the crewmate is not asked, since no session runs; a check-back that falls due waits for Continue |
+| the word to the session that started it: a report, `needs_firstmate`, that it is quiet | the report is sorted at the end of the turn in which it goes on, unless that turn has a newer one | as for one that is not held |
+| an agent's `send`, a finished task it waited on, what a landing tells it | is kept, and comes after the text that sends it on | the same |
+| the Owner's `send`, or answer to its card | sends it on, with those words | a message waits for Continue, an answer for its session |
+| a press that ends or lands its work | is carried out; a crewmate brought back by it goes on | the same |
+| the Owner has it work in its own terminal | it goes on | opening its session ends the hold |
+
+A `send` is the Owner's when no agent runs in the tab it comes from. The texts of a pause and of Continue are kept apart from
+the others (the folder `steers`), so that they come first.
+
+**`tasks.changed`**, `{ tasks: [{ path, id, projectId }] }`, tells that a task changed, or its crewmate's state or hold did,
+whoever changed it: read those again. A burst is told at once (`src/backend/taskChanges.ts`).
+
 ## The times of a task
 
 A started task is in one state at any moment, the first that fits:
@@ -463,8 +505,9 @@ A started task is in one state at any moment, the first that fits:
 | State | |
 |---|---|
 | `working` | the crewmate's turn runs, also with a card up that asks for a decision |
+| `paused` | something holds it as `pausing` with its turn over, or `paused` ("Pause, Continue and a restart"), also with a card up and over a gap |
 | `waiting` | on the Owner: its tab is `needs-you`; or its turn is over, or its session, and a card of its that asks for a decision is open, a merge card too. A note is no wait, one whose Done closes the task neither |
-| `stopped` | its session was ended, or no tab holds it |
+| `stopped` | its session was ended, no tab holds it, or it is stopped, broken or cut off |
 | `idle` | all else: a check-back, a wait on another task |
 
 **Written.** `src/backend/crewmateStates.ts` adds a line `{ at, kind: "state", state }` to `history.jsonl` when the state is
@@ -483,7 +526,7 @@ work Crew does not count. From the end of the gap on the state is what the tab s
 before it goes on through it.
 
 **Summed.** `taskTimes` (`src/tasks/times.ts`) makes the times, and nothing stores them: `turnaround`, from `startedAt` to
-`closedAt` or to now, by the calendar; the four `parts`; `unrecorded`, the time no state is known for. The parts and
+`closedAt` or to now, by the calendar; the five `parts`; `unrecorded`, the time no state is known for. The parts and
 `unrecorded` add up to the turnaround exactly, whatever the order of the lines. `reviewing` is how long the task's cards were
 in front of the Owner before it closed ([cards](cards.md), "The times of a card"); it overlaps the parts, and what two cards
 share counts once. A task from before Crew kept states has `parts: null`, one with cards from before has `reviewing: null`
@@ -502,6 +545,8 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its times, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
+| `pause <task>` | has its crewmate finish the step it is on and wait |
+| `continue <task>` | sends on its crewmate, paused, stopped, broken or cut off. `--all`: every one that was cut off, in every project, or with `--group <name or id>` in that group's |
 | `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
 
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
@@ -531,8 +576,9 @@ answers that it is not built.
 ## The API
 
 Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
-`tasks.query` answer every caller, and `tasks.read` has the task's `times`; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.report`, `tasks.progress` and
-`tasks.followup`, `tasks.create`, `tasks.update`, `tasks.link` and `tasks.settle` Crew alone ([cards](cards.md), "The API").
+`tasks.query` answer every caller, and `tasks.read` has the task's `times`; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.pause`, `tasks.continue`, `tasks.continueAll`, `tasks.report`,
+`tasks.progress`, `tasks.followup`, `tasks.create`, `tasks.update`, `tasks.link` and `tasks.settle` Crew alone ([cards](cards.md), "The API"). `tasks.list` and `tasks.read` have `held`
+beside `crewmate`: what holds it and since when.
 
 ## Tests
 
@@ -543,6 +589,8 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   of git and GitHub, the words with a press, a test a method of the API.
 - Unit: a task's times over made-up histories, lines out of order and clocks set back among them; the states written on a
   clock the test sets, with Crew killed, the Mac asleep and a card open over the gap.
+- Unit: every hold with the parts of the backend over the kit's fake host: what it keeps from the crewmate and from the
+  session that started it, what sends it on, a restart of Pomade and one of Crew alone.
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - Unit, on real git with the stand-in for `gh`: the GitHub layer and what a card, a press and a drop do with it.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
@@ -593,4 +641,7 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
 - The ported texts name things Crew does not have, such as `responses`.
 - `tasks` lists 100 at most, with no next page.
-- No event tells that a task changed, and no screen lists tasks: the Owner sees a task through its crewmate's cards.
+- **Stop does not cut a turn short:** Pomade has no call that interrupts an agent. Pause first, or press Esc in its terminal.
+- A hold is kept on one Mac: another shows the crewmate as `closed`, and cannot send it on.
+- A tab closed while Crew does not run leaves its crewmate with no hold: `closed`, and Continue opens it again.
+- No screen lists tasks: the Owner sees a task through its crewmate's cards.

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { createFakeHost, type FakeHost, type FakeHostOptions } from "pomade-kit/fake-host";
 import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
-import { isGitBranchOutput, type RosterAgent } from "pomade-kit/protocol";
+import { type AgentTabInfo, isGitBranchOutput, type RosterAgent } from "pomade-kit/protocol";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "./github";
@@ -30,6 +30,8 @@ export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", 
 
 /** The session of a crewmate, which a resume finds. */
 export const CREWMATE_SESSION = "c-1";
+/** That of a second one. */
+export const SECOND_SESSION = "c-2";
 
 /** The project `quizlab` on the stand-in GitHub. */
 export const GITHUB_PROJECT = "nora/quizlab";
@@ -62,8 +64,11 @@ export type CrewWorld = {
   onGitHub(repository?: Partial<StandInRepository>): Promise<StandInGitHub>;
   startBackend(): Promise<void>;
   stopBackend(): Promise<void>;
-  /** Pomade goes away and comes back with its tabs as they were and no notices: in the run `startId` names. */
-  restartPomade(startId: string): Promise<void>;
+  /**
+   * Pomade goes away and comes back with no notices: in the run `startId` names, with the first agent's tab alone, or
+   * with every tab it had, restored and with no agent running in it yet.
+   */
+  restartPomade(startId: string, restored?: { tabs: true }): Promise<void>;
   /** The next time Crew has `pomade-git` do this, its backend is killed once that is done and before it hears so. */
   killBackendAt(op: GitOp): Promise<void>;
   /** Kills the backend where it is. */
@@ -137,17 +142,19 @@ export async function createCrewWorld({ roster, apps, saved }: CrewWorldOptions 
   const asked = join(tmp, "asked");
   await mkdir(asked);
   await writeFile(join(tmp, "home/bin/pomade-git"), wrapperOf(asked), { mode: 0o755 });
-  const startPomade = async (startId: string): Promise<{ fake: FakeHost; pomade: FakeSocket }> => {
+  const startPomade = async (startId: string, before: AgentTabInfo[] = []): Promise<{ fake: FakeHost; pomade: FakeSocket }> => {
+    // The stand-in counts its own tabs from 1 in every run, so a restored one gets an id no new tab takes.
+    const crewmates = before.filter(({ tabId }) => tabId !== AGENT.tabId);
     const fake = createFakeHost({
       manifest,
       startId,
       workspaceRoot: workspace,
       projects: PROJECTS,
-      files: { "Projects/quizlab/notes.md": "" },
+      files: { "Projects/quizlab/notes.md": "", ...Object.fromEntries(crewmates.map(({ cwd }) => [`${relative(workspace, cwd ?? "")}/.git`, ""])) },
       // A link leaves Crew's own tab in front.
       webLinksOpenIn: "default-browser",
-      agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }],
-      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }],
+      agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }, ...crewmates.map((tab) => ({ ...tab, tabId: `${startId}-${tab.tabId}`, state: "exited" as const, openedByApp: true }))],
+      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }],
       ...(roster ? { roster } : {}),
       ...(apps ? { apps } : {}),
       ...(saved ? { state: saved } : {}),
@@ -225,10 +232,11 @@ export async function createCrewWorld({ roster, apps, saved }: CrewWorldOptions 
       backend.stdout?.on("data", (chunk: Buffer) => (said += chunk.toString()));
       await connects(1);
     },
-    async restartPomade(startId) {
+    async restartPomade(startId, restored) {
       const times = said.split("connected to Pomade").length;
+      const tabs = restored ? fake.agentTabs : [];
       await pomade.close();
-      ({ fake, pomade } = await startPomade(startId));
+      ({ fake, pomade } = await startPomade(startId, tabs));
       await connects(times);
     },
     killBackendAt: async (op) => {

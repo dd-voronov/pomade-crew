@@ -5,10 +5,11 @@ import { type CardReviews, reviewedMs } from "../cards/times.ts";
 
 /**
  * What goes on with a started task, one of these at any moment; the first that fits. `working`: its crewmate's turn
- * runs. `waiting`: it waits on the Owner, at a prompt in its terminal or, its turn over, with a card up that asks for a
- * decision. `stopped`: no session of its crewmate's runs. `idle`: all else.
+ * runs. `paused`: it was paused, and its turn is over. `waiting`: it waits on the Owner, at a prompt in its terminal or,
+ * its turn over, with a card up that asks for a decision. `stopped`: no session of its crewmate's runs, or its session
+ * ended and nobody has sent it on since. `idle`: all else.
  */
-export const WORK_STATES = ["working", "waiting", "stopped", "idle"] as const;
+export const WORK_STATES = ["working", "paused", "waiting", "stopped", "idle"] as const;
 export type WorkState = (typeof WORK_STATES)[number];
 
 /** A line of a task's history: from `at` on it is in this state. */
@@ -36,7 +37,7 @@ export type TaskTimes = {
 export function taskTimes(task: { startedAt: number; closedAt?: number }, states: readonly StateEvent[], cards: readonly CardReviews[], now: number): TaskTimes {
   const { startedAt, closedAt = null } = task;
   const end = Math.max(startedAt, closedAt ?? now);
-  const parts: Record<WorkState, number> = { working: 0, waiting: 0, stopped: 0, idle: 0 };
+  const parts: Record<WorkState, number> = { working: 0, paused: 0, waiting: 0, stopped: 0, idle: 0 };
   let unrecorded = 0;
   let at = startedAt;
   let state: WorkState | undefined;

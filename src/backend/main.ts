@@ -12,6 +12,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import { APP_ID } from "../app.ts";
 import { CARDS_CHANGED, type CardsChanged } from "../cards/api.ts";
+import { TASKS_CHANGED, type TasksChanged } from "../tasks/api.ts";
 import { answerDelivery } from "./answerDelivery.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
@@ -25,8 +26,9 @@ import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
 import { pullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
+import { taskChanges } from "./taskChanges.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
-import { openTaskIndex } from "./taskIndex.ts";
+import { folderOfPath, openTaskIndex } from "./taskIndex.ts";
 import { taskService } from "./taskService.ts";
 import { watchCards } from "./watchCards.ts";
 import { watchTasks } from "./watchTasks.ts";
@@ -41,18 +43,18 @@ function start(root: string, state: string): void {
   const index = openCardIndex(join(state, "card-index.sqlite"), files);
   say(`cards: ${index.list({ limit: 1 }).count} in ${files.folder}`);
 
-  const tasks = taskFiles(tasksFolderOf(workspace));
+  let host: HostClient | undefined;
+  // With Pomade away there is nobody to tell: a UI reads anew when it connects.
+  const publish = (event: string, change: CardsChanged | TasksChanged): void =>
+    void host?.events.publish(event, change).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
+  const tasksChanged = taskChanges((change) => publish(TASKS_CHANGED, change));
+  const tasks = tasksChanged.noting(taskFiles(tasksFolderOf(workspace)));
   mkdirSync(tasks.folder, { recursive: true });
   const taskIndex = openTaskIndex(join(state, "task-index.sqlite"), tasks);
   say(`tasks: ${taskIndex.list({ limit: 1 }).count} in ${tasks.folder}`);
 
-  let host: HostClient | undefined;
   const reviews = cardReviews({ files, state });
   const store = { files, index, agents: cardAgents(state), reviews };
-  const publish = (change: CardsChanged): void => {
-    // With Pomade away there is nobody to tell: a UI reads its cards again when it connects.
-    host?.events.publish(CARDS_CHANGED, change).catch((error: unknown) => say(`${CARDS_CHANGED} was not published: ${String(error)}`));
-  };
   const notices = cardNotices({
     state,
     index,
@@ -64,7 +66,7 @@ function start(root: string, state: string): void {
     say,
   });
   const changed = (change: CardsChanged): void => {
-    publish(change);
+    publish(CARDS_CHANGED, change);
     notices.follow();
     comingBack.follow();
     crew.states.cardsChanged();
@@ -73,7 +75,7 @@ function start(root: string, state: string): void {
     state,
     agentOf: (place) => writerOfCard(store, place),
     agentTabs: () => host?.agentTabs,
-    changed: ({ owner, cardId }) => publish({ cards: [{ cardId, owner }] }),
+    changed: ({ owner, cardId }) => publish(CARDS_CHANGED, { cards: [{ cardId, owner }] }),
     say,
   });
   const git = gitOf();
@@ -89,6 +91,7 @@ function start(root: string, state: string): void {
     host: () => host,
     changed,
     closed: () => comingBack.follow(),
+    taskChanged: tasksChanged.note,
     say,
   });
   const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed, say });
@@ -101,14 +104,15 @@ function start(root: string, state: string): void {
     changed,
     say,
   });
-  const { crewmates, messages, news, turns, states, starts, landings } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, end: crew.end, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
-  const watchingTasks = watchTasks(tasks, taskIndex);
+  const { crewmates, steers, messages, news, turns, states, steering, starts, landings } = crew;
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const watchingTasks = watchTasks(tasks, taskIndex, (paths) => paths.map(folderOfPath).forEach(tasksChanged.note));
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
   const followCrewmates = async (): Promise<void> => {
     await starts.recover();
     if (host) crewmates.followAll(await host.agentTabs.list());
     await states.look();
+    steers.tryAll();
     messages.tryAll();
     news.tryAll();
     landings.tryAll();
@@ -121,17 +125,22 @@ function start(root: string, state: string): void {
     { role: "backend" },
     {
       async onConnect(connected) {
+        // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
+        steering.pomadeRuns((await connected.info()).startId);
         host = connected;
         await connected.api.serve({ ...service, ...crewmateService });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);
+          if (change.changes.includes("opened")) steering.tabOpened(change.tab);
           states.tabChanged(change);
           turns.tabChanged(change);
+          steers.tabChanged(change.tab);
           messages.tabChanged(change.tab);
           news.tabChanged(change.tab);
           landings.tryAll();
         });
+        await connected.events.subscribe("agentTab.exited", steering.tabExited);
         await connected.events.subscribe("pomade.ready", ({ startId }) => {
           notices.ready(startId);
           delivery.tryAll();
@@ -150,6 +159,7 @@ function start(root: string, state: string): void {
   const stop = (): void => {
     watching.stop();
     watchingTasks.stop();
+    tasksChanged.stop();
     crew.stop();
     reviews.stop();
     delivery.stop();

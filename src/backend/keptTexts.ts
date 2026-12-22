@@ -48,6 +48,8 @@ export type KeptTextsOptions = {
   agentOf: (key: string) => WantedAgent | undefined;
   /** Pomade's agent tabs; undefined while Pomade is away. */
   agentTabs: () => Pick<HostClient["agentTabs"], "list" | "sendText"> | undefined;
+  /** Whether the key's texts stay here for now; whoever ends that calls `tryAll`. */
+  held?: (key: string) => boolean;
   /** The key's delivery is not what it was. */
   changed: (key: string) => void;
   say: (words: string) => void;
@@ -71,7 +73,7 @@ type Entry = Kept & { key: string; why: DeliveryWait; heard: (() => void)[] };
 const RETRY_MS = 10_000;
 const FILE_END = ".json";
 
-export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now = Date.now, retryMs = RETRY_MS }: KeptTextsOptions): KeptTexts {
+export function keptTexts({ folder, what, agentOf, agentTabs, held = () => false, changed, say, now = Date.now, retryMs = RETRY_MS }: KeptTextsOptions): KeptTexts {
   const entries = new Map<string, Entry>();
 
   const keep = ({ key, waiting, deliveredAt, told }: Entry): void => {
@@ -94,6 +96,7 @@ export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now 
 
   /** Sends the first text that waits: undefined when it is sent, else why not. */
   const send = async ({ key, waiting: [text = ""] }: Entry): Promise<DeliveryWait | undefined> => {
+    if (held(key)) return "held";
     const pomade = agentTabs();
     if (!pomade) return "no-pomade";
     const agent = agentOf(key);

@@ -84,8 +84,8 @@ async function world(fields: Partial<TaskRecord> = {}, { started = true } = {}):
       const read = files.read(folder);
       const times = read.status === "ok" ? crew.timesOf(read.task) : null;
       if (!times?.parts) throw new Error("no times");
-      const { working, waiting, stopped, idle } = times.parts;
-      expect(working + waiting + stopped + idle + times.unrecorded).toBe(times.turnaround);
+      const { working, paused, waiting, stopped, idle } = times.parts;
+      expect(working + paused + waiting + stopped + idle + times.unrecorded).toBe(times.turnaround);
       return times;
     },
   };
@@ -141,7 +141,7 @@ it("goes on counting the wait for the Owner over that gap while a card asks for 
   away(HOUR);
   await restart();
   expect(lines()).toHaveLength(4);
-  expect(times().parts).toEqual({ working: 10 * MINUTE, waiting: 9 * HOUR, stopped: 0, idle: 0 });
+  expect(times().parts).toEqual({ working: 10 * MINUTE, paused: 0, waiting: 9 * HOUR, stopped: 0, idle: 0 });
 });
 
 it("takes a sleep of the Mac, and Pomade being away, for a gap", async () => {
@@ -152,6 +152,27 @@ it("takes a sleep of the Mac, and Pomade being away, for a gap", async () => {
   expect(made.times().parts).toMatchObject({ working: MINUTE, stopped: HOUR });
   await made.crew().states.look();
   expect(made.lines()).toEqual([[0, "working"], [1, "stopped"], [61, "working"]]);
+});
+
+it("counts the time paused as neither work nor waiting, also with a card up, over a gap and in a terminal opened again", async () => {
+  const { crew, tab, later, away, restart, ask, times, lines, files } = await world();
+  const [folder = ""] = files.folders();
+  await later(10 * MINUTE);
+  ask();
+  const read = files.read(folder);
+  if (read.status !== "ok") throw new Error(read.status);
+  await crew().steering.pause({ folder, task: read.task });
+  await later(2 * MINUTE);
+  await tab("idle");
+  await later(5 * MINUTE);
+  away(8 * HOUR);
+  await restart();
+  await tab("needs-you");
+  await later(3 * MINUTE);
+  await tab("working");
+  await later(MINUTE);
+  expect(lines()).toEqual([[0, "working"], [12, "paused"], [500, "working"]]);
+  expect(times().parts).toEqual({ working: 13 * MINUTE, paused: 8 * MINUTE + 8 * HOUR, waiting: 0, stopped: 0, idle: 0 });
 });
 
 it("takes no gap from a short restart or a clock set back", async () => {

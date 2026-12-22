@@ -143,6 +143,8 @@ export type DeliveryWait =
   | "needs-you"
   | "other-session"
   | "draft"
+  /** The crewmate is held (`src/tasks/held.ts`). */
+  | "held"
   | "failed";
 
 /** Where a card's answer is on its way to the agent. */

@@ -2,6 +2,7 @@
 // with it. Types and names only, so any side may read it.
 
 import type { Caller } from "../cards/api.ts";
+import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { RunsOn } from "./modelTexts.ts";
 import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
@@ -18,6 +19,12 @@ export const TASK_METHODS = {
   send: "tasks.send",
   /** `StopRequest` → `StopAnswer`: ends the task's crewmate while it has no turn; the task and its worktree stay. */
   stop: "tasks.stop",
+  /** `PauseRequest` → `PauseAnswer`: has the crewmate finish the step it is on and wait. */
+  pause: "tasks.pause",
+  /** `ContinueRequest` → `ContinueAnswer`: sends a held crewmate on, its session opened again when it ended. */
+  continue: "tasks.continue",
+  /** `ContinueAllRequest` → `ContinueAllAnswer`: sends on every crewmate a restart of Pomade cut off, and no other. */
+  continueAll: "tasks.continueAll",
   /** `CrewmateRequest` → `CrewmateAnswer`: a crewmate's report on its task. */
   report: "tasks.report",
   /** `CrewmateRequest` → `CrewmateAnswer`: a line, and the plan, on the history of the crewmate's task. */
@@ -110,8 +117,8 @@ export type TaskList = { count: number; tasks: ListedTask[] };
  * `unknown` while Pomade does not say.
  */
 export type CrewmateNow = "working" | "needs-you" | "idle" | "exited" | "closed" | "unknown";
-/** `crewmate` is absent for a task that has none, or whose file cannot be read. */
-export type ListedTask = TaskRow & { crewmate?: CrewmateNow };
+/** `crewmate` is absent for a task that has none, or whose file cannot be read; `held` is there while something holds it. */
+export type ListedTask = TaskRow & { crewmate?: CrewmateNow; held?: Held };
 
 /** A line of a task's history, `history.jsonl` beside its file, but for the changes of its state (`StateEvent`). */
 export type TaskEvent =
@@ -126,8 +133,12 @@ export type TaskEvent =
   | { at: number; kind: "filed"; origin: string; why: string }
   | CardEvent
   | FirstMateEvent
-  /** The crewmate's session was ended by `pomade-crew stop`; the task and its worktree stay. */
-  | { at: number; kind: "stopped"; from?: string };
+  /** The crewmate's session was ended, by Stop or by hand; the task and its worktree stay. */
+  | { at: number; kind: "stopped"; from?: string }
+  /** The crewmate was told to pause, or was sent on: by the agent in the tab `from`, or by the Owner. */
+  | { at: number; kind: "paused" | "continued"; from?: string }
+  /** Its session ended by an error, or while it was at work as Pomade quit. */
+  | { at: number; kind: "broken" | "cut-off"; from?: string };
 
 /** What an agent did to a task with the first mate's commands; `by` is its tab. */
 export type FirstMateEvent = { at: number; by?: string } & (
@@ -188,6 +199,7 @@ export type TaskReadAnswer =
       folder: string;
       worktree?: string;
       crewmate?: CrewmateNow;
+      held?: Held;
       history: TaskEvent[];
       /** `null` for a task nobody has started. */
       times: TaskTimes | null;
@@ -208,13 +220,44 @@ export type SendAnswer =
   | { status: "refused"; refusal: string }
   | Exclude<TaskReadAnswer, { status: "ok" }>;
 
+/** The task cannot be named or read. */
+export type NotRead = Exclude<TaskReadAnswer, { status: "ok" }>;
+
 export type StopRequest = Scope & { task: string };
 export type StopAnswer =
   /** `already`: no session of its crewmate's was open. */
   | { status: "stopped"; key: string; already: boolean }
   /** It runs on; the words are for the agent. */
   | { status: "refused"; refusal: string }
-  | Exclude<TaskReadAnswer, { status: "ok" }>;
+  | NotRead;
+
+export type PauseRequest = Scope & { task: string };
+export type PauseAnswer =
+  /** `waits`: why the crewmate has not been told yet, a sentence; Crew tries again. */
+  | { status: "pausing"; key: string; waits?: string }
+  | { status: "paused"; key: string }
+  /** Nothing was changed; the words are for whoever asked. */
+  | { status: "refused"; refusal: string }
+  | NotRead;
+
+export type ContinueRequest = Scope & { task: string };
+export type ContinueAnswer =
+  /** `waits`: why the crewmate has not been told yet, a sentence; Crew tries again. */
+  | { status: "sent-on"; key: string; waits?: string }
+  | { status: "refused"; refusal: string }
+  | NotRead;
+
+/** `group`: a group's id or name, for the projects in it and in its sub-groups; every project's without it. */
+export type ContinueAllRequest = { group?: string; caller?: Caller };
+export type ContinueAllAnswer =
+  /** The keys of those that were sent on, and why the others were not. */
+  | { status: "done"; sentOn: string[]; left: { key: string; reason: string }[] }
+  | { status: "refused"; refusal: string };
+
+/** The event that a task or its crewmate's state changed. Names whose tasks to read again, not what changed. */
+export const TASKS_CHANGED = "tasks.changed";
+/** `path` and `id` as in `TaskRow`. */
+export type TasksChanged = { tasks: { path: string; id: string; projectId: string | null }[] };
 
 /** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`, `src/tasks/firstMateCall.ts`). */
 export type CrewmateRequest = { caller: Caller; params: Record<string, unknown> };

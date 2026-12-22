@@ -588,6 +588,8 @@ describe("the words with a press that closes the task", () => {
     await made.press(cardId, "merge", 1, WORDS);
     await vi.waitFor(() => expect(made.task().status).toBe("done"));
     if (when === "after") await made.run.news.settled(made.folder);
+    // A stopped backend's process is gone; this one's try, begun before the stop, still comes to its end.
+    else await vi.waitFor(() => expect(made.run.news.of(made.folder)).toMatchObject({ status: "waiting", why: "draft" }));
     expect(made.fake.sentAgentTexts).toHaveLength(when === "after" ? 1 : 0);
     // The landing is still noted: the stop came before it was over.
     expect(readdirSync(join(made.state, "landings"), { recursive: true }).filter((name) => String(name).endsWith(".json"))).toHaveLength(1);

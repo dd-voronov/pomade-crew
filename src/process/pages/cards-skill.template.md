@@ -94,7 +94,7 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 
 - **The captain** is the user. **The host** and **the app** are Crew.
 - **The first mate, tasks, reports, runbooks, and the tools and `pomade-crew-…` commands** the rules name
-  do not exist here; `pomade-crew-card` is there, with only the commands in the table above. What a rule tells you
+  are not for you; use `pomade-crew-card`, with only the commands in the table above. What a rule tells you
   to report or hand to the first mate, say to the user in this session.
 - **A card shows at once,** not at your next report or your turn's end.
 - **Closing and replying** work on your own cards alone, open ones for `close`. When a card is out of date

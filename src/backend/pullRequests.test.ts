@@ -212,6 +212,16 @@ describe("what is left of a branch", () => {
     expect(refs(made)).toBe("");
   });
 
+  it("goes also when GitHub's main was fetched and nothing was sent", async () => {
+    const made = projectWith();
+    for (const clear of [made.pulls.leave, made.pulls.drop]) {
+      made.git("update-ref", `refs/pomade-crew/base/${BRANCH}`, "main");
+      expect(await clear(made.place)).toEqual({ ok: true });
+      expect(refs(made)).toBe("");
+    }
+    expect(made.hub.calls()).toEqual([]);
+  });
+
   it("goes with its pull request on a drop, and nothing is asked of GitHub when nothing was sent", async () => {
     const made = projectWith();
     expect(await made.pulls.drop(made.place)).toEqual({ ok: true });

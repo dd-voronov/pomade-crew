@@ -53,14 +53,17 @@ pomade-crew-task followup --title "Mute the tick" --goal "The tick is quiet." --
 pomade-crew-task tasks --key QUIZ-1
 ```
 
-When its turn ends, its report is typed into the session that started it. It shows its finished work on a merge
-card: on **Merge** Crew ends the crewmate, puts the version the card shows on main as one commit, and removes the
-branch and the worktree. If that fails, main stays as it was and the crewmate comes back with the reason.
+When its turn ends, its report is typed into the session that started it, unless it asks nothing of that session,
+such as one that only waits for your answer to a card. The crewmate shows its finished work on a merge card: on
+**Merge** Crew ends it, puts the version the card shows on main as one commit, and removes the branch and the
+worktree. If that fails, main stays as it was and the crewmate comes back with the reason. Copies of private files,
+from the project's `private/`, the workspace's `Knowledge/` and Crew's own folder, are taken out of the branch
+before the card goes up; the card names them, and you can put one back.
 
 A project can deliver through pull requests on GitHub instead, with `{ "delivery": "direct-pr" }` in its
 `.crew/settings.json`, or for one task with `pomade-crew start --delivery direct-pr`. The card then comes up with a
-pull request, and **Merge the pull request** waits for its checks and merges it on GitHub. This needs `gh`, signed in
-with `gh auth login`.
+pull request, and **Merge the pull request** waits for its checks and merges it on GitHub. This needs a GitHub remote
+and `gh`, signed in with `gh auth login`.
 
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
 Pomade's `pomade-git` with the operations `worktree`, `merge` and `remove`. The tasks are files in
@@ -83,7 +86,7 @@ To see it in a Pomade you run: `pomade apps link <this repo>/dist` (`pomade apps
 npm run lint
 npm run typecheck
 npm run test:unit
-npm run test:e2e  # builds dist/ and runs its frames, backend and command against pomade-kit's fake host
+npm run test:e2e  # builds dist/ and runs its frames, backend and commands against pomade-kit's fake host
 npm run gate      # all four
 npm run process:pages  # write the generated pages of docs/process/ and the skill of app/skills/ after a change to the ported process
 ```

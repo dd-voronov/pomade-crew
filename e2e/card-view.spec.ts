@@ -485,7 +485,7 @@ test("an answered and a withdrawn card say what became of them and are read-only
   const note = await crew.put(NOTE);
   await crew.rewrite(note, (saved) => changed(withdrawCard(saved, { reason: "It is live.", at: Date.now() })));
   await crew.panel.getByRole("button", { name: /^Answered/ }).click();
-  await expect((await openCard(crew, /storefront/)).getByText(/^Withdrawn by/)).toHaveText("Withdrawn by the agent: It is live.");
+  await expect((await openCard(crew, /storefront/)).getByText(/^Withdrawn: /)).toHaveText("Withdrawn: It is live.");
 });
 
 test("a file Crew cannot read opens with its path, the reason and Show in files", async ({ crew }) => {

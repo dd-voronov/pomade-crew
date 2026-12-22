@@ -14,7 +14,7 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; carries out Merge, Discard and Done on a crewmate's card |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; carries out Merge, Discard and Done on a crewmate's card, here or through a pull request on GitHub |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
 | the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, reads their tasks and sends them messages, by asking the backend |
 | the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend |
@@ -22,13 +22,16 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts` and `src/tasks/api.ts`; what they do is
 in [modules/cards](modules/cards.md) and [modules/tasks](modules/tasks.md). The backend also writes the
-workspace's cards and tasks folders, a project's `.crew/` and the app's state folder directly, reads a
-project's repository with `git`, has `pomade-git` make, merge and remove a crewmate's worktree and branch
-(`src/backend/git.ts`), and with Pomade closed leaves a notice's withdrawal in Pomade's queue (`pomade-kit/node`).
+workspace's cards and tasks folders, a project's `.crew/` and the app's state folder directly, and with Pomade
+closed leaves a notice's withdrawal in Pomade's queue (`pomade-kit/node`). In a project's repository it has
+`pomade-git` make, merge and remove a crewmate's worktree and branch (`src/backend/git.ts`); with `git` itself it
+reads, commits on a crewmate's branch to take private copies out or put them back, and drops a discarded branch;
+and for work delivered as a pull request it pushes with `git` and works GitHub through `gh`.
 Other apps may call an API of Crew's for its reads alone; a method that is not one answers Crew's commands and
 frames only (`src/backend/closedToOthers.ts`).
 
-What Crew asks of Pomade. A capability is one the manifest declares; an event is one its `events` lists.
+What Crew asks of Pomade. A capability is one the manifest declares. An event the backend hears, or one of Crew's own
+that a frame hears, is one the manifest's `events` lists.
 
 | From | Call or event | For | Capability |
 |---|---|---|---|
@@ -68,7 +71,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/`; `core/`: the shared elements and hooks |
-| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
+| `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), the lines Crew writes on a merge card (`heldMerge.ts`, `pullRequestLine.ts`), when a put-off card comes back (`putOff.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/tasks/` | what the backend and the commands share about tasks: the record and its file, the API's types, the start call and a crewmate's calls, which report is told to whom (`reportSort.ts`), and the texts a crewmate reads and an agent is answered or told (Node only) |
 | `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, its calls and its turns, its merge cards (`mergeCards.ts`) and their landing (`landings.ts`, `taskLandings.ts`), here or on GitHub (`pullRequests.ts`), the API and who may call it |
 | `src/command/` | the commands `pomade-crew-card` (`cli.ts`), `pomade-crew` (`crewCli.ts`) and `pomade-crew-task` (`taskCli.ts`), and what they share |
@@ -106,7 +109,7 @@ diff.
 | `src/process/exceptions/<area>.json` | the exceptions list: each sentence Crew holds differently, with its reason |
 | `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's, and of a tool Crew does not port by `gh` |
 | `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
-| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the packages ported code reads: `typebox.ts` and `zod.ts` build data, `toon.ts` writes a command's answer, `axiSdk.ts` is its error. The card types in `local/shared/cards.ts` are pomade-kit's |
+| `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the packages ported code reads: `typebox.ts` and `zod.ts` build data, `toon.ts` writes a command's answer, `axiSdk.ts` is its error, `typeboxSchema.ts` checks a result against its JSON Schema. The card types in `local/shared/cards.ts` are pomade-kit's |
 | `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the lifted words, the layout rule |
 | `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`), the tool inventory (`inventory.ts`), the commands by Crew's names (`commands.ts`) and the answer of a tool that is not built (`notBuilt.ts`), with their types |
 | `src/process/messages/` | the message index: every app-to-agent message the ported text words (each wake kind, each word function and constant, each lifted text), with who reads it, what occasions it, the plan step that sends it and made-up inputs it renders from |
@@ -164,7 +167,7 @@ A file per ported area under `src/process/manifest/`, `{ "rows": [ ... ] }`; the
 Every upstream text source of the epic gets a row, ported or not; one upstream path has one row. A
 module Crew holds only as a stand-in in `src/process/local/` gets a `not-ported` row saying so, and
 `src/process/standIns.test.ts` fails for a stand-in whose module has no row. A stand-in sits at its
-module's mirrored path, but for the packages' (`typebox.ts`, `zod.ts`, `toon.ts`, `axiSdk.ts`) and two kept at the root:
+module's mirrored path, but for the packages' (`typebox.ts`, `typeboxSchema.ts`, `zod.ts`, `toon.ts`, `axiSdk.ts`) and two kept at the root:
 `names.ts` for `src/core/axi/names.ts`, `contracts.ts` for `src/shared/personal/contracts.ts`.
 
 ### The word map
@@ -363,12 +366,16 @@ Infinitary's process Crew holds (`inventoryPages.ts`).
 
 | Page | Built from |
 |---|---|
+| `index.md` | the other pages: what each holds and how many words |
 | `firstmate.md`, `firstmate-guides.md` | the first mate's prompt on Claude with its tools as tools, as Infinitary's release build serves it; its guides in the order the prompt names them, the sequences, the summary words |
 | `crewmate-quick-fix.md`, `crewmate-careful-build.md` | a crewmate's prompt on Claude with its tools as commands, at Quick and Careful rigor, and its brief |
 | `reviewer.md`, `plan-brief.md` | the review brief; the brief for a plan |
 | `decision-questions.md` | every ported question to a decision model, with its answers |
 | `inventory.md` | the manifest's rows counted by kind and state (each manifest file is one kind, `KIND_OF_AREA`), the runbook catalog, the tool inventory with the texts that name each tool, the message index, the waiting texts |
 | `side-by-side.md`, `exceptions.md` | every manifest row with its place in Crew or its reason; the exceptions list |
+
+The pages of what agents are told hold the ported text alone: the passage of Crew's own at the end of a
+crewmate's brief (`src/tasks/crewmateTexts.ts`) is on none of them.
 
 `npm run process:pages` writes them (`CREW_WRITE_PAGES=1` on the tests of `src/process/pages/`);
 `pages.test.ts`, in `npm run test:unit`, fails when a page differs from what the code builds, when a

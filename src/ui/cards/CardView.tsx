@@ -76,7 +76,7 @@ export type CardViewProps = {
 const NO_PICKS: [] = [];
 const NONE_LEFT_OUT: [] = [];
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
-const CLOSED = { answered: "This card is answered", withdrawn: "The agent took this card back" };
+const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most "Anything to add?" takes, and the most a card's answers may weigh: Infinitary's. */
 const WORDS_MAX = 4000;
 const ANSWERS_MAX_BYTES = 64 * 1024;
@@ -351,7 +351,7 @@ function Outcome({ saved, delivery, landing, now }: { landing: CardLanding | nul
         </OutcomeLine>
       ) : (
         <OutcomeLine at={saved.withdrawn.at} now={now}>
-          <strong>Withdrawn</strong> by the agent{saved.withdrawn.reason ? `: ${saved.withdrawn.reason}` : ""}
+          <strong>Withdrawn</strong>{saved.withdrawn.reason ? `: ${saved.withdrawn.reason}` : ""}
         </OutcomeLine>
       )}
       {saved.state === "answered" && delivery?.status === "delivered" && (

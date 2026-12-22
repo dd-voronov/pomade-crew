@@ -10,12 +10,13 @@ kind: reference
 A card is a question or a note an agent puts in front of the Owner: a title, an HTML body and, unless it is a
 note, buttons. Its kind follows from the buttons: none is a **note**, one that merges makes a **merge** card,
 any other a **decision**. An agent in a Pomade terminal creates one with `pomade-crew-card`; the Owner reads
-and answers it in Crew; Crew types the answer into the agent's session. The card, its checks and its file
-format are `pomade-kit`'s (its README, "Cards").
+and answers it in Crew; Crew types the answer into the agent's session, or carries the press out itself on a
+crewmate's card ("Answering a card"). The card, its checks and its file format are `pomade-kit`'s (its README, "Cards").
 
 ```
 agent → pomade-crew-card → Pomade's broker → backend → card file → index → cards.changed
 the Owner's answer → cards.answer → card file → the text, kept for the agent → the agent's session
+Merge, Discard, Done on a crewmate's card → cards.answer → card file → the task's landing
 ```
 
 ## Where a card lives
@@ -32,7 +33,8 @@ backend's modules from the command, the UI or `src/cards/`.
 `emitCard` (`src/backend/emitCard.ts`) is the one way in. It refuses a button Crew has nothing behind, finds the card the call's `id` names, checks and
 reads the body's pictures, runs the kit's `createCard`, and then without a pause copies the pictures, writes
 the file, keeps the writer's tab and session, and makes the index entry. A refused call shows nothing and gives
-its reason, in the kit's words where the kit has the check.
+its reason, in the kit's words where the kit has the check. Before a crewmate's merge card gets there,
+`cards.emit` fixes the version it shows, and may refuse it ([tasks](tasks.md), "The merge card").
 
 - **The writer** is a crewmate's task, or a session with no task of Crew's. A crewmate's card ids are
   `card-<task id>-<id>`, whichever session it is in, and the card names the task ([tasks](tasks.md), "The merge
@@ -41,7 +43,8 @@ its reason, in the kit's words where the kit has the check.
   no other writer's. Another agent's card is refused: in Crew a card is its author's alone. While Pomade knows no session, the tab stands for it, and the card's `session` is
   `tab:<tab id>`.
 - **The owner** of a new card is the project the caller's tab is in, as Pomade says; for a terminal that is no
-  agent's tab, the project the terminal was opened in. A revision keeps its card's owner.
+  agent's tab, the project the terminal was opened in. A crewmate's new card is its task's project's. A revision
+  keeps its card's owner.
 - **Who wrote it,** as the list and the card name it, is the agent tab's title, or the task's key and title.
 - **The same `id` again** revises an open card, and the replaced version goes into its thread. An answered
   decision or merge card comes back only as a note; a note the Owner pressed "Got it" on stays closed.
@@ -52,9 +55,10 @@ its reason, in the kit's words where the kit has the check.
   it is the kit's, the default last.
 - **A merge or discard button** needs a task to act on; for an agent with none its scope stands as the task id.
 - **`answering`** on a note of a crewmate whose task delivers an answer makes its button "Done", which closes the
-  task (`noteDone.closesTask`). A revision that is still a note keeps it.
+  task (`noteDone.closesTask`). So does the note that stands for a merge card which would close the task, where
+  the account may not merge. A revision that is still a note keeps it.
 - **`squash`** is Crew's own field, `{ subject, body? }`: the message a crewmate's merge lands with, and its pull
-  request's title and description.
+  request's title and description. Any card but a crewmate's merge card is refused with it.
 - **A line that names the pull request** (`src/cards/pullRequestLine.ts`) ends the body of a merge card whose work lands
   through one. Where the account may not merge, the card is a note with the line on top.
 - **A message of the captain's** in the thread that no line answers makes the next revision answer it, with
@@ -67,8 +71,9 @@ its reason, in the kit's words where the kit has the check.
 `src/backend/cardIndex.ts` keeps a SQLite database that answers lists and searches. It is made anew from the
 files at every start and follows them after. `cards` holds a row a file, by its `path`: `status` (`ok`,
 `newer`, `broken`) with the `reason`, a `digest` of the text, `card_id`, `owner_kind`, `owner_id`, and the kit's
-`cardIndexEntry` attributes, and `comes_back_at` for a card that is put off. `card_text` is full-text (FTS5) over the `title` and the words of the `body`. A
-file in a newer format, a broken one and one with a name no card has are rows; `*.tmp` files are not.
+`cardIndexEntry` attributes, and `comes_back_at` or `comes_back_after` for a card put off to a time or until a
+task closes. `card_text` is full-text (FTS5) over the `title` and the words of the `body`. A file in a newer
+format, a broken one and one with a name no card has are rows; `*.tmp` files are not.
 `watchCards.ts` follows the folder, so a file changed by a sync or an editor is indexed within a moment.
 
 ## The command
@@ -78,11 +83,11 @@ it `POMADE_TAB_ID` and `POMADE_PROJECT_ID`.
 
 | Verb | Does, and its flags |
 |---|---|
-| `emit` | puts a card up. Flags are made from the parameters of `emit_card`: `--title`, `--body` or `--body-file`, `--id`, `--actions-json <json>` (or `@file`), `--risk <json>`, `--required-actions-json <json>` and others; `--input` takes the whole call as JSON. `emit --help` lists them, `--full` in every word |
+| `emit` | puts a card up. Flags are made from the parameters of `emit_card`: `--title`, `--body` or `--body-file`, `--id`, `--actions-json <json>` (or `@file`), `--risk <json>`, `--required-actions-json <json>`, on a crewmate's merge card `--squash-subject` and `--squash-body`, and others; `--input` takes the whole call as JSON. `emit --help` lists them, `--full` in every word |
 | `close` | takes back an open card of the agent's own: `--card-id`, `--reason` |
 | `reply` | a line in the thread of a card of its own: `--card-id`, `--text`, `--interim`, `--answers-message <n>` |
 | `revise-action` | corrects a required action's words; Crew files none as a task, so it answers that there is none |
-| `show <card-id>` | one card: state, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off |
+| `show <card-id>` | one card: state, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off to a time; for a withdrawn one `withdrawn: { reason, at }` |
 | `list` | this project's cards, open first; `--state open\|answered\|withdrawn`, `--all` (every project), `--limit <n>` (30) |
 | `search <words>` | cards whose title or body has every word; the flags of `list` |
 
@@ -90,23 +95,27 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 
 | Answer | Exit |
 |---|---|
-| `result: "Card shown: <title> (<id>)"`, and with pictures `. Crew keeps copies of <n> pictures with it.` | 0 |
+| `result: "Card shown: <title> (<id>)"`, and with pictures `. Crew keeps a copy of 1 picture with it.` or `copies of <n> pictures` | 0 |
+| the same, then `Pull request #<n> shows this version: <url>` and that Merge waits for its checks, or that the maintainer decides ([tasks](tasks.md), "Pull requests") | 0 |
 | the same, then `Left out:` with each copy of a private file Crew took out of a crewmate's branch, and its original ([tasks](tasks.md), "Private files") | 0 |
-| `error: …`, `code: REFUSED` — the card was refused | 1 |
+| `error: …`, `code: REFUSED` — the card, or a `close`, `reply` or `revise-action`, was refused | 1 |
 | `error: …`, `code: NOT_FOUND` — `show` of a card there is not | 1 |
 | `error: …`, `code: NO_CHANNEL` — not a Pomade terminal, Pomade closed, or the backend not answering | 1 |
 | `error: …`, `code: VALIDATION_ERROR`, `help[n]: …` with the flags — a malformed call | 2 |
 
 - `emit`'s flags, help and refusals are Infinitary's code, ported (`src/process/ported/core/axi/`). The kit's
   words call Crew's commands `crew-<x>-axi`; `kitWords` (`src/cards/cardCall.ts`) gives them the names that run.
-- **A card's id:** `show` and `emit --id` take the whole id, or the short one the agent gave its own card.
+- `emit` waits up to 60 seconds, since a merge card is compared with every private file and may be pushed; past
+  that it says to look at `list` before showing the card again.
+- **A card's id:** `show`, `close`, `reply` and `emit --id` take the whole id, or the short one the agent gave its
+  own card.
 - The command reads `--body-file` and `@file` itself, with the agent's own rights.
 - **Parameters not offered,** since Crew would take them and do nothing: `files`, `reads`, `sql`,
   `presentation`, `since_seen`, `parts`, `validation_request`, `allows`, `standing`, `contribution_reason`,
   `operation_id` (`NOT_OFFERED` in `src/cards/cardCall.ts`). Of `reply`: `signs_off`, `settles`, `response`,
   `operation_id`.
-- **One declaration a call:** `CARD_CALLS` has each verb's name, description and parameters, for the command and a
-  tool server alike.
+- **One declaration a call:** `CARD_CALLS` has the name, description and parameters of `emit`, `close`, `reply`
+  and `revise-action`, for the command and a tool server alike.
 
 Agents learn the command from the skill `pomade-crew-cards` ([process](process.md), "The skill for ordinary
 agents").
@@ -134,6 +143,8 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 - **Left out** (`cards/LeftOut.tsx`), on a crewmate's merge card, is one line with how many private files do not
   land; "Show" opens their names. "Put back" and "Leave out" change a choice kept with the card's draft, which goes
   with Merge alone. A card with no Merge now, and an answered one, has no such buttons.
+- **What a press did** to a crewmate's task (`cards.read`'s `landing`) is a line under "You chose": what Crew is
+  doing, what it waits for, or what became of it.
 - **The thread** (`cards/Thread.tsx`) is there once it has a line, oldest first, with who said it: "agent",
   "you", "mate" (the first mate) or "app". It is a column of 288 to 360 px at the card's right; the card gives
   up width for it down to 400 px. With less room the thread takes the body's place, under a choice of "Card" and
@@ -166,15 +177,23 @@ time.
   a note's `note-done` (`src/cards/answerButtons.ts` has the last two for a UI).
 - **Refused,** with a reason for a person and nothing written: an answer to another revision than the card is at,
   to a card that is not open, with a button the card does not have, or to a file that cannot be read.
+- **A press that acts on the task** (`taskLandings.ts`) is also refused, with nothing written: while another
+  press or a new card of the task is under way, on a closed task, and a Merge whose task waits on open work, whose
+  branch is not what the card shows, or whose left out files are not those it showed.
 - **The file is written first, then the text is handed over.** Should the backend stop between the two, the card
   is answered and its agent is not told; `show` still gives the answer. The other order could have an agent act
-  on an answer the card does not hold.
+  on an answer the card does not hold. A press Crew carries out is noted before the card takes it
+  ([tasks](tasks.md), "Landing").
 - **On the screen,** `CardView` reads the body's answers at the press and gives `onAnswer` the button, the
   words and the answers; `CardPage` sends them with the revision on the screen. While the call runs no button
   takes a press. A refusal gives its `reason` as a line under the head, and the card is read again.
 - **On a crewmate's card** Merge, Discard and a task's Done are Crew's to carry out ([tasks](tasks.md),
-  "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. Discard asks once
-  more, in the line of a refusal, which names the pull request it closes.
+  "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. The words that
+  came with it are on the card and in the task's history; a Discard also gives them to the agent that started the
+  task, and a merge that leaves the task open to the crewmate.
+- **A button with a discard effect,** on any card, asks once more, in the line of a refusal; for a task with a
+  pull request the line names it.
+- **A task that closes** withdraws its other open cards, with the reason "Its task is closed."
 - **"Anything to add?"** (up to 4000 characters) is on every open card. On a note its words go with "Got it".
 - **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
 
@@ -208,8 +227,9 @@ revision, so the answer that put it off stays in the thread.
 - **A card revised meanwhile** is not raised: its agent has replaced it with a note.
 - **At emit** the kit refuses a time that has passed or is no time, and an `until` beside an effect.
 
-**Until a task closes:** `until` with the kind `close` names a task by its key or id. The card is raised when that
-task has closed.
+**Until a task closes:** `until` with the kind `close` names a task by its key or id; one that is unknown or
+closed refuses the card. The card is raised when that task has closed, or at the next start if Crew was not
+running then.
 
 ## The answer's way to the agent
 
@@ -242,9 +262,9 @@ the card answered; the backend's log says why.
 
 ## Notices
 
-Every open card has a notice in Pomade (`src/backend/cardNotices.ts`): the card's id is its key, "<agent's tab
-title>: <card title>" its title, and a click opens the route `card/<card-id>` (`src/cards/cardRoute.ts`) in the
-card's project. A new revision is posted again under the same key. A card that is no longer open takes its
+Every open card has a notice in Pomade (`src/backend/cardNotices.ts`): the card's id is its key, "<writer>:
+<card title>" its title, the writer as the card names it, and a click opens the route `card/<card-id>`
+(`src/cards/cardRoute.ts`) in the card's project. A new revision is posted again under the same key. A card that is no longer open takes its
 notice back; with Pomade closed the withdrawal waits in Pomade's queue. A card whose file turned unreadable
 keeps its notice.
 
@@ -298,7 +318,7 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
+| `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), with `leftOut?: { head, files: { path, original }[] }` and `pullRequest?: { number, url, maintainer? }` on a merge card; `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
 | `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, pullRequest, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null` |
@@ -339,6 +359,7 @@ is closed are not told: a frame reads when it connects.
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
+| `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
 
 ## Known limits
 
@@ -347,7 +368,8 @@ is closed are not told: a frame reads when it connects.
 - **Merge and Discard on an ordinary agent's card perform nothing:** the press reaches the agent as an answer, and the agent carries it out.
 - **A put-off button pressed after its time** closes the card and raises it again at once, as in Infinitary.
 - **Two Macs with Crew running on one synced workspace** each raise a put-off card.
-- **`asking`, `answering` and `design_only`** are taken and draw nothing on the card, as in Infinitary.
+- **`asking` and `design_only`** are taken and draw nothing on the card, as in Infinitary; `answering` changes
+  only the button of a crewmate's answer note.
 - **The Owner cannot write in a thread:** their words go with an answer only.
 - **An attached file cannot be viewed.**
 - **Not in the body, of what Infinitary has:** an author's scripts, `data-inf-action` and `data-inf-draft`
@@ -370,7 +392,7 @@ is closed are not told: a frame reads when it connects.
   text, or the text cannot be kept, nothing sends it later. An answer written into the file by anything but
   `cards.answer` is not sent either.
 - The same card id in two projects' folders has one notice.
-- A card emitted before Pomade knows the session is under the tab's scope; once the session is known, its
-  agent cannot revise that card.
+- An ordinary agent's card emitted before Pomade knows the session is under the tab's scope; once the session is
+  known, the agent cannot revise that card.
 
 Tickets: E-002.

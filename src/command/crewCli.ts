@@ -74,7 +74,7 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
     case "discarded":
       return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} ${event.open ? "is still open" : "is closed"}`}${saying(event.words)}` };
     case "closed":
-      return { at: time(event.at), event: "closed", text: `its answer was read${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
+      return { at: time(event.at), event: "closed", text: `${event.pullRequest === undefined ? "its answer was read" : "its work is delivered"}${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
     case "stopped":
       return { at: time(event.at), event: "stopped", text: "its crewmate's session was ended" };
     case "filed":

@@ -1,13 +1,13 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
 # Tasks and crewmates
 
-A task is one piece of work with one crewmate: an agent of Pomade's roster, in a background tab, in a git
+A task is one piece of work for one crewmate: an agent of Pomade's roster, in a background tab, in a git
 worktree of its own. An agent in a Pomade terminal starts one with `pomade-crew start`; the crewmate reports
 with `pomade-crew-task`, and the session that started it hears of it.
 
@@ -18,7 +18,8 @@ agent → pomade-crew start → Pomade's broker → backend → worktree and bra
       → the crewmate's texts → its tab (agentTabs.launch) → task.json → index
 crewmate → pomade-crew-task report → backend → history.jsonl, report-<n>.md
          → the turn ends (agentTab.changed) → the starting session (agentTabs.sendText)
-Merge on its card → backend → the crewmate ends (agentTabs.close) → pomade-git merge, remove → the task closes
+Merge on its card → backend → the crewmate ends (agentTabs.close) → the merge (pomade-git, or the pull request)
+      → the branch and worktree go → the task closes
 ```
 
 ## Where a task lives
@@ -49,7 +50,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
 | `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, pushed?, lookedAt?, leftOut?, held? }` ("The merge card") |
 | `leftOut?` | every file Crew took out of the branch since its last landing, `{ path, hash, original, same, mode }`: `hash` is git's of the content, `original` the private file, from the workspace ("Private files") |
-| `pullRequest?` | `{ number, url }` of the pull request that shows its work, open until the task closes ("Pull requests") |
+| `pullRequest?` | `{ number, url }` of the pull request that shows its work; it goes when a merge leaves the task open, and stays on a closed one ("Pull requests") |
 | `putBack?` | the versions of files, `{ path, hash }`, the Owner let land though they are copies |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
@@ -74,9 +75,10 @@ not.
 
 `start` in `src/backend/startCrewmate.ts` is the one function that does it.
 
-1. **Checks.** The title and intent in Infinitary's words; the project is the top of a git repository's own
-   checkout; `.crew/settings.json` can be read and its delivery is one Crew can do. A title that is not given
-   is made from the goal.
+1. **Checks.** The title (64 characters at most), the intent and the `result_schema` in Infinitary's words; the
+   project is the top of a git repository's own checkout; `.crew/settings.json` can be read and its delivery is one
+   Crew knows; for a change delivered as a pull request, GitHub is ready ("Pull requests"). A blank title is made
+   from the goal.
 2. **The names** are taken, and the start is noted in the app's machine-local state, `starts/<id>.json`.
 3. **The worktree and branch:** `pomade-git worktree <repo> <branch> --new --json`. The branch is
    `crew/<title in a few words>-<code>`, the code from the task's id.
@@ -100,7 +102,8 @@ is refused, with what to do: nobody sits at a crewmate's terminal to answer a pe
 
 `src/tasks/crewmateTexts.ts`. `crewmate.md` is Infinitary's crewmate prompt for Claude Code, with its app's
 tools named as commands. `brief.md` is Infinitary's brief: the user's words first, exactly as given, then the
-goal, the constraints, the delivery, the rigor. It ends with one passage of Crew's own:
+goal, the constraints, the delivery, the rigor, and the shape of the result when one was asked. It ends with one passage of
+Crew's own:
 
 - where the worktree is, and to write there alone;
 - where the project's main folder is, that the files git ignores are there, to read what the brief names, and
@@ -141,10 +144,13 @@ behind. The caller's task is the one whose crewmate has the session in the calle
 while the session is not known. A caller that is no crewmate is refused, except for `tasks`. A refused call
 writes nothing.
 
-- **A report** is kept whole. It is refused when it is empty, one word or garbled; when it says `finished` with
-  any wait; when a wait or a stop has no reason; when `waits_on` names no task, a closed one, itself or a
-  circle; and when the task has a `resultSchema` and `result` is missing or does not fit (a report that hands
-  its turn on owes none). The five headings are an instruction, not a check. `finished` closes nothing.
+- **A report** is kept whole. It is refused when it is empty, one word or garbled; when `finished` comes with any
+  wait, or `check_back` with a wait for the Owner; when `stop` comes with `finished`, a wait for the Owner or
+  `check_back`; when a wait or a stop has no reason; when the wait for the Owner names a card that is not the
+  crewmate's; when `waits_on` names no task, a closed one, itself or a circle; and when the task has a
+  `resultSchema` and `result` does not fit, or is missing from a report with no wait for the Owner, no
+  `needs_firstmate` and no `check_back`. The five headings are an instruction, not a check. `finished` closes
+  nothing.
 - **Progress** is a line of up to 500 characters, with a plan when one is given.
 - **A follow-up** is a task with status `open` and no crewmate. `blocks_me` adds it to the `waitsOn` of the task
   it was found in. A second one for the same `test_path` answers with the first.
@@ -163,7 +169,7 @@ ends (`src/tasks/reportSort.ts`, the first row that fits); the last report of a 
 | asks the first mate to act | is told, once for the same words |
 | is of a task that work underway waits on | is told |
 | is finished, the crewmate's note up | is told, once |
-| waits on the Owner, a card up, or is finished with a card up that asks something | is not |
+| comes while a card that asks the Owner to decide is up, a merge card too; or waits on the Owner or is finished with any card up | is not |
 | is finished | is told |
 | comes with a follow-up filed | is told |
 | waits on work nobody has started | is told |
@@ -196,8 +202,8 @@ shows its key and title. The rest of a card is in [cards](cards.md).
 | `held?` | why the card has no Merge now |
 
 - **Refused at `emit`,** with nothing shown: a task that delivers an answer or an operation; a merge that closes a
-  task which waits on open work; a branch with nothing to merge; changes that are not committed; a press on
-  another card of the task that is being carried out.
+  task which waits on open work; a branch with nothing to merge; changes that are not committed; while a press
+  on a card of the task is being carried out.
 - **Behind.** When a crewmate's turn ends, and at a press, Crew looks at the branch. After a newer commit, with
   changes that are not committed, or with the branch gone, the card's Merge is taken off and a line on top of the
   body says why (`src/cards/heldMerge.ts`); the crewmate is told once. Merge is back when the card is shown
@@ -216,9 +222,10 @@ shows its key and title. The rest of a card is in [cards](cards.md).
   `private/`, the workspace's `Knowledge/` and `Apps/pomade-crew/` (`privateFoldersOf`). A project or a workspace
   may have none of the first two. Of Crew's own files the pictures of this task's cards and every `crewmate.md`
   are no originals.
-- **A copy** has the very content of a private file, or for a text half of it by git's measure. Files under 64
-  bytes are skipped, and so is a file when main holds one that is at least as like it. Reasons and numbers are in
-  `privateCopies.ts`.
+- **A copy** has the very content of a private file, or for a text half of it by git's measure. Skipped: a file
+  under 64 bytes, a content main holds already, and a near copy when main holds a file at least as like it.
+  Reasons and numbers are in `privateCopies.ts`. Taking one out removes a new file, and gives a replaced one the
+  content main had where the branch left it.
 - **Before the card goes up** the copies are noted on the record and taken out by one commit of Crew's, so the
   version the card shows is what lands. The answer to `emit` names each file and its original. A copy that is
   committed again is taken out again.
@@ -247,7 +254,7 @@ a time, whichever of its cards is pressed.
 |---|---|---|
 | `asked` | the press is about to be on the card | ends the crewmate; forgets the operation when the card does not hold the press |
 | `ended` | the crewmate's session is ended and its tab closed | does the step before the merge |
-| `prepared` | the versions are known | checks the branch and merges; `pomade-git` answers a merge that is there already with its commit |
+| `prepared` | the versions are known | a Merge checks the branch and merges, and a merge that is there already answers with its commit; a Discard or a Done removes |
 | `merged` | the work is one commit on main | removes the branch and the worktree |
 | `removed` | they are gone | makes them again when the task goes on, else writes the outcome |
 | `renewed` | they are there again, from main | writes the outcome |
@@ -261,13 +268,14 @@ a time, whichever of its cards is pressed.
   that waits for the Owner or has their unsent text, and closes no tab Crew did not open.
 - **Right before the merge** the branch is looked at again: it has to be at the card's version, or at the one
   commit Crew added on top of it, with everything committed.
-- **A merge that fails** leaves main's commit and files as they were. The card is open again as its next revision,
-  with the reason in its thread; the crewmate's session is resumed in the background and told why, and so is the
-  agent that started it.
+- **A press that cannot be carried out,** such as a merge with a conflict, leaves main's commit and files as they
+  were. The card is open again as its next revision, with the reason in its thread; the crewmate's session is
+  resumed in the background and told why, and so is the agent that started it.
 - **Discard** ends the task as `dropped` and tells the agent that started it. It drops no changes that are not
   committed, and waits while another agent is in the worktree.
-- **Done** ends a task that delivers an answer. The branch goes when it holds nothing that is not on main, else
-  it stays.
+- **Done** ends a task that delivers an answer: the button of a note its crewmate emits with `answering`
+  ([cards](cards.md), "Creating a card"). The branch goes when it holds no commit that main lacks and nothing
+  uncommitted, else it stays. A Merge or a Done tells the agent that started the task nothing.
 - **A task that closes** takes back its other open cards, wakes the crewmates whose tasks wait on it, and raises
   the cards that were put off until then. Nothing more is asked of its crewmate.
 
@@ -286,15 +294,20 @@ stands in the way is waited for.
 ## Pull requests
 
 `src/backend/pullRequests.ts` takes the work of a `direct-pr` task to GitHub, over the layer in
-`src/backend/github/`. It uses the person's own `gh` and git, and asks for nothing.
+`src/backend/github/`. It uses the person's own `gh` and git, and asks for nothing. The work goes to the remote
+`origin`, or to the only one. From a fork the branch is pushed to the fork and the pull request opened in the
+repository it was forked from, unless `gh repo set-default` chose the fork itself.
 
 **At the start** of work that is a change, Crew asks GitHub about the project first. With `gh` missing or signed out,
-no GitHub remote, or no right to push, the start is refused with what to do, and nothing is made.
+no GitHub remote, no right to push, a repository that is archived or has no branch, or squash merging off where the
+account may merge, the start is refused with what to do, and nothing is made.
 
 **When the merge card goes up,** after the copies of private files are out:
 
-1. **A version** is made: one commit with the branch's files and the card's message, on GitHub's main branch as it
-   was just fetched. The crewmate's branch keeps its own commits. A later version is one more commit on the last.
+1. **A version** is made: one commit with the branch's files and the card's message. The first stands where the
+   crewmate's branch left GitHub's main branch, fetched just then; a later one on the version before it, with a
+   second parent when the branch has taken in newer commits of that main. The crewmate's branch keeps its own
+   commits. A branch that stands on commits of the local main which GitHub lacks is refused until they are pushed.
 2. **The guard** looks through every commit the push would send for copies of private files, and the message for the
    name of a file that was left out. Either refuses the card, and nothing is pushed.
 3. **The push** goes to the branch of the same name, never forced. A branch there with commits Crew did not push is
@@ -311,16 +324,17 @@ GitHub's until the Owner pulls. A file put back after the press makes a new vers
 
 | | |
 |---|---|
-| Waits, the card says for what | checks that run or have not reported; GitHub working out whether it can merge, not showing the new version yet, not reached, out of requests, or with a merge it did not confirm; `gh` missing or signed out |
-| Refused, the crewmate is back | a check that failed, by name; a missing review; a conflict with GitHub's main, or behind it where that is asked; closed on GitHub; other commits on the pull request |
+| Waits, the card says for what | checks that run or have not reported; GitHub working out whether it can merge, not showing the new version yet, not reached, out of requests, with an answer Crew cannot read or a merge it did not confirm; `gh` missing or signed out, git unable to sign in |
+| Refused, the crewmate is back | a check that failed, by name; a missing review; a conflict with GitHub's main, or behind it where that is asked; a draft; closed on GitHub; other commits on the pull request; a rule of the repository |
 | Landed already | GitHub merged this very version, by Crew before a stop or by hand |
 
 A pull request that waits is asked about at most every 5 seconds, and every 5 minutes once GitHub says there were
 too many requests.
 
 **An account that may not merge there** gets a note in place of the merge card: the pull request is open, and its
-maintainer decides. Done closes the task as `done`. The pull request and its branch on GitHub stay; the branch and the
-worktree here go, unless the branch has work GitHub does not.
+maintainer decides. Where the card would have closed the task, the note's button is Done and closes it as `done`.
+The pull request and its branch on GitHub stay; the branch and the worktree here go, unless the branch has work
+GitHub does not.
 
 **Discard** closes the pull request with no merge and takes Crew's branch off GitHub, after the branch and the worktree
 here are gone. It is refused when GitHub has merged the version already. When GitHub does not let Crew close it, the
@@ -329,7 +343,8 @@ card says that it is still open.
 **A merge that leaves the task open** makes the branch again from GitHub's main, and the next card opens a new pull
 request.
 
-**What was sent** is kept in the repository's refs `refs/pomade-crew/`, and goes when the task closes.
+**What was sent** is kept in the repository's refs `refs/pomade-crew/`, and goes once the branch lands, is dropped
+or its task closes.
 
 ## Check-backs and turns with no report
 
@@ -366,7 +381,7 @@ verb it lists its verbs.
 
 | Verb | Does, and its flags |
 |---|---|
-| `report` | `--text` (or the text alone), `--summary`, `--finished`, `--needs-firstmate`, `--waits-on`, `--waiting-on-captain`, `--check-back`, `--stop`, `--result` (JSON) |
+| `report` | `--text` (or the text alone, or `--text-file`), `--summary`, `--finished`, `--needs-firstmate`, `--waits-on`, `--result` (JSON); `--waiting-on-captain`, `--check-back` and `--stop` as JSON or a flag a field (`--check-back-minutes`) |
 | `progress` | `--text`, `--plan-json` |
 | `followup` | `--title`, `--short-title`, `--goal`, `--why`, `--blocks-me`, `--test-failure`, `--test-path` |
 | `tasks` | `--key` with `--field` and `--offset`; or a list by `--project`, `--status`, `--text`, `--limit` (100 at most) |
@@ -386,6 +401,7 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
   of git, a test a method of the API.
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
+- Unit, on real git with the stand-in for `gh`: the GitHub layer and what a card, a press and a drop do with it.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
   killed during a landing; files left out and put back.
 - `e2e/pull-requests.spec.ts`: a merge card in a `direct-pr` project over a stand-in for `gh` and a repository on the
@@ -398,7 +414,7 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 ## Known limits
 
 - **Copies of private files that are not seen:** text pasted into another file; a private text rewritten by more than
-  about half; a private file under 64 bytes; a picture saved again; a file that Git LFS keeps.
+  about half; a file under 64 bytes; a picture saved again; a file that Git LFS keeps.
 - A file whose original goes away after it was left out is still named with it.
 - A crewmate starts from the main branch on this computer, which is behind GitHub's after a merge there until the
   Owner pulls.
@@ -410,10 +426,12 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.
 - A crewmate that is resumed runs in its agent's normal mode, not Full autonomy: `agentTabs.resume` takes no mode.
-- A commit made between the last look at the branch and the merge lands with it. The crewmate is ended by then, so
-  only another hand makes one.
+- With `local-only`, a commit made between the last look at the branch and the merge lands with it. The crewmate is
+  ended by then, so only another hand makes one.
+- A follow-up can be neither started nor closed, so one filed with `--blocks-me`, or named in `--waits-on`, keeps the
+  task that waits on it from a merge card that would close it. A merge after which the work goes on is not held.
 - A landing is kept on one Mac. A press made there does not go on from another.
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
 - The ported texts name things Crew does not have: `responses`, `link_tasks`, `settle_task`.
 - `tasks` lists 100 at most, with no next page.
-- No event tells that a task changed; nothing on the screen shows one.
+- No event tells that a task changed, and no screen lists tasks: the Owner sees a task through its crewmate's cards.

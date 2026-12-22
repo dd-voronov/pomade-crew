@@ -216,7 +216,10 @@ export function pullRequests({ gitHub, git, workspace, say, now = Date.now }: Pu
 
     async leave({ repo, branch }) {
       const versions = gitHub.versions(repo);
-      if ((await versions.last(branch)) === undefined) return { ok: true };
+      if ((await versions.last(branch)) === undefined) {
+        await versions.forget(branch);
+        return { ok: true };
+      }
       const found = await gitHub.project(repo);
       const removed = found.ok ? await found.project.branch.remove(branch) : found;
       if (!removed.ok) {
@@ -242,7 +245,10 @@ export function pullRequests({ gitHub, git, workspace, say, now = Date.now }: Pu
     async drop({ repo, branch }) {
       const versions = gitHub.versions(repo);
       const last = await versions.last(branch);
-      if (last === undefined) return { ok: true };
+      if (last === undefined) {
+        await versions.forget(branch);
+        return { ok: true };
+      }
       const found = await gitHub.project(repo);
       if (!found.ok) {
         const left = orLeave(found, `the pull request of ${branch}`);

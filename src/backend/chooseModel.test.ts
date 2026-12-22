@@ -83,8 +83,7 @@ describe("a model that is used up", () => {
   it.each<[Level, string[], string]>([
     ["low", ["sonnet"], "opus"],
     ["low", ["sonnet", "opus"], "fable"],
-    ["medium", ["opus"], "fable"],
-    ["medium", ["opus", "fable"], "sonnet"],
+    ["medium", ["opus"], "sonnet"],
     ["high", ["fable"], "opus"],
   ])("at %s with %j spent gives way to %s", async (level, spent, model) => {
     const app = agentsApp();

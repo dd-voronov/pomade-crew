@@ -1,7 +1,8 @@
 // Which model and reasoning effort a crewmate starts with: the levels of difficulty, the model each level
 // stands for, whose model a level takes when its own is used up, and which agents may be crewmates. The user
 // changes the table and the agents in Settings; both are in Crew's state in Pomade, which its frames write and
-// its backend reads. The levels and the order are Infinitary's (upstream `docs/routing.md`).
+// its backend reads. The levels and the order are Infinitary's (upstream `docs/routing.md`), but that Normal does not
+// take Hard's model, a heavier one.
 
 import type { JsonValue } from "pomade-kit/protocol";
 
@@ -15,7 +16,7 @@ export const LEVEL_NAMES: Record<Level, string> = { low: "Simple", medium: "Norm
 export const DEFAULT_LEVEL: Level = "medium";
 
 /** The levels whose models are tried after a level's own, in this order. */
-export const FALLBACK: Record<Level, readonly Level[]> = { low: ["medium", "high"], medium: ["high", "low"], high: ["medium"], premium: [] };
+export const FALLBACK: Record<Level, readonly Level[]> = { low: ["medium", "high"], medium: ["low"], high: ["medium"], premium: [] };
 
 /** A model as `claude --model` takes it, and an effort as `claude --effort` does. */
 export type ModelPick = { model: string; effort: string };

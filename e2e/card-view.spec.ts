@@ -727,7 +727,7 @@ test("the settings follow the limits: a used-up model gives way to another level
     window.answers(() => projectRoster({ haiku: 5, sonnet: at(22, 18, 40), opus: at(22, 18, 40), fable: at(24, 9, 0) }), "limits.changed");
     await expect.poll(async () => (await levels(window)).map((row) => row.slice(2))).toEqual([
       ["No start until 18:40", "all three models are used up"],
-      ["No start until 18:40", "all three models are used up"],
+      ["No start until 18:40", "Opus and Sonnet are used up"],
       ["No start until 18:40", "Fable and Opus are used up"],
       ["No start until Thu 09:00", "Fable is used up"],
     ]);

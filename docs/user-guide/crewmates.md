@@ -42,9 +42,8 @@ it by itself.
 
 Before a start, Crew asks the Agents app which agent has something left for that model:
 
-- **The model is used up:** the crewmate runs on the model of a level near it. Hard takes Normal's; Normal takes Hard's,
-  then Simple's; Simple takes Normal's, then Hard's. The agent you asked is told which one and why. On demand takes
-  no other.
+- **The model is used up:** the crewmate runs on the model of a level near it. Hard takes Normal's; Normal takes Simple's;
+  Simple takes Normal's, then Hard's. The agent you asked is told which one and why. On demand takes no other.
 - **All of them are used up:** nothing starts, and the agent is told when the first one is back, if that is known.
   Crew does not start the work by itself then: ask again.
 - **Nobody knows what is left,** or the Agents app is off: the crewmate starts, and the agent is told so.

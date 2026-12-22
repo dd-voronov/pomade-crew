@@ -193,7 +193,7 @@ At the right, **A start right now** shows what a crewmate would get at this mome
 
 - **Opus on claude**, *62% left*: the model, the agent, and how much of its limit is left.
 - **Sonnet on claude**, *Opus is used up until 18:40*: the level's own model is used up, so another level's is taken.
-  Hard takes Normal's; Normal takes Hard's, then Simple's; Simple takes Normal's, then Hard's. On demand takes no other.
+  Hard takes Normal's; Normal takes Simple's; Simple takes Normal's, then Hard's. On demand takes no other.
 - **No start**, in red: nothing can start, with the reason and, when it is known, the time from which it can.
 
 A model or a reasoning marked **(missing)** is one your agents no longer have. Crew keeps it until you choose another.

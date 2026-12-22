@@ -29,7 +29,7 @@ export function ModelLevels({ table, ticked, roster, onPick }: Props): ReactElem
         <span>A start right now</span>
       </div>
       <p className={styles.hint}>
-        The agent that starts a crewmate says how hard the task is, else it is Normal. When a level’s model is used up, Hard runs on Normal’s; Normal on Hard’s, then Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
+        The agent that starts a crewmate says how hard the task is, else it is Normal. When a level’s model is used up, Hard runs on Normal’s; Normal on Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
       </p>
       <div className={styles.block}>
         {LEVELS.map((level) => {

@@ -76,7 +76,7 @@ test("with every model used up nothing starts, and the first reset is said", asy
   const reset = new Date();
   reset.setDate(reset.getDate() + 1);
   reset.setHours(9, 30, 0, 0);
-  agents.usedUp.set("opus", new Date(reset.getTime() + 3_600_000).toISOString()).set("fable", reset.toISOString()).set("sonnet", null);
+  agents.usedUp.set("opus", new Date(reset.getTime() + 3_600_000).toISOString()).set("sonnet", reset.toISOString()).set("fable", null);
   const day = new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(reset);
   expect(await start(crew)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining(`The first is back ${day} at 09:30.`) });
   await expectNothingStarted(crew);

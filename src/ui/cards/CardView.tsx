@@ -1,12 +1,12 @@
 // One card, whole. It takes the saved card and what each press does; it knows nothing of the tab around it.
 
-import { type CardAnswer, type CardFile, type SavedCard, settleEffectOf } from "pomade-kit/cards";
+import { type CardAnswer, type CardFile, mergeEffectOf, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { shownKind } from "../../cards/shownKind";
-import type { AgentReach, CardDelivery, CardLanding, CardLine } from "../../cards/api";
+import type { AgentReach, CardDelivery, CardLanding, CardLeftOut, CardLine } from "../../cards/api";
 import { Button } from "../core/Button";
 import { KindChip } from "../core/Chip";
 import { Menu } from "../core/Menu";
@@ -20,15 +20,21 @@ import { CardBody, type CardBodyHandle, type Point } from "./CardBody";
 import { cardLayout, wantedWidth } from "./cardLayout";
 import styles from "./CardView.module.css";
 import { type FooterButton, footerButtons } from "./footer";
+import { LeftOut, versionOf } from "./LeftOut";
 import { Thread } from "./Thread";
 
 export const CARD_WIDTHS = [560, 800] as const;
 export type CardWidth = (typeof CARD_WIDTHS)[number];
 
 /** What the user has given a card and not sent. */
-export type CardDraft = { words: string; answers: CardAnswer[] };
+export type CardDraft = {
+  words: string;
+  answers: CardAnswer[];
+  /** The left out files that are to land, by `versionOf`; undefined while the user changed nothing of them. */
+  putBack: readonly string[] | undefined;
+};
 
-export type GivenAnswer = { button: string; words: string; answers: CardAnswer[]; revision: number };
+export type GivenAnswer = { button: string; words: string; answers: CardAnswer[]; revision: number; putBack?: { path: string; hash: string }[] };
 
 /** Undefined once it is done, else why it is not, in a sentence for the user. */
 type Refusal = string | undefined;
@@ -47,6 +53,8 @@ export type CardViewProps = {
   delivery: CardDelivery | null;
   /** What the press made of the card's task; null when it acts on none. */
   landing?: CardLanding | null;
+  /** The copies of private files that are kept out of what the card merges. */
+  leftOut?: readonly CardLeftOut[];
   /** What was given before, when the card was last on the screen. */
   draft?: CardDraft | undefined;
   /** After each change; undefined once there is nothing left to send. */
@@ -64,6 +72,7 @@ export type CardViewProps = {
 };
 
 const NO_PICKS: [] = [];
+const NONE_LEFT_OUT: [] = [];
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
 const CLOSED = { answered: "This card is answered", withdrawn: "The agent took this card back" };
 /** The most "Anything to add?" takes, and the most a card's answers may weigh: Infinitary's. */
@@ -84,6 +93,7 @@ export function CardView({
   pictures,
   delivery,
   landing = null,
+  leftOut = NONE_LEFT_OUT,
   draft,
   onDraft,
   onAnswer,
@@ -99,6 +109,7 @@ export function CardView({
   const said = saved.state === "answered" ? saved.answered.words : undefined;
   const [words, setWords] = useState(draft?.words ?? "");
   const [reading, setReading] = useState<BodyReading>({ answers: draft?.answers ?? [], unanswered: 0 });
+  const [putBack, setPutBack] = useState(draft?.putBack);
   /** Why the last press did nothing. */
   const [refusal, setRefusal] = useState<Refusal>();
   /** The revision whose button that drops work was pressed once: the next press of it is meant. */
@@ -122,8 +133,13 @@ export function CardView({
   const threadInPlace = layout.home === "in-place" && showing === "thread";
 
   useEffect(() => {
-    onDraft?.(done ? undefined : { words, answers: reading.answers });
-  }, [onDraft, done, words, reading]);
+    onDraft?.(done ? undefined : { words, answers: reading.answers, putBack });
+  }, [onDraft, done, words, reading, putBack]);
+
+  const merges = card.actions.some((action) => mergeEffectOf(action) !== undefined);
+  /** What the user chose while the card waits, then what was sent. */
+  const files = open && putBack ? leftOut.map((file) => ({ ...file, back: putBack.includes(versionOf(file)) })) : leftOut;
+  const turn = (file: CardLeftOut): void => setPutBack(files.filter((each) => each.back !== (each === file)).map(versionOf));
 
   const answerWith = async ({ id, label, waits }: FooterButton): Promise<void> => {
     const action = card.actions.find((each) => each.id === id);
@@ -143,7 +159,7 @@ export function CardView({
     }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
-    const refused = await onAnswer({ button: id, words: words.trim(), answers: read.answers, revision });
+    const refused = await onAnswer({ button: id, words: words.trim(), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
     if (refused === undefined) setTaken(revision);
     else setRefusal(refused);
@@ -269,6 +285,7 @@ export function CardView({
               </Button>
             </div>
           ))}
+          {files.length > 0 && <LeftOut files={files} landed={landing?.status === "done"} onTurn={open && merges ? (done || sending ? "off" : turn) : undefined} />}
           {(said !== undefined || open) && (
             <div className={styles.comment}>
               <textarea

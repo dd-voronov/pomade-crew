@@ -34,6 +34,8 @@ export type PrivateCopy = FileVersion & {
 export type BranchCopy = PrivateCopy & {
   /** Whether main lacks the file, or has it with a content the branch replaced. */
   change: "new" | "replaced";
+  /** The file's mode in git: `100644`, or `100755` for one that can be run. */
+  mode: string;
 };
 
 export type BranchLook = {
@@ -59,21 +61,21 @@ export function copiesInBranch(look: BranchLook): Promise<BranchLooked | NotLook
   return orWhyNot(async () => {
     const { worktree, folders, putBack } = look;
     const { head, from } = await ends(look);
-    const changes = new Map<string, "new" | "replaced">();
+    const changes = new Map<string, Pick<BranchCopy, "change" | "mode">>();
     const hashes = new Map<string, string>();
     // In turn: `:<mode before> <mode> <hash before> <hash> <what>`, the path. Renames are left as a new file and a removed one.
     const raw = entries(await git(worktree, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", from, head]));
     for (let at = 0; at + 1 < raw.length; at += 2) {
       const [, mode, , hash, what] = (raw[at] ?? "").split(" ");
       const path = raw[at + 1] ?? "";
-      if (!isFileMode(mode) || hash === undefined) continue;
-      changes.set(path, what === "A" ? "new" : "replaced");
+      if (mode === undefined || !isFileMode(mode) || hash === undefined) continue;
+      changes.set(path, { change: what === "A" ? "new" : "replaced", mode });
       hashes.set(path, hash);
     }
     const back = new Set(putBack.map(({ path, hash }) => `${hash} ${path}`));
     const added = [...hashes].map(([path, hash]) => ({ path, hash })).filter(({ path, hash }) => !back.has(`${hash} ${path}`));
     const copies = await copiesAmong(worktree, from, added, folders);
-    return { ok: true, head, from, copies: copies.map((copy) => ({ ...copy, change: changes.get(copy.path) ?? "new" })) };
+    return { ok: true, head, from, copies: copies.map((copy) => ({ ...copy, change: "new", mode: "100644", ...changes.get(copy.path) })) };
   });
 }
 

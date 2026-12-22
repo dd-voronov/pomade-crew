@@ -44,6 +44,8 @@ export type Git = {
   worktree(repo: string, branch: string): Promise<Done<{ worktree: string }>>;
   /** Removes a branch whose work is in main, and its worktree; one that is gone already is done. */
   remove(repo: string, branch: string): Promise<{ ok: true } | NotDone>;
+  /** The full name of the repository's main branch. */
+  main(repo: string): Promise<string>;
   /** The commit a branch is at; undefined when there is no such branch. */
   version(repo: string, branch: string): Promise<string | undefined>;
   /** How many files in a checkout or a worktree have changes that are not committed, new files included. */
@@ -148,6 +150,7 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
       const removed = await pomadeGit("remove", repo, branch);
       return removed.ok ? { ok: true } : removed;
     },
+    main: mainOf,
     version: versionOf,
     uncommitted: async (folder) => (await asked("read the changes", folder, "status", "--porcelain", "-z", "--no-renames")).split("\0").filter((entry) => entry !== "").length,
     ahead: async (repo, branch) => Number(await asked("count the commits", repo, "rev-list", "--count", `${await mainOf(repo)}..refs/heads/${branch}`)),

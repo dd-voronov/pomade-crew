@@ -24,7 +24,7 @@ const NO_TASKS: CardTasks = {
   ownTask: () => undefined,
   named: () => undefined,
   mergeCards: { offer: () => Promise.reject(new Error("offer")), shapeRefusal: () => undefined, keep: () => {} },
-  landings: { kindOf: () => undefined, press: () => Promise.reject(new Error("press")), of: () => null },
+  landings: { kindOf: () => undefined, press: () => Promise.reject(new Error("press")), of: () => null, leftOut: () => [] },
 };
 
 type Service = {

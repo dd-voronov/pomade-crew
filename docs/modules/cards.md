@@ -88,6 +88,7 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 | Answer | Exit |
 |---|---|
 | `result: "Card shown: <title> (<id>)"`, and with pictures `. Crew keeps copies of <n> pictures with it.` | 0 |
+| the same, then `Left out:` with each copy of a private file Crew took out of a crewmate's branch, and its original ([tasks](tasks.md), "Private files") | 0 |
 | `error: …`, `code: REFUSED` — the card was refused | 1 |
 | `error: …`, `code: NOT_FOUND` — `show` of a card there is not | 1 |
 | `error: …`, `code: NO_CHANNEL` — not a Pomade terminal, Pomade closed, or the backend not answering | 1 |
@@ -127,6 +128,9 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 - **Width** (`cards/cardLayout.ts`). The Owner's setting is the least a card gets. The card file's `width`, which
   the kit decides from the body and the call's `width`, makes it wider and never narrower: `wide` is 800 px,
   `full` 1040 px. No card is wider than the tab.
+- **Left out** (`cards/LeftOut.tsx`), on a crewmate's merge card, is one line with how many private files do not
+  land; "Show" opens their names. "Put back" and "Leave out" change a choice kept with the card's draft, which goes
+  with Merge alone. A card with no Merge now, and an answered one, has no such buttons.
 - **The thread** (`cards/Thread.tsx`) is there once it has a line, oldest first, with who said it: "agent",
   "you", "mate" (the first mate) or "app". It is a column of 288 to 360 px at the card's right; the card gives
   up width for it down to 400 px. With less room the thread takes the body's place, under a choice of "Card" and
@@ -294,8 +298,8 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null` |
-| `cards.answer` | `{ cardId, revision, button, words?, answers?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]` |
+| `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |

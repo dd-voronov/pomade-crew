@@ -24,8 +24,17 @@ export type TaskDelivery = (typeof DELIVERIES)[number];
 /** An agent in one of Pomade's tabs; no session while Pomade knows none. */
 export type TaskAgent = { tabId: string; sessionId?: string };
 
-/** A file kept out of a merge card's version: where it is in the branch, what it holds, and the file it is a copy of. */
-export type LeftOut = { path: string; hash: string; original: string };
+/** A file kept out of a merge card's version: where it is in the branch, what it holds, and the private file it is a copy of. */
+export type LeftOut = {
+  path: string;
+  hash: string;
+  /** Relative to the workspace when it is in it. */
+  original: string;
+  /** Whether the two hold the very same, or nearly. */
+  same: boolean;
+  /** The file's mode in git. */
+  mode: string;
+};
 
 /** What a merge card of the task's offers: the version it shows, which alone its Merge lands, and the message it lands with. */
 export type MergeOffer = {
@@ -77,6 +86,10 @@ export type TaskRecord = {
   resultSchema?: Record<string, unknown>;
   /** One for each open merge card of its crewmate's. */
   offers?: MergeOffer[];
+  /** Every file Crew took out of the branch since its last landing. */
+  leftOut?: LeftOut[];
+  /** The versions of files the Owner let land though they are copies of private ones: these are not asked about again. */
+  putBack?: { path: string; hash: string }[];
   createdAt: number;
   updatedAt: number;
   startedAt?: number;
@@ -85,6 +98,10 @@ export type TaskRecord = {
 
 const text: JsonSchema = { type: "string" };
 const whole: JsonSchema = { type: "integer" };
+const LEFT_OUT: JsonSchema = {
+  type: "array",
+  items: { type: "object", additionalProperties: true, required: ["path", "hash", "original", "same", "mode"], properties: { path: text, hash: text, original: text, same: { type: "boolean" }, mode: text } },
+};
 const AGENT = { tabId: text, sessionId: text };
 
 /** Every object takes fields this version does not know. */
@@ -136,11 +153,13 @@ const SHAPE: JsonSchema = {
           subject: text,
           body: text,
           lookedAt: text,
-          leftOut: { type: "array", items: { type: "object", additionalProperties: true, required: ["path", "hash", "original"], properties: { path: text, hash: text, original: text } } },
+          leftOut: LEFT_OUT,
           held: { type: "object", additionalProperties: true, required: ["why"], properties: { why: { type: "string", enum: ["committed", "uncommitted", "gone"] }, current: text } },
         },
       },
     },
+    leftOut: LEFT_OUT,
+    putBack: { type: "array", items: { type: "object", additionalProperties: true, required: ["path", "hash"], properties: { path: text, hash: text } } },
     createdAt: whole,
     updatedAt: whole,
     startedAt: whole,

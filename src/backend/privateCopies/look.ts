@@ -53,6 +53,9 @@ export function git(worktree: string, args: string[], { input = "", env = {} }: 
 
 export const commitOf = async (worktree: string, name: string): Promise<string> => (await git(worktree, ["rev-parse", "--verify", `${name}^{commit}`])).toString().trim();
 
+/** Two commits with one tree have the same files. */
+export const treeOf = async (worktree: string, commit: string): Promise<string> => (await git(worktree, ["rev-parse", "--verify", `${commit}^{tree}`])).toString().trim();
+
 /** Where the branch left its base: what the branch adds is counted from here. */
 export const whereItLeft = async (worktree: string, base: string, head: string): Promise<string> => (await git(worktree, ["merge-base", base, head])).toString().trim();
 

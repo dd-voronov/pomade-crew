@@ -8,12 +8,12 @@ import { relative } from "node:path";
 import { type CardPlace, cardPaths, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
-import type { CardLanding, CardsChanged } from "../cards/api.ts";
+import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/deliveryWords.ts";
 import { dependencyClosedText, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
-import { type MergeOffer, TASK_FILE, type TaskDelivery, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { type LeftOut, type MergeOffer, TASK_FILE, type TaskDelivery, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { ownerOfProject } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { CardStore } from "./emitCard.ts";
@@ -23,6 +23,7 @@ import type { Git, NotDone } from "./git.ts";
 import type { KeptTexts } from "./keptTexts.ts";
 import { type Hindrance, type Landing, type LandingKind, landings, type LandingWork } from "./landings.ts";
 import { type BranchPlace, branchOf, mergeAfter, type MergeCards } from "./mergeCards.ts";
+import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { OwnTask } from "./ownTasks.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
@@ -35,9 +36,10 @@ export type LandingPlace = BranchPlace & { task: TaskRecord; cardId: string };
  * A step of its own after the press and before the merge, with the crewmate ended. It may add one commit of
  * Crew's on top of `head`, the version the card showed, and names it; the merge then takes exactly that commit. It
  * is asked again after a stop of the backend, so it names a commit it has made before and makes no second one.
- * `offer` is what the card showed; its `leftOut` names the files that were kept out.
+ * `offer` is what the card showed; its `leftOut` names the files that were kept out, and `putBack` those of them
+ * the Owner lets land.
  */
-export type BeforeMerge = (at: LandingPlace & { head: string; offer: MergeOffer | undefined }) => Promise<{ ok: true; added?: string } | Hindrance>;
+export type BeforeMerge = (at: LandingPlace & { head: string; offer: MergeOffer | undefined; putBack: LeftOut[] }) => Promise<{ ok: true; added?: string } | Hindrance>;
 
 /** Adds nothing. */
 export const nothingAdded: BeforeMerge = () => Promise.resolve({ ok: true });
@@ -80,7 +82,7 @@ const STAYS: Readonly<Record<StaysWhy, (tabTitle: string) => string>> = {
 export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list" | "resume"> };
 
 /** A press on a crewmate's card. */
-export type CardPress = { place: CardPlace; saved: SavedCard; revision: number; button: string };
+export type CardPress = { place: CardPlace; saved: SavedCard; revision: number; button: string; putBack?: readonly FileVersion[] };
 
 export type TaskLandings = {
   /** What a press sets going on the card's task; undefined for a button that acts on none. */
@@ -92,6 +94,8 @@ export type TaskLandings = {
   press<Taken extends { ok: boolean }>(what: { own: OwnTask; kind: LandingKind }, press: CardPress, take: () => Taken): Promise<Taken | string>;
   /** What became of the press on a card that acts on its task; null for every other card. */
   of(place: CardPlace, saved: SavedCard): CardLanding | null;
+  /** The copies of private files that were kept out of what a merge card lands, and which of them the Owner lets land. */
+  leftOut(place: CardPlace, saved: SavedCard): CardLeftOut[];
   isLanding(folder: string): boolean;
   tryAll(): void;
   settled(): Promise<void>;
@@ -185,7 +189,10 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     const { kind, place, revision, head, added, commit, message, kept } = landing;
     const words = wordsOf(landing);
     const pressed = { at: now(), cardId: place.cardId, revision, ...(words ? { words } : {}) };
-    if (kind === "merge") return { ...pressed, kind: "landed", head: added ?? head ?? "", commit: commit ?? null, subject: (message ?? "").split("\n")[0] ?? "" };
+    if (kind === "merge") {
+      const leftOut = withBack(offerOf(task, place.cardId)?.leftOut, landing.putBack);
+      return { ...pressed, kind: "landed", head: added ?? head ?? "", commit: commit ?? null, subject: (message ?? "").split("\n")[0] ?? "", ...(leftOut.length > 0 ? { leftOut } : {}) };
+    }
     if (kind === "discard") return { ...pressed, kind: "discarded", branch: task.branch ?? "", tip: head ?? null };
     return { ...pressed, kind: "closed", ...(kept && task.branch !== undefined ? { branch: task.branch } : {}) };
   };
@@ -223,7 +230,16 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
         return { ok: true, ...(tip !== undefined ? { head: tip } : {}) };
       }
       if (head === undefined) return refuse("The card names no version of the branch.");
-      const made = await beforeMerge({ ...at, head, offer: offerOf(task, place.cardId) });
+      const offer = offerOf(task, place.cardId);
+      const { leftOut = [] } = offer ?? {};
+      const back = chosen(leftOut, landing.putBack);
+      // Kept on the task, for a card that is shown again when this landing fails.
+      if (leftOut.length > 0) {
+        const { putBack: before = [], ...rest } = task;
+        const all = [...before.filter((each) => !leftOut.some((file) => isSame(file, each))), ...back.map(({ path, hash }) => ({ path, hash }))];
+        put({ ...rest, ...(all.length > 0 ? { putBack: all } : {}), updatedAt: now() });
+      }
+      const made = await beforeMerge({ ...at, head, offer, putBack: back });
       return made.ok ? { ok: true, head, ...(made.added !== undefined ? { added: made.added } : {}) } : made;
     },
     async merge(landing) {
@@ -264,7 +280,8 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const goesOn = kind === "merge" && after === "continue";
       const noted = files.history(folder).some((event) => isCardEvent(event) && event.cardId === place.cardId && event.revision === revision);
       if (!noted) files.addEvent(folder, outcomeOf(landing, task));
-      const { offers = [], ...rest } = task;
+      // The files that were left out are over with this branch.
+      const { offers = [], leftOut: _over, ...rest } = task;
       const left = goesOn ? offers.filter(({ cardId }) => cardId !== place.cardId) : [];
       const outcome = kind === "discard" ? ("dropped" as const) : ("done" as const);
       put({ ...rest, ...(left.length > 0 ? { offers: left } : {}), ...(goesOn ? {} : { status: outcome, closedAt: task.closedAt ?? now() }), updatedAt: now() });
@@ -310,7 +327,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const words = wordsOf(landing);
       if (step === "settled") messages.deliver(folder, landedText(task, { commit, words }));
       else {
-        messages.deliver(folder, notLandedText(task, { cardId: place.cardId, why, drop: kind === "discard", words }));
+        messages.deliver(folder, notLandedText(task, { cardId: place.cardId, why, drop: kind === "discard", words, ...(landing.added !== undefined ? { putBack: (landing.putBack ?? []).map(({ path }) => path) } : {}) }));
         if (startedBy) news.deliver(folder, settledText(task, { chose: kind, why: gone === undefined ? why : `${why} ${gone}`, back: gone === undefined, words }));
         await mergeCards.follow(folder).catch((error: unknown) => say(`the merge card of ${task.key} was not looked at: ${String(error)}`));
       }
@@ -348,7 +365,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const task = kind && card.taskId !== undefined ? taskOfId(files, index, card.taskId) : undefined;
       return kind && task ? { own: { folder: taskFolderOf(task), task }, kind } : undefined;
     },
-    async press({ own, kind }, { place, saved, revision, button }, take) {
+    async press({ own, kind }, { place, saved, revision, button, putBack = [] }, take) {
       // The card itself refuses a press on a version that is not the one it has now.
       if (saved.state !== "open" || saved.revision !== revision) return take();
       const { folder, task } = own;
@@ -357,9 +374,10 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const offer = kind === "merge" ? offerOf(task, place.cardId) : undefined;
       const refusal = kind === "merge" ? await mergeRefusal(own, offer) : undefined;
       if (refusal !== undefined) return refusal;
+      if (chosen(offer?.leftOut, putBack).length !== putBack.length) return "The files that are left out are no longer those the card showed. Look at them again.";
       const after = mergeAfter(saved.card.actions.filter(({ id }) => id === button)) ?? "close";
       const made = operations.press(
-        { task: folder, kind, place, revision, after, ...(offer ? { head: offer.head, message: [offer.subject, offer.body].filter((part) => part !== "").join("\n\n") } : {}) },
+        { task: folder, kind, place, revision, after, ...(offer ? { head: offer.head, message: [offer.subject, offer.body].filter((part) => part !== "").join("\n\n") } : {}), ...(putBack.length > 0 ? { putBack: [...putBack] } : {}) },
         take,
       );
       return made === "under-way" ? UNDER_WAY : made;
@@ -378,12 +396,33 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       if (done.kind === "discarded") return { status: "done", kind: "discard", at, tip: done.tip };
       return { status: "done", kind: "close", at, ...(done.branch !== undefined ? { branch: done.branch } : {}) };
     },
+    leftOut(place, saved) {
+      if (saved.card.taskId === undefined) return [];
+      const task = taskOfId(files, index, saved.card.taskId);
+      if (!task) return [];
+      const folder = taskFolderOf(task);
+      const shown = (all: readonly (LeftOut & { back: boolean })[]): CardLeftOut[] => all.map(({ path, hash, original, same, back }) => ({ path, hash, original: inProject(original, task.repoDir), same, back }));
+      const { leftOut } = offerOf(task, place.cardId) ?? {};
+      if (saved.state === "open") return shown(withBack(leftOut, task.putBack));
+      if (saved.state !== "answered") return [];
+      const under = operations.of(folder);
+      if (under?.kind === "merge" && under.place.cardId === place.cardId) return shown(withBack(leftOut, under.putBack));
+      const done = files.history(folder).find((event) => event.kind === "landed" && event.cardId === place.cardId && event.revision === saved.revision);
+      return done?.kind === "landed" ? shown(done.leftOut ?? []) : [];
+    },
     isLanding: (folder) => operations.of(folder) !== undefined,
     tryAll: operations.tryAll,
     settled: operations.settled,
     stop: operations.stop,
   };
 }
+
+const isSame = (a: FileVersion, b: FileVersion): boolean => a.path === b.path && a.hash === b.hash;
+/** Those of the files left out that the Owner lets land. */
+const chosen = (leftOut: readonly LeftOut[] = [], putBack: readonly FileVersion[] = []): LeftOut[] => leftOut.filter((file) => putBack.some((each) => isSame(file, each)));
+const withBack = (leftOut: readonly LeftOut[] = [], putBack: readonly FileVersion[] = []): (LeftOut & { back: boolean })[] => leftOut.map((file) => ({ ...file, back: putBack.some((each) => isSame(file, each)) }));
+/** A path of the workspace as the project's people know it: from the project's folder when it is in it. */
+const inProject = (path: string, repoDir = ""): string => (repoDir !== "" && path.startsWith(`${repoDir}/`) ? path.slice(repoDir.length + 1) : path);
 
 const UNDER_WAY = "Crew is already carrying out your choice on another card of this task.";
 

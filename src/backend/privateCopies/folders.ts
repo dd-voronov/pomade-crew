@@ -1,0 +1,31 @@
+// Which folders hold the private files a task's branch is compared with.
+
+import { join, sep } from "node:path";
+
+import type { TaskRecord } from "../../tasks/record.ts";
+import type { ComparedFolder } from "./originals.ts";
+
+/** Everything Crew keeps in the workspace: the cards and the tasks. */
+const CREW_FILES = "Apps/pomade-crew";
+
+/**
+ * The project's `private/`, the workspace's `Knowledge/`, and Crew's own files. A project or a workspace may have
+ * none of the first two. Two kinds of Crew's files are no originals: the pictures of this task's own cards, which
+ * its crewmate took from its branch to show them, and the instructions every crewmate is given, which are Crew's
+ * public text.
+ */
+export function privateFoldersOf(workspace: string, { id, repoDir }: Pick<TaskRecord, "id" | "repoDir">): ComparedFolder[] {
+  const isOwnPicture = ([top, , card, file]: string[]): boolean => top === "cards" && file !== undefined && card?.startsWith(`card-${id}-`) === true;
+  const isInstructions = ([top, , , file]: string[]): boolean => top === "tasks" && file === "crewmate.md";
+  return [
+    ...(repoDir !== undefined ? [{ path: join(workspace, repoDir, "private"), mayBeMissing: true }] : []),
+    { path: join(workspace, "Knowledge"), mayBeMissing: true },
+    {
+      path: join(workspace, CREW_FILES),
+      leaves: (path) => {
+        const parts = path.split(sep);
+        return isOwnPicture(parts) || isInstructions(parts);
+      },
+    },
+  ];
+}

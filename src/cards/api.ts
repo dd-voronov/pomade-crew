@@ -43,8 +43,11 @@ export type EmitRequest = {
   cwd?: string;
 };
 export type EmitAnswer =
-  /** `pictures`: how many Crew keeps a copy of for this version. */
-  | { status: "shown"; cardId: string; title: string; revision: number; pictures: number }
+  /**
+   * `pictures`: how many Crew keeps a copy of for this version. `leftOut`: the copies of private files that Crew took
+   * out of the branch, each with its original's absolute path, and the commit the branch is at now.
+   */
+  | { status: "shown"; cardId: string; title: string; revision: number; pictures: number; leftOut?: { head: string; files: { path: string; original: string }[] } }
   /** The checks refused the card; nothing was written. The words are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of an `emit_card` call. */
@@ -140,6 +143,13 @@ export type CardLanding =
   | { status: "done"; kind: "discard"; at: number; tip: string | null }
   | { status: "done"; kind: "close"; at: number; branch?: string };
 
+/**
+ * A copy of a private file that was kept out of what a merge card lands. `original` is the private file, from the
+ * project's folder, else from the workspace's; `same`: the two hold the very same, else nearly. `back`: the Owner
+ * lets it land.
+ */
+export type CardLeftOut = { path: string; hash: string; original: string; same: boolean; back: boolean };
+
 /** Whether "Open agent" can do something; `reason` is for a person. */
 export type AgentReach = { possible: true } | { possible: false; reason: string };
 
@@ -154,6 +164,7 @@ export type ReadAnswer =
       delivery: CardDelivery | null;
       /** `null` for a card whose press acts on no task. */
       landing: CardLanding | null;
+      leftOut: CardLeftOut[];
       openAgent: AgentReach;
     }
   | { status: "newer" | "broken"; reason: string }
@@ -170,9 +181,10 @@ export type OpenAgentAnswer =
 
 /**
  * The Owner's answer: a button of the card's own, the app's Decline or a note's button, with the words of
- * "Anything to add?" and the answers to the body's questions, given on the revision the Owner saw.
+ * "Anything to add?" and the answers to the body's questions, given on the revision the Owner saw. `putBack`, with
+ * the button that merges alone: those of the card's `leftOut` that are to land.
  */
-export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"] };
+export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[] };
 export type AnswerAnswer =
   | { status: "answered"; saved: SavedCard }
   /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */

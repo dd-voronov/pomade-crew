@@ -493,7 +493,7 @@ describe("a stop of the backend", () => {
 describe("the steps of their own around a merge", () => {
   it("before the card: Crew's commit becomes the version the card shows, with the files that were kept out", async () => {
     const world: { made?: Mate } = {};
-    const leftOut = [{ path: "docs/plan.md", hash: "abc", original: "private/plan.md" }];
+    const leftOut = [{ path: "docs/plan.md", hash: "abc", original: "quizlab/private/plan.md", same: true, mode: "100644" }];
     const made = (world.made = await mate({
       beforeMergeCard: ({ head, branch }) => {
         world.made?.commit(branch, "3333333", "Keep the plan private", head);
@@ -505,6 +505,81 @@ describe("the steps of their own around a merge", () => {
     await made.press(cardId, "merge");
     await made.run.landings.settled();
     expect(made.landed).toMatchObject([{ tip: "3333333" }]);
+  });
+
+  describe("the files that were kept out", () => {
+    const PLAN = { path: "docs/plan.md", hash: "abc", original: "quizlab/private/plan.md", same: true, mode: "100644" };
+    const IDEAS = { path: "docs/ideas.md", hash: "def", original: "Knowledge/ideas.md", same: false, mode: "100644" };
+    const back = ({ path, hash }: typeof PLAN) => ({ path, hash });
+
+    async function withLeftOut() {
+      const asked: string[][] = [];
+      const made = await mate({
+        beforeMergeCard: ({ head }) => Promise.resolve({ ok: true, head, leftOut: [PLAN, IDEAS] }),
+        beforeMerge: ({ putBack }) => {
+          asked.push(putBack.map(({ path }) => path));
+          return Promise.resolve({ ok: true });
+        },
+      });
+      const cardId = await shown(made);
+      const press = (button: string, putBack: unknown, revision = 1): Promise<JsonValue> => made.run.call("cards.answer", { projectId: "quizlab", cardId, revision, button, answers: [], putBack });
+      const seen = async () => (await made.card(cardId)).leftOut.map((file) => [file.path, file.back]);
+      return { made, cardId, asked, press, seen };
+    }
+
+    it("are named on the card from the project's folder, and the receipt has each original's full path", async () => {
+      const { made, cardId } = await withLeftOut();
+      expect((await made.card(cardId)).leftOut).toEqual([
+        { path: "docs/plan.md", hash: "abc", original: "private/plan.md", same: true, back: false },
+        { path: "docs/ideas.md", hash: "def", original: "Knowledge/ideas.md", same: false, back: false },
+      ]);
+      expect(await made.emit()).toMatchObject({ leftOut: { head: "1111111", files: [{ path: "docs/plan.md", original: join(made.workspace, "quizlab/private/plan.md") }, { path: "docs/ideas.md" }] } });
+    });
+
+    it("land when the Owner puts them back with Merge, and the card says so after it", async () => {
+      const { made, asked, press, seen } = await withLeftOut();
+      expect(await press("merge", [back(PLAN)])).toMatchObject({ status: "answered" });
+      await made.run.landings.settled();
+      expect(asked).toEqual([["docs/plan.md"]]);
+      expect(made.task().putBack).toEqual([back(PLAN)]);
+      expect(made.outcomes()).toMatchObject([{ kind: "landed", leftOut: [{ path: "docs/plan.md", back: true }, { path: "docs/ideas.md", back: false }] }]);
+      expect(await seen()).toEqual([["docs/plan.md", true], ["docs/ideas.md", false]]);
+    });
+
+    it("can be left out again after a merge that failed", async () => {
+      const { made, asked, press, seen } = await withLeftOut();
+      made.fails.merge = { ok: false, why: "conflict", reason: "conflict", files: ["src/quiz.ts"] };
+      await press("merge", [back(PLAN)]);
+      await made.run.landings.settled();
+      expect(await seen()).toEqual([["docs/plan.md", true], ["docs/ideas.md", false]]);
+      delete made.fails.merge;
+      await press("merge", [back(IDEAS)], 2);
+      await made.run.landings.settled();
+      expect(asked).toEqual([["docs/plan.md"], ["docs/ideas.md"]]);
+      expect(made.task().putBack).toEqual([back(IDEAS)]);
+    });
+
+    it("are put back only by path and content as the card names them, only with Merge, and only by Crew's own screen", async () => {
+      const { made, cardId, press } = await withLeftOut();
+      for (const other of [{ path: "docs/plan.md", hash: "123" }, { path: "docs/other.md", hash: "abc" }]) {
+        expect(await press("merge", [back(IDEAS), other])).toMatchObject({ status: "refused", reason: expect.stringContaining("no longer those the card showed") });
+      }
+      await expect(press("discard", [back(PLAN)])).rejects.toThrow("goes with the button that merges");
+      await expect(press("merge", "docs/plan.md")).rejects.toThrow("not a list");
+      await expect(press("merge", [{ path: "docs/plan.md" }])).rejects.toThrow("hash is missing");
+      await expect(made.run.call("cards.answer", { projectId: "quizlab", cardId, revision: 1, button: "merge", putBack: [back(PLAN)] }, "bakery-app")).rejects.toThrow("Crew alone may call");
+      // Nor has any call of an agent's a field for it.
+      for (const field of ["putBack", "put_back"]) expect(await made.emit({ ...MERGE, [field]: [back(PLAN)] } as EmitCardParams)).toMatchObject({ status: "invalid" });
+      expect((await made.card(cardId)).saved).toMatchObject({ state: "open", revision: 1 });
+      expect(made.task()).not.toHaveProperty("putBack");
+    });
+
+    it("are named on no card that did not merge", async () => {
+      const { made, press, seen } = await withLeftOut();
+      await press("discard", undefined);
+      await made.run.landings.settled();
+      expect(await seen()).toEqual([]);
+    });
   });
 
   it("before the card: a refusal shows no card, and gives the reason", async () => {

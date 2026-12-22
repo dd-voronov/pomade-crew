@@ -57,6 +57,8 @@ export type CrewWorld = {
   restartPomade(startId: string): Promise<void>;
   /** The next time Crew has `pomade-git` do this, its backend is killed once that is done and before it hears so. */
   killBackendAt(op: GitOp): Promise<void>;
+  /** Kills the backend where it is. */
+  killBackend(): Promise<void>;
   /** An agent of another app's works in the project's own folder, or no longer does. */
   agentInProject(works: boolean): Promise<void>;
   /** Runs `pomade-crew-card` in the agent's terminal, or with another environment. */
@@ -203,6 +205,12 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
       killAt = op;
       await expect.poll(() => backend?.signalCode, { message: "the backend is killed" }).toBe("SIGKILL");
       backend = undefined;
+    },
+    async killBackend() {
+      const child = backend;
+      backend = undefined;
+      child?.kill("SIGKILL");
+      if (child) await ended(child);
     },
     async agentInProject(works) {
       const file = join(tmp, "home/agent-at-work");

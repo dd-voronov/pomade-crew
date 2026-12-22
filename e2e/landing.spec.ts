@@ -1,8 +1,8 @@
 // A crewmate's merge card end to end: the built backend and commands as processes, a real git repository, and the
 // card in Crew's real tab, where the Owner presses.
 
-import { access, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 import { expect, type Locator, test as base } from "@playwright/test";
 import type { SavedCard } from "pomade-kit/cards";
@@ -198,6 +198,97 @@ for (const op of ["merge", "remove"] as const) {
     expect((await at.task()).status).toBe("active");
     await crew.startBackend();
     await expectLanded(crew, at, "Say what is wrong");
+  });
+}
+
+const PLAN = Array.from({ length: 24 }, (_, at) => `${at + 1}. Ask supplier ${at * 3} for a price.\n`).join("");
+
+/** The crewmate's branch has a page of its own and two copies of private files, one under another name with a line changed. */
+async function withCopies(crew: CrewWindow, at: Mate): Promise<{ id: string; receipt: string; edited: string }> {
+  const edited = PLAN.replace("5. Ask supplier 12 for a price.", "5. Ask nobody.");
+  const files = { [join(crew.repo, "private/suppliers.md")]: PLAN, [join(crew.workspace, "Knowledge/flour.md")]: PLAN.replaceAll("supplier", "miller"), [join(at.worktree, "docs/plan.md")]: edited, [join(at.worktree, "docs/flour.md")]: PLAN.replaceAll("supplier", "miller") };
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+  }
+  await at.commit("form.txt", "words beside the field\n", "Say what is wrong");
+  const { stdout } = await crew.card(["emit", ...MERGE], { POMADE_TAB_ID: at.tabId });
+  return { id: /\((card-[a-z0-9-]+)\)/.exec(stdout)?.[1] ?? "", receipt: stdout, edited };
+}
+
+test("copies of private files do not land: the card names them, and the crewmate is told", async ({ crew, at }) => {
+  const { receipt } = await withCopies(crew, at);
+  expect(receipt).toContain(`- docs/plan.md, a copy of ${join(crew.repo, "private/suppliers.md")}`);
+  expect(receipt).toContain(`- docs/flour.md, a copy of ${join(crew.workspace, "Knowledge/flour.md")}`);
+  expect(receipt).toContain("Do not commit them again");
+  expect(receipt).not.toMatch(/put.*back/i);
+  at.rest();
+  const card = await openCard(crew);
+  const section = card.getByRole("region", { name: "Left out" });
+  await expect(section.getByRole("status")).toHaveText("2 private files will not land");
+  await expect(section.getByRole("listitem")).toHaveCount(0);
+  const show = section.getByRole("button", { name: "Show the files left out" });
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await show.focus();
+  await crew.page.keyboard.press("Enter");
+  await expect(section.getByRole("listitem")).toHaveText([/docs\/flour\.md\s*Same as Knowledge\/flour\.md/, /docs\/plan\.md\s*Nearly the same as private\/suppliers\.md/]);
+  await button(card, "Merge the branch").click();
+  await expect(section.getByRole("status")).toHaveText("2 private files did not land");
+  await expect(section.getByRole("button", { name: /Put back/ })).toHaveCount(0);
+  await expectLanded(crew, at, "Say what is wrong");
+  expect(await crew.git("ls-tree", "-r", "--name-only", "main")).toBe(".gitignore\nform.txt\nquiz.txt");
+});
+
+test("a file the Owner puts back lands with the merge, and the choice is free to take back before it", async ({ crew, at }) => {
+  const { edited } = await withCopies(crew, at);
+  at.rest();
+  const card = await openCard(crew);
+  const section = card.getByRole("region", { name: "Left out" });
+  await section.getByRole("button", { name: "Show the files left out" }).click();
+  await section.getByRole("button", { name: "Put back docs/plan.md" }).press("Space");
+  await section.getByRole("button", { name: "Put back docs/flour.md" }).click();
+  await expect(section.getByRole("status")).toHaveText("2 will land");
+  await section.getByRole("button", { name: "Leave out docs/flour.md" }).click();
+  await expect(section.getByRole("status")).toHaveText("1 private file will not land · 1 will land");
+  expect(await crew.git("log", "--format=%s", `main..${at.branch}`)).toBe("Leave out copies of private files\nSay what is wrong");
+  await button(card, "Merge the branch").click();
+  await expect(section.getByRole("status")).toHaveText("1 private file did not land · 1 landed on your word");
+  await expectLanded(crew, at, "Say what is wrong");
+  expect(await crew.git("show", "main:docs/plan.md")).toBe(edited.trimEnd());
+  expect(await crew.git("ls-tree", "-r", "--name-only", "main", "docs/")).toBe("docs/plan.md");
+});
+
+for (const step of ["prepared", "ended"] as const) {
+  test(`a backend killed between the press and the merge, its note at "${step}", puts a file back once`, async ({ crew, at }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- Pomade's own `pomade-git` learns of agents from a running Pomade, which no spec has
+    test.skip(process.env.CREW_E2E_POMADE_GIT !== undefined, "the stand-in alone takes a file for an agent at work");
+    const { edited } = await withCopies(crew, at);
+    at.rest();
+    // The merge waits for this agent, so the backend dies before it.
+    await crew.agentInProject(true);
+    const card = await openCard(crew);
+    const section = card.getByRole("region", { name: "Left out" });
+    await section.getByRole("button", { name: "Show the files left out" }).click();
+    await section.getByRole("button", { name: "Put back docs/plan.md" }).click();
+    await button(card, "Merge the branch").click();
+    await expect(card.getByText("Not merged yet. An agent is at work in a folder Git would change.")).toBeVisible();
+    await crew.killBackend();
+    const commits = await crew.git("log", "--format=%H %s", `main..${at.branch}`);
+    expect(commits.split("\n").map((line) => line.slice(41))).toEqual(["Put back files on the Owner's word", "Leave out copies of private files", "Say what is wrong"]);
+    const folder = join(crew.state, "landings");
+    const [note = ""] = (await readdir(folder, { recursive: true })).filter((name) => name.endsWith(".json"));
+    const { added, ...landing } = JSON.parse(await readFile(join(folder, note), "utf8")) as { step: string; added: string };
+    expect(landing.step).toBe("prepared");
+    // At "ended" the commit is made and the note does not know it yet.
+    await writeFile(join(folder, note), JSON.stringify(step === "ended" ? { ...landing, step } : { ...landing, added }));
+    await crew.startBackend();
+    await expect(card.getByText("Not merged yet. An agent is at work in a folder Git would change.")).toBeVisible();
+    expect(await crew.git("log", "--format=%H %s", `main..${at.branch}`)).toBe(commits);
+    await crew.agentInProject(false);
+    crew.fake.updateAgentTab(AGENT.tabId, { state: "working" });
+    await expectLanded(crew, at, "Say what is wrong");
+    expect(await crew.git("show", "main:docs/plan.md")).toBe(edited.trimEnd());
+    await expect(section.getByRole("status")).toHaveText("1 private file did not land · 1 landed on your word");
   });
 }
 

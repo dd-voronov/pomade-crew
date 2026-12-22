@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, how its work lands, is dropped or ends, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -48,6 +48,8 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `waitsOn?` | the ids of the tasks it waits on; one that is closed holds nothing |
 | `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
 | `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, lookedAt?, leftOut?, held? }` ("The merge card") |
+| `leftOut?` | every file Crew took out of the branch since its last landing, `{ path, hash, original, same, mode }`: `hash` is git's of the content, `original` the private file, from the workspace ("Private files") |
+| `putBack?` | the versions of files, `{ path, hash }`, the Owner let land though they are copies |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
 | `repoDir?`, `worktreeDir?`, `branch?` | the folders relative to the workspace |
@@ -186,7 +188,7 @@ shows its key and title. The rest of a card is in [cards](cards.md).
 | `head` | the version of the branch the card shows; its Merge lands this one and no other |
 | `after` | `close` or `continue`: what the merge leaves of the task |
 | `subject`, `body` | the message of the commit on main: `--squash-subject` and `--squash-body`, else the branch's one commit's, else the card's title over the subjects of its commits |
-| `lookedAt?`, `leftOut?` | the commit that was looked at, and the files kept out of it, `{ path, hash, original }` each |
+| `lookedAt?`, `leftOut?` | the commit that was looked at, and the files kept out of it, as in the record's `leftOut` |
 | `held?` | why the card has no Merge now |
 
 - **Refused at `emit`,** with nothing shown: a task that delivers an answer or an operation; a merge that closes a
@@ -196,8 +198,35 @@ shows its key and title. The rest of a card is in [cards](cards.md).
   changes that are not committed, or with the branch gone, the card's Merge is taken off and a line on top of the
   body says why (`src/cards/heldMerge.ts`); the crewmate is told once. Merge is back when the card is shown
   again, or when the branch is what the card shows again.
-- **A step before the card** (`BeforeMergeCard`, does nothing by default) may add one commit of Crew's and name the
-  new head, or refuse the card with a reason.
+- **A step before the card** (`BeforeMergeCard`) may add one commit of Crew's and name the new head, or refuse the
+  card with a reason: it takes copies of private files out.
+- Crew's own commits are left out of the message made from the branch's.
+
+## Private files
+
+`src/backend/privateFiles.ts` keeps copies of private files out of what a merge card lands.
+
+- **Compared:** each file the branch adds, renames or gives a new content, with every file under the project's
+  `private/`, the workspace's `Knowledge/` and `Apps/pomade-crew/` (`privateFoldersOf`). A project or a workspace
+  may have none of the first two. Of Crew's own files the pictures of this task's cards and every `crewmate.md`
+  are no originals.
+- **A copy** has the very content of a private file, or for a text half of it by git's measure. Files under 64
+  bytes are skipped, and so is a file when main holds one that is at least as like it. Reasons and numbers are in
+  `privateCopies.ts`.
+- **Before the card goes up** the copies are noted on the record and taken out by one commit of Crew's, so the
+  version the card shows is what lands. The answer to `emit` names each file and its original. A copy that is
+  committed again is taken out again.
+- **Refused:** a card whose branch could not be looked at, a folder or file that cannot be read included; and one
+  whose branch changes nothing without the copies.
+- **On a later card** a file stays among those left out while the branch has nothing new at its path.
+- **Put back.** The Owner's choice comes with the press on Merge, as `putBack` of `cards.answer`, which takes only
+  paths and hashes in that card's `leftOut`. It is kept in the landing's file and on the record. After the crewmate
+  is ended the files get one commit on top of the card's version. The commit has its parent's date, so making it
+  again gives the same one.
+- **Asked once:** a version in the record's `putBack` is no longer looked for. Another content at the path is.
+- **After the landing** the history's `landed` line has the files, each with whether it was put back, for the card.
+
+A push guard calls `copiesInHistory` with the folders of `privateFoldersOf` and the record's `putBack`.
 
 ## Landing
 
@@ -240,9 +269,10 @@ the card says it: the crewmate's turn, the Owner's answer or text in its termina
 work in the project's folder, another git operation, Pomade itself. Once the work is on main, everything that
 stands in the way is waited for.
 
-**Two steps of their own,** functions given to `crewParts` (`src/backend/crewParts.ts`), do nothing by default:
+**Two steps of their own** are functions given to `crewParts` (`src/backend/crewParts.ts`):
 
-- `BeforeMerge` runs after the press with the crewmate ended, and may add one commit on top of the card's version.
+- `BeforeMerge` runs after the press with the crewmate ended, and may add one commit on top of the card's version:
+  the files the Owner put back.
 - `merges` maps a delivery to its `MergeWay`, which puts a version on main. `local-only` is `pomade-git merge`; a
   delivery with none is refused.
 
@@ -300,14 +330,18 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
   of git, a test a method of the API.
+- Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
-  killed during a landing.
+  killed during a landing; files left out and put back.
 - `e2e/crewmates.spec.ts`: the built command and backend, a real repository, the kit's fake host, and a
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
 
 ## Known limits
 
+- **Copies of private files that are not seen:** text pasted into another file; a private text rewritten by more than
+  about half; a private file under 64 bytes; a picture saved again; a file that Git LFS keeps.
+- A file whose original goes away after it was left out is still named with it.
 - A project whose folder is not the top of its own repository gets no crewmate.
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor

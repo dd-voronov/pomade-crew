@@ -20,6 +20,7 @@ import { ownerOfProject } from "./caller.ts";
 import type { CardStore } from "./emitCard.ts";
 import type { Git } from "./git.ts";
 import type { KeptTexts } from "./keptTexts.ts";
+import { isCrewCommit } from "./privateCopies/crewCommit.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 import { openWaits } from "./taskWaits.ts";
@@ -193,7 +194,7 @@ export function mergeCards({ files, index, store, workspace, git, isLanding, mes
       // What is shown is what is there now: Crew's own commit on top at most.
       const added = looked.head === head || (await git.parents(at.repo, looked.head)).join() === head;
       if (!added || (await git.version(at.repo, at.branch)) !== looked.head) return refused(`the branch ${at.branch} moved from ${short(head)} while Crew looked at it. Show the card again.`);
-      const message = squash ? { subject: squash.subject.trim(), body: squash.body?.trim() ?? "" } : messageOf(title, await git.messages(at.repo, at.branch));
+      const message = squash ? { subject: squash.subject.trim(), body: squash.body?.trim() ?? "" } : messageOf(title, (await git.messages(at.repo, at.branch)).filter((each) => !isCrewCommit(each)));
       const { lookedAt, leftOut } = looked;
       return { ok: true, offer: { head: looked.head, after, ...message, ...(lookedAt !== undefined ? { lookedAt } : {}), ...(leftOut && leftOut.length > 0 ? { leftOut } : {}) } };
     },

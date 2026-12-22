@@ -6,7 +6,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { tempFolder } from "../tasks.fixture.ts";
 import { type BranchLook, copiesInBranch, copiesInHistory, SMALLEST } from "./privateCopies.ts";
-import { takeOut } from "./takeOut.ts";
+import { putBack, takeOut } from "./takeOut.ts";
 
 /** Lines no two notes share but for `shared`. */
 const note = (about: string, lines = 30, shared = ""): string => shared + Array.from({ length: lines }, (_, at) => `Line ${at} of the note on ${about}, number ${at * 7}.\n`).join("");
@@ -166,13 +166,13 @@ it("does not count a file the Owner put back, until its content changes or it go
   const { hidden, commit, found } = setUp();
   hidden("plan.md", note("the plan"));
   commit({ "docs/plan.md": note("the plan") });
-  const putBack = (await found()).copies;
-  expect(putBack).toHaveLength(1);
-  expect((await found({ putBack })).copies).toEqual([]);
+  const back = (await found()).copies;
+  expect(back).toHaveLength(1);
+  expect((await found({ putBack: back })).copies).toEqual([]);
   commit({ "docs/again.md": note("the plan") });
-  expect((await found({ putBack })).copies.map(({ path }) => path)).toEqual(["docs/again.md"]);
+  expect((await found({ putBack: back })).copies.map(({ path }) => path)).toEqual(["docs/again.md"]);
   commit({ "docs/plan.md": withLine(note("the plan"), 2, "Changed") });
-  expect((await found({ putBack })).copies.map(({ path }) => path)).toEqual(["docs/again.md", "docs/plan.md"]);
+  expect((await found({ putBack: back })).copies.map(({ path }) => path)).toEqual(["docs/again.md", "docs/plan.md"]);
 });
 
 it("looks at the commit it is given", async () => {
@@ -316,6 +316,25 @@ it("takes nothing out of a worktree with uncommitted work, on no branch, or with
   git("checkout", "-q", "--detach");
   expect(await takeOut(worktree, looked)).toMatchObject({ ok: false, cause: "busy", reason: expect.stringContaining("on no branch") });
   expect(git("rev-parse", "work")).toBe(head);
+});
+
+it("puts files back as they were, with one commit however often it is asked", async () => {
+  const { worktree, hidden, git, commit, found } = setUp();
+  hidden("run.sh", note("the run"));
+  hidden("ideas.md", note("ideas"));
+  writeFileSync(join(worktree, "run.sh"), note("the run"), { mode: 0o755 });
+  const head = commit({ "README.md": note("ideas"), "src/quiz.ts": note("the quiz") });
+  const looked = await found();
+  const taken = await takeOut(worktree, looked);
+  if (!taken.ok) throw new Error(taken.reason);
+  const back = await putBack(worktree, taken.head, looked.copies);
+  expect(back).toEqual({ ok: true, head: git("rev-parse", "work") });
+  expect(git("diff", "--name-only", head, "HEAD")).toBe("");
+  expect(git("ls-files", "-s", "run.sh")).toMatch(/^100755/);
+  expect(git("rev-parse", "HEAD^")).toBe(taken.head);
+  expect(git("status", "--porcelain")).toBe("");
+  expect(await putBack(worktree, taken.head, looked.copies)).toEqual(back);
+  expect(git("rev-list", "--count", "main..work")).toBe("3");
 });
 
 it.each([

@@ -12,6 +12,7 @@ import { CARD_METHODS, type Caller, type CardCallAnswer, type CardList, type Car
 import { answerWords } from "../cards/answerText.ts";
 import { CARD_CALLS, CARD_COMMAND, CLOSE_CALL, REPLY_CALL, REVISE_ACTION_CALL } from "../cards/cardCall.ts";
 import { comesBackAt } from "../cards/putOff.ts";
+import { leftOutText } from "../tasks/leftOutTexts.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
@@ -21,15 +22,18 @@ import { type Answer, answerLine, type Call, type CommandDeps, ownCommandOf, typ
 
 /** How many cards an answer lists unless `--limit` says. */
 const LISTED = 30;
+/** A merge card goes up after its branch is compared with every private file. */
+const EMIT_MS = 60_000;
 
 type Connection = AppToolConnection & Reached;
 
 const time = (at: number): string => new Date(at).toISOString();
 
 /** What `emit` prints for a card that is up. */
-function shownWords({ title, cardId, pictures }: Extract<EmitAnswer, { status: "shown" }>): string {
+function shownWords({ title, cardId, pictures, leftOut }: Extract<EmitAnswer, { status: "shown" }>): string {
   const kept = pictures === 0 ? "" : `. Crew keeps ${pictures === 1 ? "a copy of 1 picture" : `copies of ${pictures} pictures`} with it.`;
-  return `Card shown: ${title} (${cardId})${kept}`;
+  const shown = `Card shown: ${title} (${cardId})${kept}`;
+  return leftOut ? `${shown}\n\n${leftOutText(leftOut.files)}\nYour branch is at ${leftOut.head.slice(0, 7)} now, which is what the card shows.` : shown;
 }
 
 const CALL_METHODS: Readonly<Record<string, string>> = {
@@ -57,7 +61,7 @@ async function emit(ask: Call, caller: Caller, cwd: string, params: Record<strin
     }
   }
   const request = { caller, cwd, params: rest, ...(bodyFile !== undefined ? { bodyFile } : {}) };
-  const made = (await ask(CARD_METHODS.emit, request as JsonValue)) as EmitAnswer;
+  const made = (await ask(CARD_METHODS.emit, request as JsonValue, { timeoutMs: EMIT_MS, unanswered: `the card took longer than ${EMIT_MS / 1000} seconds and may still go up: see \`${CARD_COMMAND} list\` before you show it again` })) as EmitAnswer;
   switch (made.status) {
     case "shown":
       return { kind: "answer", answer: { text: shownWords(made) } };

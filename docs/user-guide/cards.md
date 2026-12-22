@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, and the width setting
+holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, the files left out of a merge, and the width setting
 kind: reference
 ---
 
@@ -68,6 +68,22 @@ A crewmate's card names its task, such as `QUIZ-1 Add a timer`. Here Crew does w
   crewmate is told, and Merge is back when the card shows the branch as it is.
 - **The card is open again after your press:** the merge could not be done, and main is as it was. The reason is in
   the card's thread, and the crewmate is back to put it right.
+
+### Files left out of a merge
+
+Private files do not land. Before a crewmate's merge card goes up, Crew compares each file of its branch with the
+files in the project's `private` folder, in the workspace's `Knowledge` folder and in Crew's own folder. A file that
+is the same as one of those, or nearly the same, is taken out of the branch. The card then has a line **LEFT OUT**
+that says how many private files will not land.
+
+- **Show** opens their names, each with the private file it is a copy of.
+- **Put back** lets a file land after all, and **Leave out** takes that back. Nothing happens until you press
+  **Merge**; the other buttons leave your choice unused.
+- Crew does not ask again about a file you put back, unless its content changes.
+- After the merge the line says what did not land and what landed on your word.
+
+Crew does not see private text that was pasted into another file, a picture that was saved again, or a private file
+of a line or so. Read the change yourself when that matters.
 
 ### Questions in a card
 

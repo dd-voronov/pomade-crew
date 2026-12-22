@@ -20,6 +20,7 @@ import { cardNotices } from "./cardNotices.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
 import { gitOf } from "./git.ts";
+import { privateFiles } from "./privateFiles.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { openTaskIndex } from "./taskIndex.ts";
@@ -70,13 +71,15 @@ function start(root: string, state: string): void {
     changed: ({ owner, cardId }) => publish({ cards: [{ cardId, owner }] }),
     say,
   });
+  const git = gitOf();
   const crew = crewParts({
     files: tasks,
     index: taskIndex,
     store,
     state,
     workspace,
-    git: gitOf(),
+    git,
+    ...privateFiles({ files: tasks, index: taskIndex, workspace, git }),
     host: () => host,
     changed,
     closed: () => comingBack.follow(),

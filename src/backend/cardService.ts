@@ -2,7 +2,7 @@
 // agent's command and Crew's UI call the same ones through Pomade. Other apps may call the reads alone.
 
 import { randomBytes } from "node:crypto";
-import { isAbsolute } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
@@ -37,6 +37,7 @@ import { type CardStore, emitCard, placeOfCard } from "./emitCard.ts";
 import { mergeAfter, type MergeCards, type Squash } from "./mergeCards.ts";
 import { type AgentWay, goToAgent, type KnownAgent, wayToAgent } from "./openAgent.ts";
 import type { OwnTask } from "./ownTasks.ts";
+import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { TaskLandings } from "./taskLandings.ts";
 import { isOpen } from "./taskWaits.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
@@ -50,7 +51,7 @@ export type CardTasks = {
   /** The task a key or an id names, those of the project first. */
   named(ref: string, projectId: string): TaskRecord | undefined;
   mergeCards: Pick<MergeCards, "offer" | "shapeRefusal" | "keep">;
-  landings: Pick<TaskLandings, "kindOf" | "press" | "of">;
+  landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut">;
 };
 
 export type CardServiceOptions = {
@@ -76,6 +77,14 @@ const ANSWERS = savedCardSchema.options[1].shape.answered.shape.answers;
 function answersOf({ answers }: Params): CardAnswered["answers"] {
   const read = ANSWERS.safeParse(answers);
   return read.success ? read.data : invalid("answers are not the answers of a card.");
+}
+
+function putBackOf({ putBack = [] }: Params): FileVersion[] {
+  if (!Array.isArray(putBack)) return invalid("putBack is not a list.");
+  return putBack.map((each: JsonValue) => {
+    const file = paramsOf(each);
+    return { path: neededText(file, "path"), hash: neededText(file, "hash") };
+  });
 }
 
 const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => asJson(value);
@@ -226,7 +235,9 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       const { card, revision } = made.saved;
       if (own) tasks.mergeCards.keep(own.folder, card.id, offered?.offer);
       changed({ cards: [{ cardId: card.id, owner: made.saved.owner }] });
-      return answer({ status: "shown", cardId: card.id, title: card.title, revision, pictures: made.pictures });
+      const { head = "", leftOut = [] } = offered?.offer ?? {};
+      const files = leftOut.map(({ path, original }) => ({ path, original: resolve(workspace, original) }));
+      return answer({ status: "shown", cardId: card.id, title: card.title, revision, pictures: made.pictures, ...(files.length > 0 ? { leftOut: { head, files } } : {}) });
     },
 
     [CARD_METHODS.list]: async (raw) => answer(store.index.list(await queryOf(paramsOf(raw)))),
@@ -253,6 +264,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
         pictures: picturesOf(read.saved, (name) => `${CARDS_FOLDER}/${picturePath(place, name)}`),
         delivery: delivery.of(place),
         landing: tasks.landings.of(place, read.saved),
+        leftOut: tasks.landings.leftOut(place, read.saved),
         openAgent: await reachOf(place),
       });
     },
@@ -263,6 +275,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       const button = neededText(params, "button");
       const words = textOf(params, "words");
       const answers = answersOf(params);
+      const putBack = putBackOf(params);
       const place = await placeOf(params);
       if (!place) return answer({ status: "missing" });
       const take = () => {
@@ -272,7 +285,8 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       };
       const read = store.files.read(place);
       const acts = read.status === "ok" ? tasks.landings.kindOf(read.saved, button) : undefined;
-      const made = acts && read.status === "ok" ? await tasks.landings.press(acts, { place, saved: read.saved, revision, button }, take) : take();
+      if (putBack.length > 0 && acts?.kind !== "merge") invalid("putBack goes with the button that merges.");
+      const made = acts && read.status === "ok" ? await tasks.landings.press(acts, { place, saved: read.saved, revision, button, putBack }, take) : take();
       if (typeof made === "string") return answer({ status: "refused", reason: made });
       if (!made.ok) return answer(made.problem === "missing" ? { status: "missing" } : { status: "refused", reason: made.message });
       const { saved } = made;

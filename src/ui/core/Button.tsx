@@ -13,11 +13,15 @@ export type ButtonProps = {
   held?: boolean;
   /** What it does, or why it is off, for the pointer resting on it. */
   hint?: string | undefined;
+  /** Its name for a screen reader, where the words on it need the row they stand in; it has those words in it. */
+  name?: string;
+  /** It shows and hides something: whether that is shown, and its id. */
+  expands?: { id: string; open: boolean };
 };
 
-export function Button({ children, onPress, look = "plain", size = "regular", held = false, hint }: ButtonProps): ReactElement {
+export function Button({ children, onPress, look = "plain", size = "regular", held = false, hint, name, expands }: ButtonProps): ReactElement {
   return (
-    <button type="button" className={styles.button} data-look={look} data-size={size} disabled={onPress === undefined} aria-disabled={held || undefined} title={hint} onClick={onPress}>
+    <button type="button" className={styles.button} data-look={look} data-size={size} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
       {children}
     </button>
   );

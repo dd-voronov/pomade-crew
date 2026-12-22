@@ -2,7 +2,7 @@
 
 import type { Dirent } from "node:fs";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { CouldNotLook } from "./look.ts";
 
@@ -10,6 +10,8 @@ export type ComparedFolder = {
   path: string;
   /** A folder a workspace need not have, such as a project's `private/`: without it there is nothing to compare. */
   mayBeMissing?: boolean;
+  /** Whether a file of the folder, by its path in it, is no original. */
+  leaves?: (path: string) => boolean;
 };
 
 export type Original = { path: string; size: number };
@@ -39,7 +41,7 @@ export async function each<T>(items: readonly T[], work: (item: T) => Promise<vo
  */
 export async function originalsOf(folders: readonly ComparedFolder[]): Promise<Original[]> {
   const files: string[] = [];
-  const walk = async (folder: string, isRoot: boolean): Promise<void> => {
+  const walk = async (folder: string, isRoot: boolean, take: (path: string) => void): Promise<void> => {
     let inside: Dirent[];
     try {
       inside = await readdir(folder, { withFileTypes: true });
@@ -51,12 +53,12 @@ export async function originalsOf(folders: readonly ComparedFolder[]): Promise<O
     for (const entry of inside) {
       if (SKIPPED.has(entry.name)) continue;
       const path = join(folder, entry.name);
-      if (entry.isDirectory()) below.push(walk(path, false));
-      else if (entry.isFile()) files.push(path);
+      if (entry.isDirectory()) below.push(walk(path, false, take));
+      else if (entry.isFile()) take(path);
     }
     await Promise.all(below);
   };
-  for (const { path, mayBeMissing = false } of folders) {
+  for (const { path, mayBeMissing = false, leaves } of folders) {
     let real: string;
     try {
       real = await realpath(path);
@@ -68,7 +70,9 @@ export async function originalsOf(folders: readonly ComparedFolder[]): Promise<O
       if (mayBeMissing) continue;
       throw new CouldNotLook("missing", `${path} is not there.`, path);
     }
-    await walk(real, true);
+    await walk(real, true, (file) => {
+      if (leaves?.(relative(real, file)) !== true) files.push(file);
+    });
   }
   const originals: Original[] = [];
   await each(files, async (path) => {

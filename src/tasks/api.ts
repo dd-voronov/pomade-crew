@@ -2,7 +2,7 @@
 // with it. Types and names only, so any side may read it.
 
 import type { Caller } from "../cards/api.ts";
-import type { TaskRecord, TaskRigor, TaskState } from "./record.ts";
+import type { LeftOut, TaskRecord, TaskRigor, TaskState } from "./record.ts";
 
 export const TASK_METHODS = {
   /** `StartRequest` → `StartAnswer`: records a task and starts its crewmate. */
@@ -117,7 +117,8 @@ export type TaskEvent =
  * with its answer read; `branch` when that stays, since it holds work that is not on main.
  */
 export type CardEvent = { at: number; cardId: string; revision: number; words?: string } & (
-  | { kind: "landed"; head: string; commit: string | null; subject: string }
+  /** `leftOut`: the copies of private files that were kept out of the card's version; `back` for one the Owner let land. */
+  | { kind: "landed"; head: string; commit: string | null; subject: string; leftOut?: (LeftOut & { back: boolean })[] }
   | { kind: "discarded"; branch: string; tip: string | null }
   | { kind: "closed"; branch?: string }
 );

@@ -36,10 +36,11 @@ export function landedText(task: Named & Pick<TaskRecord, "branch">, { commit, w
 }
 
 /** Tells a crewmate that the press on its card could not be carried out. */
-export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId, why, drop, words }: { cardId: string; why: string; drop: boolean; words?: string | undefined }): string {
+export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId, why, drop, words, putBack = [] }: { cardId: string; why: string; drop: boolean; words?: string | undefined; putBack?: string[] }): string {
   const card = `Your card ${cardId} is open again.${captainSaid(words)}`;
   if (drop) return `${crewmateLine(task.key)}\n\nThe captain chose Discard on your card, and Crew did not drop your branch. ${why} ${card} Do not go on with the work: put right what stood in the way, and end your turn.`;
-  return `${crewmateLine(task.key)}\n\n${wake({ kind: "merge-continued", ok: false, change: `branch ${task.branch ?? ""}`, text: `${why} ${card} Put right what stood in the way on your branch, and show the card again if the branch changed.` })}`;
+  const back = putBack.length > 0 ? ` On the captain's word Crew has put ${putBack.join(", ")} back on your branch in a commit of its own: leave ${putBack.length === 1 ? "it" : "them"} there.` : "";
+  return `${crewmateLine(task.key)}\n\n${wake({ kind: "merge-continued", ok: false, change: `branch ${task.branch ?? ""}`, text: `${why} ${card}${back} Put right what stood in the way on your branch, and show the card again if the branch changed.` })}`;
 }
 
 /** Tells the agent that started a crewmate what became of a press that did not merge. */

@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 
 import type { CardPlace } from "pomade-kit/cards";
 
+import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import { writeWhole } from "./taskFiles.ts";
 
 export type LandingKind = "merge" | "discard" | "close";
@@ -40,6 +41,8 @@ export type Landing = {
   head?: string;
   /** The one commit Crew added on top of `head` after the press. */
   added?: string;
+  /** The files kept out of that version which the Owner lets land. */
+  putBack?: FileVersion[];
   /** The branch and the worktree stay: they hold work that is not on main. */
   kept?: true;
   /** The message of the commit on main. */
@@ -77,7 +80,7 @@ export type LandingWork = {
 };
 
 /** Where a task's operation is: on its way, or waiting for something, in a sentence for the Owner. */
-export type LandingNow = { kind: LandingKind; place: CardPlace; waits: string | null };
+export type LandingNow = { kind: LandingKind; place: CardPlace; waits: string | null; putBack?: readonly FileVersion[] };
 
 export type Landings = {
   /**
@@ -255,7 +258,9 @@ export function landings({ state, work, changed, say, now = Date.now, retryMs = 
     },
     of(task) {
       const entry = entries.get(task);
-      return entry && { kind: entry.landing.kind, place: entry.landing.place, waits: entry.waits };
+      if (!entry) return undefined;
+      const { kind, place, putBack } = entry.landing;
+      return { kind, place, waits: entry.waits, ...(putBack ? { putBack } : {}) };
     },
     tryAll,
     settled: () => ([...entries.values()].some(({ running }) => running) ? new Promise((done) => heard.push(done)) : Promise.resolve()),

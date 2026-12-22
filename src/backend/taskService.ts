@@ -8,6 +8,7 @@ import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
 import { shapeProblem } from "../cards/callShape.ts";
 import {
+  type CrewmateAnswer,
   type CrewmateNow,
   type ListedTask,
   type SendAnswer,
@@ -25,11 +26,13 @@ import { START_CALL } from "../tasks/taskCall.ts";
 import { projectOf } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import { closedToOthers } from "./closedToOthers.ts";
+import type { CrewmateCalls } from "./crewmateCalls.ts";
 import { agentTextProblem, type KeptTexts } from "./keptTexts.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 import type { Starts } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
+import { queryTasks } from "./taskQuery.ts";
 
 export type TaskServiceOptions = {
   files: TaskFiles;
@@ -37,6 +40,8 @@ export type TaskServiceOptions = {
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
   starts: Pick<Starts, "start">;
+  /** What a crewmate says of its own task. */
+  crewmateCalls: CrewmateCalls;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
   /** Pomade's agent tabs; undefined while Pomade is away. */
@@ -47,13 +52,13 @@ export type TaskServiceOptions = {
 };
 
 /** The methods that change nothing, open to every app. */
-const READS: readonly string[] = [TASK_METHODS.list, TASK_METHODS.read];
+const READS: readonly string[] = [TASK_METHODS.list, TASK_METHODS.read, TASK_METHODS.query];
 
-const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer): JsonValue => asJson(value);
+const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | CrewmateAnswer): JsonValue => asJson(value);
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, messages, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, crewmateCalls, messages, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -100,6 +105,15 @@ export function taskService({ files, index, workspace, starts, messages, agentTa
     };
   };
 
+  /** A call a crewmate makes on its own task. Who calls is told by its tab, so without Pomade's tabs it fails. */
+  const byCrewmate =
+    (verb: keyof CrewmateCalls): ApiHandler =>
+    async (raw) => {
+      const request = paramsOf(raw);
+      const caller = callerOf(request) ?? invalid("caller is missing.");
+      return answer(crewmateCalls[verb](caller, request.params, (await agentTabs()?.list()) ?? []));
+    };
+
   const handlers: Record<string, ApiHandler> = {
     [TASK_METHODS.start]: async (raw) => {
       const request = paramsOf(raw);
@@ -124,6 +138,15 @@ export function taskService({ files, index, workspace, starts, messages, agentTa
     [TASK_METHODS.read]: async (raw) => {
       const folder = await folderFor(paramsOf(raw));
       return answer(typeof folder === "string" ? await readTask(folder) : folder);
+    },
+
+    [TASK_METHODS.report]: byCrewmate("report"),
+    [TASK_METHODS.progress]: byCrewmate("progress"),
+    [TASK_METHODS.followup]: byCrewmate("followup"),
+
+    [TASK_METHODS.query]: async (raw) => {
+      const request = paramsOf(raw);
+      return answer(queryTasks({ files, index }, request.params, await scopeOf(request)));
     },
 
     [TASK_METHODS.send]: async (raw) => {

@@ -11,7 +11,7 @@ It is one piece of the Pomade family. The platform and its rules live in the sib
 types the answer into the agent's session. A skill that teaches an agent to write cards comes with Crew
 ([user guide](docs/user-guide/index.md)). Crew holds the text Infinitary tells its agents, ported unchanged but
 for Crew's names. An agent can start a crewmate, which works on one task in a git worktree of its own
-(`pomade-crew`, below). What each agent is told, and what of that process Crew holds:
+(`pomade-crew`, below) and reports back to the session that started it. What each agent is told, and what of that process Crew holds:
 [`docs/process/`](docs/process/index.md).
 
 ## Cards from a terminal
@@ -39,6 +39,17 @@ pomade-crew show QUIZ-1         # one task: what was asked, its worktree, its hi
 pomade-crew send QUIZ-1 "Use 20 seconds."
 pomade-crew start --help        # every flag
 ```
+
+In its own terminal a crewmate has `pomade-crew-task`:
+
+```sh
+pomade-crew-task progress "The timer counts; its tests are next."
+pomade-crew-task report --text-file report.md --finished
+pomade-crew-task followup --title "Mute the tick" --goal "The tick is quiet." --why "It is loud."
+pomade-crew-task tasks --key QUIZ-1
+```
+
+When its turn ends, its report is typed into the session that started it.
 
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
 Pomade's `pomade-git` with the operation `worktree`. The tasks are files in

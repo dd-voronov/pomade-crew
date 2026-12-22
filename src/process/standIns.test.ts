@@ -15,6 +15,7 @@ const LOCAL = "src/process/local/";
 /** The stand-ins not at their module's mirrored path: the packages, and two kept at the root. */
 const UNMIRRORED: Readonly<Record<string, string | null>> = {
   "typebox.ts": null,
+  "typeboxSchema.ts": null,
   "zod.ts": null,
   "toon.ts": null,
   "axiSdk.ts": null,

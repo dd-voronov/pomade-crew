@@ -713,3 +713,37 @@ Crew:
 ```text
 it is starting now, in a background tab of Pomade${
 ```
+
+## 41. In `src/core/axi/appToolAnswers.ts`
+
+The calls of the shapes the cut leaves out: Crew serves none of those tools as a command, so none of their answers comes here.
+
+Infinitary:
+
+```text
+    case "read_workflow":
+      shaped = shapeReadWorkflowAnswer(commandName, params, rawText);
+      break;
+    case "check_change":
+      shaped = shapeCheckChangeAnswer(rawText);
+      break;
+    case "github_read":
+      shaped = shapeGithubReadAnswer(commandName, params, rawText);
+      break;
+    case "github_write":
+      shaped = shapeGithubWriteAnswer(rawText);
+      break;
+    case "download_artifact":
+      shaped = shapeDownloadArtifactAnswer(commandName, params, rawText);
+      break;
+    case "knowledge":
+      shaped = shapeKnowledgeAnswer(commandName, rawText);
+      break;
+    case "note_progress":
+```
+
+Crew:
+
+```text
+    case "note_progress":
+```

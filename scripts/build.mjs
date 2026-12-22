@@ -18,6 +18,7 @@ const NODE_ENTRIES = {
   "backend/main.mjs": "src/backend/main.ts",
   "command/card.mjs": "src/command/card.ts",
   "command/crew.mjs": "src/command/crew.ts",
+  "command/task.mjs": "src/command/task.ts",
 };
 
 const parsed = parseManifest(JSON.parse(await readFile(join(root, "app/manifest.json"), "utf8")));

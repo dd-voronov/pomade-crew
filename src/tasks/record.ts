@@ -32,6 +32,8 @@ export type TaskRecord = {
   seq: number;
   projectId: string;
   title: string;
+  /** Its name in three words at most. */
+  shortTitle?: string;
   /** What was asked: the goal, the user's words as given, the constraints, the delivery note. */
   intent: SpawnIntent;
   /** The Owner's ticket the task serves, as its author named it. */
@@ -46,6 +48,14 @@ export type TaskRecord = {
   crewmate?: TaskAgent & { agentId: string };
   /** The agent that started it. */
   startedBy?: TaskAgent;
+  /** The ids of the tasks it waits on: it goes on once each has closed. */
+  waitsOn?: string[];
+  /** The id of the task whose crewmate found it and filed it. */
+  discoveredFrom?: string;
+  /** The failing test it is about, by which a second filing of it is told. */
+  testPath?: string;
+  /** The JSON Schema the result of its crewmate's report must fit. */
+  resultSchema?: Record<string, unknown>;
   createdAt: number;
   updatedAt: number;
   startedAt?: number;
@@ -67,6 +77,7 @@ const SHAPE: JsonSchema = {
     seq: whole,
     projectId: text,
     title: text,
+    shortTitle: text,
     intent: {
       type: "object",
       additionalProperties: true,
@@ -87,6 +98,10 @@ const SHAPE: JsonSchema = {
     branch: text,
     crewmate: { type: "object", additionalProperties: true, required: ["agentId", "tabId"], properties: { agentId: text, ...AGENT } },
     startedBy: { type: "object", additionalProperties: true, required: ["tabId"], properties: AGENT },
+    waitsOn: { type: "array", items: text },
+    discoveredFrom: text,
+    testPath: text,
+    resultSchema: { type: "object", additionalProperties: true },
     createdAt: whole,
     updatedAt: whole,
     startedAt: whole,

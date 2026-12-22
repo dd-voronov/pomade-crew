@@ -56,6 +56,8 @@ export type CrewWorld = {
   card(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
   /** Runs `pomade-crew` the same way. */
   crew(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
+  /** Runs `pomade-crew-task` in the terminal of a crewmate, the tab `tabId`. */
+  task(args: string[], tabId: string): Promise<Finished>;
   dispose(): Promise<void>;
 };
 
@@ -203,6 +205,7 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
     },
     card: (args, env = {}) => command("pomade-crew-card", args, env),
     crew: (args, env = {}) => command("pomade-crew", args, env),
+    task: (args, tabId) => command("pomade-crew-task", args, { POMADE_TAB_ID: tabId }),
     async dispose() {
       await world.stopBackend();
       clearInterval(taker);

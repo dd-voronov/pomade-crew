@@ -11,6 +11,7 @@ import {
   renderFiledAtLine,
   renderIntentBrief,
   renderOperationShapeSection,
+  renderResultShapeSection,
   renderRigorSection,
 } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { buildCrewmateSystemPrompt } from "../process/ported/core/pi/piResources.ts";
@@ -18,7 +19,7 @@ import { COMMAND_INVENTORY } from "../process/tools/commands.ts";
 import type { TaskRecord } from "./record.ts";
 import { TASK_COMMAND } from "./taskCall.ts";
 
-type Briefed = Pick<TaskRecord, "key" | "title" | "intent" | "ticket" | "rigor" | "delivery" | "createdAt">;
+type Briefed = Pick<TaskRecord, "key" | "title" | "intent" | "ticket" | "rigor" | "delivery" | "resultSchema" | "createdAt">;
 
 /** A crewmate's instructions: Infinitary's crewmate prompt for Claude Code, its app's tools named as commands. */
 export function crewmateInstructions({ intent, delivery, rigor }: Briefed, mainBranch: string): string {
@@ -69,7 +70,7 @@ function crewPassage({ intent, ticket }: Briefed, { project, worktree, branch }:
 
 /** A crewmate's brief: the user's words, the goal, the constraints and the delivery, then what the host adds. */
 export function crewmateBrief(task: Briefed, places: BriefPlaces): string {
-  const { intent, delivery, rigor, createdAt } = task;
+  const { intent, delivery, rigor, resultSchema, createdAt } = task;
   const deliverable = deliverableFor(intent, undefined);
   return withAppToolWords("commands", () =>
     [
@@ -78,6 +79,7 @@ export function crewmateBrief(task: Briefed, places: BriefPlaces): string {
       ...(intent.userWords !== "" ? [renderFiledAtLine(createdAt)] : []),
       ...(deliverable === "answer" ? [renderAnswerShapeSection()] : []),
       ...(deliverable === "operation" ? [renderOperationShapeSection()] : []),
+      ...(resultSchema ? [renderResultShapeSection(resultSchema)] : []),
       crewPassage(task, places),
     ].join("\n\n"),
   );

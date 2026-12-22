@@ -41,6 +41,12 @@
       "upstream": "it is starting now, and its tile shows any wait, such as for room on its computer. You hear an [fm-op] if it cannot start or waits for something its tile does not name${",
       "crew": "it is starting now, in a background tab of Pomade${",
       "reason": "A crewmate of Crew runs in a tab of Pomade on this computer: it has no tile, waits for no room, and a start that fails says so in its answer."
+    },
+    {
+      "file": "src/core/axi/appToolAnswers.ts",
+      "upstream": "    case \"read_workflow\":\n      shaped = shapeReadWorkflowAnswer(commandName, params, rawText);\n      break;\n    case \"check_change\":\n      shaped = shapeCheckChangeAnswer(rawText);\n      break;\n    case \"github_read\":\n      shaped = shapeGithubReadAnswer(commandName, params, rawText);\n      break;\n    case \"github_write\":\n      shaped = shapeGithubWriteAnswer(rawText);\n      break;\n    case \"download_artifact\":\n      shaped = shapeDownloadArtifactAnswer(commandName, params, rawText);\n      break;\n    case \"knowledge\":\n      shaped = shapeKnowledgeAnswer(commandName, rawText);\n      break;\n    case \"note_progress\":",
+      "crew": "    case \"note_progress\":",
+      "reason": "The calls of the shapes the cut leaves out: Crew serves none of those tools as a command, so none of their answers comes here."
     }
   ]
 }

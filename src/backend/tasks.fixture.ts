@@ -12,7 +12,17 @@ import { onTestFinished } from "vitest";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { cardAgents } from "./cardAgents.ts";
+import { cardFiles } from "./cardFiles.ts";
+import { type CardIndex, openCardIndex } from "./cardIndex.ts";
+import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
+import { crewmateCards } from "./crewmateCards.ts";
+import { crewmateTabs } from "./crewmateTabs.ts";
+import { crewmateTurns, type CrewmateTurns } from "./crewmateTurns.ts";
+import type { CardStore } from "./emitCard.ts";
 import type { Git } from "./git.ts";
+import { type KeptTexts, keptTexts } from "./keptTexts.ts";
+import { crewmateStarts, type Starts } from "./startCrewmate.ts";
 import { type TaskFiles, taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { openTaskIndex, type TaskIndex } from "./taskIndex.ts";
 
@@ -92,4 +102,31 @@ export function putTask({ files, index }: Pick<TaskWorld, "files" | "index">, ta
   files.put(task);
   index.followAll();
   return taskFolderOf(task);
+}
+
+export type Crew = { starts: Starts; messages: KeptTexts; news: KeptTexts; turns: CrewmateTurns; crewmateCalls: CrewmateCalls; cards: CardStore & { index: CardIndex } };
+
+/** What the backend makes of the tasks folder beside its API, put together as `main.ts` does. */
+export function crewOf(world: TaskWorld, now: () => number): Crew {
+  const { files, index, state, workspace, host } = world;
+  const say = (): void => {};
+  const agentTabs = (): HostClient["agentTabs"] => host.agentTabs;
+  const tabs = crewmateTabs({ files, index, now });
+  const kept = (folder: string, agentOf: (task: string) => ReturnType<typeof tabs.agentOf>): KeptTexts => {
+    const texts = keptTexts({ folder: join(state, folder), what: "The text", agentOf, agentTabs, changed: () => {}, say, now });
+    onTestFinished(() => texts.stop());
+    return texts;
+  };
+  const messages = kept("messages", tabs.agentOf);
+  const news = kept("news", tabs.starterOf);
+  const shelf = cardFiles(join(workspace, "Apps/pomade-crew/cards"));
+  mkdirSync(shelf.folder, { recursive: true });
+  const cardIndex = openCardIndex(join(state, "cards.sqlite"), shelf);
+  onTestFinished(() => cardIndex.close());
+  const cards = { files: shelf, index: cardIndex, agents: cardAgents(state) };
+  const own = crewmateCards(cards);
+  const turns = crewmateTurns({ files, index, state, agentTabs, openCards: own.open, messages, news, say, now });
+  onTestFinished(() => turns.stop());
+  const starts = crewmateStarts({ ...world, host: () => host, say, now });
+  return { starts, messages, news, turns, cards, crewmateCalls: crewmateCalls({ files, index, cards: own, turns, starts, now }) };
 }

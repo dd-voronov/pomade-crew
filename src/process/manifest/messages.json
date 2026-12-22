@@ -2165,10 +2165,96 @@
       "upstream": "src/core/tasks/taskResult.ts",
       "state": "ported",
       "ported": "src/process/ported/core/tasks/taskResult.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import { Errors, type XSchema } from \"typebox/schema\";"
+          ],
+          "ported": [
+            "import { Errors, type XSchema } from \"../../../local/typeboxSchema.ts\";"
+          ],
+          "why": "typebox checks a value against a JSON Schema, mechanism, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/tasks/crewFilings.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/crewFilings.ts",
       "cut": {
-        "lines": [[1, 62], [72, 74]],
-        "why": "Only RESULT_WORDS, resultText, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[1, 46], [54, 221]],
+        "why": "Writing a note or a follow-up on the record is mechanism; the path a filing is compared by is ported, and the one refusal comes through the lifted words."
+      },
+      "words": {
+        "why": "The refusal of a test failure with no test named, which the crewmate that files it reads.",
+        "lift": [
+          {
+            "name": "testPathNeeded",
+            "line": 134,
+            "inputs": []
+          }
+        ]
       }
+    },
+    {
+      "upstream": "src/core/tasks/waitCycles.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/waitCycles.ts",
+      "cut": {
+        "lines": [[1, 1], [3, 3], [9, 45]],
+        "why": "Only the words of a wait that would close a circle are ported; finding the circle is mechanism."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/shared/taskPlan.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/taskPlan.ts",
+      "cut": {
+        "lines": [[1, 1], [4, 151]],
+        "why": "The plan's shape, its reading and its counts are mechanism; the refusal of a plan comes through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { zodRefusal } from \"./zodRefusal\";"
+          ],
+          "ported": [
+            "import { zodRefusal } from \"../../local/shared/zodRefusal.ts\";"
+          ],
+          "why": "What is wrong with a value is worded by Crew's own check of a call's shape, handed in through Crew's stand-in."
+        }
+      ],
+      "words": {
+        "why": "The refusal of a plan no surface could draw, which the crewmate that sent it reads.",
+        "lift": [
+          {
+            "name": "planRefused",
+            "line": 64,
+            "inputs": ["parsed: { error: { message: string } }", "raw: unknown"]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/shared/zodRefusal.ts",
+      "state": "not-ported",
+      "reason": "Words what zod found wrong with a value. Crew checks a call's shape with its own reading of the schema (src/cards/callShape.ts); the stand-in under src/process/local/ hands those words on."
+    },
+    {
+      "upstream": "src/core/session/answerFiles.ts",
+      "state": "not-ported",
+      "reason": "Serves an answer too long for the model as a file, mechanism. Crew's stand-in under src/process/local/ holds the longest answer served whole."
     },
     {
       "upstream": "src/shared/attachments.ts",

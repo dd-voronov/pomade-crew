@@ -104,6 +104,7 @@ const NOT_TOOLS: Readonly<Record<string, string>> = {
   saved_failed: "a browser hand-off card's field",
   browser_sign_in: "a browser hand-off card's field",
   node_modules: "a folder name",
+  plan_parts: "a field of a task the tasks tool reads",
 };
 
 const SNAKE_WORD = /(?<![\w./-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-])/g;

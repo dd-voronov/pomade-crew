@@ -199,3 +199,85 @@ test("the command's help names its verbs, and a malformed start exits 2 with the
   expect(await crew.crew(["list"], { POMADE_TAB_ID: undefined })).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NO_CHANNEL") });
   await expectNothingLeft(crew);
 });
+
+/** A crewmate at work on QuizLab's first task, in its own tab. */
+async function atWork(crew: CrewWorld, more: string[] = []): Promise<{ key: string; tabId: string }> {
+  expect(await crew.crew([...TIMER, ...more])).toMatchObject({ exitCode: 0 });
+  const [name = ""] = await taskFolders(crew);
+  const key = name.split("-").slice(0, 2).join("-");
+  const { tabId } = (await taskIn(crew, key)).crewmate;
+  crew.fake.updateAgentTab(tabId, { sessionId: "c-1", state: "working" }, "first");
+  await expect.poll(async () => (await taskIn(crew, key)).crewmate.sessionId).toBe("c-1");
+  return { key, tabId };
+}
+const historyOf = async (crew: CrewWorld, key: string): Promise<Record<string, unknown>[]> =>
+  (await readFile(join(await folderOf(crew, key), "history.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+const sentTo = (crew: CrewWorld, tabId: string): string[] => crew.fake.sentAgentTexts.filter((sent) => sent.tabId === tabId).map(({ text }) => text);
+
+test("a crewmate's report is on its task and is typed into the session that started it, with the follow-up it filed", async ({ crew }) => {
+  const { key, tabId } = await atWork(crew);
+  expect(await crew.task(["progress", "Wrote the timer.", "--plan-json", '[{"label":"Test it","short":"Tests","state":"current"}]'], tabId)).toMatchObject({
+    exitCode: 0,
+    stdout: expect.stringContaining("with your plan: 0 of 1 · Test it."),
+  });
+  const next = key.replace("-1", "-2");
+  const filed = await crew.task(["followup", "--title", "Mute the tick", "--goal", "The tick is quiet.", "--why", "It is loud on the main line."], tabId);
+  expect(filed).toMatchObject({ exitCode: 0, stderr: "", stdout: expect.stringContaining(`Filed follow-up ${next} `) });
+  expect((await crew.crew(["list", "--state", "open"])).stdout).toContain(`${next},Mute the tick,open,"","",`);
+
+  const text = "A question closes after 30 seconds.\n\nVerified: the timer's tests pass.";
+  const reported = await crew.task(["report", "--text", text, "--summary", "The timer works."], tabId);
+  expect(reported).toMatchObject({ exitCode: 0, stderr: "", stdout: expect.stringContaining("Reported.") });
+  expect((await historyOf(crew, key)).at(-1)).toMatchObject({ kind: "report", text, summary: "The timer works.", file: "report-1.md" });
+  expect(sentTo(crew, AGENT.tabId)).toEqual([]);
+
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  await expect.poll(() => sentTo(crew, AGENT.tabId)).toEqual([
+    `This is Crew's news of task ${key}. You started its crewmate, so you are its first mate.\n\n[fm-op] The crewmate reported on task ${key} "Add a timer": ${text} Filed this turn: ${next} "Mute the tick" (not blocking). Each waits on request, discovered from this task.`,
+  ]);
+  expect((await taskIn(crew, key)).status).toBe("active");
+  expect(await worktreesOf(crew)).toHaveLength(2);
+  expect((await crew.crew(["show", key])).stdout).toContain("The timer works. (whole: report-1.md)");
+  expect((await crew.task(["tasks", "--key", key], tabId)).stdout).toContain("outcome_summary: The timer works.");
+});
+
+test("a report that says nothing, or two things at once, is refused and changes nothing", async ({ crew }) => {
+  const { key, tabId } = await atWork(crew, ["--result-schema", '{"type":"object","required":["seconds"],"properties":{"seconds":{"type":"integer"}}}']);
+  const [record, history] = [await taskIn(crew, key), await historyOf(crew, key)];
+  const works = "The timer works as asked.";
+  for (const [args, refusal] of [
+    [["report", "--text", ""], "text is required: what you finished, found, or are blocked on."],
+    [["report", "Done."], "Report refused: it has fewer than 2 words. Write it again in plain words."],
+    [["report", "\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD"], "Report refused: "],
+    [["report", works, "--finished", "--waiting-on-captain-reason", "read it"], "Report refused: pass waiting_on_captain or finished, not both."],
+    [["report", works, "--waiting-on-captain-reason", " "], "Report refused: waiting_on_captain needs a reason"],
+    [["report", works, "--result", '{"seconds":30}', "--stop", '{"why":"","until":"","owner":"captain"}'], "Report refused: stop needs why"],
+    [["report", works], "Report refused: result is missing."],
+    [["report", works, "--result", '{"seconds":"ten"}'], "Fix that field so result fits your task's result shape, and report again."],
+  ] as const) {
+    const refused = await crew.task([...args], tabId);
+    expect(refused.exitCode, refused.stdout).toBeGreaterThan(0);
+    expect(refused.stdout).toContain(refusal);
+  }
+  const stranger = await crew.task(["report", works], AGENT.tabId);
+  expect(stranger).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("This terminal's agent is no task's crewmate") });
+  expect(await taskIn(crew, key)).toEqual(record);
+  expect(await historyOf(crew, key)).toEqual(history);
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  expect(await crew.task(["program", "--script", "x"], tabId)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Crew has not built pomade-crew-task program.") });
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+});
+
+test("a check-back that fell due while Crew was closed wakes the crewmate once", async ({ crew }) => {
+  const { key, tabId } = await atWork(crew);
+  expect(await crew.task(["report", "The build runs.", "--check-back", '{"minutes":0.02,"waiting_for":"the build"}'], tabId)).toMatchObject({ exitCode: 0 });
+  await crew.stopBackend();
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  await crew.startBackend();
+  const wake = `This is Crew's message on your task ${key}.\n\nThe time this task was waiting for has come (the build). Carry on from where you stopped.`;
+  await expect.poll(() => sentTo(crew, tabId)).toEqual([wake]);
+  await crew.stopBackend();
+  await crew.startBackend();
+  expect((await crew.crew(["show", key])).stdout).toContain('last_message: "delivered ');
+  expect(crew.fake.sentAgentTexts).toHaveLength(1);
+});

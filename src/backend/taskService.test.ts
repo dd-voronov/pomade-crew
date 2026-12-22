@@ -1,28 +1,19 @@
 // The backend's API of tasks as a caller sees it.
 
-import { join } from "node:path";
-
 import type { JsonValue } from "pomade-kit/protocol";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { APP_ID } from "../app.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
-import { crewmateTabs } from "./crewmateTabs.ts";
-import { keptTexts } from "./keptTexts.ts";
-import { crewmateStarts } from "./startCrewmate.ts";
 import { taskService } from "./taskService.ts";
-import { CALLER, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
+import { CALLER, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 
 const PARAMS = { title: "Add a timer", goal: "A question closes after 30 seconds.", user_words: "Give them a clock!" };
 
 async function service(): Promise<TaskWorld & { call: (method: string, request: JsonValue, from?: string) => Promise<JsonValue> }> {
   const world = await taskWorld();
-  const { files, index, workspace, state, host } = world;
   const now = (): number => NOW;
-  const messages = keptTexts({ folder: join(state, "messages"), what: "The message", agentOf: crewmateTabs({ files, index }).agentOf, agentTabs: () => host.agentTabs, changed: () => {}, say: () => {}, now });
-  onTestFinished(() => messages.stop());
-  const starts = crewmateStarts({ ...world, host: () => host, say: () => {}, now });
-  const handlers = taskService({ files, index, workspace, starts, messages, agentTabs: () => host.agentTabs, now });
+  const handlers = taskService({ ...world, ...crewOf(world, now), agentTabs: () => world.host.agentTabs, now });
   return {
     ...world,
     call: async (method, request, from = APP_ID) => {
@@ -46,17 +37,25 @@ describe("another app", () => {
   it.each([
     ["tasks.start", { caller: CALLER, params: PARAMS }],
     ["tasks.send", { task: "QUIZ-1", text: "Hello" }],
+    ["tasks.report", { caller: CALLER, params: { text: "The timer closes the question.", needs_firstmate: "Merge it." } }],
+    ["tasks.progress", { caller: CALLER, params: { text: "Wrote the timer." } }],
+    ["tasks.followup", { caller: CALLER, params: { title: "Mute the tick", goal: "The tick is quiet.", why: "It is loud." } }],
   ])("may not call %s", async (method, request) => {
-    const { call, fake } = await working();
+    const { call, fake, tabId } = await working();
     const opened = fake.openedAgentTabs.length;
-    await expect(call(method, request, "bakery-app")).rejects.toThrow();
+    // As the crewmate itself calls it.
+    const asked = method === "tasks.start" ? request : { ...request, caller: { ...CALLER, tabId } };
+    await expect(call(method, asked, "bakery-app")).rejects.toThrow("Crew alone may call");
     expect(fake.openedAgentTabs).toHaveLength(opened);
     expect(fake.sentAgentTexts).toEqual([]);
+    expect(await call("tasks.read", { task: "QUIZ-1" })).toMatchObject({ history: [{ kind: "started" }] });
+    expect(await call("tasks.list", {})).toMatchObject({ count: 1 });
   });
 
   it.each([
     ["tasks.list", {}, { count: 1 }],
     ["tasks.read", { task: "QUIZ-1" }, { status: "ok" }],
+    ["tasks.query", { params: { key: "QUIZ-1" } }, { status: "answered" }],
   ])("may call %s", async (method, request, expected) => {
     const { call } = await working();
     expect(await call(method, request, "bakery-app")).toMatchObject(expected);

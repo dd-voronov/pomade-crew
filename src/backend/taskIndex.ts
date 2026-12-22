@@ -19,8 +19,9 @@ const SCHEMA = `
     reason TEXT,                    -- why a newer or broken file cannot be read
     owner TEXT NOT NULL,            -- the folder its project's tasks are in
     key TEXT NOT NULL, task_id TEXT NOT NULL, -- from the folder's name, whatever the file holds
-    title TEXT, state TEXT, ticket TEXT,
+    title TEXT, goal TEXT, state TEXT, ticket TEXT,
     agent_id TEXT, tab_id TEXT, session_id TEXT, branch TEXT,
+    starter_tab_id TEXT, starter_session_id TEXT,
     created_at INTEGER, updated_at INTEGER, closed_at INTEGER
   );
   CREATE INDEX tasks_owner ON tasks (owner, state);
@@ -56,11 +57,14 @@ function rowOf(path: string, text: string): Values {
     ...file,
     status: "ok",
     title: task.title,
+    goal: task.intent.goal,
     state: task.status,
     ticket: task.ticket ?? null,
     agent_id: task.crewmate?.agentId ?? null,
     tab_id: task.crewmate?.tabId ?? null,
     session_id: task.crewmate?.sessionId ?? null,
+    starter_tab_id: task.startedBy?.tabId ?? null,
+    starter_session_id: task.startedBy?.sessionId ?? null,
     branch: task.branch ?? null,
     created_at: task.createdAt,
     updated_at: task.updatedAt,
@@ -76,11 +80,14 @@ type StoredRow = {
   key: string;
   task_id: string;
   title: string;
+  goal: string;
   state: TaskState;
   ticket: string | null;
   agent_id: string | null;
   tab_id: string | null;
   session_id: string | null;
+  starter_tab_id: string | null;
+  starter_session_id: string | null;
   branch: string | null;
   created_at: number;
   updated_at: number;
@@ -100,11 +107,14 @@ function taskRowOf(row: StoredRow): TaskRow {
     ...file,
     status: "ok",
     title: row.title,
+    goal: row.goal,
     state: row.state,
     ticket: row.ticket,
     agentId: row.agent_id,
     tabId: row.tab_id,
     sessionId: row.session_id,
+    starterTabId: row.starter_tab_id,
+    starterSessionId: row.starter_session_id,
     branch: row.branch,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

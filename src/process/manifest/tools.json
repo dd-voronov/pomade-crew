@@ -262,20 +262,12 @@
             15
           ],
           [
-            18,
-            18
-          ],
-          [
             20,
             24
           ],
           [
             27,
             29
-          ],
-          [
-            33,
-            37
           ],
           [
             41,
@@ -294,7 +286,15 @@
             1033
           ],
           [
-            1059,
+            1084,
+            1086
+          ],
+          [
+            1156,
+            1160
+          ],
+          [
+            1253,
             1344
           ],
           [
@@ -306,7 +306,7 @@
             1626
           ]
         ],
-        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
+        "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data. Also kept: how the tasks tool writes its answers, a list, one task and a page of a field."
       },
       "plumbing": [
         {
@@ -362,10 +362,49 @@
             "} from \"../../../local/core/session/tools.ts\";"
           ],
           "why": "../session/tools is mechanism or types only: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { ANSWER_WHOLE_MAX_CHARACTERS } from \"../session/answerFiles\";"
+          ],
+          "ported": [
+            "import { ANSWER_WHOLE_MAX_CHARACTERS } from \"../../../local/core/session/answerFiles.ts\";"
+          ],
+          "why": "../session/answerFiles is mechanism only: served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "  type TaskListRow,",
+            "  type TaskQueryInput,",
+            "  type TaskQueryProject,",
+            "  type TaskQueryRow,",
+            "  taskListRow,",
+            "} from \"../tasks/taskQuery\";"
+          ],
+          "ported": [
+            "} from \"../tasks/taskQuery\";",
+            "import { type TaskListRow, type TaskQueryRow, taskListRow } from \"../../../local/core/tasks/taskQuery.ts\";"
+          ],
+          "why": "A task's row and which of its fields a list shows are mechanism: served by Crew's stand-in."
         }
       ],
       "tools": {
         "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+      },
+      "words": {
+        "why": "The tasks tool's refusals of a call whose fields do not go together.",
+        "lift": [
+          {
+            "name": "fieldNeedsKey",
+            "line": 1462,
+            "inputs": []
+          },
+          {
+            "name": "offsetNeedsField",
+            "line": 1465,
+            "inputs": []
+          }
+        ]
       }
     },
     {
@@ -1301,14 +1340,18 @@
         "lines": [
           [
             1,
+            6
+          ],
+          [
+            8,
             8
           ],
           [
-            20,
+            38,
             154
           ]
         ],
-        "why": "Only the length a delivered ask is cut at reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads. Also kept: the type of a report's asks kept whole, which the report receipt's words read."
+        "why": "Ported are the length a delivered ask is cut at, the cut with its mark, which the starting session reads, and the type of a report's asks kept whole; the rest reads a stored report, mechanism."
       }
     },
     {
@@ -1434,11 +1477,11 @@
             47
           ],
           [
-            61,
+            78,
             94
           ]
         ],
-        "why": "The title check and the host's own shortening of a title word what a start answers and saves, and a short title's limits reach an agent in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "The title check, the host's own shortening of a title and a short title's check word what a start and a follow-up answer and save; the rest is mechanism or words of features no tool here reads."
       }
     },
     {

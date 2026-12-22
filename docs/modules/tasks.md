@@ -1,18 +1,21 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, the command pomade-crew, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
 # Tasks and crewmates
 
 A task is one piece of work with one crewmate: an agent of Pomade's roster, in a background tab, in a git
-worktree of its own. An agent in a Pomade terminal starts one with `pomade-crew start`.
+worktree of its own. An agent in a Pomade terminal starts one with `pomade-crew start`; the crewmate reports
+with `pomade-crew-task`, and the session that started it hears of it.
 
 ```
 agent → pomade-crew start → Pomade's broker → backend → worktree and branch (pomade-git)
       → the crewmate's texts → its tab (agentTabs.launch) → task.json → index
+crewmate → pomade-crew-task report → backend → history.jsonl, report-<n>.md
+         → the turn ends (agentTab.changed) → the starting session (agentTabs.sendText)
 ```
 
 ## Where a task lives
@@ -22,8 +25,9 @@ agent → pomade-crew start → Pomade's broker → backend → worktree and bra
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message` |
-| `crewmate.md`, `brief.md` | what the crewmate was given to read |
+| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up) |
+| `crewmate.md`, `brief.md` | what the crewmate was given to read; a follow-up has its `brief.md` from its filing |
+| `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
 The files are the truth and travel with the workspace. Only the backend writes them
 (`src/backend/taskFiles.ts`).
@@ -36,6 +40,10 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `id`, `key`, `seq` | eight hex characters; the project's key and the task's number in it, `QUIZ-3`; the number |
 | `projectId`, `title`, `ticket?` | the ticket is the Owner's, as the project names it |
 | `intent` | `goal`, `userWords`, `constraints?`, `deliveryNote?` |
+| `shortTitle?` | up to three words |
+| `resultSchema?` | the JSON Schema a report's `result` must fit |
+| `waitsOn?` | the ids of the tasks it waits on; one that is closed holds nothing |
+| `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
 | `repoDir?`, `worktreeDir?`, `branch?` | the folders relative to the workspace |
@@ -111,17 +119,75 @@ is kept on disk and tried again as a card's answer is ([cards](cards.md), "The a
 are on `src/backend/keptTexts.ts`. The call waits up to 5 seconds for the first try and says whether the text
 was delivered, or why it waits. Several texts go in order.
 
-`src/backend/crewmateTabs.ts` keeps the record on the crewmate's tab and session: its first session, one after
+`src/backend/crewmateTabs.ts` keeps the record on the crewmate's tab and session, and on those of the agent that
+started it: its first session, one after
 `/clear` or a fork, and its session resumed in another tab. Another conversation resumed in its tab is not it.
 
-## The command
+## A crewmate's calls
+
+`src/backend/crewmateCalls.ts` (`report`, `progress`, `followup`) and `taskQuery.ts` (`tasks`). The fields, the
+refusals and the receipts are Infinitary's; `src/tasks/crewmateCall.ts` picks the fields Crew has something
+behind. The caller's task is the one whose crewmate has the session in the caller's tab, or the tab itself
+while the session is not known. A caller that is no crewmate is refused, except for `tasks`. A refused call
+writes nothing.
+
+- **A report** is kept whole. It is refused when it is empty, one word or garbled; when it says `finished` with
+  any wait; when a wait or a stop has no reason; when `waits_on` names no task, a closed one, itself or a
+  circle; and when the task has a `resultSchema` and `result` is missing or does not fit (a report that hands
+  its turn on owes none). The five headings are an instruction, not a check. `finished` closes nothing.
+- **Progress** is a line of up to 500 characters, with a plan when one is given.
+- **A follow-up** is a task with status `open` and no crewmate. `blocks_me` adds it to the `waitsOn` of the task
+  it was found in. A second one for the same `test_path` answers with the first.
+
+`result_schema` is read by `src/process/local/typeboxSchema.ts`, a small JSON Schema checker; a start with a
+keyword it does not read is refused.
+
+## Who hears a report
+
+`src/backend/crewmateTurns.ts` follows each crewmate's turns by its tab's state: `working` begins one; `idle`,
+`exited` and a closed tab end it. `needs_firstmate` is told at once. Any other report is sorted when its turn
+ends (`src/tasks/reportSort.ts`, the first row that fits); the last report of a turn counts.
+
+| The report | The starting session |
+|---|---|
+| asks the first mate to act | is told, once for the same words |
+| is of a task that work underway waits on | is told |
+| is finished, the crewmate's note up | is told, once |
+| waits on the Owner, a card up, or is finished with a card up that asks something | is not |
+| is finished | is told |
+| comes with a follow-up filed | is told |
+| waits on work nobody has started | is told |
+| stopped the work | is told |
+| goes on by itself: a check-back, a wait on work underway, a message on its way | is not |
+| anything else | is told |
+
+A report that is not told is on the task: `pomade-crew show`, `pomade-crew-task tasks --field reports`.
+
+**The text** (`src/tasks/newsTexts.ts`) is Infinitary's wake under a line of Crew's that says which task it is
+about and that the reader started its crewmate. It has the report, the follow-ups filed, what the crewmate
+waits for and its result. Of a report over 10,000 characters, or one that does not fit Pomade's 16,384 with
+the rest, it has the start and the path of `report-<n>.md`. The text is kept and tried again until the session
+takes it (`src/backend/keptTexts.ts`, the folder `news`).
+
+## Check-backs and turns with no report
+
+- **`check_back`** counts from the end of the turn and types a wake into the crewmate's session at its time. A
+  turn that begins earlier ends it. One that fell due while Crew was not running comes once, at its start.
+- **A turn that ends with no report:** after 10 idle minutes the crewmate is asked for one, once; 10 minutes
+  later, or 20 after the end when its tab is closed or its agent has exited, the session that started it is told,
+  once. Then nothing until the crewmate has a turn of its own. Nobody is asked while the task waits on open
+  work or a card of the crewmate's is open, nor after a report that said `finished`.
+
+What is known of the turns is in the app's machine-local state, `turns/<owner>/<key>-<id>.json`.
+
+## The commands
 
 `pomade-crew` (`src/command/crewCli.ts`), in a Pomade terminal; its answers and exit codes are in the form of
 `pomade-crew-card`'s ([cards](cards.md), "The command").
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--rigor`, `--ticket`, `--agent`; `--input` takes the whole call as JSON |
+| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its crewmate, its worktree, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
@@ -129,15 +195,29 @@ was delivered, or why it waits. Several texts go in order.
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
 everywhere. `start` waits up to 60 seconds; past that it says to look at `list` before starting again.
 
+`pomade-crew-task` (`src/command/taskCli.ts`), in a crewmate's terminal; `<verb> --help` has every flag. With no
+verb it lists its verbs.
+
+| Verb | Does, and its flags |
+|---|---|
+| `report` | `--text` (or the text alone), `--summary`, `--finished`, `--needs-firstmate`, `--waits-on`, `--waiting-on-captain`, `--check-back`, `--stop`, `--result` (JSON) |
+| `progress` | `--text`, `--plan-json` |
+| `followup` | `--title`, `--short-title`, `--goal`, `--why`, `--blocks-me`, `--test-failure`, `--test-path` |
+| `tasks` | `--key` with `--field` and `--offset`; or a list by `--project`, `--status`, `--text`, `--limit` (100 at most) |
+
+A verb the ported texts name and Crew does not have (`program`) answers that it is not built.
+
 ## The API
 
-Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list` and `tasks.read` answer
-every caller, `tasks.start` and `tasks.send` Crew alone ([cards](cards.md), "The API").
+Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
+`tasks.query` answer every caller; `tasks.start`, `tasks.send`, `tasks.report`, `tasks.progress` and
+`tasks.followup` Crew alone ([cards](cards.md), "The API").
 
 ## Tests
 
 - Unit: the record, the index, a start's rules with git and Pomade set by the test, `.crew/` with real git, the
-  brief, the session a crewmate is in, a test a method of the API.
+  brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
+  a crewmate's turns on a clock the test sets, a test a method of the API.
 - `e2e/crewmates.spec.ts`: the built command and backend, a real repository, the kit's fake host, and a
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
@@ -146,4 +226,10 @@ every caller, `tasks.start` and `tasks.send` Crew alone ([cards](cards.md), "The
 
 - A project whose folder is not the top of its own repository gets no crewmate.
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
+- Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
+  why a turn ended, nor what still runs in the background of an idle agent.
+- A task that closes does not wake the ones that wait on it: nothing closes a task yet.
+- The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
+- The ported texts name things Crew does not have: `responses`, a merge card, `link_tasks`, `settle_task`.
+- `tasks` lists 100 at most, with no next page.
 - No event tells that a task changed; nothing on the screen shows one.

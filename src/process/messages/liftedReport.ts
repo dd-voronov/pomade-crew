@@ -1,7 +1,11 @@
-// The index entries of the report intake's lifted words (`reportIntake`): the report tool's refusals,
-// receipts and notes, each rendered with made-up inputs.
+// The index entries of the lifted words of a crewmate's task command: the report intake's refusals,
+// receipts and notes (`reportIntake`), the refusal of a plan, and the tasks tool's refusals of fields that
+// do not go together, each rendered with made-up inputs.
 
 import { PORTED_WORDS as REPORT } from "../ported/core/orchestrator/reportIntake.ts";
+import { PORTED_WORDS as TASKS } from "../ported/core/pi/taskTools.ts";
+import { PORTED_WORDS as FILINGS } from "../ported/core/tasks/crewFilings.ts";
+import { PORTED_WORDS as PLAN } from "../ported/shared/taskPlan.ts";
 import type { WordEntry } from "./types.ts";
 
 const MODULE = "core/orchestrator/reportIntake.ts";
@@ -678,5 +682,37 @@ export const REPORT_INTAKE_ENTRIES: readonly WordEntry[] = [
     occasion: "A report's check_back named nothing it waits for.",
     step: 8,
     render: () => REPORT.checkBackWaitingForRefusal(),
+  },
+  {
+    name: "PORTED_WORDS.planRefused",
+    module: "shared/taskPlan.ts",
+    receiver: "crewmate",
+    occasion: "note_progress is called with a plan that is no list of items.",
+    step: 4,
+    render: () => PLAN.planRefused({ parsed: { error: { message: "plan[0].state is required." } }, raw: [{ label: "Write the timer" }] }),
+  },
+  {
+    name: "PORTED_WORDS.fieldNeedsKey",
+    module: "core/pi/taskTools.ts",
+    receiver: "first mate or crewmate",
+    occasion: "tasks is called with a field or an offset and no key.",
+    step: 4,
+    render: () => TASKS.fieldNeedsKey(),
+  },
+  {
+    name: "PORTED_WORDS.offsetNeedsField",
+    module: "core/pi/taskTools.ts",
+    receiver: "first mate or crewmate",
+    occasion: "tasks is called with an offset and no field.",
+    step: 4,
+    render: () => TASKS.offsetNeedsField(),
+  },
+  {
+    name: "PORTED_WORDS.testPathNeeded",
+    module: "core/tasks/crewFilings.ts",
+    receiver: "crewmate",
+    occasion: "file_followup says a test fails and names no path of it.",
+    step: 4,
+    render: () => FILINGS.testPathNeeded(),
   },
 ];

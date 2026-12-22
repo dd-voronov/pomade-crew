@@ -27,3 +27,14 @@ it.each<[string, NonNullable<TaskRecord["crewmate"]>, { tabId: string; sessionId
   expect(files.read(taskFolderOf(task))).toMatchObject({ status: "ok", task: { crewmate: after } });
   expect(tabs.agentOf(taskFolderOf(task))).toEqual({ tabId: after.tabId, sessionId: after.sessionId ?? null });
 });
+
+it("follows the agent that started a task the same way", async () => {
+  const { files, index, host } = await taskWorld();
+  const task = taskRecord({ crewmate: known, startedBy: { tabId: "tab-1", sessionId: "s-1" } });
+  putTask({ files, index }, task);
+  const [seen] = await host.agentTabs.list();
+  const tabs = crewmateTabs({ files, index });
+  tabs.tabChanged({ tab: { ...(seen as AgentTabInfo), tabId: "tab-1", sessionId: "s-2" }, session: { cause: "clear", previousSessionId: "s-1" } });
+  expect(tabs.starterOf(taskFolderOf(task))).toEqual({ tabId: "tab-1", sessionId: "s-2" });
+  expect(tabs.agentOf(taskFolderOf(task))).toEqual({ tabId: "tab-2", sessionId: "c-1" });
+});

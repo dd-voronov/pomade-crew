@@ -12,22 +12,23 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node
 import { join, relative } from "node:path";
 
 import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
-import type { AgentTabInfo, ProjectRef } from "pomade-kit/protocol";
+import type { AgentTabInfo } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { parseSpawnIntent, type SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { NOTHING_SPAWNED } from "../process/ported/core/pi/crewTools.ts";
-import { deriveProjectKey } from "../process/ported/core/tasks/projectKey.ts";
+import { resultSchemaRefusal } from "../process/ported/core/tasks/taskResult.ts";
 import { taskBranchStem } from "../process/ported/core/workspace/taskBranches.ts";
 import { shortTaskTitle, taskTitleRefusal } from "../process/ported/shared/taskTitle.ts";
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
-import { ownerFolderOf, TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, taskPlaceOf, type TaskRecord } from "../tasks/record.ts";
+import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { DEFAULT_AGENT, TASK_COMMAND } from "../tasks/taskCall.ts";
 import { crewSettings } from "./crewFolder.ts";
 import type { Git } from "./git.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
+import { nextKey } from "./taskKeys.ts";
 
 /** The mode a crewmate runs in: nobody sits at its terminal to answer a permission prompt. */
 const CREWMATE_MODE = "full-autonomy";
@@ -58,6 +59,8 @@ export type NewTask = { projectId: string; params: StartParams; startedBy?: Task
 
 export type Starts = {
   start(asked: NewTask): Promise<StartAnswer>;
+  /** The folder of every task and of every start on its way: a new task's number is taken among them. */
+  taskFolders(): string[];
   /** Finishes or undoes every start that was cut short. */
   recover(): Promise<void>;
 };
@@ -107,16 +110,7 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
   };
   const absolute = (path: string): string => join(workspace, path);
 
-  /** The project's key and its next number, from the folders of all tasks and of the starts on the way. */
-  const nextKey = (project: ProjectRef): { key: string; seq: number } => {
-    const places = [...files.folders(), ...[...pending.values()].map(taskFolderOf)].flatMap((folder) => taskPlaceOf(folder) ?? []);
-    const owner = ownerFolderOf(project.id);
-    const own = places.filter((place) => place.owner === owner).sort((a, b) => b.seq - a.seq);
-    const others = places.filter((place) => place.owner !== owner).map(({ prefix }) => prefix);
-    const prefix = own[0]?.prefix ?? deriveProjectKey(project.name, others);
-    const seq = (own[0]?.seq ?? 0) + 1;
-    return { key: `${prefix}-${seq}`, seq };
-  };
+  const taskFolders = (): string[] => [...files.folders(), ...[...pending.values()].map(taskFolderOf)];
 
   /** The tab is open: the task is there from here on. */
   const finish = (starting: Starting, tab: TaskAgent): TaskRecord => {
@@ -175,6 +169,9 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
     const refused = taskTitleRefusal(params.title);
     if (refused !== undefined) stop(refused);
     const intent = intentOf(params);
+    const resultSchema = params.result_schema;
+    const schemaRefused = resultSchema && resultSchemaRefusal(resultSchema);
+    if (schemaRefused !== undefined) stop(schemaRefused);
     const { workspace: whole, projects } = await pomade.project.list();
     const project = projectId === WORKSPACE_OWNER_ID ? whole : (projects.find(({ id }) => id === projectId) ?? stop(`Pomade knows no project ${projectId}.`));
     const folder = absolute(project.root);
@@ -187,7 +184,7 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
     const branches = await git.branches(folder);
     // Nothing waits between here and the start being kept, so two starts never take the same number.
     const id = randomBytes(4).toString("hex");
-    const { key, seq } = nextKey(project);
+    const { key, seq } = nextKey(taskFolders(), project);
     const named = { id, key, title: params.title.trim() || shortTaskTitle(intent.goal) };
     const ticket = params.ticket?.trim();
     const at = now();
@@ -198,6 +195,7 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
       projectId,
       intent,
       ...(ticket ? { ticket } : {}),
+      ...(resultSchema ? { resultSchema } : {}),
       rigor: params.rigor ?? "standard",
       delivery,
       status: "active",
@@ -266,6 +264,7 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
   };
 
   return {
+    taskFolders,
     async start(asked) {
       const pomade = host();
       if (!pomade) return { status: "refused", refusal: `${NOTHING_SPAWNED} Crew is not connected to Pomade.` };

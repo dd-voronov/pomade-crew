@@ -243,10 +243,11 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 
 ## Tools (65)
 
-### Ported (56)
+### Ported (57)
 
 | Infinitary | Crew |
 |---|---|
+| `src/core/axi/appToolAnswers.ts` | `src/process/ported/core/axi/appToolAnswers.ts` |
 | `src/core/axi/appToolCommands.ts` | `src/process/ported/core/axi/appToolCommands.ts` |
 | `src/core/axi/cli.ts` | `src/process/ported/core/axi/cli.ts` |
 | `src/core/axi/names.ts` | `src/process/ported/core/axi/names.ts` |
@@ -310,11 +311,10 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 |---|---|
 | `src/core/axi/crewCommandTool.ts` | Held at `src/process/ported/core/axi/crewCommandTool.ts`. A crewmate's command tool, for a seat whose shell cannot carry the app's commands. Its description is a template completed by words written inside the functions that build the tool for each carrier (the sandboxed channel's and a held seat's), which neither a cut nor the tool data takes without the code around them. Waits for step 8 (own sessions), which decides whether Crew's crewmates need it and how its words are held. Only the launcher's words for a command that cannot reach the app are held today, lifted, and the card command reads them. |
 
-### Not ported (8)
+### Not ported (7)
 
 | Infinitary | Why |
 |---|---|
-| `src/core/axi/appToolAnswers.ts` | Shapes the answers of the task, forge, change and knowledge tools for a shell. Crew serves none of them as a command; its stand-in (src/process/local/) answers as upstream does for any other tool, emit_card included. |
 | `src/core/axi/protocol.ts` | What passes between Infinitary and the process that runs a command: types only. Crew's command reaches its backend through Pomade; its stand-in (src/process/local/) holds the one type the ported command table reads. |
 | `src/core/claude/claudeTaskTools.ts` | How the Claude runtime serves the same tool spec: mechanism. The tools and words it serves are the ported ones; step 8 (own sessions on the Claude Agent SDK) builds Crew's own. |
 | `src/core/pi/crewmateTools.ts` | The Pi placement of the crewmate tool spec: mechanism, with no words of its own. |
@@ -323,9 +323,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (133)
+## Messages (138)
 
-### Ported (83)
+### Ported (86)
 
 | Infinitary | Crew |
 |---|---|
@@ -384,8 +384,10 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/prompts/timeZone.ts` | `src/process/ported/core/prompts/timeZone.ts` |
 | `src/core/secrets/commandWords.ts` | `src/process/ported/core/secrets/commandWords.ts` |
 | `src/core/storage/projectStore.ts` | `src/process/ported/core/storage/projectStore.ts` |
+| `src/core/tasks/crewFilings.ts` | `src/process/ported/core/tasks/crewFilings.ts` |
 | `src/core/tasks/firstmateTasks.ts` | `src/process/ported/core/tasks/firstmateTasks.ts` |
 | `src/core/tasks/taskResult.ts` | `src/process/ported/core/tasks/taskResult.ts` |
+| `src/core/tasks/waitCycles.ts` | `src/process/ported/core/tasks/waitCycles.ts` |
 | `src/shared/attachments.ts` | `src/process/ported/shared/attachments.ts` |
 | `src/shared/automation.ts` | `src/process/ported/shared/automation.ts` |
 | `src/shared/batches.ts` | `src/process/ported/shared/batches.ts` |
@@ -408,6 +410,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/shared/quotaSignals.ts` | `src/process/ported/shared/quotaSignals.ts` |
 | `src/shared/repos.ts` | `src/process/ported/shared/repos.ts` |
 | `src/shared/servedFrame.ts` | `src/process/ported/shared/servedFrame.ts` |
+| `src/shared/taskPlan.ts` | `src/process/ported/shared/taskPlan.ts` |
 | `src/shared/textCut.ts` | `src/process/ported/shared/textCut.ts` |
 | `src/shared/through.ts` | `src/process/ported/shared/through.ts` |
 | `src/shared/updateWords.ts` | `src/process/ported/shared/updateWords.ts` |
@@ -420,7 +423,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/reportIntake.ts` | Held at `src/process/ported/core/orchestrator/reportIntake.ts`. Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four. |
 | `src/core/orchestrator/settleRefusals.ts` | Held at `src/process/ported/core/orchestrator/settleRefusals.ts`. One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label. |
 
-### Not ported (48)
+### Not ported (50)
 
 | Infinitary | Why |
 |---|---|
@@ -447,6 +450,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/secrets/asks.ts` | Crew holds it only as a stand-in (src/process/local/core/secrets/asks.ts): the delivery wakes read the type of an ended ask for a secret. Keeping secrets is mechanism. |
 | `src/core/secrets/bring.ts` | Crew holds it only as a stand-in (src/process/local/core/secrets/bring.ts): the delivery wakes read the type of an ended move of secrets. Keeping secrets is mechanism. |
 | `src/core/secrets/requests.ts` | Crew holds it only as a stand-in (src/process/local/core/secrets/requests.ts): the messages read its use receipt types. Running a command with secrets is mechanism. |
+| `src/core/session/answerFiles.ts` | Serves an answer too long for the model as a file, mechanism. Crew's stand-in under src/process/local/ holds the longest answer served whole. |
 | `src/core/session/session.ts` | Crew holds it only as a stand-in (src/process/local/core/session/session.ts): the messages read its renewal types. The module is the agent session: mechanism. |
 | `src/core/soundFormat.ts` | Reads a sound clip a card names by path and words why one is refused. Crew keeps copies of pictures only, so none of its checks runs. |
 | `src/core/storage/inboxStore.ts` | Crew holds it only as a stand-in (src/process/local/core/storage/inboxStore.ts): the wake envelope names its version. The module is the app's durable inbox: mechanism. |
@@ -472,6 +476,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/shared/tasks.ts` | Crew holds it only as a stand-in (src/process/local/shared/tasks.ts): the idle wakes read its crew stop type, which upstream derives from a zod schema. The rest is the task's schemas: mechanism. |
 | `src/shared/toolCompletion.ts` | Crew holds it only as a stand-in (src/process/local/shared/toolCompletion.ts): the turn wakes read its repetition types. Counting repeated tool calls is mechanism. |
 | `src/shared/writeAsk.ts` | Crew holds it only as a stand-in (src/process/local/shared/writeAsk.ts): the wakes read its outcome type. Asking to write somewhere outside is mechanism. |
+| `src/shared/zodRefusal.ts` | Words what zod found wrong with a value. Crew checks a call's shape with its own reading of the schema (src/cards/callShape.ts); the stand-in under src/process/local/ hands those words on. |
 
 ## Other (20)
 

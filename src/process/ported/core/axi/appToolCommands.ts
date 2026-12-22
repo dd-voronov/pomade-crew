@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { encode } from "../../../local/toon.ts";
 import { AxiError } from "../../../local/axiSdk.ts";
-import { shapeAppToolAnswer } from "../../../local/core/axi/appToolAnswers.ts";
+import { shapeAppToolAnswer } from "./appToolAnswers";
 import {
   type AppToolTable,
   appCommandDescription,

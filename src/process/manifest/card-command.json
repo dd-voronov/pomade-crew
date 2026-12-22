@@ -25,15 +25,6 @@
         },
         {
           "upstream": [
-            "import { shapeAppToolAnswer } from \"./appToolAnswers\";"
-          ],
-          "ported": [
-            "import { shapeAppToolAnswer } from \"../../../local/core/axi/appToolAnswers.ts\";"
-          ],
-          "why": "Shapes the answers of tools Crew does not serve as commands; Crew's stand-in answers as upstream does for every other tool."
-        },
-        {
-          "upstream": [
             "import type { ChannelReply } from \"./protocol\";"
           ],
           "ported": [
@@ -84,8 +75,44 @@
     },
     {
       "upstream": "src/core/axi/appToolAnswers.ts",
-      "state": "not-ported",
-      "reason": "Shapes the answers of the task, forge, change and knowledge tools for a shell. Crew serves none of them as a command; its stand-in (src/process/local/) answers as upstream does for any other tool, emit_card included."
+      "state": "ported",
+      "ported": "src/process/ported/core/axi/appToolAnswers.ts",
+      "cut": {
+        "lines": [
+          [
+            1,
+            1
+          ],
+          [
+            32,
+            34
+          ],
+          [
+            54,
+            66
+          ],
+          [
+            101,
+            106
+          ],
+          [
+            417,
+            908
+          ]
+        ],
+        "why": "The shapes of the forge, change, workflow, artifact and knowledge tools' answers: Crew serves none of them as a command."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { encode } from \"@toon-format/toon\";"
+          ],
+          "ported": [
+            "import { encode } from \"../../../local/toon.ts\";"
+          ],
+          "why": "The package that writes TOON, the format a command answers in: mechanism, served by Crew's stand-in."
+        }
+      ]
     },
     {
       "upstream": "src/core/axi/protocol.ts",

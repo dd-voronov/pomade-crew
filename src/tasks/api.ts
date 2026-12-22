@@ -13,6 +13,14 @@ export const TASK_METHODS = {
   read: "tasks.read",
   /** `SendRequest` → `SendAnswer`: hands a text to the task's crewmate. */
   send: "tasks.send",
+  /** `CrewmateRequest` → `CrewmateAnswer`: a crewmate's report on its task. */
+  report: "tasks.report",
+  /** `CrewmateRequest` → `CrewmateAnswer`: a line, and the plan, on the history of the crewmate's task. */
+  progress: "tasks.progress",
+  /** `CrewmateRequest` → `CrewmateAnswer`: records a task the crewmate found, which nobody has started. */
+  followup: "tasks.followup",
+  /** `CrewmateRequest` → `CrewmateAnswer`: one task by key, or a list by filters, as text for an agent. */
+  query: "tasks.query",
 } as const;
 
 /** The fields of a start, as the command's flags give them (`START_CALL.parameters`). */
@@ -22,6 +30,7 @@ export type StartParams = {
   user_words?: string;
   constraints?: { kind: string; text?: string }[];
   delivery_note?: string;
+  result_schema?: Record<string, unknown>;
   rigor?: TaskRigor;
   ticket?: string;
   agent?: string;
@@ -55,11 +64,15 @@ export type TaskRow = {
   | {
       status: "ok";
       title: string;
+      goal: string;
       state: TaskState;
       ticket: string | null;
       agentId: string | null;
       tabId: string | null;
       sessionId: string | null;
+      /** The agent that started it. */
+      starterTabId: string | null;
+      starterSessionId: string | null;
       branch: string | null;
       createdAt: number;
       updatedAt: number;
@@ -84,7 +97,32 @@ export type ListedTask = TaskRow & { crewmate?: CrewmateNow };
 export type TaskEvent =
   | { at: number; kind: "started"; agentId: string; tabId: string; branch: string }
   /** `from` is the tab of the agent that sent it. */
-  | { at: number; kind: "message"; text: string; from?: string };
+  | { at: number; kind: "message"; text: string; from?: string }
+  | ReportEvent
+  | { at: number; kind: "progress"; text: string; plan?: PlanItem[] }
+  /** On the task whose crewmate filed a follow-up: which one, and whether this task waits on it. */
+  | { at: number; kind: "followup"; key: string; title: string; blocks: boolean }
+  /** On the follow-up: the task it was found in, and why it is needed. */
+  | { at: number; kind: "filed"; origin: string; why: string };
+
+/** A report, whole. `file` is its readable copy, a name in the task's folder. */
+export type ReportEvent = { at: number; kind: "report"; text: string; summary?: string; file: string; declared: Declared };
+
+/** What a report declares beside its text, each as the crewmate wrote it. */
+export type Declared = {
+  /** `cardId` is the open card the Owner is to read. */
+  waitingOnCaptain?: { reason: string; cardId?: string };
+  checkBack?: { minutes: number; waitingFor: string };
+  /** The ids of the tasks it names. */
+  waitsOn?: string[];
+  stop?: { why: string; until: string; owner: string };
+  finished?: true;
+  needsFirstmate?: string;
+  result?: Record<string, unknown>;
+};
+
+/** A step of a crewmate's plan. */
+export type PlanItem = { label: string; short: string; state: "done" | "current" | "next" | "skipped" };
 
 /** Where the last text for a crewmate is on its way; the reason is a sentence. */
 export type MessageDelivery = { status: "delivered"; at: number } | { status: "waiting"; reason: string };
@@ -114,3 +152,13 @@ export type SendAnswer =
   /** Nothing was kept; the words are for the agent. */
   | { status: "refused"; refusal: string }
   | Exclude<TaskReadAnswer, { status: "ok" }>;
+
+/** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`). */
+export type CrewmateRequest = { caller: Caller; params: Record<string, unknown> };
+export type CrewmateAnswer =
+  /** The words are for the agent. */
+  | { status: "answered"; text: string }
+  /** Nothing was recorded. */
+  | { status: "refused"; refusal: string }
+  /** The call does not have the shape of the verb's. */
+  | { status: "invalid"; message: string };

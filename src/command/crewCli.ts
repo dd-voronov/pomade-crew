@@ -60,6 +60,14 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
       return { at: time(event.at), event: "started", text: `${event.agentId} on ${event.branch}` };
     case "message":
       return { at: time(event.at), event: "message", text: event.text };
+    case "report":
+      return { at: time(event.at), event: "report", text: `${event.summary ?? event.text} (whole: ${event.file})` };
+    case "progress":
+      return { at: time(event.at), event: "progress", text: event.text };
+    case "followup":
+      return { at: time(event.at), event: "follow-up filed", text: `${event.key} ${event.title}${event.blocks ? " (this task waits on it)" : ""}` };
+    case "filed":
+      return { at: time(event.at), event: "filed", text: `found in ${event.origin}: ${event.why}` };
   }
 }
 

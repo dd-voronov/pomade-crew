@@ -8,15 +8,16 @@ kind: reference
 # pomade-crew — architecture
 
 Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a side panel and a tab, with a background
-process and two commands for agents. Each talks to Pomade only through the Host API
+process and three commands for agents. Each talks to Pomade only through the Host API
 (`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
 
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
 | the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts crewmates, reads their tasks and sends them messages, by asking the backend |
+| the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend |
 
 The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts` and `src/tasks/api.ts`; what they do is
@@ -41,16 +42,16 @@ What Crew asks of Pomade. A capability is one the manifest declares; an event is
 | UI | `state.get`, `state.set`, `state.changed` | the card's width, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | backend | `api.serve`, `events.publish` of `cards.changed` | Crew's API and its event | none |
-| backend | `agentTabs.list` | who writes a card, which tab its agent is in, and what a crewmate does now | `agentTabs.read` |
+| backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, and what a crewmate does now | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in | `project.read` |
-| backend | `agentTabs.sendText` | an answer or a message, typed into the agent's session | `agentTabs.write` |
+| backend | `agentTabs.sendText` | an answer or a message, typed into the agent's session; a crewmate's report, typed into the session that started it | `agentTabs.write` |
 | backend | `agentTabs.launch` | a crewmate's tab, in the background | `tabs.open` |
 | backend | `agentTabs.setTitle` | the task's key and title on it | `agentTabs.write` |
 | backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent" | `tabs.open` |
 | backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
 | backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone | none |
-| backend | `agentTab.changed` | a text that waits for that agent is tried again; a crewmate's session is followed | none |
-| commands | `apps.call` of Crew's own API | cards: emit, show, list, search; crewmates: start, list, show, send | none |
+| backend | `agentTab.changed` | a text that waits for that agent is tried again; the sessions of a crewmate and of the agent that started it are followed; a crewmate's turn begins or ends | none |
+| commands | `apps.call` of Crew's own API | cards: emit, show, list, search; crewmates: start, list, show, send; a crewmate's own: report, progress, followup, tasks | none |
 
 ## Stack
 
@@ -66,9 +67,9 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/`; `core/`: the shared elements and hooks |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
-| `src/tasks/` | what the backend and the command `pomade-crew` share about tasks: the record and its file, the API's types, the start call, and the texts a crewmate reads and an agent is answered (Node only) |
-| `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, the API and who may call it |
-| `src/command/` | the commands `pomade-crew-card` (`cli.ts`) and `pomade-crew` (`crewCli.ts`), and what they share |
+| `src/tasks/` | what the backend and the commands share about tasks: the record and its file, the API's types, the start call and a crewmate's calls, which report is told to whom (`reportSort.ts`), and the texts a crewmate reads and an agent is answered or told (Node only) |
+| `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, its calls and its turns, the API and who may call it |
+| `src/command/` | the commands `pomade-crew-card` (`cli.ts`), `pomade-crew` (`crewCli.ts`) and `pomade-crew-task` (`taskCli.ts`), and what they share |
 | `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the commands as one file each; checks the manifest |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |

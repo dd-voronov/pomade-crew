@@ -70,9 +70,9 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
   place, which only answers the crewmate.
 - **Done**, on a note that is a task's answer, ends the crewmate and closes the task. A branch with work that is not
   on main stays.
-- **Anything to add?** with these buttons stays on the card and in the task's history. With **Discard** it also goes
-  to the agent that started the crewmate, and with a merge after which the work goes on, to the crewmate. With a
-  merge that closes the task, and with **Done**, no agent is told.
+- **Anything to add?** with these buttons stays on the card and in the task's history. It also goes to the agent that
+  started the crewmate, which decides whether your words need anything done. With a merge after which the work goes
+  on, it goes to the crewmate instead. If you write nothing with a merge or with **Done**, no agent is told.
 - **Not merged yet.** (or **Not discarded yet.**, **The task is not closed yet.**) says what Crew waits for, such as
   the crewmate's turn, its question or your unsent text in its terminal, or an agent at work in the project or the
   worktree. It goes on by itself. When it names a tab, close that tab.

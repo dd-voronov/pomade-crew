@@ -275,7 +275,15 @@ a time, whichever of its cards is pressed.
   committed, and waits while another agent is in the worktree.
 - **Done** ends a task that delivers an answer: the button of a note its crewmate emits with `answering`
   ([cards](cards.md), "Creating a card"). The branch goes when it holds no commit that main lacks and nothing
-  uncommitted, else it stays. A Merge or a Done tells the agent that started the task nothing.
+  uncommitted, else it stays.
+- **The Owner's words with a press that closes the task** ("Anything to add?") go to the agent that started the
+  crewmate, its first mate: the crewmate is ended. The text (`closedWithWordsText`, `src/tasks/landingTexts.ts`) is
+  Infinitary's news of a settled card. It says which button was pressed on which card, what became of it (the commit,
+  the pull request by its number, a branch that stays) and that the reader decides whether the words need anything
+  done. With no words a Merge or a Done sends nothing. A Merge after which the task goes on gives them to the
+  crewmate.
+- **Told once:** a text about a press is kept under the card's id and revision (`once` of `KeptTexts.deliver`), so a
+  step that is done again after a stop sends no second one.
 - **A task that closes** takes back its other open cards, wakes the crewmates whose tasks wait on it, and raises
   the cards that were put off until then. Nothing more is asked of its crewmate.
 
@@ -399,11 +407,11 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - Unit: the record, the index, a start's rules with git and Pomade set by the test, `.crew/` with real git, the
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
-  of git, a test a method of the API.
+  of git and GitHub, the words with a press, a test a method of the API.
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - Unit, on real git with the stand-in for `gh`: the GitHub layer and what a card, a press and a drop do with it.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
-  killed during a landing; files left out and put back.
+  killed during a landing; the words with Merge; files left out and put back.
 - `e2e/pull-requests.spec.ts`: a merge card in a `direct-pr` project over a stand-in for `gh` and a repository on the
   disk as GitHub's (`e2e/support/gh.mjs`): waiting for checks, a check that failed, Discard, the maintainer's note,
   private files, and the backend killed after the merge.

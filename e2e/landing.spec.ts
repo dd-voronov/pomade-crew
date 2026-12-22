@@ -47,6 +47,21 @@ test("Merge puts the work on main as one commit with the crewmate's message, and
   expect(crew.fake.sentAgentTexts).toEqual([]);
 });
 
+test("what the Owner writes with Merge reaches the agent that started the crewmate, once the work is on main", async ({ crew, at }) => {
+  await at.commit("form.txt", "words beside the field\n", "Say what is wrong");
+  const id = await at.show();
+  at.rest();
+  const card = await openCard(crew);
+  await card.getByLabel("Anything to add?").fill("Show it to the bakers first.");
+  await button(card, "Merge the branch").click();
+  await expectLanded(crew, at, "Say what is wrong");
+  await expect.poll(() => crew.fake.sentAgentTexts.map(({ tabId }) => tabId)).toEqual([AGENT.tabId]);
+  const text = crew.fake.sentAgentTexts[0]?.text ?? "";
+  expect(text).toContain(`The captain pressed Merge on the crewmate's card ${id}.`);
+  expect(text).toContain(`The commit is ${(await crew.git("rev-parse", "main")).slice(0, 7)}.`);
+  expect(text).toMatch(/The captain said with it: Show it to the bakers first\.$/);
+});
+
 test("a commit after the card is not merged: the card says it is behind, and Merge is back once it is shown again", async ({ crew, at }) => {
   await at.commit("form.txt", "words beside the field\n", "Say what is wrong");
   const id = await at.show();
@@ -132,10 +147,12 @@ for (const op of ["merge", "remove"] as const) {
     await at.show();
     at.rest();
     const card = await openCard(crew);
+    await card.getByLabel("Anything to add?").fill("Show it to the bakers first.");
     await Promise.all([crew.killBackendAt(op), button(card, "Merge the branch").click()]);
     expect((await at.task()).status).toBe("active");
     await crew.startBackend();
     await expectLanded(crew, at, "Say what is wrong");
+    await expect.poll(() => crew.fake.sentAgentTexts.map(({ tabId, text }) => [tabId, text.includes("Show it to the bakers first.")])).toEqual([[AGENT.tabId, true]]);
   });
 }
 

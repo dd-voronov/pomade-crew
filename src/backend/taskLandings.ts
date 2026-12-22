@@ -12,7 +12,7 @@ import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/deliveryWords.ts";
-import { dependencyClosedText, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
+import { closedWithWordsText, type Closing, dependencyClosedText, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
 import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { ownerOfProject } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
@@ -136,6 +136,8 @@ export type TaskLandingsOptions = {
 const refuse = (reason: string): Hindrance => ({ ok: false, waits: false, reason });
 const wait = (reason: string): Hindrance => ({ ok: false, waits: true, reason });
 const short = (commit: string): string => commit.slice(0, 7);
+/** Names a press to `KeptTexts`: a step that is done twice tells of it once. */
+const pressOf = ({ place, revision }: Landing): string => `${place.cardId}@${revision}`;
 const isCardEvent = (event: TaskEvent): event is Extract<TaskEvent, CardEvent> => event.kind === "landed" || event.kind === "discarded" || event.kind === "closed";
 
 export function taskLandings(options: TaskLandingsOptions): TaskLandings {
@@ -212,6 +214,24 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       return [place];
     });
     if (retired.length > 0) changed({ cards: retired });
+  };
+
+  /**
+   * What the agent that started the crewmate is told of a press that closed the task. As in Infinitary, a merge or a
+   * read answer is nothing it has to act on, so it hears of one only with the Owner's words; of a drop always.
+   */
+  const startersNews = (landing: Landing, task: TaskRecord): string | undefined => {
+    const { kind, place, commit = null, open, kept } = landing;
+    const words = wordsOf(landing);
+    const number = task.pullRequest?.number;
+    if (kind === "discard") return settledText(task, { chose: "discard", words, ...(number !== undefined ? { pullRequest: { number, open: open === true } } : {}) });
+    if (!words) return undefined;
+    const pullRequest = number !== undefined ? { pullRequest: number } : {};
+    const closing: Closing = kind === "merge" ? { chose: "merge", commit, ...pullRequest } : { chose: "close", ...pullRequest, ...(kept && task.branch !== undefined ? { keeps: task.branch } : {}) };
+    return closedWithWordsText(task, { cardId: place.cardId, closing, words });
+  };
+  const tellStarter = (landing: Landing, task: TaskRecord, text: string): void => {
+    if (task.startedBy) news.deliver(landing.task, text, pressOf(landing));
   };
 
   const work: LandingWork = {
@@ -324,9 +344,9 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       retireCards(task);
       turns.forget(folder);
       messages.drop(folder);
-      for (const waiter of waitersOf(files, index, task)) messages.deliver(taskFolderOf(waiter), dependencyClosedText(waiter, task, outcome));
-      // As in Infinitary, a merge or a read answer is nothing its starter has to act on; a drop is.
-      if (kind === "discard" && task.startedBy) news.deliver(folder, settledText(task, { chose: "discard", words: wordsOf(landing), ...(pullRequest ? { pullRequest: { number: pullRequest.number, open: landing.open === true } } : {}) }));
+      for (const waiter of waitersOf(files, index, task)) messages.deliver(taskFolderOf(waiter), dependencyClosedText(waiter, task, outcome), pressOf(landing));
+      const told = startersNews(landing, task);
+      if (told !== undefined) tellStarter(landing, task, told);
       closed();
     },
     raise({ place, revision, why = "" }) {
@@ -345,7 +365,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const task = taskIn(folder);
       const pomade = host();
       if (!pomade) return wait(STAYS["no-pomade"](""));
-      const { crewmate, startedBy } = task;
+      const { crewmate } = task;
       let gone: string | undefined;
       try {
         const tab = crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, await pomade.agentTabs.list());
@@ -360,10 +380,10 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       }
       if (gone !== undefined) say(`${task.key}: ${gone}`);
       const words = wordsOf(landing);
-      if (step === "settled") messages.deliver(folder, landedText(task, { commit, words, isPullRequest: onGitHub(task) !== undefined }));
+      if (step === "settled") messages.deliver(folder, landedText(task, { commit, words, isPullRequest: onGitHub(task) !== undefined }), pressOf(landing));
       else {
-        messages.deliver(folder, notLandedText(task, { cardId: place.cardId, why, drop: kind === "discard", words, ...(landing.added !== undefined ? { putBack: (landing.putBack ?? []).map(({ path }) => path) } : {}) }));
-        if (startedBy) news.deliver(folder, settledText(task, { chose: kind, why: gone === undefined ? why : `${why} ${gone}`, back: gone === undefined, words }));
+        messages.deliver(folder, notLandedText(task, { cardId: place.cardId, why, drop: kind === "discard", words, ...(landing.added !== undefined ? { putBack: (landing.putBack ?? []).map(({ path }) => path) } : {}) }), pressOf(landing));
+        tellStarter(landing, task, settledText(task, { chose: kind, why: gone === undefined ? why : `${why} ${gone}`, back: gone === undefined, words }));
         await mergeCards.follow(folder).catch((error: unknown) => say(`the merge card of ${task.key} was not looked at: ${String(error)}`));
       }
       return { ok: true };

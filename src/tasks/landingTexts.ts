@@ -2,6 +2,7 @@
 // Infinitary's wake; the first lines are Crew's.
 
 import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
+import { CARRIED_OUT_WORDS } from "../process/ported/core/prompts/choiceCarried.ts";
 import { discardedText } from "../process/ported/core/orchestrator/settleWords.ts";
 import { renderWake, type WakeFacts } from "../process/ported/core/orchestrator/wakes.ts";
 import { CARD_COMMAND } from "../cards/cardCall.ts";
@@ -43,11 +44,35 @@ export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId
   return `${crewmateLine(task.key)}\n\n${wake({ kind: "merge-continued", ok: false, change: `branch ${task.branch ?? ""}`, text: `${why} ${card}${back} Put right what stood in the way on your branch, and show the card again if the branch changed.` })}`;
 }
 
-/** Tells the agent that started a crewmate what became of a press that did not merge. */
+/** Tells the agent that started a crewmate that a press was a Discard, or could not be carried out. */
 export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined; pullRequest?: { number: number; open: boolean } }): string {
   const { chose, why, back = false, words, pullRequest } = outcome;
   const said = why === undefined ? discardedText(pullRequest && `Pull request #${pullRequest.number} is ${pullRequest.open ? "still open on GitHub: Crew could not close it" : "closed"}.`) : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
   return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome: `${said}${captainSaid(words)}` })}`;
+}
+
+/** What a press left behind: `commit` is null when the work was on main before; `keeps` is a branch with work that is nowhere else. */
+export type Closing = { chose: "merge"; commit: string | null; pullRequest?: number } | { chose: "close"; pullRequest?: number; keeps?: string };
+
+function closingWords({ title }: Named, closing: Closing): string {
+  const { pullRequest } = closing;
+  if (closing.chose === "merge") {
+    const { commit } = closing;
+    if (pullRequest === undefined && commit === null) return "Nothing was left to merge into main.";
+    return `Merged ${pullRequest === undefined ? `"${title}" into main` : `pull request #${pullRequest} on GitHub`}.${commit === null ? "" : ` The commit is ${commit.slice(0, 7)}.`}`;
+  }
+  return [
+    "Closed, and Crew merged nothing.",
+    ...(pullRequest === undefined ? [] : [`Pull request #${pullRequest} stays on GitHub, where its maintainer decides.`]),
+    ...(closing.keeps === undefined ? [] : [`The branch ${closing.keeps} stays here: it has work that is not on ${pullRequest === undefined ? "main" : "GitHub"}.`]),
+  ].join(" ");
+}
+
+/** Gives the agent that started a crewmate the words that came with the press which closed its task: nobody else is left to read them. */
+export function closedWithWordsText(task: Named, { cardId, closing, words }: { cardId: string; closing: Closing; words: string }): string {
+  const { chose } = closing;
+  const outcome = `${closingWords(task, closing)} ${CARRIED_OUT_WORDS} The crewmate is ended, so whether the words need anything done is yours to decide.${captainSaid(words)}`;
+  return `${starterLine(task.key)} The captain pressed ${chose === "merge" ? "Merge" : "Done"} on the crewmate's card ${cardId}.\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome })}`;
 }
 
 /** Wakes a crewmate whose task waited on one that has closed. */

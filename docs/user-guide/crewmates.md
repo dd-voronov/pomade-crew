@@ -44,6 +44,8 @@ one.
 - Crew types into the session of the agent that started it what that agent has to know, such as that the crewmate
   asks it to act, has stopped or has gone quiet. A card that asks you something is yours: the agent is not told
   while it waits for you.
+- What you write in **Anything to add?** when your press on the card ends the work goes to that agent too: the
+  crewmate is gone by then, so the agent decides whether your words need anything done.
 - A crewmate whose session is opened again runs in its agent's normal mode, so it may ask you for permission in its
   terminal.
 

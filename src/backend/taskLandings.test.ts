@@ -1,7 +1,7 @@
 // A crewmate's cards and what a press on them does, through the backend's API: git and Pomade are the tests' own,
 // everything between them is what the backend runs.
 
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { EmitCardParams } from "pomade-kit/cards";
@@ -15,7 +15,6 @@ import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import { cardService } from "./cardService.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
-import type { Git } from "./git.ts";
 import type { PullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskService } from "./taskService.ts";
@@ -69,14 +68,21 @@ type Mate = TaskWorld & {
   outcomes: () => TaskEvent[];
   emit: (params?: EmitCardParams, on?: Running) => Promise<EmitAnswer>;
   card: (id: string, on?: Running) => Promise<Extract<ReadAnswer, { status: "ok" }>>;
-  press: (cardId: string, button: string, revision?: number, on?: Running) => Promise<JsonValue>;
+  press: (cardId: string, button: string, revision?: number, words?: string) => Promise<JsonValue>;
   /** The crewmate's turn is over. */
   rest: () => void;
+  /** The next start of the backend, over what this one left. */
+  again: () => Running;
 };
+
+/** What the Owner writes in "Anything to add?". */
+const WORDS = "Ask Liam to try it.";
+/** The session of the agent that started the crewmate. */
+const STARTER = "tab-1";
 
 /** The task QUIZ-1, started by the agent in `tab-1`, with one commit on its branch and its crewmate's turn over. */
 async function mate(over: Partial<CrewPartsOptions> = {}): Promise<Mate> {
-  const world = await taskWorld({ sessions: [{ agentId: "claude", sessionId: "c-1" }] });
+  const world = await taskWorld({ sessions: ["c-1", "s-1"].map((sessionId) => ({ agentId: "claude", sessionId })) });
   const run = backend(world, over);
   await run.call("tasks.start", { caller: CALLER, params: { title: "Add a timer", goal: "A question closes after 30 seconds.", user_words: "Give them a clock!" } });
   const [row] = world.index.named("QUIZ-1");
@@ -109,8 +115,12 @@ async function mate(over: Partial<CrewPartsOptions> = {}): Promise<Mate> {
       if (read.status !== "ok") throw new Error(JSON.stringify(read));
       return read;
     },
-    press: (cardId, button, revision = 1, on = run) => on.call("cards.answer", { projectId: "quizlab", cardId, revision, button, words: "Well done.", answers: [] }),
+    press: (cardId, button, revision = 1, words = undefined) => run.call("cards.answer", { projectId: "quizlab", cardId, revision, button, ...(words !== undefined ? { words } : {}), answers: [] }),
     rest: () => world.fake.updateAgentTab(tabId, { state: "idle" }),
+    again: () => {
+      run.stop();
+      return backend(world, over);
+    },
   };
 }
 
@@ -119,6 +129,45 @@ async function shown(made: Mate, params?: EmitCardParams): Promise<string> {
   if (answer.status !== "shown") throw new Error(JSON.stringify(answer));
   return answer.cardId;
 }
+
+const NOTE = { title: "The quiz has 12 screens", id: "answer", body: "<p>Twelve.</p>", answering: true };
+/** A crewmate whose task delivers an answer. */
+const asked = async (): Promise<Mate> => {
+  const made = await mate();
+  const task = made.task();
+  made.files.put({ ...task, intent: { ...task.intent, constraints: [{ kind: "read-only" }] } });
+  return made;
+};
+
+const PULL = { number: 7, url: "https://github.com/nora/quizlab/pull/7" };
+
+/** GitHub as the test sets it: `asked` names what Crew did there. */
+const onGitHub = async (over: Partial<PullRequests> = {}): Promise<Mate & { did: string[]; pulls: PullRequests }> => {
+  const did: string[] = [];
+  const done = (what: string) => (): Promise<{ ok: true }> => {
+    did.push(what);
+    return Promise.resolve({ ok: true });
+  };
+  const pulls: PullRequests = {
+    problem: () => Promise.resolve(undefined),
+    publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message("0000000") }),
+    merge: ({ version, message }) => {
+      did.push(`merge ${version} ${message}`);
+      return Promise.resolve({ ok: true, commit: "5555555" });
+    },
+    leave: done("leave"),
+    mayDrop: done("mayDrop"),
+    drop: done("drop"),
+    isSent: () => Promise.resolve(true),
+    forget: () => done("forget")().then(() => undefined),
+    renew: done("renew"),
+    ...over,
+  };
+  const made = await mate({ pullRequests: pulls });
+  made.files.put({ ...made.task(), delivery: "direct-pr" });
+  return { ...made, did, pulls };
+};
+const MAINTAINED: Partial<PullRequests> = { publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message(""), maintainer: "liam/quizlab" }) };
 
 describe("a crewmate's card", () => {
   it("belongs to its task, and is the crewmate's own after its session has moved", async () => {
@@ -179,19 +228,19 @@ describe("Merge", () => {
   it("ends the crewmate, puts one commit on main, takes the branch away and closes the task", async () => {
     const made = await mate();
     const cardId = await shown(made);
-    expect(await made.press(cardId, "merge")).toMatchObject({ status: "answered" });
+    expect(await made.press(cardId, "merge", 1, WORDS)).toMatchObject({ status: "answered" });
     await made.run.landings.settled();
     expect(made.fake.closedAgentTabs).toEqual([made.tabId]);
     expect(made.landed).toEqual([{ branch: made.branch, tip: "1111111", message: "Add the quiz timer", commit: expect.any(String) }]);
     expect(made.branches).toEqual(["main"]);
     expect(made.task()).toMatchObject({ status: "done", closedAt: NOW });
     expect(made.task()).not.toHaveProperty("offers");
-    expect(made.outcomes()).toEqual([{ at: NOW, kind: "landed", cardId, revision: 1, words: "Well done.", head: "1111111", commit: made.landed[0]?.commit, subject: "Add the quiz timer" }]);
+    expect(made.outcomes()).toEqual([{ at: NOW, kind: "landed", cardId, revision: 1, words: WORDS, head: "1111111", commit: made.landed[0]?.commit, subject: "Add the quiz timer" }]);
     expect((await made.card(cardId)).landing).toEqual({ status: "done", kind: "merge", at: NOW, commit: made.landed[0]?.commit });
     expect(readdirSync(join(made.state, "landings"), { recursive: true }).filter((name) => String(name).endsWith(".json"))).toEqual([]);
   });
 
-  it("tells the agent that started the crewmate nothing, neither of the merge nor of a quiet crewmate", async () => {
+  it("with no words tells the agent that started the crewmate nothing, neither of the merge nor of a quiet crewmate", async () => {
     const made = await mate();
     const cardId = await shown(made);
     await made.press(cardId, "merge");
@@ -426,42 +475,151 @@ describe("Discard", () => {
   });
 });
 
-describe("a stop of the backend", () => {
-  /** Every call of git a press makes, one stop before and one after each. */
-  async function callsOf(card: EmitCardParams, button: string): Promise<string[]> {
+/** Where a press closes a task, and what the agent that started the crewmate reads of it with the Owner's words. */
+const NOTHING_MERGED = "Closed, and Crew merged nothing.";
+const CLOSINGS: { name: string; make: () => Promise<Mate & { pulls?: PullRequests }>; card: EmitCardParams; id: string; button: string; pressed: string; became: (made: Mate) => string }[] = [
+  { name: "Merge into main here", make: mate, card: MERGE, id: "timer", button: "merge", pressed: "Merge", became: (made) => `Merged "Add a timer" into main. The commit is ${made.landed[0]?.commit.slice(0, 7) ?? "none"}.` },
+  { name: "Merge of a pull request", make: onGitHub, card: MERGE, id: "timer", button: "merge", pressed: "Merge", became: () => "Merged pull request #7 on GitHub. The commit is 5555555." },
+  { name: "Done on an answer", make: asked, card: NOTE, id: "answer", button: "note-done", pressed: "Done", became: (made) => `${NOTHING_MERGED} The branch ${made.branch} stays here: it has work that is not on main.` },
+  { name: "Done on a maintainer's note", make: () => onGitHub(MAINTAINED), card: MERGE, id: "timer", button: "note-done", pressed: "Done", became: () => `${NOTHING_MERGED} Pull request #7 stays on GitHub, where its maintainer decides.` },
+];
+
+describe("the words with a press that closes the task", () => {
+  const closing = async ({ make, card, id }: (typeof CLOSINGS)[number]) => {
+    const made = await make();
+    await shown(made, card);
+    return { made, cardId: `card-${made.task().id}-${id}` };
+  };
+
+  it.each(CLOSINGS)("$name: go to the agent that started the crewmate, with what became of the press", async (way) => {
+    const { made, cardId } = await closing(way);
+    await made.press(cardId, way.button, 1, WORDS);
+    await made.run.landings.settled();
+    await made.run.news.settled(made.folder);
+    expect(made.task().status).toBe("done");
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER }]);
+    const [opening = "", body = ""] = (made.fake.sentAgentTexts[0]?.text ?? "").split("\n\n");
+    expect(opening).toBe(`This is Crew's news of task QUIZ-1. You started its crewmate, so you are its first mate. The captain pressed ${way.pressed} on the crewmate's card ${cardId}.`);
+    expect(body).toContain(`for task QUIZ-1 "Add a timer"; the host settled it and the outcome was: ${way.became(made)} `);
+    expect(body).toContain("The crewmate is ended, so whether the words need anything done is yours to decide.");
+    expect(body.endsWith(` The captain said with it: ${WORDS}`)).toBe(true);
+  });
+
+  it.each(CLOSINGS)("$name: with none, nothing is sent", async (way) => {
+    const { made, cardId } = await closing(way);
+    await made.press(cardId, way.button);
+    await made.run.landings.settled();
+    expect(made.task().status).toBe("done");
+    expect(made.run.news.of(made.folder)).toBeNull();
+    expect(made.fake.sentAgentTexts).toEqual([]);
+  });
+
+  it("wait while the session that started the crewmate is closed, and are sent once it is open again", async () => {
     const made = await mate();
-    const cardId = await shown(made, card);
+    const cardId = await shown(made);
+    made.fake.closeAgentTab(STARTER);
+    await made.press(cardId, "merge", 1, WORDS);
+    await made.run.landings.settled();
+    await made.run.news.settled(made.folder);
+    expect(made.task().status).toBe("done");
+    expect(made.run.news.of(made.folder)).toEqual({ status: "waiting", why: "closed" });
+    const { tabId } = await made.host.agentTabs.resume({ agentId: "claude", sessionId: "s-1", projectId: "quizlab" });
+    made.fake.updateAgentTab(tabId, { state: "idle" });
+    made.run.crewmates.followAll(await made.host.agentTabs.list());
+    made.run.news.tryAll();
+    await made.run.news.settled(made.folder);
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId, text: expect.stringContaining(WORDS) }]);
+  });
+
+  it("are not sent to that agent when the work goes on: the crewmate has them", async () => {
+    const made = await mate();
+    const cardId = await shown(made, GO_ON);
+    await made.press(cardId, "merge", 1, WORDS);
+    await made.run.landings.settled();
+    expect(made.run.news.of(made.folder)).toBeNull();
+    expect(made.run.messages.of(made.folder)).not.toBeNull();
+  });
+
+  it.each(["before", "after"])("are sent once when the outcome is written again after a stop %s they were sent", async (when) => {
+    const world: { made?: Mate } = {};
+    const made = (world.made = await mate({
+      closed: () => {
+        if (when === "before") world.made?.run.stop();
+        else throw new Error("the disk is full");
+      },
+    }));
+    const waiter = putTask(made, taskRecord({ id: "00000002", key: "QUIZ-2", seq: 2, title: "Play a sound", crewmate: { agentId: "claude", tabId: "tab-9" }, waitsOn: [made.task().id] }));
+    const cardId = await shown(made);
+    made.fake.setAgentDraft(STARTER, when === "before");
+    await made.press(cardId, "merge", 1, WORDS);
+    await vi.waitFor(() => expect(made.task().status).toBe("done"));
+    if (when === "after") await made.run.news.settled(made.folder);
+    expect(made.fake.sentAgentTexts).toHaveLength(when === "after" ? 1 : 0);
+    // The landing is still noted: the stop came before it was over.
+    expect(readdirSync(join(made.state, "landings"), { recursive: true }).filter((name) => String(name).endsWith(".json"))).toHaveLength(1);
+    made.run.stop();
+    made.fake.setAgentDraft(STARTER, false);
+    const next = backend(made);
+    next.landings.tryAll();
+    await next.landings.settled();
+    next.news.tryAll();
+    await next.news.settled(made.folder);
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER, text: expect.stringContaining(WORDS) }]);
+    const kept = readFileSync(join(made.state, "messages", `${waiter}.json`), "utf8");
+    expect((JSON.parse(kept) as { waiting: string[] }).waiting).toHaveLength(1);
+  });
+});
+
+describe("a stop of the backend", () => {
+  type Watched = Mate & { pulls?: PullRequests };
+  type Way = { make: () => Promise<Watched>; card: EmitCardParams; button: string };
+
+  /** Has `heard` told of every call of git and of GitHub, before and after it; it may stop the backend there. */
+  function watched({ git, pulls }: Watched, heard: (name: string) => void): () => void {
+    const undo: (() => void)[] = [];
+    const watch = <T extends object>(on: T, names: readonly (keyof T & string)[]): void => {
+      const own = { ...on };
+      for (const name of names) {
+        on[name] = (async (...args: never[]) => {
+          heard(name);
+          const made = await (own[name] as (...given: never[]) => Promise<unknown>)(...args);
+          heard(name);
+          return made;
+        }) as T[typeof name];
+      }
+      undo.push(() => void Object.assign(on, own));
+    };
+    watch(git, ["version", "uncommitted", "ahead", "merge", "remove", "discard", "worktree"]);
+    if (pulls) watch(pulls, ["merge", "leave", "isSent", "forget"]);
+    return () => undo.forEach((each) => each());
+  }
+
+  const cardOf = async (made: Mate, card: EmitCardParams): Promise<string> => {
+    await shown(made, card);
+    return made.run.cards.index.list({}).cards[0]?.cardId ?? "";
+  };
+
+  /** Every call a press makes, one stop before and one after each. */
+  async function callsOf({ make, card, button }: Way): Promise<string[]> {
+    const made = await make();
+    const cardId = await cardOf(made, card);
     const calls: string[] = [];
     watched(made, (name) => void calls.push(name));
-    await made.press(cardId, button);
+    await made.press(cardId, button, 1, WORDS);
     await made.run.landings.settled();
     return calls;
   }
 
-  /** Has `heard` told of every call of git; it may stop the backend there. */
-  function watched({ git }: Mate, heard: (name: string, when: "before" | "after") => void): () => void {
-    const own = { ...git };
-    for (const name of ["version", "uncommitted", "merge", "remove", "discard", "worktree"] as const) {
-      git[name] = (async (...args: never[]) => {
-        heard(name, "before");
-        const made = await (own[name] as (...given: never[]) => Promise<unknown>)(...args);
-        heard(name, "after");
-        return made;
-      }) as Git[typeof name] as never;
-    }
-    return () => Object.assign(git, own);
-  }
-
   it.each([
-    ["Merge", MERGE, "merge"],
-    ["Merge after which the task goes on", GO_ON, "merge"],
-    ["Discard", MERGE, "discard"],
-  ])("anywhere in %s ends as if there had been none", async (_what, card, button) => {
-    const calls = await callsOf(card, button);
-    expect(calls.length).toBeGreaterThan(4);
+    ...CLOSINGS.map(({ name, make, card, button }) => ({ name, make, card, button, ends: "done", merged: name === "Merge into main here" ? 1 : 0, keeps: name === "Done on an answer", told: 1 })),
+    { name: "Merge after which the task goes on", make: mate, card: GO_ON, button: "merge", ends: "active", merged: 1, keeps: true, told: 0 },
+    { name: "Discard", make: mate, card: MERGE, button: "discard", ends: "dropped", merged: 0, keeps: false, told: 1 },
+  ])("anywhere in $name ends as if there had been none", async ({ ends, merged, keeps, told, ...way }) => {
+    const calls = await callsOf(way);
+    expect(calls.length).toBeGreaterThan(3);
     for (let stopAt = 1; stopAt <= calls.length; stopAt += 1) {
-      const made = await mate();
-      const cardId = await shown(made, card);
+      const made = await way.make();
+      const cardId = await cardOf(made, way.card);
       let count = 0;
       let stopped = (): void => {};
       const stop = new Promise<void>((done) => (stopped = done));
@@ -471,21 +629,24 @@ describe("a stop of the backend", () => {
         made.run.stop();
         stopped();
       });
-      await made.press(cardId, button);
+      await made.press(cardId, way.button, 1, WORDS);
       await stop;
       // The call that was on its way ends, and nothing follows it.
       await new Promise((done) => setTimeout(done, 5));
       unwatch();
       made.run.cards.index.close = () => {};
-      const again = backend(made);
+      const again = made.again();
       again.landings.tryAll();
       await again.landings.settled();
+      await again.news.settled(made.folder);
       const where = `stopped at call ${stopAt} of ${calls.length}, ${calls[stopAt - 1] ?? ""}`;
-      expect(made.landed, where).toHaveLength(button === "merge" ? 1 : 0);
+      expect(made.landed, where).toHaveLength(merged);
       expect(made.outcomes(), where).toHaveLength(1);
-      expect(made.task().status, where).toBe(button === "discard" ? "dropped" : card === GO_ON ? "active" : "done");
-      expect(made.branches.includes(made.branch), where).toBe(card === GO_ON);
+      expect(made.task().status, where).toBe(ends);
+      expect(made.branches.includes(made.branch), where).toBe(keeps);
       expect((await made.card(cardId, again)).landing, where).toMatchObject({ status: "done" });
+      const texts = made.fake.sentAgentTexts.filter(({ tabId }) => tabId === STARTER).map(({ text }) => text);
+      expect(texts, where).toEqual(Array.from({ length: told }, () => expect.stringContaining(WORDS)));
       again.stop();
     }
   });
@@ -610,36 +771,6 @@ describe("the steps of their own around a merge", () => {
 });
 
 describe("work that is delivered as a pull request", () => {
-  const PULL = { number: 7, url: "https://github.com/nora/quizlab/pull/7" };
-
-  /** GitHub as the test sets it: `asked` names what Crew did there. */
-  const onGitHub = async (over: Partial<PullRequests> = {}): Promise<Mate & { did: string[] }> => {
-    const did: string[] = [];
-    const done = (what: string) => (): Promise<{ ok: true }> => {
-      did.push(what);
-      return Promise.resolve({ ok: true });
-    };
-    const pulls: PullRequests = {
-      problem: () => Promise.resolve(undefined),
-      publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message("0000000") }),
-      merge: ({ version, message }) => {
-        did.push(`merge ${version} ${message}`);
-        return Promise.resolve({ ok: true, commit: "5555555" });
-      },
-      leave: done("leave"),
-      mayDrop: done("mayDrop"),
-      drop: done("drop"),
-      isSent: () => Promise.resolve(true),
-      forget: () => done("forget")().then(() => undefined),
-      renew: done("renew"),
-      ...over,
-    };
-    const made = await mate({ pullRequests: pulls });
-    made.files.put({ ...made.task(), delivery: "direct-pr" });
-    return { ...made, did };
-  };
-  const MAINTAINED: Partial<PullRequests> = { publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message(""), maintainer: "liam/quizlab" }) };
-
   it("has a card with the pull request, whose Merge lands it on GitHub and leaves nothing here", async () => {
     const made = await onGitHub();
     expect(await made.emit()).toMatchObject({ status: "shown", pullRequest: PULL });
@@ -778,14 +909,6 @@ describe("work that is delivered as a pull request", () => {
 });
 
 describe("a note that is its task's answer", () => {
-  const NOTE = { title: "The quiz has 12 screens", id: "answer", body: "<p>Twelve.</p>", answering: true };
-  const asked = async (): Promise<Mate> => {
-    const made = await mate();
-    const task = made.task();
-    made.files.put({ ...task, intent: { ...task.intent, constraints: [{ kind: "read-only" }] } });
-    return made;
-  };
-
   it("says that its Done closes the task, also after a revision that is still a note", async () => {
     const made = await asked();
     const cardId = await shown(made, NOTE);

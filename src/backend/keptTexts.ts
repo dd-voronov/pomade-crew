@@ -22,9 +22,10 @@ export type KeptTexts = {
   /**
    * Keeps the text for the agent of this key and sends it as soon as it can. When it returns, the text is on
    * disk. A second text for the key goes after the first. Throws for a text Pomade can never send
-   * (`agentTextProblem`).
+   * (`agentTextProblem`). `once` names what the text tells of: a key is given one text of a name, however often
+   * it is asked, also after a stop.
    */
-  deliver(key: string, text: string): void;
+  deliver(key: string, text: string, once?: string): void;
   /** Resolves when everything the key waits with was sent, or a try said why not. */
   settled(key: string): Promise<void>;
   /** Whether the key's last text was delivered, and why not yet; null for a key with none. */
@@ -63,7 +64,8 @@ export function agentTextProblem(text: string, what: string): string | undefined
   return text.trimStart().startsWith("/") ? `${what} starts with "/".` : undefined;
 }
 
-type Kept = { waiting: string[]; deliveredAt: number | null };
+/** `told` holds the names of the texts that are given once. */
+type Kept = { waiting: string[]; deliveredAt: number | null; told?: string[] };
 type Entry = Kept & { key: string; why: DeliveryWait; heard: (() => void)[] };
 
 const RETRY_MS = 10_000;
@@ -72,10 +74,10 @@ const FILE_END = ".json";
 export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now = Date.now, retryMs = RETRY_MS }: KeptTextsOptions): KeptTexts {
   const entries = new Map<string, Entry>();
 
-  const keep = ({ key, waiting, deliveredAt }: Entry): void => {
+  const keep = ({ key, waiting, deliveredAt, told }: Entry): void => {
     const file = join(folder, `${key}${FILE_END}`);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, `${JSON.stringify({ waiting, deliveredAt } satisfies Kept)}\n`);
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ waiting, deliveredAt, ...(told ? { told } : {}) } satisfies Kept)}\n`);
     renameSync(`${file}.tmp`, file);
   };
 
@@ -83,8 +85,8 @@ export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now 
   for (const path of readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(FILE_END))) {
     const key = path.slice(0, -FILE_END.length);
     try {
-      const { waiting, deliveredAt } = JSON.parse(readFileSync(join(folder, path), "utf8")) as Kept;
-      entries.set(key, { key, waiting, deliveredAt, why: "sending", heard: [] });
+      const { waiting, deliveredAt, told } = JSON.parse(readFileSync(join(folder, path), "utf8")) as Kept;
+      entries.set(key, { key, waiting, deliveredAt, ...(told ? { told } : {}), why: "sending", heard: [] });
     } catch (error) {
       say(`${what} kept in ${path} cannot be read: ${String(error)}`);
     }
@@ -155,14 +157,17 @@ export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now 
   const tryAll = (): void => tryThese(entries.values());
 
   return {
-    deliver(key, text) {
+    deliver(key, text, once) {
       const problem = agentTextProblem(text, what);
       if (problem) throw new Error(problem);
       const known = entries.get(key);
-      const next: Entry = { key, why: known?.why ?? "sending", deliveredAt: known?.deliveredAt ?? null, waiting: [...(known?.waiting ?? []), text], heard: [] };
+      if (once !== undefined && known?.told?.includes(once)) return;
+      const told = once === undefined ? known?.told : [...(known?.told ?? []), once];
+      const next: Entry = { key, why: known?.why ?? "sending", deliveredAt: known?.deliveredAt ?? null, waiting: [...(known?.waiting ?? []), text], ...(told ? { told } : {}), heard: [] };
       keep(next);
       const entry = known ?? next;
       entry.waiting = next.waiting;
+      if (told) entry.told = told;
       entries.set(key, entry);
       tryThese([entry]);
     },

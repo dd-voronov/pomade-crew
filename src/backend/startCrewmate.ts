@@ -15,7 +15,7 @@ import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import type { AgentTabInfo } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
-import { parseSpawnIntent, type SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
+import { deliverableFor, parseSpawnIntent, type SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { NOTHING_SPAWNED } from "../process/ported/core/pi/crewTools.ts";
 import { resultSchemaRefusal } from "../process/ported/core/tasks/taskResult.ts";
 import { taskBranchStem } from "../process/ported/core/workspace/taskBranches.ts";
@@ -26,6 +26,7 @@ import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord }
 import { DEFAULT_AGENT, TASK_COMMAND } from "../tasks/taskCall.ts";
 import { crewSettings } from "./crewFolder.ts";
 import type { Git } from "./git.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
@@ -49,6 +50,8 @@ export type StartsOptions = {
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
   git: Git;
+  /** For work that is delivered as pull requests; without it such a start is refused. */
+  pullRequests?: Pick<PullRequests, "problem">;
   /** Pomade; undefined while it is away. */
   host: () => StartHost | undefined;
   say: (words: string) => void;
@@ -88,7 +91,7 @@ export function branchName(task: Pick<TaskRecord, "id" | "key" | "title">, taken
   return stop(`Every branch name for "${task.title}" is taken.`);
 }
 
-export function crewmateStarts({ files, index, state, workspace, git, host, say, now = Date.now }: StartsOptions): Starts {
+export function crewmateStarts({ files, index, state, workspace, git, pullRequests, host, say, now = Date.now }: StartsOptions): Starts {
   const startsFolder = join(state, "starts");
   mkdirSync(startsFolder, { recursive: true });
   const noteOf = (id: string): string => join(startsFolder, `${id}.json`);
@@ -179,8 +182,12 @@ export function crewmateStarts({ files, index, state, workspace, git, host, say,
     if (problem !== undefined) stop(`A crewmate works in a git worktree of its project, and ${problem}`);
     const read = crewSettings(folder);
     if (!read.ok) return stop(read.reason);
-    const { delivery } = read.settings;
-    if (delivery !== "local-only") stop(`${project.name} delivers as ${delivery} (.crew/settings.json), and Crew can deliver local-only work alone so far.`);
+    const delivery = params.delivery ?? read.settings.delivery;
+    if (delivery === "direct-pr" && deliverableFor(intent, undefined) === "change") {
+      // Said before the work, and not once it is done.
+      const unready = pullRequests ? await pullRequests.problem(folder) : "Crew cannot open pull requests here.";
+      if (unready !== undefined) stop(`This work is delivered as a pull request, and that cannot be done now. ${unready}`);
+    }
     const branches = await git.branches(folder);
     // Nothing waits between here and the start being kept, so two starts never take the same number.
     const id = randomBytes(4).toString("hex");

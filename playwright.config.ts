@@ -15,6 +15,7 @@ export default defineConfig({
     { name: "cards", testMatch: "cards.spec.ts" },
     { name: "crewmates", testMatch: "crewmates.spec.ts" },
     { name: "landing", testMatch: "landing.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "pull-requests", testMatch: "pull-requests.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [

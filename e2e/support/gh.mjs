@@ -54,7 +54,8 @@ const repositoryNamed = (name) => {
   // Real.
   return found ?? fail(`GraphQL: Could not resolve to a Repository with the name '${name}'. (repository)`);
 };
-const git = (repository, ...rest) => execFileSync("git", ["-C", repository.bare, "-c", "user.name=GitHub", "-c", "user.email=noreply@example.com", ...rest], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const GITHUB = { GIT_AUTHOR_NAME: "GitHub", GIT_AUTHOR_EMAIL: "noreply@example.com", GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: "noreply@example.com" };
+const git = (repository, ...rest) => execFileSync("git", ["-C", repository.bare, ...rest], { encoding: "utf8", env: { ...process.env, ...GITHUB }, stdio: ["ignore", "pipe", "pipe"] }).trim();
 const attempt = (run) => {
   try {
     return run();
@@ -136,6 +137,12 @@ if (group === "pr" && verb === "view") {
   Object.assign(numbered(args[2]), { title: flag("--title"), body: input });
   save();
   process.stdout.write(`${numbered(args[2]).url}\n`);
+} else if (group === "pr" && verb === "close") {
+  const pull = numbered(args[2]);
+  if (pull.state === "MERGED") fail(`X Pull request ${target}#${pull.number} (${pull.title}) can't be closed because it was already merged`);
+  shown(pull);
+  if (pull.state === "OPEN") pull.state = "CLOSED";
+  save();
 } else if (isMerge) {
   const pull = numbered(/pulls\/(\d+)\/merge$/.exec(args.find((arg) => arg.startsWith("repos/")))?.[1]);
   const request = JSON.parse(input);
@@ -171,6 +178,7 @@ if (group === "pr" && verb === "view") {
   git(into, "update-ref", base, sha);
   Object.assign(pull, { state: "MERGED", headRefOid: now.headRefOid, mergeCommit: { oid: sha } });
   save();
+  if (state.slowMergeMs) await new Promise((done) => setTimeout(done, state.slowMergeMs));
   if (state.loseMerge) fail(OUTAGES.offline[0]);
   print({ sha, merged: true, message: "Pull Request successfully merged" });
 } else {

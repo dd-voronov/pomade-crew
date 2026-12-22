@@ -147,7 +147,7 @@ export function mergeProblem(pullRequest: PullRequest, commit: string, now: numb
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
-export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base, mayMerge }: Place, { now, sleep }: Clock) {
+export function pullRequestsOf({ gh, git }: Runner, repo: string, { from, into, base, mayMerge }: Place, { now, sleep }: Clock) {
   const target = ["-R", nameOf(into)];
   const isFork = nameOf(from) !== nameOf(into);
   const refusalOf = (ran: Ran, otherwise: (said: string) => Refusal): Refusal => outageOf(ran, into.host) ?? otherwise(saidIn(ran));
@@ -183,16 +183,24 @@ export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base,
     }
   };
 
+  /**
+   * The pull request that is for a version of the branch: the open one, else the newest. A merged one whose head the
+   * version does not stand on was for the work before it.
+   */
+  const ofVersion = async (branch: string, commit: string): Promise<Answer<{ found: Listed | undefined }>> => {
+    const all = await listed(branch);
+    if (!all.ok) return all;
+    const found = all.found.find(({ state }) => state === "OPEN") ?? all.found[0];
+    const isOver = found?.state === "MERGED" && (await git(repo, ["merge-base", "--is-ancestor", found.headRefOid, commit])).code !== 0;
+    return { ok: true, found: isOver ? undefined : found };
+  };
+
   return {
     read,
 
     /** Opens the pull request of a branch pushed at `commit`, or gives the open one it has the new title and body. Done when it shows that commit. */
     async open(branch: string, commit: string, { title, body }: PullRequestText): Promise<Answer<{ number: number; url: string; created: boolean }>> {
-      const has = async (): Promise<Answer<{ found: Listed | undefined }>> => {
-        const all = await listed(branch);
-        return all.ok ? { ok: true, found: all.found.find(({ state }) => state === "OPEN") ?? all.found[0] } : all;
-      };
-      const before = await has();
+      const before = await ofVersion(branch, commit);
       if (!before.ok) return before;
       const { found } = before;
       if (found?.state === "MERGED") return refuse.alreadyMerged(found.mergeCommit?.oid ?? null, found.headRefOid === commit);
@@ -207,10 +215,21 @@ export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base,
       const head = isFork ? `${from.owner}:${branch}` : branch;
       const ran = await gh(repo, ["pr", "create", ...target, `--base=${base}`, `--head=${head}`, `--title=${title}`, "--body-file", "-"], body);
       // The answer may be lost after GitHub opened it.
-      const after = await has();
+      const after = await ofVersion(branch, commit);
       if (after.ok && after.found?.state === "OPEN") return (await showing(after.found.number, commit)) ?? { ok: true, number: after.found.number, url: after.found.url, created: true };
       if (ran.code !== 0) return refusalOf(ran, (said) => refuse.hostRefused("open the pull request", said));
       return after.ok ? refuse.unreadable("the new pull request", "it is not in the list yet") : after;
+    },
+
+    /** Closes the open pull request of a branch at `commit` without merging. There is none, or it is closed: done. */
+    async close(branch: string, commit: string): Promise<Answer<object>> {
+      const before = await ofVersion(branch, commit);
+      if (!before.ok) return before;
+      const { found } = before;
+      if (found?.state === "MERGED") return refuse.alreadyMerged(found.mergeCommit?.oid ?? null, true);
+      if (found?.state !== "OPEN") return { ok: true };
+      const ran = await gh(repo, ["pr", "close", String(found.number), ...target]);
+      return ran.code === 0 ? { ok: true } : refusalOf(ran, (said) => refuse.hostRefused("close the pull request", said));
     },
 
     /**

@@ -47,8 +47,9 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `resultSchema?` | the JSON Schema a report's `result` must fit |
 | `waitsOn?` | the ids of the tasks it waits on; one that is closed holds nothing |
 | `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
-| `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, lookedAt?, leftOut?, held? }` ("The merge card") |
+| `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, pushed?, lookedAt?, leftOut?, held? }` ("The merge card") |
 | `leftOut?` | every file Crew took out of the branch since its last landing, `{ path, hash, original, same, mode }`: `hash` is git's of the content, `original` the private file, from the workspace ("Private files") |
+| `pullRequest?` | `{ number, url }` of the pull request that shows its work, open until the task closes ("Pull requests") |
 | `putBack?` | the versions of files, `{ path, hash }`, the Owner let land though they are copies |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
@@ -105,7 +106,8 @@ goal, the constraints, the delivery, the rigor. It ends with one passage of Crew
 - where the project's main folder is, that the files git ignores are there, to read what the brief names, and
   to hand back in the report what has to change outside the worktree;
 - to commit on its branch, and never to push, open a pull request or merge: Crew does that;
-- to show its merge card when the work is done, and what Merge then does;
+- to show its merge card when the work is done, and what Merge then does; for `direct-pr`, that showing it opens the
+  pull request, and not to wait for the checks before it;
 - that `pomade-crew` is not for it;
 - the commands the ported texts name that Crew does not install: `COMMAND_INVENTORY` less the manifest's
   commands, so the list shortens as commands are built;
@@ -116,8 +118,9 @@ goal, the constraints, the delivery, the rigor. It ends with one passage of Crew
 In the project's main folder, made at its first start and never written over (`src/backend/crewFolder.ts`):
 
 - `.gitignore` with `*`, so git does not see the folder and the project's own `.gitignore` is not touched;
-- `settings.json`: `{ "delivery": "local-only" }`. `direct-pr` is a value Crew knows and cannot do: a start is
-  refused.
+- `settings.json`: `{ "delivery": "local-only" }`, which merges into main on this computer; `direct-pr` delivers
+  through a pull request on GitHub ("Pull requests"). It is the project's default: `start --delivery` chooses for one
+  task, and the record keeps what was chosen.
 
 ## Messages to a crewmate
 
@@ -189,6 +192,7 @@ shows its key and title. The rest of a card is in [cards](cards.md).
 | `after` | `close` or `continue`: what the merge leaves of the task |
 | `subject`, `body` | the message of the commit on main: `--squash-subject` and `--squash-body`, else the branch's one commit's, else the card's title over the subjects of its commits |
 | `lookedAt?`, `leftOut?` | the commit that was looked at, and the files kept out of it, as in the record's `leftOut` |
+| `pushed?` | the commit the pull request shows for this version, with `direct-pr` |
 | `held?` | why the card has no Merge now |
 
 - **Refused at `emit`,** with nothing shown: a task that delivers an answer or an operation; a merge that closes a
@@ -201,6 +205,8 @@ shows its key and title. The rest of a card is in [cards](cards.md).
 - **A step before the card** (`BeforeMergeCard`) may add one commit of Crew's and name the new head, or refuse the
   card with a reason: it takes copies of private files out.
 - Crew's own commits are left out of the message made from the branch's.
+- **One at a time:** while a card of a task is made ready, a second `emit` for it and a press on any of its cards are
+  refused, and while a press is carried out an `emit` is.
 
 ## Private files
 
@@ -226,7 +232,8 @@ shows its key and title. The rest of a card is in [cards](cards.md).
 - **Asked once:** a version in the record's `putBack` is no longer looked for. Another content at the path is.
 - **After the landing** the history's `landed` line has the files, each with whether it was put back, for the card.
 
-A push guard calls `copiesInHistory` with the folders of `privateFoldersOf` and the record's `putBack`.
+Before a push `copiesInHistory` looks through every commit it would send, with the same folders and the record's
+`putBack` ("Pull requests").
 
 ## Landing
 
@@ -273,8 +280,56 @@ stands in the way is waited for.
 
 - `BeforeMerge` runs after the press with the crewmate ended, and may add one commit on top of the card's version:
   the files the Owner put back.
-- `merges` maps a delivery to its `MergeWay`, which puts a version on main. `local-only` is `pomade-git merge`; a
-  delivery with none is refused.
+- `pullRequests` does for a `direct-pr` task what `pomade-git merge` does for a `local-only` one; without it such a
+  task is not started, shown or merged.
+
+## Pull requests
+
+`src/backend/pullRequests.ts` takes the work of a `direct-pr` task to GitHub, over the layer in
+`src/backend/github/`. It uses the person's own `gh` and git, and asks for nothing.
+
+**At the start** of work that is a change, Crew asks GitHub about the project first. With `gh` missing or signed out,
+no GitHub remote, or no right to push, the start is refused with what to do, and nothing is made.
+
+**When the merge card goes up,** after the copies of private files are out:
+
+1. **A version** is made: one commit with the branch's files and the card's message, on GitHub's main branch as it
+   was just fetched. The crewmate's branch keeps its own commits. A later version is one more commit on the last.
+2. **The guard** looks through every commit the push would send for copies of private files, and the message for the
+   name of a file that was left out. Either refuses the card, and nothing is pushed.
+3. **The push** goes to the branch of the same name, never forced. A branch there with commits Crew did not push is
+   refused.
+4. **The pull request** is opened, or the open one takes the new title and description. Its number is on the record
+   before the card is written, so a Discard finds it whatever becomes of the card.
+5. **The card** goes up with a line that links to the pull request.
+
+A refusal shows no card. The crewmate is told what to do, or that it is the captain's to do.
+
+**Merge** (`merge`) looks at the pull request and merges it as one commit, only at the version the card shows. The
+branch goes from GitHub, then here with its worktree. The main branch here is not touched: it is behind
+GitHub's until the Owner pulls. A file put back after the press makes a new version, pushed and waited for as any.
+
+| | |
+|---|---|
+| Waits, the card says for what | checks that run or have not reported; GitHub working out whether it can merge, not showing the new version yet, not reached, out of requests, or with a merge it did not confirm; `gh` missing or signed out |
+| Refused, the crewmate is back | a check that failed, by name; a missing review; a conflict with GitHub's main, or behind it where that is asked; closed on GitHub; other commits on the pull request |
+| Landed already | GitHub merged this very version, by Crew before a stop or by hand |
+
+A pull request that waits is asked about at most every 5 seconds, and every 5 minutes once GitHub says there were
+too many requests.
+
+**An account that may not merge there** gets a note in place of the merge card: the pull request is open, and its
+maintainer decides. Done closes the task as `done`. The pull request and its branch on GitHub stay; the branch and the
+worktree here go, unless the branch has work GitHub does not.
+
+**Discard** closes the pull request with no merge and takes Crew's branch off GitHub, after the branch and the worktree
+here are gone. It is refused when GitHub has merged the version already. When GitHub does not let Crew close it, the
+card says that it is still open.
+
+**A merge that leaves the task open** makes the branch again from GitHub's main, and the next card opens a new pull
+request.
+
+**What was sent** is kept in the repository's refs `refs/pomade-crew/`, and goes when the task closes.
 
 ## Check-backs and turns with no report
 
@@ -297,7 +352,7 @@ What is known of the turns is in the app's machine-local state, `turns/<owner>/<
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
+| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its crewmate, its worktree, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
@@ -333,6 +388,9 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
   killed during a landing; files left out and put back.
+- `e2e/pull-requests.spec.ts`: a merge card in a `direct-pr` project over a stand-in for `gh` and a repository on the
+  disk as GitHub's (`e2e/support/gh.mjs`): waiting for checks, a check that failed, Discard, the maintainer's note,
+  private files, and the backend killed after the merge.
 - `e2e/crewmates.spec.ts`: the built command and backend, a real repository, the kit's fake host, and a
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
@@ -342,6 +400,11 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - **Copies of private files that are not seen:** text pasted into another file; a private text rewritten by more than
   about half; a private file under 64 bytes; a picture saved again; a file that Git LFS keeps.
 - A file whose original goes away after it was left out is still named with it.
+- A crewmate starts from the main branch on this computer, which is behind GitHub's after a merge there until the
+  Owner pulls.
+- A check on a pull request that never ends keeps a press waiting. Closing the pull request on GitHub ends that.
+- When the card itself is refused after its version was pushed, the pull request shows the version until the next
+  card.
 - A project whose folder is not the top of its own repository gets no crewmate.
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor

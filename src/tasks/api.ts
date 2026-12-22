@@ -2,7 +2,7 @@
 // with it. Types and names only, so any side may read it.
 
 import type { Caller } from "../cards/api.ts";
-import type { LeftOut, TaskRecord, TaskRigor, TaskState } from "./record.ts";
+import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
 
 export const TASK_METHODS = {
   /** `StartRequest` → `StartAnswer`: records a task and starts its crewmate. */
@@ -34,6 +34,7 @@ export type StartParams = {
   delivery_note?: string;
   result_schema?: Record<string, unknown>;
   rigor?: TaskRigor;
+  delivery?: TaskDelivery;
   ticket?: string;
   agent?: string;
 };
@@ -114,12 +115,14 @@ export type TaskEvent =
  * What a press on a card of the task's did, by the card and the revision that was pressed; `words` is what the
  * Owner said with it. `landed`: the branch is on main as `commit`, null when it had landed before. `discarded`:
  * the branch was dropped at `tip`, from which git can still bring it back for a while. `closed`: the task ended
- * with its answer read; `branch` when that stays, since it holds work that is not on main.
+ * with its answer read; `branch` when that stays, since it holds work that is not on main. With the number of its
+ * `pullRequest`, `commit` is on GitHub's main; a drop closed it, unless it is `open`; a task that closed left it to
+ * its maintainer.
  */
-export type CardEvent = { at: number; cardId: string; revision: number; words?: string } & (
+export type CardEvent = { at: number; cardId: string; revision: number; words?: string; pullRequest?: number } & (
   /** `leftOut`: the copies of private files that were kept out of the card's version; `back` for one the Owner let land. */
   | { kind: "landed"; head: string; commit: string | null; subject: string; leftOut?: (LeftOut & { back: boolean })[] }
-  | { kind: "discarded"; branch: string; tip: string | null }
+  | { kind: "discarded"; branch: string; tip: string | null; open?: true }
   | { kind: "closed"; branch?: string }
 );
 

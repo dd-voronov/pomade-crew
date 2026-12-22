@@ -1,115 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "../../../e2e/support/github.ts";
-import { tempFolder } from "../tasks.fixture.ts";
-import { type GitHubOptions, type GitHubProject, gitHubOf } from "./gitHub.ts";
-import type { Answer, Refusal } from "./refusals.ts";
-
-const PROJECT = "nora/quizlab";
-const BRANCH = "crew/add-a-timer-1a2b";
-const TEXT = { title: "Add a timer", body: "## Intent\n\nA question closes after 30 seconds.\n" };
-/** An hour after the stand-in's pull requests last changed: a check that has not reported by now never will. */
-const NOW = Date.parse("2026-01-05T11:00:00Z");
-
-type World = {
-  repo: string;
-  worktree: string;
-  hub: StandInGitHub;
-  git(...args: string[]): string;
-  /** Git in a repository of the stand-in's. */
-  remote(...args: string[]): string;
-  /** Writes files in the crewmate's worktree and commits them; `null` takes one away. */
-  work(files: Record<string, string | null>, message?: string): void;
-  options: GitHubOptions;
-  project(options?: GitHubOptions): Promise<GitHubProject>;
-  /** The version of the branch as it is now, pushed. */
-  send(project: GitHubProject): Promise<string>;
-  slept: number[];
-};
-
-function value<T>(answer: Answer<T>): T {
-  if (!("text" in answer)) return answer;
-  throw new Error(`${answer.reason}: ${answer.text}`);
-}
-
-function refusal(answer: Answer<object>): Refusal {
-  if ("text" in answer) return answer;
-  throw new Error(`not refused: ${JSON.stringify(answer)}`);
-}
-
-function createWorld(): World {
-  const folder = tempFolder();
-  const repo = join(folder, "quizlab");
-  const env = {
-    PATH: "/usr/bin:/bin",
-    HOME: folder,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_AUTHOR_NAME: "Nora",
-    GIT_AUTHOR_EMAIL: "nora@example.com",
-    GIT_COMMITTER_NAME: "Nora",
-    GIT_COMMITTER_EMAIL: "nora@example.com",
-  };
-  const run = (at: string, args: string[]): string => execFileSync("git", ["-C", at, ...args], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
-  mkdirSync(repo);
-  run(repo, ["init", "-q", "-b", "main"]);
-  writeFileSync(join(repo, "quiz.txt"), "one\ntwo\nthree\n");
-  run(repo, ["add", "."]);
-  run(repo, ["commit", "-qm", "chore: start the quiz"]);
-  const hub = createStandInGitHub(join(folder, "github"), repo);
-  const bare = hub.addRepository(PROJECT);
-  run(repo, ["remote", "add", "origin", gitHubAddress(PROJECT)]);
-  run(repo, ["push", "-q", "origin", "main"]);
-  const worktree = join(folder, "worktree");
-  run(repo, ["worktree", "add", "-q", "-b", BRANCH, worktree]);
-  const slept: number[] = [];
-  const options: GitHubOptions = {
-    env: { ...env, PATH: `${hub.bin}:${env.PATH}` },
-    programFolders: [],
-    now: () => NOW,
-    sleep: (ms) => {
-      slept.push(ms);
-      return Promise.resolve();
-    },
-  };
-  const project = async (more: GitHubOptions = {}): Promise<GitHubProject> => value(await gitHubOf({ ...options, ...more }).project(repo)).project;
-  return {
-    repo,
-    worktree,
-    hub,
-    git: (...args) => run(repo, args),
-    remote: (...args) => run(bare, args),
-    work(files, message = "wip") {
-      for (const [name, text] of Object.entries(files)) {
-        if (text === null) rmSync(join(worktree, name));
-        else writeFileSync(join(worktree, name), text);
-      }
-      run(worktree, ["add", "-A"]);
-      run(worktree, ["commit", "-qm", message]);
-    },
-    options,
-    project,
-    async send({ branch }) {
-      const { version } = value(await branch.version({ branch: BRANCH, source: BRANCH, main: "main", subject: TEXT.title, body: TEXT.body }));
-      value(await branch.push(BRANCH, version));
-      return version.commit;
-    },
-    slept,
-  };
-}
-
-/** A world with a pull request open at one version of some work. */
-async function opened(): Promise<{ world: World; project: GitHubProject; number: number; head: string }> {
-  const world = createWorld();
-  world.work({ "timer.txt": "30\n" });
-  const project = await world.project();
-  const head = await world.send(project);
-  const { number } = value(await project.pullRequests.open(BRANCH, head, TEXT));
-  return { world, project, number, head };
-}
+import { gitHubAddress, type StandInGitHub, type StandInRepository } from "../../../e2e/support/github.ts";
+import { gitHubOf } from "./gitHub.ts";
+import { BRANCH, createWorld, opened, PROJECT, refusal, SAID, SHORT, TEXT, value, type World } from "./gitHub.fixture.ts";
+import type { Refusal } from "./refusals.ts";
 
 const run = (name: string, status: string, conclusion = "", more = {}) => ({
   __typename: "CheckRun",
@@ -230,9 +128,9 @@ describe("a version", () => {
     const world = createWorld();
     world.work({ "timer.txt": "30\n" });
     const { branch } = await world.project();
-    const input = { branch: BRANCH, source: BRANCH, main: "main", subject: TEXT.title, body: TEXT.body };
+    const input = { branch: BRANCH, source: BRANCH, main: "main", text: SAID };
     const first = value(await branch.version(input));
-    expect(value(await branch.version({ ...input, body: "Other words." }))).toEqual(first);
+    expect(value(await branch.version({ ...input, text: SHORT }))).toEqual(first);
     value(await branch.push(BRANCH, first.version));
     value(await branch.push(BRANCH, first.version));
     expect(value(await branch.version(input))).toEqual(first);
@@ -263,7 +161,7 @@ describe("a version", () => {
     // The person's own main has not heard of it.
     world.git("reset", "-q", "--hard", "main~1");
     const project = await world.project();
-    const { version } = value(await project.branch.version({ branch: BRANCH, source: BRANCH, main: "main", subject: "x", body: "" }));
+    const { version } = value(await project.branch.version({ branch: BRANCH, source: BRANCH, main: "main", text: SHORT }));
     expect(version.base).toBe(moved);
     value(await project.branch.push(BRANCH, version));
     expect(world.remote("diff", "--name-only", `main...${BRANCH}`)).toBe("timer.txt");
@@ -285,14 +183,14 @@ describe("a version", () => {
     execFileSync("git", ["-C", world.worktree, "reset", "-q", "--hard", "main"]);
     world.work({ "timer.txt": "30\n" });
     const { branch } = await world.project();
-    const answer = refusal(await branch.version({ branch: BRANCH, source: BRANCH, main: "main", subject: "x", body: "" }));
+    const answer = refusal(await branch.version({ branch: BRANCH, source: BRANCH, main: "main", text: SHORT }));
     expect(answer).toMatchObject({ reason: "base-not-pushed", text: expect.stringContaining("1 commit of the local main") });
   });
 
   it("is refused with nothing in it", async () => {
     const world = createWorld();
     const { branch } = await world.project();
-    expect(refusal(await branch.version({ branch: BRANCH, source: BRANCH, main: "main", subject: "x", body: "" })).reason).toBe("no-changes");
+    expect(refusal(await branch.version({ branch: BRANCH, source: BRANCH, main: "main", text: SHORT })).reason).toBe("no-changes");
   });
 
   it("is never pushed over a commit somebody else pushed", async () => {
@@ -300,7 +198,7 @@ describe("a version", () => {
     const theirs = world.remote("-c", "user.name=Liam", "-c", "user.email=liam@example.com", "commit-tree", `${head}^{tree}`, "-p", head, "-m", "a fix");
     world.remote("update-ref", `refs/heads/${BRANCH}`, theirs);
     world.work({ "timer.txt": "20\n" });
-    const input = { branch: BRANCH, source: BRANCH, main: "main", subject: "x", body: "" };
+    const input = { branch: BRANCH, source: BRANCH, main: "main", text: SHORT };
     expect(refusal(await project.branch.version(input))).toMatchObject({ reason: "branch-moved", text: expect.stringContaining(BRANCH) });
     expect(refusal(await project.branch.remove(BRANCH)).reason).toBe("branch-moved");
     // The same when it comes between making the version and pushing it.
@@ -315,7 +213,7 @@ describe("a version", () => {
     const world = createWorld();
     world.work({ "timer.txt": "30\n" });
     const project = await world.project();
-    const { version } = value(await project.branch.version({ branch: BRANCH, source: BRANCH, main: "main", subject: "x", body: "" }));
+    const { version } = value(await project.branch.version({ branch: BRANCH, source: BRANCH, main: "main", text: SHORT }));
     writeFileSync(join(world.hub.read().repositories[PROJECT]?.bare ?? "", "hooks/pre-receive"), "#!/bin/sh\necho 'Push cannot contain secrets' >&2\nexit 1\n", { mode: 0o755 });
     expect(refusal(await project.branch.push(BRANCH, version))).toMatchObject({ reason: "host-refused", text: expect.stringContaining("Push cannot contain secrets") });
   });
@@ -473,6 +371,36 @@ describe("merging", () => {
     world.hub.set({ loseMerge: true });
     const { mergeCommit } = value(await project.pullRequests.merge(number, head, TEXT));
     expect(world.remote("rev-parse", "main")).toBe(mergeCommit);
+  });
+});
+
+describe("after a pull request", () => {
+  it("closes it without merging, once or twice, and not when it is merged", async () => {
+    const { world, project, head } = await opened();
+    value(await project.pullRequests.close(BRANCH, head));
+    value(await project.pullRequests.close(BRANCH, head));
+    expect(world.hub.read().pulls[PROJECT]).toMatchObject([{ state: "CLOSED", mergeCommit: null }]);
+    expect(world.hub.calls().filter(([, verb]) => verb === "close")).toHaveLength(1);
+    const merged = await opened();
+    value(await merged.project.pullRequests.merge(merged.number, merged.head, TEXT));
+    expect(refusal(await merged.project.pullRequests.close(BRANCH, merged.head)).reason).toBe("already-merged");
+  });
+
+  it("goes on with a branch of the same name from GitHub's main, as a pull request of its own", async () => {
+    const { world, project, number, head } = await opened();
+    value(await project.pullRequests.merge(number, head, TEXT));
+    value(await project.branch.remove(BRANCH));
+    // As `pomade-git` makes it again: from the local main, which has not heard of the merge.
+    execFileSync("git", ["-C", world.worktree, "reset", "-q", "--hard", "main"]);
+    value(await project.branch.startFromBase(BRANCH, world.worktree));
+    expect(world.git("rev-parse", BRANCH)).toBe(world.remote("rev-parse", "main"));
+    expect(readFileSync(join(world.worktree, "timer.txt"), "utf8")).toBe("30\n");
+    world.work({ "timer.txt": "20\n" });
+    const second = await world.send(project);
+    expect(value(await project.pullRequests.open(BRANCH, second, TEXT))).toMatchObject({ number: 2, created: true });
+    // With more work on it, it is not moved.
+    value(await project.branch.startFromBase(BRANCH, world.worktree));
+    expect(readFileSync(join(world.worktree, "timer.txt"), "utf8")).toBe("20\n");
   });
 });
 

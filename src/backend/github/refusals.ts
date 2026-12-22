@@ -100,18 +100,18 @@ export const refuse = {
   closed: () => plain("closed", "The pull request was closed on GitHub without merging. Reopen it there to go on with it, or discard the work."),
   headMoved: () => plain("head-moved", "The pull request has moved on to another version than this one. Nothing was merged; look at the new version first."),
   draft: () => plain("draft", "The pull request is a draft on GitHub. Mark it as ready for review there, then try again."),
-  conflict: (base: string) => plain("conflict", `The pull request conflicts with ${base}. The conflict has to be solved on the branch, and the new version pushed.`),
+  conflict: (base: string) => plain("conflict", `The pull request conflicts with ${base}. A new version has to solve that, with GitHub's ${base} in it.`),
   checksFailed: (checks: Check[]): Refusal => ({
     ok: false,
     reason: "checks-failed",
     checks,
-    text: `${checks.length === 1 ? "A check" : `${checks.length} checks`} on the pull request did not pass: ${names(checks)}. Fix the cause and push a new version, or run the check again on GitHub.`,
+    text: `${checks.length === 1 ? "A check" : `${checks.length} checks`} on the pull request did not pass: ${names(checks)}. Fix the cause in a new version, or run the check again on GitHub.`,
   }),
   checksRunning: (checks: Check[]): Refusal => ({
     ok: false,
     reason: "checks-running",
     checks,
-    text: `${checks.length === 1 ? "A check" : `${checks.length} checks`} on the pull request ${checks.length === 1 ? "is" : "are"} still running: ${names(checks)}. It can merge when they pass.`,
+    text: `${checks.length === 1 ? "A check" : `${checks.length} checks`} on the pull request ${checks.length === 1 ? "is" : "are"} still running: ${names(checks)}. It can merge when ${checks.length === 1 ? "it passes" : "they pass"}.`,
   }),
   checksNotStarted: () =>
     plain("checks-not-started", "The pull request changed a moment ago and no check has reported on it yet. If none does within two minutes, Crew takes it that the repository has none."),
@@ -120,7 +120,7 @@ export const refuse = {
       "review-required",
       asked ? "A reviewer asked for changes on the pull request. Answer them on GitHub and have it approved, then try again." : "GitHub wants an approving review before this merges. Ask for one on the pull request, then try again.",
     ),
-  behind: (base: string) => plain("behind", `GitHub merges only a branch that is up to date with ${base}, and this one is behind it. Bring ${base} into the branch and push the new version.`),
+  behind: (base: string) => plain("behind", `GitHub merges only a branch that is up to date with ${base}, and this one is behind it. A new version needs GitHub's ${base} in it.`),
   blocked: () =>
     plain("blocked", "A rule of the repository holds this merge back, and GitHub does not say which to `gh`. The pull request's page on GitHub names it, by the merge button."),
   undecided: () => plain("undecided", "GitHub is still working out whether the pull request can merge. Try again in a minute."),

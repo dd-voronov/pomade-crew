@@ -53,19 +53,23 @@ export const MISSING_COMMANDS: readonly string[] = COMMAND_INVENTORY.map(({ name
 /** Absolute paths. */
 export type BriefPlaces = { project: string; worktree: string; branch: string };
 
+/** What a crewmate does with finished work, by how it is delivered. */
+const LOCAL_CARD = `- When the work is finished and committed, show its merge card with \`${CARD_COMMAND} emit\`, then report and end your turn. The card is for the version your branch has at that moment. On Merge, Crew ends this session, puts that version on main as one commit, and removes the branch and this worktree; \`--squash-subject\` and \`--squash-body\` give that commit's message. After any later commit the card has no Merge until you show it again under the same id. If the merge fails, this session comes back with the reason.`;
+const PULL_REQUEST_CARD = [
+  `- When the work is finished and committed, show its merge card with \`${CARD_COMMAND} emit\`, then report and end your turn. Showing the card is all of the delivery: Crew pushes the version your branch has at that moment as one commit, opens the pull request, and puts the card up. Give \`--squash-subject\` and \`--squash-body\`: they are the pull request's title and description and the merged commit's message.`,
+  "- Do not wait for the pull request's checks before the card. On the captain's Merge Crew ends this session, waits for them, merges the pull request on GitHub as one commit, and removes the branch and this worktree. When a check fails, a review is missing or GitHub's main branch conflicts, this session comes back with the reason.",
+  "- After any later commit the card has no Merge until you show it again under the same id, which adds that version to the pull request. To bring in what is new on GitHub's main branch, run `git fetch` and merge it from the remote into your branch.",
+].join("\n");
+
 /** Crew's own passage: where the crewmate works, what of Infinitary's instructions Crew does itself, and what is not there. */
-function crewPassage({ intent, ticket }: Briefed, { project, worktree, branch }: BriefPlaces): string {
+function crewPassage({ intent, ticket, delivery }: Briefed, { project, worktree, branch }: BriefPlaces): string {
   const change = deliverableFor(intent, undefined) === "change";
   return [
     "How this task runs in Crew. Where your instructions say otherwise, this holds:",
     `- Your worktree is ${worktree}, on branch ${branch}. Write there and nowhere else.`,
     `- The project's main folder is ${project}. The files git ignores, such as those in \`private/\`, are there and not in your worktree. Read there what this brief names. When something outside your worktree has to change, do not change it: hand the text back in your report.`,
     `- ${change ? "Commit your work on your branch. " : ""}Never push, open a pull request or merge: Crew does that itself.`,
-    ...(change
-      ? [
-          `- When the work is finished and committed, show its merge card with \`${CARD_COMMAND} emit\`, then report and end your turn. The card is for the version your branch has at that moment. On Merge, Crew ends this session, puts that version on main as one commit, and removes the branch and this worktree; \`--squash-subject\` and \`--squash-body\` give that commit's message. After any later commit the card has no Merge until you show it again under the same id. If the merge fails, this session comes back with the reason.`,
-        ]
-      : []),
+    ...(change ? [delivery === "direct-pr" ? PULL_REQUEST_CARD : LOCAL_CARD] : []),
     `- You may use sub-agents of your own. Start no crewmates: \`${TASK_COMMAND}\` is the first mate's.`,
     ...(MISSING_COMMANDS.length > 0
       ? [`- These commands your instructions name are not installed: ${MISSING_COMMANDS.map((name) => `\`${name}\``).join(", ")}. Go on without them, and say in your report what that leaves open.`]

@@ -6,6 +6,7 @@ import { CREW_AXI_COMMAND } from "../process/ported/core/axi/seatRegistry.ts";
 import { PORTED_TOOLS as CREW_TOOLS, SHAPE_GROUP_DESCRIPTION } from "../process/ported/core/pi/crewTools.ts";
 import { PORTED_TOOLS as TASK_TOOLS } from "../process/ported/core/pi/taskTools.ts";
 import type { ToolData } from "../process/tools/types.ts";
+import { DELIVERIES } from "./record.ts";
 import { fieldOf, toolNamed, without } from "./portedTool.ts";
 
 /** The command's name, as the ported texts call it; the manifest declares it. */
@@ -38,6 +39,11 @@ const parameters: JsonSchema = {
     delivery_note: fieldOf(SPAWN, "delivery_note"),
     result_schema: { ...fieldOf(SPAWN, "result_schema"), description: "A JSON Schema the result of the crewmate's report must fit; its brief prints it" },
     rigor: { ...fieldOf({ ...SPAWN, parameters: fieldOf(SPAWN, "shape") as ToolData["parameters"] }, "rigor_ask"), description: `${ruleOf("rigor_ask", SHAPE_GROUP_DESCRIPTION)} standard unless given.` },
+    delivery: {
+      type: "string",
+      enum: DELIVERIES,
+      description: "How finished work is delivered: local-only merges on the local main, direct-pr as a pull request on GitHub; the project's own setting, .crew/settings.json, unless given",
+    },
     ticket: { type: "string", description: "The Owner's ticket this work serves, as the project names it, such as QUIZ-T-12" },
     agent: { type: "string", description: `The id of the agent in Pomade's roster to start, ${DEFAULT_AGENT} unless given; its profile must have Full autonomy on` },
   },

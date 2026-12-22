@@ -53,7 +53,10 @@ its reason, in the kit's words where the kit has the check.
 - **A merge or discard button** needs a task to act on; for an agent with none its scope stands as the task id.
 - **`answering`** on a note of a crewmate whose task delivers an answer makes its button "Done", which closes the
   task (`noteDone.closesTask`). A revision that is still a note keeps it.
-- **`squash`** is Crew's own field, `{ subject, body? }`: the message a crewmate's merge lands with.
+- **`squash`** is Crew's own field, `{ subject, body? }`: the message a crewmate's merge lands with, and its pull
+  request's title and description.
+- **A line that names the pull request** (`src/cards/pullRequestLine.ts`) ends the body of a merge card whose work lands
+  through one. Where the account may not merge, the card is a note with the line on top.
 - **A message of the captain's** in the thread that no line answers makes the next revision answer it, with
   `reply`. Nothing in Crew writes such a message.
 - **`reply`** is a line on the card's thread, at most 4000 characters, whatever state the card was in: the
@@ -171,7 +174,7 @@ time.
   takes a press. A refusal gives its `reason` as a line under the head, and the card is read again.
 - **On a crewmate's card** Merge, Discard and a task's Done are Crew's to carry out ([tasks](tasks.md),
   "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. Discard asks once
-  more, in the line of a refusal.
+  more, in the line of a refusal, which names the pull request it closes.
 - **"Anything to add?"** (up to 4000 characters) is on every open card. On a note its words go with "Got it".
 - **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
 
@@ -298,7 +301,7 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]` |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, pullRequest, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null` |
 | `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |

@@ -55,6 +55,8 @@ export type CardViewProps = {
   landing?: CardLanding | null;
   /** The copies of private files that are kept out of what the card merges. */
   leftOut?: readonly CardLeftOut[];
+  /** The number of the open pull request the card's Discard closes. */
+  pullRequest?: number | null;
   /** What was given before, when the card was last on the screen. */
   draft?: CardDraft | undefined;
   /** After each change; undefined once there is nothing left to send. */
@@ -94,6 +96,7 @@ export function CardView({
   delivery,
   landing = null,
   leftOut = NONE_LEFT_OUT,
+  pullRequest = null,
   draft,
   onDraft,
   onAnswer,
@@ -146,7 +149,8 @@ export function CardView({
     const drops = action !== undefined && settleEffectOf(action) !== undefined;
     if (drops && warned !== `${revision}/${id}`) {
       setWarned(`${revision}/${id}`);
-      return setRefusal(`${label} deletes the branch and its worktree, with every commit that is not on main. Press ${label} again to do it.`);
+      const what = pullRequest === null ? "deletes the branch and its worktree" : `closes pull request #${pullRequest} without merging and deletes the branch, here and on GitHub, and its worktree`;
+      return setRefusal(`${label} ${what}, with every commit that is not on main. Press ${label} again to do it.`);
     }
     setWarned(undefined);
     setRefusal(undefined);
@@ -320,11 +324,20 @@ export function CardView({
 }
 
 const RUNNING = { merge: "Merging into main", discard: "Discarding the branch and its worktree", close: "Closing the task" };
+const RUNNING_PULL = { ...RUNNING, merge: "Merging the pull request", discard: "Closing the pull request and discarding the branch and its worktree" };
 const WAITING = { merge: "Not merged yet.", discard: "Not discarded yet.", close: "The task is not closed yet." };
 
 function landedWords(landing: Extract<CardLanding, { status: "done" }>): string {
-  if (landing.kind === "discard") return "Discarded the branch and its worktree";
-  if (landing.kind === "close") return landing.branch === undefined ? "Closed the task" : `Closed the task. The branch ${landing.branch} stays: it has work that is not on main`;
+  const { pullRequest } = landing;
+  if (landing.kind === "discard") {
+    if (pullRequest === undefined) return "Discarded the branch and its worktree";
+    return landing.open ? `Discarded the branch and its worktree. Pull request #${pullRequest} is still open: close it on GitHub` : `Closed pull request #${pullRequest} and discarded the branch and its worktree`;
+  }
+  if (landing.kind === "close") {
+    const left = pullRequest === undefined ? "" : `. Pull request #${pullRequest} stays open for its maintainer`;
+    return landing.branch === undefined ? `Closed the task${left}` : `Closed the task${left}. The branch ${landing.branch} stays: it has work that is not on ${pullRequest === undefined ? "main" : "GitHub"}`;
+  }
+  if (pullRequest !== undefined) return `Merged on GitHub${landing.commit === null ? "" : ` as ${landing.commit.slice(0, 7)}`}`;
   return landing.commit === null ? "Nothing was left to merge into main" : `Merged into main as ${landing.commit.slice(0, 7)}`;
 }
 
@@ -347,7 +360,7 @@ function Outcome({ saved, delivery, landing, now }: { landing: CardLanding | nul
         </OutcomeLine>
       )}
       {saved.state === "answered" && delivery?.status === "waiting" && <OutcomeLine now={now}>Not delivered yet. {delivery.reason}</OutcomeLine>}
-      {landing?.status === "running" && <OutcomeLine now={now}>{RUNNING[landing.kind]}</OutcomeLine>}
+      {landing?.status === "running" && <OutcomeLine now={now}>{(landing.pullRequest === undefined ? RUNNING : RUNNING_PULL)[landing.kind]}</OutcomeLine>}
       {landing?.status === "waiting" && (
         <OutcomeLine now={now}>
           {WAITING[landing.kind]} {landing.reason}

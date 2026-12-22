@@ -18,7 +18,7 @@ export type StandInRepository = {
   parent: { id: string; name: string; owner: { id: string; login: string } } | null;
 };
 
-export type StandInPull = { number: number; title: string; body: string; state: string; isDraft: boolean; headRefOid: string; from: string; mergeCommit: { oid: string } | null };
+export type StandInPull = { number: number; title: string; body: string; state: string; isDraft: boolean; headRefOid: string; from: string; mergeCommit: { oid: string } | null; updatedAt: string };
 
 export type StandInState = {
   /** The hosts other than github.com it is signed in to. */
@@ -41,6 +41,8 @@ export type StandInState = {
   /** GitHub does it, and its answer is lost. */
   loseCreate?: boolean;
   loseMerge?: boolean;
+  /** How long the answer to a merge takes once GitHub has done it. */
+  slowMergeMs?: number;
   refuseMerge?: string;
   baseMovedTimes?: number;
   /** A commit somebody else pushes just before the merge arrives. */

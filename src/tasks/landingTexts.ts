@@ -30,9 +30,9 @@ export function behindText(task: Named, offer: MergeOffer, held: { why: HeldWhy;
 const captainSaid = (words: string | undefined): string => (words ? ` The captain said with it: ${words}` : "");
 
 /** Tells a crewmate that its branch landed and its task goes on. */
-export function landedText(task: Named & Pick<TaskRecord, "branch">, { commit, words }: { commit: string | null; words?: string | undefined }): string {
-  const text = `Your branch ${task.branch ?? ""} and its worktree are made again from main, in the same folder.${captainSaid(words)}`;
-  return `${crewmateLine(task.key)} It landed on main here, and there is no pull request.\n\n${wake({ kind: "merge-continued", ok: true, change: `branch ${task.branch ?? ""}`, ...(commit !== null ? { head: commit.slice(0, 7) } : {}), text })}`;
+export function landedText(task: Named & Pick<TaskRecord, "branch">, { commit, words, isPullRequest }: { commit: string | null; words?: string | undefined; isPullRequest: boolean }): string {
+  const text = `Your branch ${task.branch ?? ""} and its worktree are made again from ${isPullRequest ? "GitHub's main branch" : "main"}, in the same folder.${captainSaid(words)}`;
+  return `${crewmateLine(task.key)} ${isPullRequest ? "Its pull request is merged on GitHub." : "It landed on main here, and there is no pull request."}\n\n${wake({ kind: "merge-continued", ok: true, change: `branch ${task.branch ?? ""}`, ...(commit !== null ? { head: commit.slice(0, 7) } : {}), text })}`;
 }
 
 /** Tells a crewmate that the press on its card could not be carried out. */
@@ -44,9 +44,9 @@ export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId
 }
 
 /** Tells the agent that started a crewmate what became of a press that did not merge. */
-export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined }): string {
-  const { chose, why, back = false, words } = outcome;
-  const said = why === undefined ? discardedText() : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
+export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined; pullRequest?: { number: number; open: boolean } }): string {
+  const { chose, why, back = false, words, pullRequest } = outcome;
+  const said = why === undefined ? discardedText(pullRequest && `Pull request #${pullRequest.number} is ${pullRequest.open ? "still open on GitHub: Crew could not close it" : "closed"}.`) : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
   return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome: `${said}${captainSaid(words)}` })}`;
 }
 

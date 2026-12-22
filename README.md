@@ -57,6 +57,11 @@ When its turn ends, its report is typed into the session that started it. It sho
 card: on **Merge** Crew ends the crewmate, puts the version the card shows on main as one commit, and removes the
 branch and the worktree. If that fails, main stays as it was and the crewmate comes back with the reason.
 
+A project can deliver through pull requests on GitHub instead, with `{ "delivery": "direct-pr" }` in its
+`.crew/settings.json`, or for one task with `pomade-crew start --delivery direct-pr`. The card then comes up with a
+pull request, and **Merge the pull request** waits for its checks and merges it on GitHub. This needs `gh`, signed in
+with `gh auth login`.
+
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
 Pomade's `pomade-git` with the operations `worktree`, `merge` and `remove`. The tasks are files in
 `<workspace>/Apps/pomade-crew/tasks/`; the project's settings are in its `.crew/settings.json`. More:

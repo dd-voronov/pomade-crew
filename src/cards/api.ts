@@ -30,6 +30,9 @@ export const CARD_METHODS = {
 export const CARDS_CHANGED = "cards.changed";
 export type CardsChanged = { cards: { cardId: string; owner: CardOwner | null }[] };
 
+/** A pull request on GitHub: its number, and its page's address. */
+export type PullRequestName = { number: number; url: string };
+
 /** Where a command runs: the terminal tab and the project it was opened in. */
 export type Caller = { tabId: string; projectId: string };
 
@@ -45,9 +48,18 @@ export type EmitRequest = {
 export type EmitAnswer =
   /**
    * `pictures`: how many Crew keeps a copy of for this version. `leftOut`: the copies of private files that Crew took
-   * out of the branch, each with its original's absolute path, and the commit the branch is at now.
+   * out of the branch, each with its original's absolute path, and the commit the branch is at now. `pullRequest`:
+   * the one that shows this version; with a `maintainer`, the repository's, the card is a note and they merge.
    */
-  | { status: "shown"; cardId: string; title: string; revision: number; pictures: number; leftOut?: { head: string; files: { path: string; original: string }[] } }
+  | {
+      status: "shown";
+      cardId: string;
+      title: string;
+      revision: number;
+      pictures: number;
+      leftOut?: { head: string; files: { path: string; original: string }[] };
+      pullRequest?: PullRequestName & { maintainer?: string };
+    }
   /** The checks refused the card; nothing was written. The words are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of an `emit_card` call. */
@@ -135,13 +147,16 @@ export type CardDelivery = { status: "delivered"; at: number } | { status: "wait
 /**
  * What the press on a card that acts on its task became: a merge, a drop of the branch, or the close of a task
  * whose answer was read. The reason is for a person. `branch`: that branch stays, with work that is not on main.
+ * `pullRequest`: the number of the one the work is in; the merge is GitHub's then, and `open` says that a drop did
+ * not close it.
  */
-export type CardLanding =
+export type CardLanding = { pullRequest?: number } & (
   | { status: "running"; kind: "merge" | "discard" | "close" }
   | { status: "waiting"; kind: "merge" | "discard" | "close"; reason: string }
   | { status: "done"; kind: "merge"; at: number; commit: string | null }
-  | { status: "done"; kind: "discard"; at: number; tip: string | null }
-  | { status: "done"; kind: "close"; at: number; branch?: string };
+  | { status: "done"; kind: "discard"; at: number; tip: string | null; open?: true }
+  | { status: "done"; kind: "close"; at: number; branch?: string }
+);
 
 /**
  * A copy of a private file that was kept out of what a merge card lands. `original` is the private file, from the
@@ -165,6 +180,8 @@ export type ReadAnswer =
       /** `null` for a card whose press acts on no task. */
       landing: CardLanding | null;
       leftOut: CardLeftOut[];
+      /** The number of the pull request the card's task has open now, which its Discard closes. */
+      pullRequest: number | null;
       openAgent: AgentReach;
     }
   | { status: "newer" | "broken"; reason: string }

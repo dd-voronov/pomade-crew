@@ -70,11 +70,11 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
     case "followup":
       return { at: time(event.at), event: "follow-up filed", text: `${event.key} ${event.title}${event.blocks ? " (this task waits on it)" : ""}` };
     case "landed":
-      return { at: time(event.at), event: "landed", text: `${event.commit === null ? "nothing was left to merge" : `on main as ${event.commit.slice(0, 7)}: ${event.subject}`}${saying(event.words)}` };
+      return { at: time(event.at), event: "landed", text: `${event.commit === null ? "nothing was left to merge" : `${event.pullRequest === undefined ? "on main" : `pull request #${event.pullRequest}, on GitHub`} as ${event.commit.slice(0, 7)}: ${event.subject}`}${saying(event.words)}` };
     case "discarded":
-      return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${saying(event.words)}` };
+      return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} ${event.open ? "is still open" : "is closed"}`}${saying(event.words)}` };
     case "closed":
-      return { at: time(event.at), event: "closed", text: `its answer was read${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${saying(event.words)}` };
+      return { at: time(event.at), event: "closed", text: `its answer was read${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
     case "stopped":
       return { at: time(event.at), event: "stopped", text: "its crewmate's session was ended" };
     case "filed":
@@ -113,6 +113,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     delivery: task.delivery,
     ...(task.branch !== undefined ? { branch: task.branch } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
+    ...(task.pullRequest ? { pull_request: task.pullRequest.url } : {}),
     folder,
     created: time(task.createdAt),
     ...(task.startedAt !== undefined ? { started: time(task.startedAt) } : {}),

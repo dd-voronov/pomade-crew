@@ -22,7 +22,10 @@ import { type Answer, answerLine, type Call, type CommandDeps, ownCommandOf, typ
 
 /** How many cards an answer lists unless `--limit` says. */
 const LISTED = 30;
-/** A merge card goes up after its branch is compared with every private file. */
+/**
+ * A merge card goes up after its branch is compared with every private file, and its version may have to be pushed and
+ * shown by a pull request: the longest Pomade lets a call take.
+ */
 const EMIT_MS = 60_000;
 
 type Connection = AppToolConnection & Reached;
@@ -30,9 +33,11 @@ type Connection = AppToolConnection & Reached;
 const time = (at: number): string => new Date(at).toISOString();
 
 /** What `emit` prints for a card that is up. */
-function shownWords({ title, cardId, pictures, leftOut }: Extract<EmitAnswer, { status: "shown" }>): string {
+function shownWords({ title, cardId, pictures, leftOut, pullRequest }: Extract<EmitAnswer, { status: "shown" }>): string {
   const kept = pictures === 0 ? "" : `. Crew keeps ${pictures === 1 ? "a copy of 1 picture" : `copies of ${pictures} pictures`} with it.`;
-  const shown = `Card shown: ${title} (${cardId})${kept}`;
+  const merges = pullRequest?.maintainer === undefined ? "Merge waits for its checks" : `The account here cannot merge it, so the card is a note, and the maintainer of ${pullRequest.maintainer} decides`;
+  const pushed = pullRequest ? `${kept === "" ? "." : ""} Pull request #${pullRequest.number} shows this version: ${pullRequest.url} ${merges}.` : "";
+  const shown = `Card shown: ${title} (${cardId})${kept}${pushed}`;
   return leftOut ? `${shown}\n\n${leftOutText(leftOut.files)}\nYour branch is at ${leftOut.head.slice(0, 7)} now, which is what the card shows.` : shown;
 }
 

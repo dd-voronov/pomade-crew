@@ -23,6 +23,7 @@ import {
 import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
+import { asNote, withPullRequestLine } from "../cards/pullRequestLine.ts";
 import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { AnswerDelivery } from "./answerDelivery.ts";
@@ -51,7 +52,7 @@ export type CardTasks = {
   /** The task a key or an id names, those of the project first. */
   named(ref: string, projectId: string): TaskRecord | undefined;
   mergeCards: Pick<MergeCards, "offer" | "shapeRefusal" | "keep">;
-  landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut">;
+  landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
 };
 
 export type CardServiceOptions = {
@@ -208,8 +209,12 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       if (shape !== undefined) return answer({ status: "refused", refusal: shape });
       const offered = own && after !== undefined ? await tasks.mergeCards.offer(own.task, { title: params.title, after, ...(squash ? { squash } : {}) }) : undefined;
       if (offered && !offered.ok) return answer({ status: "refused", refusal: offered.refusal });
+      const { pullRequest, maintainer } = offered ?? {};
+      const named = (text: string): string => (pullRequest ? withPullRequestLine(text, pullRequest, maintainer) : text);
+      const isAnswer = own !== undefined && params.answering === true && deliverableFor(own.task.intent, undefined) === "answer";
       const made = emitCard(store, {
-        params,
+        // The maintainer merges, so there is nothing to press but Done.
+        params: { ...(maintainer === undefined ? params : asNote(params)), ...(params.body !== undefined ? { body: named(params.body) } : {}) },
         // A merge or a discard acts on a task, and the work of an agent with none is one, under its session's name.
         writer: { ...writer, ...(settles && !own ? { taskId: writer.scope } : {}) },
         owner,
@@ -222,22 +227,30 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
             ? { taskClosed: (id: string) => id === own.task.id && !isOpen(own.task), rigor: own.task.rigor, pullRequest: own.task.delivery === "direct-pr", ownCopy: own.task.worktreeDir !== undefined }
             : {}),
         },
-        ...(own && params.answering === true && isOpen(own.task) && deliverableFor(own.task.intent, undefined) === "answer" ? { answers: own.task.key } : {}),
+        ...(own && isOpen(own.task) && (isAnswer || (maintainer !== undefined && after === "close")) ? { answers: own.task.key } : {}),
         agent,
         now: now(),
         newId: randomBytes(4).toString("hex"),
         ...(cwd !== undefined ? { cwd } : {}),
-        ...(bodyFile !== undefined ? { bodyFile } : {}),
+        ...(bodyFile !== undefined ? { bodyFile: named(bodyFile) } : {}),
       });
       if (made.status !== "shown") {
         return answer(made.status === "refused" ? made : invalid("A reply alone is the first mate's."));
       }
       const { card, revision } = made.saved;
-      if (own) tasks.mergeCards.keep(own.folder, card.id, offered?.offer);
+      if (own) tasks.mergeCards.keep(own.folder, card.id, maintainer === undefined ? offered?.offer : undefined);
       changed({ cards: [{ cardId: card.id, owner: made.saved.owner }] });
       const { head = "", leftOut = [] } = offered?.offer ?? {};
       const files = leftOut.map(({ path, original }) => ({ path, original: resolve(workspace, original) }));
-      return answer({ status: "shown", cardId: card.id, title: card.title, revision, pictures: made.pictures, ...(files.length > 0 ? { leftOut: { head, files } } : {}) });
+      return answer({
+        status: "shown",
+        cardId: card.id,
+        title: card.title,
+        revision,
+        pictures: made.pictures,
+        ...(files.length > 0 ? { leftOut: { head, files } } : {}),
+        ...(pullRequest ? { pullRequest: { ...pullRequest, ...(maintainer !== undefined ? { maintainer } : {}) } } : {}),
+      });
     },
 
     [CARD_METHODS.list]: async (raw) => answer(store.index.list(await queryOf(paramsOf(raw)))),
@@ -265,6 +278,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
         delivery: delivery.of(place),
         landing: tasks.landings.of(place, read.saved),
         leftOut: tasks.landings.leftOut(place, read.saved),
+        pullRequest: tasks.landings.pullRequestOf(read.saved),
         openAgent: await reachOf(place),
       });
     },

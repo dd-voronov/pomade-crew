@@ -129,6 +129,7 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
         delivery={card.delivery}
         landing={card.landing}
         leftOut={card.leftOut}
+        pullRequest={card.pullRequest}
         draft={drafts.get(draftKey)}
         onDraft={keepDraft}
         onAnswer={answer}

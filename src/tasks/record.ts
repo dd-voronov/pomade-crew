@@ -5,6 +5,7 @@
 
 import { cardOwnerFolder, type CardOwner, WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 
+import type { PullRequestName } from "../cards/api.ts";
 import { type JsonSchema, shapeProblem } from "../cards/callShape.ts";
 import type { SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
 
@@ -45,6 +46,8 @@ export type MergeOffer = {
   after: "close" | "continue";
   subject: string;
   body: string;
+  /** The commit the pull request shows for this version, when the work lands through one. */
+  pushed?: string;
   /** The commit whose files were looked at before the card went up, and those that were kept out. */
   lookedAt?: string;
   leftOut?: LeftOut[];
@@ -84,6 +87,8 @@ export type TaskRecord = {
   testPath?: string;
   /** The JSON Schema the result of its crewmate's report must fit. */
   resultSchema?: Record<string, unknown>;
+  /** Where its work is on GitHub, when it is delivered as a pull request. */
+  pullRequest?: PullRequestName;
   /** One for each open merge card of its crewmate's. */
   offers?: MergeOffer[];
   /** Every file Crew took out of the branch since its last landing. */
@@ -140,6 +145,7 @@ const SHAPE: JsonSchema = {
     discoveredFrom: text,
     testPath: text,
     resultSchema: { type: "object", additionalProperties: true },
+    pullRequest: { type: "object", additionalProperties: true, required: ["number", "url"], properties: { number: whole, url: text } },
     offers: {
       type: "array",
       items: {
@@ -152,6 +158,7 @@ const SHAPE: JsonSchema = {
           after: { type: "string", enum: ["close", "continue"] },
           subject: text,
           body: text,
+          pushed: text,
           lookedAt: text,
           leftOut: LEFT_OUT,
           held: { type: "object", additionalProperties: true, required: ["why"], properties: { why: { type: "string", enum: ["committed", "uncommitted", "gone"] }, current: text } },

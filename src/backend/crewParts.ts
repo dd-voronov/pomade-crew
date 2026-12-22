@@ -18,10 +18,11 @@ import type { Git } from "./git.ts";
 import { type KeptTexts, keptTexts } from "./keptTexts.ts";
 import { type BeforeMergeCard, type MergeCards, mergeCards } from "./mergeCards.ts";
 import { taskOfCaller } from "./ownTasks.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import { crewmateStarts, type Starts } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
-import { type BeforeMerge, type TaskLandings, type TaskLandingsOptions, taskLandings } from "./taskLandings.ts";
+import { type BeforeMerge, type TaskLandings, taskLandings } from "./taskLandings.ts";
 import { isOpen, taskOfId } from "./taskWaits.ts";
 
 export type CrewPartsOptions = {
@@ -43,7 +44,8 @@ export type CrewPartsOptions = {
   /** Steps of their own around a merge card and its landing; without them there is nothing to do there. */
   beforeMergeCard?: BeforeMergeCard;
   beforeMerge?: BeforeMerge;
-  merges?: TaskLandingsOptions["merges"];
+  /** GitHub, for the tasks that are delivered as pull requests; without it there are none. */
+  pullRequests?: PullRequests;
 };
 
 export type CrewParts = {
@@ -64,7 +66,7 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, merges, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"]): KeptTexts => keptTexts({ folder: join(state, folder), what, agentOf, agentTabs, changed: () => {}, say, now });
@@ -84,7 +86,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     say,
     now,
   });
-  const merge = mergeCards({ files, index, store, workspace, git, isLanding: (folder) => landings.isLanding(folder), messages, changed, say, now, ...(beforeMergeCard ? { beforeMergeCard } : {}) });
+  const merge = mergeCards({ files, index, store, workspace, git, isLanding: (folder) => landings.isLanding(folder), messages, changed, say, now, ...(beforeMergeCard ? { beforeMergeCard } : {}), ...(pullRequests ? { pullRequests } : {}) });
   const end = endCrewmate({ agentTabs, crewmates, turns, say });
   const landings: TaskLandings = taskLandings({
     files,
@@ -104,9 +106,9 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     say,
     now,
     ...(beforeMerge ? { beforeMerge } : {}),
-    ...(merges ? { merges } : {}),
+    ...(pullRequests ? { pullRequests } : {}),
   });
-  const starts = crewmateStarts({ files, index, state, workspace, git, host, say, now });
+  const starts = crewmateStarts({ files, index, state, workspace, git, host, say, now, ...(pullRequests ? { pullRequests } : {}) });
   return {
     crewmates,
     messages,

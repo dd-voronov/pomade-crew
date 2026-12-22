@@ -16,6 +16,7 @@ import type { TaskRecord } from "../tasks/record.ts";
 import { cardService } from "./cardService.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
 import type { Git } from "./git.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskService } from "./taskService.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
@@ -606,24 +607,173 @@ describe("the steps of their own around a merge", () => {
     if (landings === 1) expect(made.outcomes()).toMatchObject([{ head: "4444444" }]);
     else expect((await made.card(cardId)).saved.state).toBe("open");
   });
+});
 
-  it("a delivery of another kind lands its own way", async () => {
-    const ways: string[] = [];
-    const made = await mate({
-      merges: {
-        "direct-pr": ({ version, message }) => {
-          ways.push(`${version} ${message}`);
-          return Promise.resolve({ ok: true, commit: "5555555" });
-        },
+describe("work that is delivered as a pull request", () => {
+  const PULL = { number: 7, url: "https://github.com/nora/quizlab/pull/7" };
+
+  /** GitHub as the test sets it: `asked` names what Crew did there. */
+  const onGitHub = async (over: Partial<PullRequests> = {}): Promise<Mate & { did: string[] }> => {
+    const did: string[] = [];
+    const done = (what: string) => (): Promise<{ ok: true }> => {
+      did.push(what);
+      return Promise.resolve({ ok: true });
+    };
+    const pulls: PullRequests = {
+      problem: () => Promise.resolve(undefined),
+      publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message("0000000") }),
+      merge: ({ version, message }) => {
+        did.push(`merge ${version} ${message}`);
+        return Promise.resolve({ ok: true, commit: "5555555" });
+      },
+      leave: done("leave"),
+      mayDrop: done("mayDrop"),
+      drop: done("drop"),
+      isSent: () => Promise.resolve(true),
+      forget: () => done("forget")().then(() => undefined),
+      renew: done("renew"),
+      ...over,
+    };
+    const made = await mate({ pullRequests: pulls });
+    made.files.put({ ...made.task(), delivery: "direct-pr" });
+    return { ...made, did };
+  };
+  const MAINTAINED: Partial<PullRequests> = { publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message(""), maintainer: "liam/quizlab" }) };
+
+  it("has a card with the pull request, whose Merge lands it on GitHub and leaves nothing here", async () => {
+    const made = await onGitHub();
+    expect(await made.emit()).toMatchObject({ status: "shown", pullRequest: PULL });
+    const cardId = made.task().offers?.[0]?.cardId ?? "";
+    expect(made.task()).toMatchObject({ pullRequest: PULL, offers: [{ head: "1111111", pushed: "9999999" }] });
+    const open = await made.card(cardId);
+    expect(open.saved.card.actions.map(({ label }) => label)).toEqual(["Discard", "Merge the pull request"]);
+    expect(open.saved.card.body).toContain(`<a href="${PULL.url}">Pull request #7</a>`);
+    expect(open.pullRequest).toBe(7);
+    await made.press(cardId, "merge");
+    await made.run.landings.settled();
+    expect(made.did).toEqual(["merge 1111111 Add the quiz timer", "leave"]);
+    expect(made.landed).toEqual([]);
+    expect(made.branches).toEqual(["main"]);
+    expect(made.task()).toMatchObject({ status: "done", pullRequest: PULL });
+    expect((await made.card(cardId)).landing).toEqual({ status: "done", kind: "merge", at: NOW, commit: "5555555", pullRequest: 7 });
+  });
+
+  it("names the pull request once, however often the agent sends the line back", async () => {
+    const made = await onGitHub();
+    const cardId = await shown(made);
+    const { body } = (await made.card(cardId)).saved.card;
+    await shown(made, { ...MERGE, body });
+    expect((await made.card(cardId)).saved.card.body.match(/Pull request #7/g)).toHaveLength(1);
+  });
+
+  it("takes no press while a card of the task is being made ready, and makes one ready at a time", async () => {
+    let go = (): void => {};
+    let isHeld = false;
+    const made = await onGitHub({
+      publish: async ({ message }) => {
+        if (isHeld) await new Promise<void>((done) => (go = done));
+        return { ok: true, pullRequest: PULL, pushed: "9999999", message: await message("") };
       },
     });
-    made.files.put({ ...made.task(), delivery: "direct-pr" });
+    const cardId = await shown(made);
+    isHeld = true;
+    const second = made.emit();
+    await vi.waitFor(() => expect(made.run.mergeCards.isOffering(made.folder)).toBe(true));
+    expect(await made.press(cardId, "merge")).toMatchObject({ status: "refused", reason: expect.stringContaining("Press again") });
+    expect(await made.press(cardId, "discard")).toMatchObject({ status: "refused" });
+    expect(await made.emit({ ...MERGE, id: "again" })).toMatchObject({ status: "refused", refusal: expect.stringContaining("still making a card") });
+    await vi.waitFor(() => {
+      go();
+      expect(made.run.mergeCards.isOffering(made.folder)).toBe(false);
+    });
+    expect(await second).toMatchObject({ status: "shown", revision: 2 });
+    expect(made.did).toEqual([]);
+    expect(await made.press(cardId, "merge", 2)).toMatchObject({ status: "answered" });
+  });
+
+  it("keeps the pull request on the task when the card itself is refused, so that a Discard finds it", async () => {
+    const made = await onGitHub();
+    const { required_actions: _none, ...unready } = MERGE as unknown as Record<string, unknown>;
+    expect(await made.emit(unready as unknown as EmitCardParams)).toMatchObject({ status: "refused" });
+    expect(made.task().pullRequest).toEqual(PULL);
+  });
+
+  it("waits after the merge until the branch is off GitHub, and never merges twice", async () => {
+    let away = true;
+    const made = await onGitHub({ leave: () => Promise.resolve(away ? { ok: false, waits: true, reason: "GitHub could not be reached. Crew tries again." } : { ok: true }) });
     const cardId = await shown(made);
     await made.press(cardId, "merge");
     await made.run.landings.settled();
-    expect(ways).toEqual(["1111111 Add the quiz timer"]);
-    expect(made.asked).not.toContain(`merge ${made.branch}`);
-    expect(made.outcomes()).toMatchObject([{ commit: "5555555" }]);
+    expect((await made.card(cardId)).landing).toMatchObject({ status: "waiting", pullRequest: 7, reason: expect.stringContaining("could not be reached") });
+    expect(made.branches).toContain(made.branch);
+    away = false;
+    made.run.landings.tryAll();
+    await made.run.landings.settled();
+    expect(made.did).toEqual(["merge 1111111 Add the quiz timer"]);
+    expect(made.task().status).toBe("done");
+  });
+
+  it("goes on from GitHub's main after a merge that does not close the task", async () => {
+    const made = await onGitHub();
+    const cardId = await shown(made, GO_ON);
+    await made.press(cardId, "merge");
+    await made.run.landings.settled();
+    expect(made.did.slice(1)).toEqual(["leave", "renew"]);
+    expect(made.branches).toContain(made.branch);
+    expect(made.task().status).toBe("active");
+    expect(made.task()).not.toHaveProperty("pullRequest");
+    expect((await made.card(cardId)).landing).toMatchObject({ commit: "5555555", pullRequest: 7 });
+  });
+
+  it.each([
+    ["closes the pull request", undefined, "is closed"],
+    ["says so when GitHub did not let it", true as const, "is still open on GitHub"],
+  ])("Discard drops the branch and %s", async (_what, open, words) => {
+    const made = await onGitHub({ drop: () => Promise.resolve({ ok: true, ...(open ? { open } : {}) }) });
+    const cardId = await shown(made);
+    await made.press(cardId, "discard");
+    await made.run.landings.settled();
+    expect(made.branches).toEqual(["main"]);
+    expect(made.task().status).toBe("dropped");
+    expect((await made.card(cardId)).landing).toEqual({ status: "done", kind: "discard", at: NOW, tip: "1111111", pullRequest: 7, ...(open ? { open } : {}) });
+    await vi.waitFor(() => expect(made.fake.sentAgentTexts).toMatchObject([{ text: expect.stringContaining(`Pull request #7 ${words}`) }]));
+  });
+
+  it("Discard drops nothing when GitHub has merged the work", async () => {
+    const made = await onGitHub({ mayDrop: () => Promise.resolve({ ok: false, waits: false, reason: "It is merged already." }) });
+    const cardId = await shown(made);
+    await made.press(cardId, "discard");
+    await made.run.landings.settled();
+    expect(made.branches).toContain(made.branch);
+    expect((await made.card(cardId)).saved.state).toBe("open");
+    expect(made.did).toEqual([]);
+  });
+
+  it("is a note for the maintainer where the account cannot merge; its Done closes the task and leaves the pull request", async () => {
+    const made = await onGitHub(MAINTAINED);
+    const answer = await made.emit();
+    expect(answer).toMatchObject({ status: "shown", pullRequest: { ...PULL, maintainer: "liam/quizlab" } });
+    const cardId = `card-${made.task().id}-timer`;
+    const { card } = (await made.card(cardId)).saved;
+    expect(card.actions).toEqual([]);
+    expect(card.noteDone).toMatchObject({ closesTask: true });
+    expect(card.body).toContain("its maintainer decides");
+    expect(made.task()).not.toHaveProperty("offers");
+    await made.press(cardId, "note-done");
+    await made.run.landings.settled();
+    expect(made.did).toEqual(["forget"]);
+    expect(made.branches).toEqual(["main"]);
+    expect(made.task().status).toBe("done");
+    expect((await made.card(cardId)).landing).toEqual({ status: "done", kind: "close", at: NOW, pullRequest: 7 });
+  });
+
+  it("keeps the branch of such a task when it has work GitHub does not", async () => {
+    const made = await onGitHub({ ...MAINTAINED, isSent: () => Promise.resolve(false) });
+    await made.emit();
+    await made.press(`card-${made.task().id}-timer`, "note-done");
+    await made.run.landings.settled();
+    expect(made.branches).toContain(made.branch);
+    expect(made.outcomes()).toMatchObject([{ kind: "closed", branch: made.branch, pullRequest: 7 }]);
   });
 });
 

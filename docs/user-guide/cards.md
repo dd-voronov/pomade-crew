@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, the files left out of a merge, and the width setting
+holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and the width setting
 kind: reference
 ---
 
@@ -31,7 +31,7 @@ Click a row to open its card in Crew's tab. The next card opens in the same tab.
 - A merge card has a risk chart. Point at a dot to read what it is about and why.
 - What you need to do yourself after a merge is at the end of the body.
 - An answered card says what you chose and when; a withdrawn one says why, if a reason was given.
-- A link in the body does nothing.
+- A link in the body opens where Pomade opens web links.
 
 ### What the agent says on a card
 
@@ -68,6 +68,24 @@ A crewmate's card names its task, such as `QUIZ-1 Add a timer`. Here Crew does w
   crewmate is told, and Merge is back when the card shows the branch as it is.
 - **The card is open again after your press:** the merge could not be done, and main is as it was. The reason is in
   the card's thread, and the crewmate is back to put it right.
+
+### A card with a pull request
+
+In a project that delivers through pull requests, the crewmate's work is on GitHub when its card comes up. The end of
+the card links to the pull request.
+
+- **Merge the pull request** merges it on GitHub as one commit, then removes the branch, here and there, and the
+  worktree. The card says **Merged on GitHub as** with the commit. Your own main branch is not changed: pull when you
+  want the work here.
+- **Not merged yet** can also mean that checks on GitHub still run, or that GitHub cannot be reached or you are
+  signed out of it. It goes on by itself.
+- **The card is open again** when a check failed, a review is missing, or the work conflicts with GitHub's main. The
+  reason is in the thread, and the crewmate is back to put it right.
+- **Discard** also closes the pull request and deletes its branch on GitHub.
+- **A note in place of the merge card** means your GitHub account may not merge there. The maintainer decides on
+  GitHub. **Done** closes the task and leaves the pull request open.
+
+Crew uses GitHub's own command, `gh`, with the account you signed in with `gh auth login`.
 
 ### Files left out of a merge
 

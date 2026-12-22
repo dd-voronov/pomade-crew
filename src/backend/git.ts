@@ -1,7 +1,9 @@
 // What Crew asks git about a project's repository, and what it has `pomade-git` do there: the command
 // Pomade installs beside Crew's own (Pomade's `docs/contracts/git-operations.md`). The one change Crew makes
 // itself is `discard`, since `pomade-git` removes no branch whose work is not in main. Nothing here pushes, and
-// nothing is forced.
+// nothing is forced. In a project that delivers through pull requests the repository also has refs under
+// `refs/pomade-crew/`, no branches: what Crew last sent of each branch, kept by `github/branch.ts` until the task
+// closes.
 
 import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -52,8 +54,8 @@ export type Git = {
   uncommitted(folder: string): Promise<number>;
   /** How many commits the branch has that main does not. */
   ahead(repo: string, branch: string): Promise<number>;
-  /** The messages of those commits, the oldest first. */
-  messages(repo: string, branch: string): Promise<string[]>;
+  /** The messages of those commits, the oldest first, merges left out; without the commits `besides` has as well. */
+  messages(repo: string, branch: string, besides?: string): Promise<string[]>;
   /** The parents of a commit. */
   parents(repo: string, commit: string): Promise<string[]>;
   /**
@@ -154,8 +156,8 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
     version: versionOf,
     uncommitted: async (folder) => (await asked("read the changes", folder, "status", "--porcelain", "-z", "--no-renames")).split("\0").filter((entry) => entry !== "").length,
     ahead: async (repo, branch) => Number(await asked("count the commits", repo, "rev-list", "--count", `${await mainOf(repo)}..refs/heads/${branch}`)),
-    messages: async (repo, branch) =>
-      (await asked("read the commits", repo, "log", "--reverse", "-z", "--format=%B", `${await mainOf(repo)}..refs/heads/${branch}`))
+    messages: async (repo, branch, besides) =>
+      (await asked("read the commits", repo, "log", "--reverse", "--no-merges", "-z", "--format=%B", `${await mainOf(repo)}..refs/heads/${branch}`, ...(besides === undefined ? [] : [`^${besides}`])))
         .split("\0")
         .map((message) => message.trim())
         .filter((message) => message !== ""),

@@ -45,6 +45,8 @@ export type Landing = {
   putBack?: FileVersion[];
   /** The branch and the worktree stay: they hold work that is not on main. */
   kept?: true;
+  /** GitHub did not let Crew close the pull request of a branch that was dropped. */
+  open?: true;
   /** The message of the commit on main. */
   message?: string;
   step: LandingStep;
@@ -68,7 +70,7 @@ export type LandingWork = {
   prepare(landing: Landing): Step<Pick<Landing, "head" | "added">>;
   merge(landing: Landing): Step<{ commit: string | null }>;
   /** Takes the branch and the worktree away, or says that they are kept. */
-  remove(landing: Landing): Step<Pick<Landing, "kept">>;
+  remove(landing: Landing): Step<Pick<Landing, "kept" | "open">>;
   /** Makes them again, from main. */
   renew(landing: Landing): Step;
   /** Writes the outcome on the task, and tells who waits for it. */

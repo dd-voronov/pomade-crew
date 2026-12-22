@@ -20,7 +20,9 @@ import { cardNotices } from "./cardNotices.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
 import { gitOf } from "./git.ts";
+import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
+import { pullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { openTaskIndex } from "./taskIndex.ts";
@@ -80,6 +82,7 @@ function start(root: string, state: string): void {
     workspace,
     git,
     ...privateFiles({ files: tasks, index: taskIndex, workspace, git }),
+    pullRequests: pullRequests({ gitHub: gitHubOf(), git, workspace, say }),
     host: () => host,
     changed,
     closed: () => comingBack.follow(),

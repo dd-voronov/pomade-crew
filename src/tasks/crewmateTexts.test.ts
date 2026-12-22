@@ -33,6 +33,19 @@ describe("the brief", () => {
     expect(passage).toContain("hand the text back in your report");
   });
 
+  it("says that showing the card opens the pull request, where the work is delivered through one", () => {
+    const passage = (delivery: TaskRecord["delivery"]): string => {
+      const brief = crewmateBrief({ ...task(), delivery }, places);
+      return brief.slice(brief.indexOf("How this task runs in Crew."));
+    };
+    const pull = passage("direct-pr");
+    expect(pull).toContain("Never push, open a pull request or merge: Crew does that itself.");
+    expect(pull).toContain("Showing the card is all of the delivery");
+    expect(pull).toContain("Do not wait for the pull request's checks before the card.");
+    expect(pull).not.toContain("puts that version on main");
+    expect(passage("local-only")).not.toContain("pull request's");
+  });
+
   it("says the crewmate commits on its branch, and Crew does the rest", () => {
     expect(crewmateBrief(task(), places)).toContain("Commit your work on your branch. Never push, open a pull request or merge: Crew does that itself.");
     // Work that changes nothing commits nothing.

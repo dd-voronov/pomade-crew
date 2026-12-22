@@ -13,6 +13,7 @@ import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
 import { isGitBranchOutput, type RosterAgent } from "pomade-kit/protocol";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
+import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "./github";
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
 
@@ -29,6 +30,9 @@ export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", 
 
 /** The session of a crewmate, which a resume finds. */
 export const CREWMATE_SESSION = "c-1";
+
+/** The project `quizlab` on the stand-in GitHub. */
+export const GITHUB_PROJECT = "nora/quizlab";
 
 /** `fake.callApi`'s options for a call as Crew's own screen makes it; with none, Pomade is the caller. */
 export const AS_CREW = { from: manifest.id };
@@ -51,6 +55,11 @@ export type CrewWorld = {
   /** The project `quizlab`'s folder, a git repository. */
   repo: string;
   git(...args: string[]): Promise<string>;
+  /**
+   * Puts `quizlab` on the stand-in GitHub as `nora/quizlab` with its main pushed, and has it deliver through pull
+   * requests. Called before the backend starts, which finds `gh` on its `PATH`.
+   */
+  onGitHub(repository?: Partial<StandInRepository>): Promise<StandInGitHub>;
   startBackend(): Promise<void>;
   stopBackend(): Promise<void>;
   /** Pomade goes away and comes back with its tabs as they were and no notices: in the run `startId` names. */
@@ -189,6 +198,17 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
     repo,
     git,
     state: pomade.appState,
+    async onGitHub(repository = {}) {
+      const hub = createStandInGitHub(join(tmp, "github"), repo);
+      base.PATH = `${hub.bin}:${base.PATH}`;
+      hub.addRepository(GITHUB_PROJECT, repository);
+      await git("remote", "add", "origin", gitHubAddress(GITHUB_PROJECT));
+      await git("push", "-q", "origin", "main");
+      await mkdir(join(repo, ".crew"));
+      await writeFile(join(repo, ".crew/.gitignore"), "*\n");
+      await writeFile(join(repo, ".crew/settings.json"), '{ "delivery": "direct-pr" }\n');
+      return hub;
+    },
     async startBackend() {
       backend = spawn(process.execPath, [join(app, manifest.backend.entry)], { env: { ...base, ...pomade.env() }, stdio: ["ignore", "pipe", "inherit"] });
       said = "";

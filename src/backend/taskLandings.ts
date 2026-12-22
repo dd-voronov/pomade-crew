@@ -13,7 +13,7 @@ import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardA
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/deliveryWords.ts";
 import { dependencyClosedText, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
-import { type LeftOut, type MergeOffer, TASK_FILE, type TaskDelivery, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { ownerOfProject } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { CardStore } from "./emitCard.ts";
@@ -25,6 +25,7 @@ import { type Hindrance, type Landing, type LandingKind, landings, type LandingW
 import { type BranchPlace, branchOf, mergeAfter, type MergeCards } from "./mergeCards.ts";
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { OwnTask } from "./ownTasks.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { openWaits, taskOfId, waitersOf } from "./taskWaits.ts";
@@ -96,6 +97,8 @@ export type TaskLandings = {
   of(place: CardPlace, saved: SavedCard): CardLanding | null;
   /** The copies of private files that were kept out of what a merge card lands, and which of them the Owner lets land. */
   leftOut(place: CardPlace, saved: SavedCard): CardLeftOut[];
+  /** The number of the open pull request of a card's task, where its work lands through one. */
+  pullRequestOf(saved: SavedCard): number | null;
   isLanding(folder: string): boolean;
   tryAll(): void;
   settled(): Promise<void>;
@@ -113,7 +116,7 @@ export type TaskLandingsOptions = {
   git: Git;
   /** Pomade; undefined while it is away. */
   host: () => LandingHost | undefined;
-  mergeCards: Pick<MergeCards, "behind" | "hold" | "follow">;
+  mergeCards: Pick<MergeCards, "behind" | "hold" | "follow" | "isOffering">;
   end: EndCrewmate;
   turns: Pick<CrewmateTurns, "forget">;
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
@@ -124,8 +127,8 @@ export type TaskLandingsOptions = {
   changed: (change: CardsChanged) => void;
   say: (words: string) => void;
   beforeMerge?: BeforeMerge;
-  /** `local-only` merges here unless it is named. */
-  merges?: Partial<Record<TaskDelivery, MergeWay>>;
+  /** For the tasks that are delivered as pull requests; without it they do not land. */
+  pullRequests?: PullRequests;
   now?: () => number;
   retryMs?: number;
 };
@@ -137,7 +140,8 @@ const isCardEvent = (event: TaskEvent): event is Extract<TaskEvent, CardEvent> =
 
 export function taskLandings(options: TaskLandingsOptions): TaskLandings {
   const { files, index, state, workspace, store, git, host, mergeCards, end, turns, messages, news, closed, changed, say, beforeMerge = nothingAdded, now = Date.now } = options;
-  const merges: Partial<Record<TaskDelivery, MergeWay>> = { "local-only": mergeHere(git), ...options.merges };
+  /** What there is on GitHub for a task: nothing for one that lands here. */
+  const onGitHub = ({ delivery }: TaskRecord): PullRequests | undefined => (delivery === "direct-pr" ? options.pullRequests : undefined);
 
   const taskIn = (folder: string): TaskRecord => {
     const read = files.read(folder);
@@ -186,15 +190,16 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
   };
 
   const outcomeOf = (landing: Landing, task: TaskRecord): CardEvent => {
-    const { kind, place, revision, head, added, commit, message, kept } = landing;
+    const { kind, place, revision, head, added, commit, message, kept, open } = landing;
+    const pullRequest = task.pullRequest ? { pullRequest: task.pullRequest.number } : {};
     const words = wordsOf(landing);
     const pressed = { at: now(), cardId: place.cardId, revision, ...(words ? { words } : {}) };
     if (kind === "merge") {
       const leftOut = withBack(offerOf(task, place.cardId)?.leftOut, landing.putBack);
-      return { ...pressed, kind: "landed", head: added ?? head ?? "", commit: commit ?? null, subject: (message ?? "").split("\n")[0] ?? "", ...(leftOut.length > 0 ? { leftOut } : {}) };
+      return { ...pressed, kind: "landed", head: added ?? head ?? "", commit: commit ?? null, subject: (message ?? "").split("\n")[0] ?? "", ...pullRequest, ...(leftOut.length > 0 ? { leftOut } : {}) };
     }
-    if (kind === "discard") return { ...pressed, kind: "discarded", branch: task.branch ?? "", tip: head ?? null };
-    return { ...pressed, kind: "closed", ...(kept && task.branch !== undefined ? { branch: task.branch } : {}) };
+    if (kind === "discard") return { ...pressed, kind: "discarded", branch: task.branch ?? "", tip: head ?? null, ...pullRequest, ...(open ? { open } : {}) };
+    return { ...pressed, kind: "closed", ...pullRequest, ...(kept && task.branch !== undefined ? { branch: task.branch } : {}) };
   };
 
   /** Takes back the cards of a closed task that still wait: there is no crewmate to answer to. */
@@ -247,7 +252,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const at = placeOf(task, landing);
       const waits = landing.after === "close" ? openWaits(files, index, task) : [];
       if (waits.length > 0) return refuse(waitsWords(task, waits));
-      const way = merges[task.delivery];
+      const way = task.delivery === "local-only" ? mergeHere(git) : onGitHub(task)?.merge;
       if (!way) return refuse(`Crew cannot land work that is delivered as ${task.delivery}.`);
       // Right before the merge: whatever moved since the press is not what the Owner chose.
       const stands = (await isShown(at, landing)) ?? (await uncommitted(at));
@@ -255,24 +260,54 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       return way({ ...at, version: landing.added ?? landing.head ?? "", message: landing.message ?? task.title });
     },
     async remove(landing) {
-      const at = placeOf(taskIn(landing.task), landing);
-      if ((await git.version(at.repo, at.branch)) === undefined) return { ok: true };
-      if (landing.kind === "discard") {
+      const { kind, head = "", added = head } = landing;
+      const task = taskIn(landing.task);
+      const at = placeOf(task, landing);
+      const there = await git.version(at.repo, at.branch);
+      const pulls = onGitHub(task);
+      /** Drops the branch here at the version named, wherever its work is. */
+      const drop = async (tip: string): Promise<{ ok: true } | Hindrance> => {
         const other = await otherAgent(at);
         if (other) return other;
-        const dropped = await git.discard(at.repo, at.branch, landing.head ?? "");
+        const dropped = await git.discard(at.repo, at.branch, tip);
         return dropped.ok ? { ok: true } : refuse(dropped.reason);
+      };
+      if (kind === "discard") {
+        if (there !== undefined) {
+          const may = (await pulls?.mayDrop({ ...at, task })) ?? { ok: true };
+          const dropped = may.ok ? await drop(head) : may;
+          if (!dropped.ok) return dropped;
+        }
+        // The branch is gone here: whatever GitHub has in the way of the rest is waited for.
+        const left = (await pulls?.drop(at)) ?? { ok: true };
+        return left.ok ? left : { ...left, waits: true };
       }
+      if (kind === "merge" && pulls) {
+        const left = await pulls.leave(at);
+        // `pomade-git` removes a branch whose work is on the main branch here, and this work is on GitHub's.
+        return left.ok && there !== undefined ? drop(added) : left;
+      }
+      if (kind === "close" && pulls) {
+        const isSent = there !== undefined && (await git.uncommitted(at.worktree)) === 0 && (await pulls.isSent(at));
+        const dropped = isSent ? await drop(there) : { ok: true as const };
+        if (!dropped.ok) return dropped;
+        await pulls.forget(at);
+        if (isSent) return { ok: true };
+      }
+      if (there === undefined) return { ok: true };
       // A task that ends with its answer read may leave work nobody asked to merge: that is not Crew's to drop.
-      if (landing.kind === "close" && ((await git.ahead(at.repo, at.branch)) > 0 || (await git.uncommitted(at.worktree)) > 0)) return { ok: true, kept: true };
+      if (kind === "close" && ((await git.ahead(at.repo, at.branch)) > 0 || (await git.uncommitted(at.worktree)) > 0)) return { ok: true, kept: true };
       const removed = await git.remove(at.repo, at.branch);
       return removed.ok ? { ok: true } : hindered(removed);
     },
     async renew(landing) {
-      const { repo, branch } = placeOf(taskIn(landing.task), landing);
-      if ((await git.version(repo, branch)) !== undefined) return { ok: true };
-      const made = await git.worktree(repo, branch);
-      return made.ok ? { ok: true } : refuse(made.reason);
+      const task = taskIn(landing.task);
+      const at = placeOf(task, landing);
+      if ((await git.version(at.repo, at.branch)) === undefined) {
+        const made = await git.worktree(at.repo, at.branch);
+        if (!made.ok) return refuse(made.reason);
+      }
+      return (await onGitHub(task)?.renew(at)) ?? { ok: true };
     },
     settle(landing) {
       const { task: folder, kind, after, place, revision } = landing;
@@ -281,17 +316,17 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const noted = files.history(folder).some((event) => isCardEvent(event) && event.cardId === place.cardId && event.revision === revision);
       if (!noted) files.addEvent(folder, outcomeOf(landing, task));
       // The files that were left out are over with this branch.
-      const { offers = [], leftOut: _over, ...rest } = task;
+      const { offers = [], leftOut: _over, pullRequest, ...rest } = task;
       const left = goesOn ? offers.filter(({ cardId }) => cardId !== place.cardId) : [];
       const outcome = kind === "discard" ? ("dropped" as const) : ("done" as const);
-      put({ ...rest, ...(left.length > 0 ? { offers: left } : {}), ...(goesOn ? {} : { status: outcome, closedAt: task.closedAt ?? now() }), updatedAt: now() });
+      put({ ...rest, ...(left.length > 0 ? { offers: left } : {}), ...(goesOn ? {} : { ...(pullRequest ? { pullRequest } : {}), status: outcome, closedAt: task.closedAt ?? now() }), updatedAt: now() });
       if (goesOn) return;
       retireCards(task);
       turns.forget(folder);
       messages.drop(folder);
       for (const waiter of waitersOf(files, index, task)) messages.deliver(taskFolderOf(waiter), dependencyClosedText(waiter, task, outcome));
       // As in Infinitary, a merge or a read answer is nothing its starter has to act on; a drop is.
-      if (kind === "discard" && task.startedBy) news.deliver(folder, settledText(task, { chose: "discard", words: wordsOf(landing) }));
+      if (kind === "discard" && task.startedBy) news.deliver(folder, settledText(task, { chose: "discard", words: wordsOf(landing), ...(pullRequest ? { pullRequest: { number: pullRequest.number, open: landing.open === true } } : {}) }));
       closed();
     },
     raise({ place, revision, why = "" }) {
@@ -325,7 +360,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       }
       if (gone !== undefined) say(`${task.key}: ${gone}`);
       const words = wordsOf(landing);
-      if (step === "settled") messages.deliver(folder, landedText(task, { commit, words }));
+      if (step === "settled") messages.deliver(folder, landedText(task, { commit, words, isPullRequest: onGitHub(task) !== undefined }));
       else {
         messages.deliver(folder, notLandedText(task, { cardId: place.cardId, why, drop: kind === "discard", words, ...(landing.added !== undefined ? { putBack: (landing.putBack ?? []).map(({ path }) => path) } : {}) }));
         if (startedBy) news.deliver(folder, settledText(task, { chose: kind, why: gone === undefined ? why : `${why} ${gone}`, back: gone === undefined, words }));
@@ -370,11 +405,13 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       if (saved.state !== "open" || saved.revision !== revision) return take();
       const { folder, task } = own;
       if (operations.of(folder)) return UNDER_WAY;
+      if (mergeCards.isOffering(folder)) return OFFERING;
       if (task.status !== "active") return PRESS.choiceUnavailable({ reason: "task-closed", behind: undefined });
       const offer = kind === "merge" ? offerOf(task, place.cardId) : undefined;
       const refusal = kind === "merge" ? await mergeRefusal(own, offer) : undefined;
       if (refusal !== undefined) return refusal;
       if (chosen(offer?.leftOut, putBack).length !== putBack.length) return "The files that are left out are no longer those the card showed. Look at them again.";
+      if (mergeCards.isOffering(folder)) return OFFERING;
       const after = mergeAfter(saved.card.actions.filter(({ id }) => id === button)) ?? "close";
       const made = operations.press(
         { task: folder, kind, place, revision, after, ...(offer ? { head: offer.head, message: [offer.subject, offer.body].filter((part) => part !== "").join("\n\n") } : {}), ...(putBack.length > 0 ? { putBack: [...putBack] } : {}) },
@@ -388,13 +425,22 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       if (!row) return null;
       const folder = folderOfPath(row.path);
       const under = operations.of(folder);
-      if (under?.place.cardId === place.cardId) return under.waits === null ? { status: "running", kind: under.kind } : { status: "waiting", kind: under.kind, reason: under.waits };
+      if (under?.place.cardId === place.cardId) {
+        const read = files.read(folder);
+        const about = { kind: under.kind, ...(read.status === "ok" && read.task.pullRequest ? { pullRequest: read.task.pullRequest.number } : {}) };
+        return under.waits === null ? { status: "running", ...about } : { status: "waiting", ...about, reason: under.waits };
+      }
       const done = files.history(folder).find((event) => isCardEvent(event) && event.cardId === place.cardId && event.revision === saved.revision);
       if (!done || !isCardEvent(done)) return null;
-      const { at } = done;
-      if (done.kind === "landed") return { status: "done", kind: "merge", at, commit: done.commit };
-      if (done.kind === "discarded") return { status: "done", kind: "discard", at, tip: done.tip };
-      return { status: "done", kind: "close", at, ...(done.branch !== undefined ? { branch: done.branch } : {}) };
+      const { at, pullRequest } = done;
+      const about = { at, ...(pullRequest !== undefined ? { pullRequest } : {}) };
+      if (done.kind === "landed") return { status: "done", kind: "merge", ...about, commit: done.commit };
+      if (done.kind === "discarded") return { status: "done", kind: "discard", ...about, tip: done.tip, ...(done.open ? { open: true } : {}) };
+      return { status: "done", kind: "close", ...about, ...(done.branch !== undefined ? { branch: done.branch } : {}) };
+    },
+    pullRequestOf({ card }) {
+      const task = card.taskId === undefined ? undefined : taskOfId(files, index, card.taskId);
+      return (task?.status === "active" && task.pullRequest?.number) || null;
     },
     leftOut(place, saved) {
       if (saved.card.taskId === undefined) return [];
@@ -425,6 +471,8 @@ const withBack = (leftOut: readonly LeftOut[] = [], putBack: readonly FileVersio
 const inProject = (path: string, repoDir = ""): string => (repoDir !== "" && path.startsWith(`${repoDir}/`) ? path.slice(repoDir.length + 1) : path);
 
 const UNDER_WAY = "Crew is already carrying out your choice on another card of this task.";
+
+const OFFERING = "The crewmate is putting a new version of a card of this task up. Press again when it is there.";
 
 const waitsWords = ({ key }: TaskRecord, waits: readonly TaskRecord[]): string =>
   `${key} waits on ${waits.map((wait) => `${wait.key} “${wait.title}”`).join(", ")}, which ${waits.length === 1 ? "is" : "are"} not closed, so nothing was merged.`;

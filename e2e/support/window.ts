@@ -33,10 +33,10 @@ export type CrewWindow = CrewWorld & {
   tab(): FrameLocator;
 };
 
-export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Promise<void>, before?: (world: CrewWorld) => void): Promise<void> {
+export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Promise<void>, before?: (world: CrewWorld) => void | Promise<void>): Promise<void> {
   const world = await createCrewWorld();
   world.fake.setActiveProject(AGENT.projectId);
-  before?.(world);
+  await before?.(world);
   const relay = await serveFrameRelay(world.fake, { app: `http://localhost:${APP_PORT}/` });
   const folder = join(world.cards, `project-${AGENT.projectId}`);
   const savedCard = async (cardId: string): Promise<SavedCard> => {

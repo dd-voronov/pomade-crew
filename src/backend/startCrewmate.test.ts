@@ -17,7 +17,7 @@ import { CALLER, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 const PARAMS: StartParams = { title: "Add a timer", goal: "A question closes after 30 seconds.", user_words: "Give them a clock!" };
 
 const startsOf = (world: TaskWorld, host: () => StartHost | undefined = () => world.host): Starts =>
-  crewmateStarts({ ...world, host, say: () => {}, now: () => NOW });
+  crewmateStarts({ ...world, host, pullRequests: { problem: () => Promise.resolve("Run `gh auth login` in a terminal.") }, say: () => {}, now: () => NOW });
 const start = (starts: Starts, params: Partial<StartParams> = {}, projectId = "quizlab"): Promise<StartAnswer> =>
   starts.start({ projectId, params: { ...PARAMS, ...params }, startedBy: { tabId: CALLER.tabId } });
 const refusalOf = (answer: StartAnswer): string => (answer.status === "refused" ? answer.refusal : answer.status);
@@ -68,6 +68,17 @@ describe("a start that comes about", () => {
     expect(answers.map((each) => (each.status === "started" ? each.key : each)).sort()).toEqual(["BAKE-1", "QZ-7", "QZ-8"].sort());
   });
 
+  it("delivers as the call says, else as the project does; an answer needs no GitHub", async () => {
+    const world = await taskWorld();
+    crewFile(world, '{ "delivery": "direct-pr" }');
+    await start(startsOf(world), { delivery: "local-only" });
+    expect(only(world).delivery).toBe("local-only");
+    const asked = await taskWorld();
+    crewFile(asked, '{ "delivery": "direct-pr" }');
+    await start(startsOf(asked), { constraints: [{ kind: "read-only" }] });
+    expect(only(asked).delivery).toBe("direct-pr");
+  });
+
   it("takes the title from the goal when none is given", async () => {
     const world = await taskWorld();
     await start(startsOf(world), { title: "" });
@@ -78,7 +89,8 @@ describe("a start that comes about", () => {
 describe("a start that does not", () => {
   it.each<[string, (world: TaskWorld) => Partial<StartParams>, string]>([
     ["a project that is no repository", (world) => ((world.fails.repo = "it is in no git repository."), {}), "it is in no git repository."],
-    ["a delivery Crew cannot do", (world) => (crewFile(world, '{ "delivery": "direct-pr" }'), {}), "delivers as direct-pr"],
+    ["a pull request project whose GitHub cannot be reached", (world) => (crewFile(world, '{ "delivery": "direct-pr" }'), {}), "Run `gh auth login`"],
+    ["a delivery asked for this work alone that cannot be done", () => ({ delivery: "direct-pr" }), "Run `gh auth login`"],
     ["broken settings", (world) => (crewFile(world, "{"), {}), "settings.json cannot be read"],
     ["a worktree that cannot be made", (world) => ((world.fails.worktree = "There is no main branch here."), {}), "There is no main branch here."],
     ["an agent that is not in the roster", () => ({ agent: "nobody" }), 'Pomade cannot start the agent "nobody"'],

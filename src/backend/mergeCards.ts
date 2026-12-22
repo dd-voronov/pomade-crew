@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { type CardPlace, cardPaths, mergeEffectOf } from "pomade-kit/cards";
 
-import type { CardsChanged } from "../cards/api.ts";
+import type { CardsChanged, PullRequestName } from "../cards/api.ts";
 import { withMergeBack, withMergeHeld } from "../cards/heldMerge.ts";
 import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
 import { PORTED_WORDS as EMIT } from "../process/ported/core/orchestrator/crewmateCards.ts";
@@ -23,6 +23,7 @@ import type { KeptTexts } from "./keptTexts.ts";
 import { isCrewCommit } from "./privateCopies/crewCommit.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import { openWaits } from "./taskWaits.ts";
 
 /** Where a task's branch is; the folders are absolute. */
@@ -48,9 +49,14 @@ export type Squash = { subject: string; body?: string };
 
 export type Behind = NonNullable<MergeOffer["held"]>;
 
+/** What a card offers, and its pull request where the work lands through one; `maintainer` is the repository whose maintainer merges it, since the account may not. */
+export type Offered = { ok: true; offer: Omit<MergeOffer, "cardId">; pullRequest?: PullRequestName; maintainer?: string };
+
 export type MergeCards = {
   /** Fixes what a merge card that is about to go up offers, or says why there can be none. */
-  offer(task: TaskRecord, asked: { title: string; after: MergeOffer["after"]; squash?: Squash }): Promise<{ ok: true; offer: Omit<MergeOffer, "cardId"> } | { ok: false; refusal: string }>;
+  offer(task: TaskRecord, asked: { title: string; after: MergeOffer["after"]; squash?: Squash }): Promise<Offered | { ok: false; refusal: string }>;
+  /** Whether a card of the task is being made ready: no press of the task's cards is taken meanwhile. */
+  isOffering(folder: string): boolean;
   /** Why a card of this task can neither merge nor drop its branch; undefined when it can. */
   shapeRefusal(task: TaskRecord): string | undefined;
   /** Keeps what a card offers, now that it is up; without an offer, what it offered before is forgotten. */
@@ -75,6 +81,8 @@ export type MergeCardsOptions = {
   changed: (change: CardsChanged) => void;
   say: (words: string) => void;
   beforeMergeCard?: BeforeMergeCard;
+  /** For the tasks that are delivered as pull requests; without it they get no merge card. */
+  pullRequests?: Pick<PullRequests, "publish">;
   now?: () => number;
 };
 
@@ -89,15 +97,18 @@ export function messageOf(title: string, messages: readonly string[]): { subject
   return { subject: title.trim(), body: messages.map((message) => `- ${message.split("\n")[0] ?? ""}`).join("\n") };
 }
 
-export function mergeCards({ files, index, store, workspace, git, isLanding, messages, changed, say, beforeMergeCard = branchAsItIs, now = Date.now }: MergeCardsOptions): MergeCards {
+export function mergeCards({ files, index, store, workspace, git, isLanding, messages, changed, say, beforeMergeCard = branchAsItIs, pullRequests, now = Date.now }: MergeCardsOptions): MergeCards {
   const taskIn = (folder: string): TaskRecord | undefined => {
     const read = files.read(folder);
     return read.status === "ok" ? read.task : undefined;
   };
+  const put = (task: TaskRecord): void => {
+    files.put({ ...task, updatedAt: now() });
+    index.follow(`${taskFolderOf(task)}/${TASK_FILE}`);
+  };
   const putOffers = (task: TaskRecord, offers: MergeOffer[]): void => {
     const { offers: _before, ...rest } = task;
-    files.put({ ...rest, ...(offers.length > 0 ? { offers } : {}), updatedAt: now() });
-    index.follow(`${taskFolderOf(task)}/${TASK_FILE}`);
+    put({ ...rest, ...(offers.length > 0 ? { offers } : {}) });
   };
 
   /** The crewmate's changes that are in no commit, in words. */
@@ -172,31 +183,62 @@ export function mergeCards({ files, index, store, workspace, git, isLanding, mes
     putOffers(task, [...(task.offers ?? []).filter((each) => each.cardId !== cardId), ...(offer ? [{ cardId, ...offer }] : [])]);
   };
 
+  /** The tasks of which a card is being made ready. */
+  const offering = new Set<string>();
+
+  const readyOffer: MergeCards["offer"] = async (task, { title, after, squash }) => {
+    const shape = shapeRefusal(task);
+    if (shape !== undefined) return { ok: false, refusal: shape };
+    const waits = after === "close" ? openWaits(files, index, task) : [];
+    if (waits.length > 0) return { ok: false, refusal: waitsRefusal(task, waits) };
+    if (isLanding(taskFolderOf(task))) return refused("the captain has pressed a card of this task, and Crew is carrying that out. End your turn: it goes on when you have none.");
+    if (squash && squash.subject.trim() === "") return refused("squash has a blank subject.");
+    const at = branchOf(workspace, task);
+    const head = at && (await git.version(at.repo, at.branch));
+    if (!at || head === undefined) return refused(`the branch ${task.branch ?? "of this task"} is not in the project's repository, so there is nothing to merge.`);
+    const uncommitted = await git.uncommitted(at.worktree);
+    if (uncommitted > 0) return refused(`${uncommittedWords(uncommitted)}, and a merge would leave them out. Commit what belongs to the work, take the rest back, and show the card again.`);
+    if ((await git.ahead(at.repo, at.branch)) === 0) return refused(`the branch ${at.branch} has no commit that main does not have, so there is nothing to merge.`);
+    const looked = await beforeMergeCard({ ...at, task, head });
+    if (!looked.ok) return refused(looked.reason);
+    // What is shown is what is there now: Crew's own commit on top at most.
+    const added = looked.head === head || (await git.parents(at.repo, looked.head)).join() === head;
+    if (!added || (await git.version(at.repo, at.branch)) !== looked.head) return refused(`the branch ${at.branch} moved from ${short(head)} while Crew looked at it. Show the card again.`);
+    const message = async (besides?: string): Promise<{ subject: string; body: string }> =>
+      squash ? { subject: squash.subject.trim(), body: squash.body?.trim() ?? "" } : messageOf(title, (await git.messages(at.repo, at.branch, besides)).filter((each) => !isCrewCommit(each)));
+    const { lookedAt, leftOut } = looked;
+    const offerWith = (words: { subject: string; body: string }): Offered["offer"] => ({
+      head: looked.head,
+      after,
+      ...words,
+      ...(lookedAt !== undefined ? { lookedAt } : {}),
+      ...(leftOut && leftOut.length > 0 ? { leftOut } : {}),
+    });
+    if (task.delivery === "local-only") return { ok: true, offer: offerWith(await message()) };
+    if (!pullRequests) return refused(`Crew cannot deliver work as ${task.delivery}.`);
+    const published = await pullRequests.publish({ ...at, task: taskIn(taskFolderOf(task)) ?? task, head: looked.head, message });
+    if (!published.ok) return refused(published.reason);
+    const { pullRequest, pushed, maintainer } = published;
+    // Before the card: a Discard has to find it whatever becomes of the card.
+    const current = taskIn(taskFolderOf(task));
+    if (current) put({ ...current, pullRequest });
+    return { ok: true, offer: { ...offerWith(published.message), pushed }, pullRequest, ...(maintainer !== undefined ? { maintainer } : {}) };
+  };
+
   return {
     shapeRefusal,
     behind,
     hold,
-    async offer(task, { title, after, squash }) {
-      const shape = shapeRefusal(task);
-      if (shape !== undefined) return { ok: false, refusal: shape };
-      const waits = after === "close" ? openWaits(files, index, task) : [];
-      if (waits.length > 0) return { ok: false, refusal: waitsRefusal(task, waits) };
-      if (isLanding(taskFolderOf(task))) return refused("the captain has pressed a card of this task, and Crew is carrying that out. End your turn: it goes on when you have none.");
-      if (squash && squash.subject.trim() === "") return refused("squash has a blank subject.");
-      const at = branchOf(workspace, task);
-      const head = at && (await git.version(at.repo, at.branch));
-      if (!at || head === undefined) return refused(`the branch ${task.branch ?? "of this task"} is not in the project's repository, so there is nothing to merge.`);
-      const uncommitted = await git.uncommitted(at.worktree);
-      if (uncommitted > 0) return refused(`${uncommittedWords(uncommitted)}, and a merge would leave them out. Commit what belongs to the work, take the rest back, and show the card again.`);
-      if ((await git.ahead(at.repo, at.branch)) === 0) return refused(`the branch ${at.branch} has no commit that main does not have, so there is nothing to merge.`);
-      const looked = await beforeMergeCard({ ...at, task, head });
-      if (!looked.ok) return refused(looked.reason);
-      // What is shown is what is there now: Crew's own commit on top at most.
-      const added = looked.head === head || (await git.parents(at.repo, looked.head)).join() === head;
-      if (!added || (await git.version(at.repo, at.branch)) !== looked.head) return refused(`the branch ${at.branch} moved from ${short(head)} while Crew looked at it. Show the card again.`);
-      const message = squash ? { subject: squash.subject.trim(), body: squash.body?.trim() ?? "" } : messageOf(title, (await git.messages(at.repo, at.branch)).filter((each) => !isCrewCommit(each)));
-      const { lookedAt, leftOut } = looked;
-      return { ok: true, offer: { head: looked.head, after, ...message, ...(lookedAt !== undefined ? { lookedAt } : {}), ...(leftOut && leftOut.length > 0 ? { leftOut } : {}) } };
+    isOffering: (folder) => offering.has(folder),
+    async offer(task, asked) {
+      const folder = taskFolderOf(task);
+      if (offering.has(folder)) return refused("Crew is still making a card of this task ready. Wait for the answer of that call.");
+      offering.add(folder);
+      try {
+        return await readyOffer(task, asked);
+      } finally {
+        offering.delete(folder);
+      }
     },
     keep,
     async follow(folder) {

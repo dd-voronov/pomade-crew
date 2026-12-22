@@ -34,8 +34,8 @@ export type VersionInput = {
   source: string;
   /** The local branch crewmates start from. */
   main: string;
-  subject: string;
-  body: string;
+  /** The commit's message, asked for once `base` is fetched, so that it can tell the work from what is there already. */
+  text: (base: string) => Promise<{ subject: string; body: string }>;
 };
 
 /** What a push or a fetch that failed says of the reason, when the host is not simply out of reach. */
@@ -46,11 +46,35 @@ function transferRefusal(ran: Ran, { host }: Repository, doing: string): Refusal
   return refuse.gitFailed(doing, ran.stderr.split("\n").find((line) => /^(?:fatal|error): /.test(line))?.replace(/^\w+: /, "") ?? saidIn(ran));
 }
 
-export function branchOf({ git, transfer }: Runner, repo: string, { from, into, base }: Place) {
-  const said = async (...args: string[]): Promise<string | undefined> => {
+const sayIn =
+  ({ git }: Pick<Runner, "git">, repo: string) =>
+  async (...args: string[]): Promise<string | undefined> => {
     const { code, stdout } = await git(repo, args);
     return code === 0 ? stdout.trim() : undefined;
   };
+
+/** What the repository itself knows of the versions Crew made; GitHub is not asked. */
+export function versionsOf(runner: Pick<Runner, "git">, repo: string) {
+  const said = sayIn(runner, repo);
+  return {
+    /** The version of a branch made last; undefined when Crew made none, or has forgotten the branch. */
+    last: (branch: string): Promise<string | undefined> => said("rev-parse", "--verify", "--quiet", sentRef(branch)),
+    /** Whether a version has the very files of `source`. */
+    async holds(version: string, source: string): Promise<boolean> {
+      const tree = await said("rev-parse", "--verify", "--quiet", `${version}^{tree}`);
+      return tree !== undefined && tree === (await said("rev-parse", "--verify", "--quiet", `${source}^{tree}`));
+    },
+    /** Takes away what Crew keeps of the branch here. */
+    async forget(branch: string): Promise<void> {
+      for (const ref of [sentRef(branch), baseRef(branch)]) await runner.git(repo, ["update-ref", "-d", ref]);
+    },
+  };
+}
+
+export function branchOf(runner: Runner, repo: string, { from, into, base }: Place) {
+  const { git, transfer } = runner;
+  const said = sayIn(runner, repo);
+  const versions = versionsOf(runner, repo);
   const isIn = async (commit: string, tip: string): Promise<boolean> => (await git(repo, ["merge-base", "--is-ancestor", commit, tip])).code === 0;
 
   /** The branch's tip on GitHub, null when it is not there, and whether Crew pushed it. */
@@ -58,19 +82,26 @@ export function branchOf({ git, transfer }: Runner, repo: string, { from, into, 
     const listed = await transfer(repo, from.address, ["ls-remote", from.address, `refs/heads/${branch}`]);
     if (listed.code !== 0) return transferRefusal(listed, from, "read the branches on GitHub");
     const tip = listed.stdout.split("\n").find((line) => line.endsWith(`\trefs/heads/${branch}`))?.split("\t")[0] ?? null;
-    const sent = await said("rev-parse", "--verify", "--quiet", sentRef(branch));
+    const sent = await versions.last(branch);
     const isCrews = tip === null || (sent !== undefined && (await isIn(tip, sent)) && !(await isIn(tip, baseRef(branch))));
     if (!isCrews) return refuse.branchMoved(branch);
     return { ok: true, tip, sent };
   };
 
+  /** The base branch on GitHub, fetched now into a ref of this branch's own. */
+  const fetchedBase = async (branch: string): Promise<Answer<{ commit: string }>> => {
+    const fetched = await transfer(repo, into.address, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", into.address, `+refs/heads/${base}:${baseRef(branch)}`]);
+    if (fetched.code !== 0) return transferRefusal(fetched, into, `fetch ${base}`);
+    const commit = await said("rev-parse", "--verify", baseRef(branch));
+    return commit === undefined ? refuse.gitFailed(`read ${base}`, "the fetched branch is not there") : { ok: true, commit };
+  };
+
   return {
     /** Makes the version to push, pushing nothing. The same work makes the same version, so a send that was cut short goes on. */
-    async version({ branch, source, main, subject, body }: VersionInput): Promise<Answer<{ version: Version }>> {
-      const fetched = await transfer(repo, into.address, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", into.address, `+refs/heads/${base}:${baseRef(branch)}`]);
-      if (fetched.code !== 0) return transferRefusal(fetched, into, `fetch ${base}`);
-      const theirs = await said("rev-parse", "--verify", baseRef(branch));
-      if (theirs === undefined) return refuse.gitFailed(`read ${base}`, "the fetched branch is not there");
+    async version({ branch, source, main, text }: VersionInput): Promise<Answer<{ version: Version }>> {
+      const fetched = await fetchedBase(branch);
+      if (!fetched.ok) return fetched;
+      const theirs = fetched.commit;
       const local = await said("merge-base", source, `refs/heads/${main}`);
       if (local === undefined) return refuse.gitFailed("find where the branch left main", `${main} and the branch have no commit in common`);
       const unpushed = await said("rev-list", "--count", local, `^${theirs}`);
@@ -92,6 +123,7 @@ export function branchOf({ git, transfer }: Runner, repo: string, { from, into, 
       if (tip !== null && isOnBase && (await treeOf(tip)) === tree) commit = tip;
       else if (sent !== undefined && (await isMade(sent))) commit = sent;
       else {
+        const { subject, body } = await text(theirs);
         const made = await git(repo, ["commit-tree", tree, ...parents.flatMap((parent) => ["-p", parent]), "-F", "-"], `${subject}\n\n${body}`.trimEnd() + "\n");
         if (made.code !== 0) return refuse.gitFailed("make the commit to push", saidIn(made));
         commit = made.stdout.trim();
@@ -102,7 +134,7 @@ export function branchOf({ git, transfer }: Runner, repo: string, { from, into, 
 
     /** Pushes the version made last, and nothing else. It is there already: done. */
     async push(branch: string, { commit }: Pick<Version, "commit">): Promise<Answer<object>> {
-      if ((await said("rev-parse", "--verify", "--quiet", sentRef(branch))) !== commit) throw new Error(`${commit} is not the last version made of ${branch}`);
+      if ((await versions.last(branch)) !== commit) throw new Error(`${commit} is not the last version made of ${branch}`);
       const ran = await transfer(repo, from.address, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=check", from.address, `${commit}:refs/heads/${branch}`]);
       if (ran.code === 0) return { ok: true };
       if (/\[rejected\] \((?:non-fast-forward|fetch first)\)/.test(ran.stdout)) return refuse.branchMoved(branch);
@@ -122,8 +154,21 @@ export function branchOf({ git, transfer }: Runner, repo: string, { from, into, 
         const ran = await transfer(repo, from.address, ["push", "--porcelain", `--force-with-lease=refs/heads/${branch}:${there.tip}`, from.address, `:refs/heads/${branch}`]);
         if (ran.code !== 0) return /\(stale info\)/.test(ran.stdout) ? refuse.branchMoved(branch) : transferRefusal(ran, from, "remove the branch on GitHub");
       }
-      for (const ref of [sentRef(branch), baseRef(branch)]) await git(repo, ["update-ref", "-d", ref]);
+      await versions.forget(branch);
       return { ok: true };
+    },
+
+    /**
+     * Moves a branch just made from the local main on to GitHub's base branch, in its worktree. One that stands on
+     * commits GitHub does not have stays where it is.
+     */
+    async startFromBase(branch: string, worktree: string): Promise<Answer<object>> {
+      const fetched = await fetchedBase(branch);
+      if (!fetched.ok) return fetched;
+      const tip = await said("rev-parse", "--verify", `refs/heads/${branch}`);
+      if (tip === undefined || !(await isIn(tip, fetched.commit))) return { ok: true };
+      const moved = await git(worktree, ["merge", "--quiet", "--ff-only", fetched.commit]);
+      return moved.code === 0 ? { ok: true } : refuse.gitFailed(`bring ${base} into the branch`, saidIn(moved));
     },
   };
 }

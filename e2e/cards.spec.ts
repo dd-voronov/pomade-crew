@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test as base } from "@playwright/test";
 import { answerCard, cardFileText, type NewAnswer, parseCardFile, type SavedCard } from "pomade-kit/cards";
 
-import { AGENT, createCrewWorld, type CrewWorld } from "./support/crew";
+import { AGENT, AS_CREW, createCrewWorld, type CrewWorld } from "./support/crew";
 
 const test = base.extend<{ crew: CrewWorld }>({
   crew: async ({}, use) => {
@@ -183,8 +183,8 @@ test("answering a card writes its file, takes the answer to the agent that wrote
   await expect.poll(() => crew.fake.notices.map(({ key }) => key)).toEqual([cardId]);
   const answers = [{ name: "bags", values: ["2"], labels: ["Two bags"], changed: true }];
   const request = { cardId, projectId: AGENT.projectId, revision: 1, button: "buy", words: "From the mill.", answers };
-  expect(await crew.fake.callApi("cards.answer", { ...request, revision: 2 })).toMatchObject({ status: "refused" });
-  expect(await crew.fake.callApi("cards.answer", request)).toMatchObject({ status: "answered" });
+  expect(await crew.fake.callApi("cards.answer", { ...request, revision: 2 }, AS_CREW)).toMatchObject({ status: "refused" });
+  expect(await crew.fake.callApi("cards.answer", request, AS_CREW)).toMatchObject({ status: "answered" });
   expect(await cardIn(fileOf(crew, cardId))).toMatchObject({
     state: "answered",
     answered: { button: { id: "buy", label: "Buy flour" }, words: "From the mill.", answers, revision: 1 },
@@ -211,7 +211,7 @@ test("a put-off card comes back at its time with a notice, also when Crew did no
       { id: "later", label: "Not until later", until: { kind: "date", at: new Date(at).toISOString() } },
     ]);
     const cardId = idOf((await crew.card(["emit", "--id", id, "--title", `Buy ${id}?`, "--body", "<p>One bag left.</p>", "--actions-json", actions])).stdout);
-    expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "later" })).toMatchObject({ status: "answered" });
+    expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "later" }, AS_CREW)).toMatchObject({ status: "answered" });
     return { cardId, at };
   };
   const stateOf = async (cardId: string): Promise<unknown> => {
@@ -226,7 +226,7 @@ test("a put-off card comes back at its time with a notice, also when Crew did no
   await expect.poll(() => stateOf(flour.cardId), { timeout: 15_000 }).toEqual({ state: "open", revision: 2 });
   expect(Date.now()).toBeGreaterThanOrEqual(flour.at);
   await expect.poll(keys).toEqual([flour.cardId]);
-  expect(await crew.fake.callApi("cards.answer", { cardId: flour.cardId, revision: 2, button: "buy" })).toMatchObject({ status: "answered" });
+  expect(await crew.fake.callApi("cards.answer", { cardId: flour.cardId, revision: 2, button: "buy" }, AS_CREW)).toMatchObject({ status: "answered" });
 
   const sugar = await putOff("sugar", 4000);
   await crew.stopBackend();
@@ -248,7 +248,7 @@ test("show takes the short id, and prints whether the card asks, its buttons in 
   const shown = (await crew.card(["show", "flour"])).stdout;
   expect(shown).toContain(`id: ${cardId}\n`);
   expect(shown).toContain("\nasking: true\nactions[2]{id,label,default}:\n  buy,Buy flour,true\n  wait,Wait,false\n");
-  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "buy", words: "How many?" })).toMatchObject({ status: "answered" });
+  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "buy", words: "How many?" }, AS_CREW)).toMatchObject({ status: "answered" });
   expect((await crew.card(["emit", "--id", cardId, ...NOTE, "--reply", "Two bags."])).stdout).toContain("Card shown");
   const replied = (await crew.card(["show", cardId])).stdout;
   expect(replied).toContain("\nasking: false\n");
@@ -258,7 +258,7 @@ test("show takes the short id, and prints whether the card asks, its buttons in 
 test("show prints an answer whole that was too long to send whole", async ({ crew }) => {
   const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
   const words = "w".repeat(20_000);
-  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "note-done", words })).toMatchObject({ status: "answered" });
+  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "note-done", words }, AS_CREW)).toMatchObject({ status: "answered" });
   await expect.poll(() => crew.fake.sentAgentTexts).toHaveLength(1);
   expect(crew.fake.sentAgentTexts[0]?.text).toContain(`Read the whole answer with pomade-crew-card show ${cardId} before you act on it.`);
   expect(crew.fake.sentAgentTexts[0]?.text).not.toContain(words);
@@ -283,10 +283,10 @@ test("an answer kept for an agent reaches its session once the agent can take it
 
 test("Open agent focuses the agent's tab, and resumes its session when the tab is closed", async ({ crew }) => {
   const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
-  expect(await crew.fake.callApi("cards.openAgent", { cardId })).toEqual({ status: "opened", tabId: AGENT.tabId });
+  expect(await crew.fake.callApi("cards.openAgent", { cardId }, AS_CREW)).toEqual({ status: "opened", tabId: AGENT.tabId });
   expect(crew.fake.focusedAgentTabs).toEqual([AGENT.tabId]);
   crew.fake.closeAgentTab(AGENT.tabId);
-  expect(await crew.fake.callApi("cards.openAgent", { cardId })).toMatchObject({ status: "opened" });
+  expect(await crew.fake.callApi("cards.openAgent", { cardId }, AS_CREW)).toMatchObject({ status: "opened" });
   expect(crew.fake.openedAgentTabs).toMatchObject([{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, projectId: AGENT.projectId, cwd: "Projects/quizlab" }]);
 });
 

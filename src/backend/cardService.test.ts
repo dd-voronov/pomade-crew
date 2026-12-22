@@ -10,7 +10,8 @@ import type { JsonValue } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 import { describe, expect, it } from "vitest";
 
-import type { CardsChanged } from "../cards/api.ts";
+import { APP_ID } from "../app.ts";
+import { CARD_METHODS, type CardsChanged } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { AGENT, BAKERY, CHOICES, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
 import { type AgentTabsCalls, cardService } from "./cardService.ts";
@@ -26,7 +27,8 @@ type Service = {
   said: string[];
    fake: FakeHost;
   host: HostClient;
-  call: (method: string, request: JsonValue) => Promise<JsonValue>;
+  /** Calls as Crew's command and frames do, or as `from`. */
+  call: (method: string, request: JsonValue, from?: string) => Promise<JsonValue>;
 };
 
 async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Service> {
@@ -50,7 +52,11 @@ async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Se
     say: (words) => said.push(words),
     now: () => NOW,
   });
-  const call = (method: string, request: JsonValue): Promise<JsonValue> => handlers[method]?.(request) ?? Promise.reject(new Error(method));
+  const call = async (method: string, request: JsonValue, from = APP_ID): Promise<JsonValue> => {
+    const handler = handlers[method];
+    if (!handler) throw new Error(method);
+    return handler(request, { from });
+  };
   return { store, told, handed, said, fake, host, call };
 }
 const silent: AgentTabsCalls = { list: () => Promise.reject(new Error("no answer")), focus: () => Promise.reject(new Error("focus")), resume: () => Promise.reject(new Error("resume")) };
@@ -220,6 +226,42 @@ describe("answering", () => {
     expect(store.files.read(place)).toMatchObject({ saved: { state: "answered" } });
     expect(told).toHaveLength(1);
     expect(said).toEqual([expect.stringContaining("The answer's text is blank.")]);
+  });
+});
+
+describe("another caller", () => {
+  const READS: string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
+  const flour = savedCard("flour", { actions: CHOICES });
+  const { id: cardId } = flour.card;
+  const requests: Record<string, JsonValue> = {
+    [CARD_METHODS.emit]: { caller, params },
+    [CARD_METHODS.answer]: { cardId, projectId: "quizlab", revision: 1, button: "buy" },
+    [CARD_METHODS.openAgent]: { cardId },
+  };
+
+  it.each(["pomade-runner", "pomade"])("is refused everything but the reads: %s", async (from) => {
+    const { store, told, handed, said, fake, call } = await service();
+    store.files.put(flour);
+    store.index.followAll();
+    store.agents.keep({ owner: flour.owner, cardId }, AGENT);
+    const paths = store.files.paths();
+    for (const method of Object.values(CARD_METHODS).filter((each) => !READS.includes(each))) {
+      await expect(call(method, requests[method] ?? {}, from)).rejects.toMatchObject({ code: "capability-denied", message: `Crew alone may call ${method}.` });
+    }
+    expect(store.files.paths()).toEqual(paths);
+    expect(store.files.read({ owner: flour.owner, cardId })).toEqual({ status: "ok", saved: flour });
+    expect([told, handed, said, fake.focusedAgentTabs, fake.openedAgentTabs]).toEqual([[], [], [], [], []]);
+  });
+
+  it.each(["pomade-runner", "pomade"])("reads the cards and their pictures: %s", async (from) => {
+    const { store, call } = await service();
+    writeFileSync(join(store.tmp, "shelf.png"), png(640, 400));
+    const made = (await call("cards.emit", { caller, cwd: store.tmp, params: { ...params, body: '<img src="shelf.png" alt="The shelf">' } })) as { cardId: string };
+    expect(await call("cards.list", {}, from)).toMatchObject({ count: 1 });
+    expect(await call("cards.search", { words: "flour" }, from)).toMatchObject({ count: 1 });
+    const read = (await call("cards.read", { cardId: made.cardId }, from)) as { status: string; pictures: { src: string }[] };
+    expect(read.status).toBe("ok");
+    expect(await call("cards.picture", { cardId: made.cardId, src: read.pictures[0]?.src ?? "" }, from)).toMatchObject({ status: "ok", type: "image/png" });
   });
 });
 

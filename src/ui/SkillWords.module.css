@@ -1,0 +1,5 @@
+.folder {
+  font: var(--fs-sm) / var(--lh) var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

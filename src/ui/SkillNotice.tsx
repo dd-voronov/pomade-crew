@@ -1,8 +1,8 @@
 import type { HostClient, SkillLocation } from "pomade-kit/sdk";
 import { useEffect, useState } from "react";
 
-import { APP_NAME } from "../app";
 import styles from "./SkillNotice.module.css";
+import { SKILL_TITLE, SkillWords } from "./SkillWords";
 
 /** Where this Mac remembers that the notice was dismissed. */
 const DISMISSED = "skillNoticeDismissed";
@@ -29,11 +29,9 @@ export function SkillNotice({ host }: { host: HostClient }) {
     void host.state.set(DISMISSED, true);
   };
   return (
-    <aside className={styles.notice} aria-label="Skill for agents">
+    <aside className={styles.notice} aria-label={SKILL_TITLE}>
       <p>
-        {APP_NAME} ships a skill that teaches an agent to write cards: {skill.name}
-        {skill.path === null ? " (no local folder: a dev server serves it)" : <>, at <code>{skill.path}</code></>}. To give it to an agent, copy or link that
-        folder into the agent’s skills folder.
+        <SkillWords skill={skill} />
       </p>
       <button type="button" onClick={dismiss}>
         Got it

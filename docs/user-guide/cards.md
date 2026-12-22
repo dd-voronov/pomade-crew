@@ -120,3 +120,6 @@ leaves the file as it is. If a newer Crew wrote it, update Crew.
 The gear at the top of the panel (**Crew settings**) opens the settings. Under **Card width**, a card is
 **Regular, 560 px** or **Wide, 800 px**. A card that needs more room, for a wide table or a large picture, is
 wider: 800 or 1040 px. No card is wider than the tab.
+
+Under **Skill for agents** the settings name the skill that teaches an agent to write cards and the folder it is
+in. Copy or link that folder into an agent's skills folder.

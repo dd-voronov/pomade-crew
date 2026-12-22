@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, type Locator, test as base } from "@playwright/test";
 import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdrawCard } from "pomade-kit/cards";
 
-import { AGENT } from "./support/crew";
+import { AGENT, AS_CREW } from "./support/crew";
 import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, withCrewWindow, withFile, withReply } from "./support/window";
 
 const test = base.extend<{ crew: CrewWindow }>({
@@ -316,7 +316,7 @@ test("Open agent goes off and on with the agent's tab, with no change of the car
   crew.fake.closeAgentTab(AGENT.tabId);
   await expect(button).toBeDisabled();
   await expect(button).toHaveAttribute("title", "The agent's session is not open in any tab, and this Mac does not know which agent to resume it with.");
-  const { tabId } = (await crew.fake.callApi("cards.openAgent", { cardId: other })) as { tabId: string };
+  const { tabId } = (await crew.fake.callApi("cards.openAgent", { cardId: other }, AS_CREW)) as { tabId: string };
   await expect(button).toBeEnabled();
   crew.fake.updateAgentTab(tabId, { sessionId: "another-session" });
   await expect(button).toBeDisabled();
@@ -596,6 +596,37 @@ test("a card that asks for more width gets it, up to the tab's, and one that ask
   await expect.poll(() => width(note)).toBe(800);
   await openCard(crew, /A full one/);
   await expect.poll(() => width(full)).toBe(1040);
+});
+
+test("another app can read a card and do nothing to it; the Owner still answers it on the screen", async ({ crew }) => {
+  const id = await crew.put(DECISION);
+  const card = await openCard(crew, /flour supplier/);
+  const request = { cardId: id, projectId: AGENT.projectId, revision: 1, button: "ask" };
+  for (const caller of [{ from: "pomade-runner" }, undefined]) {
+    await expect(crew.fake.callApi("cards.answer", request, caller)).rejects.toMatchObject({ code: "capability-denied", message: "Crew alone may call cards.answer." });
+    await expect(crew.fake.callApi("cards.openAgent", { cardId: id }, caller)).rejects.toMatchObject({ code: "capability-denied" });
+    await expect(crew.fake.callApi("cards.emit", { caller: { tabId: AGENT.tabId, projectId: AGENT.projectId }, params: { title: "Not mine", body: "<p>No.</p>" } }, caller)).rejects.toMatchObject({ code: "capability-denied" });
+  }
+  expect(await crew.fake.callApi("cards.list", {}, { from: "pomade-runner" })).toMatchObject({ count: 1, cards: [{ cardId: id, state: "open" }] });
+  expect((await crew.saved(id)).state).toBe("open");
+  expect(crew.fake.focusedAgentTabs).toEqual([]);
+
+  await card.getByRole("button", { name: "Ask both again" }).click();
+  await expect.poll(async () => (await crew.saved(id)).state).toBe("answered");
+});
+
+test("the settings name the skill and its folder after the note was dismissed", async ({ crew, page }) => {
+  await page.getByTestId("strip-crew").click();
+  const tab = page.frameLocator('[data-testid="tab-frame-app-tab-1"]');
+  const note = tab.getByRole("complementary", { name: "Skill for agents" });
+  await note.getByRole("button", { name: "Got it" }).click();
+  await expect(note).toBeHidden();
+
+  await crew.panel.getByRole("button", { name: "Crew settings" }).click();
+  await expect.poll(() => crew.fake.appTabs.some(({ icon }) => icon === undefined)).toBe(true);
+  const section = crew.tab().getByRole("region", { name: "Skill for agents" });
+  await expect(section).toContainText("pomade-crew-cards, at /fake/apps/pomade-crew/skills/pomade-crew-cards.");
+  await expect(section).toContainText("copy or link that folder into the agent’s skills folder.");
 });
 
 test("the panel waits for a backend that is not up yet", async ({ crew }) => {

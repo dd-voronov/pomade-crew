@@ -15,9 +15,8 @@ comes with Crew.
 
 Crew gives its skill to no agent: which agents write cards is your choice.
 
-1. Find the skill's folder. Crew's tab, while no card is open in it, names the folder in a notice until you
-   press **Got it**. Installing Crew with `pomade apps install` prints it too. It is
-   `skills/pomade-crew-cards` inside the installed app, in Pomade's data folder:
+1. Find the skill's folder. Crew's settings name it under **Skill for agents**: press the gear at the top of the
+   panel. For an installed Crew it is in Pomade's data folder:
    `~/Library/Application Support/pomade/apps/pomade-crew/skills/pomade-crew-cards`.
 2. Link or copy that folder into the agent's skills folder. A link follows Crew's updates; a copy does not.
 3. Start a new session of the agent.

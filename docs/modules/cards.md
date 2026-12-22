@@ -105,8 +105,8 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 |---|---|---|
 | the panel "Waiting on you" | `src/ui/panel/Panel.tsx` | the active project's cards: open ones, files that cannot be read, a folded "Answered" (answered and withdrawn). The count of the first two is the icon's badge |
 | a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; every card of a project opens in one tab. A file Crew cannot read shows its path, the reason and "Show in files" |
-| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: the card's width |
-| the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the skill's folder, until dismissed |
+| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
+| the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the words of the settings' "Skill for agents" (`src/ui/SkillWords.tsx`), until dismissed |
 | the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route |
 
 - **Fresh data.** Panel and tab read again at `cards.changed`, and a card also when an agent's tab opens, closes
@@ -264,6 +264,14 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
 Types in `src/cards/api.ts`; the handlers in `src/backend/cardService.ts`. The command and the UI call it
 through Pomade's broker (`host.apps.call("pomade-crew", …)`).
 
+**Who may call.** Pomade lets any app whose manifest lists `pomade-crew` in `calls` call the API, and reads it
+itself as `pomade`; it names the caller to the handler. The reads, `cards.list`, `cards.search`, `cards.read`
+and `cards.picture`, answer every caller. Every other method answers `pomade-crew` alone, which is what Crew's
+command and frames call as, so no other app answers a card as the Owner: it gets `capability-denied`, "Crew
+alone may call <method>.", and nothing changes. `closedToOthers` (`src/backend/closedToOthers.ts`) holds the
+rule for a service's handlers, given the names of its reads, so a method not named as one is closed. It goes by
+the app id Pomade gives the caller: a process that reads Crew's key in Pomade's data calls as Crew.
+
 | Method | Parameters | Answer |
 |---|---|---|
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
@@ -299,12 +307,12 @@ is closed are not told: a frame reads when it connects.
 
 | Where | Covers |
 |---|---|
-| `src/backend/*.test.ts` | creating, the API, the index, the watch, notices, delivery, put-off cards, the body's tags |
+| `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
 | `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
-| `e2e/card-view.spec.ts` | the panel and the card as real frames in the kit's window |
+| `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 
 ## Known limits

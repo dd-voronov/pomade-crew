@@ -1,12 +1,12 @@
 // What the backend answers about cards, a method each of the manifest's `api` (`src/cards/api.ts`): the
-// agent's command and Crew's UI call the same ones through Pomade.
+// agent's command and Crew's UI call the same ones through Pomade. Other apps may call the reads alone.
 
 import { randomBytes } from "node:crypto";
 import { isAbsolute } from "node:path";
 
 import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
-import { type HostClient, HostError } from "pomade-kit/sdk";
+import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
 import {
   type AgentReach,
@@ -29,6 +29,7 @@ import { ownerOfProject, projectOf, writerOf } from "./caller.ts";
 import { agentInFile } from "./cardAgents.ts";
 import { CARDS_FOLDER, picturePath } from "./cardFiles.ts";
 import { cardIdOfPath, ownerOfPath } from "./cardIndex.ts";
+import { closedToOthers } from "./closedToOthers.ts";
 import { type CardStore, emitCard, placeOfCard } from "./emitCard.ts";
 import { type AgentWay, goToAgent, type KnownAgent, wayToAgent } from "./openAgent.ts";
 
@@ -47,7 +48,9 @@ export type CardServiceOptions = {
   now?: () => number;
 };
 
-type Handler = (params: JsonValue) => Promise<JsonValue>;
+/** The methods that change nothing, open to every app. */
+const READS: readonly string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
+
 type Params = Record<string, unknown>;
 
 const invalid = (message: string): never => {
@@ -98,7 +101,7 @@ export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agent
   return read.status === "ok" ? agentInFile(read.saved) : undefined;
 }
 
-export function cardService({ store, workspace, agentTabs, delivery, changed, say, now = Date.now }: CardServiceOptions): Record<string, Handler> {
+export function cardService({ store, workspace, agentTabs, delivery, changed, say, now = Date.now }: CardServiceOptions): Record<string, ApiHandler> {
   /** The tab as Pomade knows it; undefined for a plain terminal. A failed question fails the call: a card must not get a guessed writer. */
   const tabOf = async ({ tabId }: Caller): Promise<AgentTabInfo | undefined> => (await agentTabs()?.list())?.find((tab) => tab.tabId === tabId);
 
@@ -146,7 +149,7 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
     return way.to === "nowhere" ? { possible: false, reason: way.reason } : { possible: true };
   };
 
-  return {
+  const handlers: Record<string, ApiHandler> = {
     [CARD_METHODS.emit]: async (raw) => {
       const request = paramsOf(raw);
       const caller = callerOf(request) ?? invalid("caller is missing.");
@@ -252,4 +255,5 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
       return answer(await goToAgent(await wayTo(place, pomade), pomade));
     },
   };
+  return closedToOthers(handlers, READS);
 }

@@ -23,6 +23,9 @@ const PROJECTS = [
 /** The agent every world starts with, in the project `quizlab`. */
 export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", sessionId: "5f0c-session", title: "Quiz timer" };
 
+/** `fake.callApi`'s options for a call as Crew's own screen makes it; with none, Pomade is the caller. */
+export const AS_CREW = { from: manifest.id };
+
 export type Finished = { exitCode: number | null; stdout: string; stderr: string };
 
 export type CrewWorld = {

@@ -1,11 +1,13 @@
 // What Crew has git and `pomade-git` do, on a real repository.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
 import { BUILT_POMADE_GIT, gitWorld } from "./git.fixture.ts";
+import { gitOf } from "./git.ts";
 import { tempFolder } from "./tasks.fixture.ts";
 
 const TIMER = "crew/add-a-timer-1a2b";
@@ -78,4 +80,16 @@ test("discard drops a branch at the commit named and nothing that is not committ
   expect(existsSync(worktree)).toBe(false);
   expect(run(["cat-file", "-t", newer])).toBe("commit");
   expect(await git.discard(repo, TIMER, newer)).toEqual({ ok: true });
+});
+
+test("a folder with no repository of its own names the one that tracks it, and none when that ignores it", async () => {
+  const cookbook = join(tempFolder(), "cookbook");
+  for (const folder of ["bread", "drafts"]) mkdirSync(join(cookbook, folder), { recursive: true });
+  const git = gitOf();
+  expect(await git.trackedBy(join(cookbook, "bread"))).toBeUndefined();
+  execFileSync("git", ["-C", cookbook, "init", "-q"]);
+  writeFileSync(join(cookbook, ".gitignore"), "/drafts/\n");
+  expect(await git.trackedBy(join(cookbook, "bread"))).toBe("cookbook");
+  expect(await git.trackedBy(join(cookbook, "drafts"))).toBeUndefined();
+  expect(await git.trackedBy(cookbook)).toBeUndefined();
 });

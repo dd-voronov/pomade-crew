@@ -169,6 +169,7 @@ function start(root: string, state: string): void {
     if (host) mates.follow(await host.agentTabs.list());
     if (host) (await host.agentTabs.list()).forEach(crew.names.seen);
     landings.tryAll();
+    crew.newProjects.tryAll();
     crew.queued.sweep();
     await turns.look();
     await starts.startQueued();
@@ -184,7 +185,7 @@ function start(root: string, state: string): void {
         steering.pomadeRuns(startId);
         mates.pomadeRuns(startId);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...mateService(mates, () => connected.agentTabs.list()) });
+        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);

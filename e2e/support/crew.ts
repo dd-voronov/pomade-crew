@@ -14,6 +14,7 @@ import { type AgentTabInfo, isGitBranchOutput, type RosterAgent } from "pomade-k
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "./github";
+import { type ProjectCalls, withProjectFolders } from "./projectFolders";
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
 
@@ -74,6 +75,8 @@ export type CrewWorld = {
   restartPomade(startId: string, restored?: { tabs: true }): Promise<void>;
   /** The next time Crew has `pomade-git` do this, its backend is killed once that is done and before it hears so. */
   killBackendAt(op: GitOp): Promise<void>;
+  /** What Crew asks Pomade for with `project.create`. */
+  projectCalls: ProjectCalls;
   /** Kills the backend where it is. */
   killBackend(): Promise<void>;
   /** An agent of another app's works in the project's own folder, or no longer does. */
@@ -152,6 +155,8 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
   const asked = join(tmp, "asked");
   await mkdir(asked);
   await writeFile(join(tmp, "home/bin/pomade-git"), wrapperOf(asked), { mode: 0o755 });
+  const projectCalls: ProjectCalls = { asked: 0 };
+  let backend: ChildProcess | undefined;
   const startPomade = async (startId: string, before: AgentTabInfo[] = []): Promise<{ fake: FakeHost; pomade: FakeSocket }> => {
     // The stand-in counts its own tabs from 1 in every run, so a restored one gets an id no new tab takes.
     const crewmates = before.filter(({ tabId }) => tabId !== AGENT.tabId);
@@ -170,12 +175,12 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       ...(apps ? { apps } : {}),
       ...(saved ? { state: saved } : {}),
     });
+    withProjectFolders(fake, workspace, projectCalls, () => backend?.kill("SIGKILL"));
     const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
     fake.ready();
     return { fake, pomade };
   };
   let { fake, pomade } = await startPomade("run-1");
-  let backend: ChildProcess | undefined;
   let killAt: GitOp | undefined;
   let wrong: Error | undefined;
   const takeAsked = async (): Promise<void> => {
@@ -227,6 +232,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
     repo,
     git,
     state: pomade.appState,
+    projectCalls,
     async onGitHub(repository = {}) {
       const hub = createStandInGitHub(join(tmp, "github"), repo);
       base.PATH = `${hub.bin}:${base.PATH}`;

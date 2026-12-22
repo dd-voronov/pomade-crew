@@ -81,8 +81,11 @@ export type Mates = {
   past(groupId: string): PastConversation[];
   /** A conversation folds in the caller's tab; what it is given to read, blank when it is no first mate's. */
   fold(caller: Caller, tabs: readonly AgentTabInfo[], moment: FoldMoment, summary: string | undefined): Promise<string>;
-  /** The Owner's answer on a card of the first mate's; the id is the card's place. */
-  answer(groupId: string, id: string, text: string): void;
+  /**
+   * The Owner's answer on a card of the first mate's; the id is the card's place. `acted` is false for one they gave in
+   * an earlier run: it waits until they act in the group.
+   */
+  answer(groupId: string, id: string, text: string, acted?: boolean): void;
   answerOf(id: string): CardDelivery | null;
   /** Crew's news for the first mate; `once` names what it tells of, which is then told once. */
   news(groupId: string, text: string, told: { wakes: boolean; once?: string }): void;
@@ -673,9 +676,10 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       }
       return "";
     },
-    answer(groupId, id, text) {
+    answer(groupId, id, text, acted = true) {
       edit(groupId, { waiting: [...states.read(groupId).waiting, { kind: "answer", id, text }] });
-      ownerActed(groupId);
+      if (acted) ownerActed(groupId);
+      else void go(groupId);
     },
     answerOf(id) {
       for (const groupId of states.groups()) {

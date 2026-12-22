@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/first-mate.md
 audience: users
-holds: a group's first mate — writing to it, what it does alone and what it asks on a card, the group's document, what wakes it, starting fresh and past conversations, and what happens when Pomade restarts
+holds: a group's first mate — writing to it, what it does alone and what it asks on a card, new projects, the group's document, what wakes it, starting fresh and past conversations, and what happens when Pomade restarts
 kind: reference
 ---
 
@@ -39,6 +39,11 @@ missing or the words are not clear to Crew, you are asked.
 
 **Settings.** Ask it to open a project or make it read-only, to change how careful the work is or how it is delivered, or which
 model a level of difficulty gets. The models hold for all your groups. It changes a setting only when you asked for it.
+
+**New projects.** Ask it for one, or for a folder you have to become one: "make a project for the shop". It prepares the project, and Crew asks you
+on a card with the name, the folder, the group, whether it gets a git repository, and the first mate's reason. **Create project** (or
+**Add project**) creates exactly that; **Not now** creates nothing. If it does not work out, the card comes back and says why. In a
+project without git the crew only reads until you open it for work. The first mate creates no groups, and moves, renames and removes no project.
 
 **The group's document** (GROUP.md) says what the group is for and what is agreed for all its projects. The first mate
 proposes a change on a card that shows the old and the new wording; it is made when you say yes, and exactly as shown.

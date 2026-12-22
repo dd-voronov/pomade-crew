@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/first-mate.md
 audience: engineers, product
-holds: the session of a group's first mate — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the settings it changes, the cards it puts up and the change of GROUP.md, the API, tests and known limits
+holds: the session of a group's first mate — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the settings it changes, the projects it prepares, the cards it puts up and the change of GROUP.md, the API, tests and known limits
 kind: reference
 ---
 
@@ -124,7 +124,7 @@ line stays away, and its terminal has them.
 
 | Caller | May |
 |---|---|
-| a group's first mate | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up. It alone merges under a [standing direction](directions.md) and changes settings by command |
+| a group's first mate | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up. It alone merges under a [standing direction](directions.md), changes settings by command and prepares new projects |
 | a crewmate | report on its own task and file follow-ups. It starts, changes, closes and steers nothing |
 | the Owner's own agents, and the Owner in a terminal | act on any task, as [tasks](tasks.md) says; change the directions of the group their project is in |
 
@@ -142,6 +142,34 @@ message or card where the Owner asked for it, looked up as for `--captain-words`
 
 A model has to be one that Crew's Settings offer.
 
+## A new project
+
+`pomade-crew project create` (a new folder) and `project add` (one that is there) prepare a project of the first mate's own group, with
+`--name`, `--folder` from the workspace and `--why`. A new folder gets a git repository unless `--no-git` says otherwise, an existing one
+only with `--git`. The command creates nothing: it checks all it can at once, refuses in words that say what to do, and else Crew
+puts up a card of its own words in the first mate's name. The reason on it is marked as the first mate's. **Create project** (or
+**Add project**) creates exactly what the card shows, with `project.create` of Pomade; **Not now** creates nothing. The
+Owner's word in chat is not enough. One folder is asked for on one card at a time.
+
+**What the press creates** is in the app's machine-local state, `new-projects/<card>.json`, by the card's id and version with a mark of all it showed
+(`src/backend/newProjects.ts`), never read from the card. So a card that was changed in its file, or one Crew did not put
+up, creates nothing and says so. No agent's card may have the button `crew-creates-project`, and no agent revises Crew's
+card; the first mate can take it back with `pomade-crew-card close`.
+
+| Step | On a stop there |
+|---|---|
+| `offered`: the card asks | nothing is lost |
+| `pressed`: the press is noted, before the card takes it | the card asks on when it did not take it |
+| `calling`: Pomade is asked | Crew looks in the group for a project of that name and folder; it asks Pomade only when there is none |
+| `made`: the project is there | the first mate is told |
+| `refused`: Pomade said no | the card asks again |
+
+After an answer that did not come, Crew writes under the card that it does not know yet, and looks again every 10 seconds and when
+Pomade is back. **When Pomade refuses,** its reason stands under the card, which can be answered again, and the first mate is told.
+**When the project is there,** Crew writes so under the card, with what is wrong with its git repository if it could not be made, and
+tells the first mate its id and whether the crew may work there: open with git, read-only without
+([groups](groups.md), "What the crew may do in a project").
+
 ## Its cards
 
 They belong to the group and stay the first mate's own from one session to the next. They stand on its screen beside the
@@ -158,7 +186,7 @@ when the document changed after the card went up, nothing is written and the fir
 ## The API
 
 Types in `src/mates/api.ts`; the handlers in `mateService.ts`. They answer Crew alone, as do `settings.read` and
-`settings.change` (`src/settings/api.ts`), the command `settings`.
+`settings.change` (`src/settings/api.ts`), the command `settings`, and `projects.prepare` (`src/projects/api.ts`), the command `project`.
 
 | Method | Does |
 |---|---|
@@ -176,13 +204,17 @@ The event `mates.changed` says that something of this may have changed.
   (`contextView.test.ts`), its cards and GROUP.md (`mateCards.test.ts`), who may call what (`src/backend/whoCalls.test.ts`),
   its instructions (`src/mates/texts.test.ts`); Start fresh and a fold (`startFresh.test.ts`), the hooks (`foldSettings.test.ts`),
   the past conversations (`conversations.test.ts`), the command (`src/command/foldCli.test.ts`),
-  the settings it changes (`src/backend/mateSettings.test.ts`).
+  the settings it changes (`src/backend/mateSettings.test.ts`), the projects it prepares with every stop on the way (`src/backend/newProjects.test.ts`).
+- `e2e/new-projects.spec.ts`: a new project and a folder that was there, from the command over the card to a crewmate; Not now, a name that
+  was taken meanwhile, a changed and an imitated card, two presses with a stop.
 - `e2e/merge-by-direction.spec.ts`: a folder without git opened because the Owner asked for it in chat.
 - `e2e/first-mate-session.spec.ts`: one request over two projects, split, delivered and reported back as cards; a restart;
   the Owner's words to a crewmate, GROUP.md, a message that waits; Start fresh, with a report that reaches the new session and the old conversation read. A stand-in plays the agent.
 
 ## Known limits
 
+- Whether Pomade created a project whose answer was lost is told by its name and folder. One the Owner created by hand with both the
+  same, in the same group and in that moment, passes for it.
 - A command says which tab it runs in by the terminal's environment. An agent that forges it passes for another.
 - The hooks run only once the group's folder is trusted, which Claude Code asks at the first start.
 - When the backend cannot be reached at a fold, the instructions for the summary are given all the same, in any session of a Pomade

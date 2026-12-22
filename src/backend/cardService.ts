@@ -52,6 +52,7 @@ import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { TaskLandings } from "./taskLandings.ts";
 import { isOpen } from "./taskWaits.ts";
 import type { MateCards } from "./mates/mateCards.ts";
+import type { NewProjects } from "./newProjects.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
 export type AgentTabsCalls = Pick<HostClient["agentTabs"], "list" | "focus" | "resume">;
@@ -68,6 +69,8 @@ export type CardTasks = {
   landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
   /** The cards of the groups' first mates. */
   mates: MateCards;
+  /** The cards that ask the Owner for a new project, which are Crew's own. */
+  newProjects: Pick<NewProjects, "isPress" | "press" | "emitRefusal">;
   /** The Owner did something with the card. */
   ownerActed(place: CardPlace): void;
   /** The Owner's answer is about to go to the crewmate of the task with this id, which may be held: the text to give it first. */
@@ -285,6 +288,8 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       const { squash, ...given } = request.params as EmitCardParams & { squash?: Squash };
       // The text of `body_file` stands for it; its path means nothing here.
       const params = { ...given, ...(bodyFile !== undefined ? { body_file: "body_file" } : {}) };
+      const notTheirs = tasks.newProjects.emitRefusal(writer, given);
+      if (notTheirs !== undefined) return answer({ status: "refused", refusal: notTheirs });
       const settles = (params.actions ?? []).some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle");
       const after = mergeAfter(params.actions ?? []);
       if (squash && (!own || after === undefined)) return answer({ status: "refused", refusal: "Card refused: squash is for a crewmate's merge card. Leave it out here. Nothing was shown." });
@@ -404,8 +409,9 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       };
       const read = store.files.read(place);
       const acts = read.status === "ok" ? tasks.landings.kindOf(read.saved, button) : undefined;
+      const makesProject = read.status === "ok" && tasks.newProjects.isPress(button);
       if (putBack.length > 0 && acts?.kind !== "merge") invalid("putBack goes with the button that merges.");
-      const made = acts && read.status === "ok" ? await tasks.landings.press(acts, { place, saved: read.saved, revision, button, putBack }, take) : take();
+      const made = makesProject ? tasks.newProjects.press({ place, saved: read.saved, revision }, take) : acts && read.status === "ok" ? await tasks.landings.press(acts, { place, saved: read.saved, revision, button, putBack }, take) : take();
       if (typeof made === "string") return answer({ status: "refused", reason: made });
       if (!made.ok) return answer(made.problem === "missing" ? { status: "missing" } : { status: "refused", reason: made.message });
       const { saved } = made;
@@ -413,8 +419,8 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       // told: the Owner sees their answer, and the agent finds it with `show`. The other order could leave an
       // agent acting on an answer no card holds, while the Owner presses another button on the open card.
       // A press that acts on the task is Crew's to carry out: the crewmate is ended for it, and hears of it only
-      // when its task goes on.
-      if (saved.state === "answered" && !acts) {
+      // when its task goes on. A new project is Crew's to create too, and its first mate hears what came of it.
+      if (saved.state === "answered" && !acts && !makesProject) {
         const { answered } = saved;
         toAgent(place, saved, "answer to", () => withNotes(place.cardId, notes, (max) => answerText(saved, answered, max)));
       }

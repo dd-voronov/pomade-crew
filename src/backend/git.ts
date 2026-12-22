@@ -7,7 +7,7 @@
 
 import { execFile } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { pomadeHome } from "pomade-kit/node";
 import { type GitBranchResult, HOME_FILES, isGitBranchOutput } from "pomade-kit/protocol";
@@ -40,6 +40,11 @@ export type NotDone = { ok: false; why: "agents" | "busy" | "conflict" | "refuse
 export type Git = {
   /** Why a folder cannot be a project crewmates work in: it is not the top of a repository's own checkout. */
   repoProblem(folder: string): Promise<string | undefined>;
+  /**
+   * The name of the repository that tracks a folder which has none of its own; undefined when none does. As for Pomade,
+   * a repository around it that ignores it does not.
+   */
+  trackedBy(folder: string): Promise<string | undefined>;
   /** Every branch name in use here, a remote's without the remote's name. */
   branches(repo: string): Promise<string[]>;
   /** Makes a branch from main and its worktree; a failure leaves neither unless the reason says so. */
@@ -138,6 +143,12 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
       if (code !== 0) return `${folder} is in no git repository.`;
       if (realpathSync(top) !== realpathSync(folder)) return `${folder} is a folder inside the repository ${top}, not a repository of its own.`;
       return own === common ? undefined : `${folder} is itself a worktree.`;
+    },
+    async trackedBy(folder) {
+      const { code, stdout } = await git(folder, "rev-parse", "--show-toplevel");
+      const top = stdout.trim();
+      if (code !== 0 || top === "" || realpathSync(top) === realpathSync(folder)) return undefined;
+      return (await git(top, "check-ignore", "-q", "--", folder)).code === 0 ? undefined : basename(top);
     },
     async branches(repo) {
       const { code, stdout, stderr } = await git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes");

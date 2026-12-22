@@ -19,6 +19,7 @@ import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts
 import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, seatVerbsOf } from "./firstMateVerbs.ts";
 import { shownId } from "../directions/texts.ts";
 import { directionCommand } from "./directionVerbs.ts";
+import { projectCommand } from "./projectVerbs.ts";
 import { settingsCommand } from "./settingsVerbs.ts";
 import { type Answer, answerLine, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
 
@@ -258,6 +259,7 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
   }),
   direction: directionCommand(),
   settings: settingsCommand(),
+  project: projectCommand(),
 };
 
 /** The words of a call that did nothing. */
@@ -269,7 +271,7 @@ const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, keep the standing directions, and change settings the captain asked for.",
+      description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, keep the standing directions, change settings the captain asked for, and prepare new projects.",
       verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
     },
   ],

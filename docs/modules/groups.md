@@ -25,6 +25,9 @@ noticed too.
 new work, and what is filed there and not started, is the new group's. That agent is told, in one text for all its tasks there; so are the first mates of the two
 groups, with their next turn, where there are any (`groupNews.ts`). A move inside one top-level group, and a rename, change nothing.
 
+**A new project** comes from the Owner in Pomade, or from Crew: the group's first mate prepares it and the Owner presses
+([first mate](first-mate.md), "A new project"). Crew creates no groups, and moves, renames and removes no project.
+
 ## What the crew may do in a project
 
 | Project | Until the Owner says otherwise | A crewmate works in |

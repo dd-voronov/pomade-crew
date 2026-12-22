@@ -53,6 +53,7 @@ import { tabOfAgent } from "./cardAgents.ts";
 import { groupDocuments } from "./groupDocuments.ts";
 import { mateCards } from "./mates/mateCards.ts";
 import { mateSettings } from "./mateSettings.ts";
+import { type NewProjects, newProjects } from "./newProjects.ts";
 import { mateFacts } from "./mates/mateFacts.ts";
 import { type Mates, mates as groupMates } from "./mates/mates.ts";
 import { accessOf } from "./projectAccess.ts";
@@ -131,6 +132,8 @@ export type CrewParts = {
   directionMethods: Record<string, ApiHandler>;
   /** The API of the settings a first mate changes. */
   settingMethods: Record<string, ApiHandler>;
+  /** The projects first mates ask for, and the Owner's presses that create them. */
+  newProjects: NewProjects;
   /** What the cards' API asks of tasks. */
   cardTasks: CardTasks;
   /** Whether the task of this id has closed, or is gone. */
@@ -335,6 +338,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     tabs,
     changed: directionsChanged,
   });
+  const ownCards = mateCards({ mates, documents, store, documentChanged: groupsChanged, merges: mergesToShow });
+  const projects = newProjects({ state, workspace, store, git, who: callers.of, tabs, groups, host, accessOf: (project) => accessOf({ workspace, git }, project), writerOfMate: ownCards.writerOf, mates, changed, say, now });
   const queued = queuedStarts({ files, index, starts, isSettling, connected: () => host() !== undefined, news: wakingNews, say, now });
   const edits = taskEdits({ files, index, starts, now });
   const underDirections: DirectionMerges = directionMerges({
@@ -415,6 +420,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       },
       say,
     }),
+    newProjects: projects,
     crewmateCalls: crewmateCalls({
       files,
       index,
@@ -433,7 +439,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     }),
     cardTasks: {
       ownTask,
-      mates: mateCards({ mates, documents, store, documentChanged: groupsChanged, merges: mergesToShow }),
+      mates: ownCards,
+      newProjects: projects,
       ownerActed(place) {
         const row = store.index.list({ owner: place.owner }).cards.find(({ path }) => path === cardPaths(place).card);
         ownerActed(row ? cardGroup(row) : null);
@@ -465,6 +472,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       messages.stop();
       news.stop();
       mates.stop();
+      projects.stop();
       starts.stop();
     },
   };

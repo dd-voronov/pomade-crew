@@ -117,7 +117,7 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 | `read_more` | first mate | Reads on in a long tool answer cut into pages. | Judgment: served with the first mate's paged answers; step 8 may make it every session's. |
 | `read_project_file` | first mate | Reads a file of a project, by lines. | Held only by a first mate on commands, as a verb of its project command. |
 | `search_project` | first mate | Searches a project's files for text. | Held only by a first mate on commands, as a verb of its project command. |
-| `app_change` | first mate | Applies one of the app's own catalog actions. | Judgment: of its actions Crew has those on standing directions, `pomade-crew direction`, and on a project's rigor, delivery and access and the models by difficulty, `pomade-crew settings`. No step delivers the others. |
+| `app_change` | first mate | Applies one of the app's own catalog actions. | Judgment: of its actions Crew has those on standing directions, `pomade-crew direction`, and on a project's rigor, delivery and access and the models by difficulty, `pomade-crew settings`, and the one that sets up a project in its own group, `pomade-crew project`, on the captain's press. No step delivers the others. |
 
 ### Step 9, strict steps
 

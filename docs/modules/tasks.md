@@ -581,6 +581,7 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `link` | `--from`, `--to`, `--type blocks\|related\|discovered-from\|replaced-by`, `--remove` |
 | `settle --task-id <task>` | `--mode done\|discard`, or for a first mate `--mode land --direction d:<id>`; `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a first mate names with `--from` where the captain said so |
 | `settings [project\|models]` | a first mate's: the settings, or a change the captain asked for ([first mate](first-mate.md), "Settings") |
+| `project create\|add` | a first mate's: `--name`, `--folder`, `--why`, and `--no-git` or `--git`; a new project, which Crew asks the captain for ([first mate](first-mate.md), "A new project") |
 | `status [<task>]` | the crew's tasks as the first mate's texts read them, or one |
 
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then

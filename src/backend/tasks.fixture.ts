@@ -60,6 +60,7 @@ export function testGit(workspace: string, told: (worktree: string) => void): Te
   };
   const git: Git = {
     repoProblem: () => Promise.resolve(fails.repo),
+    trackedBy: () => Promise.resolve(undefined),
     branches: () => Promise.resolve([...branches]),
     worktree(repo, branch) {
       asked.push(`worktree ${branch}`);

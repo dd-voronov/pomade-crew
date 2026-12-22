@@ -19,6 +19,7 @@ describe("a first mate's instructions", () => {
     expect(passage).toContain("--from message:<id>");
     expect(passage).toContain("--mode land --direction d:<id>");
     expect(passage).toContain("`pomade-crew settings`");
+    expect(passage).toContain("pomade-crew project create --name <name>");
     expect(passage).not.toContain("Every merge is the captain's press");
     expect(passage).toContain("`pomade-crew-app`");
   });

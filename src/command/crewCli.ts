@@ -17,6 +17,7 @@ import { appToolAxi, type AppToolConnection, type AppToolReply } from "../proces
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
 import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
 import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, seatVerbsOf } from "./firstMateVerbs.ts";
+import { directionCommand } from "./directionVerbs.ts";
 import { type Answer, answerLine, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
 
 /** How many tasks an answer lists unless `--limit` says. */
@@ -253,6 +254,7 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     if (made.status === "sent-on") return { result: `The crewmate of ${made.key} goes on.${untold(made.waits)}` };
     throw refusedWords(made);
   }),
+  direction: directionCommand(),
 };
 
 /** The words of a call that did nothing. */
@@ -264,7 +266,7 @@ const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "File, start, change, link and close tasks, list and read them, and send crewmates messages, pause them, send them on, or stop them.",
+      description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, and keep the standing directions.",
       verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
     },
   ],

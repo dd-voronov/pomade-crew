@@ -5,7 +5,7 @@
 // lands their work when the Owner presses Merge.
 
 import { mkdirSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { appStateDir, resolveWorkspace, stayConnected } from "pomade-kit/node";
 import type { HostClient } from "pomade-kit/sdk";
@@ -13,6 +13,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { APP_ID } from "../app.ts";
 import { CARDS_CHANGED, type CardsChanged } from "../cards/api.ts";
 import { TASKS_CHANGED, type TasksChanged } from "../tasks/api.ts";
+import { taskFolderOf } from "../tasks/record.ts";
 import { answerDelivery } from "./answerDelivery.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
@@ -22,7 +23,9 @@ import { cardNotices } from "./cardNotices.ts";
 import { accessFolderOf } from "./projectAccess.ts";
 import { groupDocuments, groupsFolderOf } from "./groupDocuments.ts";
 import { groupService } from "./groupService.ts";
+import { DIRECTIONS_CHANGED } from "../directions/api.ts";
 import { GROUPS_CHANGED } from "../groups/api.ts";
+import { DIRECTIONS_FILE } from "./directionLists.ts";
 import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
@@ -36,6 +39,7 @@ import { taskChanges } from "./taskChanges.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { folderOfPath, openTaskIndex } from "./taskIndex.ts";
 import { taskService } from "./taskService.ts";
+import { taskOfId } from "./taskWaits.ts";
 import { watchCards } from "./watchCards.ts";
 import { watchTasks } from "./watchTasks.ts";
 
@@ -81,13 +85,20 @@ function start(root: string, state: string): void {
     state,
     agentOf: (place) => writerOfCard(store, place),
     agentTabs: () => host?.agentTabs,
+    carry(place, text) {
+      const read = files.read(place);
+      const task = read.status === "ok" && read.saved.card.taskId !== undefined ? taskOfId(tasks, taskIndex, read.saved.card.taskId) : undefined;
+      return task ? crew.directions.carry(taskFolderOf(task), text) : Promise.resolve({ text, sent: () => {} });
+    },
     changed: ({ owner, cardId }) => publish(CARDS_CHANGED, { cards: [{ cardId, owner }] }),
     say,
   });
   const git = gitOf();
-  const groupsChanged = (): void => {
-    host?.events.publish(GROUPS_CHANGED, {}).catch((error: unknown) => say(`${GROUPS_CHANGED} was not published: ${String(error)}`));
+  const tell = (event: string) => (): void => {
+    host?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   };
+  const groupsChanged = tell(GROUPS_CHANGED);
+  const directionsChanged = tell(DIRECTIONS_CHANGED);
   const crew = crewParts({
     files: tasks,
     index: taskIndex,
@@ -101,6 +112,7 @@ function start(root: string, state: string): void {
     changed,
     closed: () => comingBack.follow(),
     groupsChanged,
+    directionsChanged,
     taskChanged: tasksChanged.note,
     say,
   });
@@ -116,7 +128,7 @@ function start(root: string, state: string): void {
     say,
   });
   const { crewmates, steers, messages, news, mates, turns, states, steering, starts, landings, groups } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, answered: crew.directions.answered, firstMateCalls: crew.firstMateCalls, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex, (paths) => paths.map(folderOfPath).forEach(tasksChanged.note));
   /** An access that was given may be what a task in the queue waits for. */
   const accessChanged = (): void => {
@@ -125,7 +137,9 @@ function start(root: string, state: string): void {
   };
   const groupMethods = groupService({ workspace, git, groups, documents: groupDocuments(workspace), changed: accessChanged });
   // Both are synced, and a person edits a group's document in any editor.
-  const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: () => true, read: accessChanged }));
+  const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: (path) => path === null || basename(path) !== DIRECTIONS_FILE, read: accessChanged }));
+  // The lists of the groups and the one for all of them, which stands in the app's own folder.
+  watchingGroups.push(watchFolder(dirname(groupsFolderOf(workspace)), { heard: (path) => path !== null && basename(path) === DIRECTIONS_FILE, read: directionsChanged }));
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
   const followCrewmates = async (): Promise<void> => {
     await starts.recover();
@@ -149,13 +163,14 @@ function start(root: string, state: string): void {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         steering.pomadeRuns((await connected.info()).startId);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods });
+        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);
           if (change.changes.includes("opened")) steering.tabOpened(change.tab);
           states.tabChanged(change);
           turns.tabChanged(change);
+          crew.directions.tabChanged(change.tab);
           steers.tabChanged(change.tab);
           messages.tabChanged(change.tab);
           news.tabChanged(change.tab);

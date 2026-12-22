@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/first-mate-screen.md
 audience: engineers, product
-holds: a group's first mate's screen — what it shows and from where, a crewmate's states, the popups, the group's popup, what it shows without a first mate, tests and known limits
+holds: a group's first mate's screen — what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, what it shows without a first mate, tests and known limits
 kind: reference
 ---
 
@@ -24,9 +24,10 @@ Owner. The code is `src/ui/mate/`; `MatePage.tsx` puts it together, and knows no
 | "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks. A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
 | the task card | `TaskCard.tsx` | the task, its times and history; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
 | the Group popup | `GroupCard.tsx` | `groups.access` and `groups.document` ([groups](groups.md)) |
+| the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
 | the message box, and the bar over it for who was cut off | `MateBox.tsx` | the last exchange with the first mate |
 
-It reads again at `cards.changed`, `tasks.changed` and `groups.changed`; an open task card each minute too, since its
+It reads again at `cards.changed`, `tasks.changed` and `groups.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
 times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no
 ellipse holds stands in two columns beside the first mate (`ring.ts`).
 
@@ -55,7 +56,7 @@ done. An open task that waits for somebody to start it is not on the screen.
 
 ## The popups
 
-The main popup holds a card, a task or the group. Beside it is a stack: one part open, the others rolled up to a line
+The main popup holds a card, a task, the group or its directions. Beside it is a stack: one part open, the others rolled up to a line
 each, a terminal first. `popups.ts` is the whole state and each change of it, with no screen in it.
 
 - **A card** is `CardPage`, the same as in the tab: its drafts, its place and its count of the Owner's review; Esc pressed in its body reaches the page too. While the
@@ -86,6 +87,19 @@ the popup is closed. A save names the version that was read; when the document i
 the popup says so and shows the text there is now over the Owner's own, which stays in the editor. "Save mine over it"
 writes over the version shown, "Drop mine" leaves it.
 
+## The Directions popup
+
+The button has a pale count of the new lines, and none at zero. They never count in "Waiting on you".
+
+The new lines stand on top, "New, already in use": the line, why, whom it reaches and who suggested it. **Keep** approves
+one and it goes down to the others; **Dismiss** removes it. The approved lines stand under whom they reach: every group,
+the whole group, each project, first mate only (`directions.ts`); a heading with no line is not there. **×**, shown on the
+line under the pointer and at the keyboard's focus, deletes one. What was dismissed or deleted is remembered, and a notice
+says the first mate will not suggest it again.
+
+No line is added here: the foot sends the Owner to the first mate. The list follows each change, also one made by hand in
+the files. A press on a line that was changed or removed meanwhile does nothing and says so, over the list as it is now.
+
 ## Without a first mate
 
 `laterCalls.ts` is the one place that names what the screen asks of the first mate's session: `mates.read` and
@@ -96,8 +110,9 @@ and sends nothing. Nothing is made up in its place.
 
 | Where | Covers |
 |---|---|
-| `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the words |
+| `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the directions' headings, the words |
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
+| `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a Crew without one, 1180 px, reduced motion |
 
 ## Known limits

@@ -146,8 +146,8 @@ how hard the work is. The levels, the starting table and the order are in `src/t
 
 `src/tasks/crewmateTexts.ts`. `crewmate.md` is Infinitary's crewmate prompt for Claude Code, with its app's
 tools named as commands. `brief.md` is Infinitary's brief: the user's words first, exactly as given, then the
-goal, the constraints, the delivery, the rigor, and the shape of the result when one was asked. It ends with one passage of
-Crew's own:
+goal, the constraints, the delivery, the rigor, and the shape of the result when one was asked. Then come the
+[standing directions](directions.md) that hold for it, when there are any. It ends with one passage of Crew's own:
 
 - where the worktree is, and to write there alone;
 - where the project's main folder is, that the files git ignores are there, to read what the brief names, and

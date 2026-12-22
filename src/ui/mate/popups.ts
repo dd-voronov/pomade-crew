@@ -1,6 +1,6 @@
 // Which popups are open on a first mate's screen, and where. No screen here: each change gives the next state.
 //
-// The main popup holds a card, a task or the group. Beside it is a stack: one part open, the others rolled up to a line
+// The main popup holds a card, a task, the group or its directions. Beside it is a stack: one part open, the others rolled up to a line
 // each, a terminal first. What was beside a main popup, and how the two were placed, is kept until its card is answered.
 
 /** What can stand beside the main popup. */
@@ -10,7 +10,7 @@ export type BesideItem =
   /** A file, by its path from the workspace's folder. */
   | { kind: "file"; projectId: string; path: string };
 
-export type MainItem = { kind: "card"; projectId: string; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" };
+export type MainItem = { kind: "card"; projectId: string; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" };
 
 export type Beside = { items: readonly BesideItem[]; open: number };
 
@@ -41,7 +41,8 @@ export const keyOf = (item: MainItem | BesideItem): string => {
     case "task":
       return `task:${item.projectId}/${item.taskId}`;
     case "group":
-      return "group";
+    case "directions":
+      return item.kind;
     case "terminal":
       return `terminal:${item.projectId}/${item.taskId}`;
     case "file":

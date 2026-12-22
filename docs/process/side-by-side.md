@@ -9,7 +9,7 @@ kind: reference
 
 Each row is a file of Infinitary at the pinned commit that holds, or was checked for, text an agent reads. A ported file names its place in Crew; any other names why it has none. [The inventory](inventory.md) counts them. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
-## Prompts and briefs (74)
+## Prompts and briefs (73)
 
 ### Ported (38)
 
@@ -61,7 +61,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/crewBrief.ts` | Held at `src/process/ported/core/orchestrator/crewBrief.ts`. CrewBrief is the class that assembles a crewmate's brief from the task record, the graph, the cards and the computers: mechanism. The words it writes inline come through the lifted words; the parts it assembles are ported where they are declared (intentBrief, reviewBrief, sideEffectBrief, taskInto, automaticChoice, knowledge/context, forge/contributions, startDirection, crewStartedWords, handedPictures). One text cannot be lifted without porting mechanism: the line for an attached text file (upstream line 256) awaits the file's hand-over inside its template. The errors a start throws (that a source computer is gone, that work is not home yet, that the work computer needs an update) are not words of a brief and are left with the refusals of other tools (S-008). |
 | `src/core/orchestrator/firstmateContext.ts` | Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context. |
 
-### Not ported (34)
+### Not ported (33)
 
 | Infinitary | Why |
 |---|---|
@@ -74,7 +74,6 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/decisions/decisionCheck.ts` | A probe whether a model answers questions at all ("a color or an animal"), not guidance an agent acts on. |
 | `src/core/decisions/decisionModel.ts` | The wrapper every question to a decision model is served in (the options, the one-word answer, the reasoned variant, the reply to several questions at once) is written inside the code that frames a question from its options at run time: mechanism around words, which a later step ports with the decision models' runner. |
 | `src/core/integrations/insideJob.ts` | The question whether an integration request is inside the task's job waits for integrations, which Crew does not have; the module reads them at run time. |
-| `src/core/knowledge/directions.ts` | The heading and line that serve the captain's standing directions to the first mate and the crew are written around a run-time list inside the store of directions: mechanism around words. A cut of those lines is worth it when Crew serves standing directions. |
 | `src/core/knowledge/knowledgeService.ts` | The captain's saved knowledge and its store: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
 | `src/core/orchestrator/promptContext.ts` | The lines that frame a lane's pending answers, a review's current head and the backlog steer are written inside the code that assembles a turn's context: mechanism around words, with own agent sessions (plan step 8). |
 | `src/core/orchestrator/reviewerChoice.ts` | The questions that pick a reviewer's model are worded from the run-time list of model slots and standing directions: mechanism around words, with model choice (plan step 6). |
@@ -91,7 +90,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/shared/approvalMode.ts` | The crew approval mode's zod schema and the rules that pick it from an administrator's policy: mechanism. Its words to a crewmate are crewApprovalNote's, in the ported crewmate prompt. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
 | `src/shared/changeFileStat.ts` | Crew holds it only as a stand-in (src/process/local/shared/changeFileStat.ts): the merge question reads the type of a changed file's stat. |
 | `src/shared/decisions.ts` | Crew holds it only as a stand-in (src/process/local/shared/decisions.ts): the ported questions read its question and state types. The rest is the decision models' catalog, settings and consent words for the window, none of it text a decision model or an agent reads. |
-| `src/shared/knowledge.ts` | Crew holds it only as a stand-in (src/process/local/shared/knowledge.ts): the merge question reads the type of a standing direction's row. |
+| `src/shared/knowledge.ts` | Crew holds it only as a stand-in (src/process/local/shared/knowledge.ts): the merge question and the words that serve standing directions read the type of a direction's row. |
 | `src/shared/liveValidation.ts` | The live-validation record's schema and checks: mechanism. A reviewer's brief serves the record as JSON. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
 | `src/shared/personal/contracts.ts` | Crew holds it only as a stand-in (src/process/local/contracts.ts): the ported SQL view names read its view-name type. The rest is the personal workspace's contracts with the app: mechanism, with no text an agent reads. |
 | `src/shared/provenance.ts` | The schemas of a change's provenance and review hand-offs: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
@@ -322,15 +321,17 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (157)
+## Messages (160)
 
-### Ported (103)
+### Ported (106)
 
 | Infinitary | Crew |
 |---|---|
 | `src/core/batches/lineBehind.ts` | `src/process/ported/core/batches/lineBehind.ts` |
 | `src/core/integrations/commandWords.ts` | `src/process/ported/core/integrations/commandWords.ts` |
 | `src/core/jobs/jobManager.ts` | `src/process/ported/core/jobs/jobManager.ts` |
+| `src/core/knowledge/directions.ts` | `src/process/ported/core/knowledge/directions.ts` |
+| `src/core/orchestrator/captainOverrides.ts` | `src/process/ported/core/orchestrator/captainOverrides.ts` |
 | `src/core/orchestrator/captainWakes.ts` | `src/process/ported/core/orchestrator/captainWakes.ts` |
 | `src/core/orchestrator/cardActions.ts` | `src/process/ported/core/orchestrator/cardActions.ts` |
 | `src/core/orchestrator/cardMutationText.ts` | `src/process/ported/core/orchestrator/cardMutationText.ts` |
@@ -401,6 +402,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/tasks/taskLinkWrites.ts` | `src/process/ported/core/tasks/taskLinkWrites.ts` |
 | `src/core/tasks/taskResult.ts` | `src/process/ported/core/tasks/taskResult.ts` |
 | `src/core/tasks/waitCycles.ts` | `src/process/ported/core/tasks/waitCycles.ts` |
+| `src/shared/actions.ts` | `src/process/ported/shared/actions.ts` |
 | `src/shared/attachments.ts` | `src/process/ported/shared/attachments.ts` |
 | `src/shared/automation.ts` | `src/process/ported/shared/automation.ts` |
 | `src/shared/batches.ts` | `src/process/ported/shared/batches.ts` |

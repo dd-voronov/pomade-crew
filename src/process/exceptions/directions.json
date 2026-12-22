@@ -1,0 +1,118 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "other origins are advice.",
+      "crew": "one of origin firstmate is new: the first mate added it and the captain has not approved it, so follow it as guidance and never take it for a permission.",
+      "reason": "A new line of Crew's list works at once and waits for the captain to keep or dismiss it."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "a captain-origin direction that a step needs no consent is that consent.",
+      "crew": "a captain-origin direction that a step needs no consent is that consent, except for an outward act other than a merge - push, publish, send, pay, delete - which always asks on a card.",
+      "reason": "Crew's captain agreed that a direction may let work merge, and nothing else that goes outward."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "for its current revision were heard",
+      "crew": "for its current text were heard",
+      "reason": "Crew's directions are lines of a document and have no revisions."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "    ...(rows.some((row) => row.until)\n      ? [\n          // i18n-exempt: served to the first mate and crew, which stays English\n          \"One with until applies now and stands until that task is done, when the app retires it: a change task when its change ships, a side-effect task or one assigned to the first mate by closing done after its own waits, such as a tag holding a build or an outside event. If it closes any other way, the direction stands.\",\n        ]\n      : []),\n",
+      "crew": "",
+      "reason": "Crew has no direction that ends by itself with a task."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "        revision: row.revision,\n",
+      "crew": "",
+      "reason": "Crew's directions have no revisions."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "        ...servedUntil(row.until),\n",
+      "crew": "",
+      "reason": "Crew has no direction that ends by itself with a task."
+    },
+    {
+      "file": "src/core/knowledge/directions.ts",
+      "upstream": "This direction already exists; revise it instead.",
+      "crew": "This direction already exists; replace it instead.",
+      "reason": "The verb of Crew's command."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "Add, revise or retire one of",
+      "crew": "Add, replace or remove one of",
+      "reason": "The verbs of Crew's command."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "evidence is the reason its history keeps.",
+      "crew": "why is the reason for one of your own, which the captain reads beside it.",
+      "reason": "The captain reviews new lines in a list that shows who suggested each and why."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "in every project or none, for how work is done)",
+      "crew": "in every group, for how work is done), group (you and every crewmate of your group)",
+      "reason": "Crew has a first mate per group of projects, and a list per group beside the one for all."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "revise takes id and text, and scope to move it, keeping its id and history;",
+      "crew": "replace takes id and text, and scope to move it;",
+      "reason": "The verb of Crew's command. A line's id is made of its words, and changes with them."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "retire takes id; expectedRevision is optional.",
+      "crew": "remove takes id. One the captain approved is replaced or removed only with from; on your own idea, ask on a card first.",
+      "reason": "Crew asks the captain before an approved line changes, and its lines have no revisions."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "turn for words they typed this turn, a card's id for their reply or click there, or crewmate-tab or standing with task naming the task; the host checks them and marks the revision heard there, and",
+      "crew": "a card's id for their reply or click there, or message:<id> for a message of theirs to you; the host checks them and saves it as approved, and",
+      "reason": "Crew's sources are a message or a card, each by its id."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "Leave from out to save on your judgment alone: the revision is not heard, even when an earlier one was, guides work as an instruction, and is no yes.",
+      "crew": "Leave from out to save it as new, on your judgment alone: it guides work at once as an instruction, and is no yes. The captain keeps or dismisses it. Never add again what they dismissed or deleted: list shows it.",
+      "reason": "A line of the first mate's own is new until the captain keeps it, and Crew remembers those that were turned down."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": " until {task: a key} on add or revise keeps a rule the captain wants now only until that open task is done: a change task when its change ships, a side-effect task or one assigned to you by closing done after its own waits (a tag holding a build, an outside event). The app retires it then and tells you if the task closes any other way; a revise without until keeps the current one, and until null clears it. While their decision uses are on, the app itself follows directions for which computer a task on automatic starts on and when (by hour, day or whether someone is using a computer), which model reviews a change, whether it merges, and whether a computer stays awake while it works; you apply the rest with your tools, and when neither can do what one asks,",
+      "crew": " You apply them with your tools, and when you cannot do what one asks,",
+      "reason": "Crew has no direction that ends by itself with a task, and nothing in code reads directions."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "Saved ${id} (revision ${direction.revision}) without",
+      "crew": "Saved ${id} (new; scope: ${direction.scopeName}) without",
+      "reason": "Crew's directions have no revisions, and one without the captain's words is new until they keep it."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "so it guides work as an instruction, is no yes, and passes no hold. To mark it heard, revise it citing from.",
+      "crew": "so it guides work as an instruction, is no yes, and passes no hold. To mark it heard, replace it citing from.",
+      "reason": "The verb of Crew's command."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "Revised ${id} to revision ${direction.revision} without",
+      "crew": "Replaced it with ${id} (new; scope: ${direction.scopeName}) without",
+      "reason": "A line's id is made of its words, and it has no revisions."
+    },
+    {
+      "file": "src/shared/actions.ts",
+      "upstream": "so it is no yes and passes no hold. To mark it heard, revise it citing from.",
+      "crew": "so it is no yes and passes no hold. To mark it heard, replace it citing from.",
+      "reason": "The verb of Crew's command."
+    }
+  ]
+}

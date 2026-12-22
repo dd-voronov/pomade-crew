@@ -137,7 +137,7 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
     step: "none",
     note: "No step delivers it, and step 5 needs it: a first mate reads its group's state through it.",
   },
-  { name: "app_change", servedTo: FM, does: "Applies one of the app's own catalog actions.", step: "none" },
+  { name: "app_change", servedTo: FM, does: "Applies one of the app's own catalog actions.", step: "none", note: "Of its actions Crew has the one on standing directions, as `pomade-crew direction`." },
 
   // Infinitary's own features, which no step brings to Crew.
   { name: "move_task", servedTo: FM, does: "Moves a task to another computer.", step: "none", note: "Judgment: Crew runs work on one computer." },

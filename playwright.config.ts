@@ -15,6 +15,8 @@ export default defineConfig({
     { name: "cards", testMatch: "cards.spec.ts" },
     { name: "crewmates", testMatch: "crewmates.spec.ts" },
     { name: "groups", testMatch: "groups.spec.ts" },
+    { name: "directions", testMatch: "directions.spec.ts" },
+    { name: "directions-popup", testMatch: "directions-popup.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "first-mate", testMatch: "first-mate.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "models", testMatch: "models.spec.ts" },
     { name: "landing", testMatch: "landing.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },

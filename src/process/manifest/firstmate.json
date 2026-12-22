@@ -188,7 +188,7 @@
     {
       "upstream": "src/shared/knowledge.ts",
       "state": "not-ported",
-      "reason": "Crew holds it only as a stand-in (src/process/local/shared/knowledge.ts): the merge question reads the type of a standing direction's row."
+      "reason": "Crew holds it only as a stand-in (src/process/local/shared/knowledge.ts): the merge question and the words that serve standing directions read the type of a direction's row."
     },
     {
       "upstream": "src/shared/changeFileStat.ts",
@@ -341,11 +341,6 @@
       "upstream": "src/core/program/programAsk.ts",
       "state": "not-ported",
       "reason": "The instruction a program's question to a model is served in waits for the program runner, which Crew does not have."
-    },
-    {
-      "upstream": "src/core/knowledge/directions.ts",
-      "state": "not-ported",
-      "reason": "The heading and line that serve the captain's standing directions to the first mate and the crew are written around a run-time list inside the store of directions: mechanism around words. A cut of those lines is worth it when Crew serves standing directions."
     },
     {
       "upstream": "src/core/runbooks/runbooks.ts",

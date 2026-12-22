@@ -39,6 +39,9 @@ export type KeptTexts = {
   stop(): void;
 };
 
+/** A text as it is typed; `sent` is told once Pomade typed it. */
+export type Carried = { text: string; sent: () => void };
+
 export type KeptTextsOptions = {
   /** Where the texts are kept, absolute; this module's own. */
   folder: string;
@@ -50,6 +53,8 @@ export type KeptTextsOptions = {
   agentTabs: () => Pick<HostClient["agentTabs"], "list" | "sendText"> | undefined;
   /** Whether the key's texts stay here for now; whoever ends that calls `tryAll`. */
   held?: (key: string) => boolean;
+  /** What a text of the key's carries beside its own words, asked when it is about to be typed. */
+  carry?: (key: string, text: string) => Promise<Carried>;
   /** The key's delivery is not what it was. */
   changed: (key: string) => void;
   say: (words: string) => void;
@@ -73,7 +78,7 @@ type Entry = Kept & { key: string; why: DeliveryWait; heard: (() => void)[] };
 const RETRY_MS = 10_000;
 const FILE_END = ".json";
 
-export function keptTexts({ folder, what, agentOf, agentTabs, held = () => false, changed, say, now = Date.now, retryMs = RETRY_MS }: KeptTextsOptions): KeptTexts {
+export function keptTexts({ folder, what, agentOf, agentTabs, held = () => false, carry = (_key, text) => Promise.resolve({ text, sent: () => {} }), changed, say, now = Date.now, retryMs = RETRY_MS }: KeptTextsOptions): KeptTexts {
   const entries = new Map<string, Entry>();
 
   const keep = ({ key, waiting, deliveredAt, told }: Entry): void => {
@@ -104,8 +109,13 @@ export function keptTexts({ folder, what, agentOf, agentTabs, held = () => false
     try {
       const tab = tabOfAgent(agent, await pomade.list());
       if (!tab) return "closed";
-      const answer = await pomade.sendText({ tabId: tab.tabId, text, ...(agent.sessionId !== null ? { sessionId: agent.sessionId } : {}) });
-      return answer.sent ? undefined : answer.reason;
+      const carried = await carry(key, text);
+      // What holds it may have come while the rest was asked for.
+      if (held(key)) return "held";
+      const answer = await pomade.sendText({ tabId: tab.tabId, text: carried.text, ...(agent.sessionId !== null ? { sessionId: agent.sessionId } : {}) });
+      if (!answer.sent) return answer.reason;
+      carried.sent();
+      return undefined;
     } catch (error) {
       if (!(error instanceof HostError)) return "no-pomade";
       if (error.code === "not-ready") return "not-ready";

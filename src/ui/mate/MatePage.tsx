@@ -13,6 +13,8 @@ import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
 import { fillBeside } from "./beside";
 import { continueAll } from "./crewCalls";
+import { useDirections } from "./directionCalls";
+import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
 import { tellMate } from "./laterCalls";
 import { CutOff, MateBox } from "./MateBox";
@@ -27,6 +29,7 @@ import { WaitingButton, WaitingPlace } from "./Waiting";
 
 const TASK_WIDTH = 560;
 const GROUP_WIDTH = 820;
+const DIRECTIONS_WIDTH = 560;
 const TOLD_MS = 2600;
 
 /** Each group's popups as they were left, while Crew's tab shows something else; a screen's frame stays as it is. */
@@ -58,6 +61,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   /** The task whose Stop was pressed once. */
   const [confirming, setConfirming] = useState<string>();
   const { told, tell } = useTold();
+  const directions = useDirections(host, groupId);
   const now = useNow();
   const { screen, width } = useWidth();
   const { main, beside, whole } = popups;
@@ -178,6 +182,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
         );
       case "group":
         return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("main", "Close", clearAll)} width={alone ? GROUP_WIDTH : undefined} whole={false} onChanged={reload} />;
+      case "directions":
+        return <DirectionsCard host={host} groupId={groupId} group={crew.name} loaded={directions.loaded} tools={toolsFor("main", "Close", clearAll)} width={alone ? DIRECTIONS_WIDTH : undefined} tell={tell} onChanged={directions.reload} />;
     }
   };
   const lineOf = (item: BesideItem) => (item.kind === "file" ? { tag: "File", name: item.path.slice(item.path.lastIndexOf("/") + 1) } : { tag: "Terminal", name: crewmateOf(item.taskId)?.task.title ?? projectOf(item.projectId).name });
@@ -220,6 +226,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
         <Button size="small" onPress={() => open({ kind: "group" })}>
           Group
         </Button>
+        <DirectionsButton loaded={directions.loaded} onPress={() => open({ kind: "directions" })} />
         <WaitingButton count={waiting.length} shown={popups.list} onPress={() => setPopups((old) => ({ ...old, list: !old.list }))} />
       </header>
       <div className={styles.row}>

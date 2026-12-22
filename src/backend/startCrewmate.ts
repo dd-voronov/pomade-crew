@@ -85,6 +85,8 @@ export type StartsOptions = {
   started?: (folder: string, at: number) => void;
   /** Whether an agent's call is closing the task in a folder: it does not start meanwhile. */
   isSettling?: (folder: string) => boolean;
+  /** The standing directions a crewmate's brief has; undefined for none. */
+  directionsFor?: (task: TaskRecord) => Promise<string | undefined>;
   /** A task began or ended to wait for its project's folder, or waits for something else there. */
   queueChanged?: (folder: string) => void;
   /** Tells the agent that started a task that the task could not start when its turn in the queue came. */
@@ -179,7 +181,7 @@ export function branchName(task: Pick<TaskRecord, "id" | "key" | "title">, taken
   return stop(`Every branch name for "${task.title}" is taken.`);
 }
 
-export function crewmateStarts({ files, index, state, workspace, git, pullRequests, host, started = () => {}, isSettling = () => false, queueChanged = () => {}, notStarted = () => {}, say, now = Date.now, retryMs = RETRY_MS }: StartsOptions): Starts {
+export function crewmateStarts({ files, index, state, workspace, git, pullRequests, host, started = () => {}, isSettling = () => false, directionsFor = () => Promise.resolve(undefined), queueChanged = () => {}, notStarted = () => {}, say, now = Date.now, retryMs = RETRY_MS }: StartsOptions): Starts {
   const startsFolder = join(state, "starts");
   mkdirSync(startsFolder, { recursive: true });
   const noteOf = (id: string): string => join(startsFolder, `${id}.json`);
@@ -407,7 +409,8 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     }
     const folder = taskFolderOf(starting);
     const document = groupId ? documents.fileOf(groupId) : undefined;
-    const places = { project, projectName, ...(worktree !== undefined && branch !== undefined ? { worktree: { folder: worktree, branch } } : {}), ...(document !== undefined ? { group: { document } } : {}) };
+    const directions = await directionsFor(starting);
+    const places = { ...(directions !== undefined ? { directions } : {}), project, projectName, ...(worktree !== undefined && branch !== undefined ? { worktree: { folder: worktree, branch } } : {}), ...(document !== undefined ? { group: { document } } : {}) };
     const prompt = launchPrompt(starting, {
       instructions: files.putText(folder, INSTRUCTIONS_FILE, crewmateInstructions(starting, mainBranch)),
       brief: files.putText(folder, BRIEF_FILE, crewmateBrief(starting, places, foundIn(files, index, starting))),

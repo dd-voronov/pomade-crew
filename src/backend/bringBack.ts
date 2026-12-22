@@ -17,7 +17,7 @@ export type BringBack = (task: TaskRecord) => Promise<BroughtBack>;
 const NO_POMADE = "Crew is not connected to Pomade.";
 
 /** Does nothing for a crewmate whose session runs in a tab. */
-export function bringBack({ host, say }: { host: () => BringBackHost | undefined; say: (words: string) => void }): BringBack {
+export function bringBack({ host, opening = () => {}, say }: { host: () => BringBackHost | undefined; /** The session is about to be opened again. */ opening?: (task: TaskRecord) => void; say: (words: string) => void }): BringBack {
   const gone = (task: TaskRecord, reason: string): BroughtBack => {
     say(`${task.key}: ${reason}`);
     return { ok: false, gone: true, reason };
@@ -31,6 +31,7 @@ export function bringBack({ host, say }: { host: () => BringBackHost | undefined
       if (tab && tab.state !== "exited") return { ok: true };
       if (crewmate?.sessionId === undefined) return gone(task, "Crew does not know the crewmate's session, so it did not bring it back.");
       const { agentId, sessionId } = crewmate;
+      opening(task);
       const { tabId } = await pomade.agentTabs.resume({
         agentId,
         sessionId,

@@ -44,6 +44,7 @@ export const KIND_OF_AREA: Readonly<Record<string, Kind>> = {
   "card-answers.json": "messages",
   "card-pictures.json": "messages",
   "task-cards.json": "messages",
+  "directions.json": "messages",
   "personal-workspace.json": "other",
   "voice.json": "other",
 };

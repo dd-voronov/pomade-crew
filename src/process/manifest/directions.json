@@ -1,0 +1,144 @@
+{
+  "rows": [
+    {
+      "upstream": "src/core/knowledge/directions.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/knowledge/directions.ts",
+      "cut": {
+        "lines": [
+          [13, 27],
+          [65, 461],
+          [493, 497]
+        ],
+        "why": "Keeping, finding and changing the directions is mechanism over a database, which Crew keeps in documents; what a change is refused with comes through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type {",
+            "  KnowledgeDirection,",
+            "  KnowledgeDirectionArgs,",
+            "  KnowledgeDirectionChange,",
+            "  KnowledgeDirectionChanged,",
+            "  KnowledgeDirectionHeard,",
+            "  KnowledgeDirectionRead,",
+            "  KnowledgeDirectionRow,",
+            "  KnowledgeDirections,",
+            "  KnowledgeDirectionsArgs,",
+            "  KnowledgeDirectionUntil,",
+            "} from \"@shared/knowledge\";"
+          ],
+          "ported": [
+            "import type { KnowledgeDirectionHeard, ServedDirectionRow as KnowledgeDirectionRow } from \"../../../local/shared/knowledge.ts\";"
+          ],
+          "why": "The types of a direction are the app's zod schemas upstream; Crew's stand-in types the fields that are served."
+        }
+      ],
+      "words": {
+        "why": "What a change of a direction is refused with, which the first mate reads.",
+        "lift": [
+          {
+            "name": "startsSeveral",
+            "line": 89,
+            "inputs": [
+              "bare: string",
+              "named: { id: string }[]"
+            ]
+          },
+          {
+            "name": "missing",
+            "line": 100,
+            "inputs": [
+              "bare: string"
+            ]
+          },
+          {
+            "name": "exists",
+            "line": 292,
+            "inputs": []
+          },
+          {
+            "name": "widens",
+            "line": 316,
+            "inputs": [
+              "id: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/shared/actions.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/actions.ts",
+      "cut": {
+        "lines": [
+          [1, 1638]
+        ],
+        "why": "The app's own action catalog: Infinitary's settings, projects and computers as actions, which Crew has no counterpart of. Of its lines Crew has the one on standing directions, through the lifted words."
+      },
+      "words": {
+        "why": "What the first mate is told of changing standing directions, and what a change on its own judgment answers.",
+        "lift": [
+          {
+            "name": "directionLine",
+            "line": 936,
+            "inputs": []
+          },
+          {
+            "name": "savedUnheard",
+            "line": 968,
+            "inputs": [
+              "id: string",
+              "direction: { scopeName: string }"
+            ]
+          },
+          {
+            "name": "revisedUnheard",
+            "line": 973,
+            "inputs": [
+              "id: string",
+              "direction: { scopeName: string }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/captainOverrides.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/captainOverrides.ts",
+      "cut": {
+        "lines": [
+          [1, 117],
+          [121, 941]
+        ],
+        "why": "Finding the captain's words and passing a task's holds with them is mechanism, and Crew has no holds; why a direction's citation is refused comes through the lifted words."
+      },
+      "words": {
+        "why": "Why a direction that cites the captain's words is refused, which the first mate reads.",
+        "lift": [
+          {
+            "name": "mergeClick",
+            "line": 139,
+            "inputs": []
+          },
+          {
+            "name": "noCard",
+            "line": 148,
+            "inputs": [
+              "cited: string"
+            ]
+          },
+          {
+            "name": "silentCard",
+            "line": 150,
+            "inputs": [
+              "title: string"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

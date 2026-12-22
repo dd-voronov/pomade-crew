@@ -10,6 +10,7 @@ import { type ApiHandler, connect, type JsonValue } from "pomade-kit/sdk";
 import manifest from "../../app/manifest.json" with { type: "json" };
 import type { CardFileLink, CardList, CardRow, FileAnswer, ReadAnswer } from "../../src/cards/api";
 import { shownKind } from "../../src/cards/shownKind";
+import type { DirectionsAnswer } from "../../src/directions/api";
 import { type DocumentAnswer, type Group, type GroupAccessAnswer, type GroupList, type GroupProject, GROUPS_CHANGED, type ProjectAccess, type SetAccessRequest, type WriteDocumentRequest } from "../../src/groups/api";
 import { type ContinueAllAnswer, type ContinueAnswer, type CrewmateNow, type PauseAnswer, type PlanItem, type StopAnswer, type TaskEvent, type TaskList, type TaskReadAnswer, TASKS_CHANGED } from "../../src/tasks/api";
 import type { HeldState } from "../../src/tasks/held";
@@ -312,6 +313,7 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
     "groups.list": () => sent({ groups: [{ id: GROUP, name: "Pomade", projects: PROJECTS.map(refOf) } satisfies Group], ungrouped: [] } satisfies GroupList),
     "groups.access": () => sent(projectsOf(PROJECTS.map(({ id }) => id))),
     "groups.document": () => sent(documentAnswer("ok")),
+    "directions.list": () => sent({ status: "ok", lines: [], newCount: 0, files: { everywhere: "", group: "" } } satisfies DirectionsAnswer),
     "tasks.list": (params) => {
       const { state } = params as { state: string };
       const found = tasks.filter(({ task }) => task.status === state);

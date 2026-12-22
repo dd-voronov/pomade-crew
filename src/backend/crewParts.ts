@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 
-import type { HostClient } from "pomade-kit/sdk";
+import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
 import type { CardsChanged } from "../cards/api.ts";
 import type { TaskRow } from "../tasks/api.ts";
@@ -21,6 +21,12 @@ import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
 import { type CrewmateTurns, crewmateTurns } from "./crewmateTurns.ts";
 import type { CardStore } from "./emitCard.ts";
 import { afterClose } from "./closeTask.ts";
+import { directionCallers } from "./directionCallers.ts";
+import { type DirectionDelivery, directionDelivery } from "./directionDelivery.ts";
+import { directionLists } from "./directionLists.ts";
+import { directionService } from "./directionService.ts";
+import { directionSources, type OwnersMessages } from "./directionSources.ts";
+import { firstMateDirections } from "./firstMateDirections.ts";
 import { crewmateEnds } from "./endCrewmate.ts";
 import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
 import type { Git } from "./git.ts";
@@ -59,6 +65,10 @@ export type CrewPartsOptions = {
   groupsChanged?: () => void;
   /** The first mate of a top-level group; without it there are none. */
   firstMateOf?: (groupId: string) => WantedAgent | undefined;
+  /** The Owner's messages to the first mates; without it there are none. */
+  ownersMessages?: OwnersMessages;
+  /** A standing direction was changed by a call. */
+  directionsChanged?: () => void;
   /** The task in a folder is not what it was, beyond what its files say. */
   taskChanged?: (folder: string) => void;
   say: (words: string) => void;
@@ -92,6 +102,10 @@ export type CrewParts = {
   crewmateCalls: CrewmateCalls;
   firstMateCalls: FirstMateCalls;
   queued: QueuedStarts;
+  /** Gives the crewmates their standing directions. */
+  directions: DirectionDelivery;
+  /** The API of the standing directions. */
+  directionMethods: Record<string, ApiHandler>;
   /** What the cards' API asks of tasks. */
   cardTasks: CardTasks;
   /** Whether the task of this id has closed, or is gone. */
@@ -100,20 +114,22 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, firstMateOf = () => undefined, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, firstMateOf = () => undefined, ownersMessages = { has: () => false }, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
-  const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed">> = {}): KeptTexts =>
+  const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
     keptTexts({ folder: join(state, folder), what, agentOf, agentTabs, changed: () => {}, say, now, ...more });
   const holds = crewmateHolds({ state, changed: (folder, hold) => steering.holdChanged(folder, hold), say, now });
   const isSteered = (folder: string): boolean => steers.of(folder)?.status === "waiting";
+  const carry: DirectionDelivery["carry"] = (folder, text) => directions.carry(folder, text);
   const steers: KeptTexts = kept("steers", "The text", crewmates.agentOf, {
+    carry,
     changed(folder) {
       taskChanged(folder);
       if (!isSteered(folder)) messages.tryAll();
     },
   });
-  const messages = kept("messages", "The message", crewmates.agentOf, { held: (folder) => holds.of(folder) !== undefined || isSteered(folder) || steering.isStopping(folder) });
+  const messages = kept("messages", "The message", crewmates.agentOf, { carry, held: (folder) => holds.of(folder) !== undefined || isSteered(folder) || steering.isStopping(folder) });
   const news = kept("news", "The news", crewmates.starterOf);
   const mates = kept("mates", "The news", firstMateOf);
   const cards = crewmateCards(store);
@@ -135,7 +151,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   const merge = mergeCards({ files, index, store, workspace, git, isLanding: (folder) => landings.isLanding(folder), messages, changed, say, now, ...(beforeMergeCard ? { beforeMergeCard } : {}), ...(pullRequests ? { pullRequests } : {}) });
   const closing = new Set<string>();
   const { end, stop: stopNow } = crewmateEnds({ agentTabs, crewmates, turns, closing, say });
-  const open = bringBack({ host, say });
+  const open = bringBack({ host, opening: (task) => directions.opening(task), say });
   const back: BringBack = (task) => (task.inFolder ? starts.intoFolder(task, () => open(task)) : open(task));
   /** What a closed task held back can start: its folder is free, and nobody waits on it any more. */
   const taskClosed = (): void => {
@@ -147,6 +163,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     starts.unqueue(folder);
     turns.forget(folder);
     steering.forget(folder);
+    directions.forget(folder);
   };
   const landings: TaskLandings = taskLandings({
     files,
@@ -189,9 +206,51 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     now,
   });
   const isSettling = (folder: string): boolean => settling.isSettling(folder);
-  const starts: Starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, isSettling, queueChanged: taskChanged, notStarted: (folder, text) => news.deliver(folder, text), say, now, ...(pullRequests ? { pullRequests } : {}) });
+  const starts: Starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, isSettling, directionsFor: (task) => directions.forBrief(task), queueChanged: taskChanged, notStarted: (folder, text) => news.deliver(folder, text), say, now, ...(pullRequests ? { pullRequests } : {}) });
   const groups = groupsOf({ state, host, moved: groupNews({ files, index, news, mates, firstMateOf }), changed: groupsChanged, say });
   const groupOfTask = (row: TaskRow): string | null => (row.status === "ok" && row.state !== "open" && row.groupId !== undefined ? row.groupId : groups.of(row.projectId));
+  const lists = directionLists({ workspace, now });
+  const ownTask: CardTasks["ownTask"] = (caller, tabs) => taskOfCaller(files, index, caller, tabs);
+  const directions = directionDelivery({
+    state,
+    files,
+    lists,
+    projects: async () => {
+      const { groups: all, ungrouped } = await groups.list();
+      return [...all.flatMap(({ projects }) => projects), ...ungrouped];
+    },
+    groupOf: ({ groupId, projectId }) => (groupId !== undefined ? groupId : groups.of(projectId)),
+    atWork: () =>
+      index.list({ state: "active" }).tasks.flatMap(({ path }) => {
+        const folder = folderOfPath(path);
+        const read = files.read(folder);
+        return read.status === "ok" ? [{ folder, task: read.task }] : [];
+      }),
+    ownTask,
+    isHeld: (folder) => holds.of(folder) !== undefined,
+    say,
+  });
+  const cardGroup: CardTasks["groupOf"] = (card) => {
+    const [task] = card.status === "ok" && card.taskId !== null ? index.named(card.taskId) : [];
+    if (task) return groupOfTask(task);
+    return card.owner?.kind === "group" ? card.owner.id : groups.of(card.owner?.id ?? null);
+  };
+  const group = async (groupId: string) => (await groups.list()).groups.find(({ id }) => id === groupId);
+  const directionMethods = directionService({
+    lists,
+    group,
+    firstMate: firstMateDirections({
+      lists,
+      group,
+      whoMay: directionCallers({ ownTask, groupOf: groups.of }),
+      sources: directionSources({ store, groupOf: cardGroup, messages: ownersMessages }),
+      index,
+      groupOfTask,
+      changed: directionsChanged,
+    }),
+    tabs: async () => (await agentTabs()?.list()) ?? [],
+    changed: directionsChanged,
+  });
   const queued = queuedStarts({ files, index, starts, isSettling, connected: () => host() !== undefined, news, say, now });
   const edits = taskEdits({ files, index, starts, now });
   const follows = afterClose({ files, index, store, forget, messages, changed, now });
@@ -235,9 +294,11 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     starts,
     firstMateCalls: firstMateCalls({ files, index, edits, settling, starts, queued, workspace, git, host, say, now }),
     queued,
+    directions,
+    directionMethods,
     crewmateCalls: crewmateCalls({ files, index, cards, turns, starts, now }),
     cardTasks: {
-      ownTask: (caller, tabs) => taskOfCaller(files, index, caller, tabs),
+      ownTask,
       named(ref, projectId) {
         const near = index.named(ref, projectId);
         const [row] = near.length > 0 ? near : index.named(ref);
@@ -245,11 +306,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
         return read?.status === "ok" ? read.task : undefined;
       },
       mergeCards: merge,
-      groupOf(card) {
-        const [task] = card.status === "ok" && card.taskId !== null ? index.named(card.taskId) : [];
-        if (task) return groupOfTask(task);
-        return card.owner?.kind === "group" ? card.owner.id : groups.of(card.owner?.id ?? null);
-      },
+      groupOf: cardGroup,
       landings,
       ownersWords(id) {
         const task = taskOfId(files, index, id);

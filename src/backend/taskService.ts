@@ -53,6 +53,8 @@ export type TaskServiceOptions = {
   groupOfTask: (row: TaskRow) => string | null;
   /** What a crewmate says of its own task. */
   crewmateCalls: CrewmateCalls;
+  /** The answer to a crewmate's call, with what else the crewmate is to be told. */
+  answered?: (caller: Caller, tabs: readonly AgentTabInfo[], made: CrewmateAnswer) => Promise<CrewmateAnswer>;
   firstMateCalls: FirstMateCalls;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
@@ -73,7 +75,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, firstMateCalls, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -155,7 +157,8 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
     async (raw) => {
       const request = paramsOf(raw);
       const caller = callerOf(request) ?? invalid("caller is missing.");
-      return answer(crewmateCalls[verb](caller, request.params, (await agentTabs()?.list()) ?? []));
+      const tabs = (await agentTabs()?.list()) ?? [];
+      return answer(await answered(caller, tabs, crewmateCalls[verb](caller, request.params, tabs)));
     };
 
   /** A call a first mate makes on any task. */

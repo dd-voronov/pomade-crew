@@ -9,7 +9,7 @@ import type { CardDelivery } from "../cards/api.ts";
 import { DELIVERY_WORDS } from "../cards/deliveryWords.ts";
 import type { WantedAgent } from "./cardAgents.ts";
 import { CARD_FILE_END } from "./cardFiles.ts";
-import { agentTextProblem, keptTexts, type KeptTexts, type KeptTextsOptions } from "./keptTexts.ts";
+import { agentTextProblem, type Carried, keptTexts, type KeptTexts, type KeptTextsOptions } from "./keptTexts.ts";
 
 export type AnswerDelivery = Pick<KeptTexts, "tabChanged" | "tryAll" | "stop"> & {
   /**
@@ -26,6 +26,8 @@ export type AnswerDeliveryOptions = Pick<KeptTextsOptions, "agentTabs" | "say" |
   state: string;
   /** Who wrote the card; undefined when nothing tells. */
   agentOf: (place: CardPlace) => WantedAgent | undefined;
+  /** What the text carries beside the answer, asked when it is about to be typed. */
+  carry?: (place: CardPlace, text: string) => Promise<Carried>;
   /** The card's delivery is not what it was. */
   changed: (place: CardPlace) => void;
 };
@@ -38,7 +40,7 @@ export const answerTextProblem = (text: string): string | undefined => agentText
 const keyOf = (place: CardPlace): string => cardPaths(place).files;
 const placeOf = (key: string): CardPlace | undefined => cardPlaceOf(`${key}${CARD_FILE_END}`);
 
-export function answerDelivery({ state, agentOf, changed, ...rest }: AnswerDeliveryOptions): AnswerDelivery {
+export function answerDelivery({ state, agentOf, carry, changed, ...rest }: AnswerDeliveryOptions): AnswerDelivery {
   const texts = keptTexts({
     ...rest,
     folder: join(state, "answers"),
@@ -47,6 +49,14 @@ export function answerDelivery({ state, agentOf, changed, ...rest }: AnswerDeliv
       const place = placeOf(key);
       return place && agentOf(place);
     },
+    ...(carry
+      ? {
+          carry: (key: string, text: string): Promise<Carried> => {
+            const place = placeOf(key);
+            return place ? carry(place, text) : Promise.resolve({ text, sent: () => {} });
+          },
+        }
+      : {}),
     changed: (key) => {
       const place = placeOf(key);
       if (place) changed(place);

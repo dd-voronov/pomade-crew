@@ -53,7 +53,7 @@ export function crewmateInstructions({ intent, delivery, rigor, inFolder }: Brie
 export const MISSING_COMMANDS: readonly string[] = COMMAND_INVENTORY.map(({ name }) => name).filter((name) => !manifest.commands.some((command) => command.name === name));
 
 /** Absolute paths. With no worktree the crewmate works in the project's folder itself. `group`: the group's shared document, when there is one. */
-export type BriefPlaces = { project: string; projectName: string; worktree?: { folder: string; branch: string }; group?: { document: string } };
+export type BriefPlaces = { project: string; projectName: string; worktree?: { folder: string; branch: string }; group?: { document: string }; /** The standing directions that hold for the task, as `src/directions/texts.ts` words them. */ directions?: string };
 
 /** What a crewmate does with finished work, by how it is delivered. */
 const LOCAL_CARD = `- When the work is finished and committed, show its merge card with \`${CARD_COMMAND} emit\`, then report and end your turn. The card is for the version your branch has at that moment. On Merge, Crew ends this session, puts that version on main as one commit, and removes the branch and this worktree; \`--squash-subject\` and \`--squash-body\` give that commit's message. After any later commit the card has no Merge until you show it again under the same id. If the merge fails, this session comes back with the reason.`;
@@ -112,6 +112,7 @@ export function crewmateBrief(task: Briefed, places: BriefPlaces, found?: FoundI
       ...(deliverable === "answer" ? [places.worktree ? renderAnswerShapeSection() : without(renderAnswerShapeSection(), "Your worktree is a laboratory", "The card and your report")] : []),
       ...(deliverable === "operation" ? [renderOperationShapeSection()] : []),
       ...(resultSchema ? [renderResultShapeSection(resultSchema)] : []),
+      ...(places.directions !== undefined ? [places.directions] : []),
       crewPassage(task, places),
     ].join("\n\n"),
   );

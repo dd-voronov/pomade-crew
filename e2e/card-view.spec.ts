@@ -7,8 +7,9 @@ import { join } from "node:path";
 import { expect, type Locator, test as base } from "@playwright/test";
 import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdrawCard } from "pomade-kit/cards";
 
+import type { ProjectRoster } from "../src/tasks/projectRoster";
 import { AGENT, AS_CREW } from "./support/crew";
-import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, withCrewWindow, withFile, withReply } from "./support/window";
+import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, projectRoster, type SettingsWindow, withCrewWindow, withFile, withReply, withSettingsWindow } from "./support/window";
 
 const test = base.extend<{ crew: CrewWindow }>({
   crew: async ({ page }, use) => withCrewWindow(page, use),
@@ -639,4 +640,215 @@ test("the panel waits for a backend that is not up yet", async ({ crew }) => {
   await expect(crew.panel.getByText("Crew’s background part does not answer. Asking again…")).toBeVisible({ timeout: 15_000 });
   await crew.startBackend();
   await expect(crew.panel.getByText("No cards are waiting on you.")).toBeVisible();
+});
+
+/** A Tuesday, on the page's clock. */
+const TUESDAY = new Date(2026, 11, 22, 12);
+const at = (day: number, hour: number, minute: number): string => new Date(2026, 11, day, hour, minute).toISOString();
+const ROOM = projectRoster({ haiku: 62, sonnet: 62, opus: 62, fable: 38 });
+
+/** The rows of "Models by difficulty": the two picks, and what a start would get. */
+const levels = async ({ settings }: SettingsWindow): Promise<string[][]> => {
+  const rows = settings.getByRole("region", { name: "Models by difficulty" }).getByRole("group");
+  await expect(rows).toHaveCount(4);
+  return rows.evaluateAll((all) => all.map((row) => [...[...row.querySelectorAll("select")].map((select) => select.selectedOptions[0]?.text ?? ""), ...[...(row.lastElementChild?.children ?? [])].map((line) => line.textContent)]));
+};
+const ticks = ({ settings }: SettingsWindow) => settings.getByRole("region", { name: "Agents for crewmates" }).getByRole("checkbox");
+
+test("the settings show the starting table and what a start gets now, and ask for every project's agents", async ({ page }) => {
+  await withSettingsWindow(page, ROOM, async (window) => {
+    await expect.poll(() => levels(window)).toEqual([
+      ["Sonnet", "Medium", "Sonnet on claude", "62% left"],
+      ["Opus", "Medium", "Opus on claude", "62% left"],
+      ["Fable", "Medium", "Fable on claude", "38% left"],
+      ["Fable", "Extra high", "Fable on claude", "38% left"],
+    ]);
+    expect(window.asked.every((params) => JSON.stringify(params) === "{}")).toBe(true);
+    await expect(window.settings.getByLabel("Model for Normal").locator("option")).toHaveText(["Haiku", "Sonnet", "Opus", "Fable"]);
+    await expect(window.settings.getByLabel("Reasoning for Normal").locator("option")).toHaveText(["Low", "Medium", "High", "Extra high", "Max"]);
+    // Codex is not offered, and an account without a name goes by its plan, never by its id.
+    const agents = window.settings.getByRole("region", { name: "Agents for crewmates" });
+    await expect(agents.locator("label")).toHaveText(["claudeMain", "claude-coderMain", "claude-libraMain", "claude-personalTeam"]);
+    await expect(window.settings.getByText("account-")).toHaveCount(0);
+    await expect(ticks(window).nth(0)).toBeChecked();
+    await expect(agents.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  });
+});
+
+test("a pick in the settings is saved at once and kept after a reload, with a reasoning the new model takes", async ({ page }) => {
+  const second = { model: "sonnet", effort: "low" };
+  const saved = { low: [{ model: "opus", effort: "max" }, second] };
+  await withSettingsWindow(
+    page,
+    projectRoster({ haiku: 62, sonnet: 62, opus: 62, fable: 38 }, { haiku: [], sonnet: ["low", "medium", "high"] }),
+    async (window) => {
+      const { settings } = window;
+      await settings.getByLabel("Model for Simple").selectOption("Sonnet");
+      await expect(settings.getByLabel("Reasoning for Simple")).toHaveValue("high");
+      await settings.getByLabel("Reasoning for Hard").selectOption("Low");
+      await settings.getByLabel("Model for Normal").selectOption("Haiku");
+      const kept = [
+        ["Sonnet", "High", "Sonnet on claude", "62% left"],
+        ["Haiku", "Haiku on claude", "62% left"],
+        ["Fable", "Low", "Fable on claude", "38% left"],
+        ["Fable", "Extra high", "Fable on claude", "38% left"],
+      ];
+      expect(await levels(window)).toEqual(kept);
+      await expect(settings.getByRole("group", { name: "Normal" })).toContainText("No reasoning setting");
+      await page.reload();
+      await expect.poll(() => levels(window)).toEqual(kept);
+      // What the level holds after its first model stays.
+      await settings.getByLabel("Model for Normal").selectOption("Opus");
+      await expect(settings.getByLabel("Reasoning for Normal")).toHaveValue("medium");
+      await expect
+        .poll(() => window.fake.state.modelsByLevel)
+        .toEqual({
+          low: [{ model: "sonnet", effort: "high" }, second],
+          medium: [{ model: "opus", effort: "medium" }],
+          high: [{ model: "fable", effort: "low" }],
+          premium: [{ model: "fable", effort: "xhigh" }],
+        });
+    },
+    { modelsByLevel: saved },
+  );
+});
+
+test("the settings follow the limits: a used-up model gives way to another level's, and with none left there is no start", async ({ page }) => {
+  await page.clock.setFixedTime(TUESDAY);
+  await withSettingsWindow(page, ROOM, async (window) => {
+    await expect.poll(async () => (await levels(window))[1]).toEqual(["Opus", "Medium", "Opus on claude", "62% left"]);
+    window.answers(() => projectRoster({ haiku: 41, sonnet: 41, opus: at(24, 9, 0), fable: at(22, 18, 40) }), "limits.changed");
+    await expect.poll(async () => (await levels(window)).map((row) => row.slice(2))).toEqual([
+      ["Sonnet on claude", "41% left"],
+      ["Sonnet on claude", "Opus is used up until Thu 09:00"],
+      ["No start until 18:40", "Fable and Opus are used up"],
+      ["No start until 18:40", "Fable is used up"],
+    ]);
+    window.answers(() => projectRoster({ haiku: 5, sonnet: at(22, 18, 40), opus: at(22, 18, 40), fable: at(24, 9, 0) }), "limits.changed");
+    await expect.poll(async () => (await levels(window)).map((row) => row.slice(2))).toEqual([
+      ["No start until 18:40", "all three models are used up"],
+      ["No start until 18:40", "all three models are used up"],
+      ["No start until 18:40", "Fable and Opus are used up"],
+      ["No start until Thu 09:00", "Fable is used up"],
+    ]);
+    await expect(window.settings.getByText("No start until Thu 09:00")).toHaveCSS("color", "rgb(209, 73, 91)");
+  });
+});
+
+test("without the Agents app the settings show the saved models, dimmed, and say why", async ({ page }) => {
+  await withSettingsWindow(page, "absent", async (window) => {
+    await expect(window.settings.getByText("The Agents app is off, so its agents and limits are not known.")).toBeVisible();
+    expect(await levels(window)).toEqual([
+      ["Sonnet", "Medium", "Sonnet", "limits not known"],
+      ["Opus", "Medium", "Opus", "limits not known"],
+      ["Fable", "Medium", "Fable", "limits not known"],
+      ["Fable", "Extra high", "Fable", "limits not known"],
+    ]);
+    for (const select of await window.settings.getByRole("combobox").all()) await expect(select).toBeDisabled();
+    await expect(ticks(window)).toHaveCount(0);
+  });
+});
+
+test("until the Agents app answers the settings claim nothing, and an answer that is no project roster counts as none", async ({ page }) => {
+  await withSettingsWindow(page, ROOM, async (window) => {
+    const { settings } = window;
+    await expect(ticks(window)).toHaveCount(4);
+    let answer: (roster: unknown) => void = () => undefined;
+    window.answers(() => new Promise((done) => (answer = done)));
+    const asks = window.asked.length;
+    await page.reload();
+    await expect.poll(() => levels(window)).toEqual([
+      ["Sonnet", "Medium", "", ""],
+      ["Opus", "Medium", "", ""],
+      ["Fable", "Medium", "", ""],
+      ["Fable", "Extra high", "", ""],
+    ]);
+    await expect(settings.getByLabel("Model for Simple")).toBeDisabled();
+    await expect(settings.getByLabel("Model for Simple")).toHaveCSS("opacity", "1");
+    await expect(settings.getByText("The Agents app is off")).toHaveCount(0);
+    const table = settings.getByRole("region", { name: "Models by difficulty" });
+    const before = await boxOf(table);
+    await expect.poll(() => window.asked.length).toBeGreaterThan(asks);
+    answer(ROOM);
+    await expect(ticks(window)).toHaveCount(4);
+    expect(await boxOf(table)).toEqual(before);
+    window.answers(() => ({ agents: "none" }), "roster.changed");
+    await expect(settings.getByText("The Agents app is off, so its agents and limits are not known.")).toBeVisible();
+  });
+});
+
+test("the settings keep the newest answer when an older one comes late, and ask again each minute", async ({ page }) => {
+  await page.clock.install({ time: TUESDAY });
+  await withSettingsWindow(page, ROOM, async (window) => {
+    const simple = async () => (await levels(window))[0]?.at(-1);
+    await expect.poll(simple).toBe("62% left");
+    let late: (roster: ProjectRoster) => void = () => undefined;
+    const before = window.asked.length;
+    window.answers(() => new Promise((done) => (late = done)), "limits.changed");
+    await expect.poll(() => window.asked.length).toBe(before + 1);
+    window.answers(() => projectRoster({ sonnet: 40, opus: 40, fable: 40 }), "limits.changed");
+    await expect.poll(simple).toBe("40% left");
+    // Everything the page shows from here on, however short.
+    const root = window.settings.locator("html");
+    await root.evaluate((html) => {
+      html.dataset.shown = "";
+      new MutationObserver(() => (html.dataset.shown += document.body.innerText)).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    late(projectRoster({ sonnet: 99, opus: 99, fable: 99 }));
+    window.answers(() => projectRoster({ sonnet: 30, opus: 30, fable: 30 }));
+    await page.clock.fastForward(61_000);
+    await expect.poll(simple).toBe("30% left");
+    await expect(root).toHaveAttribute("data-shown", /30% left/);
+    await expect(root).not.toHaveAttribute("data-shown", /99% left/);
+  });
+});
+
+test("a saved model, effort or agent that is gone stays, is shown as missing, and is changed by hand", async ({ page }) => {
+  const saved = { low: [{ model: "opus-9", effort: "low" }], premium: [{ model: "fable", effort: "ultra" }] };
+  await withSettingsWindow(
+    page,
+    ROOM,
+    async (window) => {
+      const { settings } = window;
+      await expect.poll(() => levels(window)).toEqual([
+        ["Opus-9 (missing)", "Low", "Opus on claude", "Opus-9 is missing"],
+        ["Opus", "Medium", "Opus on claude", "62% left"],
+        ["Fable", "Medium", "Fable on claude", "38% left"],
+        ["Fable", "Ultra (missing)", "No start", "Ultra is missing for Fable"],
+      ]);
+      expect(window.fake.state.modelsByLevel).toEqual(saved);
+      await settings.getByLabel("Reasoning for On demand").selectOption("Max");
+      await expect(settings.getByLabel("Reasoning for On demand").locator("option")).toHaveCount(5);
+      await settings.getByLabel("Model for Simple").selectOption("Haiku");
+      await expect.poll(async () => (await levels(window))[0]).toEqual(["Haiku", "Low", "Haiku on claude", "62% left"]);
+
+      const gone = settings.getByRole("checkbox", { name: "claude-old" });
+      await expect(gone).toBeChecked();
+      await expect(settings.locator("label", { hasText: "claude-old" })).toContainText("missing");
+      await gone.click();
+      await expect(gone).toHaveCount(0);
+      await expect.poll(() => window.fake.state.crewmateAgents).toEqual(["claude"]);
+    },
+    { modelsByLevel: saved, crewmateAgents: ["claude", "claude-old"] },
+  );
+});
+
+test("the ticked agents are saved at once, and a start goes to the one with the most left", async ({ page }) => {
+  await withSettingsWindow(page, ROOM, async (window) => {
+    const { settings } = window;
+    const simple = async () => (await levels(window))[0]?.slice(2);
+    await expect(ticks(window)).toHaveCount(4);
+    const personal = settings.getByRole("checkbox", { name: "claude-personal" });
+    await personal.focus();
+    await personal.press("Space");
+    await expect(personal).toBeChecked();
+    expect(await simple()).toEqual(["Sonnet on claude-personal", "91% left"]);
+    await page.reload();
+    await expect(personal).toBeChecked();
+    expect(await simple()).toEqual(["Sonnet on claude-personal", "91% left"]);
+    await personal.uncheck();
+    await settings.getByRole("checkbox", { name: "claude Main", exact: true }).uncheck();
+    expect(await simple()).toEqual(["No start", "no agent is chosen below"]);
+    await expect.poll(() => window.fake.state.crewmateAgents).toEqual([]);
+  });
 });

@@ -37,6 +37,7 @@ In a terminal of Pomade in a project that is a git repository, with Crew install
 
 ```sh
 pomade-crew start --title "Add a timer" --goal "A question closes after 30 seconds." --user-words "Give them a clock!"
+pomade-crew start --title "Sort the answers" --goal "Each question shows its answers in a new order." --intelligence high
 pomade-crew list                # this project's tasks and what each crewmate does now; --all for every project's
 pomade-crew show QUIZ-1         # one task: what was asked, its worktree, its history
 pomade-crew send QUIZ-1 "Use 20 seconds."
@@ -65,6 +66,10 @@ A project can deliver through pull requests on GitHub instead, with `{ "delivery
 pull request, and **Merge the pull request** waits for its checks and merges it on GitHub. This needs a GitHub remote
 and `gh`, signed in with `gh auth login`. When the local main is behind GitHub's, the start is refused until you say
 whether to pull: `--main pull` or `--main as-is`.
+
+How hard the work is, `--intelligence low`, `medium`, `high` or `premium`, chooses the crewmate's model and effort. When
+that model is used up, another level's is taken and the answer says so. This needs the Agents app; without it the
+crewmate starts and the limits are not checked.
 
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
 Pomade's `pomade-git` with the operations `worktree`, `merge` and `remove`. The tasks are files in

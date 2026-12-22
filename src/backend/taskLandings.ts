@@ -373,13 +373,14 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
         if (!crewmate || (!tab && crewmate.sessionId === undefined)) gone = "Crew does not know the crewmate's session, so it did not bring it back.";
         else if (!tab) {
           const { agentId, sessionId = "" } = crewmate;
-          const { tabId } = await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, background: true });
+          const { tabId } = await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, ...(task.model !== undefined ? { model: task.model } : {}), ...(task.effort !== undefined ? { effort: task.effort } : {}), background: true });
           await nameTab(pomade, tabId, task, say);
         }
       } catch (error) {
         const code = error instanceof HostError ? error.code : undefined;
         if (code === "not-found") gone = "Pomade could not resume the crewmate's session: the session, its agent or its folder is gone.";
         else if (code === "invalid-params") gone = "Full autonomy is off in the profile of the crewmate's agent, so Crew did not bring its session back.";
+        else if (code === "capability-denied") gone = "The project does not offer the crewmate's agent any more, so Pomade did not bring its session back.";
         else return wait("Pomade did not open the crewmate's session again. Crew tries again.");
       }
       if (gone !== undefined) say(`${task.key}: ${gone}`);

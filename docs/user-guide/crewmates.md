@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/crewmates.md
 audience: users
-holds: asking an agent to start a crewmate, what the project needs, where the work goes, what the crewmate does, and how to follow, message and stop it
+holds: asking an agent to start a crewmate, what the project needs, which model the crewmate runs on, where the work goes, what the crewmate does, and how to follow, message and stop it
 kind: reference
 ---
 
@@ -19,12 +19,41 @@ tell it to run `pomade-crew --help`.
 The crewmate works in the project of the terminal you asked in. A start needs:
 
 - The project's folder to be a git repository of its own, not a folder inside one and not a worktree.
-- **Full autonomy** on in the profile of the crewmate's agent: `claude`, unless you name another of Pomade's
-  agents. Nobody sits at a crewmate's terminal to answer a permission prompt.
+- **Full autonomy** on in the profile of the crewmate's agent. Nobody sits at a crewmate's terminal to answer a permission prompt.
 - For delivery through pull requests: GitHub's command `gh`, signed in, a remote on GitHub (`origin`, or the only
   one) and the right to push there.
 
 A start that cannot be done says why, and Crew takes back what it had made for it.
+
+## Which model it runs on
+
+The harder the work, the stronger the model. The agent you ask judges how hard it is, or you say so: "this is a hard
+one". Before you change anything, the four levels are:
+
+| Level | Model | Effort |
+|---|---|---|
+| **Simple** | Sonnet | Medium |
+| **Normal**, when nobody says | Opus | Medium |
+| **Hard** | Fable | Medium |
+| **On demand** | Fable | Extra high |
+
+**On demand** is yours alone to ask for: say that you want the on demand model, or the best one. An agent does not choose
+it by itself.
+
+Before a start, Crew asks the Agents app which agent has something left for that model:
+
+- **The model is used up:** the crewmate runs on the model of a level near it. Hard takes Normal's; Normal takes Hard's,
+  then Simple's; Simple takes Normal's, then Hard's. The agent you asked is told which one and why. On demand takes
+  no other.
+- **All of them are used up:** nothing starts, and the agent is told when the first one is back, if that is known.
+  Crew does not start the work by itself then: ask again.
+- **Nobody knows what is left,** or the Agents app is off: the crewmate starts, and the agent is told so.
+
+The crewmate is `claude` until you allow others. Name an agent when you ask, and it is that one and no other; a Codex
+agent runs on its own model. A crewmate that comes back to a task runs on the model it started on.
+
+The model and effort of each level, and the agents that may be crewmates, are yours to change in
+Crew's settings, behind the gear at the top of its panel ([Your cards](cards.md#models-by-difficulty)).
 
 ## Where the work goes
 
@@ -61,7 +90,7 @@ Crew's screen has no list of tasks. Ask the agent, or type in a Pomade terminal:
 | Command | What it does |
 |---|---|
 | `pomade-crew list` | this project's tasks and what each crewmate does now; `--all` for every project |
-| `pomade-crew show <task>` | one task, by its key: what was asked, its worktree and its history |
+| `pomade-crew show <task>` | one task, by its key: what was asked, its level, agent, model and effort, its worktree and its history |
 | `pomade-crew send <task> "<text>"` | sends the crewmate a message, also in the middle of its turn |
 | `pomade-crew stop <task>` | ends an idle crewmate's session and closes its tab; the branch and the worktree stay |
 

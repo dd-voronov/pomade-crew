@@ -1,17 +1,18 @@
-// What the command answers for a start and a message, in Infinitary's words; the sentences on the worktree
-// and on why a message waits are Crew's.
+// What the command answers for a start and a message, in Infinitary's words; the sentences on the worktree,
+// on what the crewmate runs on and on why a message waits are Crew's.
 
 import { PORTED_WORDS } from "../process/ported/core/pi/crewTools.ts";
 import type { SendAnswer, StartAnswer } from "./api.ts";
 import { mainTexts } from "./mainTexts.ts";
+import { modelTexts } from "./modelTexts.ts";
 
-export function startedWords({ id, key, title, branch, worktree, pulled }: Extract<StartAnswer, { status: "started" }>): string {
+export function startedWords({ id, key, title, branch, worktree, runsOn, pulled }: Extract<StartAnswer, { status: "started" }>): string {
   return PORTED_WORDS.recordedTask({
     taskId: id,
     named: PORTED_WORDS.namedTask({ key, title }),
     shape: undefined,
     review: undefined,
-    line: ` Its worktree is ${worktree}, on branch ${branch}.${pulled === undefined ? "" : mainTexts.pulledFirst(pulled)}`,
+    line: ` Its worktree is ${worktree}, on branch ${branch}.${modelTexts.runsOn(runsOn)}${pulled === undefined ? "" : mainTexts.pulledFirst(pulled)}`,
   });
 }
 

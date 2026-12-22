@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and the width setting
+holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and Crew's settings
 kind: reference
 ---
 
@@ -179,11 +179,39 @@ Such a file has a row, **Unreadable card file** or **Written by a newer Crew**, 
 file's name. Click it for the file's path and the reason; **Show in files** shows the file in Pomade. Crew
 leaves the file as it is. If a newer Crew wrote it, update Crew.
 
-## Card width
+## Settings
 
-The gear at the top of the panel (**Crew settings**) opens the settings. Under **Card width**, a card is
-**Regular, 560 px** or **Wide, 800 px**. A card that needs more room, for a wide table or a large picture, is
+The gear at the top of the panel (**Crew settings**) opens the settings. They are for every project, and a change
+is saved at once.
+
+### Models by difficulty
+
+The agent that starts a crewmate says how hard the task is: **Simple**, **Normal**, **Hard** or **On demand**. A
+task with no word on it is Normal. For each, choose the model and how much it reasons.
+
+At the right, **A start right now** shows what a crewmate would get at this moment:
+
+- **Opus on claude**, *62% left*: the model, the agent, and how much of its limit is left.
+- **Sonnet on claude**, *Opus is used up until 18:40*: the level's own model is used up, so another level's is taken.
+  Hard takes Normal's; Normal takes Hard's, then Simple's; Simple takes Normal's, then Hard's. On demand takes no other.
+- **No start**, in red: nothing can start, with the reason and, when it is known, the time from which it can.
+
+A model or a reasoning marked **(missing)** is one your agents no longer have. Crew keeps it until you choose another.
+
+### Agents for crewmates
+
+Tick the agents that may work as crewmates. Crew starts the ticked one with the most left. With none ticked, no
+crewmate starts. An agent marked *missing* is gone from Pomade; untick it to take it off the list.
+
+The models, the agents and their limits come from the Agents app. While it is off, you see the models you chose and
+cannot change them.
+
+### Card width
+
+A card is **Regular, 560 px** or **Wide, 800 px**. A card that needs more room, for a wide table or a large picture, is
 wider: 800 or 1040 px. No card is wider than the tab.
+
+### Skill for agents
 
 Under **Skill for agents** the settings name the skill that teaches an agent to write cards and the folder it is
 in. Copy or link that folder into an agent's skills folder.

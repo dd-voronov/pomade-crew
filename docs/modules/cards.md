@@ -128,7 +128,7 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 |---|---|---|
 | the panel "Waiting on you" | `src/ui/panel/Panel.tsx` | the active project's cards: open ones, files that cannot be read, a folded "Answered" (answered and withdrawn). The count of the first two is the icon's badge |
 | a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; every card of a project opens in one tab. A file Crew cannot read shows its path, the reason and "Show in files" |
-| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
+| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: "Models by difficulty" and "Agents for crewmates" (below), the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
 | the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the words of the settings' "Skill for agents" (`src/ui/SkillWords.tsx`), until dismissed |
 | the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route |
 
@@ -151,9 +151,31 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
   "Thread · <count>", and a new line brings it forward. The list follows new lines while the reader is at its
   end. The field and the buttons stay under the card.
 - **Unread.** An open card's row is unread until its revision has been on the screen.
-- **State in Pomade:** `cardWidth` (560 or 800, for every project), `seen.<project id>` (the revision of each
+- **State in Pomade:** `cardWidth` (560 or 800, for every project), `modelsByLevel` and `crewmateAgents` (the two
+  settings on crewmates, read with `modelTableOf` and `crewmateAgentsOf` of `src/tasks/models.ts`), `seen.<project id>` (the revision of each
   open card last on the screen) and `skillNoticeDismissed`.
 - **What has no callback is off:** `onViewFile` has none, since Crew keeps no copy of an attached file.
+
+### The settings on crewmates
+
+Which model, reasoning effort and agents a crewmate may start with, for every project. A change is saved at once.
+
+| Part | Where | |
+|---|---|---|
+| "Models by difficulty" | `src/ui/settings/ModelLevels.tsx` | a model and a reasoning effort for each level of `src/tasks/models.ts`, and "A start right now" |
+| "Agents for crewmates" | `src/ui/settings/CrewmateAgents.tsx` | a checkbox for each Claude agent, with its account's name, else its plan |
+| the project roster | `src/ui/settings/useProjectRoster.ts` | the Agents app's `roster.options`, asked with no project: at the start, at its three events, each minute in sight. An older answer never replaces a newer one |
+| what can be chosen | `src/ui/settings/choices.ts` | the models of the ticked agents, or of every Claude agent while no ticked one is there; the nearest effort when a new model does not take the saved one |
+| "A start right now" | `src/ui/settings/startNow.ts` | what a start of the level would get, from the answer the page has |
+
+- **A start right now** goes through `candidatesOf` a level: the ticked agent with the most left, and the next
+  model only when one is used up or missing. Any other block ends it with its reason. It is a forecast: the start
+  itself asks again.
+- **Missing.** A saved model, effort or agent the project roster does not have stays saved, is shown as missing and
+  counts as used up with no reset.
+- **Without an answer.** Until the first one the selects are off and no start is told, and what stands below the
+  table waits. When the Agents app is absent, silent or answers something else, the saved table is shown dimmed.
+- **More models a level.** The page changes a level's first model and keeps the rest of its list.
 
 ### The body's frame
 
@@ -354,10 +376,10 @@ is closed are not told: a frame reads when it connects.
 |---|---|
 | `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
-| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times |
+| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times, the models to choose from and what a start would get |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
-| `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window |
+| `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, the settings on crewmates with a scripted Agents app |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
 

@@ -6,8 +6,12 @@ import { join } from "node:path";
 
 import type { FrameLocator, Page } from "@playwright/test";
 import { cardFileText, parseCardFile, type SavedCard } from "pomade-kit/cards";
+import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { serveFrameRelay } from "pomade-kit/fake-host/node";
+import type { JsonValue } from "pomade-kit/protocol";
 
+import manifest from "../../app/manifest.json" with { type: "json" };
+import { AGENTS_APP, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
 import { AGENT, type CrewWorld, createCrewWorld } from "./crew";
 import { APP_PORT } from "./ports";
 
@@ -90,6 +94,80 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
   } finally {
     await relay.close();
     await world.dispose();
+  }
+}
+
+/**
+ * What the Agents app answers with four Claude agents and Codex. `left` is what each model of the first three has:
+ * a share, or the time it is used up until; `claude-personal` has room. `efforts` are those of a model that does not take them all.
+ */
+export function projectRoster(left: Record<string, number | string>, efforts: Record<string, string[]> = {}): ProjectRoster {
+  const usedUp = (resetsAt: string) => ({ code: "used-up", resetsAt, reason: "Nothing is left of it." });
+  const models = (of: Record<string, number | string>) =>
+    Object.entries(of).map(([model, has]) => ({
+      model,
+      name: `${model.charAt(0).toUpperCase()}${model.slice(1)}`,
+      efforts: efforts[model] ?? ["low", "medium", "high", "xhigh", "max"],
+      blocked: typeof has === "string" ? usedUp(has) : null,
+      leftPercent: typeof has === "string" ? null : has,
+    }));
+  const agent = (id: string, account: string, of: Record<string, number | string>) => ({ agent: id, name: id, provider: "claude", account, blocked: null, models: models(of) });
+  const second = Object.fromEntries(Object.keys(left).map((model) => [model, model === "fable" ? 74 : 91]));
+  return {
+    agents: [
+      agent("claude", "account-1", left),
+      agent("claude-coder", "account-1", left),
+      agent("claude-libra", "account-1", left),
+      agent("claude-personal", "account-2", second),
+      { agent: "codex", name: "codex", provider: "codex", account: null, blocked: { code: "codex-unsupported", resetsAt: null, reason: "Codex is not chosen." }, models: null },
+    ],
+    accounts: [
+      { id: "account-1", name: "Main", plan: "max" },
+      { id: "account-2", name: null, plan: "team" },
+    ],
+  };
+}
+
+export type SettingsWindow = {
+  fake: FakeHost;
+  /** Crew's settings, in its tab. */
+  settings: FrameLocator;
+  /** What each ask of the project roster was made with. */
+  asked: unknown[];
+  /** The Agents app gives this answer from now on, and with `event` tells of a change. */
+  answers(answer: () => unknown, event?: "roster.changed" | "limits.changed" | "models.changed"): void;
+};
+
+/** The settings with the Agents app answering `roster`, or without that app; no backend of Crew's runs. */
+export async function withSettingsWindow(page: Page, roster: ProjectRoster | "absent", use: (window: SettingsWindow) => Promise<void>, state: Record<string, JsonValue> = {}): Promise<void> {
+  let answer: () => unknown = () => roster;
+  const asked: unknown[] = [];
+  const options = (params: unknown): JsonValue => {
+    asked.push(params);
+    return answer() as JsonValue;
+  };
+  const fake = createFakeHost({
+    manifest,
+    projects: [{ id: AGENT.projectId, name: "QuizLab", root: "Projects/quizlab" }],
+    activeProject: AGENT.projectId,
+    state,
+    apps: roster === "absent" ? {} : { [AGENTS_APP]: { [ROSTER_OPTIONS]: options } },
+  });
+  const { tabId } = fake.openAppTab({ route: "settings" });
+  const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
+  try {
+    await page.goto(relay.url);
+    await use({
+      fake,
+      settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`),
+      asked,
+      answers(next, event) {
+        answer = next;
+        if (event) fake.emitEvent(`${AGENTS_APP}:${event}`, { epoch: "e", revision: 1 });
+      },
+    });
+  } finally {
+    await relay.close();
   }
 }
 

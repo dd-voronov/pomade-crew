@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -53,6 +53,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `pullRequest?` | `{ number, url }` of the pull request that shows its work; it goes when a merge leaves the task open, and stays on a closed one ("Pull requests") |
 | `putBack?` | the versions of files, `{ path, hash }`, the Owner let land though they are copies |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
+| `level?`, `model?`, `effort?` | how hard the work is, `low`, `medium`, `high` or `premium`, and what its crewmate was started on; an agent on its own model has no `model` and no `effort` ("What a crewmate runs on") |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
 | `repoDir?`, `worktreeDir?`, `branch?` | the folders relative to the workspace |
 | `crewmate?`, `startedBy?` | `{ agentId, tabId, sessionId? }`; `{ tabId, sessionId? }` |
@@ -77,15 +78,15 @@ not.
 
 1. **Checks.** The title (64 characters at most), the intent and the `result_schema` in Infinitary's words; the
    project is the top of a git repository's own checkout; `.crew/settings.json` can be read and its delivery is one
-   Crew knows; for a change delivered as a pull request, GitHub is ready and the local main is GitHub's ("Pull
+   Crew knows; there is an agent and a model to start on ("What a crewmate runs on"); for a change delivered as a pull request, GitHub is ready and the local main is GitHub's ("Pull
    requests"), or the captain has chosen what to do about it. A blank title is made
    from the goal.
 2. **The names** are taken, and the start is noted in the app's machine-local state, `starts/<id>.json`.
 3. **The worktree and branch:** `pomade-git worktree <repo> <branch> --new --json`. The branch is
    `crew/<title in a few words>-<code>`, the code from the task's id.
 4. **The texts:** `crewmate.md` and `brief.md`.
-5. **The tab:** `agentTabs.launch` in the background, in the worktree, with the mode `full-autonomy` and a
-   prompt of one line that names the two files.
+5. **The tab:** `agentTabs.launch` in the background, in the worktree, with the mode `full-autonomy`, the model, the
+   effort and a prompt of one line that names the two files.
 6. **The record** is written, then the note goes and the tab is titled `<key> <title>`.
 
 **Nothing half-made.** The record comes last, so before the tab is open there is no task. A step that fails
@@ -96,8 +97,43 @@ What cannot be undone is said in the refusal, and its note stays.
 When Pomade is ready Crew finishes it if an agent's tab is in the worktree, and undoes it if none is
 (`recover`).
 
-**The agent** is `claude` unless `--agent` names another of the roster. One whose profile has Full autonomy off
-is refused, with what to do: nobody sits at a crewmate's terminal to answer a permission prompt.
+**An agent** whose profile has Full autonomy off, or that the project does not offer, is refused by Pomade, and the
+refusal says what to do: nobody sits at a crewmate's terminal to answer a permission prompt.
+
+## What a crewmate runs on
+
+`chooseModel` in `src/backend/chooseModel.ts` picks the agent, the model and the effort right before each start, from
+how hard the work is. The levels, the starting table and the order are in `src/tasks/models.ts`, the words in
+`src/tasks/modelTexts.ts`.
+
+| `--intelligence` | A person reads | Starts on | When that is used up |
+|---|---|---|---|
+| `low` | Simple | Sonnet, Medium | the model of Normal, then of Hard |
+| `medium`, or none given | Normal | Opus, Medium | the model of Hard, then of Simple |
+| `high` | Hard | Fable, Medium | the model of Normal |
+| `premium` | On demand | Fable, Extra high | none |
+
+- **The table and the agents** that may be crewmates are the captain's choice in Crew's settings, kept in Crew's state
+  in Pomade (`modelsByLevel`, `crewmateAgents`). Until then the models are those above, and the one agent is `claude`.
+- **`premium`** is refused without `--premium-ask`, which says that the captain asked for it in words.
+  `--premium-ask` makes the level `premium` whatever `--intelligence` says.
+- **The Agents app** (`pomade-agents`; what Crew reads of its answers is in `src/tasks/projectRoster.ts`) is asked for the
+  project roster, the agents the project offers with their models and efforts (`roster.options`). Then it is asked for an
+  agent with room for the level's model (`models.choose`), among the ticked Claude agents that have the model and the
+  effort. A model that takes no effort is started with none; efforts that are not known do not hold a start back.
+- **Used up** is the one answer after which the next model is tried, with the effort of the level it is from. A model or an
+  effort the project roster no longer has counts as used up. With none left nothing is started or made, and the
+  refusal has the first reset that is known. Crew keeps no queue.
+- **Any other refusal,** such as an account that allows no automatic starts, stops the start with its reason. Only
+  `not-read-yet` is asked again, for four seconds; after that the limits count as not known.
+- **Limits nobody knows** do not hold a start back. With the Agents app off, silent or answering in another shape, the
+  crewmate starts on the model it was about to be asked for, on `claude` when that is ticked, else on the first ticked
+  agent. The answer to `start` says that the limits were not checked, or are not known.
+- **`--agent`** names the one agent to start, ticked or not. One that is not Claude's runs on its own model. So does one that
+  is neither ticked nor `claude` while the Agents app does not answer: nothing else tells whether it takes a Claude
+  model.
+- **The answer to `start`** names the agent, the model and the effort, and says why when the model is not the level's own.
+  The record keeps the level, the model and the effort, and a crewmate that comes back after a landing runs on the same.
 
 ## What a crewmate reads
 
@@ -271,9 +307,9 @@ a time, whichever of its cards is pressed.
   commit Crew added on top of it, with everything committed.
 - **A press that cannot be carried out,** such as a merge with a conflict, leaves main's commit and files as they
   were. The card is open again as its next revision, with the reason in its thread; the crewmate's session is
-  resumed in the background, in Full autonomy, in a tab with the task's name, and told why, and so is the agent
-  that started it. With Full autonomy off in its agent's profile by then, the session is not resumed, and the
-  agent that started it is told.
+  resumed in the background, in Full autonomy, on the model and effort of its record, in a tab with the task's name,
+  and told why, and so is the agent that started it. With Full autonomy off in its agent's profile by then, or the
+  agent no longer offered by the project, the session is not resumed, and the agent that started it is told.
 - **Discard** ends the task as `dropped` and tells the agent that started it. It drops no changes that are not
   committed, and waits while another agent is in the worktree.
 - **Done** ends a task that delivers an answer: the button of a note its crewmate emits with `answering`
@@ -397,9 +433,9 @@ What is known of the turns is in the app's machine-local state, `turns/<owner>/<
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
+| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
-| `show <task>` | one task by its key or id: what was asked, its crewmate, its worktree, its history, and where the last message is |
+| `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
 | `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
 
@@ -426,7 +462,8 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 
 ## Tests
 
-- Unit: the record, the index, a start's rules with git and Pomade set by the test, `.crew/` with real git, the
+- Unit: the record, the index, a start's rules with git and Pomade set by the test, each rule of the choice of a model
+  over an Agents app the test scripts, `.crew/` with real git, the
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
   of git and GitHub, the words with a press, a test a method of the API.
@@ -441,8 +478,14 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
 
+- `e2e/models.spec.ts`: over the same parts and a stand-in for the Agents app (`e2e/support/agentsApp.ts`): the model and
+  effort of each level, a model used up, all of them used up, no Agents app, and a crewmate that comes back.
+
 ## Known limits
 
+- A crewmate whose model is used up while it works stays on it: the choice is made at the start alone.
+- Whether an agent has Full autonomy on is not known before its start, so one that has it off can be chosen and is then
+  refused.
 - **Copies of private files that are not seen:** text pasted into another file; a private text rewritten by more than
   about half; a file under 64 bytes; a picture saved again; a file that Git LFS keeps.
 - A file whose original goes away after it was left out is still named with it.
@@ -454,7 +497,8 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.
-- A crewmate whose session "Open agent" resumes, its tab being closed, runs in its agent's normal mode.
+- A crewmate whose session "Open agent" resumes, its tab being closed, runs in its agent's normal mode, on the
+  agent's own model and effort.
 - With `local-only`, a commit made between the last look at the branch and the merge lands with it. The crewmate is
   ended by then, so only another hand makes one.
 - A follow-up can be neither started nor closed, so one filed with `--blocks-me`, or named in `--waits-on`, keeps the

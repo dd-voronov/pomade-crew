@@ -365,17 +365,35 @@ describe("Merge", () => {
     expect(made.landed).toHaveLength(1);
   });
 
-  it("that fails tells the first mate when Full autonomy is off by then, and does not bring the crewmate back in another mode", async () => {
+  it("that fails brings the crewmate back on the model and effort it was started on, and one with none on its agent's own", async () => {
+    const [made, old] = [await mate(), await mate()];
+    const { model: _model, effort: _effort, level: _level, ...rest } = old.task();
+    old.files.put(rest);
+    for (const each of [made, old]) {
+      const cardId = await shown(each);
+      each.fails.merge = { ok: false, why: "conflict", reason: "conflict", files: ["src/quiz.ts"] };
+      await each.press(cardId, "merge");
+      await each.run.landings.settled();
+    }
+    expect(made.fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", model: "opus", effort: "medium" });
+    expect(old.fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy" });
+    expect(old.fake.openedAgentTabs.at(-1)).not.toHaveProperty("model");
+  });
+
+  it.each([
+    ["Full autonomy is off", new HostError("invalid-params", 'Agent "claude" has no mode "full-autonomy"'), "Full autonomy is off in the profile of the crewmate's agent"],
+    ["the project no longer offers its agent", new HostError("capability-denied", 'The project "QuizLab" does not offer the agent "claude"'), "The project does not offer the crewmate's agent any more"],
+  ])("that fails tells the first mate when %s by then, and does not bring the crewmate back in another way", async (_what, error, words) => {
     const made = await mate();
     const cardId = await shown(made);
     made.fails.merge = { ok: false, why: "conflict", reason: "conflict", files: ["src/quiz.ts"] };
-    vi.spyOn(made.host.agentTabs, "resume").mockRejectedValue(new HostError("invalid-params", 'Agent "claude" has no mode "full-autonomy"'));
+    vi.spyOn(made.host.agentTabs, "resume").mockRejectedValue(error);
     await made.press(cardId, "merge");
     await made.run.landings.settled();
     await made.run.news.settled(made.folder);
     expect((await made.card(cardId)).saved).toMatchObject({ state: "open", revision: 2 });
     expect((await made.host.agentTabs.list()).map(({ tabId }) => tabId)).toEqual([STARTER]);
-    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER, text: expect.stringContaining("Full autonomy is off in the profile of the crewmate's agent") }]);
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER, text: expect.stringContaining(words) }]);
   });
 
   it.each([

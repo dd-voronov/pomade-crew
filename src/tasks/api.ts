@@ -2,6 +2,8 @@
 // with it. Types and names only, so any side may read it.
 
 import type { Caller } from "../cards/api.ts";
+import type { Level } from "./models.ts";
+import type { RunsOn } from "./modelTexts.ts";
 import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
 
 export const TASK_METHODS = {
@@ -37,6 +39,8 @@ export type StartParams = {
   delivery_note?: string;
   result_schema?: Record<string, unknown>;
   rigor?: TaskRigor;
+  intelligence?: Level;
+  premium_ask?: boolean;
   delivery?: TaskDelivery;
   main?: MainChoice;
   ticket?: string;
@@ -45,7 +49,7 @@ export type StartParams = {
 export type StartRequest = { caller: Caller; params: StartParams };
 export type StartAnswer =
   /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute; `pulled` is how many commits the local main was moved forward by first. */
-  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string; pulled?: number }
+  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string; runsOn: RunsOn; pulled?: number }
   /** Nothing was started, and nothing is left of the start unless the words say so. They are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of a start. */

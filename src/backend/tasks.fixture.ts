@@ -118,7 +118,7 @@ export type TaskWorld = ReturnType<typeof testGit> & {
   host: HostClient;
 };
 
-export async function taskWorld(options: Pick<FakeHostOptions, "roster" | "sessions"> = {}): Promise<TaskWorld> {
+export async function taskWorld(options: Pick<FakeHostOptions, "roster" | "sessions" | "apps" | "state"> = {}): Promise<TaskWorld> {
   const root = tempFolder();
   const workspace = join(root, "ws");
   const state = join(root, "state");

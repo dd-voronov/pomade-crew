@@ -7,18 +7,21 @@ import { PORTED_TOOLS as CREW_TOOLS, SHAPE_GROUP_DESCRIPTION } from "../process/
 import { PORTED_TOOLS as TASK_TOOLS } from "../process/ported/core/pi/taskTools.ts";
 import type { ToolData } from "../process/tools/types.ts";
 import type { MainChoice } from "./api.ts";
+import { DEFAULT_LEVEL } from "./models.ts";
 import { DELIVERIES } from "./record.ts";
 import { fieldOf, toolNamed, without } from "./portedTool.ts";
 
 /** The command's name, as the ported texts call it; the manifest declares it. */
 export const TASK_COMMAND = CREW_AXI_COMMAND;
 
-/** The agent of Pomade's roster a crewmate is, unless the call names another. */
+/** The agent of Pomade's roster that is taken first, when nothing tells which has the most room. */
 export const DEFAULT_AGENT = "claude";
 
 const MAIN_CHOICES: readonly MainChoice[] = ["pull", "as-is"];
 
 const SPAWN = toolNamed("spawn_crewmate", CREW_TOOLS);
+
+const SHAPE = { ...SPAWN, parameters: fieldOf(SPAWN, "shape") as ToolData["parameters"] };
 
 /** One rule of a group's description, which holds a line for each field: `<name>: <rule>`. */
 function ruleOf(name: string, description: string): string {
@@ -41,7 +44,10 @@ const parameters: JsonSchema = {
     constraints: fieldOf(SPAWN, "constraints"),
     delivery_note: fieldOf(SPAWN, "delivery_note"),
     result_schema: { ...fieldOf(SPAWN, "result_schema"), description: "A JSON Schema the result of the crewmate's report must fit; its brief prints it" },
-    rigor: { ...fieldOf({ ...SPAWN, parameters: fieldOf(SPAWN, "shape") as ToolData["parameters"] }, "rigor_ask"), description: `${ruleOf("rigor_ask", SHAPE_GROUP_DESCRIPTION)} standard unless given.` },
+    rigor: { ...fieldOf(SHAPE, "rigor_ask"), description: `${ruleOf("rigor_ask", SHAPE_GROUP_DESCRIPTION)} standard unless given.` },
+    // `--help` shows a description up to its first full stop, so the default is said before the ported rule.
+    intelligence: { ...fieldOf(SHAPE, "intelligence"), description: `How hard the work is, which chooses the crewmate's model, ${DEFAULT_LEVEL} unless given: ${ruleOf("intelligence", SHAPE_GROUP_DESCRIPTION)}` },
+    premium_ask: { ...fieldOf(SHAPE, "premium_ask"), description: `${ruleOf("premium_ask", SHAPE_GROUP_DESCRIPTION)} With it the level is premium, whatever intelligence says.` },
     delivery: {
       type: "string",
       enum: DELIVERIES,
@@ -53,7 +59,7 @@ const parameters: JsonSchema = {
       description: "The captain's answer, never your own, once a start for a pull request was refused because the local main is behind GitHub's: pull moves the local main forward first, as-is starts from it as it is",
     },
     ticket: { type: "string", description: "The Owner's ticket this work serves, as the project names it, such as QUIZ-T-12" },
-    agent: { type: "string", description: `The id of the agent in Pomade's roster to start, ${DEFAULT_AGENT} unless given; its profile must have Full autonomy on` },
+    agent: { type: "string", description: "The id of the agent in Pomade's roster to start, and no other; unless given, one with room among those the captain chose for crewmates in Crew's settings. Its profile must have Full autonomy on" },
   },
 };
 

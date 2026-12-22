@@ -23,8 +23,10 @@ import { shortTaskTitle, taskTitleRefusal } from "../process/ported/shared/taskT
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
 import { mainTexts } from "../tasks/mainTexts.ts";
+import { modelTexts, type RunsOn } from "../tasks/modelTexts.ts";
 import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
-import { DEFAULT_AGENT, TASK_COMMAND } from "../tasks/taskCall.ts";
+import { TASK_COMMAND } from "../tasks/taskCall.ts";
+import { type ChooseHost, chooseModel, levelOf } from "./chooseModel.ts";
 import { crewSettings } from "./crewFolder.ts";
 import type { Git } from "./git.ts";
 import { NOT_DELIVERED, type PullRequests } from "./pullRequests.ts";
@@ -43,7 +45,7 @@ export async function nameTab({ agentTabs }: { agentTabs: Pick<HostClient["agent
   await agentTabs.setTitle(tabId, `${task.key} ${task.title}`).catch((error: unknown) => say(`the tab of ${task.key} was not named: ${wordsOf(error)}`));
 }
 
-export type StartHost = {
+export type StartHost = ChooseHost & {
   project: Pick<HostClient["project"], "list">;
   agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "setTitle">;
 };
@@ -76,6 +78,9 @@ export type Starts = {
 
 /** Everything of a task that is about to start; the crewmate's tab is what it does not have yet. */
 type Starting = Omit<TaskRecord, "crewmate"> & Required<Pick<TaskRecord, "repoDir" | "branch">> & { agentId: string };
+
+/** A start that is named and noted, with nothing made of it yet. */
+type Prepared = { starting: Starting; mainBranch: string; runsOn: RunsOn; pulled?: number };
 
 /** Why nothing was started, in words for the agent that asked. */
 class NotStarted extends Error {}
@@ -147,9 +152,9 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   };
 
   const launch = async (pomade: StartHost, starting: Starting, cwd: string, prompt: string): Promise<string> => {
-    const { agentId, projectId, branch } = starting;
+    const { agentId, projectId, branch, model, effort } = starting;
     try {
-      return (await pomade.agentTabs.launch({ agentId, projectId, cwd, mode: CREWMATE_MODE, prompt, background: true })).tabId;
+      return (await pomade.agentTabs.launch({ agentId, projectId, cwd, mode: CREWMATE_MODE, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), prompt, background: true })).tabId;
     } catch (error) {
       if (!(error instanceof HostError)) {
         // Pomade went away while it answered: the tab may be open. `recover` finds out.
@@ -157,6 +162,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       }
       if (error.code === "invalid-params") return stop(`The agent "${agentId}" cannot run a crewmate: Full autonomy is off in its profile. Turn it on there, or name another agent. (Pomade: ${error.message})`);
       if (error.code === "not-found") return stop(`Pomade cannot start the agent "${agentId}": ${error.message}. Name an agent of Pomade's roster whose command is installed.`);
+      if (error.code === "capability-denied") return stop(`This project does not offer the agent "${agentId}", so Pomade did not start it. Name an agent the project offers, or tell the captain to add this one to the project in Pomade. (Pomade: ${error.message})`);
       return stop(`Pomade did not open the crewmate's tab: ${error.message}`);
     }
   };
@@ -170,9 +176,10 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   };
 
   /** What is asked, checked, and named: nothing is made yet but the project's `.crew/`, and main pulled when the Owner chose that. */
-  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<{ starting: Starting; mainBranch: string; pulled?: number }> => {
+  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<Prepared> => {
     const refused = taskTitleRefusal(params.title);
     if (refused !== undefined) stop(refused);
+    const level = levelOf(params) ?? stop(modelTexts.premiumNotAsked);
     const intent = intentOf(params);
     const resultSchema = params.result_schema;
     const schemaRefused = resultSchema && resultSchemaRefusal(resultSchema);
@@ -185,6 +192,10 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     const read = crewSettings(folder);
     if (!read.ok) return stop(read.reason);
     const delivery = params.delivery ?? read.settings.delivery;
+    const named = params.agent?.trim();
+    const chosen = await chooseModel({ host: pomade, say, now }, { projectId, level, ...(named ? { agentId: named } : {}) });
+    if (!chosen.ok) return stop(chosen.reason);
+    const { runsOn } = chosen;
     let pulled: number | undefined;
     if (delivery === "direct-pr" && deliverableFor(intent, undefined) === "change") {
       // Said before the work, and not once it is done. The last check, since it may move main.
@@ -198,33 +209,36 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     // Nothing waits between here and the start being kept, so two starts never take the same number.
     const id = randomBytes(4).toString("hex");
     const { key, seq } = nextKey(taskFolders(), project);
-    const named = { id, key, title: params.title.trim() || shortTaskTitle(intent.goal) };
+    const names = { id, key, title: params.title.trim() || shortTaskTitle(intent.goal) };
     const ticket = params.ticket?.trim();
     const at = now();
     const starting: Starting = {
       format: TASK_FORMAT,
-      ...named,
+      ...names,
       seq,
       projectId,
       intent,
       ...(ticket ? { ticket } : {}),
       ...(resultSchema ? { resultSchema } : {}),
       rigor: params.rigor ?? "standard",
+      level,
+      ...(runsOn.model !== undefined ? { model: runsOn.model } : {}),
+      ...(runsOn.effort !== undefined ? { effort: runsOn.effort } : {}),
       delivery,
       status: "active",
       repoDir: project.root,
-      branch: branchName(named, branches),
+      branch: branchName(names, branches),
       ...(startedBy ? { startedBy } : {}),
       createdAt: at,
       updatedAt: at,
-      agentId: params.agent?.trim() || DEFAULT_AGENT,
+      agentId: runsOn.agentId,
     };
     writeWhole(noteOf(id), `${JSON.stringify(starting)}\n`);
     pending.set(id, starting);
-    return { starting, mainBranch: branches.includes("main") ? "main" : "master", ...(pulled !== undefined ? { pulled } : {}) };
+    return { starting, mainBranch: branches.includes("main") ? "main" : "master", runsOn, ...(pulled !== undefined ? { pulled } : {}) };
   };
 
-  const carryOut = async (pomade: StartHost, starting: Starting, mainBranch: string): Promise<StartAnswer> => {
+  const carryOut = async (pomade: StartHost, { starting, mainBranch, runsOn }: Prepared): Promise<StartAnswer> => {
     const project = absolute(starting.repoDir);
     const made = await git.worktree(project, starting.branch);
     if (!made.ok) return stop(made.reason);
@@ -247,7 +261,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     }
     await nameTab(pomade, tabId, task, say);
     const { id, key, title: name, branch } = starting;
-    return { status: "started", id, key, title: name, branch, worktree };
+    return { status: "started", id, key, title: name, branch, worktree, runsOn };
   };
 
   /** What `error` says to the agent that asked, once what the start made is gone again. */
@@ -288,7 +302,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
         const prepared = await prepare(pomade, asked);
         ({ starting, pulled } = prepared);
         busy.add(starting.id);
-        const answer = await carryOut(pomade, starting, prepared.mainBranch);
+        const answer = await carryOut(pomade, prepared);
         return answer.status === "started" && pulled !== undefined ? { ...answer, pulled } : answer;
       } catch (error) {
         return await refusalOf(error, starting, pulled);

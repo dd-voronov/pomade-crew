@@ -8,6 +8,7 @@ import { cardOwnerFolder, type CardOwner, WORKSPACE_OWNER_ID } from "pomade-kit/
 import type { PullRequestName } from "../cards/api.ts";
 import { type JsonSchema, shapeProblem } from "../cards/callShape.ts";
 import type { SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
+import { type Level, LEVELS } from "./models.ts";
 
 export const TASK_FORMAT = 1;
 
@@ -70,6 +71,10 @@ export type TaskRecord = {
   /** The Owner's ticket the task serves, as its author named it. */
   ticket?: string;
   rigor: TaskRigor;
+  /** How hard the work is, and what its crewmate was started on for that; an agent on its own model has neither. */
+  level?: Level;
+  model?: string;
+  effort?: string;
   delivery: TaskDelivery;
   status: TaskState;
   /** The project's main folder and the task's worktree, relative to the workspace. */
@@ -134,6 +139,9 @@ const SHAPE: JsonSchema = {
     },
     ticket: text,
     rigor: { type: "string", enum: RIGORS },
+    level: { type: "string", enum: LEVELS },
+    model: text,
+    effort: text,
     delivery: { type: "string", enum: DELIVERIES },
     status: { type: "string", enum: TASK_STATES },
     repoDir: text,

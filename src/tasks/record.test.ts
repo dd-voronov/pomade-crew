@@ -19,6 +19,7 @@ describe("a task's file", () => {
     ["a newer format", { format: TASK_FORMAT + 1, title: 7 }, { status: "newer", format: TASK_FORMAT + 1 }],
     ["no format", { format: undefined }, { status: "broken", reason: "It names no format." }],
     ["a state there is not", { status: "asleep" }, { status: "broken" }],
+    ["a level there is not", { level: "extreme" }, { status: "broken" }],
     ["no intent", { intent: undefined }, { status: "broken" }],
     ["another task's id", { id: "ffffffff" }, { status: "broken", reason: expect.stringContaining("its folder names another") }],
   ])("tells %s", (_what, fields, expected) => {

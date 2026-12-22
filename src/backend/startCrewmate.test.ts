@@ -12,6 +12,7 @@ import { startedWords } from "../tasks/answerWords.ts";
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import type { TaskRecord } from "../tasks/record.ts";
+import { agentsApp, refusal } from "./agentsApp.fixture.ts";
 import { branchName, crewmateStarts, type StartHost, type Starts } from "./startCrewmate.ts";
 import type { PullRequests } from "./pullRequests.ts";
 import { CALLER, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
@@ -88,6 +89,42 @@ describe("a start that comes about", () => {
   });
 });
 
+describe("what a crewmate runs on", () => {
+  it("is on its tab, on its task and in the answer", async () => {
+    const app = agentsApp();
+    app.answers.fable = [refusal("used-up")];
+    const world = await taskWorld({ apps: { "pomade-agents": app.api } });
+    const answer = await start(startsOf(world), { intelligence: "high" });
+    expect(world.fake.openedAgentTabs).toMatchObject([{ agentId: "claude", model: "opus", effort: "medium" }]);
+    expect(only(world)).toMatchObject({ level: "high", model: "opus", effort: "medium" });
+    expect(answer.status === "started" && startedWords(answer)).toContain(
+      "The crewmate is the agent `claude` on Opus with the effort Medium, for a task of the level Hard. Fable is used up, so it runs on the model of the level Normal.",
+    );
+  });
+
+  it("is an agent's own model when it is not Claude's", async () => {
+    const world = await taskWorld({ apps: { "pomade-agents": agentsApp().api } });
+    const answer = await start(startsOf(world), { agent: "codex" });
+    expect(world.fake.openedAgentTabs[0]).toMatchObject({ agentId: "codex" });
+    for (const each of [world.fake.openedAgentTabs[0], only(world)]) {
+      expect(each).not.toHaveProperty("model");
+      expect(each).not.toHaveProperty("effort");
+    }
+    expect(answer.status === "started" && startedWords(answer)).toContain("The crewmate is the agent `codex` on its own model and effort, for a task of the level Normal.");
+  });
+
+  it("is chosen before main is pulled", async () => {
+    const app = agentsApp();
+    for (const model of ["opus", "fable", "sonnet"]) app.answers[model] = [refusal("used-up")];
+    const world = await taskWorld({ apps: { "pomade-agents": app.api } });
+    let asked = 0;
+    const ready: PullRequests["ready"] = () => Promise.resolve({ ok: true, pulled: (asked += 1) });
+    expect(refusalOf(await start(startsOf(world, undefined, ready), { delivery: "direct-pr", main: "pull" }))).toContain("No model is left");
+    expect(asked).toBe(0);
+    expectNothing(world);
+  });
+});
+
 describe("a start for a pull request", () => {
   const PULLED: PullRequests["ready"] = (_repo, main) => Promise.resolve(main === "pull" ? { ok: true, pulled: 2 } : { ok: false, reason: "main is behind." });
 
@@ -127,6 +164,8 @@ describe("a start that does not", () => {
     ["a delivery asked for this work alone that cannot be done", () => ({ delivery: "direct-pr" }), "Run `gh auth login`"],
     ["broken settings", (world) => (crewFile(world, "{"), {}), "settings.json cannot be read"],
     ["a worktree that cannot be made", (world) => ((world.fails.worktree = "There is no main branch here."), {}), "There is no main branch here."],
+    ["premium the captain did not ask for", () => ({ intelligence: "premium" }), "make the call again with `--premium-ask`"],
+    ["an agent the project does not offer", (world) => (world.fake.updateProject("quizlab", { visibleAgents: ["codex"] }), {}), 'This project does not offer the agent "claude", so Pomade did not start it.'],
     ["an agent that is not in the roster", () => ({ agent: "nobody" }), 'Pomade cannot start the agent "nobody"'],
   ])("%s leaves nothing and says why", async (_what, set, words) => {
     const world = await taskWorld();
@@ -164,6 +203,8 @@ describe("a start that was cut short", () => {
   /** Pomade goes away while it is asked to open the tab, which it did or did not do. */
   const lost = (world: TaskWorld, opens: boolean): StartHost => ({
     project: world.host.project,
+    state: world.host.state,
+    apps: world.host.apps,
     agentTabs: {
       list: () => world.host.agentTabs.list(),
       setTitle: () => Promise.reject(new Error("closed")),
@@ -181,7 +222,7 @@ describe("a start that was cut short", () => {
     // The backend starts again.
     const again = startsOf(world);
     await again.recover();
-    expect(only(world)).toMatchObject({ status: "active", crewmate: { agentId: "claude", tabId: world.fake.agentTabs.at(-1)?.tabId } });
+    expect(only(world)).toMatchObject({ status: "active", level: "medium", model: "opus", effort: "medium", crewmate: { agentId: "claude", tabId: world.fake.agentTabs.at(-1)?.tabId } });
     expect(world.fake.agentTabs.at(-1)?.title).toBe("QUIZ-1 Add a timer");
     expect(notes(world)).toEqual([]);
     await again.recover();

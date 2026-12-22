@@ -7,6 +7,8 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import { sentWords, startedWords } from "../tasks/answerWords.ts";
 import { type ListedTask, type SendAnswer, type StartAnswer, type StopAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
+import { LEVEL_NAMES } from "../tasks/models.ts";
+import { effortName, modelName } from "../tasks/modelTexts.ts";
 import { TASK_STATES } from "../tasks/record.ts";
 import { START_CALL, TASK_COMMAND } from "../tasks/taskCall.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
@@ -103,7 +105,10 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     title: task.title,
     state: task.status,
     ...(crewmate !== undefined ? { crewmate } : {}),
+    ...(task.level !== undefined ? { level: LEVEL_NAMES[task.level] } : {}),
     ...(task.crewmate ? { agent: task.crewmate.agentId, tab: task.crewmate.tabId, session: task.crewmate.sessionId ?? "" } : {}),
+    ...(task.model !== undefined ? { model: modelName(task.model) } : {}),
+    ...(task.effort !== undefined ? { effort: effortName(task.effort) } : {}),
     ...(task.ticket !== undefined ? { ticket: task.ticket } : {}),
     goal: intent.goal,
     ...(intent.userWords !== "" ? { user_words: intent.userWords } : {}),

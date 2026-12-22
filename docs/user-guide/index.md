@@ -13,7 +13,7 @@ answer one.
 - [Your cards](cards.md) — the list and its notices; a card and its questions; answering, and whether the agent
   has the answer; a crewmate's merge card, its pull request and the private files left out of a merge; a card's
   agent and pictures; a file Crew cannot read; the card's width.
-- [Crewmates](crewmates.md) — ask an agent to start a crewmate for a piece of work: what the project needs, where
-  the work goes, what you see, and how to follow, message and stop it.
+- [Crewmates](crewmates.md) — ask an agent to start a crewmate for a piece of work: what the project needs, which
+  model it runs on, where the work goes, what you see, and how to follow, message and stop it.
 - [Cards for your agents](cards-for-agents.md) — give an agent the skill that teaches it to write cards, and
   what it then does.

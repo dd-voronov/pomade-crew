@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 import { expect, type Locator } from "@playwright/test";
 
-import { AGENT, CREWMATE_SESSION } from "./crew";
+import { AGENT, CREWMATE_SESSION, type CrewWorld } from "./crew";
 import { type CrewWindow, MERGE } from "./window";
 
 export type Task = { id: string; key: string; status: string; worktreeDir: string; branch: string; crewmate: { tabId: string } };
@@ -33,7 +33,7 @@ export const has = (path: string): Promise<boolean> => access(path).then(
 );
 
 /** A crewmate that has just been started, on its first turn. The project's main has a new commit, which goes to `remotes` before the start. */
-export async function mateIn(crew: CrewWindow, { flags = [], remotes = [] }: { flags?: string[]; remotes?: string[] } = {}): Promise<Mate> {
+export async function mateIn(crew: CrewWorld, { flags = [], remotes = [] }: { flags?: string[]; remotes?: string[] } = {}): Promise<Mate> {
   await writeFile(join(crew.repo, "quiz.txt"), "a question\n");
   await crew.git("add", ".");
   await crew.git("commit", "-qm", "chore: one question");

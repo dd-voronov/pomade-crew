@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect } from "@playwright/test";
-import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
+import { createFakeHost, type FakeHost, type FakeHostOptions } from "pomade-kit/fake-host";
 import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
 import { isGitBranchOutput, type RosterAgent } from "pomade-kit/protocol";
 
@@ -108,7 +108,15 @@ const wait = () => {
 wait();
 `;
 
-export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {}): Promise<CrewWorld> {
+export type CrewWorldOptions = {
+  roster?: RosterAgent[];
+  /** Other apps that run; without them a call to one is `app-absent`. */
+  apps?: FakeHostOptions["apps"];
+  /** Crew's state in Pomade, as its settings saved it. */
+  saved?: FakeHostOptions["state"];
+};
+
+export async function createCrewWorld({ roster, apps, saved }: CrewWorldOptions = {}): Promise<CrewWorld> {
   // macOS caps a socket's path at 103 bytes, and its own temp folder takes half of them.
   const tmp = await realpath(await mkdtemp("/tmp/crew-e2e-"));
   const app = join(tmp, "app");
@@ -141,6 +149,8 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
       agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }],
       sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }],
       ...(roster ? { roster } : {}),
+      ...(apps ? { apps } : {}),
+      ...(saved ? { state: saved } : {}),
     });
     const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
     fake.ready();

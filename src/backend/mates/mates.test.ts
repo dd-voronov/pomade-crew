@@ -2,71 +2,11 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { type Crew, crewOf, taskWorld } from "../tasks.fixture.ts";
-
-const GROUP = "g-quiz";
-/** How long news waits for more of it. */
-const GATHER_MS = 200;
-const AT = Date.UTC(2026, 11, 22, 9);
-
-type Said = { text: string; at: string | null } | null;
-
-async function made() {
-  let said: Said = null;
-  const world = await taskWorld({
-    groups: [
-      { id: GROUP, name: "Study" },
-      { id: "g-shop", name: "Shop" },
-    ],
-    projects: [
-      { id: "quizlab", name: "QuizLab", root: "quizlab", group: GROUP },
-      { id: "bakery", name: "Bakery", root: "bakery", group: "g-shop" },
-    ],
-    sessions: [{ agentId: "claude", sessionId: "m-1" }],
-    apps: { "pomade-agents": { "sessions.lastMessage": () => ({ message: said }) } },
-  });
-  const { fake } = world;
-  for (const id of [GROUP, "g-shop"]) fake.writeFile(`Apps/pomade-crew/groups/${id}/GROUP.md`, "");
-  let crew: Crew;
-  /** A run of Crew's backend in this run of Pomade. */
-  const open = async (run: string): Promise<Crew> => {
-    crew = crewOf(world, () => AT, { gatherMs: GATHER_MS });
-    const { mates } = crew;
-    mates.pomadeRuns(run);
-    await crew.groups.follow();
-    mates.follow(await world.host.agentTabs.list());
-    return crew;
-  };
-  await world.host.events.subscribe("agentTab.changed", (change) => crew.mates.tabChanged(change));
-  await world.host.events.subscribe("agentTab.promptDropped", ({ tabId }) => crew.mates.promptDropped(tabId));
-  await open("run-1");
-  const mateTab = () => fake.agentTabs.filter(({ groupId }) => groupId === GROUP).at(-1)?.tabId ?? "";
-  return {
-    ...world,
-    get crew() {
-      return crew;
-    },
-    open,
-    mateTab,
-    say: (text: string, at: number) => (said = { text, at: new Date(at).toISOString() }),
-    prompts: () => fake.openedAgentTabs.flatMap((opened) => ("prompt" in opened ? [opened.prompt] : [])),
-    sent: () => fake.sentAgentTexts.map(({ text }) => text),
-    /** The first message, and the session it opens at work in its first turn. */
-    async begin(text = "Add a timer to the quiz.") {
-      await crew.mates.send(GROUP, text);
-      await expect.poll(mateTab).not.toBe("");
-      await expect.poll(() => crew.mates.agentOf(GROUP)?.tabId).toBe(mateTab());
-      fake.updateAgentTab(mateTab(), { sessionId: "m-1", state: "working" }, "first");
-      await expect.poll(() => crew.mates.agentOf(GROUP)?.sessionId).toBe("m-1");
-    },
-    idle: () => fake.updateAgentTab(mateTab(), { state: "idle" }),
-  };
-}
-const quiet = (ms = 150): Promise<void> => new Promise((done) => setTimeout(done, ms));
+import { AT, GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
 
 describe("a group's first mate", () => {
   it("has no session before the Owner's first message, which starts one in the group, not marked as a crewmate", async () => {
-    const at = await made();
+    const at = await mateWorld();
     expect(await at.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] });
     at.crew.mates.news(GROUP, "News.", { wakes: true });
     await quiet();
@@ -89,7 +29,7 @@ describe("a group's first mate", () => {
   });
 
   it("answers beside the message box once its turn has ended", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.say("Started a crewmate on it.", AT + 1000);
     await quiet();
@@ -102,7 +42,7 @@ describe("a group's first mate", () => {
   });
 
   it("is told of the facts once, and later only of what changed", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     await at.crew.mates.send(GROUP, "And a sound.");
     await expect.poll(at.sent).toHaveLength(1);
@@ -113,7 +53,7 @@ describe("a group's first mate", () => {
   });
 
   it("keeps a message that cannot be delivered yet, and says why", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.fake.setAgentDraft(at.mateTab(), true);
     await at.crew.mates.send(GROUP, "And a sound.");
@@ -125,7 +65,7 @@ describe("a group's first mate", () => {
   });
 
   it("is woken by its crew when it is idle, and once for what comes together", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.crew.mates.news(GROUP, "Landed.", { wakes: false });
     at.crew.mates.news(GROUP, "Report one.", { wakes: true });
@@ -139,7 +79,7 @@ describe("a group's first mate", () => {
   });
 
   it("is not woken by what need not wake it", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.idle();
     at.crew.mates.news(GROUP, "Landed.", { wakes: false });
@@ -148,7 +88,7 @@ describe("a group's first mate", () => {
   });
 
   it("rests after a restart of Pomade until the Owner acts, and is brought back by their next message", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.idle();
     at.crew.stop();
@@ -169,7 +109,7 @@ describe("a group's first mate", () => {
   });
 
   it("begins a new conversation when its last one is gone", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.fake.updateAgentTab(at.mateTab(), { sessionId: "m-2", state: "idle" }, "clear");
     await expect.poll(() => at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-2");
@@ -180,7 +120,7 @@ describe("a group's first mate", () => {
   });
 
   it("holds a message the last run of Pomade did not take", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.begin();
     at.fake.setAgentDraft(at.mateTab(), true);
     await at.crew.mates.send(GROUP, "Not yet there.");
@@ -196,7 +136,7 @@ describe("a group's first mate", () => {
   });
 
   it("gets its first turn again when Pomade did not hand it over", async () => {
-    const at = await made();
+    const at = await mateWorld();
     await at.crew.mates.send(GROUP, "Hello");
     await expect.poll(() => at.crew.mates.agentOf(GROUP)).toBeDefined();
     at.crew.mates.promptDropped(at.mateTab());
@@ -205,7 +145,7 @@ describe("a group's first mate", () => {
   });
 
   it("refuses a message for a group that is gone, a blank one and one too long", async () => {
-    const { crew } = await made();
+    const { crew } = await mateWorld();
     expect(await crew.mates.send("g-gone", "Hello")).toMatchObject({ status: "refused" });
     expect(await crew.mates.send(GROUP, "  \n")).toMatchObject({ status: "refused" });
     expect(await crew.mates.send(GROUP, "a".repeat(12_001))).toMatchObject({ status: "refused" });

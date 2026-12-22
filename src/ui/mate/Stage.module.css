@@ -47,6 +47,40 @@
   line-height: 24px;
 }
 
+/* The name stays in the middle, with the button beside it. */
+.name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: calc(var(--icon-btn) + 2px);
+}
+
+.more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.more:hover,
+.more[aria-expanded="true"] {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.more:active {
+  background: var(--active-bg);
+}
+
 .wheel {
   display: grid;
   place-items: center;

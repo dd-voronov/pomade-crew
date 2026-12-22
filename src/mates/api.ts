@@ -1,11 +1,19 @@
 // What Crew's backend answers about the first mates of groups (the manifest's `api`): the names and shapes its screen
 // shares with it. Types and names only, so any side may read it.
 
+import type { Caller } from "../cards/api.ts";
+
 export const MATE_METHODS = {
   /** `MateRequest` → `MateAnswer`: what the first mate does now, and the last exchange with it. */
   read: "mates.read",
   /** `MateSendRequest` → `MateSend`: the Owner's message, kept and on its way. */
   send: "mates.send",
+  /** `MateRequest` → `MateSend`: a new conversation from a summary the one there is writes. */
+  fresh: "mates.fresh",
+  /** `MateRequest` → `PastConversations`. */
+  past: "mates.past",
+  /** `FoldRequest` → `FoldAnswer`: a conversation folds, asked by `pomade-crew-fold` in its terminal. */
+  fold: "mates.fold",
 } as const;
 
 /** Published when a first mate's session, its state or the exchange with it may have changed; the payload is `{}`. */
@@ -25,3 +33,14 @@ export type MateAnswer = {
   exchange: MateLine[];
 };
 export type MateSend = { status: "done" } | { status: "refused"; reason: string };
+
+/** `path` is a Markdown file, relative to the workspace. `about` is how the Owner began it. */
+export type PastConversation = { path: string; startedAt: number; endedAt: number; about: string };
+/** The last ended first. */
+export type PastConversations = { conversations: PastConversation[] };
+
+/** Before a conversation folds, after it did, and once its summary is written. */
+export type FoldMoment = "before" | "after" | "done";
+export type FoldRequest = { caller: Caller; moment: FoldMoment; summary?: string };
+/** What the folding conversation is given to read. Blank in a terminal that is no first mate's. */
+export type FoldAnswer = { text: string };

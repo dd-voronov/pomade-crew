@@ -28,6 +28,17 @@ export type Item =
   /** Crew's news of its crew; one that does not wake it waits for a turn that something else begins. */
   | { kind: "news"; text: string; wakes: boolean };
 
+/** A conversation that ended, until it is written down (`conversations.ts`) and its tab, when it still has one, is closed. */
+export type Ended = { sessionId: string; at: number; summary?: string; tabId?: string; kept?: boolean };
+
+/** The Owner pressed Start fresh. */
+export type Fresh = {
+  /** How the conversation was asked for its summary, and in which run of Pomade: by its own fold, or in words. */
+  asked?: { how: "fold" | "words"; run: string };
+  /** The summary is there, or there is none to be had: the new conversation can begin. */
+  ready?: boolean;
+};
+
 export type MateState = {
   session?: MateSession | undefined;
   /** In the order they came. */
@@ -45,6 +56,10 @@ export type MateState = {
   /** What the conversation has read of the facts, and when. */
   view?: View | undefined;
   readAt?: number | undefined;
+  fresh?: Fresh | undefined;
+  /** What the next conversation opens with, until it has begun. */
+  summary?: string | undefined;
+  ended?: Ended[];
   /** Its last words to the Owner. */
   reply?: { text: string; at: number };
 };

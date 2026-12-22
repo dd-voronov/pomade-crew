@@ -7,7 +7,7 @@ import { APP_ID } from "../../app";
 import { CARD_METHODS, type CardList, type ListRequest } from "../../cards/api";
 import { type Access, type DocumentAnswer, type DocumentRequest, GROUP_METHODS, type GroupAccessAnswer, type GroupAccessRequest, type GroupList, type SetAccessRequest, type WriteDocumentRequest } from "../../groups/api";
 import type { StaysWhy } from "../../tasks/stays";
-import { MATE_METHODS, type MateAnswer, type MateRequest, type MateSend, type MateSendRequest } from "../../mates/api";
+import { MATE_METHODS, type MateAnswer, type MateRequest, type MateSend, type MateSendRequest, type PastConversations } from "../../mates/api";
 import {
   SCREEN_METHODS,
   type ScreenContinue,
@@ -66,6 +66,14 @@ export const tellMate = (host: HostClient, groupId: string, text: string): Promi
     const said = await ask<MateSendRequest, MateSend>(host, MATE_METHODS.send, { groupId, text });
     return said.status === "refused" ? said.reason : undefined;
   });
+
+/** Undefined once it is on its way; how it goes on is told with what the first mate does. */
+export const startFresh = (host: HostClient, groupId: string): Promise<string | undefined> =>
+  act("No new conversation was started", async () => {
+    const said = await ask<MateRequest, MateSend>(host, MATE_METHODS.fresh, { groupId });
+    return said.status === "refused" ? said.reason : undefined;
+  });
+export const listPast = (host: HostClient, groupId: string): Promise<PastConversations> => ask<MateRequest, PastConversations>(host, MATE_METHODS.past, { groupId });
 
 const taskRequest = ({ project, task }: Crewmate): ScreenTaskRequest => ({ projectId: project.id, task: task.id });
 

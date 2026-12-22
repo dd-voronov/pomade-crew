@@ -17,13 +17,24 @@ const WAKE_MS = 10_000;
 type MateWorld = CrewWindow & {
   /** What the first mate said last, as the Agents app reads it. */
   says(text: string): void;
+  /** The transcripts the Agents app knows, by their session. */
+  transcripts: Map<string, string>;
 };
 
 const test = base.extend<{ crew: MateWorld }>({
   crew: async ({ page }, use) => {
     let said: { text: string; at: string } | null = null;
-    const apps = { "pomade-agents": { "sessions.lastMessage": () => ({ message: said }) } };
-    await withCrewWindow(page, (crew) => use(Object.assign(crew, { says: (text: string) => void (said = { text, at: new Date().toISOString() }) })), undefined, { group: GROUP, bakery: true, apps });
+    const transcripts = new Map<string, string>();
+    const apps = {
+      "pomade-agents": {
+        "sessions.lastMessage": () => ({ message: said }),
+        "sessions.get": (params: unknown) => {
+          const transcript = transcripts.get((params as { id: string }).id);
+          return { session: transcript === undefined ? null : { summary: { provider: "claude-code", transcript } } };
+        },
+      },
+    };
+    await withCrewWindow(page, (crew) => use(Object.assign(crew, { transcripts, says: (text: string) => void (said = { text, at: new Date().toISOString() }) })), undefined, { group: GROUP, bakery: true, apps });
   },
 });
 
@@ -226,4 +237,73 @@ test("the Owner's words to a crewmate wait for the first mate's next turn, and i
   await expect.poll(() => textsTo(crew, mate), { timeout: 15_000 }).toHaveLength(1);
   const [sent = ""] = textsTo(crew, mate);
   for (const words of ["Make it red.", "Crew put the wording the card shows into the group's document.", "Go on"]) expect(sent).toContain(words);
+});
+
+test("Start fresh goes on from the summary of the conversation before it, which stays to read, and the crew's reports reach the new one", async ({ crew }, info) => {
+  test.slow();
+  const screen = await screenOf(crew);
+  const agreed = "We release only on Thursdays.";
+  const old = await begin(crew, screen, agreed);
+  await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(old)));
+  const { crewmate } = await taskIn(crew, "quizlab");
+  crew.fake.updateAgentTab(crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+  await expect.poll(async () => (await taskIn(crew, "quizlab")).crewmate).toMatchObject({ sessionId: CREWMATE_SESSION });
+  crew.fake.updateAgentTab(old, { state: "idle" });
+  const file = join(crew.tmp, "m-1.jsonl");
+  const said = (type: string, time: string, content: string) => JSON.stringify({ type, timestamp: `2026-12-20T09:${time}:00.000Z`, message: { role: type, content: [{ type: "text", text: content }] } });
+  await writeFile(file, `${said("user", "00", promptOf(crew))}\n${said("assistant", "01", "Noted: Thursdays only.")}\n`);
+  crew.transcripts.set(FIRST_MATE_SESSION, file);
+
+  const actions = screen.getByRole("button", { name: "First mate actions" });
+  const item = (name: RegExp) => screen.getByRole("menuitem", { name });
+  await actions.click();
+  await expect(screen.getByRole("menuitem")).toHaveText(["Past conversations", "Start freshA new conversation from a summary. The crew keeps working."]);
+  await crew.page.screenshot({ path: info.outputPath("menu.png") });
+  await item(/^Past conversations/).click();
+  const popup = screen.getByRole("region", { name: "Past conversations: Study" });
+  await expect(popup.getByText("No past conversations yet.")).toBeVisible();
+  await crew.page.keyboard.press("Escape");
+  await actions.click();
+  await item(/^Start fresh/).click();
+  await expect.poll(() => textsTo(crew, old)).toEqual(["/compact"]);
+  crew.fake.updateAgentTab(old, { state: "working" });
+  await expect(screen.getByText("writing a summary for a new conversation")).toBeVisible();
+  await crew.page.screenshot({ path: info.outputPath("writing.png") });
+
+  // The hooks of the old conversation's agent; the same ones of another session in the folder change nothing.
+  expect((await crew.fold("before", old, {})).stdout).toContain("1. The captain's live asks");
+  expect(await crew.fold("before", crewmate.tabId, {})).toMatchObject({ exitCode: 0, stdout: "" });
+  expect((await crew.fold("after", old, {})).stdout).toContain("GROUP.md");
+  await does(crew.fold("done", old, { compact_summary: `<summary>4. The captain's rulings: "${agreed}"</summary>` }));
+  await expect.poll(() => mateTab(crew)).not.toBe(old);
+  const fresh = mateTab(crew);
+  crew.fake.updateAgentTab(old, { state: "idle" });
+  const opened = crew.fake.openedAgentTabs.at(-1);
+  expect(opened && "prompt" in opened ? opened.prompt : "").toMatch(/^You are the first mate[\s\S]*\[fm-op\] summary\n[\s\S]*We release only on Thursdays\.[\s\S]*project_scopes/);
+  crew.fake.updateAgentTab(fresh, { sessionId: "m-2", state: "working" }, "first");
+  crew.says("I wrote a summary and started a new conversation from it.");
+  crew.fake.updateAgentTab(fresh, { state: "idle" });
+  await expect(screen.getByText("I wrote a summary and started a new conversation from it.")).toBeVisible();
+  await expect.poll(() => crew.fake.agentTabs.some(({ tabId }) => tabId === old)).toBe(false);
+
+  // The crew went on, and its report reaches the new one.
+  await does(crew.task(["report", "--text", "The timer ticks."], crewmate.tabId));
+  crew.fake.updateAgentTab(crewmate.tabId, { state: "idle" });
+  await expect.poll(() => textsTo(crew, fresh), { timeout: WAKE_MS }).toHaveLength(1);
+  expect(textsTo(crew, fresh)[0]).toContain("The timer ticks.");
+  expect(textsTo(crew, old)).toHaveLength(1);
+
+  await actions.click();
+  await item(/^Past conversations/).click();
+  const line = popup.getByRole("button", { name: new RegExp(agreed) });
+  await expect(line).toBeVisible();
+  await crew.page.screenshot({ path: info.outputPath("past.png") });
+  const [path = ""] = await readdir(join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "conversations"));
+  const kept = await readFile(join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "conversations", path), "utf8");
+  expect(kept).toMatch(/\*\*You\*\*[^\n]*\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\*[^\n]*\n\nNoted: Thursdays only\./);
+  // The stand-in for Pomade knows the files it is told of.
+  crew.fake.writeFile(`Apps/pomade-crew/groups/${GROUP.id}/conversations/${path}`, kept);
+  await line.click();
+  await expect(crew.page.getByText("Noted: Thursdays only.")).toBeVisible();
+  await crew.page.screenshot({ path: info.outputPath("past-open.png") });
 });

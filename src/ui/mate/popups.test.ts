@@ -7,7 +7,7 @@ const CARD: MainItem = { kind: "card", cardId: "card-t1-flour" };
 const TASK: MainItem = { kind: "task", projectId: "quizlab", taskId: "t-1" };
 
 describe("the main popup's name with Pomade", () => {
-  it.each<MainItem>([CARD, TASK, { kind: "group" }, { kind: "directions" }, { kind: "terminal", tabId: "tab-1" }])("is read back as what was opened: $kind", (item) => {
+  it.each<MainItem>([CARD, TASK, { kind: "group" }, { kind: "directions" }, { kind: "conversations" }, { kind: "terminal", tabId: "tab-1" }])("is read back as what was opened: $kind", (item) => {
     expect(itemOf(popupOf(item))).toEqual(item);
   });
 

@@ -12,11 +12,12 @@
   "startOnLaunch": true,
   "events": { "publish": ["cards.changed", "tasks.changed", "groups.changed", "directions.changed", "mates.changed"], "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.exited", "agentTab.promptDropped", "project.created", "project.updated", "project.renamed", "project.removed", "pomade-crew:cards.changed", "pomade-crew:tasks.changed", "pomade-crew:groups.changed", "pomade-crew:directions.changed", "pomade-crew:mates.changed", "pomade-agents:roster.changed", "pomade-agents:limits.changed", "pomade-agents:models.changed"] },
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
-  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.close", "cards.reply", "cards.reviseAction", "cards.picture", "cards.openAgent", "cards.review", "cards.file", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.stop", "tasks.pause", "tasks.continue", "tasks.continueAll", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query", "tasks.create", "tasks.update", "tasks.link", "tasks.settle", "groups.list", "groups.access", "groups.setAccess", "groups.document", "groups.writeDocument", "directions.list", "directions.keep", "directions.dismiss", "directions.delete", "directions.change", "directions.read", "mates.read", "mates.send"],
+  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.close", "cards.reply", "cards.reviseAction", "cards.picture", "cards.openAgent", "cards.review", "cards.file", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.stop", "tasks.pause", "tasks.continue", "tasks.continueAll", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query", "tasks.create", "tasks.update", "tasks.link", "tasks.settle", "groups.list", "groups.access", "groups.setAccess", "groups.document", "groups.writeDocument", "directions.list", "directions.keep", "directions.dismiss", "directions.delete", "directions.change", "directions.read", "mates.read", "mates.send", "mates.fresh", "mates.past", "mates.fold"],
   "calls": ["pomade-agents"],
   "commands": [
     { "name": "pomade-crew-card", "entry": "command/card.mjs", "title": "Cards from an agent's terminal" },
     { "name": "pomade-crew", "entry": "command/crew.mjs", "title": "Crewmates from an agent's terminal" },
-    { "name": "pomade-crew-task", "entry": "command/task.mjs", "title": "A crewmate's reports from its terminal" }
+    { "name": "pomade-crew-task", "entry": "command/task.mjs", "title": "A crewmate's reports from its terminal" },
+    { "name": "pomade-crew-fold", "entry": "command/fold.mjs", "title": "What a first mate keeps when its conversation folds" }
   ]
 }

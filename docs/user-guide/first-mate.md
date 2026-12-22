@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/first-mate.md
 audience: users
-holds: a group's first mate — writing to it, what it does alone and what it asks on a card, the group's document, what wakes it, and what happens when Pomade restarts
+holds: a group's first mate — writing to it, what it does alone and what it asks on a card, the group's document, what wakes it, starting fresh and past conversations, and what happens when Pomade restarts
 kind: reference
 ---
 
@@ -39,5 +39,19 @@ proposes a change on a card that shows the old and the new wording; it is made w
 Only its crew: a crewmate that reports, asks something, or stops without a word. When you answer a crewmate's card, merge, or write to a crewmate
 yourself, the first mate is not disturbed: it reads of it at its next turn.
 
-**After Pomade restarts** the first mate does nothing until you act in the group: write to it or to a crewmate, answer its card,
+## One long conversation, and starting fresh
+
+You talk with the first mate in one conversation that goes on for as long as you like. When it gets too long, the agent shortens
+it to a summary by itself. What should hold for good belongs in the group's document or in a standing direction.
+
+To begin anew, press **⋯** beside the first mate's name and choose **Start fresh**. It starts at once: the first mate writes a summary, and a new
+conversation opens with it. This can take a few minutes. Your crewmates keep working, and what they report or you write
+meanwhile goes to the new conversation. If it does not work out, the old conversation goes on, and the line under the name says why.
+
+**To read an old conversation,** press **⋯**, then **Past conversations**, and click one. They are listed by your first message and their
+dates. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.
+
+## After Pomade restarts
+
+The first mate does nothing until you act in the group: write to it or to a crewmate, answer its card,
 or press **Continue all**. Your next message brings back the same conversation.

@@ -17,6 +17,7 @@ import { SEAT_COMMAND_TABLE } from "../ported/core/axi/seatRegistry.ts";
 import { CARD_PARAMS } from "../ported/core/prompts/cardContract.ts";
 import { SQL_VIEWS } from "../ported/shared/sql.ts";
 import { applyWordMap } from "../wordMap.ts";
+import { FOLD_COMMAND } from "../../mates/foldTexts.ts";
 import { COMMAND_INVENTORY } from "./commands.ts";
 import { TOOL_INVENTORY } from "./inventory.ts";
 import { CREWMATE_TOOL_SET, SERVED_TOOLS, TOOL_DATA, toolData } from "./served.ts";
@@ -214,7 +215,8 @@ describe("the command inventory", () => {
     for (const { file, text } of portedTexts()) for (const [name] of text.matchAll(COMMAND_NAME)) named.set(name, file);
     expect(named.size).toBeGreaterThan(10);
     expect([...named].filter(([name]) => !listed.has(name))).toEqual([]);
-    expect(manifest.commands.filter(({ name }) => !listed.has(name))).toEqual([]);
+    // Hooks run this one, so no text names it.
+    expect(manifest.commands.filter(({ name }) => !listed.has(name)).map(({ name }) => name)).toEqual([FOLD_COMMAND]);
   });
 
   it("leaves a tool written as its command's verb alone when the first mate's text is reworded", () => {

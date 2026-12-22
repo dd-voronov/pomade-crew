@@ -4,6 +4,7 @@
 import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { WheelIcon } from "../core/icons";
+import { Menu } from "../core/Menu";
 import { modelName } from "../../tasks/modelTexts";
 import { Difficulty } from "./Difficulty";
 import { Face, StateWords } from "./Face";
@@ -18,6 +19,8 @@ const FACES = { wide: { width: 236, reach: 0.35 }, narrow: { width: 178, reach: 
 
 /** How long the pointer rests on a crewmate before its summary shows. */
 const REST_MS = 280;
+/** Under its button. */
+const MENU_GAP = 4;
 const SUMMARY = { id: "crewmate-summary", width: 280, gap: 12, edge: 8 };
 
 export type StageProps = {
@@ -31,9 +34,11 @@ export type StageProps = {
   /** Shows the first mate's terminal; undefined while it has none open. */
   onOpenMate: (() => void) | undefined;
   onOpen: (crewmate: Crewmate) => void;
+  onOpenPast: () => void;
+  onStartFresh: () => void;
 };
 
-export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen }: StageProps): ReactElement {
+export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, onOpenPast, onStartFresh }: StageProps): ReactElement {
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -48,6 +53,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen }:
   const face = screen < NARROW ? FACES.narrow : FACES.wide;
   const ring = ringOf(crewmates.length, room, face);
   const { shown, rest, leave } = useSummary();
+  const [menu, setMenu] = useState<{ x: number; y: number }>();
   const summed = covered ? undefined : crewmates.find(({ task }) => task.id === shown?.id);
 
   return (
@@ -60,7 +66,22 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen }:
           <button type="button" className={styles.wheel} disabled={!onOpenMate} aria-label="Open the first mate’s conversation" title={onOpenMate && "Open the conversation"} onClick={onOpenMate}>
             <WheelIcon size={44} />
           </button>
-          <strong>First mate</strong>
+          <span className={styles.name}>
+            <strong>First mate</strong>
+            <button
+              type="button"
+              className={styles.more}
+              aria-label="First mate actions"
+              aria-haspopup="menu"
+              aria-expanded={menu !== undefined}
+              onClick={({ currentTarget }) => {
+                const { left, bottom } = currentTarget.getBoundingClientRect();
+                setMenu({ x: left, y: bottom + MENU_GAP });
+              }}
+            >
+              ⋯
+            </button>
+          </span>
           <span className={styles.doing}>{doing}</span>
         </div>
         <ul className={styles.crew} aria-label="Crew">
@@ -97,6 +118,17 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen }:
           })}
         </ul>
       </div>
+      {menu && (
+        <Menu
+          at={menu}
+          label="First mate actions"
+          items={[
+            { label: "Past conversations", run: onOpenPast },
+            { label: "Start fresh", note: "A new conversation from a summary. The crew keeps working.", run: onStartFresh },
+          ]}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
       {summed && shown && <Summary crewmate={summed} beside={shown.box} />}
     </div>
   );

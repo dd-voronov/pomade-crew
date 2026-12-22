@@ -75,6 +75,8 @@ export type CrewPartsOptions = {
   matesChanged?: () => void;
   /** How long news for a first mate waits for more of it. */
   gatherMs?: number;
+  /** How long one that was asked for a summary rests without it before Crew takes it that none comes. */
+  restMs?: number;
   /** A standing direction was changed by a call. */
   directionsChanged?: () => void;
   /** The task in a folder is not what it was, beyond what its files say. */
@@ -126,7 +128,7 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, restMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
@@ -282,6 +284,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     }),
     changed: matesChanged,
     ...(gatherMs !== undefined ? { gatherMs } : {}),
+    ...(restMs !== undefined ? { restMs } : {}),
     answerChanged: (path) => changed(changeOf([path])),
     say,
     now,

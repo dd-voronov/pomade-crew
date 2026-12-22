@@ -11,12 +11,13 @@ import { Button } from "../core/Button";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
-import { continueAll, readTask, tellMate } from "./crewCalls";
+import { continueAll, readTask, startFresh, tellMate } from "./crewCalls";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
 import { CutOff, MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
+import { PastCard } from "./PastCard";
 import { PopupTools } from "./PopupFrame";
 import { PopupPlace } from "./PopupPlace";
 import { isMain, itemOf, type MainItem, nextAfter, popupOf, stepBack, stepFrom } from "./popups";
@@ -29,6 +30,7 @@ import { WaitingButton, WaitingPlace } from "./Waiting";
 const TASK_WIDTH = 560;
 const GROUP_WIDTH = 820;
 const DIRECTIONS_WIDTH = 560;
+const PAST_WIDTH = 560;
 const TOLD_MS = 2600;
 
 const NO_TAB = "Its session is not open in any tab.";
@@ -216,6 +218,18 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
         );
       case "group":
         return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
+      case "conversations":
+        return (
+          <PastCard
+            host={host}
+            groupId={groupId}
+            group={crew.name}
+            now={now}
+            tools={toolsFor("Close")}
+            width={alone ? PAST_WIDTH : undefined}
+            onOpen={(path) => void openBeside({ kind: "file", path }).then((refused) => refused && tell(refused === "not-found" ? "Its file is not there any more." : "Pomade could not open it."))}
+          />
+        );
       case "directions":
         return <DirectionsCard host={host} groupId={groupId} group={crew.name} loaded={directions.loaded} tools={toolsFor("Close")} width={alone ? DIRECTIONS_WIDTH : undefined} tell={tell} onChanged={directions.reload} />;
     }
@@ -238,7 +252,21 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       <div className={styles.row}>
         <main className={styles.center}>
           <div className={styles.middle}>
-            <Stage crewmates={crewmates} doing={doing} screen={width} covered={main !== undefined} onOpenMate={mateTab === undefined ? undefined : () => void openTerminal(mateTab)} onOpen={(crewmate) => open(taskOf(crewmate))} />
+            <Stage
+              crewmates={crewmates}
+              doing={doing}
+              screen={width}
+              covered={main !== undefined}
+              onOpenMate={mateTab === undefined ? undefined : () => void openTerminal(mateTab)}
+              onOpen={(crewmate) => open(taskOf(crewmate))}
+              onOpenPast={() => open({ kind: "conversations" })}
+              onStartFresh={() =>
+                void startFresh(host, groupId).then((said) => {
+                  if (said !== undefined) tell(said);
+                  reload();
+                })
+              }
+            />
             <div ref={area} className={styles.area} />
             {main && (
               <PopupPlace

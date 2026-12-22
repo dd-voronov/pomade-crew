@@ -4,7 +4,7 @@
 import { type PopupItem, type PopupMain, type PopupsState, samePopup } from "pomade-kit/protocol";
 
 /** What the main popup holds: one Crew draws, or a terminal, which Pomade does. */
-export type MainItem = { kind: "card"; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" } | { kind: "terminal"; tabId: string };
+export type MainItem = { kind: "card"; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" } | { kind: "conversations" } | { kind: "terminal"; tabId: string };
 
 export const NO_POPUPS: PopupsState = { main: null, beside: [], open: -1, swapped: false, expanded: null, card: null };
 
@@ -22,6 +22,7 @@ export function popupOf(item: MainItem): PopupMain {
       return { kind: "card", key: `${TASK}${item.projectId}:${item.taskId}` };
     case "group":
     case "directions":
+    case "conversations":
       return { kind: "card", key: item.kind };
   }
 }
@@ -31,7 +32,7 @@ export function itemOf(main: PopupMain | null): MainItem | undefined {
   if (main?.kind === "terminal") return main;
   if (main?.kind !== "card") return undefined;
   const { key } = main;
-  if (key === "group" || key === "directions") return { kind: key };
+  if (key === "group" || key === "directions" || key === "conversations") return { kind: key };
   if (key.startsWith(CARD)) return { kind: "card", cardId: key };
   const [projectId, taskId] = key.startsWith(TASK) ? key.slice(TASK.length).split(":") : [];
   return projectId && taskId ? { kind: "task", projectId, taskId } : undefined;

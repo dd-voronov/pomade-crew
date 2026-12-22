@@ -29,6 +29,8 @@ import { GROUPS_CHANGED } from "../groups/api.ts";
 import { MATES_CHANGED } from "../mates/api.ts";
 import { MESSAGES_FILE } from "./mates/mateState.ts";
 import { mateService } from "./mates/mateService.ts";
+import { CONVERSATIONS_FOLDER } from "./mates/conversations.ts";
+import { SETTINGS_FILE } from "./mates/foldSettings.ts";
 import { DIRECTIONS_FILE } from "./directionLists.ts";
 import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
@@ -150,8 +152,10 @@ function start(root: string, state: string): void {
     void starts.startQueued();
   };
   const groupMethods = groupService({ workspace, git, groups, documents: groupDocuments(workspace), changed: accessChanged });
+  /** What the first mate's side keeps beside the group's document. */
+  const isMatesOwn = (path: string): boolean => [DIRECTIONS_FILE, MESSAGES_FILE].includes(basename(path)) || path.split("/").some((part) => part === CONVERSATIONS_FOLDER || part === dirname(SETTINGS_FILE));
   // Both are synced, and a person edits a group's document in any editor.
-  const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: (path) => path === null || ![DIRECTIONS_FILE, MESSAGES_FILE].includes(basename(path)), read: accessChanged }));
+  const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: (path) => path === null || !isMatesOwn(path), read: accessChanged }));
   // The lists of the groups and the one for all of them, which stands in the app's own folder.
   watchingGroups.push(watchFolder(dirname(groupsFolderOf(workspace)), { heard: (path) => path !== null && basename(path) === DIRECTIONS_FILE, read: directionsChanged }));
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
@@ -179,7 +183,7 @@ function start(root: string, state: string): void {
         steering.pomadeRuns(startId);
         mates.pomadeRuns(startId);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...mateService(mates) });
+        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...mateService(mates, () => connected.agentTabs.list()) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);

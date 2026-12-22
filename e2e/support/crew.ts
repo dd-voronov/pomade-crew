@@ -85,6 +85,8 @@ export type CrewWorld = {
   crew(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
   /** Runs `pomade-crew-task` in the terminal of a crewmate, the tab `tabId`. */
   task(args: string[], tabId: string): Promise<Finished>;
+  /** Runs `pomade-crew-fold` in the tab `tabId`, as the hook of its agent does, which gives it `input`. */
+  fold(moment: string, tabId: string, input: object): Promise<Finished>;
   dispose(): Promise<void>;
 };
 
@@ -201,13 +203,14 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
   /** The backend says it is connected once more than it had. */
   const connects = (times: number): Promise<void> => expect.poll(() => said.split("connected to Pomade").length - 1, { message: "the backend serves its API" }).toBeGreaterThanOrEqual(times);
 
-  const command = async (name: string, args: string[], env: Record<string, string | undefined>): Promise<Finished> => {
+  const command = async (name: string, args: string[], env: Record<string, string | undefined>, input?: string): Promise<Finished> => {
     const entry = manifest.commands.find((each) => each.name === name)?.entry ?? "";
     const child = spawn(process.execPath, [join(app, entry), ...args], {
       cwd: tmp,
       env: { ...base, ...pomade.env("command"), POMADE_TAB_ID: AGENT.tabId, POMADE_PROJECT_ID: AGENT.projectId, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    child.stdin.end(input);
     const out = { stdout: "", stderr: "" };
     child.stdout.on("data", (chunk: Buffer) => (out.stdout += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (out.stderr += chunk.toString()));
@@ -276,6 +279,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
     card: (args, env = {}) => command("pomade-crew-card", args, env),
     crew: (args, env = {}) => command("pomade-crew", args, env),
     task: (args, tabId) => command("pomade-crew-task", args, { POMADE_TAB_ID: tabId }),
+    fold: (moment, tabId, input) => command("pomade-crew-fold", [moment], { POMADE_TAB_ID: tabId, POMADE_PROJECT_ID: "__workspace__" }, JSON.stringify(input)),
     async dispose() {
       await world.stopBackend();
       clearInterval(taker);

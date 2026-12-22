@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/first-mate-screen.md
 audience: engineers, product
-holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the first mate's words, tests and known limits
+holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the first mate's menu and its past conversations, the first mate's words, tests and known limits
 kind: reference
 ---
 
@@ -31,6 +31,7 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 | the task card | `TaskCard.tsx` | the task, its times and history; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
 | the Group popup | `GroupCard.tsx` | `groups.access` and `groups.document` ([groups](groups.md)) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
+| the Past conversations popup | `PastCard.tsx` | `mates.past` ([first mate](first-mate.md), "Past conversations") |
 | the message box, and the bar over it for who was cut off | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
 
 It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
@@ -62,11 +63,11 @@ done. An open task that waits for somebody to start it is not on the screen.
 
 ## The popups
 
-The main popup holds a card, a task, the group or its directions. Beside it is a stack: one part open, the others rolled up to a line
+The main popup holds a card, a task, the group, its directions or its past conversations. Beside it is a stack: one part open, the others rolled up to a line
 each, a terminal first. **Pomade holds them** (`popups.*`): which are open, their widths and sides, and what was beside each
 main popup until it is forgotten. It draws the terminals, which are the very tabs, the files, the lines and the divider over
 the frame. Crew draws its own main popup where Pomade says (`usePopups.ts`, `PopupPlace.tsx`), and gives the area the
-popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a task by project and id, `group`, `directions`.
+popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a task by project and id, `group`, `directions`, `conversations`.
 
 - **Alone,** a popup of Crew's has the width that fits it: a card the Owner's setting, the group 820 px.
 - **A terminal** is opened by its tab's id, any session's (`openTerminal` in `MatePage.tsx`): beside the popup that is open,
@@ -115,12 +116,31 @@ says the first mate will not suggest it again.
 No line is added here: the foot sends the Owner to the first mate. The list follows each change, also one made by hand in
 the files. A press on a line that was changed or removed meanwhile does nothing and says so, over the list as it is now.
 
+## The first mate's menu
+
+**⋯** beside the first mate's name opens a menu of two:
+
+- **Past conversations** opens the popup below.
+- **Start fresh** acts at once, with no question ([first mate](first-mate.md), "Start fresh"). When it cannot, a notice says why.
+
+**The Past conversations popup** lists the ended conversations of the group's first mate, the last one first: the Owner's first
+message and the days it began and ended. A press opens the conversation beside the list, a file in Pomade's viewer.
+
 ## The first mate's words
 
 Over the message box stand the Owner's last message and the first mate's last words, in the order they came. A message is
 there at once, the answer when its turn ends. Each message that has not been delivered stands there with the reason, and
-goes by itself when it can. The wheel says what the first mate does, and when news of the crew waits for the Owner's next
-message.
+goes by itself when it can.
+
+Under its name stands what the first mate does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
+crew waits for the Owner's next message. Of Start fresh it says:
+
+| Words | When |
+|---|---|
+| "writing a summary for a new conversation" | until the summary is there |
+| "starting a new conversation" | until the new session is open |
+| "… · starts fresh with your next message" | after a restart of Pomade, until the Owner acts |
+| "… · did not start fresh: " and why | when it came to nothing, until the next message or Start fresh |
 
 ## Tests
 
@@ -131,7 +151,7 @@ message.
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
 | `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
-| `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count ([first mate](first-mate.md)) |
+| `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count; the menu, Start fresh and a past conversation opened ([first mate](first-mate.md)) |
 | `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |
 
 The kit's fake host holds the popups and draws none. `e2e/support/popupLayer.ts` draws them as Pomade does, with the kit's

@@ -13,7 +13,7 @@ The Batches panel and Settings name this task as the batch's repair and show you
 
 ## Account for every failure first
 
-1. Read the batch's failed checks and their logs: `{{tool:read_workflow}}` for a run, its jobs and a job's log, and `{{tool:github_read}}` for the pull request, its commits and its files.
+1. Read the batch's failed checks and their logs: `gh run view` for a run, its jobs and a job's log, and `gh api` for the pull request, its commits and its files.
 2. List every failed test, not only the first one a log shows.
 3. List every change in the batch from the pull request's commits: one commit for each change, in order.
    An outside pull request in the batch is one merge commit whose trailer names it, with its author's own commits under it: its change is that merge commit's difference from its first parent, and its task is the review that approved it.
@@ -72,7 +72,7 @@ The tests, test data, generated files, check lists, pinned versions and comments
   Never beside `batch.sendBack`: the held version still carries the changes sent back.
   When a change's code under test must change, the version does not pass as it is, whatever a rerun said: fix forward or send it back.
 - **Run the failed checks again, for a flake.** Only when the accounting shows that no change in the batch caused the failure and the evidence shows it is intermittent, and no rerun has passed them yet.
-  Run the failed checks again where the project lives with `{{tool:github_write}}`, recording the judgment first with `{{tool:check_change}}` `rerun`: on GitHub, `POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs`; on GitLab, `POST /projects/{id}/jobs/{job_id}/retry`.
+  Run the failed checks again where the project lives with `gh run rerun <run-id> --failed`, recording the judgment first with `{{tool:check_change}}` `rerun`.
   Once they pass, the batch merges by itself, even when a fix of yours was approved meanwhile: that fix goes to the next batch.
   A flake still gets an owner: name the flaky test, its evidence and its owner (the app, the test or the runner) in your report, and file it with `{{tool:file_followup}}` unless a task already owns it.
   Do not add retries or sleeps, or weaken, skip or delete a test to make the batch pass.

@@ -54,7 +54,7 @@ export { RIGOR_SAFETY } from "../prompts/validationResources";
 
 /**
  * The Claude client serves each of the app's tools under the app's server
- * (`mcp__infinitary__<name>`), while every other served instruction names
+ * (`mcp__crew__<name>`), while every other served instruction names
  * it as Pi serves it. INF-3060: ten Claude crewmates in a day called a tool
  * by the short name they read, got "No such tool available" and lost the
  * call to the hint (INF-2835), so the Claude note names its output tools in
@@ -187,7 +187,7 @@ export type CrewmateComputers = {
    * selects it while the person chose `name` for it (`CrewMachines.ownWordOf`).
    */
   workers: readonly { name: string; ownName?: string; sameComputer?: boolean; ssh?: true }[];
-  /** Its shell has `crew-files-axi`, which copies a file from another of them (docs/files.md). */
+  /** Its shell has `pomade-crew-files`, which copies a file from another of them (docs/files.md). */
   files?: boolean;
   /** False when this task's computer is on another contract major, so its emit_card has no files. */
   cardFiles?: false;
@@ -435,7 +435,7 @@ export function buildCrewmateSystemPrompt(
    * computer that runs work and offers no ask; or the catalog alone.
    */
   secrets?: "use" | "use-there" | "list",
-  /** Its shell has `crew-stops-axi` (docs/leftover-programs.md). */
+  /** Its shell has `pomade-crew-stops` (docs/leftover-programs.md). */
   stops?: boolean,
   /** The captain's language, which `CARD_AUTHORING`'s language rule reads. */
   language?: CrewmateLanguage,
@@ -573,7 +573,7 @@ export function crewmateSearchLine(search: CrewSearch | null, browser: boolean):
  * declaration; the app never resizes, warns about or refuses one by it.
  */
 export const CREWMATE_LOAD_LINE =
-  "Run directly only when you know before launch that the whole run needs little CPU and memory. Reserve capacity for work that is heavy or could be heavy, even in one process (installs, cold or large checks, chained builds, test suites, or commands that can choose heavy work after launch). Use `crew-load-axi run --processors <number> --memory-mib <number> -- <program> [arguments]`; `crew-load-axi --help` says how a run waits and what stays reserved. Declare the whole run's processor and memory needs, including work outside its process tree; the app does not guess. Give a heavy run your shell's longest time limit (its line wait counts), and keep external work inside its lifetime. An app restart ends a waiting run but keeps its place: run the same command with the same processors and memory again, and it rejoins where it was. Stop a run only with `crew-load-axi cancel <id>` (the bare command lists this task's runs); never by command text (such as pkill -f) or a guessed/read PID, which can stop other tasks. A finished run's last stderr line names its measured peak memory beside your declaration; a later declaration of the same work may use it.";
+  "Run directly only when you know before launch that the whole run needs little CPU and memory. Reserve capacity for work that is heavy or could be heavy, even in one process (installs, cold or large checks, chained builds, test suites, or commands that can choose heavy work after launch). Use `pomade-crew-load run --processors <number> --memory-mib <number> -- <program> [arguments]`; `pomade-crew-load --help` says how a run waits and what stays reserved. Declare the whole run's processor and memory needs, including work outside its process tree; the app does not guess. Give a heavy run your shell's longest time limit (its line wait counts), and keep external work inside its lifetime. An app restart ends a waiting run but keeps its place: run the same command with the same processors and memory again, and it rejoins where it was. Stop a run only with `pomade-crew-load cancel <id>` (the bare command lists this task's runs); never by command text (such as pkill -f) or a guessed/read PID, which can stop other tasks. A finished run's last stderr line names its measured peak memory beside your declaration; a later declaration of the same work may use it.";
 
 /**
  * The served words on what a task leaves running (docs/leftover-programs.md,
@@ -581,7 +581,7 @@ export const CREWMATE_LOAD_LINE =
  * starts anything that outlives it, keep its files in the temporary folder
  * where the tool allows, delete what the task created and only stop what
  * it borrowed, and never leave cleanup for after the captain's click. A job
- * the captain asked to keep gets one pointer to `crew-stops-axi keep --help`,
+ * the captain asked to keep gets one pointer to `pomade-crew-stops keep --help`,
  * which holds how to set it up (INF-4381, INF-9559 piece E).
  */
 // i18n-exempt: served to a crewmate model, never shown to a person

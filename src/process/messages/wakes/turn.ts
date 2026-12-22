@@ -140,7 +140,7 @@ export const turnWakes: FamilyIndex<TurnFacts> = {
       kind: "request-limit",
       task,
       crewmate: "Nora",
-      tool: "github_read",
+      tool: "check_change",
       step: "listing the pull request's checks",
     },
   },

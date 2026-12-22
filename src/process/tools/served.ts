@@ -114,8 +114,9 @@ function served(seat: Seat, name: string, upstream: string, extra: { when?: stri
 }
 
 /**
- * The crewmate's tool set at the pin, in upstream's order (`buildCrewmateTools`): the module that
- * declares each, and which of its declarations under that name is the crewmate's.
+ * The crewmate's tool set at the pin, in upstream's order (`buildCrewmateTools`), without the tools
+ * Crew does not port (`replacedBy` in the inventory): the module that declares each, and which of its
+ * declarations under that name is the crewmate's.
  */
 export const CREWMATE_TOOL_SET: readonly { name: string; upstream: string; occurrence?: number; when?: string }[] = [
   { name: "emit_card", upstream: CARD_TOOL },
@@ -136,10 +137,6 @@ export const CREWMATE_TOOL_SET: readonly { name: string; upstream: string; occur
   { name: "prepare_change", upstream: "src/core/pi/forgeTools.ts" },
   { name: "open_change", upstream: "src/core/pi/forgeTools.ts" },
   { name: "check_change", upstream: "src/core/pi/forgeTools.ts" },
-  { name: "read_workflow", upstream: "src/core/pi/forgeTools.ts" },
-  { name: "download_artifact", upstream: "src/core/pi/forgeTools.ts" },
-  { name: "github_read", upstream: "src/core/pi/forgeTools.ts" },
-  { name: "github_write", upstream: "src/core/pi/forgeTools.ts" },
   { name: "integrations", upstream: "src/core/pi/integrationTools.ts", occurrence: 1, when: "an unsafe data reader, which has no shell" },
   { name: "use_integration", upstream: "src/core/pi/integrationTools.ts", occurrence: 1, when: "an unsafe data reader, which has no shell" },
   { name: "web_read", upstream: "src/core/pi/webReadTool.ts", when: "an unsafe data reader, which has no shell" },
@@ -148,7 +145,7 @@ export const CREWMATE_TOOL_SET: readonly { name: string; upstream: string; occur
 ];
 
 /**
- * Every tool a first mate or a crewmate is served at the pin, in upstream's order per seat: the
+ * Every ported tool a first mate or a crewmate is served at the pin, in upstream's order per seat: the
  * typed tool set, then what a session adds to it.
  */
 export const SERVED_TOOLS: readonly ServedTool[] = [

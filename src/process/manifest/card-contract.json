@@ -14,6 +14,10 @@
       "upstream": "src/core/axi/appToolRegistry.ts",
       "state": "ported",
       "ported": "src/process/ported/core/axi/appToolRegistry.ts",
+      "cut": {
+        "lines": [[19, 19]],
+        "why": "The command of the four tools for where a project lives, which are not ported: a crewmate uses gh."
+      },
       "plumbing": [
         {
           "upstream": ["import { ownTaskCommand } from \"./names.ts\";"],

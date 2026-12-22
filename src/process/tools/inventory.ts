@@ -11,7 +11,7 @@ const FM = ["first mate"] as const;
 const CM = ["crewmate"] as const;
 const BOTH = ["first mate", "crewmate"] as const;
 
-/** A crewmate tool the Crew command carries as a verb (`crew-<noun>-axi <verb>`, the ported registry). */
+/** A crewmate tool the Crew command carries as a verb (`pomade-crew-<noun> <verb>`, the ported registry). */
 const COMMAND_VERB = "A crewmate calls it as a verb of the Crew command, so the command delivers it.";
 
 export const TOOL_INVENTORY: readonly InventoryEntry[] = [
@@ -39,10 +39,18 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
     note: "Judgment: a crewmate's first reach is its command verb (step 4); the first mate's comes with step 5.",
   },
   { name: "start_program", servedTo: CM, does: "Starts a program: a script that files a task's parts as tasks.", step: "none" },
-  { name: "read_workflow", servedTo: CM, does: "Reads CI workflow runs and their logs.", step: 4, note: COMMAND_VERB },
-  { name: "download_artifact", servedTo: CM, does: "Downloads a CI run's artifact.", step: 4, note: COMMAND_VERB },
-  { name: "github_read", servedTo: CM, does: "Reads where the project lives: issues, pull requests, files, releases.", step: 4, note: COMMAND_VERB },
-  { name: "github_write", servedTo: CM, does: "Writes where the project lives, held by the captain's approval.", step: 4, note: COMMAND_VERB },
+
+  // Where the project lives. Not ported: a crewmate has a shell, and nothing of Infinitary's hold on a write is behind `gh`.
+  { name: "read_workflow", servedTo: CM, does: "Reads CI workflow runs and their logs.", step: "none", replacedBy: "`gh run view`" },
+  { name: "download_artifact", servedTo: CM, does: "Downloads a CI run's artifact.", step: "none", replacedBy: "`gh run download`" },
+  { name: "github_read", servedTo: CM, does: "Reads where the project lives: issues, pull requests, files, releases.", step: "none", replacedBy: "`gh`, and `pomade-git` for the repository itself" },
+  {
+    name: "github_write",
+    servedTo: CM,
+    does: "Writes where the project lives, held by the captain's approval.",
+    step: "none",
+    replacedBy: "`gh`; nothing holds it, so the ported texts tell the crewmate to ask with a card first",
+  },
 
   // Changes and their gates.
   {

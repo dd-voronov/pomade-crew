@@ -37,7 +37,7 @@ export function otherOf(other: Other): string {
 
 const PORTED = UPSTREAM.replace(
   "Infinitary shows a card; run infinitary-card-axi emit",
-  "Crew shows a card; run crew-card-axi emit",
+  "Crew shows a card; run pomade-crew-card emit",
 );
 
 type Row = Record<string, unknown>;
@@ -313,7 +313,7 @@ describe("cuts", () => {
         "upstream/infinitary/LICENSE": NOTICE,
         "upstream/infinitary/resources/runbooks/demo.md": "# Demo\n\nRun infinitary-task-axi report when done.\n",
         "resources/process/LICENSE": NOTICE,
-        "resources/process/runbooks/demo.md": "# Demo\n\nRun crew-task-axi report when done.\n",
+        "resources/process/runbooks/demo.md": "# Demo\n\nRun pomade-crew-task report when done.\n",
         "src/process/manifest/demo.json": JSON.stringify({
           rows: [{ upstream: "resources/runbooks/demo.md", state: "ported", ported: "resources/process/runbooks/demo.md" }],
         }),

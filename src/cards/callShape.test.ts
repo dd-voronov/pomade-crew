@@ -34,5 +34,5 @@ describe("the shape of an emit_card call", () => {
 it("names the command an agent can run, in its words and its parameters'", () => {
   const words = JSON.stringify(CARD_CALL);
   expect(words).toContain("pomade-crew-card emit");
-  expect(words.replaceAll("pomade-crew-card", "")).not.toContain("crew-card-axi emit");
+  expect(words).not.toMatch(/-axi\b|pomade-crew-forge|answer said it kept/);
 });

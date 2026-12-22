@@ -3,7 +3,7 @@ import { ownTaskCommand } from "../../../local/names.ts";
 /**
  * The task commands that carry the crew's app tools: six bridge 22 crewmate
  * app tools onto the task channel (INF-9584 part 1, `command-bridge`), and
- * `crew-app-axi` holds an unsafe data reader's own three (`integrations`,
+ * `pomade-crew-app` holds an unsafe data reader's own three (`integrations`,
  * `use_integration`, `web_read`), which only its command tool runs, in the
  * app's own process: a reader has no shell and no channel grant
  * (docs/agents-reach.md, "An unsafe data reader").
@@ -13,14 +13,13 @@ import { ownTaskCommand } from "../../../local/names.ts";
  * tool repetition, and the transcript view).
  */
 
-export const TASK_AXI_COMMAND = "crew-task-axi";
-export const CARD_AXI_COMMAND = "crew-card-axi";
-export const CHANGE_AXI_COMMAND = "crew-change-axi";
-export const FORGE_AXI_COMMAND = "crew-forge-axi";
-export const KNOWLEDGE_AXI_COMMAND = "crew-knowledge-axi";
-export const PANEL_AXI_COMMAND = "crew-panel-axi";
+export const TASK_AXI_COMMAND = "pomade-crew-task";
+export const CARD_AXI_COMMAND = "pomade-crew-card";
+export const CHANGE_AXI_COMMAND = "pomade-crew-change";
+export const KNOWLEDGE_AXI_COMMAND = "pomade-crew-knowledge";
+export const PANEL_AXI_COMMAND = "pomade-crew-panel";
 /** The first mate's command for the same tools under the same names (`seatRegistry.ts`). */
-export const APP_AXI_COMMAND = "crew-app-axi";
+export const APP_AXI_COMMAND = "pomade-crew-app";
 
 export type AppToolVerbDef = {
   readonly verb: string;
@@ -137,39 +136,6 @@ export const APP_TOOL_COMMANDS = [
         verb: "merge-card",
         tool: "show_merge_card",
         does: "show merge cards",
-      },
-    ],
-  },
-  {
-    command: FORGE_AXI_COMMAND,
-    // i18n-exempt: served to the crew in English
-    description:
-      "Read and write where your project lives, inspect CI workflow runs and logs, and download CI artifacts.",
-    // i18n-exempt: served to the crew in English
-    verbs: [
-      {
-        verb: "read",
-        tool: "github_read",
-        does: "read where your project lives",
-        shows: ["fields"],
-      },
-      {
-        verb: "write",
-        tool: "github_write",
-        does: "write where your project lives",
-        showsWhenNeeded: ["body", "allowance"],
-      },
-      {
-        verb: "workflow",
-        tool: "read_workflow",
-        does: "inspect CI workflow runs and logs",
-        showsWhenNeeded: ["jobId", "limit"],
-      },
-      {
-        verb: "artifact",
-        tool: "download_artifact",
-        does: "download CI artifacts",
-        showsWhenNeeded: ["list"],
       },
     ],
   },

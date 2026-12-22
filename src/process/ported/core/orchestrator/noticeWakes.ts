@@ -30,7 +30,7 @@ import type { PlanCritiqueFinding } from "../../../local/shared/planCritique.ts"
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { FseventsdReading } from "../../../local/shared/resources.ts";
 import type { EffectiveTaskPolicies } from "../../../local/shared/taskPolicies.ts";
-import { appTool, seatTool } from "../axi/appToolWords";
+import { seatTool } from "../axi/appToolWords";
 import type { CorrectionInput, CorrectionReview } from "../../../local/core/decisions/correctionTypes.ts";
 import type { ForgeReadiness } from "../../../local/core/forge/index.ts";
 import type { FreezeLine } from "../../../local/core/freeze/freezeRecorder.ts";
@@ -1067,13 +1067,13 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
       return directionChanged && direction
         ? directionOverrideEndedWords({ holds: override.holds, direction })
         : overrideTakenBackWords(override);
-    const words = standingOverrideWords(override, appTool("github_write"));
+    const words = standingOverrideWords(override, "gh");
     return direction ? `${words} ${directionOverrideWords(direction)}` : words;
   },
   "task-allowed-changed": (facts) =>
     [
       ...(facts.takenBack ? [allowanceTakenBackWords(facts.takenBack)] : []),
-      alreadyAllowedWords(facts.allowed, "crewmate", appTool("github_write")) ||
+      alreadyAllowedWords(facts.allowed, "crewmate", "gh") ||
         NOTHING_ALREADY_ALLOWED,
     ].join("\n\n"),
   scheduled: (facts) => {

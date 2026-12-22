@@ -4,7 +4,7 @@ import { CAPTAIN_COMMAND, type MarkedThrough, THROUGH_THE_VOICE } from "@shared/
  * The integrations' command on a crewmate's search path (docs/axi-commands.md,
  * docs/integrations.md): every answer and the prompt line name it from here.
  */
-export const INTEGRATIONS_COMMAND = "crew-integrations-axi";
+export const INTEGRATIONS_COMMAND = "pomade-crew-integrations";
 
 /**
  * The crewmate's one prompt line for it: a crewmate's standing context
@@ -43,8 +43,8 @@ export function fromWords(through: MarkedThrough): string {
 }
 
 /**
- * The inbox's own command before `crew-axi`, kept as a second name of
+ * The inbox's own command before `pomade-crew-captain`, kept as a second name of
  * it that adds a notice until the captain retires it (INF-1880's answer on
  * the old name, INF-3898's on how long it lives).
  */
-export const INBOX_COMMAND = "crew-inbox-axi";
+export const INBOX_COMMAND = "pomade-crew-inbox";

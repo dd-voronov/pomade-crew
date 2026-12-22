@@ -50,8 +50,7 @@ it to no agent, and its empty tab shows the folder to copy or link (`src/ui/Skil
 
 Crew's own part is in `src/process/pages/cards-skill.template.md`: when to write a card, the command, an
 example, and how an agent that is not a crewmate reads the rules. `cardsSkill.ts` beside it puts the ported
-card contract in the template's slots, in the words of the command: `crew-card-axi emit` becomes
-`pomade-crew-card emit`, the one name it changes. `npm run process:pages` writes the file with the pages.
+card contract in the template's slots, in the words of the command. `npm run process:pages` writes the file with the pages.
 A sentence of the contract that names something Crew has not built stays as it is; what Crew does not do with
 a card is in [cards](cards.md), "Known limits".
 

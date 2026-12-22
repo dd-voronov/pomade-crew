@@ -1,6 +1,5 @@
 import { type FetchFailure, folderRefreshWords, type StatusFailure } from "@shared/folderRefresh";
 import type { InPlaceFacts, InPlacePull } from "@shared/routingPolicy";
-import { appTool } from "../axi/appToolWords";
 
 /** The title of the task the host files for a folder a merge left behind (INF-549). */
 export const FOLDER_REPAIR_TITLE = "Bring the folder up to date";
@@ -214,8 +213,8 @@ export function renderPullRepairBrief(
     `- What the project's host answered: ${pull.problem ?? "nothing"}`,
     "",
     `${IN_PLACE_OPENING}: your working directory is the project's folder, ${facts.folder}, not a working copy of your own. Leave the folder exactly as it is; this task needs nothing from it. This task has no branch, no pull request of its own and no merge card, and it ships nothing.`,
-    `Read the pull request with ${appTool("github_read")} first. If it is already closed or merged, there is nothing to do.`,
-    `If it is open, close it with ${appTool("github_write")}: on GitHub PATCH /repos/{owner}/{repo}/pulls/${pull.number} with {"state":"closed"}, on GitLab PUT /projects/{url-encoded path}/merge_requests/${pull.number} with {"state_event":"close"}. Then read it again to see it closed.`,
+    `Read the pull request with gh pr view ${pull.number} first. If it is already closed or merged, there is nothing to do.`,
+    `If it is open, close it with gh pr close ${pull.number}. Then read it again to see it closed.`,
     "Never merge it, push, delete a branch, or open a pull request. Leave its branch where the project lives as it is.",
     "If you cannot close it, report why not in a few sentences: what the host answered, and what would let it close, such as a sign-in only the captain can give. Do not try another way in.",
     "Once it is closed, report what you did in a few sentences. Crew reads it closed and closes this task itself; show a card only when you must ask the captain.",

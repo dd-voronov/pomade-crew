@@ -41,7 +41,7 @@ function expectNoSourceName(text: string): void {
 }
 
 const BACKENDS = ["pi", "claude", "antigravity"] as const;
-const COMMANDS_NOTE = "Your commands: run `crew-task-axi --help` for the list.";
+const COMMANDS_NOTE = "Your commands: run `pomade-crew-task --help` for the list.";
 
 const MODES: Record<string, <T>(work: () => T) => T> = {
   unset: (work) => work(),

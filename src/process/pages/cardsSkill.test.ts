@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 import manifest from "../../../app/manifest.json" with { type: "json" };
 import { CARD_AUTHORING, cardReply, crewmateEmitCardDescription } from "../ported/core/prompts/cardContract.ts";
 import { buttonRefusal } from "../../cards/buttonRefusal.ts";
-import { namingTheCommand } from "../../cards/cardCall.ts";
 import { CARDS_SKILL_PATH, cardsSkill } from "./cardsSkill.ts";
 
 const file = join(fileURLToPath(new URL("../../..", import.meta.url)), CARDS_SKILL_PATH);
@@ -54,18 +53,17 @@ describe("the skill on cards", () => {
 
   it("carries the contract whole, naming the command an agent can run", () => {
     for (const rules of [CARD_AUTHORING, cardReply("commands"), crewmateEmitCardDescription("commands")]) {
-      expect(text).toContain(namingTheCommand(rules));
+      expect(text).toContain(rules);
     }
     expect(text).toContain("For changes, pomade-crew-card emit with SAME id");
-    expect(text).not.toContain("crew-card-axi emit");
-    expect(namingTheCommand("crew-card-axi emit, crew-card-axi close")).toBe("pomade-crew-card emit, crew-card-axi close");
+    expect(text).not.toContain("-axi");
   });
 
   it("says of the contract's promises which ones Crew does not keep", () => {
     const own = text.slice(text.indexOf("## Reading the rules below"), text.indexOf("## The rules: how to call"));
     const rules = text.slice(text.indexOf("## The rules: how to call"));
     // Each is in the rules an agent reads below, so Crew's own part has to speak of it.
-    for (const promise of ["crew-card-axi close", "at your next report", "data-inf-draft", "data-inf-action", "data-inf-copy", "data-inf-tradeoff", "inf.stage", "<script>"]) {
+    for (const promise of ["pomade-crew-card close", "at your next report", "data-inf-draft", "data-inf-action", "data-inf-copy", "data-inf-tradeoff", "inf.stage", "<script>"]) {
       expect(rules, promise).toContain(promise);
       expect(own, promise).toContain(promise);
     }

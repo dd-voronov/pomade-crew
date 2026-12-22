@@ -1,9 +1,10 @@
 // The word map: every replacement a ported text may carry besides its upstream words. Each entry
-// rewrites one kind of Infinitary's own name into Crew's; everything else an agent reads stays
-// Infinitary's, tool names, "the captain", "first mate" and "crewmate" included.
+// rewrites one kind of Infinitary's own name into Crew's, or a tool Crew does not port into the
+// program an agent uses in its place; everything else an agent reads stays Infinitary's, the other
+// tools' names, "the captain", "first mate" and "crewmate" included.
 //
 // The map is applied to the upstream copy when a file is ported, so a ported file holds Crew's
-// words as plain source. A tool call's form needs no entry of its own: `appTool` (ported
+// words as plain source. A ported tool's call needs no entry of its own: `appTool` (ported
 // `core/axi/appToolWords.ts`) renders a tool by its name, which Crew keeps, or as `<command> <verb>`,
 // whose command words are the registry's constants and so pass through the `command` entry.
 //
@@ -21,13 +22,14 @@ export type WordMapEntry = {
   readonly kind: WordMapKind;
   /** What the entry finds in upstream text; global, applied to every line of a ported file. */
   readonly upstream: RegExp;
-  /** What it becomes in Crew. */
+  /** What it becomes in Crew; `$1` is what the pattern's group found. */
   readonly crew: string;
   readonly why: string;
 };
 
-// Order matters: a folder name is rewritten before the command prefix and the app's name could
-// read part of it, and the crewmate's commands before the general command prefix.
+// Order matters: a folder's name is rewritten before a pattern that could read part of it, and a
+// command with a name of its own before the rule for the rest. A command Pomade installs for Crew has
+// to be called `pomade-crew` or start with `pomade-crew-`.
 export const WORD_MAP: readonly WordMapEntry[] = [
   {
     kind: "folder",
@@ -37,15 +39,57 @@ export const WORD_MAP: readonly WordMapEntry[] = [
   },
   {
     kind: "command",
-    upstream: /(?<![\w.-])infinitary-crew-(?=[a-z])/g,
-    crew: "crewmate-",
-    why: "Crew names the crewmate's own commands after the crewmate (`infinitary-crew-axi`, `infinitary-crew-shell`); `crew-axi` is the captain's.",
+    upstream: /(?<![\w.-])infinitary-crew-axi(?![\w-])/g,
+    crew: "pomade-crew",
+    why: "The first mate's command on its crewmates (`infinitary-crew-axi`: start one, steer it, read its state) is Crew's main command.",
   },
   {
     kind: "command",
+    upstream: /(?<![\w.-])infinitary-axi(?![\w-])/g,
+    crew: "pomade-crew-captain",
+    why: "`infinitary-axi` is the captain's own command, run by a person from any shell; `pomade-crew` is another command, the first mate's.",
+  },
+  {
+    kind: "command",
+    upstream: /(?<![\w.-])infinitary-([a-z]+)-axi(?![\w-])/g,
+    crew: "pomade-crew-$1",
+    why: "Every other command (`infinitary-card-axi`, `infinitary-task-axi`) keeps its noun, under the prefix Pomade asks of an app's commands.",
+  },
+  {
+    kind: "command",
+    upstream: /(?<![\w.-])infinitary-crew-shell(?![\w-])/g,
+    crew: "pomade-crew-shell",
+    why: "The program a crewmate's shell runs through; no command an agent calls.",
+  },
+  {
+    kind: "app-name",
     upstream: /(?<![\w.-])infinitary-(?=[a-z])/g,
     crew: "crew-",
-    why: "Infinitary's commands and launchers (`infinitary-card-axi`, `infinitary-load-axi`) are named after the app; Crew's carry its name.",
+    why: "What the app names after itself and is no command: the merge queue's branches (`infinitary-batch/`), its type file (`infinitary-env.d.ts`), its design skill.",
+  },
+  {
+    kind: "app-name",
+    upstream: /(?<=\bmcp__)infinitary(?=__)|(?<=\bCLAUDE_SEAT_TOOL_SERVER = ")infinitary(?=")/g,
+    crew: "crew",
+    why: "The app's tool server, and so a tool's full name (`mcp__infinitary__<name>`), is named after the app.",
+  },
+  {
+    kind: "tool-call",
+    upstream: /\$\{appTool\("github_read"\)\}|\{\{tool:github_read\}\}/g,
+    crew: "gh api",
+    why: "`github_read` is not ported: `gh api` reads the same API paths. A sentence that needs more than the name changed is an exception.",
+  },
+  {
+    kind: "tool-call",
+    upstream: /\$\{appTool\("read_workflow"\)\}|\{\{tool:read_workflow\}\}/g,
+    crew: "gh run view",
+    why: "`read_workflow` is not ported: `gh run view` reads a run, its jobs and a job's log.",
+  },
+  {
+    kind: "tool-call",
+    upstream: /(?<!\$\{)appTool\("github_write"\)/g,
+    crew: '"gh"',
+    why: "`github_write` is not ported: the name of the write handed to the words that speak of it (`standingOverrideWords`) is `gh`. A sentence that names it itself has no entry: Infinitary holds that write for the captain's yes and nothing holds `gh`, so each is reworded as an exception.",
   },
   {
     kind: "app-name",
@@ -81,7 +125,8 @@ export function applyWordMap(text: string): string {
     }));
     return mapped.replace(entry.upstream, (word: string, ...rest: unknown[]) => {
       const at = rest.find((part): part is number => typeof part === "number") ?? -1;
-      return kept.some((location) => at >= location.from && at < location.to) ? word : entry.crew;
+      if (kept.some((location) => at >= location.from && at < location.to)) return word;
+      return entry.crew.replace("$1", () => String(rest[0]));
     });
   }, text);
 }

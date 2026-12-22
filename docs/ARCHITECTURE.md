@@ -92,11 +92,11 @@ diff.
 | `src/process/ported/LICENSE`, `resources/process/LICENSE` | a copy of Infinitary's MIT notice in each ported root that holds a file |
 | `src/process/manifest/<area>.json` | the manifest: a row per upstream text source, one file per ported area |
 | `src/process/exceptions/<area>.json` | the exceptions list: each sentence Crew holds differently, with its reason |
-| `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's |
+| `src/process/wordMap.ts` | the word map: every replacement of Infinitary's names by Crew's, and of a tool Crew does not port by `gh` |
 | `src/process/hostNote.ts` | Crew's one sentence of its own, `CREW_HOST_NOTE` |
 | `src/process/local/` | Crew's stand-ins for upstream modules a port needs only for types or mechanism, at the path that mirrors the module (`local/core/session/tools.ts`), and for the packages ported code reads: `typebox.ts` and `zod.ts` build data, `toon.ts` writes a command's answer, `axiSdk.ts` is its error. The card types in `local/shared/cards.ts` are pomade-kit's |
 | `src/process/frame/` | the check: manifest and exceptions readers, the comparison, the tool data, the lifted words, the layout rule |
-| `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`) and the tool inventory (`inventory.ts`), with their types |
+| `src/process/tools/` | Crew's own reading of the ported tools: the tools each seat is served (`served.ts`), the tool inventory (`inventory.ts`), the commands by Crew's names (`commands.ts`) and the answer of a tool that is not built (`notBuilt.ts`), with their types |
 | `src/process/messages/` | the message index: every app-to-agent message the ported text words (each wake kind, each word function and constant, each lifted text), with who reads it, what occasions it, the plan step that sends it and made-up inputs it renders from |
 
 The ported code keeps Infinitary's import lines as they are: `tsconfig.json` and `vitest.config.ts`
@@ -158,19 +158,46 @@ module's mirrored path, but for the packages' (`typebox.ts`, `zod.ts`, `toon.ts`
 ### The word map
 
 `WORD_MAP` in `src/process/wordMap.ts`: each entry a kind (`app-name`, `folder`, `command`,
-`tool-call`), the upstream pattern, Crew's word and why. Today: `.infinitary` → `.crew`,
-`infinitary-crew-` (the crewmate's own commands, `infinitary-crew-axi` and `infinitary-crew-shell`)
-→ `crewmate-`, `infinitary-` (any other command or launcher) → `crew-`, the merge queue's check
-`infinitary/queue` → `crew/queue`, `Infinitary` → `Crew`. Tool names, "the captain",
-"first mate" and "crewmate" stay Infinitary's, and so does the tool server's name `infinitary` in a
-tool's full name (`mcp__infinitary__<name>`).
+`tool-call`), the upstream pattern, Crew's word (`$1` in it is what the pattern's group found) and why.
+Today:
+
+| Infinitary | Crew | |
+|---|---|---|
+| `Infinitary` | `Crew` | the app |
+| `.infinitary` | `.crew` | the project folder, and the files named after it |
+| `infinitary-<x>-axi` | `pomade-crew-<x>` | a command: `pomade-crew-card`, `pomade-crew-task` |
+| `infinitary-crew-axi` | `pomade-crew` | the first mate's command on its crewmates |
+| `infinitary-axi` | `pomade-crew-captain` | the captain's own command |
+| `infinitary-crew-shell` | `pomade-crew-shell` | the program a crewmate's shell runs through |
+| any other `infinitary-<x>` | `crew-<x>` | no command: a branch, a type file, a skill |
+| `infinitary/queue` | `crew/queue` | the merge queue's check |
+| `mcp__infinitary__<name>` | `mcp__crew__<name>` | a tool's full name; the tool server is `crew` |
+| a call of `github_read` | `gh api` | a tool Crew does not port |
+| a call of `read_workflow` | `gh run view` | the same |
+| `appTool("github_write")` handed to a word function | `"gh"` | the same |
+
+Pomade installs a command of Crew's only when it is called `pomade-crew` or starts with `pomade-crew-`.
+Every command, with what it is and the plan step that builds it, is in `src/process/tools/commands.ts`; a
+test fails when a ported text names another. The other tools' names, "the captain", "first mate" and
+"crewmate" stay Infinitary's.
+
+**Where a project lives.** Infinitary's `github_read`, `github_write`, `read_workflow` and
+`download_artifact` are not ported (`replacedBy` in `src/process/tools/inventory.ts`): a crewmate uses `gh`,
+and `pomade-git` for the repository itself. Infinitary holds a `github_write` for the captain's yes, and
+nothing holds `gh`. So the map renames only what stays true with the name changed; a sentence that names
+the write is reworded in `src/process/exceptions/github.json`, and says that the crewmate asks with a
+card first. The ported registry lacks the four, so a text that still names one fails to compile or to
+render, and a test fails for any string that holds one of the names.
+
+**A tool that is not built** gives one answer, `notBuiltAnswer` in `src/process/tools/notBuilt.ts`, from
+whichever command or server it is called through.
 
 The map leaves a web address's location (scheme, host and path, up to a `?`, a `#` or an
 interpolation) as written: it names a real place, such as Infinitary's public source
 `https://github.com/infinitary-labs/infinitary-apps`, which a mapped name would turn into a place
 that does not exist. A query or fragment is words the app sends, such as the name it gives a new
 access token, and is mapped. The checks that a ported text carries none of Infinitary's names read
-it without those locations (`mappedPartOf`). A tool call's form follows from the map with no entry of
+it without those locations (`mappedPartOf`). A ported tool's call follows from the map with no entry of
 its own: ported `appTool` renders a tool's name, or `<command> <verb>` from the ported command registry,
 whose command names the map has rewritten.
 
@@ -248,7 +275,7 @@ export const PORTED_TOOLS = [
 ```
 
 `src/process/tools/served.ts` reads every file's `PORTED_TOOLS` into the tools a first mate and a
-crewmate are served, and `inventory.ts` lists every tool the ported text names, with the plan step that
+crewmate are served, and `inventory.ts` lists every tool of Infinitary's the ported process holds or leaves out, with the plan step that
 delivers it.
 
 ### Lifted words

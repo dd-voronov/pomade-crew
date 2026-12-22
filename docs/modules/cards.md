@@ -86,8 +86,7 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 | `error: …`, `code: VALIDATION_ERROR`, `help[n]: …` with the flags — a malformed call | 2 |
 
 - `emit`'s flags, help and refusals are Infinitary's code, ported (`src/process/ported/core/axi/`). The kit's
-  words call the command `crew-card-axi emit`; `namingTheCommand` (`src/cards/cardCall.ts`) gives them the
-  name that runs.
+  words call Crew's commands `crew-<x>-axi`; `kitWords` (`src/cards/cardCall.ts`) gives them the names that run.
 - **A card's id:** `show` and `emit --id` take the whole id, or the short one the agent gave its own card.
 - The command reads `--body-file` and `@file` itself, with the agent's own rights.
 - **Parameters not offered,** since Crew would take them and do nothing: `files`, `reads`, `sql`,

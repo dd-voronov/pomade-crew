@@ -66,16 +66,16 @@ A runbook is guidance the captain turns on or off: skills, guides and card parts
 
 ## Tools
 
-Crew has built none of the tools yet: its agents are told about 61 tools the ported text names, and each comes with a step of the plan. The plan gives every tool that is not built yet one common short answer when it is called. Of the 63 tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of 62. Left out: `app_change` (first mate): Its words read the app's own action catalog (`@shared/actions`), which Crew has no counterpart of, so its declaration is left out of the tool data.
+Crew has built none of the tools yet: the inventory holds 61 tools of Infinitary's, each with the step of the plan that brings it. A call of a tool Crew has not built gets one common answer: "Crew has not built <tool>. Nothing was done; do not call it again. Go on without it, and say what that leaves open." Not ported: `read_workflow`, `download_artifact`, `github_read`, `github_write`; no text names them, and an agent uses what their note says. Of the 59 tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of 58. Left out: `app_change` (first mate): Its words read the app's own action catalog (`@shared/actions`), which Crew has no counterpart of, so its declaration is left out of the tool data.
 
 | Plan step | Tools |
 |---|---|
 | 2, cards | 4 |
-| 4, the Crew command | 9 |
+| 4, the Crew command | 5 |
 | 5, first mates | 16 |
 | 9, strict steps | 4 |
 | 10, other providers through Pi | 7 |
-| none | 21 |
+| none | 25 |
 | **All** | 61 |
 
 ### Step 2, cards
@@ -95,10 +95,6 @@ Crew has built none of the tools yet: its agents are told about 61 tools the por
 | `note_progress` | crewmate | Puts one line, and the plan's dots, on the task's timeline. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
 | `file_followup` | crewmate | Files a defect or risk found outside the task as a task of its own. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
 | `tasks` | first mate, crewmate | Queries the task record: one task by key, or a list by filters. | Judgment: a crewmate's first reach is its command verb (step 4); the first mate's comes with step 5. |
-| `read_workflow` | crewmate | Reads CI workflow runs and their logs. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
-| `download_artifact` | crewmate | Downloads a CI run's artifact. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
-| `github_read` | crewmate | Reads where the project lives: issues, pull requests, files, releases. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
-| `github_write` | crewmate | Writes where the project lives, held by the captain's approval. | A crewmate calls it as a verb of the Crew command, so the command delivers it. |
 | `app_command` | first mate, crewmate | Runs a line of the app's commands where no shell reaches the app. | The first mate's (served while its tools are commands) is ported. A crewmate's, for a seat whose shell cannot carry the commands, waits: its words are completed inside the code that builds it (manifest row of src/core/axi/crewCommandTool.ts). |
 
 ### Step 5, first mates
@@ -148,6 +144,10 @@ Crew has built none of the tools yet: its agents are told about 61 tools the por
 | Tool | Served to | What it does | Note |
 |---|---|---|---|
 | `start_program` | crewmate | Starts a program: a script that files a task's parts as tasks. |  |
+| `read_workflow` | crewmate | Reads CI workflow runs and their logs. | Not ported: `gh run view`. |
+| `download_artifact` | crewmate | Downloads a CI run's artifact. | Not ported: `gh run download`. |
+| `github_read` | crewmate | Reads where the project lives: issues, pull requests, files, releases. | Not ported: `gh`, and `pomade-git` for the repository itself. |
+| `github_write` | crewmate | Writes where the project lives, held by the captain's approval. | Not ported: `gh`; nothing holds it, so the ported texts tell the crewmate to ask with a card first. |
 | `app_state` | first mate | Reads the app's actions: their schemas, current values and who may act. | No step delivers it, and step 5 needs it: a first mate reads its group's state through it. |
 | `app_change` | first mate | Applies one of the app's own catalog actions. |  |
 | `move_task` | first mate | Moves a task to another computer. | Judgment: Crew runs work on one computer. |
@@ -169,11 +169,35 @@ Crew has built none of the tools yet: its agents are told about 61 tools the por
 | `web_search` | crewmate | Searches the web without a browser. | Judgment: the routed search is Infinitary's own; the Codex variant, on a Pi session routed to Codex, would come with step 10. |
 | `generate_image` | crewmate | Makes a picture through the captain's image subscription. |  |
 
+### Commands
+
+Infinitary's commands by the names Crew gives them. The ported text names no other command.
+
+| Command | Infinitary's name | What it is | Plan step |
+|---|---|---|---|
+| `pomade-crew` | `infinitary-crew-axi` | The first mate's command on its crewmates: starts one, sends it a text, reads its state. | 4, the Crew command |
+| `pomade-crew-task` | `infinitary-task-axi` | The crewmate's own command: report, progress, follow-ups, the task query. The first mate's verbs on tasks come with step 5. | 4, the Crew command |
+| `pomade-crew-card` | `infinitary-card-axi` | Puts cards up and reads them. | 2, cards |
+| `pomade-crew-change` | `infinitary-change-axi` | A change's story, its pull request, its checks and its merge card. | 9, strict steps |
+| `pomade-crew-app` | `infinitary-app-axi` | The first mate's command on the app: its state, a project's place, schedules, integrations. | 5, first mates |
+| `pomade-crew-project` | `infinitary-project-axi` | The first mate's reads of a project's folder. | 5, first mates |
+| `pomade-crew-captain` | `infinitary-axi` | The captain's own command, run by a person from any shell. | none |
+| `pomade-crew-inbox` | `infinitary-inbox-axi` | The older name of the captain's own command, for its inbox. | none |
+| `pomade-crew-knowledge` | `infinitary-knowledge-axi` | Searches and records the captain's knowledge. | none |
+| `pomade-crew-integrations` | `infinitary-integrations-axi` | Lists the captain's integrations and runs their actions. | none |
+| `pomade-crew-secrets` | `infinitary-secrets-axi` | Asks to use a secret the captain keeps. | none |
+| `pomade-crew-browser` | `infinitary-browser-axi` | Drives the task's own browser. | none |
+| `pomade-crew-files` | `infinitary-files-axi` | Copies a file from another of the captain's computers. | none |
+| `pomade-crew-load` | `infinitary-load-axi` | Runs heavy work in the line for the computer's processors and memory. | none |
+| `pomade-crew-stops` | `infinitary-stops-axi` | Registers how to stop what a task leaves running. | none |
+| `pomade-crew-panel` | `infinitary-panel-axi` | Checks, places and captures a panel of the personal workspace. | none |
+| `pomade-crew-feedback` | `infinitary-feedback-axi` | Files feedback on the app itself. | none |
+
 ### The texts that name each tool
 
 Every text an agent reads that names a tool with no built counterpart, by tool: the prompts and briefs on the other pages, the tools' own descriptions, the messages of the message index (rendered with made-up facts) and the runbook files. A name with an underscore counts wherever it stands; a one-word name (`report`, `read`) counts only where it reads as a tool (quoted, "`x` tool", or as its command), since as a plain word it is English.
 
-- `emit_card` (step 2, cards): 12 texts. prompts: the first mate's prompt, the crewmate's prompt; tool descriptions: close_card (first mate), close_card (crewmate), show_merge_card (crewmate), github_write (crewmate); wakes: thread-reply, answer-missing, computer-move-unfinished; other messages: PORTED_WORDS.validationDecisionNeedsCard; runbook files: runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
+- `emit_card` (step 2, cards): 11 texts. prompts: the first mate's prompt, the crewmate's prompt; tool descriptions: close_card (first mate), close_card (crewmate), show_merge_card (crewmate); wakes: thread-reply, answer-missing, computer-move-unfinished; other messages: PORTED_WORDS.validationDecisionNeedsCard; runbook files: runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
 - `close_card` (step 2, cards): 6 texts. prompts: the first mate's prompt; tool descriptions: emit_card (first mate), flag_duplicate (first mate), emit_card (crewmate); wakes: thread-reply; runbook files: runbooks/outside-work-items/reader.md
 - `reply` (step 2, cards): 3 texts. prompts: the crewmate's prompt; wakes: response-request, thread-reply
 - `revise_required_action` (step 2, cards): no text names it
@@ -181,10 +205,6 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `note_progress` (step 4, the crew command): 4 texts. prompts: the crewmate's prompt; tool descriptions: report (crewmate); wakes: review-handoff; other messages: PORTED_WORDS.progressReaderPlanRefused
 - `file_followup` (step 4, the crew command): 4 texts. prompts: the crewmate's prompt; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/delivery/crew.md, runbooks/outside-work-items/reader.md
 - `tasks` (step 4, the crew command): 9 texts. prompts: the outside-actions guide, the crewmate's prompt; tool descriptions: file_followup (crewmate), revise_required_action (crewmate); wakes: answer-closed, resource-pressure, conversation-restart; other messages: tagSuggestionNote; runbook files: runbooks/programs/skills/programs/SKILL.md
-- `read_workflow` (step 4, the crew command): 4 texts. tool descriptions: download_artifact (crewmate), github_write (crewmate); wakes: run-watch; runbook files: runbooks/batches/skills/batch-repair/SKILL.md
-- `download_artifact` (step 4, the crew command): no text names it
-- `github_read` (step 4, the crew command): 9 texts. tool descriptions: locate_project (first mate), read_workflow (crewmate), download_artifact (crewmate), github_write (crewmate), integrations (crewmate); wakes: pull-comments, request-limit; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/pull-comments/crew.md
-- `github_write` (step 4, the crew command): 6 texts. prompts: the crewmate's prompt; wakes: task-override-changed, task-allowed-changed; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/outside-work-items/reader.md
 - `app_command` (step 4, the crew command): no text names it
 - `spawn_crewmate` (step 5, first mates): 6 texts. prompts: the first mate's prompt, the escalation guide, the delivery guide, the task-settings guide; wakes: taken-back; runbook files: runbooks/care/guide.md
 - `steer_crewmate` (step 5, first mates): 9 texts. prompts: the first mate's prompt, the follow-ups guide; wakes: idle-stall, resource-pressure, disk-filling, disk-writer-confirmed, provider-stuck, crash-held, handover-failed
@@ -204,7 +224,7 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `search_project` (step 5, first mates): no text names it
 - `prepare_change` (step 9, strict steps): 1 text. tool descriptions: show_merge_card (crewmate)
 - `open_change` (step 9, strict steps): 12 texts. prompts: the crewmate's prompt, a build's brief, the review brief, the plan brief; tool descriptions: show_merge_card (crewmate); wakes: batch-trial-failed; other messages: openLimitWords, refusedOpenWords; runbook files: runbooks/batches/careful.md, runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
-- `check_change` (step 9, strict steps): 18 texts. prompts: the crewmate's prompt; tool descriptions: read_workflow (crewmate), download_artifact (crewmate), github_write (crewmate); wakes: kept-merge-guidance, kept-merge-stopped, base-moved, batch-sent-back, approval-left-line, batch-repair-refused, batch-rebuild, run-watch, batch-no-checks; other messages: GUIDANCE_MARK_WORDS; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md, runbooks/pull-comments/guide.md
+- `check_change` (step 9, strict steps): 16 texts. prompts: the crewmate's prompt; wakes: kept-merge-guidance, kept-merge-stopped, base-moved, batch-sent-back, approval-left-line, batch-repair-refused, batch-rebuild, run-watch, batch-no-checks, request-limit; other messages: GUIDANCE_MARK_WORDS; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md, runbooks/pull-comments/guide.md
 - `show_merge_card` (step 9, strict steps): 9 texts. prompts: the crewmate's prompt, a build's brief, the review brief, the plan brief; wakes: merge-card-behind, approval-left-line, batch-clash-merged; runbook files: runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
 - `bash` (step 10, other providers through pi): no text names it
 - `read` (step 10, other providers through pi): 1 text. wakes: answer-closed
@@ -214,6 +234,10 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `find` (step 10, other providers through pi): no text names it
 - `ls` (step 10, other providers through pi): no text names it
 - `start_program` (no step): 4 texts. prompts: the sequences; wakes: program-bound; runbook files: runbooks/programs/guide.md, runbooks/programs/skills/programs/SKILL.md
+- `read_workflow` (no step): no text names it
+- `download_artifact` (no step): no text names it
+- `github_read` (no step): no text names it
+- `github_write` (no step): no text names it
 - `app_state` (no step): 3 texts. prompts: the first mate's prompt, the task-settings guide; wakes: named-model-wait
 - `app_change` (no step): 12 texts. prompts: the first mate's prompt, the sequences; tool descriptions: locate_project (first mate), record_knowledge (first mate), integrations (first mate), record_knowledge (crewmate); wakes: correction-review, batch-stalled, batch-no-checks, batch-unmerged, spent-start; runbook files: runbooks/casual-projects/guide.md
 - `move_task` (no step): 3 texts. prompts: the task-settings guide; wakes: line-wait, computer-move-unfinished
@@ -277,4 +301,4 @@ The first mate's per-turn context block is not ported yet: it waits as a row of 
 
 ## Exceptions
 
-Crew holds text differently from Infinitary in 13 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.
+Crew holds text differently from Infinitary in 39 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.

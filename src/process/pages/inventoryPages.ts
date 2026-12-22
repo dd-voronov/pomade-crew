@@ -13,7 +13,9 @@ import { appCommandForTool } from "../ported/core/axi/appToolRegistry.ts";
 import { type AppToolWordsMode, withAppToolWords } from "../ported/core/axi/appToolWords.ts";
 import { renderWake } from "../ported/core/orchestrator/wakes.ts";
 import { RUNBOOK_CATALOG, type RunbookState } from "../runbooks/catalog.ts";
+import { COMMAND_INVENTORY } from "../tools/commands.ts";
 import { TOOL_INVENTORY } from "../tools/inventory.ts";
+import { notBuiltAnswer } from "../tools/notBuilt.ts";
 import { SERVED_TOOLS } from "../tools/served.ts";
 import type { InventoryEntry } from "../tools/types.ts";
 import { WAITING_TEXTS } from "../waiting/waiting.ts";
@@ -299,7 +301,7 @@ function inventoryPage(records: ProcessRecords): Page {
       RUNBOOK_CATALOG.map((entry) => [entry.name, entry.state === "waiting" || entry.state === "not-ported" ? `${entry.state}: ${entry.locked}` : entry.state, entry.description]),
     ),
     "## Tools",
-    `Crew has built none of the tools yet: its agents are told about ${TOOL_INVENTORY.length} tools the ported text names, and each comes with a step of the plan. The plan gives every tool that is not built yet one common short answer when it is called. Of the ${SERVED_TOOLS.length} tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of ${SERVED_TOOLS.filter((tool) => tool.words).length}. Left out: ${SERVED_TOOLS.filter((tool) => !tool.words).map((tool) => `\`${tool.name}\` (${tool.seat}): ${tool.note ?? ""}`).join(" ")}`,
+    `Crew has built none of the tools yet: the inventory holds ${TOOL_INVENTORY.length} tools of Infinitary's, each with the step of the plan that brings it. A call of a tool Crew has not built gets one common answer: "${notBuiltAnswer("<tool>")}" Not ported: ${TOOL_INVENTORY.filter((entry) => entry.replacedBy !== undefined).map((entry) => `\`${entry.name}\``).join(", ")}; no text names them, and an agent uses what their note says. Of the ${SERVED_TOOLS.length} tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of ${SERVED_TOOLS.filter((tool) => tool.words).length}. Left out: ${SERVED_TOOLS.filter((tool) => !tool.words).map((tool) => `\`${tool.name}\` (${tool.seat}): ${tool.note ?? ""}`).join(" ")}`,
     table(
       ["Plan step", "Tools"],
       [...toolSteps.map(([step, count]) => [stepName(step), count]), ["**All**", TOOL_INVENTORY.length]],
@@ -308,9 +310,15 @@ function inventoryPage(records: ProcessRecords): Page {
       `### ${stepHeading(step)}`,
       table(
         ["Tool", "Served to", "What it does", "Note"],
-        TOOL_INVENTORY.filter((entry) => entry.step === step).map((entry) => [`\`${entry.name}\``, servedTo(entry), entry.does, entry.note ?? ""]),
+        TOOL_INVENTORY.filter((entry) => entry.step === step).map((entry) => [`\`${entry.name}\``, servedTo(entry), entry.does, entry.replacedBy !== undefined ? `Not ported: ${entry.replacedBy}.` : (entry.note ?? "")]),
       ),
     ]),
+    "### Commands",
+    "Infinitary's commands by the names Crew gives them. The ported text names no other command.",
+    table(
+      ["Command", "Infinitary's name", "What it is", "Plan step"],
+      COMMAND_INVENTORY.map((entry) => [`\`${entry.name}\``, `\`${entry.upstream}\``, entry.what, stepName(entry.step)]),
+    ),
     "### The texts that name each tool",
     "Every text an agent reads that names a tool with no built counterpart, by tool: the prompts and briefs on the other pages, the tools' own descriptions, the messages of the message index (rendered with made-up facts) and the runbook files. A name with an underscore counts wherever it stands; a one-word name (`report`, `read`) counts only where it reads as a tool (quoted, \"`x` tool\", or as its command), since as a plain word it is English.",
     toolsByStep

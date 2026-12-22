@@ -57,6 +57,8 @@ export type InventoryEntry = {
   /** What it does, in one line. */
   readonly does: string;
   readonly step: PlanStep;
+  /** What an agent uses in its place, for a tool Crew does not port: no ported text names it. */
+  readonly replacedBy?: string;
   /** Why the step, where it is a judgment, or what else to know about it. */
   readonly note?: string;
 };

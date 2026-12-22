@@ -107,7 +107,7 @@ export const HOLDS = {
     level: "soft",
     restsOn: "consent",
     name: "the kept write",
-    way: `the captain clicks the button that sends it, or ${WRITE_SLOT} names as its allowance a yes that still stands and covers it: a direction the task's crew is served, heard from the captain, by its d: id, a card on the task's Already allowed list, or standing for the captain's standing override`,
+    way: `the captain says yes to it on a card before you send it with ${WRITE_SLOT}, or a yes that still stands covers it: a direction the task's crew is served, heard from the captain, by its d: id, a card on the task's Already allowed list, or the captain's standing override`,
   },
   // i18n-exempt: the merge refusal is served to agents in English
   "draft-review-only": {
@@ -247,7 +247,7 @@ export function overrideSpan(override: Pick<HoldOverride, "until">): string {
  * stand in for the crewmate's own consent asks they reach - the crewmate
  * judges which - while the asks that reach outside the task or need him
  * in person keep their own. `write` is the crewmate's name for its write
- * where the project lives, `appTool("github_write")` from the core caller,
+ * where the project lives, `"gh"` from the core caller,
  * since a crewmate served commands reads that write as a command and this
  * shared module cannot import the words helper.
  */
@@ -256,8 +256,8 @@ export function standingOverrideWords(
   write: string,
 ): string {
   if (!holdNames(override.holds))
-    return `The captain's earlier count holds are retired, but their standing words still apply ${overrideSpan(override)}: "${override.words}". Judge which consent asks their words reach; for a check that declares what it uses, a validation effect or a write ${write} would keep that these words cover, name ${STANDING_WORDS_FROM} as its allowance. An effect still needs exact independent clearance. Keychain or signing access, writes outside the project and browser handoffs still ask. Only their words take it back.`;
-  return `The captain's standing override on this task, recorded by the first mate: their words pass ${holdNames(override.holds)} ${overrideSpan(override)}: "${override.words}". Where their words reach a consent ask of your own, such as their plan's allowance, they are that consent and you do not ask again; for a check that declares what it uses, a validation effect or a write ${write} would keep that these words cover, name ${STANDING_WORDS_FROM} as its allowance. An effect still needs exact independent clearance. Keychain or signing access, writes outside the project and browser handoffs still ask. Only their words take it back.`;
+    return `The captain's earlier count holds are retired, but their standing words still apply ${overrideSpan(override)}: "${override.words}". Judge which consent asks their words reach; for a check that declares what it uses or a validation effect that these words cover, name ${STANDING_WORDS_FROM} as its allowance; a write with ${write} that they cover needs no card. An effect still needs exact independent clearance. Keychain or signing access, writes outside the project and browser handoffs still ask. Only their words take it back.`;
+  return `The captain's standing override on this task, recorded by the first mate: their words pass ${holdNames(override.holds)} ${overrideSpan(override)}: "${override.words}". Where their words reach a consent ask of your own, such as their plan's allowance, they are that consent and you do not ask again; for a check that declares what it uses or a validation effect that these words cover, name ${STANDING_WORDS_FROM} as its allowance; a write with ${write} that they cover needs no card. An effect still needs exact independent clearance. Keychain or signing access, writes outside the project and browser handoffs still ask. Only their words take it back.`;
 }
 
 
@@ -298,13 +298,13 @@ export function overrideTakenBackWords(override: Pick<HoldOverride, "holds">): s
  * reads it: the first mate declares one on the captain's words; a crewmate
  * only passes his words on. A hold with its own way names that way. A way
  * that names the write where the project lives names it as `write`: a
- * crewmate's site passes `appTool("github_write")`, while the first mate
+ * crewmate's site passes `"gh"`, while the first mate
  * reads the crewmate's tool by the name every record gives it.
  */
 export function softHoldWords(
   kind: Exclude<HoldKind, FixedHold>,
   audience: "firstmate" | "crewmate",
-  write = "github_write",
+  write = "gh",
 ): string {
   const hold = HOLDS[kind];
   if ("way" in hold)

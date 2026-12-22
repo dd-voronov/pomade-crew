@@ -21,7 +21,7 @@ export const PORTED_TOOLS = [
       "return up to 8 candidates with git repo status, origin remote and repo_id when managed.",
       "With the captain's sign-in, also search up to 1,000 hosted projects, by owner/name or pasted address;",
       "matches first, else newest, each with the origin app_change project-setup kind clone takes.",
-      "Not found or only described: spawn a read-only investigation using github_read before asking for a link.",
+      "Not found or only described: spawn a read-only investigation using gh before asking for a link.",
     ].join(" "),
     parameters: Type.Object({
       name: Type.String(),

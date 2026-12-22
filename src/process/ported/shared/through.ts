@@ -2,12 +2,12 @@
 /**
  * How the captain's words or choice reached the app when not from the
  * window (docs/axi-commands.md, "Crew from your terminal"): `command`
- * is the captain's own command, `crew-axi`, run by the captain, a
+ * is the captain's own command, `pomade-crew-captain`, run by the captain, a
  * script or an agent of theirs, with the window's authority. Absent is the
  * window, or a record saved before the mark.
  */
 /** The captain's own command's name, which the window and the first mate show beside its mark. */
-export const CAPTAIN_COMMAND = "crew-axi";
+export const CAPTAIN_COMMAND = "pomade-crew-captain";
 
 import type { Through as CrewThrough } from "../../local/shared/through.ts";
 export type Through = CrewThrough;

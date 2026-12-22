@@ -1,0 +1,22 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/axi/seatRegistry.ts",
+      "upstream": "    spawn: {\n      tool: \"spawn_crewmate\",",
+      "crew": "    start: {\n      tool: \"spawn_crewmate\",",
+      "reason": "Crew's command that starts a crewmate is `pomade-crew start`: one act, one name."
+    },
+    {
+      "file": "src/core/axi/seatRegistry.ts",
+      "upstream": "    steer: \"steer_crewmate\",",
+      "crew": "    send: \"steer_crewmate\",",
+      "reason": "Crew's command that hands a crewmate a text is `pomade-crew send`: one act, one name."
+    },
+    {
+      "file": "src/core/axi/appToolWords.ts",
+      "upstream": "(?<!-axi )${wording}",
+      "crew": "(?<!\\\\bpomade-crew(?:-[a-z]+)? )${wording}",
+      "reason": "How the text finds a tool already written as its command's verb, to leave it alone: Crew's commands start with pomade-crew, where Infinitary's end in -axi."
+    }
+  ]
+}

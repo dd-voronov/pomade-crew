@@ -20,7 +20,7 @@ import {
 
 import type { CardAgent } from "../cards/api.ts";
 import { buttonRefusal } from "../cards/buttonRefusal.ts";
-import { namingTheCommand } from "../cards/cardCall.ts";
+import { kitWords } from "../cards/cardCall.ts";
 import { pictureBody, type PicturedBody } from "./bodyPictures.ts";
 import type { CardAgents } from "./cardAgents.ts";
 import type { CardFiles } from "./cardFiles.ts";
@@ -113,7 +113,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
     resolved,
     facts: { ...facts, ...(waiting !== undefined ? { waitingMessage: waiting } : {}) },
   });
-  if (!made.ok) return { status: "refused", refusal: namingTheCommand(made.refusal) };
+  if (!made.ok) return { status: "refused", refusal: kitWords(made.refusal) };
   if (made.kind === "reply") {
     if (!place) throw new Error(`A reply was made for ${made.cardId}, which has no file.`);
     const added = store.files.addMessage(place, made.reply);

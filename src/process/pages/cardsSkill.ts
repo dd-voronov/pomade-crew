@@ -12,7 +12,6 @@ import {
   crewmateEmitCardDescription,
   CREWMATE_HANDOFF,
 } from "../ported/core/prompts/cardContract.ts";
-import { namingTheCommand } from "../../cards/cardCall.ts";
 import { type Page, verbatim } from "./markdown.ts";
 
 export const CARDS_SKILL_PATH = "app/skills/pomade-crew-cards/SKILL.md";
@@ -29,7 +28,7 @@ const FLAGS: readonly (readonly [flag: string, words: string])[] = [
 
 /** What fills each slot of the template. */
 export function skillSlots(): Readonly<Record<string, string>> {
-  const rules = (text: string): string => verbatim(namingTheCommand(text));
+  const rules = (text: string): string => verbatim(text);
   return {
     flags: rules(FLAGS.map(([flag, words]) => `${flag}: ${words}`).join("\n")),
     mechanics: rules(crewmateEmitCardDescription("commands")),

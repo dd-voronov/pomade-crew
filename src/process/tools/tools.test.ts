@@ -8,13 +8,16 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import manifest from "../../../app/manifest.json" with { type: "json" };
 import { diskFiles } from "../frame/diskFiles.ts";
 import { loadManifest } from "../frame/records.ts";
-import { BRIDGED_APP_TOOL_NAMES } from "../ported/core/axi/appToolWords.ts";
+import { BRIDGED_APP_TOOL_NAMES, inSeatCommands } from "../ported/core/axi/appToolWords.ts";
 import { CREW_COMMAND_TABLE } from "../ported/core/axi/appToolRegistry.ts";
 import { SEAT_COMMAND_TABLE } from "../ported/core/axi/seatRegistry.ts";
 import { CARD_PARAMS } from "../ported/core/prompts/cardContract.ts";
 import { SQL_VIEWS } from "../ported/shared/sql.ts";
+import { applyWordMap } from "../wordMap.ts";
+import { COMMAND_INVENTORY } from "./commands.ts";
 import { TOOL_INVENTORY } from "./inventory.ts";
 import { CREWMATE_TOOL_SET, SERVED_TOOLS, TOOL_DATA, toolData } from "./served.ts";
 import type { Seat } from "./types.ts";
@@ -100,16 +103,13 @@ const NOT_TOOLS: Readonly<Record<string, string>> = {
   sign_in: "a card action's open field",
   saved_failed: "a browser hand-off card's field",
   browser_sign_in: "a browser hand-off card's field",
-  head_sha: "a forge API field",
-  per_page: "a forge API query field",
-  repo_slug: "a forge API path part",
-  upload_url: "a forge API field",
-  return_run_details: "a forge API field",
   node_modules: "a folder name",
 };
 
 const SNAKE_WORD = /(?<![\w./-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-])/g;
-const COMMAND_MENTION = /\bcrew-[a-z]+-axi(?: ([a-z][a-z-]*))?/g;
+const COMMAND_MENTION = /(?<![\w./-])pomade-crew(?:-[a-z]+)?(?![\w-])(?: ([a-z][a-z-]*))?/g;
+
+const COMMAND_NAME = /(?<![\w./-])pomade-crew(?:-[a-z]+)*(?![\w-])|(?<![\w-])[a-z-]+-axi(?![\w-])/g;
 
 const inventoried = new Map(TOOL_INVENTORY.map((entry) => [entry.name, entry]));
 const PI_OWN = ["read", "edit", "write", "grep", "find", "ls"];
@@ -174,12 +174,18 @@ describe("the tool inventory", () => {
     expect([...missing]).toEqual([]);
   });
 
+  it("has no ported text name a tool Crew does not port", () => {
+    const left = TOOL_INVENTORY.filter((entry) => entry.replacedBy !== undefined).map((entry) => entry.name);
+    expect(left).toEqual(["read_workflow", "download_artifact", "github_read", "github_write"]);
+    const named = portedTexts().filter(({ text }) => left.some((name) => text.includes(name)));
+    expect(named.map(({ file, text }) => `${file}: ${text.slice(0, 80)}`)).toEqual([]);
+  });
 
   it("says who is served each tool as the served sets do", () => {
     for (const entry of TOOL_INVENTORY) {
       const seats = new Set<Seat>(SERVED_TOOLS.filter((tool) => tool.name === entry.name).map((tool) => tool.seat));
-      // Pi's own tools carry no ported words; a crewmate's command tool waits (its manifest row).
-      if (PI_OWN.includes(entry.name)) expect(seats.size, entry.name).toBe(0);
+      // Pi's own tools and those Crew does not port carry no ported words; a crewmate's command tool waits (its manifest row).
+      if (PI_OWN.includes(entry.name) || entry.replacedBy !== undefined) expect(seats.size, entry.name).toBe(0);
       else if (entry.name === "app_command") expect([...seats], entry.name).toEqual(["first mate"]);
       else expect([...seats].sort(), entry.name).toEqual([...entry.servedTo].sort());
     }
@@ -194,10 +200,33 @@ describe("the tool inventory", () => {
   });
 });
 
+describe("the command inventory", () => {
+  const listed = new Set(COMMAND_INVENTORY.map((entry) => entry.name));
+
+  it("gives each of Infinitary's commands a name of its own, the one the word map writes", () => {
+    expect(listed.size).toBe(COMMAND_INVENTORY.length);
+    for (const { name, upstream } of COMMAND_INVENTORY) expect(applyWordMap(upstream), upstream).toBe(name);
+  });
+
+  it("holds every command the ported text names, and every one the manifest installs", () => {
+    const named = new Map<string, string>();
+    for (const { file, text } of portedTexts()) for (const [name] of text.matchAll(COMMAND_NAME)) named.set(name, file);
+    expect(named.size).toBeGreaterThan(10);
+    expect([...named].filter(([name]) => !listed.has(name))).toEqual([]);
+    expect(manifest.commands.filter(({ name }) => !listed.has(name))).toEqual([]);
+  });
+
+  it("leaves a tool written as its command's verb alone when the first mate's text is reworded", () => {
+    const once = inSeatCommands("Read tasks by key, then spawn_crewmate or steer_crewmate.");
+    expect(once).toBe("Read pomade-crew-task tasks by key, then pomade-crew start or pomade-crew send.");
+    expect(inSeatCommands(once)).toBe(once);
+  });
+});
+
 describe("the served tools", () => {
   it("serves a crewmate upstream's crewmate tool set: the bridged app tools, web_search and generate_image", () => {
     const names = CREWMATE_TOOL_SET.map((tool) => tool.name);
-    expect(names).toHaveLength(27);
+    expect(names).toHaveLength(23);
     expect([...names].sort()).toEqual([...BRIDGED_APP_TOOL_NAMES, "web_search", "generate_image"].sort());
   });
 
@@ -205,9 +234,9 @@ describe("the served tools", () => {
     const names = (seat: Seat) => new Set(SERVED_TOOLS.filter((tool) => tool.seat === seat).map((tool) => tool.name));
     // 31 typed (upstream's FIRSTMATE_TOOLS), and on commands app_command plus its project command's two reads.
     expect(names("first mate").size).toBe(34);
-    // 27 typed (upstream's crewmate tool set) and Infinitary's bash; web_search has two declarations.
-    expect(names("crewmate").size).toBe(28);
-    expect(SERVED_TOOLS.filter((tool) => tool.seat === "crewmate")).toHaveLength(29);
+    // 23 typed (upstream's 27 without the four Crew does not port) and Infinitary's bash; web_search has two declarations.
+    expect(names("crewmate").size).toBe(24);
+    expect(SERVED_TOOLS.filter((tool) => tool.seat === "crewmate")).toHaveLength(25);
   });
 
   it("gives every served tool its words, under its own name, in both words modes", () => {
@@ -228,7 +257,7 @@ describe("the served tools", () => {
   it("renders a tool named in a description in the reader's words mode", () => {
     const report = SERVED_TOOLS.find((tool) => tool.seat === "crewmate" && tool.name === "report");
     expect(report?.words?.("tools").description).toContain("Not progress (note_progress)");
-    expect(report?.words?.("commands").description).toContain("Not progress (crew-task-axi progress)");
+    expect(report?.words?.("commands").description).toContain("Not progress (pomade-crew-task progress)");
   });
 
   it("says no Infinitary and no infinitary- command in any description, label or parameter", () => {

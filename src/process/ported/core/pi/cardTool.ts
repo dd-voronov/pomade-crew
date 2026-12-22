@@ -93,9 +93,9 @@ export const ALLOWS_PARAM =
  * whole. When to offer it is the crewmate's judgment; the host checks only
  * that the card sends one kept write where the project lives.
  */
-export function standingParam(mode?: AppToolWordsMode): string {
+export function standingParam(_mode?: AppToolWordsMode): string {
   // i18n-exempt: a tool description served to a crewmate
-  return `Only on a card asking to send one write kept by ${appTool("github_write", mode)} on your project, with at most one other action: the host adds another button, Yes, and make it standing, beside its send. Offer it when the task record, the rule's notes or your Already allowed list show the captain approved this same kind of write before. covers is the standing direction in the captain's voice, naming the kind of write and where, such as: Post replies to reporters on this project's issues. That click sends this write and asks the first mate to keep covers as a project direction heard from this card, so later writes it covers go with no card, naming it as ${appTool("github_write", mode)} allowance.`;
+  return `Only on a card asking for the captain's yes to one write you would send with gh on your project, with at most one other action: the host adds another button, Yes, and make it standing, beside that yes. Offer it when the task record, the rule's notes or your Already allowed list show the captain approved this same kind of write before. covers is the standing direction in the captain's voice, naming the kind of write and where, such as: Post replies to reporters on this project's issues. That click is the yes to this write, which you then send yourself, and asks the first mate to keep covers as a project direction heard from this card, so later writes it covers need no card.`;
 }
 
 /**

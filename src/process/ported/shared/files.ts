@@ -7,5 +7,5 @@
  */
 
 /** The command in every crewmate's shell (docs/axi-commands.md, "The files command"). */
-export const FILES_COMMAND = "crew-files-axi";
+export const FILES_COMMAND = "pomade-crew-files";
 

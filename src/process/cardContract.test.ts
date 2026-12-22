@@ -82,8 +82,8 @@ describe("the ported card contract", () => {
   it("carries Crew's words where Infinitary's stood", () => {
     expect(contract.CARD_PARAMS.actions).toContain("such as integrations and inbox for the Crew command switch");
     expect(contract.ANSWER_CARD_AUTHORING).toContain("for Crew, the design system above");
-    expect(contract.cardMechanics("commands")).toContain("crew-card-axi close");
-    expect(contract.cardReply("commands")).toContain("crew-card-axi emit with SAME id");
+    expect(contract.cardMechanics("commands")).toContain("pomade-crew-card close");
+    expect(contract.cardReply("commands")).toContain("pomade-crew-card emit with SAME id");
     expect(contract.cardMechanics("tools")).toContain("an obsolete one closes with close_card.");
   });
 });

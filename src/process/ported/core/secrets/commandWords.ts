@@ -1,7 +1,7 @@
 import type { UseFailure, UseReceipt } from "../../../local/core/secrets/requests.ts";
 
 /** The one command name, shared by its launcher, help and a granted task's instructions. */
-export const SECRETS_COMMAND = "crew-secrets-axi";
+export const SECRETS_COMMAND = "pomade-crew-secrets";
 
 const SECRETS_USE_START = `Your task can request protected secret access: run \`${SECRETS_COMMAND}\` to list the secrets the captain added, and its help for exact requests, status and cancellation. Before asking, \`check\` the exact run: it says which check fails, or whether asking raises the captain's card. Values and raw recipient output never return to you. Crew raises its own approval card; never ask for a value in a card or conversation. `;
 /**
@@ -10,7 +10,7 @@ const SECRETS_USE_START = `Your task can request protected secret access: run \`
  * command inside it never reaches its task, and the load line cannot admit it.
  */
 // i18n-exempt: served to the asking agent, which reads English
-const SECRETS_USE_RUN = `A protected run starts outside your shell, from private copies with only a few variables, so never put \`crew-load-axi\` or another Crew command inside it; run a heavy one without the load wrapper. `;
+const SECRETS_USE_RUN = `A protected run starts outside your shell, from private copies with only a few variables, so never put \`pomade-crew-load\` or another Crew command inside it; run a heavy one without the load wrapper. `;
 const SECRETS_USE_END = `A waiting request releases your shell: end the turn, and its result resumes this task through its inbox. After an app restart, read its status before continuing; never repeat an unknown outcome. Listing or naming a reference grants no access, and approval to use a secret authorizes no external action; only the captain's Allow on a use's card also covers the check its request's reason named.`;
 
 /** Served only with the closed command facade, never because a task names a project or secret. */

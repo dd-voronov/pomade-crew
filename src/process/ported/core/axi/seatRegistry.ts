@@ -19,8 +19,8 @@ import {
  * tool: it reads on in the command tool's own answer.
  */
 
-export const CREW_AXI_COMMAND = "crewmate-axi";
-export const PROJECT_AXI_COMMAND = "crew-project-axi";
+export const CREW_AXI_COMMAND = "pomade-crew";
+export const PROJECT_AXI_COMMAND = "pomade-crew-project";
 
 /**
  * A verb's tool, alone or with the optional fields its call template shows
@@ -137,13 +137,13 @@ export const SEAT_COMMANDS = [
     "flag-duplicate": "flag_duplicate",
   }),
   seatCommand(CREW_AXI_COMMAND, {
-    spawn: {
+    start: {
       tool: "spawn_crewmate",
       shows: ["short_title", "user_words", "constraints", "shape"],
       showsWhenNeeded: ["repo_id", "personal_ui"],
       rulesUnder: BRIEF_RULES,
     },
-    steer: "steer_crewmate",
+    send: "steer_crewmate",
     interrupt: "interrupt_crewmate",
     status: { tool: "crew_status", showsWhenNeeded: ["task_id"] },
     log: "supervision_log",

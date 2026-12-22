@@ -369,10 +369,6 @@
           ],
           [
             287,
-            615
-          ],
-          [
-            633,
             709
           ]
         ],
@@ -408,7 +404,25 @@
         }
       ],
       "tools": {
-        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
+        "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not.",
+        "leave": [
+          {
+            "line": 540,
+            "why": "Not ported: a crewmate has a shell, and uses gh in its place."
+          },
+          {
+            "line": 583,
+            "why": "Not ported: a crewmate has a shell, and uses gh in its place."
+          },
+          {
+            "line": 633,
+            "why": "Not ported: a crewmate has a shell, and uses gh in its place."
+          },
+          {
+            "line": 658,
+            "why": "Not ported: a crewmate has a shell, and uses gh in its place."
+          }
+        ]
       }
     },
     {
@@ -484,6 +498,15 @@
         "why": "The tool declarations bind the code that runs them, and the rest is mechanism or words no tool's data reads; what an agent is served of each tool comes through the tool data."
       },
       "plumbing": [
+        {
+          "upstream": [
+            "import { type AppToolWordsMode, appTool } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import type { AppToolWordsMode } from \"../axi/appToolWords\";"
+          ],
+          "why": "appTool named only github_read, which a reader with no shell has no counterpart of."
+        },
         {
           "upstream": [
             "import { Type } from \"typebox\";"

@@ -15,8 +15,8 @@ import { SEAT_TOOL_NAMES, type SeatToolName, seatCommandWords } from "./seatRegi
  * mention renders the exact tool name (`emit_card`, `check_change`, `report`,
  * ...), leaving served sentences unchanged. When a runtime's switch is on
  * (`withAppToolWords("commands", ...)` or explicit `"commands"`), every
- * mention renders the bridged command and verb (`crew-card-axi emit`,
- * `crew-change-axi check`, `crew-task-axi report`, ...).
+ * mention renders the bridged command and verb (`pomade-crew-card emit`,
+ * `pomade-crew-change check`, `pomade-crew-task report`, ...).
  */
 
 export type { BridgedAppToolName };
@@ -99,7 +99,7 @@ const NAMED_SEAT_TOOL = new RegExp(
     "(?<=event_filter from )integrations(?!\\w)",
     `(?:personalize|${SEAT_TOOL_NAMES.filter((name) => name.includes("_")).join("|")})(?!\\w)`,
   ]
-    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!-axi )${wording}`)
+    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!\\bpomade-crew(?:-[a-z]+)? )${wording}`)
     .join("|"),
   "g",
 );

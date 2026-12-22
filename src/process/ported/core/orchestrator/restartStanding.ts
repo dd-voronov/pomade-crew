@@ -5,7 +5,6 @@ import {
   NOTHING_ALREADY_ALLOWED,
 } from "@shared/captainAllowances";
 import type { EffectiveTaskPolicies } from "../../../local/shared/taskPolicies.ts";
-import { appTool } from "../axi/appToolWords";
 import { startDirectionCrewWords } from "../prompts/startDirection";
 
 /**
@@ -26,7 +25,7 @@ export type RestartStanding = { allowed: AlreadyAllowed; policies?: EffectiveTas
  * Empty when there is nothing to say.
  */
 export function restartStandingWords(standing: RestartStanding, brief: string | undefined): string {
-  const listed = alreadyAllowedWords(standing.allowed, "crewmate", appTool("github_write"));
+  const listed = alreadyAllowedWords(standing.allowed, "crewmate", "gh");
   // The brief's list opens with the same bytes the list renderer writes, so a
   // brief that carried one is told the list is now empty rather than left standing.
   const allowed =

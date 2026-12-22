@@ -398,7 +398,11 @@
     {
       "upstream": "src/core/orchestrator/inPlaceBriefs.ts",
       "state": "ported",
-      "ported": "src/process/ported/core/orchestrator/inPlaceBriefs.ts"
+      "ported": "src/process/ported/core/orchestrator/inPlaceBriefs.ts",
+      "cut": {
+        "lines": [[3, 3]],
+        "why": "appTool named the two tools that gh replaces here; nothing else of the file reads it."
+      }
     },
     {
       "upstream": "src/core/orchestrator/intentBrief.ts",
@@ -544,6 +548,15 @@
       "state": "ported",
       "ported": "src/process/ported/core/orchestrator/noticeWakes.ts",
       "plumbing": [
+        {
+          "upstream": [
+            "import { appTool, seatTool } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { seatTool } from \"../axi/appToolWords\";"
+          ],
+          "why": "appTool named only github_write, which the map gives as gh."
+        },
         {
           "upstream": [
             "import type { DiskGrowth, DiskPause } from \"@shared/diskResources\";"
@@ -1455,8 +1468,8 @@
       "state": "ported",
       "ported": "src/process/ported/core/orchestrator/restartStanding.ts",
       "cut": {
-        "lines": [[10, 13], [25, 53], [77, 92]],
-        "why": "Only RestartStanding, restartStandingWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages."
+        "lines": [[8, 8], [10, 13], [25, 53], [77, 92]],
+        "why": "Only RestartStanding, restartStandingWords, which the ported messages read, are ported here; the rest of the file is not part of the app-to-agent messages, and appTool named only github_write, which the map gives as gh."
       },
       "plumbing": [
         {

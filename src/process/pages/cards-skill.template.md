@@ -91,11 +91,11 @@ A note is the same call without `--asking` and `--actions-json`.
 The rules are written for a crewmate, an agent that Crew runs itself. Follow them, reading them so:
 
 - **The captain** is the user. **The host** and **the app** are Crew.
-- **The first mate, tasks, reports, runbooks, `crew-…-axi` commands and other tools** the rules name do
-  not exist here; `pomade-crew-card` has only the four commands above. What a rule tells you to report
-  or hand to the first mate, say to the user in this session.
+- **The first mate, tasks, reports, runbooks, and the tools and `pomade-crew-…` commands** the rules name
+  do not exist here; `pomade-crew-card` is there, with only the four commands above. What a rule tells you
+  to report or hand to the first mate, say to the user in this session.
 - **A card shows at once,** not at your next report or your turn's end.
-- **Closing:** there is no `crew-card-axi close`. When your card is out of date, emit it again under its
+- **Closing:** there is no `pomade-crew-card close`. When your card is out of date, emit it again under its
   id with what holds now; without `--actions-json` it becomes a note.
 - **Replying:** the user's words come with a button's press, which closes the card. Answer by emitting it
   again under its id, as a note, with `--reply`: a line of at most 4000 characters in the card's thread,

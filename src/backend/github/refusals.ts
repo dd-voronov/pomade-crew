@@ -12,6 +12,7 @@ export type Refusal = { ok: false; text: string } & (
         | "no-remote"
         | "not-github"
         | "no-repository"
+        | "empty-repository"
         | "archived"
         | "no-squash"
         | "no-push"
@@ -29,6 +30,7 @@ export type Refusal = { ok: false; text: string } & (
         | "behind"
         | "blocked"
         | "undecided"
+        | "not-shown"
         | "host-refused"
         | "network"
         | "rate-limit"
@@ -68,6 +70,8 @@ export const refuse = {
   notGitHub: (remote: string) => plain("not-github", `The address of the project's remote ${remote} is not one of a GitHub repository. Set the project's delivery to local-only, or point the remote at GitHub.`),
   noRepository: (repository: string) =>
     plain("no-repository", `GitHub shows this account no repository ${repository}. Check the remote's address, and with \`gh auth status\` which account is signed in.`),
+  emptyRepository: (repository: string) =>
+    plain("empty-repository", `${repository} has no branch on GitHub yet, so there is nothing to open a pull request against. Push the project's main there first, then try again.`),
   archived: (repository: string) => plain("archived", `${repository} is archived on GitHub, so nothing can be pushed there. Its owner can unarchive it in the repository's settings.`),
   noSquash: (repository: string) =>
     plain("no-squash", `${repository} does not allow squash merging, and Crew merges a pull request as one commit. Turn it on in the repository's settings on GitHub, under Pull Requests.`),
@@ -120,6 +124,7 @@ export const refuse = {
   blocked: () =>
     plain("blocked", "A rule of the repository holds this merge back, and GitHub does not say which to `gh`. The pull request's page on GitHub names it, by the merge button."),
   undecided: () => plain("undecided", "GitHub is still working out whether the pull request can merge. Try again in a minute."),
+  notShown: () => plain("not-shown", "The branch is pushed, and GitHub's page of the pull request does not show the new version yet. Try again in a minute."),
   hostRefused: (doing: string, said: string) => plain("host-refused", `GitHub refused to ${doing}: ${sentence(said || "it gave no reason")}`),
   network: (host: string) => plain("network", `${host} could not be reached. Check the internet connection, then try again.`),
   rateLimit: () => plain("rate-limit", "GitHub takes no more requests from this account for now. Try again within the hour."),

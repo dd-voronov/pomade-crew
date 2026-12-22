@@ -35,6 +35,8 @@ export type StandInState = {
   mergeState?: string;
   /** How many reads answer that GitHub is still working the merge out. */
   undecidedReads?: number;
+  /** How many reads of a pull request still show its version before the last push. */
+  lateReads?: number;
   refuseCreate?: string;
   /** GitHub does it, and its answer is lost. */
   loseCreate?: boolean;

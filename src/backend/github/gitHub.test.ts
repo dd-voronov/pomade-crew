@@ -158,6 +158,7 @@ describe("the project", () => {
       ["a repository the account cannot see", ({ git }) => git("remote", "set-url", "origin", gitHubAddress("nora/gone")), "no-repository", "no repository nora/gone"],
       ["an account that may only read", only({ viewerPermission: "READ" }), "no-push", "gh repo fork --remote"],
       ["an account that may only triage", only({ viewerPermission: "TRIAGE" }), "no-push", "may not push to nora/quizlab"],
+      ["a repository nothing was pushed to", only({ defaultBranchRef: { name: "" } }), "empty-repository", "Push the project's main there first"],
       ["an archived repository", only({ isArchived: true }), "archived", "unarchive"],
       ["a repository without squash merging", only({ squashMergeAllowed: false }), "no-squash", "under Pull Requests"],
     ];
@@ -340,6 +341,21 @@ describe("opening", () => {
     expect(world.hub.calls().flat()).not.toContain("--web");
   });
 
+  it("is done when the pull request shows the version just pushed", async () => {
+    const { world, project, number, head } = await opened();
+    world.work({ "timer.txt": "20\n" });
+    const second = await world.send(project);
+    world.hub.set({ lateReads: 2 });
+    expect(value(await project.pullRequests.open(BRANCH, second, TEXT))).toMatchObject({ number });
+    expect(world.slept).toEqual([1_000, 2_000]);
+    expect(value(await project.pullRequests.read(number)).pullRequest.head).toBe(second);
+    world.work({ "timer.txt": "10\n" });
+    const third = await world.send(project);
+    world.hub.set({ lateReads: 99 });
+    expect(refusal(await project.pullRequests.open(BRANCH, third, TEXT)).reason).toBe("not-shown");
+    expect(second).not.toBe(head);
+  });
+
   it("finds the pull request when GitHub's answer was lost", async () => {
     const world = createWorld();
     world.work({ "timer.txt": "30\n" });
@@ -437,6 +453,10 @@ describe("merging", () => {
     const { world, number, head } = await opened();
     const early = await world.project({ now: () => Date.parse("2026-01-05T10:01:59Z") });
     expect(refusal(await early.pullRequests.merge(number, head, TEXT)).reason).toBe("checks-not-started");
+    // What GitHub has not worked out may be a conflict, which waiting for checks does not settle.
+    world.hub.set({ undecidedReads: 99 });
+    expect(refusal(await early.pullRequests.merge(number, head, TEXT)).reason).toBe("undecided");
+    world.hub.set({ undecidedReads: 0 });
     const later = await world.project({ now: () => Date.parse("2026-01-05T10:02:00Z") });
     value(await later.pullRequests.merge(number, head, TEXT));
   });

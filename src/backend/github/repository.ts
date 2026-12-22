@@ -57,6 +57,7 @@ type Seen = {
   isArchived: boolean;
   squashMergeAllowed: boolean;
   viewerPermission: string;
+  /** Its name is empty while the repository has no branch. */
   defaultBranchRef: { name: string };
   parent: { name: string; owner: { login: string } } | null;
 };
@@ -69,7 +70,6 @@ function isSeen(value: unknown): value is Seen {
     typeof seen.squashMergeAllowed === "boolean" &&
     typeof seen.viewerPermission === "string" &&
     typeof seen.defaultBranchRef?.name === "string" &&
-    seen.defaultBranchRef.name !== "" &&
     (seen.parent === null || (typeof seen.parent?.name === "string" && typeof seen.parent.owner.login === "string"))
   );
 }
@@ -140,6 +140,7 @@ export async function placeOf(runner: Runner, repo: string): Promise<Answer<{ pl
       target = theirs.seen;
     }
   }
+  if (target.defaultBranchRef.name === "") return refuse.emptyRepository(nameOf(into));
   const mayMerge = mayWrite(target);
   if (mayMerge && !target.squashMergeAllowed) return refuse.noSquash(nameOf(into));
   return { ok: true, place: { from, into, base: target.defaultBranchRef.name, mayMerge } };

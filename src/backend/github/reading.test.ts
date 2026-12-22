@@ -42,7 +42,6 @@ describe("checks", () => {
   it("leaves out a run cancelled for a newer one, and never one that failed", () => {
     const later = { startedAt: "2026-01-05T10:05:00Z" };
     expect(states(check({ conclusion: "CANCELLED" }), check(later))).toEqual(["passed"]);
-    // gh prints a run that waits its turn with no start.
     expect(states(check({ conclusion: "CANCELLED" }), check({ status: "QUEUED", conclusion: "", startedAt: "0001-01-01T00:00:00Z" }))).toEqual(["running"]);
     expect(states(check({ conclusion: "CANCELLED", ...later }), check({}))).toEqual(["failed", "passed"]);
     expect(states(check({ conclusion: "CANCELLED" }), check({ ...later, name: "lint" }))).toEqual(["failed", "passed"]);

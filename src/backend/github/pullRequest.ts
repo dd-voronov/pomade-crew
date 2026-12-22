@@ -28,7 +28,7 @@ export type PullRequestText = { title: string; body: string };
 
 /** GitHub starts the checks of a new version some seconds after the push; until then it lists none. */
 export const CHECKS_START_MS = 120_000;
-/** GitHub works out whether a pull request can merge when it is first asked. */
+/** How long GitHub is given to show a push on the pull request, and to work out whether it can merge, which it does when it is asked. */
 const REREAD_MS = [1_000, 2_000, 3_000, 5_000];
 
 type Entry = { __typename?: string; name?: string; workflowName?: string; status?: string; conclusion?: string; startedAt?: string; detailsUrl?: string; context?: string; state?: string; targetUrl?: string };
@@ -137,6 +137,8 @@ export function mergeProblem(pullRequest: PullRequest, commit: string, now: numb
   if (review === "required" || review === "changes-asked") return refuse.reviewRequired(review === "changes-asked");
   const running = checks.filter((check) => check.state === "running");
   if (running.length > 0) return refuse.checksRunning(running);
+  // First, since a conflict is not known yet either.
+  if (mergeState === "UNKNOWN") return refuse.undecided();
   if (checks.length === 0 && now - updatedAt < CHECKS_START_MS) return refuse.checksNotStarted();
   if (mergeState === "BEHIND") return refuse.behind(base);
   if (mergeState === "BLOCKED") return refuse.blocked();
@@ -169,10 +171,22 @@ export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base,
     return { ok: true, found: (all as Listed[]).filter((each) => each.isCrossRepository === isFork && (!isFork || each.headRepositoryOwner?.login.toLowerCase() === from.owner.toLowerCase())) };
   };
 
+  /** A pull request goes on showing the version before for some seconds after a push. */
+  const showing = async (number: number, commit: string): Promise<Refusal | undefined> => {
+    for (let attempt = 0; ; attempt++) {
+      const current = await read(number);
+      if (!current.ok) return current;
+      if (current.pullRequest.head === commit) return undefined;
+      const wait = REREAD_MS[attempt];
+      if (wait === undefined) return refuse.notShown();
+      await sleep(wait);
+    }
+  };
+
   return {
     read,
 
-    /** Opens the pull request of a branch pushed at `commit`, or gives the open one it has the new title and body. */
+    /** Opens the pull request of a branch pushed at `commit`, or gives the open one it has the new title and body. Done when it shows that commit. */
     async open(branch: string, commit: string, { title, body }: PullRequestText): Promise<Answer<{ number: number; url: string; created: boolean }>> {
       const has = async (): Promise<Answer<{ found: Listed | undefined }>> => {
         const all = await listed(branch);
@@ -188,13 +202,13 @@ export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base,
           const ran = await gh(repo, ["pr", "edit", String(found.number), ...target, `--title=${title}`, "--body-file", "-"], body);
           if (ran.code !== 0) return refusalOf(ran, (said) => refuse.hostRefused("change the pull request", said));
         }
-        return { ok: true, number: found.number, url: found.url, created: false };
+        return (await showing(found.number, commit)) ?? { ok: true, number: found.number, url: found.url, created: false };
       }
       const head = isFork ? `${from.owner}:${branch}` : branch;
       const ran = await gh(repo, ["pr", "create", ...target, `--base=${base}`, `--head=${head}`, `--title=${title}`, "--body-file", "-"], body);
       // The answer may be lost after GitHub opened it.
       const after = await has();
-      if (after.ok && after.found?.state === "OPEN") return { ok: true, number: after.found.number, url: after.found.url, created: true };
+      if (after.ok && after.found?.state === "OPEN") return (await showing(after.found.number, commit)) ?? { ok: true, number: after.found.number, url: after.found.url, created: true };
       if (ran.code !== 0) return refusalOf(ran, (said) => refuse.hostRefused("open the pull request", said));
       return after.ok ? refuse.unreadable("the new pull request", "it is not in the list yet") : after;
     },
@@ -202,6 +216,7 @@ export function pullRequestsOf({ gh }: Runner, repo: string, { from, into, base,
     /**
      * Merges as one commit, and only the version given: GitHub itself refuses when the head is another. Not
      * with `gh pr merge`, which on a branch with a merge queue leaves the merge to GitHub for later.
+     * The state is read before each try, since GitHub merges a closed pull request like an open one.
      */
     async merge(number: number, commit: string, { title, body }: PullRequestText): Promise<Answer<{ mergeCommit: string }>> {
       if (!mayMerge) return refuse.noMerge(nameOf(into));

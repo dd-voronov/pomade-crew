@@ -1,6 +1,6 @@
-// A stand-in for GitHub's `gh`, for what Crew asks of it, over a bare repository as the remote. The shapes
-// and the errors marked "real" are what gh 2.95.0 printed for public repositories, names and ids replaced;
-// those of a write, which was never sent, follow gh's source and GitHub's API documentation.
+// A stand-in for GitHub's `gh`, for what Crew asks of it, over a bare repository as the remote. The shapes,
+// and what is marked "real", are what gh 2.95.0 printed for real repositories, reads and writes, names and
+// ids replaced. The rest follows gh's source and GitHub's API documentation.
 //
 // Its first argument is a folder: `state.json` in it says what GitHub holds and how it answers
 // (`e2e/support/github.ts`), `calls.jsonl` gets each command line.
@@ -80,21 +80,24 @@ const into = repositoryNamed(target);
 const pulls = (state.pulls[target] ??= []);
 const headIn = (pull) => state.repositories[pull.from];
 
-/** What GitHub knows of a pull request now: its head follows the branch until it is merged or closed. */
+/** What GitHub knows of a pull request now: its head follows the branch until it is merged or closed. `clean` is no field of gh's. */
 const shown = (pull) => {
-  if (pull.state === "OPEN") pull.headRefOid = attempt(() => git(headIn(pull), "rev-parse", "--verify", `refs/heads/${pull.headRefName}`)) ?? pull.headRefOid;
+  const isLate = pull.state === "OPEN" && pull.headRefOid !== "" && state.lateReads > 0;
+  if (pull.state === "OPEN" && !isLate) pull.headRefOid = attempt(() => git(headIn(pull), "rev-parse", "--verify", `refs/heads/${pull.headRefName}`)) ?? pull.headRefOid;
   const open = pull.state === "OPEN";
   let clean = true;
-  if (open) {
+  if (pull.state !== "MERGED") {
     if (headIn(pull) !== into) git(into, "fetch", "-q", headIn(pull).bare, pull.headRefOid);
     clean = attempt(() => git(into, "merge-tree", "--write-tree", `refs/heads/${pull.baseRefName}`, pull.headRefOid)) !== undefined;
   }
   const [owner] = pull.from.split("/");
   const reviewDecision = state.review ?? "";
   const undecided = open && (state.undecidedReads ?? 0) > 0;
-  const derived = !clean ? "DIRTY" : reviewDecision === "REVIEW_REQUIRED" || reviewDecision === "CHANGES_REQUESTED" ? "BLOCKED" : "CLEAN";
+  const isSettled = (state.checks ?? []).every((check) => ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(check.conclusion ?? check.state));
+  const derived = !clean ? "DIRTY" : reviewDecision === "REVIEW_REQUIRED" || reviewDecision === "CHANGES_REQUESTED" ? "BLOCKED" : isSettled ? "CLEAN" : "UNSTABLE";
   return {
     ...pull,
+    clean,
     // Real: a merged one reads UNKNOWN.
     mergeable: !open || undecided ? "UNKNOWN" : clean ? "MERGEABLE" : "CONFLICTING",
     mergeStateStatus: !open || undecided ? "UNKNOWN" : (state.mergeState ?? derived),
@@ -111,6 +114,7 @@ const numbered = (number) =>
 if (group === "pr" && verb === "view") {
   const answer = only(shown(numbered(args[2])), flag("--json"));
   if (state.undecidedReads > 0) state.undecidedReads--;
+  if (state.lateReads > 0) state.lateReads--;
   save();
   print(answer);
 } else if (group === "pr" && verb === "list") {
@@ -122,7 +126,7 @@ if (group === "pr" && verb === "view") {
   const [owner, branch] = flag("--head").includes(":") ? flag("--head").split(":") : [target.split("/")[0], flag("--head")];
   const from = Object.keys(state.repositories).find((name) => name.startsWith(`${owner}/`));
   if (pulls.some((pull) => pull.state === "OPEN" && pull.headRefName === branch && pull.from === from)) fail(`a pull request for branch "${flag("--head")}" into branch "${flag("--base")}" already exists:\nhttps://github.com/${target}/pull/1`);
-  if (attempt(() => git(state.repositories[from], "rev-parse", "--verify", `refs/heads/${branch}`)) === undefined) fail("pull request create failed: GraphQL: Head sha can't be blank, Base sha can't be blank, Head ref must be a branch (createPullRequest)");
+  if (attempt(() => git(state.repositories[from], "rev-parse", "--verify", `refs/heads/${branch}`)) === undefined) fail(`pull request create failed: GraphQL: Head sha can't be blank, Base sha can't be blank, No commits between ${flag("--base")} and ${branch}, Head ref must be a branch (createPullRequest)`);
   const number = pulls.length + 1;
   pulls.push({ number, url: `https://github.com/${target}/pull/${number}`, title: flag("--title"), body: input, state: "OPEN", isDraft: false, headRefOid: "", headRefName: branch, baseRefName: flag("--base"), mergeCommit: null, updatedAt: state.updatedAt, from });
   save();
@@ -136,7 +140,7 @@ if (group === "pr" && verb === "view") {
   const pull = numbered(/pulls\/(\d+)\/merge$/.exec(args.find((arg) => arg.startsWith("repos/")))?.[1]);
   const request = JSON.parse(input);
   const now = shown(pull);
-  // The form is real, from a failed read; the messages are from GitHub's documentation and Infinitary's tests.
+  // The form is real, and so are a modified head and a conflict; the other messages are from Infinitary's tests.
   const refuse = (status, message) => {
     print({ message, documentation_url: "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request", status: String(status) });
     fail(`gh: ${message} (HTTP ${status})`);
@@ -146,6 +150,11 @@ if (group === "pr" && verb === "view") {
     git(headIn(pull), "update-ref", `refs/heads/${pull.headRefName}`, state.beforeMerge);
     now.headRefOid = state.beforeMerge;
   }
+  if (pull.state === "MERGED") {
+    // Real: merging again answers the merge there was.
+    print({ sha: pull.mergeCommit.oid, merged: true, message: "Pull Request successfully merged" });
+    process.exit(0);
+  }
   if (request.sha !== now.headRefOid) refuse(409, "Head branch was modified. Review and try the merge again.");
   if (state.baseMovedTimes > 0) {
     state.baseMovedTimes--;
@@ -153,7 +162,9 @@ if (group === "pr" && verb === "view") {
     refuse(405, "Base branch was modified. Review and try the merge again.");
   }
   if (state.refuseMerge) refuse(405, state.refuseMerge);
-  if (now.mergeable !== "MERGEABLE" || request.merge_method !== "squash") refuse(405, "Pull Request is not mergeable");
+  if (!now.clean) refuse(405, "Pull Request has merge conflicts");
+  if (request.merge_method !== "squash") refuse(405, "Merge method is not the one the stand-in knows");
+  // Real: one that is closed merges like an open one.
   const base = `refs/heads/${pull.baseRefName}`;
   const tree = git(into, "merge-tree", "--write-tree", base, now.headRefOid);
   const sha = git(into, "commit-tree", tree, "-p", base, "-m", request.commit_title, "-m", request.commit_message);

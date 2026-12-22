@@ -38,6 +38,11 @@ export const CREWMATE_MODE = "full-autonomy";
 export const INSTRUCTIONS_FILE = "crewmate.md";
 export const BRIEF_FILE = "brief.md";
 
+/** Puts the task's key and title on its crewmate's tab. A tab without them is no reason to stop. */
+export async function nameTab({ agentTabs }: { agentTabs: Pick<HostClient["agentTabs"], "setTitle"> }, tabId: string, task: Pick<TaskRecord, "key" | "title">, say: (words: string) => void): Promise<void> {
+  await agentTabs.setTitle(tabId, `${task.key} ${task.title}`).catch((error: unknown) => say(`the tab of ${task.key} was not named: ${wordsOf(error)}`));
+}
+
 export type StartHost = {
   project: Pick<HostClient["project"], "list">;
   agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "setTitle">;
@@ -141,10 +146,6 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     return undefined;
   };
 
-  const title = async (pomade: StartHost, tabId: string, task: Pick<TaskRecord, "key" | "title">): Promise<void> => {
-    await pomade.agentTabs.setTitle(tabId, `${task.key} ${task.title}`).catch((error: unknown) => say(`the tab of ${task.key} was not named: ${wordsOf(error)}`));
-  };
-
   const launch = async (pomade: StartHost, starting: Starting, cwd: string, prompt: string): Promise<string> => {
     const { agentId, projectId, branch } = starting;
     try {
@@ -244,7 +245,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       say(`the record of ${starting.key} was not written: ${wordsOf(error)}`);
       throw new NotStarted(`The crewmate of ${starting.key} runs in a tab, and its record could not be written: ${wordsOf(error)}. Crew tries again when Pomade starts.`, { cause: "unknown" });
     }
-    await title(pomade, tabId, task);
+    await nameTab(pomade, tabId, task, say);
     const { id, key, title: name, branch } = starting;
     return { status: "started", id, key, title: name, branch, worktree };
   };
@@ -272,7 +273,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       return;
     }
     const task = finish(starting, { tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}) });
-    await title(pomade, tab.tabId, task);
+    await nameTab(pomade, tab.tabId, task, say);
     say(`the start of ${starting.key} was cut short and is finished: its crewmate is in a tab`);
   };
 

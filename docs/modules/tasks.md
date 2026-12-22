@@ -271,8 +271,9 @@ a time, whichever of its cards is pressed.
   commit Crew added on top of it, with everything committed.
 - **A press that cannot be carried out,** such as a merge with a conflict, leaves main's commit and files as they
   were. The card is open again as its next revision, with the reason in its thread; the crewmate's session is
-  resumed in the background, in Full autonomy, and told why, and so is the agent that started it. With Full
-  autonomy off in its agent's profile by then, the session is not resumed, and the agent that started it is told.
+  resumed in the background, in Full autonomy, in a tab with the task's name, and told why, and so is the agent
+  that started it. With Full autonomy off in its agent's profile by then, the session is not resumed, and the
+  agent that started it is told.
 - **Discard** ends the task as `dropped` and tells the agent that started it. It drops no changes that are not
   committed, and waits while another agent is in the worktree.
 - **Done** ends a task that delivers an answer: the button of a note its crewmate emits with `answering`

@@ -26,7 +26,7 @@ import { type BranchPlace, branchOf, mergeAfter, type MergeCards } from "./merge
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { OwnTask } from "./ownTasks.ts";
 import type { PullRequests } from "./pullRequests.ts";
-import { CREWMATE_MODE } from "./startCrewmate.ts";
+import { CREWMATE_MODE, nameTab } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { openWaits, taskOfId, waitersOf } from "./taskWaits.ts";
@@ -81,7 +81,7 @@ const STAYS: Readonly<Record<StaysWhy, (tabTitle: string) => string>> = {
   failed: () => "Pomade did not end the crewmate's session. Crew tries again.",
 };
 
-export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list" | "resume"> };
+export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list" | "resume" | "setTitle"> };
 
 /** A press on a crewmate's card. */
 export type CardPress = { place: CardPlace; saved: SavedCard; revision: number; button: string; putBack?: readonly FileVersion[] };
@@ -373,7 +373,8 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
         if (!crewmate || (!tab && crewmate.sessionId === undefined)) gone = "Crew does not know the crewmate's session, so it did not bring it back.";
         else if (!tab) {
           const { agentId, sessionId = "" } = crewmate;
-          await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, background: true });
+          const { tabId } = await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, background: true });
+          await nameTab(pomade, tabId, task, say);
         }
       } catch (error) {
         const code = error instanceof HostError ? error.code : undefined;

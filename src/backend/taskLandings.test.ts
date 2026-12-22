@@ -344,6 +344,7 @@ describe("Merge", () => {
     const back = (await made.host.agentTabs.list()).find(({ sessionId }) => sessionId === "c-1");
     expect(back).toBeDefined();
     expect(back?.tabId).not.toBe(made.tabId);
+    expect(back?.title).toBe("QUIZ-1 Add a timer");
     const tabId = back?.tabId ?? "";
     expect(made.fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true });
     made.fake.updateAgentTab(tabId, { state: "idle" });

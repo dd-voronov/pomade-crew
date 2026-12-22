@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { changeState, readState } from "./ghState";
+
 const GH = fileURLToPath(new URL("gh.mjs", import.meta.url));
 
 export type StandInRepository = {
@@ -68,8 +70,8 @@ export function createStandInGitHub(folder: string, repo: string): StandInGitHub
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${GH}" "${folder}" "$@"\n`, { mode: 0o755 });
   const file = join(folder, "state.json");
-  const read = (): StandInState => JSON.parse(readFileSync(file, "utf8")) as StandInState;
-  const set: StandInGitHub["set"] = (change) => writeFileSync(file, JSON.stringify({ ...read(), ...change }, null, 2));
+  const read = (): StandInState => readState(folder) as StandInState;
+  const set: StandInGitHub["set"] = (change) => changeState(folder, change);
   writeFileSync(file, JSON.stringify({ hosts: [], repositories: {}, pulls: {}, checks: [], updatedAt: "2026-01-05T10:00:00Z" } satisfies StandInState));
   writeFileSync(join(folder, "calls.jsonl"), "");
   return {

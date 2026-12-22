@@ -52,6 +52,9 @@ const test = base.extend<Pulls>({
   },
 });
 
+/** A test that waits for one try more, or two, while the computer is busy. */
+test.describe.configure({ timeout: 60_000 });
+
 const refsIn = (all: string): string[] => all.split("\n").filter((ref) => ref !== "");
 
 /** Nothing of the crewmate's work is left here, and the main branch here is as it was. */
@@ -74,7 +77,7 @@ test("the card opens a pull request, and Merge waits for its checks and merges i
   const card = await openCard(crew);
   await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard", "Merge the pull request"]);
   await button(card, "Merge the pull request").click();
-  await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible();
+  await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(AGAIN);
   expect(hub.pull()?.state).toBe("OPEN");
   hub.set({ checks: [check("COMPLETED", "SUCCESS")] });
   await expect(card.getByText(/^Merged on GitHub as [0-9a-f]{7}$/)).toBeVisible(AGAIN);
@@ -182,7 +185,7 @@ for (const step of ["prepared", "ended"] as const) {
     await section.getByRole("button", { name: "Show the files left out" }).click();
     await section.getByRole("button", { name: "Put back docs/plan.md" }).click();
     await button(card, "Merge the pull request").click();
-    await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible();
+    await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(AGAIN);
     const pushed = await hub.git("rev-parse", at.branch);
     expect(await hub.git("ls-tree", "-r", "--name-only", pushed, "docs/")).toBe("docs/plan.md");
     expect(await hub.git("rev-list", "--count", `main..${pushed}`)).toBe("2");

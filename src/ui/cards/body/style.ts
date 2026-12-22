@@ -118,6 +118,8 @@ const MARKUP = `
   [data-inf-wording] > [data-inf-after] { border-inline-start-color: var(--ok); }
   [data-inf-new] { position: relative; }
   [data-inf-new]::before { content: "New"; position: absolute; top: var(--space-1); inset-inline-start: var(--space-1); z-index: 1; padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--accent-soft); font: var(--fs-xs) / 16px var(--font-ui); color: var(--badge-fg); }
+  /* Over a picture it takes a corner; over text it would hide words, so there it has a line of its own. */
+  [data-inf-new]:not(:has(img, svg, video, canvas, iframe))::before { position: static; display: block; width: fit-content; margin-bottom: var(--space-1); }
   :root:not([data-theme="dark"]) [data-inf-theme="dark"], :root[data-theme="dark"] [data-inf-theme="light"] { display: none; }
 `;
 

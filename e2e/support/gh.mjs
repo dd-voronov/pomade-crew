@@ -6,16 +6,19 @@
 // (`e2e/support/github.ts`), `calls.jsonl` gets each command line.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { changeState, readState } from "./ghState.ts";
+
 const [folder, ...args] = process.argv.slice(2);
-const stateFile = join(folder, "state.json");
-const state = JSON.parse(readFileSync(stateFile, "utf8"));
+const state = readState(folder);
+const asRead = Object.fromEntries(Object.entries(state).map(([name, value]) => [name, JSON.stringify(value)]));
 const input = args.includes("-") ? readFileSync(0, "utf8") : "";
 appendFileSync(join(folder, "calls.jsonl"), `${JSON.stringify(args)}\n`);
 
-const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2));
+/** Writes what this command changed, and nothing the test has changed since. */
+const save = () => changeState(folder, Object.fromEntries(Object.entries(state).filter(([name, value]) => JSON.stringify(value) !== asRead[name])));
 const fail = (text, code = 1) => {
   process.stderr.write(`${text}\n`);
   process.exit(code);

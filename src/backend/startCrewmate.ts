@@ -1,7 +1,9 @@
 // Starts a crewmate: the one function that does, whoever asks. A start records the task, makes its branch and
-// worktree, writes its texts and opens its agent in a background tab.
+// worktree, writes its texts and opens its agent in a background tab. A task that is filed already starts the same
+// way, from its record.
 //
-// The record is written last, once the tab is open: before that there is no task, whatever stops the start.
+// The record is written last, once the tab is open: before that there is no task, or the filed one as it was,
+// whatever stops the start.
 // What a start makes on the way is named beforehand in the app's machine-local state, `starts/<id>.json`,
 // and that file goes when the start has come about or was undone. One that is still there when Pomade is
 // ready belongs to a start the backend's stop cut short, or one that could not be undone: `recover` finishes
@@ -23,11 +25,13 @@ import { shortTaskTitle, taskTitleRefusal } from "../process/ported/shared/taskT
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
 import { mainTexts } from "../tasks/mainTexts.ts";
+import { DEFAULT_LEVEL } from "../tasks/models.ts";
 import { modelTexts, type RunsOn } from "../tasks/modelTexts.ts";
 import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { TASK_COMMAND } from "../tasks/taskCall.ts";
 import { type ChooseHost, chooseModel, levelOf } from "./chooseModel.ts";
 import { crewSettings } from "./crewFolder.ts";
+import { BRIEF_FILE, foundIn, putFiledBrief, startRefusal } from "./filedTasks.ts";
 import type { Git } from "./git.ts";
 import { NOT_DELIVERED, type PullRequests } from "./pullRequests.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
@@ -38,7 +42,7 @@ import { nextKey } from "./taskKeys.ts";
 export const CREWMATE_MODE = "full-autonomy";
 
 export const INSTRUCTIONS_FILE = "crewmate.md";
-export const BRIEF_FILE = "brief.md";
+export { BRIEF_FILE };
 
 /** Puts the task's key and title on its crewmate's tab. A tab without them is no reason to stop. */
 export async function nameTab({ agentTabs }: { agentTabs: Pick<HostClient["agentTabs"], "setTitle"> }, tabId: string, task: Pick<TaskRecord, "key" | "title">, say: (words: string) => void): Promise<void> {
@@ -69,9 +73,15 @@ export type StartsOptions = {
 };
 
 export type NewTask = { projectId: string; params: StartParams; startedBy?: TaskAgent };
+/** A task on record that nobody has started; `agent` and `main` are what a start of it still chooses. */
+export type FiledTask = { task: TaskRecord; startedBy?: TaskAgent } & Pick<StartParams, "agent" | "main">;
 
 export type Starts = {
   start(asked: NewTask): Promise<StartAnswer>;
+  /** Starts a task that is filed: it keeps its key, its words and its links. */
+  startFiled(asked: FiledTask): Promise<StartAnswer>;
+  /** Whether a start of this task is on its way: until it has come about or is undone nothing changes the task. */
+  isStarting(id: string): boolean;
   /** The folder of every task and of every start on its way: a new task's number is taken among them. */
   taskFolders(): string[];
   /** Finishes or undoes every start that was cut short. */
@@ -93,6 +103,18 @@ const stop = (words: string): never => {
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** What a filed task's record says of its start. */
+const paramsOfFiled = ({ task, agent, main }: FiledTask): StartParams => ({
+  title: task.title,
+  goal: task.intent.goal,
+  rigor: task.rigor,
+  delivery: task.delivery,
+  ...(task.ticket !== undefined ? { ticket: task.ticket } : {}),
+  ...(task.resultSchema ? { result_schema: task.resultSchema } : {}),
+  ...(agent !== undefined ? { agent } : {}),
+  ...(main !== undefined ? { main } : {}),
+});
+
 /** The branch's name: Infinitary's stem and a code from the task's id, longer while the name is taken. */
 export function branchName(task: Pick<TaskRecord, "id" | "key" | "title">, taken: readonly string[]): string {
   const stem = taskBranchStem(task);
@@ -112,6 +134,8 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   const pending = new Map<string, Starting>();
   /** Those a call or a recovery works on now. */
   const busy = new Set<string>();
+  /** The filed tasks a start was asked for, from the asking on. */
+  const asking = new Set<string>();
   for (const name of readdirSync(startsFolder).filter((each) => each.endsWith(".json"))) {
     try {
       const starting = JSON.parse(readFileSync(join(startsFolder, name), "utf8")) as Starting;
@@ -125,6 +149,12 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     pending.delete(id);
   };
   const absolute = (path: string): string => join(workspace, path);
+
+  /** The record of a task that was filed before its start, which has not come about. */
+  const filedOf = (starting: Starting): TaskRecord | undefined => {
+    const read = files.read(taskFolderOf(starting));
+    return read.status === "ok" && read.task.status === "open" ? read.task : undefined;
+  };
 
   const taskFolders = (): string[] => [...files.folders(), ...[...pending.values()].map(taskFolderOf)];
 
@@ -149,7 +179,12 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       say(`the start of ${starting.key} is not undone: ${removed.reason}`);
       return `The branch ${starting.branch} and its worktree are still there: ${removed.reason} Crew tries again when Pomade starts.`;
     }
-    files.remove(taskFolderOf(starting));
+    const folder = taskFolderOf(starting);
+    const filed = filedOf(starting);
+    if (filed) {
+      files.removeText(folder, INSTRUCTIONS_FILE);
+      putFiledBrief(files, index, filed);
+    } else files.remove(folder);
     forget(starting);
     return undefined;
   };
@@ -179,11 +214,15 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   };
 
   /** What is asked, checked, and named: nothing is made yet but the project's `.crew/`, and main pulled when the Owner chose that. */
-  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<Prepared> => {
+  const prepare = async (pomade: StartHost, asked: NewTask | FiledTask): Promise<Prepared> => {
+    const filed = "task" in asked ? asked.task : undefined;
+    const { startedBy } = asked;
+    const { projectId, params } = "task" in asked ? { projectId: asked.task.projectId, params: paramsOfFiled(asked) } : asked;
     const refused = taskTitleRefusal(params.title);
     if (refused !== undefined) stop(refused);
-    const level = levelOf(params) ?? stop(modelTexts.premiumNotAsked);
-    const intent = intentOf(params);
+    // A filed task's premium was asked for when it was filed.
+    const level = filed ? (filed.level ?? DEFAULT_LEVEL) : (levelOf(params) ?? stop(modelTexts.premiumNotAsked));
+    const intent = filed?.intent ?? intentOf(params);
     const resultSchema = params.result_schema;
     const schemaRefused = resultSchema && resultSchemaRefusal(resultSchema);
     if (schemaRefused !== undefined) stop(schemaRefused);
@@ -210,12 +249,17 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     }
     const branches = await git.branches(folder);
     // Nothing waits between here and the start being kept, so two starts never take the same number.
-    const id = randomBytes(4).toString("hex");
-    const { key, seq } = nextKey(taskFolders(), project);
+    // What a filed task waits on may have changed since the start was asked for.
+    const held = filed && startRefusal(files, index, filed, false);
+    if (held !== undefined) stop(held);
+    const id = filed?.id ?? randomBytes(4).toString("hex");
+    const { key, seq } = filed ?? nextKey(taskFolders(), project);
     const names = { id, key, title: params.title.trim() || shortTaskTitle(intent.goal) };
     const ticket = params.ticket?.trim();
     const at = now();
+    const { startPolicy: _started, ...kept } = filed ?? {};
     const starting: Starting = {
+      ...kept,
       format: TASK_FORMAT,
       ...names,
       seq,
@@ -232,7 +276,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       repoDir: project.root,
       branch: branchName(names, branches),
       ...(startedBy ? { startedBy } : {}),
-      createdAt: at,
+      createdAt: filed?.createdAt ?? at,
       updatedAt: at,
       agentId: runsOn.agentId,
     };
@@ -250,7 +294,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     const folder = taskFolderOf(starting);
     const prompt = launchPrompt(starting, {
       instructions: files.putText(folder, INSTRUCTIONS_FILE, crewmateInstructions(starting, mainBranch)),
-      brief: files.putText(folder, BRIEF_FILE, crewmateBrief(starting, { project, worktree, branch: starting.branch })),
+      brief: files.putText(folder, BRIEF_FILE, crewmateBrief(starting, { project, worktree, branch: starting.branch }, foundIn(files, index, starting))),
     });
     // With its worktree, so a start cut short from here on is told by its tab.
     writeWhole(noteOf(starting.id), `${JSON.stringify(starting)}\n`);
@@ -278,7 +322,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
 
   const recoverOne = async (pomade: StartHost, starting: Starting, tabs: readonly AgentTabInfo[]): Promise<void> => {
     const read = files.read(taskFolderOf(starting));
-    if (read.status !== "missing") {
+    if (read.status !== "missing" && !filedOf(starting)) {
       // The stop came after the record and before the note went.
       forget(starting);
       return;
@@ -294,23 +338,38 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     say(`the start of ${starting.key} was cut short and is finished: its crewmate is in a tab`);
   };
 
+  const start = async (asked: NewTask | FiledTask): Promise<StartAnswer> => {
+    const pomade = host();
+    if (!pomade) return { status: "refused", refusal: `${NOTHING_SPAWNED} Crew is not connected to Pomade.` };
+    let starting: Starting | undefined;
+    let pulled: number | undefined;
+    try {
+      const prepared = await prepare(pomade, asked);
+      ({ starting, pulled } = prepared);
+      busy.add(starting.id);
+      const answer = await carryOut(pomade, prepared);
+      return answer.status === "started" && pulled !== undefined ? { ...answer, pulled } : answer;
+    } catch (error) {
+      return await refusalOf(error, starting, pulled);
+    } finally {
+      if (starting) busy.delete(starting.id);
+    }
+  };
+  const isStarting = (id: string): boolean => asking.has(id) || pending.has(id);
+
   return {
     taskFolders,
-    async start(asked) {
-      const pomade = host();
-      if (!pomade) return { status: "refused", refusal: `${NOTHING_SPAWNED} Crew is not connected to Pomade.` };
-      let starting: Starting | undefined;
-      let pulled: number | undefined;
+    start,
+    isStarting,
+    async startFiled(asked) {
+      const { id } = asked.task;
+      const refusal = startRefusal(files, index, asked.task, isStarting(id));
+      if (refusal !== undefined) return { status: "refused", refusal };
+      asking.add(id);
       try {
-        const prepared = await prepare(pomade, asked);
-        ({ starting, pulled } = prepared);
-        busy.add(starting.id);
-        const answer = await carryOut(pomade, prepared);
-        return answer.status === "started" && pulled !== undefined ? { ...answer, pulled } : answer;
-      } catch (error) {
-        return await refusalOf(error, starting, pulled);
+        return await start(asked);
       } finally {
-        if (starting) busy.delete(starting.id);
+        asking.delete(id);
       }
     },
     async recover() {

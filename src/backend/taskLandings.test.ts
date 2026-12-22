@@ -831,6 +831,42 @@ describe("work that is delivered as a pull request", () => {
     expect((await made.card(cardId)).saved.card.body.match(/Pull request #7/g)).toHaveLength(1);
   });
 
+  it("starts the queued task that waited on what a press lands", async () => {
+    const made = await mate();
+    expect(await made.run.call("tasks.create", { caller: CALLER, params: { title: "Play a sound", goal: "A right answer plays a sound.", blocked_by: ["QUIZ-1"], start_policy: "when-ready" } })).toMatchObject({ status: "answered" });
+    expect(made.fake.openedAgentTabs).toHaveLength(1);
+    await made.press(await shown(made), "merge");
+    await vi.waitFor(() => expect(made.task().status).toBe("done"));
+    await vi.waitFor(() => expect(made.fake.openedAgentTabs).toHaveLength(2));
+    await made.run.queued.settled();
+  });
+
+  it("takes no press while an agent closes the task, and no close while a press is carried out", async () => {
+    const closing = await mate();
+    const card = await shown(closing);
+    const settle = (made: Mate): Promise<JsonValue> => made.run.call("tasks.settle", { caller: CALLER, params: { task_id: "QUIZ-1", mode: "discard", confirm: true, closing_sentence: "Not wanted." } });
+    const { discard } = closing.git;
+    let go: (() => void) | undefined;
+    closing.git.discard = async (...args) => {
+      await new Promise<void>((done) => (go = done));
+      return discard(...args);
+    };
+    const settled = settle(closing);
+    await vi.waitFor(() => expect(go).toBeDefined());
+    expect(await closing.press(card, "merge")).toMatchObject({ reason: expect.stringContaining("An agent is closing this task") });
+    go?.();
+    expect(await settled).toMatchObject({ status: "answered" });
+    expect(closing.task().status).toBe("dropped");
+
+    const landing = await mate();
+    const shownCard = await shown(landing);
+    landing.fake.updateAgentTab(landing.tabId, { state: "working" });
+    await landing.press(shownCard, "merge");
+    expect(await settle(landing)).toMatchObject({ status: "refused", refusal: expect.stringContaining("what the captain chose on its card is already in progress") });
+    landing.rest();
+    await vi.waitFor(() => expect(landing.task().status).toBe("done"));
+  });
+
   it("takes no press while a card of the task is being made ready, and makes one ready at a time", async () => {
     let go = (): void => {};
     let isHeld = false;

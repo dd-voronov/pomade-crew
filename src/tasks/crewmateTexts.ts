@@ -10,6 +10,7 @@ import {
   deliverableFor,
   renderAnswerShapeSection,
   renderFiledAtLine,
+  renderFollowupBrief,
   renderIntentBrief,
   renderOperationShapeSection,
   renderResultShapeSection,
@@ -78,13 +79,16 @@ function crewPassage({ intent, ticket, delivery }: Briefed, { project, worktree,
   ].join("\n");
 }
 
+/** The task whose crewmate found this one and filed it, and why it is needed. */
+export type FoundIn = { why: string; originKey: string; originTitle: string };
+
 /** A crewmate's brief: the user's words, the goal, the constraints and the delivery, then what the host adds. */
-export function crewmateBrief(task: Briefed, places: BriefPlaces): string {
+export function crewmateBrief(task: Briefed, places: BriefPlaces, found?: FoundIn): string {
   const { intent, delivery, rigor, resultSchema, createdAt } = task;
   const deliverable = deliverableFor(intent, undefined);
   return withAppToolWords("commands", () =>
     [
-      renderIntentBrief(intent, delivery),
+      found ? renderFollowupBrief({ goal: intent.goal, why: found.why, filedBy: "a crewmate", originTitle: found.originTitle, originKey: found.originKey }, delivery) : renderIntentBrief(intent, delivery),
       ...(deliverable === "change" ? [renderRigorSection(rigor)] : []),
       ...(intent.userWords !== "" ? [renderFiledAtLine(createdAt)] : []),
       ...(deliverable === "answer" ? [renderAnswerShapeSection()] : []),

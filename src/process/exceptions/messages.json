@@ -11,6 +11,24 @@
       "upstream": "import(\"../storage/usageStore\").UsageStore",
       "crew": "import(\"../../../local/core/storage/usageStore.ts\").UsageStore",
       "reason": "The usage ledger is mechanism: the type of a task's latest usage row comes from Crew's stand-in. A plumbing entry cannot carry this line, since the type names its method by a string. A type only; no word an agent reads changes."
+    },
+    {
+      "file": "src/core/orchestrator/hostOps.ts",
+      "upstream": "It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part",
+      "crew": "It starts when that work closes, once its start policy is when-ready. When only part",
+      "reason": "Crew merges no batches and has no needs_merge: a queued task starts by itself only under the policy when-ready, once what it waits on is done."
+    },
+    {
+      "file": "src/core/orchestrator/hostOps.ts",
+      "upstream": "On the captain’s request, use ${seatTool(\"update_task\")} start_again to create a replacement.",
+      "crew": "On the captain’s request, file its work again with ${seatTool(\"create_task\")}.",
+      "reason": "Crew's update_task has no start_again: dropped work is filed as a new task."
+    },
+    {
+      "file": "src/core/orchestrator/taskDrop.ts",
+      "upstream": "while it is still working. Interrupt it first, or pass confirm true after the captain chooses.",
+      "crew": "while it is still working. Wait until its turn ends, or have the captain interrupt it in its tab.",
+      "reason": "Pomade ends no agent that is on a turn, so confirm does not pass this in Crew, and interrupt_crewmate is not built."
     }
   ]
 }

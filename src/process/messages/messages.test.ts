@@ -27,7 +27,7 @@ const SOURCE_NAME = /infinitary/i;
 function expectIndexed(entry: MessageFacts): void {
   expect(entry.occasion.trim()).not.toBe("");
   expect(entry.occasion).not.toContain("\n");
-  expect([2, 4, 8, 9, "none"]).toContain(entry.step);
+  expect([2, 4, 5, 8, 9, "none"]).toContain(entry.step);
 }
 
 describe("the wake index", () => {

@@ -30,6 +30,7 @@ import { tabOfAgent } from "./cardAgents.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import type { CrewmateCalls } from "./crewmateCalls.ts";
 import type { EndCrewmate } from "./endCrewmate.ts";
+import type { FirstMateCalls } from "./firstMateCalls.ts";
 import { agentTextProblem, type KeptTexts } from "./keptTexts.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 import type { Starts } from "./startCrewmate.ts";
@@ -45,6 +46,7 @@ export type TaskServiceOptions = {
   starts: Pick<Starts, "start">;
   /** What a crewmate says of its own task. */
   crewmateCalls: CrewmateCalls;
+  firstMateCalls: FirstMateCalls;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
   /** Ends the crewmate of a task. */
@@ -64,7 +66,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, crewmateCalls, messages, end, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, crewmateCalls, firstMateCalls, messages, end, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -121,6 +123,14 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, me
       return answer(crewmateCalls[verb](caller, request.params, (await agentTabs()?.list()) ?? []));
     };
 
+  /** A call a first mate makes on any task. */
+  const byFirstMate =
+    (verb: keyof FirstMateCalls): ApiHandler =>
+    async (raw) => {
+      const request = paramsOf(raw);
+      return answer(await firstMateCalls[verb](callerOf(request) ?? invalid("caller is missing."), request.params));
+    };
+
   const handlers: Record<string, ApiHandler> = {
     [TASK_METHODS.start]: async (raw) => {
       const request = paramsOf(raw);
@@ -150,6 +160,10 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, me
     [TASK_METHODS.report]: byCrewmate("report"),
     [TASK_METHODS.progress]: byCrewmate("progress"),
     [TASK_METHODS.followup]: byCrewmate("followup"),
+    [TASK_METHODS.create]: byFirstMate("create"),
+    [TASK_METHODS.update]: byFirstMate("update"),
+    [TASK_METHODS.link]: byFirstMate("link"),
+    [TASK_METHODS.settle]: byFirstMate("settle"),
 
     [TASK_METHODS.query]: async (raw) => {
       const request = paramsOf(raw);

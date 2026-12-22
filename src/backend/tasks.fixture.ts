@@ -82,6 +82,7 @@ export function testGit(workspace: string, told: (worktree: string) => void): Te
     uncommitted: (folder) => Promise.resolve(dirty.get(folder) ?? 0),
     ahead: (_repo, branch) => Promise.resolve(landed.some(({ tip }) => tip === tips.get(branch)) ? 0 : (messages.get(branch)?.length ?? 0)),
     messages: (_repo, branch) => Promise.resolve([...(messages.get(branch) ?? [])]),
+    isOnMain: (_repo, commit) => Promise.resolve(landed.some((each) => each.commit === commit) ? true : [...tips.values()].includes(commit) ? false : undefined),
     parents: (_repo, commit) => Promise.resolve([parents.get(commit)].filter((parent) => parent !== undefined)),
     merge(_repo, branch, message) {
       asked.push(`merge ${branch}`);

@@ -56,6 +56,8 @@ export type Git = {
   ahead(repo: string, branch: string): Promise<number>;
   /** The messages of those commits, the oldest first, merges left out; without the commits `besides` has as well. */
   messages(repo: string, branch: string, besides?: string): Promise<string[]>;
+  /** Whether a commit is in the main branch; undefined when the repository has no such commit. */
+  isOnMain(repo: string, commit: string): Promise<boolean | undefined>;
   /** The parents of a commit. */
   parents(repo: string, commit: string): Promise<string[]>;
   /**
@@ -161,6 +163,10 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
         .split("\0")
         .map((message) => message.trim())
         .filter((message) => message !== ""),
+    async isOnMain(repo, commit) {
+      if ((await git(repo, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`)).code !== 0) return undefined;
+      return (await git(repo, "merge-base", "--is-ancestor", commit, await mainOf(repo))).code === 0;
+    },
     parents: async (repo, commit) => (await asked("read a commit", repo, "rev-list", "--parents", "-n", "1", commit)).trim().split(" ").slice(1),
     async merge(repo, branch, message) {
       const tip = await versionOf(repo, branch);

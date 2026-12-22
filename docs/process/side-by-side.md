@@ -322,9 +322,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (150)
+## Messages (157)
 
-### Ported (97)
+### Ported (103)
 
 | Infinitary | Crew |
 |---|---|
@@ -343,13 +343,17 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/crewSession.ts` | `src/process/ported/core/orchestrator/crewSession.ts` |
 | `src/core/orchestrator/crewStartedWords.ts` | `src/process/ported/core/orchestrator/crewStartedWords.ts` |
 | `src/core/orchestrator/deliveryWakes.ts` | `src/process/ported/core/orchestrator/deliveryWakes.ts` |
+| `src/core/orchestrator/doneClose.ts` | `src/process/ported/core/orchestrator/doneClose.ts` |
 | `src/core/orchestrator/endedCards.ts` | `src/process/ported/core/orchestrator/endedCards.ts` |
+| `src/core/orchestrator/firstmateTaskTools.ts` | `src/process/ported/core/orchestrator/firstmateTaskTools.ts` |
 | `src/core/orchestrator/handedPictures.ts` | `src/process/ported/core/orchestrator/handedPictures.ts` |
 | `src/core/orchestrator/heldMergeWake.ts` | `src/process/ported/core/orchestrator/heldMergeWake.ts` |
 | `src/core/orchestrator/holds.ts` | `src/process/ported/core/orchestrator/holds.ts` |
+| `src/core/orchestrator/hostOps.ts` | `src/process/ported/core/orchestrator/hostOps.ts` |
 | `src/core/orchestrator/idleLadder.ts` | `src/process/ported/core/orchestrator/idleLadder.ts` |
 | `src/core/orchestrator/idleWakes.ts` | `src/process/ported/core/orchestrator/idleWakes.ts` |
 | `src/core/orchestrator/inPlaceBriefs.ts` | `src/process/ported/core/orchestrator/inPlaceBriefs.ts` |
+| `src/core/orchestrator/intake.ts` | `src/process/ported/core/orchestrator/intake.ts` |
 | `src/core/orchestrator/intentBrief.ts` | `src/process/ported/core/orchestrator/intentBrief.ts` |
 | `src/core/orchestrator/jobWakes.ts` | `src/process/ported/core/orchestrator/jobWakes.ts` |
 | `src/core/orchestrator/mainCheckWake.ts` | `src/process/ported/core/orchestrator/mainCheckWake.ts` |
@@ -372,6 +376,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/startWakes.ts` | `src/process/ported/core/orchestrator/startWakes.ts` |
 | `src/core/orchestrator/storyHostWords.ts` | `src/process/ported/core/orchestrator/storyHostWords.ts` |
 | `src/core/orchestrator/tagSuggestionNote.ts` | `src/process/ported/core/orchestrator/tagSuggestionNote.ts` |
+| `src/core/orchestrator/taskDrop.ts` | `src/process/ported/core/orchestrator/taskDrop.ts` |
 | `src/core/orchestrator/turnWakes.ts` | `src/process/ported/core/orchestrator/turnWakes.ts` |
 | `src/core/orchestrator/unknownRepoRefusal.ts` | `src/process/ported/core/orchestrator/unknownRepoRefusal.ts` |
 | `src/core/orchestrator/waitingWords.ts` | `src/process/ported/core/orchestrator/waitingWords.ts` |
@@ -393,6 +398,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/tasks/firstmateTasks.ts` | `src/process/ported/core/tasks/firstmateTasks.ts` |
 | `src/core/tasks/taskDeliveries.ts` | `src/process/ported/core/tasks/taskDeliveries.ts` |
 | `src/core/tasks/taskGraph.ts` | `src/process/ported/core/tasks/taskGraph.ts` |
+| `src/core/tasks/taskLinkWrites.ts` | `src/process/ported/core/tasks/taskLinkWrites.ts` |
 | `src/core/tasks/taskResult.ts` | `src/process/ported/core/tasks/taskResult.ts` |
 | `src/core/tasks/waitCycles.ts` | `src/process/ported/core/tasks/waitCycles.ts` |
 | `src/shared/attachments.ts` | `src/process/ported/shared/attachments.ts` |
@@ -433,7 +439,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/reportIntake.ts` | Held at `src/process/ported/core/orchestrator/reportIntake.ts`. Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four. |
 | `src/core/orchestrator/settleRefusals.ts` | Held at `src/process/ported/core/orchestrator/settleRefusals.ts`. One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label. |
 
-### Not ported (51)
+### Not ported (52)
 
 | Infinitary | Why |
 |---|---|
@@ -450,6 +456,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/seat.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seat.ts): the notice wakes read its pause class. The module is the first mate's seat: the session it runs in, mechanism. |
 | `src/core/orchestrator/seatDigest.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seatDigest.ts): the notice wakes read its turn digest type. Making the digest is mechanism. |
 | `src/core/orchestrator/settleCardFacts.ts` | What the app draws on a merge card from its task's record, mechanism. Crew holds the type of why a card is behind in a stand-in under src/process/local/ at the mirrored path, and writes the held line itself with the ported words (src/cards/heldMerge.ts). |
+| `src/core/orchestrator/settleService.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/settleService.ts): the refusals of a settle read how a task's status is said. Settling a task is mechanism. |
 | `src/core/orchestrator/threadWords.ts` | The feed's lines the captain reads (a firstmate_note broadcast to the app's window), not words served to an agent. |
 | `src/core/pi/fontFaces.ts` | Finds the font files a card's style sheets name: mechanism, with no words. Crew keeps no copies of fonts. |
 | `src/core/placed/crewMemoryNotices.ts` | Crew holds it only as a stand-in (src/process/local/core/placed/crewMemoryNotices.ts): the job wakes read its memory notice facts. Watching a computer's memory is mechanism. |

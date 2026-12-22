@@ -4,6 +4,7 @@ import type { PlanChange } from "../../../local/shared/planParts.ts";
 import { CLASSIFIABLE_KINDS } from "@shared/routingPolicy";
 import { SHORT_TITLE_MAX, SHORT_TITLE_WORDS } from "@shared/taskTitle";
 import { Type } from "../../../local/typebox.ts";
+import { seatTool } from "../axi/appToolWords";
 import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
 import { START_DIRECTION_HOLDS } from "../prompts/startDirection";
 import { ANSWER_WHOLE_MAX_CHARACTERS } from "../../../local/core/session/answerFiles.ts";
@@ -770,4 +771,10 @@ export const PORTED_WORDS = {
   // upstream line 1465
   offsetNeedsField: () =>
       "offset applies only with a field.",
+  // upstream line 229
+  waitsUndeclared: ({ verb }: { verb: string }) =>
+    `Nothing was ${verb}. Queued work must declare blocked_by in this call, as ${seatTool("create_task")}'s blocked_by says.`,
+  // upstream line 882
+  dropNeedsReason: () =>
+        "reason is required when dropping a task.",
 };

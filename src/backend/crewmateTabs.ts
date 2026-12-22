@@ -1,5 +1,6 @@
-// Keeps each active task's record on the tab and the session its crewmate is in now, and the agent that started
-// it. A start knows the crewmate's tab alone: Pomade tells the session once the agent has its first prompt.
+// Keeps the record of each task that has not closed on the tab and the session its crewmate is in now, and the
+// agent that started it. A start knows the crewmate's tab alone: Pomade tells the session once the agent has its
+// first prompt.
 
 import type { AgentTabChangedPayload, AgentTabInfo } from "pomade-kit/protocol";
 
@@ -37,7 +38,8 @@ export function crewmateTabs({ files, index, now = Date.now }: { files: TaskFile
     return read.status === "ok" ? read.task : undefined;
   };
   const follow = (change: Pick<AgentTabChangedPayload, "tab" | "session">): void => {
-    for (const row of index.list({ state: "active" }).tasks) {
+    // An open task has a starter too when it starts by itself.
+    for (const row of [...index.list({ state: "active" }).tasks, ...index.list({ state: "open" }).tasks]) {
       if (row.status !== "ok" || (![row.tabId, row.starterTabId].includes(change.tab.tabId) && ![row.sessionId, row.starterSessionId].includes(change.tab.sessionId))) continue;
       const task = recordOf(folderOfPath(row.path));
       const crewmate = task?.crewmate && movedTo(task.crewmate, change);

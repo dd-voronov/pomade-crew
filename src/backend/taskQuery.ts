@@ -77,6 +77,8 @@ export function queryTasks({ files, index }: { files: TaskFiles; index: TaskInde
     const keysOf = (tasks: readonly TaskRecord[]): string[] => tasks.map((each) => each.key);
     const [waits, blocks, found] = [openWaits(files, index, task), all.filter((each) => isOpen(each) && each.waitsOn?.includes(task.id)), all.filter((each) => each.discoveredFrom === task.id)];
     const origin = all.find(({ id }) => id === task.discoveredFrom);
+    const related = all.filter((each) => task.relatedTo?.includes(each.id) || each.relatedTo?.includes(task.id));
+    const carrier = all.find(({ id }) => id === task.replacedBy);
     const plan = planIn(history);
     const brief = files.text(`${folder}/${BRIEF_FILE}`);
     return {
@@ -87,6 +89,8 @@ export function queryTasks({ files, index }: { files: TaskFiles; index: TaskInde
       ...(waits.length > 0 ? { blocked_by: keysOf(waits) } : {}),
       ...(blocks.length > 0 ? { blocks: keysOf(blocks) } : {}),
       ...(origin ? { discovered_from: [origin.key] } : {}),
+      ...(related.length > 0 ? { related: keysOf(related) } : {}),
+      ...(carrier ? { replaced_by: [carrier.key] } : {}),
       ...(found.length > 0 ? { follow_ups: `${found.filter(isOpen).length} open of ${found.length}: ${keysOf(found).join(", ")}` } : {}),
       ...(last ? { outcome: last.text, reports: reports.map(reportRow) } : {}),
       ...(last?.summary !== undefined ? { outcome_summary: last.summary } : {}),

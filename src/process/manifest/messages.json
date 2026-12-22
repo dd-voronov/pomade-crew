@@ -2911,6 +2911,626 @@
       "upstream": "src/shared/writeAsk.ts",
       "state": "not-ported",
       "reason": "Crew holds it only as a stand-in (src/process/local/shared/writeAsk.ts): the wakes read its outcome type. Asking to write somewhere outside is mechanism."
+    },
+    {
+      "upstream": "src/core/orchestrator/intake.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/intake.ts",
+      "cut": {
+        "lines": [
+          [1, 14],
+          [16, 22],
+          [24, 55],
+          [57, 179],
+          [185, 1405]
+        ],
+        "why": "Filing, linking and dropping tasks is mechanism; the words of a start behind other work are ported whole, and the answers and refusals come through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { keepAppToolMentions, seatTool, seatWords } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { seatTool, seatWords } from \"../axi/appToolWords\";"
+          ],
+          "why": "KeepAppToolMentions was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { TaskGate, TaskRecord, TaskStartPolicy } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in; the rest was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import { describeStatus } from \"./settleService\";"
+          ],
+          "ported": [
+            "import { describeStatus } from \"../../../local/core/orchestrator/settleService.ts\";"
+          ],
+          "why": "describeStatus reads a task's record, mechanism: served by Crew's stand-in."
+        }
+      ],
+      "words": {
+        "why": "What create_task, update_task drop and link_tasks answer and refuse, which the first mate reads.",
+        "lift": [
+          {
+            "name": "unknownTask",
+            "line": 976,
+            "inputs": [
+              "ref: string",
+              "param: string"
+            ]
+          },
+          {
+            "name": "linkBlocks",
+            "line": 170,
+            "inputs": [
+              "a: string",
+              "b: string"
+            ]
+          },
+          {
+            "name": "linkRelated",
+            "line": 172,
+            "inputs": [
+              "a: string",
+              "b: string"
+            ]
+          },
+          {
+            "name": "linkDiscovered",
+            "line": 174,
+            "inputs": [
+              "a: string",
+              "b: string"
+            ]
+          },
+          {
+            "name": "linkReplaced",
+            "line": 176,
+            "inputs": [
+              "a: string",
+              "b: string"
+            ]
+          },
+          {
+            "name": "linkKnown",
+            "line": 1242,
+            "inputs": [
+              "phrase: string"
+            ]
+          },
+          {
+            "name": "linkRecorded",
+            "line": 1247,
+            "inputs": [
+              "phrase: string"
+            ]
+          },
+          {
+            "name": "linkMissing",
+            "line": 1260,
+            "inputs": [
+              "phrase: string"
+            ]
+          },
+          {
+            "name": "linkRemoved",
+            "line": 1264,
+            "inputs": [
+              "phrase: string"
+            ]
+          },
+          {
+            "name": "dropHeldLead",
+            "line": 1284,
+            "inputs": [
+              "handle: string"
+            ]
+          },
+          {
+            "name": "dropCarriedWay",
+            "line": 1287,
+            "inputs": [
+              "who: string",
+              "key: string",
+              "by: string"
+            ]
+          },
+          {
+            "name": "dropDiscardWay",
+            "line": 1289,
+            "inputs": []
+          },
+          {
+            "name": "dropHeldWaits",
+            "line": 1295,
+            "inputs": [
+              "lead: string",
+              "names: string",
+              "key: string",
+              "one: boolean",
+              "carried: (who: string, by?: string) => string",
+              "discard: string"
+            ]
+          },
+          {
+            "name": "dropHeld",
+            "line": 1302,
+            "inputs": [
+              "lead: string",
+              "carried: (who: string) => string",
+              "discard: string"
+            ]
+          },
+          {
+            "name": "alreadyClosed",
+            "line": 1334,
+            "inputs": [
+              "handle: string",
+              "record: TaskRecord"
+            ]
+          },
+          {
+            "name": "closedCarriedOn",
+            "line": 1400,
+            "inputs": [
+              "handle: string",
+              "other: string",
+              "named: string"
+            ]
+          },
+          {
+            "name": "dropped",
+            "line": 1401,
+            "inputs": [
+              "dropped: readonly unknown[]",
+              "handle: string",
+              "named: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/doneClose.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/doneClose.ts",
+      "cut": {
+        "lines": [
+          [1, 5],
+          [7, 9],
+          [11, 20],
+          [22, 890]
+        ],
+        "why": "Closing a task as done, with its checks and the reads of what was delivered, is mechanism; its refusals and answers come through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { seatTool, seatWords } from \"../axi/appToolWords\";"
+          ],
+          "ported": [
+            "import { seatTool } from \"../axi/appToolWords\";"
+          ],
+          "why": "SeatWords was read only by what the cut leaves out."
+        },
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { describeStatus, type SettleService } from \"./settleService\";"
+          ],
+          "ported": [
+            "import { describeStatus } from \"../../../local/core/orchestrator/settleService.ts\";"
+          ],
+          "why": "describeStatus reads a task's record, mechanism: served by Crew's stand-in; SettleService was read only by what the cut leaves out."
+        }
+      ],
+      "words": {
+        "why": "What settle_task done answers and refuses, which the first mate reads.",
+        "lift": [
+          {
+            "name": "refused",
+            "line": 178,
+            "inputs": [
+              "handle: string",
+              "why: string"
+            ]
+          },
+          {
+            "name": "underWay",
+            "line": 187,
+            "inputs": []
+          },
+          {
+            "name": "alreadyClosed",
+            "line": 666,
+            "inputs": [
+              "record: TaskRecord"
+            ]
+          },
+          {
+            "name": "needsWhy",
+            "line": 195,
+            "inputs": []
+          },
+          {
+            "name": "needsCarrier",
+            "line": 199,
+            "inputs": []
+          },
+          {
+            "name": "needsRelease",
+            "line": 209,
+            "inputs": []
+          },
+          {
+            "name": "needsResult",
+            "line": 211,
+            "inputs": []
+          },
+          {
+            "name": "needsDelivery",
+            "line": 217,
+            "inputs": []
+          },
+          {
+            "name": "deliveryUnread",
+            "line": 95,
+            "inputs": [
+              "named: string"
+            ]
+          },
+          {
+            "name": "cardAsks",
+            "line": 343,
+            "inputs": [
+              "asking: { title: string }"
+            ]
+          },
+          {
+            "name": "stillWorking",
+            "line": 400,
+            "inputs": []
+          },
+          {
+            "name": "notReported",
+            "line": 414,
+            "inputs": []
+          },
+          {
+            "name": "ownOpenCarried",
+            "line": 126,
+            "inputs": []
+          },
+          {
+            "name": "ownOpen",
+            "line": 128,
+            "inputs": [
+              "upstream: boolean",
+              "name: string",
+              "carried: string"
+            ]
+          },
+          {
+            "name": "notMerged",
+            "line": 709,
+            "inputs": []
+          },
+          {
+            "name": "notStarted",
+            "line": 727,
+            "inputs": []
+          },
+          {
+            "name": "workNotMerged",
+            "line": 735,
+            "inputs": []
+          },
+          {
+            "name": "commitMissing",
+            "line": 467,
+            "inputs": [
+              "short: string"
+            ]
+          },
+          {
+            "name": "commitRead",
+            "line": 473,
+            "inputs": [
+              "on: boolean",
+              "short: string"
+            ]
+          },
+          {
+            "name": "ownPullOpen",
+            "line": 503,
+            "inputs": [
+              "why: string | undefined",
+              "name: string"
+            ]
+          },
+          {
+            "name": "carriedBy",
+            "line": 540,
+            "inputs": [
+              "carrier: { key: string; id: string }"
+            ]
+          },
+          {
+            "name": "evidenceNamed",
+            "line": 561,
+            "inputs": [
+              "why: string | undefined",
+              "evidence: string"
+            ]
+          },
+          {
+            "name": "mergedIn",
+            "line": 795,
+            "inputs": [
+              "name: string"
+            ]
+          },
+          {
+            "name": "closedMerged",
+            "line": 801,
+            "inputs": [
+              "handle: string",
+              "merged: { text: string }",
+              "factLine: string"
+            ]
+          },
+          {
+            "name": "closedAs",
+            "line": 811,
+            "inputs": [
+              "handle: string",
+              "close: { reason: string }",
+              "words: string | undefined",
+              "factLine: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/hostOps.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/hostOps.ts",
+      "cut": {
+        "lines": [
+          [1, 9],
+          [11, 39],
+          [41, 41],
+          [43, 55],
+          [57, 1350]
+        ],
+        "why": "The app's own operations are mechanism; why a start is refused comes through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { describeStatus } from \"./settleService\";"
+          ],
+          "ported": [
+            "import { describeStatus } from \"../../../local/core/orchestrator/settleService.ts\";"
+          ],
+          "why": "describeStatus reads a task's record, mechanism: served by Crew's stand-in."
+        }
+      ],
+      "words": {
+        "why": "Why update_task start_now starts nothing, which the first mate reads.",
+        "lift": [
+          {
+            "name": "startWaits",
+            "line": 71,
+            "inputs": [
+              "handle: string",
+              "named: string[]"
+            ]
+          },
+          {
+            "name": "startWaitsOpen",
+            "line": 80,
+            "inputs": [
+              "waits: string"
+            ]
+          },
+          {
+            "name": "startWaitsDropped",
+            "line": 85,
+            "inputs": [
+              "waits: string",
+              "plural: (list: TaskRecord[]) => string",
+              "dead: TaskRecord[]",
+              "edges: string",
+              "rest: string"
+            ]
+          },
+          {
+            "name": "startNotOpen",
+            "line": 916,
+            "inputs": [
+              "handle: string",
+              "record: TaskRecord",
+              "audience: string"
+            ]
+          },
+          {
+            "name": "startUnderWay",
+            "line": 924,
+            "inputs": [
+              "handle: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/taskDrop.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/taskDrop.ts",
+      "cut": {
+        "lines": [
+          [1, 12],
+          [14, 18],
+          [20, 281]
+        ],
+        "why": "Dropping a task is mechanism; its refusals come through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import type { TaskRecord } from \"../storage/taskRecords\";"
+          ],
+          "ported": [
+            "import type { TaskRecord } from \"../../../local/core/storage/taskRecords.ts\";"
+          ],
+          "why": "TaskRecord is a type only, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { describeStatus } from \"./settleService\";"
+          ],
+          "ported": [
+            "import { describeStatus } from \"../../../local/core/orchestrator/settleService.ts\";"
+          ],
+          "why": "describeStatus reads a task's record, mechanism: served by Crew's stand-in."
+        }
+      ],
+      "words": {
+        "why": "Why settle_task discard drops nothing, which the first mate reads.",
+        "lift": [
+          {
+            "name": "dropUnderWay",
+            "line": 99,
+            "inputs": [
+              "taskId: string",
+              "pending: string"
+            ]
+          },
+          {
+            "name": "dropClosed",
+            "line": 105,
+            "inputs": [
+              "taskId: string",
+              "record: TaskRecord"
+            ]
+          },
+          {
+            "name": "dropWorking",
+            "line": 119,
+            "inputs": [
+              "taskId: string",
+              "record: TaskRecord"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/tasks/taskLinkWrites.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/taskLinkWrites.ts",
+      "cut": {
+        "lines": [
+          [1, 353]
+        ],
+        "why": "Writing the links between tasks is mechanism; its refusal comes through the lifted words."
+      },
+      "words": {
+        "why": "What link_tasks refuses, which the first mate reads.",
+        "lift": [
+          {
+            "name": "linkSelf",
+            "line": 315,
+            "inputs": [
+              "type: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/firstmateTaskTools.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/firstmateTaskTools.ts",
+      "cut": {
+        "lines": [
+          [1, 995]
+        ],
+        "why": "Running the first mate's task tools is mechanism; their answers come through the lifted words."
+      },
+      "words": {
+        "why": "What create_task and update_task answer, which the first mate reads.",
+        "lift": [
+          {
+            "name": "startsNow",
+            "line": 234,
+            "inputs": []
+          },
+          {
+            "name": "planned",
+            "line": 238,
+            "inputs": [
+              "record: { key: string; title: string; id: string }",
+              "waiting: string | undefined",
+              "watched: { text: string } | undefined",
+              "stop: { ok: boolean; text: string } | undefined"
+            ]
+          },
+          {
+            "name": "unchanged",
+            "line": 584,
+            "inputs": [
+              "record: { key: string; id: string }"
+            ]
+          },
+          {
+            "name": "updated",
+            "line": 619,
+            "inputs": [
+              "now: { key: string } | undefined",
+              "record: { id: string }",
+              "changes: string[]",
+              "policyNote: string",
+              "wrote: string[]",
+              "repositoryMove: { text: string } | undefined",
+              "move: { text: string } | undefined",
+              "backlog: { text: string } | undefined",
+              "stopText: string | undefined"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/settleService.ts",
+      "state": "not-ported",
+      "reason": "Crew holds it only as a stand-in (src/process/local/core/orchestrator/settleService.ts): the refusals of a settle read how a task's status is said. Settling a task is mechanism."
     }
   ]
 }

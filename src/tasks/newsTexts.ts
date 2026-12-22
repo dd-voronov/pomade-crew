@@ -4,7 +4,7 @@
 
 import { AGENT_PROMPT_MAX } from "pomade-kit/protocol";
 
-import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
+import { withAppToolWords, withSeatWords } from "../process/ported/core/axi/appToolWords.ts";
 import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { renderWake, type WakeFacts } from "../process/ported/core/orchestrator/wakes.ts";
 import { PORTED_WORDS as OVERFLOW } from "../process/ported/core/overflow.ts";
@@ -59,7 +59,7 @@ export function reportNewsText(news: ReportNews): string {
       [
         starterLine(task.key),
         ...(stop ? [stopLine(stop, task.key)] : []),
-        ...(held.length > 0 ? [`In Crew \`steer_crewmate\` is \`${TASK_COMMAND} send\`; \`settle_task\` and \`link_tasks\` are not built.`] : []),
+        ...(held.length > 0 ? [`In Crew \`steer_crewmate\` is \`${TASK_COMMAND} send\`, \`settle_task\` is \`${TASK_COMMAND} settle\` and \`link_tasks\` is \`${TASK_COMMAND} link\`.`] : []),
         ...(result && !withResult ? [`Its result is too long for this text; it is in ${file}.`] : []),
       ].join("\n"),
       wake({
@@ -107,6 +107,10 @@ export function stallText(task: Named, { idleMs, nudged, last, gone }: { idleMs:
     ...(last !== undefined ? { last: { kind: "report" as const, excerpt: last } } : {}),
   })}`;
 }
+
+/** What the agent that had a task start by itself reads when it did not. */
+export const notStartedText = ({ key, title }: Named, reason: string): string =>
+  `This is Crew's news of task ${key}. You had it start by itself, so you are its first mate.\n\n${withSeatWords(() => true, () => renderWake({ facts: { kind: "queued-start-failed", task: { id: key, title }, error: reason, asked: true, open: true } }))}`;
 
 /** Asks a crewmate that ended its turn with no report for one. */
 export function nudgeText({ key, intent }: Pick<TaskRecord, "key" | "intent">): string {

@@ -590,7 +590,55 @@ Crew:
 import("../../../local/core/storage/usageStore.ts").UsageStore
 ```
 
-## 34. In `src/core/pi/cardTool.ts`
+## 34. In `src/core/orchestrator/hostOps.ts`
+
+Crew merges no batches and has no needs_merge: a queued task starts by itself only under the policy when-ready, once what it waits on is done.
+
+Infinitary:
+
+```text
+It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part
+```
+
+Crew:
+
+```text
+It starts when that work closes, once its start policy is when-ready. When only part
+```
+
+## 35. In `src/core/orchestrator/hostOps.ts`
+
+Crew's update_task has no start_again: dropped work is filed as a new task.
+
+Infinitary:
+
+```text
+On the captain’s request, use ${seatTool("update_task")} start_again to create a replacement.
+```
+
+Crew:
+
+```text
+On the captain’s request, file its work again with ${seatTool("create_task")}.
+```
+
+## 36. In `src/core/orchestrator/taskDrop.ts`
+
+Pomade ends no agent that is on a turn, so confirm does not pass this in Crew, and interrupt_crewmate is not built.
+
+Infinitary:
+
+```text
+while it is still working. Interrupt it first, or pass confirm true after the captain chooses.
+```
+
+Crew:
+
+```text
+while it is still working. Wait until its turn ends, or have the captain interrupt it in its tab.
+```
+
+## 37. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -608,7 +656,7 @@ Crew:
 export function requiredActionsDescription(role: EmitCardRole): string {
 ```
 
-## 35. In `src/core/pi/cardTool.ts`
+## 38. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -626,7 +674,7 @@ Crew:
 export const PLAN_PARTS_DESCRIPTION = `
 ```
 
-## 36. In `src/core/pi/cardTool.ts`
+## 39. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -644,7 +692,7 @@ Crew:
 export const BROWSER_BUTTON_DESCRIPTION = [
 ```
 
-## 37. In `src/core/pi/cardTool.ts`
+## 40. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -662,7 +710,7 @@ Crew:
 export const BROWSER_PAGE_DESCRIPTION = [
 ```
 
-## 38. In `src/core/pi/cardTool.ts`
+## 41. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -680,7 +728,7 @@ Crew:
 export const BROWSER_HANDOFF_DESCRIPTION = [
 ```
 
-## 39. In `src/core/pi/cardTool.ts`
+## 42. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -698,7 +746,7 @@ Crew:
 export const BROWSER_SIGN_IN_DESCRIPTION = [
 ```
 
-## 40. In `src/core/pi/crewTools.ts`
+## 43. In `src/core/pi/crewTools.ts`
 
 A crewmate of Crew runs in a tab of Pomade on this computer: it has no tile, waits for no room, and a start that fails says so in its answer.
 
@@ -714,7 +762,7 @@ Crew:
 it is starting now, in a background tab of Pomade${
 ```
 
-## 41. In `src/core/axi/appToolAnswers.ts`
+## 44. In `src/core/axi/appToolAnswers.ts`
 
 The calls of the shapes the cut leaves out: Crew serves none of those tools as a command, so none of their answers comes here.
 
@@ -746,4 +794,20 @@ Crew:
 
 ```text
     case "note_progress":
+```
+
+## 45. In `src/core/pi/taskTools.ts`
+
+Crew has neither guide: a first mate's guides come with its prompt.
+
+Infinitary:
+
+```text
+Follow HANDOFF and the plans guide. Queued work
+```
+
+Crew:
+
+```text
+Queued work
 ```

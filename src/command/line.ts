@@ -4,7 +4,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import type { Caller } from "../cards/api.ts";
-import { answerTaskAxiLine, type AxiArguments, type AxiCommand, type AxiFlagKind, type TaskAxiCli } from "../process/ported/core/axi/cli.ts";
+import { answerTaskAxiCommand, answerTaskAxiLine, type AxiArguments, type AxiCommand, type AxiFlagKind, type TaskAxiCli } from "../process/ported/core/axi/cli.ts";
 import { PORTED_WORDS as CHANNEL_WORDS } from "../process/ported/core/axi/crewCommandTool.ts";
 
 /** For a call that takes long: how long it may, and what to say when no answer came by then. */
@@ -71,7 +71,9 @@ export async function answerLine<Connection>(
     const call = await connect().catch(noAnswer);
     return { caller, ask: (method, params, options) => call(method, params, options).catch(noAnswer) };
   };
-  const answer = await answerTaskAxiLine(toolOf(reach), argv);
+  const tool = toolOf(reach);
+  // The whole line's own path keeps the word `update` for a launcher that updates itself; Crew's is a verb.
+  const answer = (await answerTaskAxiCommand(tool, argv)) ?? (await answerTaskAxiLine(tool, argv));
   if (unreachable !== undefined) return { exitCode: 1, stdout: unreachable };
   // One line break at the end, as Infinitary's launcher prints an answer.
   return { exitCode: answer.exitCode, stdout: answer.stdout.replace(/\n+$/, "\n") };

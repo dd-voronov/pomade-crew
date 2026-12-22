@@ -82,12 +82,18 @@ export type TaskRecord = {
   worktreeDir?: string;
   branch?: string;
   crewmate?: TaskAgent & { agentId: string };
-  /** The agent that started it. */
+  /** The agent that started it, or had it start by itself. */
   startedBy?: TaskAgent;
   /** The ids of the tasks it waits on: it goes on once each has closed. */
   waitsOn?: string[];
-  /** The id of the task whose crewmate found it and filed it. */
+  /** How an `open` task starts: by itself once what it waits on is done. Without it, only when an agent starts it. */
+  startPolicy?: "when-ready";
+  /** The id of the task it was found in. */
   discoveredFrom?: string;
+  /** The ids of tasks it has to do with; neither waits on the other. */
+  relatedTo?: string[];
+  /** The id of the task that does its work in its place. */
+  replacedBy?: string;
   /** The failing test it is about, by which a second filing of it is told. */
   testPath?: string;
   /** The JSON Schema the result of its crewmate's report must fit. */
@@ -150,7 +156,10 @@ const SHAPE: JsonSchema = {
     crewmate: { type: "object", additionalProperties: true, required: ["agentId", "tabId"], properties: { agentId: text, ...AGENT } },
     startedBy: { type: "object", additionalProperties: true, required: ["tabId"], properties: AGENT },
     waitsOn: { type: "array", items: text },
+    startPolicy: { type: "string", enum: ["when-ready"] },
     discoveredFrom: text,
+    relatedTo: { type: "array", items: text },
+    replacedBy: text,
     testPath: text,
     resultSchema: { type: "object", additionalProperties: true },
     pullRequest: { type: "object", additionalProperties: true, required: ["number", "url"], properties: { number: whole, url: text } },

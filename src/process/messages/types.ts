@@ -12,11 +12,11 @@ export type Receiver = "first mate" | "crewmate" | "first mate or crewmate" | "d
 
 /**
  * The step of plan pomade:P-038 that will send a message: 2, cards (the card command); 4, the Crew command (start a worker, its
- * report, refusals of incomplete work); 8, own agent sessions (the queue, delivery into a running
+ * report, refusals of incomplete work); 5, first mates (their commands on tasks); 8, own agent sessions (the queue, delivery into a running
  * turn, waits and wakes, steering); 9, strict steps (rigor, Careful review, merge cards and checks,
  * idle handling); `none` when no step of the plan sends it.
  */
-export type PlanStep = 2 | 4 | 8 | 9 | "none";
+export type PlanStep = 2 | 4 | 5 | 8 | 9 | "none";
 
 /** What the index says of every message. */
 export type MessageFacts = {

@@ -16,8 +16,8 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
 | the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; writes down what each crewmate's time goes to, and how long the Owner has a card in front of them; carries out Merge, Discard and Done on a crewmate's card, here or through a pull request on GitHub |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
-| the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, reads their tasks and sends them messages, by asking the backend |
-| the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend |
+| the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, files, changes, links and closes tasks, reads them and sends messages, by asking the backend |
+| the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend; also has the first mate's verbs on tasks, by the names its texts use |
 
 The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts` and `src/tasks/api.ts`; what they do is
@@ -61,7 +61,7 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
 | backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone, landings go on | none |
 | backend | `agentTab.changed` | a text that waits for that agent is tried again; the sessions of a crewmate and of the agent that started it are followed; a crewmate's turn begins or ends, and its state is written down; a landing that waits is tried again | none |
-| commands | `apps.call` of Crew's own API | cards: emit, close, reply, revise-action, show, list, search; crewmates: start, list, show, send, stop; a crewmate's own: report, progress, followup, tasks | none |
+| commands | `apps.call` of Crew's own API | cards: emit, close, reply, revise-action, show, list, search; crewmates: start, list, show, send, stop; tasks: create, update, link, settle; a crewmate's own: report, progress, followup, tasks | none |
 
 ## Stack
 

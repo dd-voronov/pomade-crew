@@ -12,11 +12,11 @@ import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/deliveryWords.ts";
-import { closedWithWordsText, type Closing, dependencyClosedText, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
+import { closedWithWordsText, type Closing, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
 import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
-import { ownerOfProject } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { CardStore } from "./emitCard.ts";
+import { afterClose } from "./closeTask.ts";
 import type { EndCrewmate } from "./endCrewmate.ts";
 import type { CrewmateTurns } from "./crewmateTurns.ts";
 import type { Git, NotDone } from "./git.ts";
@@ -29,7 +29,7 @@ import type { PullRequests } from "./pullRequests.ts";
 import { CREWMATE_MODE, nameTab } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
-import { openWaits, taskOfId, waitersOf } from "./taskWaits.ts";
+import { openWaits, taskOfId } from "./taskWaits.ts";
 
 /** What a step of the landing works on. */
 export type LandingPlace = BranchPlace & { task: TaskRecord; cardId: string };
@@ -118,6 +118,8 @@ export type TaskLandingsOptions = {
   /** Pomade; undefined while it is away. */
   host: () => LandingHost | undefined;
   mergeCards: Pick<MergeCards, "behind" | "hold" | "follow" | "isOffering">;
+  /** Whether an agent's call is closing the task: no press of its cards is taken meanwhile. */
+  isSettling?: (folder: string) => boolean;
   end: EndCrewmate;
   turns: Pick<CrewmateTurns, "forget">;
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
@@ -142,7 +144,7 @@ const pressOf = ({ place, revision }: Landing): string => `${place.cardId}@${rev
 const isCardEvent = (event: TaskEvent): event is Extract<TaskEvent, CardEvent> => event.kind === "landed" || event.kind === "discarded" || event.kind === "closed";
 
 export function taskLandings(options: TaskLandingsOptions): TaskLandings {
-  const { files, index, state, workspace, store, git, host, mergeCards, end, turns, messages, news, closed, changed, say, beforeMerge = nothingAdded, now = Date.now } = options;
+  const { files, index, state, workspace, store, git, host, mergeCards, end, turns, messages, news, closed, changed, say, beforeMerge = nothingAdded, isSettling = () => false, now = Date.now } = options;
   /** What there is on GitHub for a task: nothing for one that lands here. */
   const onGitHub = ({ delivery }: TaskRecord): PullRequests | undefined => (delivery === "direct-pr" ? options.pullRequests : undefined);
 
@@ -205,17 +207,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     return { ...pressed, kind: "closed", ...pullRequest, ...(kept && task.branch !== undefined ? { branch: task.branch } : {}) };
   };
 
-  /** Takes back the cards of a closed task that still wait: there is no crewmate to answer to. */
-  const retireCards = (task: TaskRecord): void => {
-    const owner = ownerOfProject(task.projectId);
-    const retired = store.index.list({ owner, state: "open" }).cards.flatMap((row) => {
-      const place = { owner, cardId: row.cardId };
-      if (row.status !== "ok" || row.taskId !== task.id || !store.files.withdraw(place, "Its task is closed.", now()).ok) return [];
-      store.index.follow(cardPaths(place).card);
-      return [place];
-    });
-    if (retired.length > 0) changed({ cards: retired });
-  };
+  const follows = afterClose({ files, index, store, turns, messages, changed, now });
 
   /**
    * What the agent that started the crewmate is told of a press that closed the task. As in Infinitary, a merge or a
@@ -342,10 +334,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       const outcome = kind === "discard" ? ("dropped" as const) : ("done" as const);
       put({ ...rest, ...(left.length > 0 ? { offers: left } : {}), ...(goesOn ? {} : { ...(pullRequest ? { pullRequest } : {}), status: outcome, closedAt: task.closedAt ?? now() }), updatedAt: now() });
       if (goesOn) return;
-      retireCards(task);
-      turns.forget(folder);
-      messages.drop(folder);
-      for (const waiter of waitersOf(files, index, task)) messages.deliver(taskFolderOf(waiter), dependencyClosedText(waiter, task, outcome), pressOf(landing));
+      follows(task, outcome, pressOf(landing));
       const told = startersNews(landing, task);
       if (told !== undefined) tellStarter(landing, task, told);
       closed();
@@ -430,12 +419,14 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       if (saved.state !== "open" || saved.revision !== revision) return take();
       const { folder, task } = own;
       if (operations.of(folder)) return UNDER_WAY;
+      if (isSettling(folder)) return SETTLING;
       if (mergeCards.isOffering(folder)) return OFFERING;
       if (task.status !== "active") return PRESS.choiceUnavailable({ reason: "task-closed", behind: undefined });
       const offer = kind === "merge" ? offerOf(task, place.cardId) : undefined;
       const refusal = kind === "merge" ? await mergeRefusal(own, offer) : undefined;
       if (refusal !== undefined) return refusal;
       if (chosen(offer?.leftOut, putBack).length !== putBack.length) return "The files that are left out are no longer those the card showed. Look at them again.";
+      if (isSettling(folder)) return SETTLING;
       if (mergeCards.isOffering(folder)) return OFFERING;
       const after = mergeAfter(saved.card.actions.filter(({ id }) => id === button)) ?? "close";
       const made = operations.press(
@@ -496,6 +487,8 @@ const withBack = (leftOut: readonly LeftOut[] = [], putBack: readonly FileVersio
 const inProject = (path: string, repoDir = ""): string => (repoDir !== "" && path.startsWith(`${repoDir}/`) ? path.slice(repoDir.length + 1) : path);
 
 const UNDER_WAY = "Crew is already carrying out your choice on another card of this task.";
+
+const SETTLING = "An agent is closing this task with Crew's command. Look at the card again in a moment.";
 
 const OFFERING = "The crewmate is putting a new version of a card of this task up. Press again when it is there.";
 

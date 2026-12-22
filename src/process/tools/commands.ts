@@ -16,7 +16,7 @@ export type CommandEntry = {
 
 export const COMMAND_INVENTORY: readonly CommandEntry[] = [
   { name: "pomade-crew", upstream: "infinitary-crew-axi", what: "The first mate's command on its crewmates: starts one, sends it a text, reads its state.", step: 4 },
-  { name: "pomade-crew-task", upstream: "infinitary-task-axi", what: "The crewmate's own command: report, progress, follow-ups, the task query. The first mate's verbs on tasks come with step 5.", step: 4 },
+  { name: "pomade-crew-task", upstream: "infinitary-task-axi", what: "The command on tasks: a crewmate's report, progress, follow-ups and task query, and the first mate's verbs that file, change, link and settle a task.", step: 4 },
   { name: "pomade-crew-card", upstream: "infinitary-card-axi", what: "Puts cards up and reads them.", step: 2 },
   { name: "pomade-crew-change", upstream: "infinitary-change-axi", what: "A change's story, its pull request, its checks and its merge card.", step: 9 },
   { name: "pomade-crew-app", upstream: "infinitary-app-axi", what: "The first mate's command on the app: its state, a project's place, schedules, integrations.", step: 5 },

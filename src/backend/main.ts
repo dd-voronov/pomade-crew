@@ -102,7 +102,7 @@ function start(root: string, state: string): void {
     say,
   });
   const { crewmates, messages, news, turns, states, starts, landings } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, messages, end: crew.end, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, end: crew.end, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex);
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
   const followCrewmates = async (): Promise<void> => {
@@ -112,6 +112,7 @@ function start(root: string, state: string): void {
     messages.tryAll();
     news.tryAll();
     landings.tryAll();
+    crew.queued.sweep();
     await turns.look();
   };
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));

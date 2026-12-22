@@ -9,6 +9,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import type { CardsChanged } from "../cards/api.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { type TaskTimes, taskTimes } from "../tasks/times.ts";
+import { ownerOfProject } from "./caller.ts";
 import type { CardTasks } from "./cardService.ts";
 import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
 import { crewmateCards } from "./crewmateCards.ts";
@@ -16,13 +17,18 @@ import { type CrewmateStates, crewmateStates } from "./crewmateStates.ts";
 import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
 import { type CrewmateTurns, crewmateTurns } from "./crewmateTurns.ts";
 import type { CardStore } from "./emitCard.ts";
+import { afterClose } from "./closeTask.ts";
 import { type EndCrewmate, endCrewmate } from "./endCrewmate.ts";
+import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
 import type { Git } from "./git.ts";
 import { type KeptTexts, keptTexts } from "./keptTexts.ts";
-import { type BeforeMergeCard, type MergeCards, mergeCards } from "./mergeCards.ts";
+import { type BeforeMergeCard, mergeAfter, type MergeCards, mergeCards } from "./mergeCards.ts";
 import { taskOfCaller } from "./ownTasks.ts";
 import type { PullRequests } from "./pullRequests.ts";
+import { type QueuedStarts, queuedStarts } from "./queuedStarts.ts";
+import { type SettleTask, settleTask } from "./settleTask.ts";
 import { crewmateStarts, type Starts } from "./startCrewmate.ts";
+import { taskEdits } from "./taskEdits.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { type BeforeMerge, type TaskLandings, taskLandings } from "./taskLandings.ts";
@@ -64,6 +70,8 @@ export type CrewParts = {
   end: EndCrewmate;
   starts: Starts;
   crewmateCalls: CrewmateCalls;
+  firstMateCalls: FirstMateCalls;
+  queued: QueuedStarts;
   /** What the cards' API asks of tasks. */
   cardTasks: CardTasks;
   /** Whether the task of this id has closed, or is gone. */
@@ -108,7 +116,11 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     turns,
     messages,
     news,
-    closed,
+    isSettling: (folder) => settling.isSettling(folder),
+    closed: () => {
+      closed();
+      queued.sweep();
+    },
     changed,
     say,
     now,
@@ -116,6 +128,32 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     ...(pullRequests ? { pullRequests } : {}),
   });
   const starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, say, now, ...(pullRequests ? { pullRequests } : {}) });
+  const queued = queuedStarts({ files, index, starts, connected: () => host() !== undefined, news, say, now });
+  const edits = taskEdits({ files, index, starts, now });
+  const follows = afterClose({ files, index, store, turns, messages, changed, now });
+  const settling: SettleTask = settleTask({
+    files,
+    index,
+    edits,
+    workspace,
+    git,
+    mergeCards: merge,
+    isLanding: landings.isLanding,
+    openCards: (task) =>
+      cards.open(task).flatMap(({ id, decides }) => {
+        const read = store.files.read({ owner: ownerOfProject(task.projectId), cardId: id });
+        return read.status === "ok" ? [{ title: read.saved.card.title, decides, merges: mergeAfter(read.saved.card.actions) !== undefined }] : [];
+      }),
+    end,
+    messages,
+    news,
+    afterClose: (...closing) => {
+      follows(...closing);
+      closed();
+    },
+    now,
+    ...(pullRequests ? { pullRequests } : {}),
+  });
   return {
     crewmates,
     messages,
@@ -127,6 +165,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     landings,
     end,
     starts,
+    firstMateCalls: firstMateCalls({ files, index, edits, settling, starts, queued, workspace, host, say, now }),
+    queued,
     crewmateCalls: crewmateCalls({ files, index, cards, turns, starts, now }),
     cardTasks: {
       ownTask: (caller, tabs) => taskOfCaller(files, index, caller, tabs),

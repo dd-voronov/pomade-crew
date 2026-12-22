@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, its times, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, its times, the first mate's edits: filing, changing, linking and closing a task, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -29,8 +29,8 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped`; and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
-| `crewmate.md`, `brief.md` | what the crewmate was given to read; a follow-up has its `brief.md` from its filing |
+| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped`, `created`, `changed`, `not-started` (a queued start failed), `settled` (closed on an agent's word); and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
+| `crewmate.md`, `brief.md` | what the crewmate was given to read; a filed task has its `brief.md` from its filing |
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
 The files are the truth and travel with the workspace. Only the backend writes them
@@ -48,6 +48,8 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `resultSchema?` | the JSON Schema a report's `result` must fit |
 | `waitsOn?` | the ids of the tasks it waits on; one that is closed holds nothing |
 | `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
+| `startPolicy?` | `when-ready` on a filed task that starts by itself; none is on request |
+| `relatedTo?`, `replacedBy?` | the ids of the tasks it is linked to; the id of the task that does its work |
 | `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, pushed?, lookedAt?, leftOut?, held? }` ("The merge card") |
 | `leftOut?` | every file Crew took out of the branch since its last landing, `{ path, hash, original, same, mode }`: `hash` is git's of the content, `original` the private file, from the workspace ("Private files") |
 | `pullRequest?` | `{ number, url }` of the pull request that shows its work; it goes when a merge leaves the task open, and stays on a closed one ("Pull requests") |
@@ -96,6 +98,10 @@ What cannot be undone is said in the refusal, and its note stays.
 **A start cut short** by a stop of the backend, or by Pomade closing while it opens the tab, leaves its note.
 When Pomade is ready Crew finishes it if an agent's tab is in the worktree, and undoes it if none is
 (`recover`).
+
+**A filed task** (status `open`) starts by the same steps, `startFiled` in the same file: its key, its words and its level
+are those of the record, and the model is chosen at the start. A follow-up's why stays in its brief. An undone start leaves
+the task filed as it was.
 
 **An agent** whose profile has Full autonomy off, or that the project does not offer, is refused by Pomade, and the
 refusal says what to do: nobody sits at a crewmate's terminal to answer a permission prompt.
@@ -194,6 +200,30 @@ writes nothing.
 
 `result_schema` is read by `src/process/local/typeboxSchema.ts`, a small JSON Schema checker; a start with a
 keyword it does not read is refused.
+
+## Filing, changing and closing a task
+
+What the first mate does to tasks, from any agent's terminal: `src/backend/firstMateCalls.ts` over `taskEdits.ts` (the
+links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusals and answers are Infinitary's;
+`src/tasks/firstMateCall.ts` picks the fields Crew has something behind.
+
+- **File** (`create`): a task with status `open` and a brief, with no worktree, branch or crewmate. It waits for
+  `--start-now` (`on-request`), or starts by itself (`when-ready`).
+- **Start** (`update --start-now`): refused while a task in its `waitsOn` is not `done`. One that was dropped holds the
+  start until its link is taken away: what it was waited on for will not come.
+- **Queued starts** (`when-ready`) are looked at after every close and when Pomade is ready. One that fails goes back to
+  `on-request`, and the agent that queued it is told why.
+- **Link:** `blocks`, `related`, `discovered-from`, `replaced-by`; `--remove` takes one away. A circle is refused. Whoever
+  waited on a replaced task waits on the one that does its work.
+- **Drop** (`update --drop`) closes a task nobody has started.
+- **Discard** (`settle --mode discard`) ends the crewmate, and removes the worktree, the branch and the open pull
+  request. Work that is not merged needs `--confirm`; files that are not committed refuse it always.
+- **Done** (`settle --mode done`) needs a `--why`, or the captain's own words. Refused without those words: a task whose
+  card asks the captain, that waits on an open task, whose crewmate works or has not reported, or whose work is
+  nowhere on main. A branch with work that is not on main stays, and so does an open pull request.
+- **A merge** is refused: it is the captain's press on the merge card.
+- **After any close** the tasks that waited hear of it as after a landing ("Landing"). A settle, a press on the task's
+  card and a new version of that card exclude one another; an edit is refused while the task's start is on its way.
 
 ## Who hears a report
 
@@ -474,6 +504,12 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `send <task> <text>` | a message to its crewmate |
 | `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
 
+| `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
+| `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
+| `link` | `--from`, `--to`, `--type blocks\|related\|discovered-from\|replaced-by`, `--remove` |
+| `settle --task-id <task>` | `--mode done\|discard`, `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm` |
+| `status [<task>]` | the crew's tasks as the first mate's texts read them, or one |
+
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
 everywhere. `start` waits up to 60 seconds; past that it says to look at `list` before starting again.
 
@@ -487,13 +523,16 @@ verb it lists its verbs.
 | `followup` | `--title`, `--short-title`, `--goal`, `--why`, `--blocks-me`, `--test-failure`, `--test-path` |
 | `tasks` | `--key` with `--field` and `--offset`; or a list by `--project`, `--status`, `--text`, `--limit` (100 at most) |
 
-A verb the ported texts name and Crew does not have (`program`) answers that it is not built.
+It also has `create`, `update`, `link` and `settle`, the names the first mate's texts call them by.
+
+A verb the ported texts name and Crew does not have (`interrupt`, `log`, `flag-missed`; `move`, `open-work`, `program`)
+answers that it is not built.
 
 ## The API
 
 Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
 `tasks.query` answer every caller, and `tasks.read` has the task's `times`; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.report`, `tasks.progress` and
-`tasks.followup` Crew alone ([cards](cards.md), "The API").
+`tasks.followup`, `tasks.create`, `tasks.update`, `tasks.link` and `tasks.settle` Crew alone ([cards](cards.md), "The API").
 
 ## Tests
 
@@ -515,6 +554,10 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
 
+- Unit, over real task files: each refusal of the first mate's calls and that it changes nothing, starts of filed tasks,
+  queued starts, links and waits, both closes.
+- `e2e/first-mate.spec.ts`: tasks filed, linked, started and closed from a terminal, a follow-up that held a merge card, a
+  filed task's start cut short, Discard, and a verb that is not built.
 - `e2e/models.spec.ts`: over the same parts and a stand-in for the Agents app (`e2e/support/agentsApp.ts`): the model and
   effort of each level, a model used up, all of them used up, no Agents app, and a crewmate that comes back.
 
@@ -541,10 +584,13 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   agent's own model and effort.
 - With `local-only`, a commit made between the last look at the branch and the merge lands with it. The crewmate is
   ended by then, so only another hand makes one.
-- A follow-up can be neither started nor closed, so one filed with `--blocks-me`, or named in `--waits-on`, keeps the
-  task that waits on it from a merge card that would close it. A merge after which the work goes on is not held.
+- An open task that one at work waits on keeps it from a merge card that would close it, until it is closed or the link
+  is taken away. A merge after which the work goes on is not held.
+- Any agent in a Pomade terminal can change and close any project's tasks.
+- `settle --delivered-in` takes a commit: Crew does not read a pull request by its number.
+- `settle --mode discard` cannot remove files that are not committed.
 - A landing is kept on one Mac. A press made there does not go on from another.
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
-- The ported texts name things Crew does not have: `responses`, `link_tasks`, `settle_task`.
+- The ported texts name things Crew does not have, such as `responses`.
 - `tasks` lists 100 at most, with no next page.
 - No event tells that a task changed, and no screen lists tasks: the Owner sees a task through its crewmate's cards.

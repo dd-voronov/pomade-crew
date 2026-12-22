@@ -15,6 +15,7 @@ import { startWakes } from "./wakes/start.ts";
 import { turnWakes } from "./wakes/turn.ts";
 import { LIFTED_ENTRIES } from "./lifted.ts";
 import { CREW_BRIEF_ENTRIES } from "./liftedBrief.ts";
+import { FIRSTMATE_TASK_ENTRIES } from "./liftedFirstMate.ts";
 import { CARD_PICTURE_ENTRIES } from "./liftedPictures.ts";
 import { REPORT_INTAKE_ENTRIES } from "./liftedReport.ts";
 import { TASK_CARD_ENTRIES } from "./liftedTaskCards.ts";
@@ -61,4 +62,5 @@ export const WORD_INDEX: readonly WordEntry[] = [
   ...CREW_BRIEF_ENTRIES,
   ...CARD_PICTURE_ENTRIES,
   ...TASK_CARD_ENTRIES,
+  ...FIRSTMATE_TASK_ENTRIES,
 ];

@@ -143,10 +143,6 @@
             362
           ],
           [
-            367,
-            369
-          ],
-          [
             516,
             548
           ],
@@ -258,7 +254,7 @@
             11
           ],
           [
-            14,
+            15,
             15
           ],
           [
@@ -392,7 +388,7 @@
         "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
       },
       "words": {
-        "why": "The tasks tool's refusals of a call whose fields do not go together.",
+        "why": "The refusals of a call whose fields do not go together, of the tasks tool, create_task and update_task.",
         "lift": [
           {
             "name": "fieldNeedsKey",
@@ -402,6 +398,18 @@
           {
             "name": "offsetNeedsField",
             "line": 1465,
+            "inputs": []
+          },
+          {
+            "name": "waitsUndeclared",
+            "line": 229,
+            "inputs": [
+              "verb: string"
+            ]
+          },
+          {
+            "name": "dropNeedsReason",
+            "line": 882,
             "inputs": []
           }
         ]

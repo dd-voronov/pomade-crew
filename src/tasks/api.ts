@@ -26,6 +26,14 @@ export const TASK_METHODS = {
   followup: "tasks.followup",
   /** `CrewmateRequest` → `CrewmateAnswer`: one task by key, or a list by filters, as text for an agent. */
   query: "tasks.query",
+  /** `CrewmateRequest` → `CrewmateAnswer`, the first mate's calls (`src/tasks/firstMateCall.ts`): files a task. */
+  create: "tasks.create",
+  /** Changes a task, starts one that is filed, or drops it. */
+  update: "tasks.update",
+  /** Records or removes a link between two tasks. */
+  link: "tasks.link",
+  /** Closes a task as done, or discards it. */
+  settle: "tasks.settle",
 } as const;
 
 /** The Owner's answer when the local main is behind GitHub's: move it forward first, or start from it as it is. */
@@ -117,8 +125,23 @@ export type TaskEvent =
   /** On the follow-up: the task it was found in, and why it is needed. */
   | { at: number; kind: "filed"; origin: string; why: string }
   | CardEvent
+  | FirstMateEvent
   /** The crewmate's session was ended by `pomade-crew stop`; the task and its worktree stay. */
   | { at: number; kind: "stopped"; from?: string };
+
+/** What an agent did to a task with the first mate's commands; `by` is its tab. */
+export type FirstMateEvent = { at: number; by?: string } & (
+  | { kind: "created" }
+  /** Each change in a few words. */
+  | { kind: "changed"; changes: string[] }
+  /** A task that was to start by itself did not. */
+  | { kind: "not-started"; reason: string }
+  /**
+   * The task closed. `why` is what the call gave, `sentence` what became of the work in a sentence for the Owner,
+   * `facts` what Crew read of its delivery, and `branch` the one that stays.
+   */
+  | { kind: "settled"; outcome: "done" | "dropped"; why?: string; sentence?: string; captainWords?: string; facts?: string[]; branch?: string }
+);
 
 /**
  * What a press on a card of the task's did, by the card and the revision that was pressed; `words` is what the
@@ -193,7 +216,7 @@ export type StopAnswer =
   | { status: "refused"; refusal: string }
   | Exclude<TaskReadAnswer, { status: "ok" }>;
 
-/** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`). */
+/** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`, `src/tasks/firstMateCall.ts`). */
 export type CrewmateRequest = { caller: Caller; params: Record<string, unknown> };
 export type CrewmateAnswer =
   /** The words are for the agent. */

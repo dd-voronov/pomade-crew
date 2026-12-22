@@ -24,6 +24,10 @@ export const taskOfId = (files: TaskFiles, index: TaskIndex, id: string): TaskRe
 export const openWaits = (files: TaskFiles, index: TaskIndex, { waitsOn = [] }: Pick<TaskRecord, "waitsOn">): TaskRecord[] =>
   waitsOn.flatMap((id) => taskOfId(files, index, id) ?? []).filter(isOpen);
 
+/** The tasks a start of this one waits on: work that was dropped never did what it waits for. */
+export const startWaits = (files: TaskFiles, index: TaskIndex, { waitsOn = [] }: Pick<TaskRecord, "waitsOn">): TaskRecord[] =>
+  waitsOn.flatMap((id) => taskOfId(files, index, id) ?? []).filter(({ status }) => status !== "done");
+
 /** The tasks at work that wait on this one. */
 export const waitersOf = (files: TaskFiles, index: TaskIndex, { id }: Pick<TaskRecord, "id">): TaskRecord[] =>
   allTasks(files, index).filter((task) => task.status === "active" && task.waitsOn?.includes(id));

@@ -1,7 +1,7 @@
 // The `pomade-crew` command: how an agent in a Pomade terminal starts crewmates and follows them. It is a thin
 // client of Crew's backend. `start` is Infinitary's `spawn_crewmate` as a command: its flags come from the
-// call's schema, and its answers and most of its refusals are Infinitary's words. The other verbs are Crew's
-// own, in the same form.
+// call's schema, and its answers and most of its refusals are Infinitary's words; so are `create`, `update`,
+// `link` and `settle`. The other verbs are Crew's own, in the same form.
 
 import type { JsonValue } from "pomade-kit/protocol";
 
@@ -16,6 +16,7 @@ import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
 import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
+import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, seatVerbsOf } from "./firstMateVerbs.ts";
 import { type Answer, answerLine, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
 
 /** How many tasks an answer lists unless `--limit` says. */
@@ -80,6 +81,18 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
       return { at: time(event.at), event: "closed", text: `${event.pullRequest === undefined ? "its answer was read" : "its work is delivered"}${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
     case "stopped":
       return { at: time(event.at), event: "stopped", text: "its crewmate's session was ended" };
+    case "created":
+      return { at: time(event.at), event: "filed", text: "nobody has started it" };
+    case "changed":
+      return { at: time(event.at), event: "changed", text: event.changes.join(", ") };
+    case "not-started":
+      return { at: time(event.at), event: "not started", text: event.reason };
+    case "settled":
+      return {
+        at: time(event.at),
+        event: event.outcome,
+        text: [event.sentence, event.why, ...(event.facts ?? []), event.captainWords && `the captain said: ${event.captainWords}`].filter(Boolean).join("; "),
+      };
     case "filed":
       return { at: time(event.at), event: "filed", text: `found in ${event.origin}: ${event.why}` };
   }
@@ -117,6 +130,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     ...(intent.deliveryNote !== undefined ? { delivery_note: intent.deliveryNote } : {}),
     rigor: task.rigor,
     delivery: task.delivery,
+    ...(task.startPolicy !== undefined ? { start_policy: task.startPolicy } : {}),
     ...(task.branch !== undefined ? { branch: task.branch } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(task.pullRequest ? { pull_request: task.pullRequest.url } : {}),
@@ -130,6 +144,10 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
   };
 }
 
+const atWork = async ({ ask, caller }: Reached): Promise<Record<string, unknown>> =>
+  listAnswer((await ask(TASK_METHODS.list, { caller, state: "active", limit: LISTED })) as TaskList, "0 tasks at work");
+const showTask = async ({ ask, caller }: Reached, task: string): Promise<Record<string, unknown>> => shown(task, (await ask(TASK_METHODS.read, { task, caller })) as TaskReadAnswer);
+
 const LIST_FLAGS = {
   "--state": { kind: "value", help: `${TASK_STATES.join("|")}; every state unless given` },
   "--all": { kind: "switch", help: "the tasks of every project, not this one's alone" },
@@ -138,6 +156,8 @@ const LIST_FLAGS = {
 
 const LIST = "list [--state <state>] [--all] [--limit <n>]";
 const SHOW = "show <task>";
+const STATUS = "status [<task>]";
+const STATUS_FLAGS = { "--task-id": { kind: "value", help: "the task, as the argument names it" } } as const;
 const SEND = "send <task> <text>";
 
 const STOP = "stop <task>";
@@ -162,10 +182,16 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
   list: ownCommand(LIST, "List this project's tasks, those at work first, and what each crewmate does now.", LIST_FLAGS, async (args, reached) =>
     listAnswer((await reached.ask(TASK_METHODS.list, listParams(args, reached))) as TaskList, "0 tasks"),
   ),
-  show: ownCommand(SHOW, "Read one task, by its key or id: what was asked, its crewmate, its worktree and its history.", {}, async ({ positional }, { ask, caller }) => {
+  show: ownCommand(SHOW, "Read one task, by its key or id: what was asked, its crewmate, its worktree and its history.", {}, async ({ positional }, reached) => {
     const [task, ...more] = positional;
     if (task === undefined || more.length > 0) throw new AxiError("show takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${SHOW}`]);
-    return shown(task, (await ask(TASK_METHODS.read, { task, caller })) as TaskReadAnswer);
+    return showTask(reached, task);
+  }),
+  status: ownCommand(STATUS, "Read this project's tasks at work, or one task: the names the instructions give `list` and `show`.", STATUS_FLAGS, async ({ positional, flags }, reached) => {
+    const named = flags["--task-id"];
+    const [task = typeof named === "string" ? named : undefined, ...more] = positional;
+    if (more.length > 0) throw new AxiError("status takes one task's key or id, or none", "VALIDATION_ERROR", [`${TASK_COMMAND} ${STATUS}`]);
+    return task === undefined ? atWork(reached) : showTask(reached, task);
   }),
   send: ownCommand(SEND, "Send a text to a task's crewmate. It reads the text as its next message, also in the middle of a turn.", {}, async ({ positional }, { ask, caller }) => {
     const [task, ...words] = positional;
@@ -188,8 +214,8 @@ const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "Start crewmates, list and read their tasks, send them messages, and stop them.",
-      verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }],
+      description: "File, start, change, link and close tasks, list and read them, and send crewmates messages or stop them.",
+      verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
     },
   ],
   true,
@@ -198,19 +224,28 @@ const TABLE = appToolTable(
 /** Answers one command line: what it prints and its exit code. */
 export async function answerCrewCommand(argv: string[], deps: CommandDeps): Promise<Answer> {
   const { cwd, version } = deps;
-  return answerLine<Connection>(TASK_COMMAND, deps, argv, (reach) => {
+  const built = [...FIRSTMATE_VERBS.map(({ verb }) => verb), "start", ...Object.keys(OWN_COMMANDS)];
+  const missing = seatVerbsOf(TASK_COMMAND).find((verb) => verb === argv[0] && !built.includes(verb));
+  return answerLine<Connection>(TASK_COMMAND, deps, missing === undefined ? argv : [missing], (reach) => {
     const connection = async (): Promise<Connection> => {
       const reached = await reach();
-      return { ...reached, call: async (_command, _op, input) => start(reached, "params" in input ? input.params : {}) };
+      return {
+        ...reached,
+        call: async (_command, _op, input) => {
+          const { tool, params } = input as { tool: string; params: Record<string, unknown> };
+          return isFirstMateTool(tool) ? callFirstMateTool(reached, tool, params) : start(reached, params);
+        },
+      };
     };
-    const ported = appToolAxi(TASK_COMMAND, [START_CALL], version, connection, cwd, TABLE);
+    const ported = appToolAxi(TASK_COMMAND, [START_CALL, ...FIRSTMATE_CALLS], version, connection, cwd, TABLE);
     return {
       ...ported,
-      connect: connection,
-      commands: { ...ported.commands, ...OWN_COMMANDS },
+      // An unbuilt verb answers without the backend.
+      connect: missing === undefined ? connection : () => Promise.resolve({} as Connection),
+      commands: { ...ported.commands, ...OWN_COMMANDS, ...(missing !== undefined ? { [missing]: notBuiltVerb<Connection>(TASK_COMMAND, missing) } : {}) },
       bare: "this project's tasks at work",
-      home: async ({ ask, caller }) => ({
-        ...listAnswer((await ask(TASK_METHODS.list, { caller, state: "active", limit: LISTED })) as TaskList, "0 tasks at work"),
+      home: async (reached) => ({
+        ...(await atWork(reached)),
         help: [`Run \`${TASK_COMMAND} --help\` for its commands`],
       }),
     };

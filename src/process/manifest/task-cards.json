@@ -313,10 +313,10 @@
           [1, 5],
           [7, 1507]
         ],
-        "why": "The task graph: links, waits and what merged, mechanism. The one refusal Crew words from it comes through the lifted words."
+        "why": "The task graph: links, waits and what merged, mechanism. The refusals Crew words from it come through the lifted words."
       },
       "words": {
-        "why": "Why a task that waits on open work cannot close.",
+        "why": "Why a task that waits on open work cannot close, and why a task cannot carry on another's work.",
         "lift": [
           {
             "name": "closeWaits",
@@ -329,7 +329,9 @@
               "them: string",
               "blockers: readonly { key: string }[]"
             ]
-          }
+          },
+          { "name": "carrierSelf", "line": 565, "inputs": ["key: string"] },
+          { "name": "carrierDropped", "line": 572, "inputs": ["other: string", "key: string"] }
         ]
       }
     },

@@ -37,5 +37,5 @@ it("says what the crewmate waits for", () => {
 it("tells of work that waits on the task in Crew's command, not in tools it lacks", () => {
   const text = news("The timer works.", {}, { held: [{ key: "QUIZ-3", title: "Play a sound" }] });
   expect(text).toContain('Started work waits on this task through your link: QUIZ-3 "Play a sound".');
-  expect(text).toContain("In Crew `steer_crewmate` is `pomade-crew send`; `settle_task` and `link_tasks` are not built.");
+  expect(text).toContain("In Crew `steer_crewmate` is `pomade-crew send`, `settle_task` is `pomade-crew settle` and `link_tasks` is `pomade-crew link`.");
 });

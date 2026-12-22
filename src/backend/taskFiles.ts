@@ -26,6 +26,8 @@ export type TaskFiles = {
   put(task: TaskRecord): void;
   /** Writes a text of the task's, such as its brief; its absolute path. */
   putText(task: string, name: string, text: string): string;
+  /** Takes such a text away. */
+  removeText(task: string, name: string): void;
   /** Takes a task's folder away: that of a start that did not come about. */
   remove(task: string): void;
   addEvent(task: string, event: TaskEvent | StateEvent): void;
@@ -98,6 +100,7 @@ export function taskFiles(folder: string): TaskFiles {
       writeWhole(join(at, name), content);
       return join(at, name);
     },
+    removeText: (task, name) => rmSync(join(folder, task, name), { force: true }),
     remove: (task) => rmSync(join(folder, task), { recursive: true, force: true }),
     addEvent(task, event) {
       const path = `${task}/${HISTORY_FILE}`;

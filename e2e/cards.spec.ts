@@ -145,7 +145,7 @@ test("a card's picture is kept beside it, and one that is not there refuses the 
   const cardId = idOf(emitted.stdout);
   expect(emitted.stdout).toBe(`result: "Card shown: The shelf (${cardId}). Crew keeps a copy of 1 picture with it."\n`);
   const saved = await cardIn(fileOf(crew, cardId));
-  const name = /crew-picture:([0-9a-f]{32}\.png)/.exec(saved.card.body)?.[1] ?? "none";
+  const name = /crew-picture:([0-9a-f]{32}\/[a-z-]+\.png)/.exec(saved.card.body)?.[1] ?? "none";
   expect(saved.card.body).toBe(`<p>Now:</p><img src="crew-picture:${name}" alt="An empty shelf" width="1" height="1">`);
   expect(await readFile(join(crew.cards, `project-${AGENT.projectId}`, cardId, name))).toEqual(picture);
   expect(await crew.fake.callApi("cards.read", { cardId })).toMatchObject({ pictures: [{ path: `Apps/pomade-crew/cards/project-${AGENT.projectId}/${cardId}/${name}`, alt: "An empty shelf" }] });

@@ -163,17 +163,17 @@ describe("emitCard", () => {
     expect(before).toMatchObject({ alt: "Old", width: 320, height: 200, group: 0 });
     expect(again).toMatchObject({ id: after?.id, alt: "Again", group: 1 });
     expect(card.body).toBe(
-      `<p>Look:</p><figure class="inf-pictures"><img  alt="The &amp; new" src="crew-picture:${after?.id}.png" width="640" height="400"><img src="crew-picture:${before?.id}.png" alt="Old" width="320" height="200"></figure><img src="crew-picture:${after?.id}.png" alt="Again" width="640" height="400"><img alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+      `<p>Look:</p><figure class="inf-pictures"><img  alt="The &amp; new" src="crew-picture:${after?.id}/after.png" width="640" height="400"><img src="crew-picture:${before?.id}/before-old.png" alt="Old" width="320" height="200"></figure><img src="crew-picture:${after?.id}/after.png" alt="Again" width="640" height="400"><img alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
     );
-    expect(store.files.picture(place, `${after?.id}.png`)).toEqual(png(640, 400));
-    expect(store.files.picture(place, `${before?.id}.png`)).toEqual(png(320, 200, 1));
+    expect(store.files.picture(place, `${after?.id}/after.png`)).toEqual(png(640, 400));
+    expect(store.files.picture(place, `${before?.id}/before-old.png`)).toEqual(png(320, 200, 1));
     expect(store.files.paths()).toHaveLength(1);
 
     // The agent revises from the body it reads back; its own files may be gone by then.
     const revised = emit(store, { id: "flour", body: `${card.body}<p>More.</p>` });
     expect(revised).toMatchObject({ status: "shown", saved: { revision: 2, card: { pictures: card.pictures, body: `${card.body}<p>More.</p>` } } });
     // Another card does not have them.
-    expect(refusalOf(emit(store, { id: "sugar", body: card.body }))).toBe(`Card picture refused: file not found: crew-picture:${after?.id}.png`);
+    expect(refusalOf(emit(store, { id: "sugar", body: card.body }))).toBe(`Card picture refused: file not found: crew-picture:${after?.id}/after.png`);
   });
 
   it("refuses what it cannot keep in the ported words, and writes nothing", () => {

@@ -7,7 +7,9 @@ import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, us
 
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
+import { isWaiting } from "../../cards/ofCrew";
 import { Button } from "../core/Button";
+import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
@@ -25,6 +27,7 @@ import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
 import { type Crew, type Crewmate, type CrewProject, type MateCard, useCrew } from "./useCrew";
 import { usePopups } from "./usePopups";
+import { useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
 
 const TASK_WIDTH = 560;
@@ -63,6 +66,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const [answeredShown, setAnsweredShown] = useState(false);
   /** The task whose Stop was pressed once. */
   const [confirming, setConfirming] = useState<string>();
+  /** The card that opened in the place of an answered one. */
+  const [cameByItself, setCameByItself] = useState<string>();
   const { told, tell } = useTold();
   const directions = useDirections(host, groupId);
   const now = useNow();
@@ -78,6 +83,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const answeredCards = useMemo(() => [...crew.waiting.filter((card) => answeredNow.has(revisionOf(card))), ...crew.answered], [crew, answeredNow]);
 
   const open = (item: MainItem) => {
+    setCameByItself(undefined);
     setConfirming(undefined);
     void ask((to) => to.open({ main: popupOf(item) })).then((refused) => refused && tell(refused === "not-found" ? NO_TAB : "Pomade could not open it."));
   };
@@ -159,6 +165,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     if (next) open(mainOf(next));
   };
 
+  const shownCard = main?.kind === "card" ? [...crew.waiting, ...crew.answered].find(({ cardId }) => cardId === main.cardId) : undefined;
+  const left = useTaskThatLeft(host, shownCard?.taskId != null && !crewmateOf(shownCard.taskId) ? shownCard.taskId : undefined);
+
   const toolsFor = (close: "Put aside" | "Close") => (
     <PopupTools whole={expanded === "main"} onWhole={() => void ask((to) => to.arrange({ expanded: expanded === "main" ? null : "main" }))} close={close} onClose={clearAll} />
   );
@@ -166,9 +175,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const drawMain = (item: Exclude<MainItem, { kind: "terminal" }>) => {
     switch (item.kind) {
       case "card": {
-        const card = [...crew.waiting, ...crew.answered].find(({ cardId }) => cardId === item.cardId);
+        const card = shownCard;
         const taskId = card?.taskId ?? undefined;
-        const crewmate = taskId === undefined ? undefined : crewmateOf(taskId);
+        const agentIsOpen = taskId === undefined ? crew.mate.tabId !== undefined : (crewmateOf(taskId) ?? left)?.isOpen;
         return (
           <CardPage
             key={item.cardId}
@@ -176,6 +185,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             project={card?.project ?? { id: "", name: "" }}
             cardId={item.cardId}
             covered={expanded === "beside"}
+            cameByItself={cameByItself === item.cardId}
             onOpenBeside={async ({ path }) => {
               const refused = await openBeside({ kind: "file", path });
               if (refused) throw new Error(refused);
@@ -183,14 +193,16 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             onAnswered={() => {
               const next = nextAfter(waiting, at);
               if (card) setAnsweredNow((old) => new Set(old).add(revisionOf(card)));
+              setCameByItself(next?.cardId);
               void leaveAnswered(item, next && mainOf(next));
               tell("Answer sent");
               reload();
             }}
             popup={{
-              name: crewmate?.task.key ?? (card && taskId === undefined ? "First mate" : "Task"),
+              name: card && taskId === undefined ? "First mate" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
               onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
+              terminalOff: card && !isWaiting(card) && agentIsOpen === false ? "Its session is not open in any tab" : undefined,
               tools: toolsFor("Put aside"),
               fill: !alone,
             }}
@@ -279,11 +291,11 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
                   <>
                     {at >= 0 && waiting.length > 1 && (
                       <>
-                        <button type="button" className={styles.step} aria-label="Previous card" title="Previous card" onClick={() => step(-1)}>
+                        <button type="button" className={styles.step} aria-label="Previous card" {...PRESSED_IN_A_ROW} title="Previous card" onClick={() => step(-1)}>
                           ‹
                         </button>
                         {at + 1} / {waiting.length}
-                        <button type="button" className={styles.step} aria-label="Next card" title="Next card" onClick={() => step(1)}>
+                        <button type="button" className={styles.step} aria-label="Next card" {...PRESSED_IN_A_ROW} title="Next card" onClick={() => step(1)}>
                           ›
                         </button>
                       </>

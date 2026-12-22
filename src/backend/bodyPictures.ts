@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, parse, resolve } from "node:path";
 
 import type { CardPicture, SavedCard } from "pomade-kit/cards";
 
@@ -15,12 +15,21 @@ import { readPicture } from "../process/ported/core/pictureFormat.ts";
 import { type HtmlTag, htmlTags, withAttributes } from "../cards/htmlTags.ts";
 
 /**
- * A kept picture's address in a body: `crew-picture:<32 hex of its bytes>.<png|jpg|webp>`. It names a file
- * of the card's folder. With a scheme it is no path, so an agent that revises its card from the body it
+ * A kept picture's address in a body: `crew-picture:<32 hex of its bytes>/<its file's name>.<png|jpg|webp>`. It names a
+ * file of the card's folder, in a folder of its own, so that Pomade's window shows it by the name its agent gave it. A
+ * card may also name one with no folder, `crew-picture:<32 hex>.<png|jpg|webp>`. With a scheme it is no path, so an agent that revises its card from the body it
  * reads back names the same copy again.
  */
 const KEPT_SCHEME = "crew-picture:";
-const KEPT_SRC = new RegExp(`^${KEPT_SCHEME}(([0-9a-f]{32})\\.(png|jpg|webp))$`);
+const KEPT_SRC = new RegExp(`^${KEPT_SCHEME}([0-9a-f]{32}(?:/[\\p{L}\\p{N}_-][\\p{L}\\p{N}._-]*)?\\.(?:png|jpg|webp))$`, "u");
+/** The most of a file's name that is kept. */
+const NAME_MAX = 60;
+
+/** A picture file's own name as its copy has it, without its ending: letters, digits, dots and dashes. */
+function readableName(src: string): string {
+  const { name } = parse(src);
+  return [...name.normalize("NFC").replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+/, "")].slice(0, NAME_MAX).join("") || "picture";
+}
 
 /** The file name a kept picture's `src` names; undefined for any other `src`. */
 export const keptName = (src: string): string | undefined => KEPT_SRC.exec(src)?.[1];
@@ -98,7 +107,7 @@ export function pictureBody(body: string, source: PictureSource): PicturedBody {
       if (!format) return { ok: false, refusal: REFUSALS.notAPicture({ src }) };
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       const id = sha256.slice(0, 32);
-      const name = `${id}.${format.format.extension}`;
+      const name = keptName(src) ?? `${id}/${readableName(src)}.${format.format.extension}`;
       if (!copies.has(name)) total += bytes.length;
       if (total > MAX_CARD_PICTURE_BYTES) return { ok: false, refusal: REFUSALS.tooMuch() };
       copies.set(name, { name, bytes });

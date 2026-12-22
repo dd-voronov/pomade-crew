@@ -6,7 +6,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 import type { Access, GroupProject, ProjectAccess } from "../../groups/api";
 import { Button } from "../core/Button";
 import { act, makeDocument, setAccess, writeDocument } from "./crewCalls";
-import { blocksOf } from "./document";
+import { blocksOf, runsOf } from "./document";
 import styles from "./GroupCard.module.css";
 import { PopupFrame } from "./PopupFrame";
 import type { Crew, GroupDocument } from "./useCrew";
@@ -156,25 +156,27 @@ function AccessChoice({ project: { name, access, worksIn }, off, onChoose }: { p
   );
 }
 
+const inline = (text: string): ReactNode => runsOf(text).map((run, at) => (run.code ? <code key={at}>{run.text}</code> : run.text));
+
 function Document({ text }: { text: string }): ReactElement {
   return (
     <>
       {blocksOf(text).map((block, at) => {
         switch (block.kind) {
           case "heading":
-            return <h2 key={at}>{block.text}</h2>;
+            return <h2 key={at}>{inline(block.text)}</h2>;
           case "list": {
             const List = block.ordered ? "ol" : "ul";
             return (
               <List key={at}>
                 {block.items.map((item, index) => (
-                  <li key={index}>{item}</li>
+                  <li key={index}>{inline(item)}</li>
                 ))}
               </List>
             );
           }
           case "paragraph":
-            return <p key={at}>{block.text}</p>;
+            return <p key={at}>{inline(block.text)}</p>;
         }
       })}
     </>

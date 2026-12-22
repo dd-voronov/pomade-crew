@@ -34,7 +34,8 @@ import type { Git } from "./git.ts";
 import { accessOf } from "./projectAccess.ts";
 import type { QueuedStarts } from "./queuedStarts.ts";
 import type { SettleTask } from "./settleTask.ts";
-import { nameTab, type Starts } from "./startCrewmate.ts";
+import type { Starts } from "./startCrewmate.ts";
+import { crewmateTitle, nameSession } from "./tabNames.ts";
 import { refuse, Refused, type TaskEdits } from "./taskEdits.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
@@ -42,7 +43,7 @@ import { nextKey } from "./taskKeys.ts";
 import { openWaits, startWaits, waitCircle } from "./taskWaits.ts";
 import type { WhoCalls } from "./whoCalls.ts";
 
-export type FirstMateHost = { project: Pick<HostClient["project"], "list">; agentTabs: Pick<HostClient["agentTabs"], "list" | "setTitle"> };
+export type FirstMateHost = Pick<HostClient, "apps"> & { project: Pick<HostClient["project"], "list">; agentTabs: Pick<HostClient["agentTabs"], "list" | "setTitle"> };
 
 export type FirstMateCalls = Record<"create" | "update" | "link" | "settle", (caller: Caller, params: unknown) => Promise<CrewmateAnswer>>;
 
@@ -240,7 +241,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
       edits.put(next);
       files.addEvent(taskFolderOf(task), { at: now(), by: asker.caller.tabId, kind: "changed", changes });
       if (next.status === "open") putFiledBrief(files, index, next);
-      else if (next.title !== task.title && next.crewmate) await nameTab(asker.pomade, next.crewmate.tabId, next, say);
+      else if (next.title !== task.title && next.crewmate) await nameSession(asker.pomade, next.crewmate, crewmateTitle(next), say);
       text = `${ANSWER.updated({ now: next, record: next, changes, policyNote: "", wrote: [], repositoryMove: undefined, move: undefined, backlog: undefined, stopText: undefined })}${next.status === "active" ? notHeard(next) : ""}`;
     }
     if (!params.start_now) {

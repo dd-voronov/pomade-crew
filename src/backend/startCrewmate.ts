@@ -49,6 +49,7 @@ import { NOT_DELIVERED, type PullRequests } from "./pullRequests.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
+import { crewmateTitle, nameTab } from "./tabNames.ts";
 import { startWaits } from "./taskWaits.ts";
 
 const RETRY_MS = 10_000;
@@ -58,11 +59,6 @@ export const CREWMATE_MODE = "full-autonomy";
 
 export const INSTRUCTIONS_FILE = "crewmate.md";
 export { BRIEF_FILE };
-
-/** Puts the task's key and title on its crewmate's tab. A tab without them is no reason to stop. */
-export async function nameTab({ agentTabs }: { agentTabs: Pick<HostClient["agentTabs"], "setTitle"> }, tabId: string, task: Pick<TaskRecord, "key" | "title">, say: (words: string) => void): Promise<void> {
-  await agentTabs.setTitle(tabId, `${task.key} ${task.title}`).catch((error: unknown) => say(`the tab of ${task.key} was not named: ${wordsOf(error)}`));
-}
 
 export type StartHost = ChooseHost & {
   project: Pick<HostClient["project"], "list">;
@@ -426,7 +422,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       say(`the record of ${starting.key} was not written: ${wordsOf(error)}`);
       throw new NotStarted(`The crewmate of ${starting.key} runs in a tab, and its record could not be written: ${wordsOf(error)}. Crew tries again when Pomade starts.`, { cause: "unknown" });
     }
-    await nameTab(pomade, tabId, task, say);
+    await nameTab(pomade, tabId, crewmateTitle(task), say);
     const { id, key, title } = starting;
     return { status: "started", id, key, title, ...(branch !== undefined ? { branch } : {}), worktree: worktree ?? project, runsOn };
   };
@@ -458,7 +454,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       return;
     }
     const task = finish(starting, { tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}) });
-    await nameTab(pomade, tab.tabId, task, say);
+    await nameTab(pomade, tab.tabId, crewmateTitle(task), say);
     say(`the start of ${starting.key} was cut short and is finished: its crewmate is in a tab`);
   };
 

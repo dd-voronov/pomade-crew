@@ -1,9 +1,17 @@
-// GROUP.md as the Group popup shows it: its headings, lists and paragraphs, each with its text as it is written.
+// GROUP.md as the Group popup shows it: its headings, lists and paragraphs, each with its text as it is written, and the code in it.
 
 export type Block = { kind: "heading"; text: string } | { kind: "list"; ordered: boolean; items: string[] } | { kind: "paragraph"; text: string };
 
 const HEADING = /^#{1,6}\s+(.*?)\s*#*$/;
 const ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+
+export type Run = { text: string; code: boolean };
+
+/** A text's runs: what stands between backticks is code. One without its pair is a letter like any other. */
+export function runsOf(text: string): Run[] {
+  // The parts at odd places are what the pattern took.
+  return text.split(/(`[^`]+`)/).flatMap((part, at) => (part === "" ? [] : [at % 2 === 1 ? { text: part.slice(1, -1), code: true } : { text: part, code: false }]));
+}
 
 export function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];

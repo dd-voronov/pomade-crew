@@ -10,6 +10,11 @@ import styles from "./PopupPlace.module.css";
 const DRAG_FROM = 6;
 /** Of the width of both: this far, and the two swap. */
 const SWAP_AT = 0.25;
+/**
+ * The pointer may go on over a popup Pomade draws without a word to this frame, not even of the drag's end. So a card
+ * that is held still this long goes back to its place, and follows again with the next move.
+ */
+const REST_MS = 800;
 
 export type PopupPlaceProps = {
   /** Names the main popup: another takes the keyboard. Undefined for one that Pomade draws, which has it. */
@@ -39,7 +44,7 @@ export function PopupPlace({ mainKey, main, at, covered, two, nav, onSwap, onCle
   useEffect(() => {
     if (mainKey !== undefined) place.current?.focus({ preventScroll: true });
   }, [mainKey]);
-  const { by, handlers } = useSwap(area, two, onSwap);
+  const { by, onPointerDown } = useSwap(area, two, onSwap);
 
   return (
     <div
@@ -60,7 +65,7 @@ export function PopupPlace({ mainKey, main, at, covered, two, nav, onSwap, onCle
           data-covered={covered || undefined}
           data-dragged={by !== undefined || undefined}
           style={{ ...(at ? { position: "fixed", ...at } : {}), ...(by === undefined ? {} : { transform: `translateX(${by}px)` }) }}
-          {...handlers}
+          onPointerDown={onPointerDown}
         >
           {main}
         </div>
@@ -73,28 +78,46 @@ export function PopupPlace({ mainKey, main, at, covered, two, nav, onSwap, onCle
 function useSwap(area: { readonly current: HTMLElement | null }, two: boolean, onSwap: () => void) {
   /** How far the head was dragged. */
   const [by, setBy] = useState<number>();
-  const from = useRef<number>(undefined);
-  const handlers = {
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      if (!two || event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button")) return;
-      const head = event.target.closest("header");
-      if (!head) return;
-      from.current = event.clientX;
-      // The head takes it, so the click that ends a drag is one on the popup, not on the ground around it.
-      head.setPointerCapture(event.pointerId);
-    },
-    onPointerMove: ({ clientX }: PointerEvent<HTMLElement>) => {
-      if (from.current === undefined) return;
-      const moved = clientX - from.current;
-      if (by !== undefined || Math.abs(moved) > DRAG_FROM) setBy(moved);
-    },
-    onPointerUp: ({ clientX }: PointerEvent<HTMLElement>) => {
-      if (from.current !== undefined && Math.abs(clientX - from.current) > (area.current?.clientWidth ?? Infinity) * SWAP_AT) onSwap();
-    },
-    onLostPointerCapture: () => {
-      from.current = undefined;
+  /** Ends the drag that is under way. */
+  const end = useRef<() => void>(undefined);
+  useEffect(() => () => end.current?.(), [two]);
+
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!two || event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button")) return;
+    const head = event.target.closest("header");
+    if (!head) return;
+    end.current?.();
+    const { pointerId, clientX: from } = event;
+    // The head takes it, so the click that ends a drag is one on the popup, not on the ground around it.
+    head.setPointerCapture(pointerId);
+    const heard = new AbortController();
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      clearTimeout(rest);
+      heard.abort();
+      end.current = undefined;
       setBy(undefined);
-    },
+    };
+    end.current = stop;
+    // On the window: the head may be drawn anew meanwhile, and what its capture ends with is then told to the page.
+    const on = (type: "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture", does: (at: number, pressed: boolean) => void) =>
+      window.addEventListener(type, (each) => each.pointerId === pointerId && does(each.clientX, (each.buttons & 1) === 1), { signal: heard.signal });
+    let moves = false;
+    on("pointermove", (at, pressed) => {
+      // Its end was not told: it came over what Pomade draws.
+      if (!pressed) return stop();
+      moves ||= Math.abs(at - from) > DRAG_FROM;
+      if (!moves) return;
+      setBy(at - from);
+      clearTimeout(rest);
+      rest = setTimeout(() => setBy(undefined), REST_MS);
+    });
+    on("pointerup", (at) => {
+      if (moves && Math.abs(at - from) > (area.current?.clientWidth ?? Infinity) * SWAP_AT) onSwap();
+      stop();
+    });
+    on("pointercancel", stop);
+    on("lostpointercapture", stop);
   };
-  return { by, handlers };
+  return { by, onPointerDown };
 }

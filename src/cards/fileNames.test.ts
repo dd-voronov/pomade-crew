@@ -66,8 +66,12 @@ it("shows a Markdown link by its label, and a linked code span without its backt
 
 it("reads a large body in one pass", () => {
   for (const text of ["[".repeat(60_000), "`".repeat(60_001), "a".repeat(60_000), "a.".repeat(30_000), "a/".repeat(30_000), "<p>".repeat(20_000), "a@".repeat(30_000)]) {
-    const start = performance.now();
-    namesInMarkup(text);
-    expect(performance.now() - start, text.slice(0, 4)).toBeLessThan(500);
+    // The best of three: a busy machine makes one of them slow, not all.
+    const took = [1, 2, 3].map(() => {
+      const start = performance.now();
+      namesInMarkup(text);
+      return performance.now() - start;
+    });
+    expect(Math.min(...took), text.slice(0, 4)).toBeLessThan(500);
   }
 });

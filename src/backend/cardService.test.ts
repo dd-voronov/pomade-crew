@@ -132,10 +132,10 @@ it("reads a card's pictures by their place in the workspace, and gives their byt
   const { pictures } = (await call("cards.read", { cardId })) as { pictures: { src: string; path: string }[] };
   const [picture] = pictures;
   const name = picture?.src.replace("crew-picture:", "");
-  expect(name).toMatch(/^[0-9a-f]{32}\.png$/);
+  expect(name).toMatch(/^[0-9a-f]{32}\/shelf\.png$/);
   expect(pictures).toEqual([{ src: picture?.src, path: `Apps/pomade-crew/cards/project-quizlab/${cardId}/${name}`, alt: "The shelf", width: 640, height: 400 }]);
   expect(await call("cards.picture", { cardId, src: picture?.src ?? "" })).toEqual({ status: "ok", type: "image/png", base64: png(640, 400).toString("base64") });
-  for (const src of ["shots/shelf.png", "crew-picture:../card.png", `crew-picture:${"0".repeat(32)}.png`]) {
+  for (const src of ["shots/shelf.png", "crew-picture:../card.png", `crew-picture:${"0".repeat(32)}/../card.png`, `crew-picture:${"0".repeat(32)}/a/b.png`, `crew-picture:${"0".repeat(32)}.png`]) {
     expect(await call("cards.picture", { cardId, src })).toEqual({ status: "missing" });
   }
 });

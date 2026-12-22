@@ -9,6 +9,7 @@ import { expect, test as base } from "@playwright/test";
 import { AGENT, CREWMATE_SESSION, GITHUB_PROJECT } from "./support/crew";
 import { gitHubAddress, type StandInGitHub, type StandInPull } from "./support/github";
 import { button, has, type Mate, mateIn, openCard, withCopies } from "./support/mate";
+import { aMoment } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
 type Hub = StandInGitHub & {
@@ -108,6 +109,7 @@ test("a check that failed is refused: the card opens again, the crewmate is back
   await expect.poll(async () => (await at.task()).crewmate.tabId).toBe(back);
   await at.show(WORDS);
   expect(await hub.git("rev-list", "--count", `main..${at.branch}`)).toBe("2");
+  await aMoment(crew.page);
   await button(card, "Merge the pull request").click();
   await expect(card.getByText(/^Merged on GitHub as/)).toBeVisible();
   expect(hub.read().pulls[GITHUB_PROJECT]).toHaveLength(1);
@@ -141,6 +143,7 @@ test("Discard says that it closes the pull request, and does", async ({ crew, at
     "Discard closes pull request #1 without merging and deletes the branch, here and on GitHub, and its worktree, with every commit that is not on main. Press Discard again to do it.",
   );
   expect(hub.pull()?.state).toBe("OPEN");
+  await aMoment(crew.page);
   await button(card, "Discard").click();
   await expect(card.getByText("Closed pull request #1 and discarded the branch and its worktree")).toBeVisible();
   expect(hub.pull()?.state).toBe("CLOSED");

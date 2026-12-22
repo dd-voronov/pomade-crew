@@ -70,6 +70,12 @@ describe("what a crewmate does now", () => {
     expect(nowWords("idle", { ...AT_WORK, card: undefined, history: [] })).toBe("has said nothing yet");
   });
 
+  it("stands behind the state of one that is not at work any more", () => {
+    const facts = { ...AT_WORK, history: [{ at: 1, kind: "progress" as const, text: "Reading the project" }] };
+    expect((["paused", "held", "cut-off", "closed"] as const).map((state) => nowWords(state, facts))).toEqual(["Paused · Reading the project", "Paused · Reading the project", "Cut off · Reading the project", "Closed · Reading the project"]);
+    expect(nowWords("cut-off", AT_WORK)).toBe("has said nothing yet");
+  });
+
   it("says why a pause has not reached it, and why a task has not started", () => {
     const waits = "The crewmate waits for the Owner in its terminal.";
     expect(nowWords("pausing", { ...AT_WORK, held: { ...held("pausing"), waits }, history })).toBe(waits);

@@ -126,3 +126,37 @@ test("a crewmate that comes back after a merge that failed runs on its model and
   await expect.poll(() => crew.fake.openedAgentTabs.length).toBe(2);
   expect(crew.fake.openedAgentTabs[1]).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", model: "fable", effort: "xhigh" });
 });
+
+test("the Agents app has a crewmate's name for its session, also after /clear, and the tab keeps its title", async ({ crew, agents }) => {
+  const named: { id: string; name: string }[] = [];
+  let tabId = "";
+  /** As the Agents app titles a tab. */
+  const retitle = (title: string, unnamed: boolean): void => {
+    const change = { state: "idle" as const, title, unnamed };
+    crew.fake.updateAgentTab(tabId, change);
+  };
+  agents.apps["pomade-agents"]["sessions.rename"] = async (params) => {
+    const asked = params as (typeof named)[number];
+    named.push(asked);
+    retitle(asked.name, false);
+    return {};
+  };
+  await start(crew);
+  const tab = () => crew.fake.agentTabs.find((one) => one.tabId === tabId);
+  tabId = crew.fake.agentTabs.find(({ title }) => title.endsWith("Add a timer"))?.tabId ?? "";
+  const title = tab()?.title ?? "";
+  expect(title).toMatch(/^[A-Z]+-1 Add a timer$/);
+  for (const [sessionId, cause] of [
+    ["c-1", undefined],
+    ["c-2", "clear"],
+  ] as const) {
+    crew.fake.updateAgentTab(tabId, { sessionId }, cause);
+    // A session without a name: the title goes.
+    retitle("Claude Code", true);
+    await expect.poll(() => tab()).toMatchObject({ title, unnamed: false });
+  }
+  expect(named).toEqual([
+    { id: "c-1", name: title },
+    { id: "c-2", name: title },
+  ]);
+});

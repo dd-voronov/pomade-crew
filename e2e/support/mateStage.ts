@@ -229,7 +229,7 @@ Pomade and its apps. They share one kit, one look and one way of working.
 
 ## How the projects depend on each other
 
-Every app is built on pomade-kit. Crew also needs Agents for the roster and the limits.
+Every app is built on \`pomade-kit\`. Crew also needs Agents for the roster and the limits.
 
 ## Agreed for all of them
 

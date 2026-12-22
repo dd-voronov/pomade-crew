@@ -32,6 +32,7 @@ import { tabOfAgent, type WantedAgent } from "../cardAgents.ts";
 import { chooseModel } from "../chooseModel.ts";
 import { movedTo } from "../crewmateTabs.ts";
 import { documentPathOf } from "../groupDocuments.ts";
+import { mateTitle, nameTab } from "../tabNames.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { changesSince, type Sections, type View } from "./contextView.ts";
 import { conversations, readTranscript } from "./conversations.ts";
@@ -432,7 +433,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     try {
       const { tabId } = await pomade.agentTabs.launch({ ...place(groupId), ...runsOn, prompt: text });
       opened(groupId, items, { ...runsOn, tabId, begun: true }, { view, readAt: at });
-      await pomade.agentTabs.setTitle(tabId, `First mate · ${name}`.slice(0, 200)).catch((error: unknown) => say(`the tab of the first mate of ${groupId} was not named: ${wordsOf(error)}`));
+      await nameTab(pomade, tabId, mateTitle(name), say);
       return undefined;
     } catch (error) {
       // Pomade went away while it answered: the tab may be open, which `follow` finds out.

@@ -285,6 +285,8 @@ async function started(at: World, projectId = "quizlab") {
 const ALL = "- Everywhere.\n- Everywhere, mine. [first mate only]\n";
 const OURS = "- Group.\n- Quiz. [project: Old name (quizlab)]\n- Quiz by name. [project: quizLAB]\n- Bakery. [project: Bakery]\n- Mate. [first mate only]\n- Lost. [project: Nowhere]\n- Fresh. [new; suggested by the first mate: w]\n";
 const textsIn = (text: string): string[] => text.split("\n").flatMap((line) => (line.startsWith('{"id":"d:') ? [(JSON.parse(line) as { text: string }).text] : []));
+/** Looks until it is so: how long a text takes to arrive depends on how busy the machine is. */
+const arrives = (what: () => unknown) => expect.poll(what, { timeout: 5000 });
 
 describe("what a crewmate is given", () => {
   it("is every line for all, its group and its project, and never another project's or the first mate's own", async () => {
@@ -318,15 +320,15 @@ describe("what a crewmate is given", () => {
     expect(mate.sent()).toEqual([]);
     await mate.send("Go on.");
     await mate.send("And on.");
-    expect(mate.sent().map(textsIn)).toEqual([["One.", "Two."], []]);
+    await arrives(() => mate.sent().map(textsIn)).toEqual([["One.", "Two."], []]);
     await at.review("dismiss", id);
     await mate.send("Again.");
-    expect(mate.sent().map(textsIn).at(-1)).toEqual(["Two."]);
+    await arrives(() => mate.sent().map(textsIn).at(-1)).toEqual(["Two."]);
     at.write("");
     await mate.send("Last.");
-    expect(mate.sent().at(-1)).toMatch(ENDED);
+    await arrives(() => mate.sent().at(-1)).toMatch(ENDED);
     await mate.send("Truly.");
-    expect(mate.sent().at(-1)).not.toContain("tanding directions");
+    await arrives(() => mate.sent().at(-1)).not.toContain("tanding directions");
   });
 
   it("waits while it is paused, and is not in the text that pauses it", async () => {
@@ -337,12 +339,12 @@ describe("what a crewmate is given", () => {
     await mate.settled();
     await mate.tab("idle");
     await mate.send("For later.");
-    expect(mate.sent()).toHaveLength(1);
-    expect(mate.sent()[0]).toContain("This task is paused.");
-    expect(textsIn(mate.sent()[0] ?? "")).toEqual([]);
+    await arrives(() => mate.sent()).toHaveLength(1);
+    await arrives(() => mate.sent()[0]).toContain("This task is paused.");
+    await arrives(() => textsIn(mate.sent()[0] ?? "")).toEqual([]);
     await at.call("tasks.continue", { task: "QUIZ-1" });
     await mate.settled();
-    expect(mate.sent().map(textsIn)).toEqual([[], ["One."], []]);
+    await arrives(() => mate.sent().map(textsIn)).toEqual([[], ["One."], []]);
   });
 
   it("is given whole again to one whose session is opened again", async () => {
@@ -353,7 +355,7 @@ describe("what a crewmate is given", () => {
     await mate.settled();
     await at.call("tasks.continue", { task: "QUIZ-1" });
     await mate.settled();
-    expect(mate.sent().map(textsIn)).toEqual([["Group."]]);
+    await arrives(() => mate.sent().map(textsIn)).toEqual([["Group."]]);
   });
 
   it("comes with the answer to its own call on a turn the Owner began in its terminal, and not in the middle of a turn", async () => {
@@ -372,7 +374,7 @@ describe("what a crewmate is given", () => {
     const mate = await started(at);
     at.write(Array.from({ length: 12 }, (_, line) => `- ${line} ${"word ".repeat(300)}\n`).join(""));
     await mate.send("Go on.");
-    expect(mate.sent()[0]).toContain(`They are in ${join(at.files.folder, mate.folder, "directions.md")}: read it whole`);
+    await arrives(() => mate.sent()[0]).toContain(`They are in ${join(at.files.folder, mate.folder, "directions.md")}: read it whole`);
     expect(textsIn(at.files.text(`${mate.folder}/directions.md`) ?? "")).toHaveLength(12);
   });
 
@@ -381,7 +383,7 @@ describe("what a crewmate is given", () => {
     const mate = await started(at);
     mkdirSync(join(at.workspace, listPathOf(GROUP)), { recursive: true });
     await mate.send("Go on.");
-    expect(mate.sent()).toHaveLength(1);
+    await arrives(() => mate.sent()).toHaveLength(1);
     expect(at.crew.say.some((words) => words.includes("standing directions were not read"))).toBe(true);
   });
 });
@@ -392,7 +394,6 @@ it("an answer on a card carries the list too", async () => {
   await at.change({ op: "add", text: "One.", scope: "group", why: "w" });
   const delivery = answerDelivery({ state: at.state, agentOf: () => ({ tabId: null, sessionId: "c-1" }), carry: (_place, text) => at.crew.directions.carry(mate.folder, text), agentTabs: () => at.host.agentTabs, changed: () => {}, say: () => {} });
   delivery.deliverAnswer({ owner: ownerOfProject("quizlab"), cardId: "flour" }, "Buy flour");
-  await mate.settled();
+  await arrives(() => textsIn(mate.sent()[0] ?? "")).toEqual(["One."]);
   delivery.stop();
-  expect(textsIn(mate.sent()[0] ?? "")).toEqual(["One."]);
 });

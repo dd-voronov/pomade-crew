@@ -5,7 +5,8 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { TaskRecord } from "../tasks/record.ts";
 import { tabOfAgent } from "./cardAgents.ts";
-import { CREWMATE_MODE, nameTab } from "./startCrewmate.ts";
+import { CREWMATE_MODE } from "./startCrewmate.ts";
+import { crewmateTitle, nameTab } from "./tabNames.ts";
 
 export type BringBackHost = { agentTabs: Pick<HostClient["agentTabs"], "list" | "resume" | "setTitle"> };
 
@@ -43,7 +44,7 @@ export function bringBack({ host, opening = () => {}, say }: { host: () => Bring
         background: true,
         crewmate: true,
       });
-      await nameTab(pomade, tabId, task, say);
+      await nameTab(pomade, tabId, crewmateTitle(task), say);
       return { ok: true };
     } catch (error) {
       const code = error instanceof HostError ? error.code : undefined;

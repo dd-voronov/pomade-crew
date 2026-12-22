@@ -79,6 +79,20 @@ task closes. `card_text` is full-text (FTS5) over the `title` and the words of t
 format, a broken one and one with a name no card has are rows; `*.tmp` files are not.
 `watchCards.ts` follows the folder, so a file changed by a sync or an editor is indexed within a moment.
 
+## A press that is not meant
+
+What a press brings up often stands where the pressed button was, so `src/ui/core/presses.ts` holds back, in every frame of
+Crew's and before the page hears of it:
+
+- **A press that goes on from the one before:** a click within half a second at the same place, or one the system counts to a
+  double-click; Enter or Space on a button while it is held, or within half a second of the last. So a double-click on Discard
+  shows its warning and does not confirm it. The two steps `‹ ›` through a first mate's cards are meant to be pressed in a row.
+- **A press on a card that came by itself,** for 0.7 seconds after it is drawn, and until the presses before it have been over
+  for half a second. By itself came the card that opens after an answer, and a new version of the card on the screen.
+
+The card looks as always meanwhile. A press inside its body is not heard by the page, so the body takes none for that time; nor
+does the body of any card for half a second after the press that opened it.
+
 ## The times of a card
 
 `cards.read` answers `times`, made by `cardTimes` (`src/cards/times.ts`): `raisedAt`, `firstShownAt`, `answeredAt`, and
@@ -336,8 +350,10 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
 - **The path** starts from the folder the command runs in, or is absolute. The agent may name any file.
 - **The checks:** a PNG, JPEG or WebP by its own bytes, at most 8 MB, 64 MB a card, with alt text. The first
   that fails refuses the card, in Infinitary's words (`src/process/ported/core/pi/cardImages.ts`).
-- **The copy** is `<card-id>/<32 hex of its bytes>.<png|jpg|webp>` beside the card file, and the body names it
-  `crew-picture:<that file name>`. The scheme makes it no path, so an agent can send back the body it read with
+- **The copy** is `<card-id>/<32 hex of its bytes>/<name>.<png|jpg|webp>` beside the card file, and the body names it
+  `crew-picture:<32 hex>/<name>.<ending>`. The name is the agent's file's own, with a dash for what is no letter, digit, dot
+  or dash: Pomade's window shows a picture by its file's name. A body may also name a copy with no folder,
+  `crew-picture:<32 hex>.<ending>`, which has no better name to show. The scheme makes it no path, so an agent can send back the body it read with
   `show`. Copies are never deleted: an earlier version in the thread may show them.
 - **An address** (`data:`, `https:`) is left as written, as Infinitary does; a frame draws only `data:`.
 - **A recording, a sound clip or a data file** named by the body (`data-inf-demo`, `data-inf-sound`, a JSON

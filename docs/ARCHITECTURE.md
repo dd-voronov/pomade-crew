@@ -70,7 +70,8 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `apps.call` of `pomade-agents`: `sessions.lastMessage` | the last words of a first mate, for its screen | none; without the app they are not shown |
 | backend | `apps.call` of `pomade-agents`: `sessions.get` | on Start fresh, whether the agent is Claude Code, which can be told to fold; the transcript of a conversation that ended, to write it down | none; without the app the agent is asked for its summary in words, and the conversation is written down once the app answers |
 | backend | `agentTabs.close` | the tab of the conversation a first mate was started fresh from, once the new one is open | `agentTabs.write` |
-| backend | `agentTabs.setTitle` | the task's key and title on it | `agentTabs.write` |
+| backend | `agentTabs.setTitle` | a crewmate's or a first mate's title on its tab | `agentTabs.write` |
+| backend | `apps.call` of `pomade-agents`: `sessions.rename` | the same as the session's name, from which that app titles the tab ([modules/tasks](modules/tasks.md), "The tab's title") | none; without the app the tab has its title alone |
 | backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent"; a crewmate comes back, in the background, marked `crewmate` | `tabs.open` |
 | backend | `agentTabs.interrupt` | Stop cuts a crewmate's turn short before its session ends | `agentTabs.write` |
 | backend | `agentTabs.close` | a crewmate's session ends, for a landing, a settled task or Stop: only in a tab Crew opened, never on a turn; Stop ends what runs in the background too (`endBackgroundWork`) | `agentTabs.write` |

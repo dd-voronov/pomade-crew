@@ -87,6 +87,9 @@ function saidLast(history: readonly HistoryLine[]): string | undefined {
   return last?.split("\n").find((line) => line.trim() !== "")?.trim();
 }
 
+/** What its last words, said while it was at work, stand behind once it is not. */
+const HELD_WORDS = { paused: "Paused", held: "Paused", "cut-off": "Cut off", closed: "Closed" };
+
 /** What it does now, in a line under its state. */
 export function nowWords(state: CrewState, { card, held, queued, history }: Pick<CrewFacts, "card" | "held" | "queued" | "history">): string {
   const said = saidLast(history) ?? stepsOf(history).find((step) => step.state === "current")?.label;
@@ -107,12 +110,13 @@ export function nowWords(state: CrewState, { card, held, queued, history }: Pick
     case "pausing":
       // Why it does not know of the pause yet.
       return held?.waits ?? said ?? "has said nothing yet";
-    case "working":
-    case "idle":
     case "paused":
     case "held":
     case "cut-off":
     case "closed":
+      return said === undefined ? "has said nothing yet" : `${HELD_WORDS[state]} · ${said}`;
+    case "working":
+    case "idle":
     case "unknown":
     case "open":
     case "done":

@@ -6,6 +6,7 @@ import { expect, type FrameLocator, type Locator, test as base } from "@playwrig
 import type { CardTimes } from "../src/cards/times";
 import { AGENT, AS_CREW, CREWMATE_SESSION } from "./support/crew";
 import { type MateStage, withMateStage } from "./support/mateStage";
+import { aMoment } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
 
@@ -58,6 +59,7 @@ test("Open in project goes to the crewmate's own tab each time, and Stop ends it
   const task = screen.getByRole("region", { name: /^Task: / });
   const tabs = crew.fake.agentTabs.length;
   for (const visits of [[tabId], [tabId, tabId]]) {
+    await aMoment(crew.page);
     await task.getByRole("button", { name: "Open in project" }).click();
     await expect.poll(() => crew.fake.focusedAgentTabs).toEqual(visits);
     await place.leave();

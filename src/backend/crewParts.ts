@@ -45,6 +45,7 @@ import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { type BeforeMerge, type TaskLandings, taskLandings } from "./taskLandings.ts";
 import { isOpen, taskOfId } from "./taskWaits.ts";
+import { crewmateTitle, mateTitle, type TabNames, tabNames } from "./tabNames.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import { groupDocuments } from "./groupDocuments.ts";
 import { mateCards } from "./mates/mateCards.ts";
@@ -98,6 +99,8 @@ export type CrewParts = {
   news: KeptTexts;
   /** The groups' first mates: their sessions, and all that goes to them. */
   mates: Mates;
+  /** Gives the tabs of both their titles again. */
+  names: TabNames;
   /** Who makes a call on tasks. */
   callers: WhoCalls;
   /** The Owner did something in a group, by its id; in none for null, in all of them for undefined. */
@@ -289,6 +292,16 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     say,
     now,
   });
+  const names = tabNames({
+    host,
+    titleOf(tab) {
+      const own = ownTask(tab, [tab]);
+      if (own) return "task" in own ? crewmateTitle(own.task) : undefined;
+      const groupId = mates.groupOf(tab, [tab]);
+      return groupId === undefined ? undefined : group(groupId).then((of) => of && mateTitle(of.name));
+    },
+    say,
+  });
   const ownersWords = ownersWordsIn({ store, groupOf: cardGroup, messages: mates.messages });
   const callers = whoCalls({ ownTask, mateOf: mates.groupOf, index, groupOfTask, group, ownersWords });
   const ownerActed: CrewParts["ownerActed"] = (groupId) => {
@@ -341,6 +354,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     messages,
     news,
     mates,
+    names,
     callers,
     ownerActed,
     groups,

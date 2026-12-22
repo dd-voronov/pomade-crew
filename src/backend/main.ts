@@ -167,6 +167,7 @@ function start(root: string, state: string): void {
     messages.tryAll();
     news.tryAll();
     if (host) mates.follow(await host.agentTabs.list());
+    if (host) (await host.agentTabs.list()).forEach(crew.names.seen);
     landings.tryAll();
     crew.queued.sweep();
     await turns.look();
@@ -195,6 +196,8 @@ function start(root: string, state: string): void {
           messages.tabChanged(change.tab);
           news.tabChanged(change.tab);
           mates.tabChanged(change);
+          // Once the crew is known by the session the tab has now.
+          crew.names.seen(change.tab);
           landings.tryAll();
           void starts.startQueued();
         });

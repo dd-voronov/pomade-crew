@@ -45,6 +45,8 @@ export type CardPopup = {
   onOpenTask?: (() => void) | undefined;
   /** Shows the agent's terminal beside the card. */
   onOpenTerminal: () => void;
+  /** Why there is no terminal to show; the button is off then. */
+  terminalOff?: string | undefined;
   tools: ReactNode;
   /** As wide as the popup is, whatever the card asks for. */
   fill: boolean;
@@ -269,7 +271,7 @@ export function CardView({
                     {popup.name} · {projectName}
                   </span>
                 )}
-                <Button size="small" onPress={popup.onOpenTerminal}>
+                <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
                   Open terminal
                 </Button>
                 {popup.tools}

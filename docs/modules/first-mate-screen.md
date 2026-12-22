@@ -54,7 +54,8 @@ a mark tells apart those that share one.
 | grey | idle; paused by the Owner or by an agent `‖`; stopped by an agent `■`; dropped; dashed: cut off, waits for its turn, session closed, not started, not known |
 | red | stopped by the Owner `■`; broken `!` |
 
-What it does now is its card's title while that waits, else the last thing it said of its work; while it pauses, why the
+What it does now is its card's title while that waits, else the last thing it said of its work, behind "Paused", "Cut off" or
+"Closed" when it is not at work any more ("Cut off · Reading the project"); while it pauses, why the
 crewmate has not been told yet, if it has not.
 
 **A task that waits for its turn** starts by itself and is not held: it is in the queue for its project's folder
@@ -77,7 +78,10 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
 - **"Open in project"** on a terminal or a file is Pomade's button; the task card has its own for the crewmate's tab.
 - **A card** is `CardPage`, the same as in the tab: its drafts, its place and its count of the Owner's review; Esc pressed
   in its body reaches the page too. While the popup beside covers it, or another card is there, its time does not count.
-- **After an answer** the next waiting card opens in its place. `‹ 1 / 4 ›` steps through them.
+- **After an answer** the next waiting card opens in its place, and takes no press until the Owner can have seen it
+  ([cards](cards.md), "A press that is not meant"). `‹ 1 / 4 ›` steps through them.
+- **A card of a finished task** has the task's key in its head. The terminal of an answered card is off when its session is
+  open in no tab.
 - **Put aside, Clear,** a press on the empty ground and Esc close popups and stop nothing. Esc goes one step: the popup
   that covers the other gives way, then the open one beside closes, then the main one. With the keyboard in a terminal Esc is
   the agent's; in a file it closes the file.
@@ -85,7 +89,9 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
   (`popups.forget`) or Pomade quits.
 - **The list gives way** when something opens beside, into its button; only a press on the button brings it back.
 - **The sides swap** by a drag of a head, past a quarter of the width: Pomade's heads are Pomade's, the card's is Crew's.
-  Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew.
+  Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew. A card held still for
+  0.8 seconds goes back to its place and follows the next move: when the pointer goes on over a popup of Pomade's, this
+  frame may hear no more of the drag, not even its end.
 
 "Stop" asks once, then ends the session at once through `tasks.stop`, also in the middle of a turn. When the session
 cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
@@ -98,7 +104,7 @@ bar over the message box, sends on the group's crewmates that a restart of Pomad
 Each project has its choice, open for work or read-only; "in a worktree" or "in the folder" says where a crewmate would
 work. A change is `groups.setAccess`.
 
-GROUP.md is shown, and changed as plain text. "Write it" makes the first one. What was typed and not saved stays while
+GROUP.md is shown with its headings, lists and code in backticks, and changed as plain text. "Write it" makes the first one. What was typed and not saved stays while
 the popup is closed. A save names the version that was read; when the document is another one by then, nothing is written:
 the popup says so and shows the text there is now over the Owner's own, which stays in the editor. "Save mine over it"
 writes over the version shown, "Drop mine" leaves it.
@@ -150,6 +156,7 @@ crew waits for the Owner's next message. Of Start fresh it says:
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
+| `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
 | `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
 | `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count; the menu, Start fresh and a past conversation opened ([first mate](first-mate.md)) |
 | `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |
@@ -163,4 +170,5 @@ layout and moves; the terminal's text is made up, and a file is its plain text.
 - While the Owner types in a terminal beside a card, the frame has no keyboard: the card's time of review stands.
 - A card dragged by its head to the other side goes under the popup Pomade draws there.
 - The divider is moved by the pointer alone.
+- A card in the open list raises Pomade's notice too: a frame in the full-screen place cannot tell whether it is in front.
 - A Pomade without screens and popups (0.4.0) shows no row, and the screen cannot be opened.

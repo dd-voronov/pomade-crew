@@ -39,6 +39,11 @@ textarea {
   outline-offset: 1px;
 }
 
+/* What has just come takes no press yet, and a frame in it does not tell the page of one (`core/presses.ts`). */
+[data-unseen] iframe {
+  pointer-events: none;
+}
+
 ::selection {
   background: var(--selection);
 }

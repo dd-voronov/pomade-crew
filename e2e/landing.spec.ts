@@ -9,6 +9,7 @@ import type { SavedCard } from "pomade-kit/cards";
 
 import { AGENT, CREWMATE_SESSION } from "./support/crew";
 import { button, has, type Mate, mateIn, openCard, withCopies } from "./support/mate";
+import { aMoment } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
 type Landing = { crew: CrewWindow; at: Mate };
@@ -79,6 +80,7 @@ test("a commit after the card is not merged: the card says it is behind, and Mer
 
   await at.show();
   at.rest();
+  await aMoment(crew.page);
   await button(card, "Merge the branch").click();
   await expectLanded(crew, at, "Merge the order form rewrite");
 });
@@ -188,6 +190,7 @@ test("a file the Owner puts back lands with the merge, and the choice is free to
   await section.getByRole("button", { name: "Put back docs/plan.md" }).press("Space");
   await section.getByRole("button", { name: "Put back docs/flour.md" }).click();
   await expect(section.getByRole("status")).toHaveText("2 will land");
+  await aMoment(crew.page);
   await section.getByRole("button", { name: "Leave out docs/flour.md" }).click();
   await expect(section.getByRole("status")).toHaveText("1 private file will not land · 1 will land");
   expect(await crew.git("log", "--format=%s", `main..${at.branch}`)).toBe("Leave out copies of private files\nSay what is wrong");
@@ -240,6 +243,7 @@ test("Discard asks once more, then drops the branch and its worktree and tells t
   await button(card, "Discard").click();
   await expect(card.getByRole("alert")).toHaveText("Discard deletes the branch and its worktree, with every commit that is not on main. Press Discard again to do it.");
   expect((await at.task()).status).toBe("active");
+  await aMoment(crew.page);
   await button(card, "Discard").click();
   await expect(card.getByText("Discarded the branch and its worktree")).toBeVisible();
   expect((await at.task()).status).toBe("dropped");

@@ -10,6 +10,7 @@ import type { CardTimes } from "../src/cards/times";
 import { openBakery, startInBakery } from "./support/bakery";
 import { AGENT, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
 import { type MateStage, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
+import { aMoment } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
 
@@ -120,6 +121,7 @@ test("a crewmate is paused and sent on from its task card, and after a restart C
   await expect.poll(() => sentTo(timer)).toEqual([expect.stringContaining("This task is paused.")]);
   crew.fake.updateAgentTab(timer, { state: "idle" });
   await expect(task().getByText("Paused by you")).toBeVisible();
+  await aMoment(crew.page);
   await task().getByRole("button", { name: "Continue", exact: true }).click();
   await expect.poll(() => sentTo(timer).at(-1)).toContain("The pause is over.");
   crew.fake.updateAgentTab(timer, { state: "working" });
@@ -298,6 +300,7 @@ test("Stop asks once, and Esc takes the question back; it ends a crewmate in a t
   await page.keyboard.press("Escape");
   await expect(task.getByText("Stop AGNT-31 now?")).toBeHidden();
   expect(asked.filter(({ method }) => method === "tasks.stop")).toEqual([]);
+  await aMoment(page);
   await task.getByRole("button", { name: "Stop", exact: true }).click();
   await task.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(task.getByText("Stopped by you")).toBeVisible();
@@ -306,6 +309,7 @@ test("Stop asks once, and Esc takes the question back; it ends a crewmate in a t
   await expect(crewmate(screen, /^Limits on the roster page, Pm-Agents, Stopped by you$/)).toBeVisible();
 
   const stop = async (): Promise<void> => {
+    await aMoment(page);
     await screen.getByRole("button", { name: "Stop", exact: true }).click();
     await screen.getByRole("button", { name: "Stop", exact: true }).click();
   };
@@ -435,6 +439,52 @@ test("two popups share the room by the divider, swap by a drag of a head, and on
   await terminal.getByRole("button", { name: "Back beside" }).click();
   await expect.poll(async () => (await boxOf(terminal)).width).toBeLessThan(800);
   await expect(left.locator("iframe[data-first]")).toHaveCount(1);
+});
+
+test("a card held still in a drag goes back to its place, follows the pointer again, and is not left aside when its end is not told", async ({ stage: { screen, page } }) => {
+  await inList(screen, /How should the roster page/).click();
+  await screen.getByRole("button", { name: "Open terminal" }).click();
+  await expect(over(page, /^Terminal /)).toBeVisible();
+  const left = card(screen, /How should the roster page/);
+  await expect.poll(async () => (await boxOf(left)).width).toBeLessThan(700);
+  const { x, y } = await boxOf(left);
+  const shift = async () => Math.round((await boxOf(left)).x - x);
+  await page.mouse.move(x + 14, y + 14);
+  await page.mouse.down();
+  await page.mouse.move(x + 114, y + 14, { steps: 4 });
+  await expect.poll(shift).toBe(100);
+  // As when the pointer goes on over Pomade's popup and this frame hears no more of it.
+  await expect.poll(shift).toBe(0);
+  await page.mouse.move(x + 134, y + 14);
+  await expect.poll(shift).toBe(120);
+  // The button was let go there: the next the frame hears is a pointer with nothing pressed.
+  await left.locator("header").evaluate((head) => void head.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, buttons: 0, clientX: 700 })));
+  await expect.poll(shift).toBe(0);
+  await page.mouse.move(x + 500, y + 14);
+  await page.mouse.up();
+  await expect.poll(shift).toBe(0);
+});
+
+test("GROUP.md is drawn with its words in backticks as code", async ({ stage: { screen, page } }) => {
+  await screen.getByRole("button", { name: "Group" }).click();
+  const group = popup(screen, /^Group: /);
+  await expect(group.locator("code")).toHaveText("pomade-kit");
+  await expect(group.getByText("Every app is built on pomade-kit. Crew also needs")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("group.png") });
+});
+
+test("the card of a finished task has the task's key, and its terminal is off once no tab has its session", async ({ stage: { screen, page, tasks, fake, tell } }) => {
+  for (const { task } of tasks.filter(({ task: { key } }) => key === "CREW-12")) task.status = "done";
+  tell();
+  await screen.getByRole("button", { name: /^Answered/ }).click();
+  await inList(screen, /Cards keep their pictures/).click();
+  const pictures = card(screen, /Cards keep their pictures/);
+  await expect(pictures.getByRole("button", { name: "CREW-12 · Pm-Crew" })).toBeVisible();
+  await expect(pictures.getByRole("button", { name: "Open terminal" })).toBeEnabled();
+  fake.closeAgentTab("tab-crew-12");
+  await expect(pictures.getByRole("button", { name: "Open terminal" })).toBeDisabled();
+  await expect(pictures.getByRole("button", { name: "Open terminal" })).toHaveAttribute("title", "Its session is not open in any tab");
+  await page.screenshot({ path: test.info().outputPath("answered.png") });
 });
 
 test("the empty ground around a popup closes it, and nothing of the popup does", async ({ stage: { screen, page } }) => {

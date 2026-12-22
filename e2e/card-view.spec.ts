@@ -10,6 +10,7 @@ import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdr
 import type { CardTimes } from "../src/cards/times";
 import type { ProjectRoster } from "../src/tasks/projectRoster";
 import { AGENT, AS_CREW } from "./support/crew";
+import { aMoment } from "./support/pace";
 import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, projectRoster, type SettingsWindow, withCrewWindow, withFile, withReply, withSettingsWindow } from "./support/window";
 
 const test = base.extend<{ crew: CrewWindow }>({
@@ -265,6 +266,7 @@ test("an answer to a card that was changed meanwhile is refused with the reason,
   await expect(bodyOf(crew).getByText(/in March/)).toBeVisible();
   expect((await crew.saved(id)).state).toBe("open");
   await expect(again).toBeEnabled();
+  await aMoment(crew.page);
   await again.click();
   await expect(card.getByText(/^You chose/)).toHaveText("You chose Ask both again");
   await expect(card.getByRole("alert")).toBeHidden();
@@ -290,6 +292,8 @@ test("Open agent brings the writer's terminal to the front, and is off with the 
   crew.fake.updateAgentTab(AGENT.tabId, { sessionId: null });
   await crew.put([...NOTE.slice(0, 1), "lone", "--title", "Written before a session", ...NOTE.slice(4)]);
   crew.fake.closeAgentTab(AGENT.tabId);
+  // Its row stands where the other one was pressed.
+  await aMoment(crew.page);
   const lone = (await openCard(crew, /before a session/)).getByRole("button", { name: "Open agent" });
   await expect(lone).toBeDisabled();
   await expect(lone).toHaveAttribute("title", "The agent's tab is closed, and Crew does not know its session.");
@@ -351,6 +355,7 @@ test("a card's thread stands beside it, grows as the agent replies, and stays on
   expect(column.x + column.width).toBeCloseTo(whole.x + whole.width - 1, 0);
   expect(column.height).toBeCloseTo(whole.height - 2, 0);
 
+  await aMoment(crew.page);
   await card.getByRole("button", { name: "Go with these" }).click();
   await expect(card.getByText(/^You chose/)).toBeVisible();
   await expect(thread.locator("p")).toHaveCount(2);
@@ -393,6 +398,7 @@ test("in a narrow tab the thread and the body take turns, and a held button brin
   // What the agent says while the card is open comes forward.
   await crew.put(withReply(ORDER, "The salt too."));
   await expect(thread).toContainText("The salt too.");
+  await aMoment(crew.page);
   await card.getByRole("button", { name: "Order it" }).press("Enter");
   await expect(thread).toHaveCount(0);
   await expect(body.getByRole("radio", { name: "Old Mill Flour" })).toBeFocused();

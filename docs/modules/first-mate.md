@@ -25,6 +25,8 @@ is `src/backend/mates/`, and what the screen shares with it `src/mates/`.
 
 What Crew keeps of it, such as the session and what waits for it, is on this Mac: `first-mates/<group's id>.json` in the app's state folder.
 
+Its tab is titled `First mate · <group>`, by its session's name ([tasks](tasks.md), "The tab's title").
+
 ## What it reads
 
 **Its instructions** are the ported prompt ([process](process.md)) with a passage of Crew's own at the end

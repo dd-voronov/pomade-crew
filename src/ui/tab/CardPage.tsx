@@ -12,6 +12,7 @@ import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
 import { answerCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
+import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import styles from "./CardPage.module.css";
@@ -64,13 +65,15 @@ export type CardPageProps = {
   popup?: CardPopup;
   /** Something else covers the card: the Owner does not see it. */
   covered?: boolean;
+  /** It opened with no press of the Owner's on it. */
+  cameByItself?: boolean;
   /** Shows a file beside the card, and throws when Pomade refuses; without it a file opens in its project. `path` is relative to the workspace. */
   onOpenBeside?: (file: { path: string }) => Promise<void>;
   /** An answer of the Owner's was taken. */
   onAnswered?: () => void;
 };
 
-export function CardPage({ host, project, cardId, popup, covered = false, onOpenBeside, onAnswered }: CardPageProps): ReactElement | null {
+export function CardPage({ host, project, cardId, popup, covered = false, cameByItself = false, onOpenBeside, onAnswered }: CardPageProps): ReactElement | null {
   const pictures = useRef<CardPictures>({});
   // The card, or the row of its file when Crew cannot read it: the row knows the file's path.
   const load = useCallback(async (): Promise<Shown> => {
@@ -89,6 +92,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, onOpen
   const shown = loaded.status === "ready" ? loaded.value : undefined;
   const holder = useRef<HTMLDivElement>(null);
   useMarkSeen(host, project.id, holder, shown?.status === "ok" && shown.card.saved.state === "open" ? { cardId, revision: shown.card.saved.revision } : undefined);
+  useArrival(holder, shown?.status === "ok" && shown.card.saved.state === "open" ? shown.card.saved.revision : undefined, cameByItself);
   const acted = useReview(host, project.id, holder, shown?.status === "ok" && !covered ? cardId : undefined);
   const draftKey = `${project.id}/${cardId}`;
   const keepDraft = useCallback(

@@ -91,7 +91,7 @@ not.
 5. **The tab:** `agentTabs.launch` in the background, in the worktree, with the mode `full-autonomy`, the model, the
    effort, a prompt of one line that names the two files, and the mark `crewmate`: Pomade does not count such a tab as
    unread, and names the crewmates at work when it is to quit. Each resume of a crewmate has the mark too.
-6. **The record** is written, then the note goes and the tab is titled `<key> <title>`.
+6. **The record** is written, then the note goes and the tab is titled `<key> <title>` ("The tab's title").
 
 **Nothing half-made.** The record comes last, so before the tab is open there is no task. A step that fails
 undoes the ones before it: `pomade-git remove` takes the branch and the worktree, and the task's folder goes.
@@ -181,6 +181,12 @@ was delivered, or why it waits. Several texts go in order.
 `src/backend/crewmateTabs.ts` keeps the record on the crewmate's tab and session, and on those of the agent that
 started it: its first session, one after
 `/clear` or a fork, and its session resumed in another tab. Another conversation resumed in its tab is not it.
+
+**The tab's title.** The Agents app takes a session's name for its tab's title and marks the tab of a session without a name
+unnamed: a new session, and the one after `/clear`. When a tab of a crewmate or of a first mate is marked so,
+`src/backend/tabNames.ts` names the session through `sessions.rename`, `<key> <title>` or `First mate · <group>`, and the Agents
+app titles the tab. When that fails, Crew titles the tab itself. Each session is named once: a name the Owner gives it or
+takes away stays. A new title of a task names its crewmate's session anew.
 
 ## A crewmate's calls
 

@@ -8,6 +8,8 @@
 import { basename } from "node:path";
 
 import type { PullRequestName } from "../cards/api.ts";
+import type { MainChoice } from "../tasks/api.ts";
+import { mainTexts, type MainNames, mayPull } from "../tasks/mainTexts.ts";
 import type { MergeOffer, TaskRecord } from "../tasks/record.ts";
 import type { Git } from "./git.ts";
 import type { GitHub, GitHubProject } from "./github/gitHub.ts";
@@ -30,8 +32,12 @@ export type Published = {
 };
 
 export type PullRequests = {
-  /** Why the project cannot deliver through GitHub now, for an agent; undefined when it can. */
-  problem(repo: string): Promise<string | undefined>;
+  /**
+   * Whether a crewmate can start whose work goes to GitHub: the project delivers there, and the local main it starts
+   * from is GitHub's, moved forward first when `main` is `pull`. `pulled` is how many commits that took. The reason
+   * is for the agent that asked.
+   */
+  ready(repo: string, main?: MainChoice): Promise<{ ok: true; pulled?: number } | { ok: false; reason: string }>;
   /**
    * Pushes the version `head` of a task's branch as one commit and has the pull request show it. `message` gives the
    * commit's message and the pull request's words, from the commits that are not in `base`.
@@ -61,6 +67,9 @@ export type PullRequestsOptions = {
   say: (words: string) => void;
   now?: () => number;
 };
+
+/** What stands before the reason when GitHub takes no work now. */
+export const NOT_DELIVERED = "This work is delivered as a pull request, and that cannot be done now.";
 
 /** What time alone settles, or the person at the computer: the press stays, and Crew asks again. */
 const WAITS: Partial<Record<Refusal["reason"], (text: string) => string>> = {
@@ -124,6 +133,26 @@ const wait = (reason: string): Hindrance => ({ ok: false, waits: true, reason })
 export function pullRequests({ gitHub, git, workspace, say, now = Date.now }: PullRequestsOptions): PullRequests {
   const asked = new Map<string, { until: number; answer: Hindrance }>();
 
+  const readyNow = async (repo: string, choice: MainChoice | undefined): ReturnType<PullRequests["ready"]> => {
+    const no = (reason: string) => ({ ok: false as const, reason });
+    const found = await gitHub.project(repo);
+    if (!found.ok) return no(`${NOT_DELIVERED} ${found.text}`);
+    const { place, main: local } = found.project;
+    const main = (await git.main(repo)).replace("refs/heads/", "");
+    const stands = await local.standing(main);
+    if (!stands.ok) return no(`${NOT_DELIVERED} ${stands.text}`);
+    const { ahead, behind, commit } = stands;
+    const isFork = nameOf(place.into) !== nameOf(place.from);
+    const names: MainNames = { main, base: place.base, mayPush: place.mayMerge, ...(isFork ? { upstream: nameOf(place.into) } : {}) };
+    if (ahead > 0) return no(behind > 0 ? mainTexts.diverged(ahead, behind, names) : mainTexts.ahead(ahead, names));
+    if (behind === 0 || choice === "as-is") return { ok: true };
+    if (choice === undefined || !mayPull(names)) return no(mainTexts.behind(behind, names));
+    const pulled = await local.pull(main, commit);
+    return pulled.ok ? { ok: true, pulled: behind } : no(mainTexts.notPulled(pulled.text, names));
+  };
+  /** The last start looked at in each project: the next one waits for it, so that two never move main at once. */
+  const looks = new Map<string, Promise<unknown>>();
+
   /** Makes the version, looks through all a push would send, and pushes. */
   const send = async (project: GitHubProject, at: BranchPlace & { task: TaskRecord }, source: string, text: (base: string) => Promise<Published["message"]>): Promise<{ ok: true; commit: string; base: string } | Refusal | { ok: false; reason: "private"; text: string }> => {
     const main = (await git.main(at.repo)).replace("refs/heads/", "");
@@ -185,9 +214,11 @@ export function pullRequests({ gitHub, git, workspace, say, now = Date.now }: Pu
   };
 
   return {
-    async problem(repo) {
-      const found = await gitHub.project(repo);
-      return found.ok ? undefined : found.text;
+    ready(repo, main) {
+      const look = (): ReturnType<PullRequests["ready"]> => readyNow(repo, main);
+      const mine = (looks.get(repo) ?? Promise.resolve()).then(look, look);
+      looks.set(repo, mine);
+      return mine;
     },
 
     async publish({ repo, worktree, branch, task, head, message }) {

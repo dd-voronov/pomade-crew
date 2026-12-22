@@ -39,19 +39,26 @@ export type VersionInput = {
 };
 
 /** What a push or a fetch that failed says of the reason, when the host is not simply out of reach. */
-function transferRefusal(ran: Ran, { host }: Repository, doing: string): Refusal {
+export function transferRefusal(ran: Ran, { host }: Repository, doing: string): Refusal {
   const outage = outageOf(ran, host);
   if (outage) return outage;
   if (/Permission denied \(|could not read (?:Username|Password)|Host key verification failed|Authentication failed/.test(ran.stderr)) return refuse.gitSignedOut(host);
   return refuse.gitFailed(doing, ran.stderr.split("\n").find((line) => /^(?:fatal|error): /.test(line))?.replace(/^\w+: /, "") ?? saidIn(ran));
 }
 
-const sayIn =
+export const sayIn =
   ({ git }: Pick<Runner, "git">, repo: string) =>
   async (...args: string[]): Promise<string | undefined> => {
     const { code, stdout } = await git(repo, args);
     return code === 0 ? stdout.trim() : undefined;
   };
+
+/** The commit a branch is at in a repository on GitHub; null when it is not there. */
+export async function tipOn({ transfer }: Pick<Runner, "transfer">, repo: string, at: Place["from"], branch: string): Promise<Answer<{ tip: string | null }>> {
+  const listed = await transfer(repo, at.address, ["ls-remote", at.address, `refs/heads/${branch}`]);
+  if (listed.code !== 0) return transferRefusal(listed, at, "read the branches on GitHub");
+  return { ok: true, tip: listed.stdout.split("\n").find((line) => line.endsWith(`\trefs/heads/${branch}`))?.split("\t")[0] ?? null };
+}
 
 /** What the repository itself knows of the versions Crew made; GitHub is not asked. */
 export function versionsOf(runner: Pick<Runner, "git">, repo: string) {
@@ -79,9 +86,9 @@ export function branchOf(runner: Runner, repo: string, { from, into, base }: Pla
 
   /** The branch's tip on GitHub, null when it is not there, and whether Crew pushed it. */
   const onGitHub = async (branch: string): Promise<Answer<{ tip: string | null; sent: string | undefined }>> => {
-    const listed = await transfer(repo, from.address, ["ls-remote", from.address, `refs/heads/${branch}`]);
-    if (listed.code !== 0) return transferRefusal(listed, from, "read the branches on GitHub");
-    const tip = listed.stdout.split("\n").find((line) => line.endsWith(`\trefs/heads/${branch}`))?.split("\t")[0] ?? null;
+    const listed = await tipOn(runner, repo, from, branch);
+    if (!listed.ok) return listed;
+    const { tip } = listed;
     const sent = await versions.last(branch);
     const isCrews = tip === null || (sent !== undefined && (await isIn(tip, sent)) && !(await isIn(tip, baseRef(branch))));
     if (!isCrews) return refuse.branchMoved(branch);

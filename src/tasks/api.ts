@@ -25,6 +25,9 @@ export const TASK_METHODS = {
   query: "tasks.query",
 } as const;
 
+/** The Owner's answer when the local main is behind GitHub's: move it forward first, or start from it as it is. */
+export type MainChoice = "pull" | "as-is";
+
 /** The fields of a start, as the command's flags give them (`START_CALL.parameters`). */
 export type StartParams = {
   title: string;
@@ -35,13 +38,14 @@ export type StartParams = {
   result_schema?: Record<string, unknown>;
   rigor?: TaskRigor;
   delivery?: TaskDelivery;
+  main?: MainChoice;
   ticket?: string;
   agent?: string;
 };
 export type StartRequest = { caller: Caller; params: StartParams };
 export type StartAnswer =
-  /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute. */
-  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string }
+  /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute; `pulled` is how many commits the local main was moved forward by first. */
+  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string; pulled?: number }
   /** Nothing was started, and nothing is left of the start unless the words say so. They are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of a start. */

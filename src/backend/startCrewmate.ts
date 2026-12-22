@@ -22,11 +22,12 @@ import { taskBranchStem } from "../process/ported/core/workspace/taskBranches.ts
 import { shortTaskTitle, taskTitleRefusal } from "../process/ported/shared/taskTitle.ts";
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
+import { mainTexts } from "../tasks/mainTexts.ts";
 import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { DEFAULT_AGENT, TASK_COMMAND } from "../tasks/taskCall.ts";
 import { crewSettings } from "./crewFolder.ts";
 import type { Git } from "./git.ts";
-import type { PullRequests } from "./pullRequests.ts";
+import { NOT_DELIVERED, type PullRequests } from "./pullRequests.ts";
 import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
@@ -51,7 +52,7 @@ export type StartsOptions = {
   workspace: string;
   git: Git;
   /** For work that is delivered as pull requests; without it such a start is refused. */
-  pullRequests?: Pick<PullRequests, "problem">;
+  pullRequests?: Pick<PullRequests, "ready">;
   /** Pomade; undefined while it is away. */
   host: () => StartHost | undefined;
   say: (words: string) => void;
@@ -167,8 +168,8 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     }
   };
 
-  /** What is asked, checked, and named: nothing is made yet but the project's `.crew/`. */
-  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<{ starting: Starting; mainBranch: string }> => {
+  /** What is asked, checked, and named: nothing is made yet but the project's `.crew/`, and main pulled when the Owner chose that. */
+  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<{ starting: Starting; mainBranch: string; pulled?: number }> => {
     const refused = taskTitleRefusal(params.title);
     if (refused !== undefined) stop(refused);
     const intent = intentOf(params);
@@ -183,10 +184,14 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     const read = crewSettings(folder);
     if (!read.ok) return stop(read.reason);
     const delivery = params.delivery ?? read.settings.delivery;
+    let pulled: number | undefined;
     if (delivery === "direct-pr" && deliverableFor(intent, undefined) === "change") {
-      // Said before the work, and not once it is done.
-      const unready = pullRequests ? await pullRequests.problem(folder) : "Crew cannot open pull requests here.";
-      if (unready !== undefined) stop(`This work is delivered as a pull request, and that cannot be done now. ${unready}`);
+      // Said before the work, and not once it is done. The last check, since it may move main.
+      const ready = pullRequests ? await pullRequests.ready(folder, params.main) : { ok: false as const, reason: `${NOT_DELIVERED} Crew cannot open pull requests here.` };
+      if (!ready.ok) return stop(ready.reason);
+      ({ pulled } = ready);
+    } else if (params.main === "pull") {
+      stop(mainTexts.nothingToPull);
     }
     const branches = await git.branches(folder);
     // Nothing waits between here and the start being kept, so two starts never take the same number.
@@ -215,7 +220,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     };
     writeWhole(noteOf(id), `${JSON.stringify(starting)}\n`);
     pending.set(id, starting);
-    return { starting, mainBranch: branches.includes("main") ? "main" : "master" };
+    return { starting, mainBranch: branches.includes("main") ? "main" : "master", ...(pulled !== undefined ? { pulled } : {}) };
   };
 
   const carryOut = async (pomade: StartHost, starting: Starting, mainBranch: string): Promise<StartAnswer> => {
@@ -245,11 +250,12 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   };
 
   /** What `error` says to the agent that asked, once what the start made is gone again. */
-  const refusalOf = async (error: unknown, starting: Starting | undefined): Promise<StartAnswer> => {
+  const refusalOf = async (error: unknown, starting: Starting | undefined, pulled: number | undefined): Promise<StartAnswer> => {
     if (!(error instanceof NotStarted)) say(`a start failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
-    if (error instanceof NotStarted && error.cause === "unknown") return { status: "refused", refusal: error.message };
+    const before = pulled === undefined ? [] : [mainTexts.pulled(pulled)];
+    if (error instanceof NotStarted && error.cause === "unknown") return { status: "refused", refusal: [error.message, ...before].join(" ") };
     const stayed = starting && (await undo(starting));
-    return { status: "refused", refusal: [NOTHING_SPAWNED, wordsOf(error), ...(stayed !== undefined ? [stayed] : [])].join(" ") };
+    return { status: "refused", refusal: [NOTHING_SPAWNED, wordsOf(error), ...(stayed !== undefined ? [stayed] : []), ...before].join(" ") };
   };
 
   const recoverOne = async (pomade: StartHost, starting: Starting, tabs: readonly AgentTabInfo[]): Promise<void> => {
@@ -276,13 +282,15 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       const pomade = host();
       if (!pomade) return { status: "refused", refusal: `${NOTHING_SPAWNED} Crew is not connected to Pomade.` };
       let starting: Starting | undefined;
+      let pulled: number | undefined;
       try {
         const prepared = await prepare(pomade, asked);
-        starting = prepared.starting;
+        ({ starting, pulled } = prepared);
         busy.add(starting.id);
-        return await carryOut(pomade, starting, prepared.mainBranch);
+        const answer = await carryOut(pomade, starting, prepared.mainBranch);
+        return answer.status === "started" && pulled !== undefined ? { ...answer, pulled } : answer;
       } catch (error) {
-        return await refusalOf(error, starting);
+        return await refusalOf(error, starting, pulled);
       } finally {
         if (starting) busy.delete(starting.id);
       }

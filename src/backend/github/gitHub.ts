@@ -3,12 +3,13 @@
 // GitHub, git or the network do.
 
 import { branchOf, versionsOf } from "./branch.ts";
+import { mainBranchOf } from "./mainBranch.ts";
 import { type Clock, pullRequestsOf } from "./pullRequest.ts";
 import type { Answer } from "./refusals.ts";
 import { type Place, placeOf } from "./repository.ts";
 import { type RunnerOptions, runnerOf } from "./run.ts";
 
-export type GitHubProject = { place: Place; branch: ReturnType<typeof branchOf>; pullRequests: ReturnType<typeof pullRequestsOf> };
+export type GitHubProject = { place: Place; branch: ReturnType<typeof branchOf>; main: ReturnType<typeof mainBranchOf>; pullRequests: ReturnType<typeof pullRequestsOf> };
 
 export type GitHub = {
   /** A project's GitHub, after the checks that come before anything is pushed. `repo` is its main folder. */
@@ -27,7 +28,7 @@ export function gitHubOf({ now = Date.now, sleep = (ms) => new Promise((done) =>
       const found = await placeOf(runner, repo);
       if (!found.ok) return found;
       const { place } = found;
-      return { ok: true, project: { place, branch: branchOf(runner, repo, place), pullRequests: pullRequestsOf(runner, repo, place, { now, sleep }) } };
+      return { ok: true, project: { place, branch: branchOf(runner, repo, place), main: mainBranchOf(runner, repo, place), pullRequests: pullRequestsOf(runner, repo, place, { now, sleep }) } };
     },
   };
 }

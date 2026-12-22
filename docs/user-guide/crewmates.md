@@ -32,8 +32,13 @@ A project delivers either to the main branch on this computer (`local-only`) or 
 (`direct-pr`). The choice is `delivery` in `.crew/settings.json` in the project's folder. Crew makes that folder at
 the first start, with `local-only`, and git does not see it. For one piece of work you can ask for the other way.
 
-A crewmate starts from the main branch on this computer. After a merge on GitHub, pull before you start the next
-one.
+A crewmate starts from the main branch on this computer. When its work goes through a pull request, Crew first
+compares that branch with the one on GitHub:
+
+- **Yours is behind**, as after every merge on GitHub: the agent asks you whether to pull first. Say yes, and Crew pulls
+  and starts the crewmate; say no, and it starts from what you have. Files you have changed are never overwritten: if
+  one is in the way, nothing is pulled and the agent tells you which.
+- **Yours has commits GitHub does not have:** push them first. The pull request would show them too.
 
 ## What happens
 

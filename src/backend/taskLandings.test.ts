@@ -149,7 +149,7 @@ const onGitHub = async (over: Partial<PullRequests> = {}): Promise<Mate & { did:
     return Promise.resolve({ ok: true });
   };
   const pulls: PullRequests = {
-    problem: () => Promise.resolve(undefined),
+    ready: () => Promise.resolve({ ok: true }),
     publish: async ({ message }) => ({ ok: true, pullRequest: PULL, pushed: "9999999", message: await message("0000000") }),
     merge: ({ version, message }) => {
       did.push(`merge ${version} ${message}`);

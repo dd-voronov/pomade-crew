@@ -32,11 +32,12 @@ export const has = (path: string): Promise<boolean> => access(path).then(
   () => false,
 );
 
-/** A crewmate that has just been started, on its first turn. */
-export async function mateIn(crew: CrewWindow, flags: string[] = []): Promise<Mate> {
+/** A crewmate that has just been started, on its first turn. The project's main has a new commit, which goes to `remotes` before the start. */
+export async function mateIn(crew: CrewWindow, { flags = [], remotes = [] }: { flags?: string[]; remotes?: string[] } = {}): Promise<Mate> {
   await writeFile(join(crew.repo, "quiz.txt"), "a question\n");
   await crew.git("add", ".");
   await crew.git("commit", "-qm", "chore: one question");
+  for (const remote of remotes) await crew.git("push", "-q", remote, "main");
   expect(await crew.crew(["start", "--title", "Rewrite the order form", "--goal", "Each field says what is wrong.", "--user-words", "It loses what I typed!", ...flags])).toMatchObject({ exitCode: 0 });
   const owner = join(crew.tasks, `project-${AGENT.projectId}`);
   const [name = ""] = await readdir(owner);

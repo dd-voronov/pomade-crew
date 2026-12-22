@@ -48,11 +48,7 @@ const test = base.extend<Pulls>({
   },
   hub: async ({ crew }, use) => use(worlds.get(crew) as Hub),
   at: async ({ crew, isFork }, use) => {
-    // The project's main as `mateIn` leaves it has to be on GitHub before the work is.
-    const at = await mateIn(crew);
-    await crew.git("push", "-q", "origin", "main");
-    if (isFork) await crew.git("push", "-q", gitHubAddress(UPSTREAM), "main");
-    await use(at);
+    await use(await mateIn(crew, { remotes: ["origin", ...(isFork ? [gitHubAddress(UPSTREAM)] : [])] }));
   },
 });
 
@@ -217,6 +213,21 @@ test("with gh signed out nothing is started and nothing is left; work asked for 
   expect(await crew.crew(params)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("gh auth login") });
   expect(refsIn(await crew.git("for-each-ref", "--format=%(refname)", "refs/heads"))).toEqual(["refs/heads/main"]);
   expect(await crew.crew([...params, "--delivery", "local-only"])).toMatchObject({ exitCode: 0 });
+});
+
+test("a start on a main that is behind asks for the captain's answer; with the pull the crewmate's branch is at GitHub's main", async ({ crew, hub }) => {
+  const params = ["start", "--title", "Rewrite the order form", "--goal", "Each field says what is wrong.", "--user-words", "It loses what I typed!"];
+  const here = await crew.git("rev-parse", "main");
+  const theirs = await hub.git("-c", "user.name=Liam", "-c", "user.email=liam@example.com", "commit-tree", "main^{tree}", "-p", "main", "-m", "fix: a comma");
+  await hub.git("update-ref", "refs/heads/main", theirs);
+  const refused = await crew.crew(params);
+  expect(refused).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("1 commit behind GitHub's main. Ask the captain whether to pull first") });
+  expect(refsIn(await crew.git("for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/pomade-crew"))).toEqual([`${here} refs/heads/main`]);
+  expect(crew.fake.agentTabs.map(({ tabId }) => tabId)).toEqual([AGENT.tabId]);
+  const started = await crew.crew([...params, "--main", "pull"]);
+  expect(started).toMatchObject({ exitCode: 0, stdout: expect.stringContaining("The local main was pulled first, 1 commit.") });
+  const refs = refsIn(await crew.git("for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/pomade-crew"));
+  expect(refs).toEqual([expect.stringMatching(new RegExp(`^${theirs} refs/heads/crew/rewrite-the-order-form-`)), `${theirs} refs/heads/main`]);
 });
 
 test.describe("an account that may not merge", () => {

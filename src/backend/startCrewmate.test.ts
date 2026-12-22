@@ -8,16 +8,18 @@ import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import { describe, expect, it } from "vitest";
 
 import { NOTHING_SPAWNED } from "../process/ported/core/pi/crewTools.ts";
+import { startedWords } from "../tasks/answerWords.ts";
 import type { StartAnswer, StartParams } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import { branchName, crewmateStarts, type StartHost, type Starts } from "./startCrewmate.ts";
+import type { PullRequests } from "./pullRequests.ts";
 import { CALLER, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 
 const PARAMS: StartParams = { title: "Add a timer", goal: "A question closes after 30 seconds.", user_words: "Give them a clock!" };
 
-const startsOf = (world: TaskWorld, host: () => StartHost | undefined = () => world.host): Starts =>
-  crewmateStarts({ ...world, host, pullRequests: { problem: () => Promise.resolve("Run `gh auth login` in a terminal.") }, say: () => {}, now: () => NOW });
+const startsOf = (world: TaskWorld, host: () => StartHost | undefined = () => world.host, ready: PullRequests["ready"] = () => Promise.resolve({ ok: false, reason: "Run `gh auth login` in a terminal." })): Starts =>
+  crewmateStarts({ ...world, host, pullRequests: { ready }, say: () => {}, now: () => NOW });
 const start = (starts: Starts, params: Partial<StartParams> = {}, projectId = "quizlab"): Promise<StartAnswer> =>
   starts.start({ projectId, params: { ...PARAMS, ...params }, startedBy: { tabId: CALLER.tabId } });
 const refusalOf = (answer: StartAnswer): string => (answer.status === "refused" ? answer.refusal : answer.status);
@@ -83,6 +85,38 @@ describe("a start that comes about", () => {
     const world = await taskWorld();
     await start(startsOf(world), { title: "" });
     expect(only(world).title).toBe(PARAMS.goal);
+  });
+});
+
+describe("a start for a pull request", () => {
+  const PULLED: PullRequests["ready"] = (_repo, main) => Promise.resolve(main === "pull" ? { ok: true, pulled: 2 } : { ok: false, reason: "main is behind." });
+
+  it("hands on the captain's answer on main, and says that main was pulled", async () => {
+    const world = await taskWorld();
+    const starts = startsOf(world, undefined, PULLED);
+    expect(refusalOf(await start(starts, { delivery: "direct-pr" }))).toBe(`${NOTHING_SPAWNED} main is behind.`);
+    expectNothing(world);
+    const answer = await start(starts, { delivery: "direct-pr", main: "pull" });
+    expect(answer).toMatchObject({ status: "started", pulled: 2 });
+    expect(answer.status === "started" && startedWords(answer)).toContain("The local main was pulled first, 2 commits.");
+  });
+
+  it("says that main stays pulled when it stops after that", async () => {
+    const world = await taskWorld();
+    const refusal = refusalOf(await start(startsOf(world, undefined, PULLED), { delivery: "direct-pr", main: "pull", agent: "nobody" }));
+    expect(refusal).toContain('Pomade cannot start the agent "nobody"');
+    expect(refusal).toContain("Before that the local main was pulled, 2 commits, and it stays so.");
+    expectNothing(world);
+  });
+
+  it("is the only one that pulls: another does not start as if it had", async () => {
+    const world = await taskWorld();
+    const starts = startsOf(world, undefined, PULLED);
+    for (const params of [{}, { delivery: "direct-pr", constraints: [{ kind: "read-only" }] }] as Partial<StartParams>[]) {
+      expect(refusalOf(await start(starts, { ...params, main: "pull" }))).toContain("`--main pull` is for a change delivered as a pull request");
+    }
+    expectNothing(world);
+    expect((await start(starts, { main: "as-is" })).status).toBe("started");
   });
 });
 

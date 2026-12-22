@@ -63,7 +63,8 @@ before the card goes up; the card names them, and you can put one back.
 A project can deliver through pull requests on GitHub instead, with `{ "delivery": "direct-pr" }` in its
 `.crew/settings.json`, or for one task with `pomade-crew start --delivery direct-pr`. The card then comes up with a
 pull request, and **Merge the pull request** waits for its checks and merges it on GitHub. This needs a GitHub remote
-and `gh`, signed in with `gh auth login`.
+and `gh`, signed in with `gh auth login`. When the local main is behind GitHub's, the start is refused until you say
+whether to pull: `--main pull` or `--main as-is`.
 
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
 Pomade's `pomade-git` with the operations `worktree`, `merge` and `remove`. The tasks are files in

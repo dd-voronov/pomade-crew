@@ -77,7 +77,8 @@ not.
 
 1. **Checks.** The title (64 characters at most), the intent and the `result_schema` in Infinitary's words; the
    project is the top of a git repository's own checkout; `.crew/settings.json` can be read and its delivery is one
-   Crew knows; for a change delivered as a pull request, GitHub is ready ("Pull requests"). A blank title is made
+   Crew knows; for a change delivered as a pull request, GitHub is ready and the local main is GitHub's ("Pull
+   requests"), or the captain has chosen what to do about it. A blank title is made
    from the goal.
 2. **The names** are taken, and the start is noted in the app's machine-local state, `starts/<id>.json`.
 3. **The worktree and branch:** `pomade-git worktree <repo> <branch> --new --json`. The branch is
@@ -310,6 +311,25 @@ repository it was forked from, unless `gh repo set-default` chose the fork itsel
 no GitHub remote, no right to push, a repository that is archived or has no branch, or squash merging off where the
 account may merge, the start is refused with what to do, and nothing is made.
 
+**Then the local main is compared with GitHub's** (`src/backend/github/mainBranch.ts`), the branch the pull request will
+go into, fetched just then into no ref:
+
+| The local main | The start |
+|---|---|
+| is GitHub's | goes on |
+| is behind | is refused with how many commits, and the agent is told to ask the captain whether to pull. `--main pull` moves main forward and starts; `--main as-is` starts from it as it is |
+| has commits GitHub's lacks | is refused, whatever `--main` says: the captain pushes main first |
+| both | is refused, whatever `--main` says: the captain brings the two together first |
+
+- **The pull** only moves main forward, never by force. Where main is checked out it is `git merge --ff-only`, with the
+  files of that folder; elsewhere the branch alone moves. A file there that is changed, staged, new or ignored and that
+  the pull would touch, or a rebase of main, stops it: the start is refused with the reason, and main, the index and the
+  files are as they were. The project's own `post-merge` hook runs, as after any pull.
+- Main that GitHub calls by another name (`master` here, `main` there) is not pulled; `--main as-is` starts from it.
+- Starts in one project are looked at one after another, so two never pull at once.
+- A start that stops after the pull leaves main pulled, and says so.
+- `--main pull` with work that is not a change for a pull request is refused: Crew does not ask GitHub about it.
+
 **When the merge card goes up,** after the copies of private files are out:
 
 1. **A version** is made: one commit with the branch's files and the card's message. The first stands where the
@@ -375,7 +395,7 @@ What is known of the turns is in the app's machine-local state, `turns/<owner>/<
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
+| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its crewmate, its worktree, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
@@ -424,8 +444,7 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - **Copies of private files that are not seen:** text pasted into another file; a private text rewritten by more than
   about half; a file under 64 bytes; a picture saved again; a file that Git LFS keeps.
 - A file whose original goes away after it was left out is still named with it.
-- A crewmate starts from the main branch on this computer, which is behind GitHub's after a merge there until the
-  Owner pulls.
+- Nothing makes an agent ask the Owner before it gives `--main`: the refusal tells it to.
 - A check on a pull request that never ends keeps a press waiting. Closing the pull request on GitHub ends that.
 - When the card itself is refused after its version was pushed, the pull request shows the version until the next
   card.

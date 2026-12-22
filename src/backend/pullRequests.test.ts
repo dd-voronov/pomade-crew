@@ -101,12 +101,9 @@ describe("a card that goes up", () => {
     const made = projectWith();
     made.hub.set({ outage: "signed-out" });
     expect(await made.publish()).toEqual({ ok: false, reason: expect.stringMatching(/gh auth login.*This is the captain's to do/) });
-    expect(await made.pulls.problem(made.repo)).toContain("gh auth login");
     made.hub.set({ outage: "offline" });
     expect(await made.publish()).toEqual({ ok: false, reason: expect.stringContaining("Show the card again later") });
     expect(made.remote("for-each-ref", "--format=%(refname)")).toBe("refs/heads/main");
-    made.hub.set({ outage: undefined });
-    expect(await made.pulls.problem(made.repo)).toBeUndefined();
   });
 
   it("names the repository whose maintainer decides when the account may not merge there", async () => {

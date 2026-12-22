@@ -14,8 +14,11 @@ const METHODS = {
   send: "mates.send",
 } as const;
 
-/** `doing` is what it does now, in a few words; `exchange` its last lines with the Owner, oldest first. */
-export type MateAnswer = { doing: string; exchange: { who: "you" | "mate"; text: string }[] };
+/**
+ * `doing` is what it does now, in a few words; `exchange` its last lines with the Owner, oldest first; `tabId` the tab
+ * its session is open in, if any.
+ */
+export type MateAnswer = { doing: string; tabId?: string; exchange: { who: "you" | "mate"; text: string }[] };
 export type MateSend = { status: "done" } | { status: "refused"; reason: string };
 
 /** This build turned out not to have the first mate: it is not asked for again. */

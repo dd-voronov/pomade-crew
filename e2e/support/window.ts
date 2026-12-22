@@ -29,10 +29,10 @@ export type CrewWindow = CrewWorld & {
   /** A file in the project's cards folder, whatever it holds. */
   writeCardFile(name: string, text: string): Promise<void>;
   /**
-   * Reloads the window with frames that can be made deaf: `deafen` keeps from the card's tab what is told to it
+   * Reloads the window with frames that can be made deaf: `deafen` keeps from a frame, the card's tab by default, what is told to it
    * from then on, as a frame misses what comes in the same moment as a press.
    */
-  withDeafFrames(): Promise<{ deafen(): Promise<void> }>;
+  withDeafFrames(): Promise<{ deafen(frame?: FrameLocator): Promise<void> }>;
   /** Pomade restarts with every tab it had, and its window is loaded anew. */
   restartWindow(startId: string): Promise<void>;
   /** The project's tab with a card or the settings, once there is one. */
@@ -95,7 +95,7 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
           });
         });
         await page.reload();
-        return { deafen: () => tab().locator("html").evaluate((root) => void (root.dataset.deaf = "")) };
+        return { deafen: (frame = tab()) => frame.locator("html").evaluate((root) => void (root.dataset.deaf = "")) };
       },
       async restartWindow(startId) {
         await relay.close();

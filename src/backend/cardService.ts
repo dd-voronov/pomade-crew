@@ -208,8 +208,16 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return own === undefined ? undefined : placeOfCard(store, own, owner);
   };
 
-  const wayTo = async (place: CardPlace, pomade: AgentTabsCalls): Promise<AgentWay> =>
-    wayToAgent(writerOfCard(store, place), await pomade.list(), { workspace, owner: place.owner });
+  /** Whether the card is a crewmate's: its session is the one its task is worked on in. */
+  const isCrewmate = (place: CardPlace, { sessionId }: KnownAgent): boolean => {
+    const read = store.files.read(place);
+    const taskId = read.status === "ok" ? read.saved.card.taskId : undefined;
+    return sessionId !== null && taskId !== undefined && tasks.named(taskId, place.owner.id)?.crewmate?.sessionId === sessionId;
+  };
+  const wayTo = async (place: CardPlace, pomade: AgentTabsCalls): Promise<AgentWay> => {
+    const agent = writerOfCard(store, place);
+    return wayToAgent(agent && { ...agent, crewmate: isCrewmate(place, agent) }, await pomade.list(), { workspace, owner: place.owner });
+  };
 
   /** A card is read whether or not Pomade can say which tabs are open. */
   const reachOf = async (place: CardPlace): Promise<AgentReach> => {

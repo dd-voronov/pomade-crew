@@ -29,7 +29,6 @@ export type TaskCardProps = {
   tools: ReactNode;
   /** Undefined beside another popup: as wide as its place. */
   width: number | undefined;
-  whole: boolean;
   /** Stop was pressed once, and waits for the second press. */
   confirming: boolean;
   onConfirm: (confirming: boolean) => void;
@@ -43,12 +42,12 @@ export type TaskCardProps = {
 const HELD: ReadonlySet<CrewState> = new Set(["paused", "stopped", "broken", "cut-off", "closed", "ended", "held"]);
 
 export function TaskCard(props: TaskCardProps): ReactElement {
-  const { host, project, taskId, known, now, tools, width, whole } = props;
+  const { host, project, taskId, known, now, tools, width } = props;
   const { loaded, reload } = useTask(host, project, taskId, now);
   const crewmate = loaded.status === "ready" ? loaded.value : known;
   if (!crewmate || crewmate === "missing") {
     return (
-      <PopupFrame tag="Task" name={project.name} tools={tools} width={width} whole={whole}>
+      <PopupFrame tag="Task" name={project.name} tools={tools} width={width}>
         <div className={styles.empty}>{crewmate === "missing" && <StatePage title="This task cannot be read">Its file is gone from the tasks folder, or was written by a newer Crew.</StatePage>}</div>
       </PopupFrame>
     );
@@ -56,7 +55,7 @@ export function TaskCard(props: TaskCardProps): ReactElement {
   return <Shown {...props} crewmate={crewmate} reload={reload} />;
 }
 
-function Shown({ host, crewmate, now, tools, width, whole, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
+function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
   const { project, task, state, steps, card } = crewmate;
   const session = useSession(host, task.crewmate?.sessionId);
   const [refusal, setRefusal] = useState<string>();
@@ -97,13 +96,13 @@ function Shown({ host, crewmate, now, tools, width, whole, confirming, onConfirm
       <Button look="ghost" hint={crewmate.isOpen ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.isOpen ? () => run(() => onOpenInProject(crewmate)) : undefined}>
         Open in project
       </Button>
-      <Button look="primary" hint={task.crewmate ? undefined : "It has not started"} onPress={task.crewmate ? onOpenTerminal : undefined}>
+      <Button look="primary" hint={crewmate.isOpen ? undefined : task.crewmate ? "Its session is not open in any tab" : "It has not started"} onPress={crewmate.isOpen ? onOpenTerminal : undefined}>
         Open terminal
       </Button>
     </>
   );
   return (
-    <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} whole={whole} foot={foot}>
+    <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} foot={foot}>
       <h1 className={styles.title}>{task.title}</h1>
       {refusal !== undefined && (
         <p className={styles.refusal} role="alert">

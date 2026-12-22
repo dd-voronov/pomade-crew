@@ -4,7 +4,7 @@
 import type { HostClient } from "pomade-kit/sdk";
 import { useCallback, useEffect } from "react";
 
-import type { CardRow } from "../../cards/api";
+import { type CardOfTask, isOfTask, isWaiting } from "../../cards/ofTask";
 import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
 import { SCREEN_EVENT, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
 import type { TaskTimes } from "../../tasks/times";
@@ -14,7 +14,7 @@ import { type AskingCard, crewState, type CrewState, nowWords, stepsOf, type Wai
 import { type MateAnswer, readMate } from "./laterCalls";
 
 export type CrewProject = Pick<GroupProject, "id" | "name">;
-export type MateCard = Extract<CardRow, { status: "ok" }> & { project: CrewProject };
+export type MateCard = CardOfTask & { project: CrewProject };
 
 export type Crewmate = {
   project: CrewProject;
@@ -85,7 +85,7 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
   if (!group || access.status === "missing" || document.status === "missing") return "missing";
   const everywhere = [...groups.flatMap(({ projects }) => projects), ...ungrouped];
   const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "A project that is gone" };
-  const cards = cardList.cards.flatMap((row): MateCard[] => (row.status === "ok" && row.taskId !== null && row.owner?.kind === "project" ? [{ ...row, project: projectOf(row.owner.id) }] : []));
+  const cards = cardList.cards.flatMap((row): MateCard[] => (isOfTask(row) ? [{ ...row, project: projectOf(row.owner.id) }] : []));
   const rows = lists.flatMap(({ tasks }) => tasks).filter(({ status }) => status === "ok");
   const reads = await Promise.all(rows.map(({ id }) => readTask(host, { task: id })));
   const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, projectOf(read.task.projectId), cards)] : [])));
@@ -95,8 +95,8 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
     everywhere,
     // In the order they were filed, so nobody moves when another changes. What waits for somebody to start it is not of the crew.
     crewmates: crewmates.filter(({ state }) => state !== "open").sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id)),
-    waiting: cards.filter(({ state }) => state === "open").sort((a, b) => b.revisedAt - a.revisedAt),
-    answered: cards.filter(({ state }) => state !== "open").sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
+    waiting: cards.filter(isWaiting).sort((a, b) => b.revisedAt - a.revisedAt),
+    answered: cards.filter((card) => !isWaiting(card)).sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
     document,
     mate,
   };
@@ -112,7 +112,7 @@ export function useTask(host: HostClient, project: CrewProject, taskId: string, 
   const { id, name } = project;
   const load = useCallback(async (): Promise<Crewmate | "missing"> => {
     const [read, { cards }] = await Promise.all([readTask(host, { projectId: id, task: taskId }), listCards(host, id)]);
-    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (row.status === "ok" && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
+    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfTask(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
   }, [host, id, name, taskId]);
   const { loaded, reload } = useLoaded(host, load, always, undefined, EVENTS);
   useEffect(reload, [reload, now]);

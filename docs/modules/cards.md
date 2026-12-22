@@ -320,7 +320,8 @@ meanwhile.
 ## Open agent
 
 `cards.openAgent` (`src/backend/openAgent.ts`) focuses the tab the agent is in, found as for an answer. With no
-such tab it resumes the session in a new one, in the folder the agent ran in. `cards.read`'s `openAgent` says
+such tab it resumes the session in a new one, in the folder the agent ran in, and marks it for Pomade as a crewmate when it is
+the one the card's task is worked on in. `cards.read`'s `openAgent` says
 beforehand whether that can be done, `{ possible: true }` or `{ possible: false, reason }`, and the card's
 "Open agent" is off with the reason as its hint. It cannot be done when the tab is closed and no session is
 known, when this Mac does not know which agent to resume (the card was written on another Mac and its session

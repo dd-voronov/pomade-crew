@@ -41,6 +41,7 @@ export function bringBack({ host, opening = () => {}, say }: { host: () => Bring
         ...(model !== undefined ? { model } : {}),
         ...(effort !== undefined ? { effort } : {}),
         background: true,
+        crewmate: true,
       });
       await nameTab(pomade, tabId, task, say);
       return { ok: true };

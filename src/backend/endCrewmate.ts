@@ -7,19 +7,19 @@
 import type { AgentTabCloseRefusal, AgentTabInfo } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
-import type { StaysWhy, StopStaysWhy } from "../tasks/stays.ts";
+import type { StaysWhy } from "../tasks/stays.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import type { CrewmateTabs } from "./crewmateTabs.ts";
 import type { CrewmateTurns } from "./crewmateTurns.ts";
 
-export type Ended<Why = StaysWhy> =
+export type Ended =
   /** `already`: no tab held it when it was asked for. */
   | { ended: true; already: boolean }
-  | { ended: false; why: Why; tabTitle: string };
+  | { ended: false; why: StaysWhy; tabTitle: string };
 
 /** `cut`: a turn of its was cut short, also when its session then stayed. */
-export type Stopped = Ended<StopStaysWhy> & { cut: boolean };
+export type Stopped = Ended & { cut: boolean };
 
 export type EndCrewmate = (task: TaskRecord) => Promise<Ended>;
 export type StopCrewmate = (task: TaskRecord) => Promise<Stopped>;
@@ -39,12 +39,10 @@ export type EndCrewmateOptions = {
 /** A turn may begin between the interrupt and the close: a message that was on its way starts one. */
 const STOP_TRIES = 2;
 
-type Closed<Why> = { closed: true } | { closed: false; reason: Why | "unknown-tab" };
-/** Why Pomade's close leaves a tab there is. */
-type Refusal = Exclude<AgentTabCloseRefusal, "unknown-tab">;
+type Closed = { closed: true } | { closed: false; reason: AgentTabCloseRefusal };
 
 export function crewmateEnds({ agentTabs, crewmates, turns, closing, say }: EndCrewmateOptions): { end: EndCrewmate; stop: StopCrewmate } {
-  const closeTabOf = async <Why>(task: TaskRecord, close: (pomade: PomadeTabs, tabId: string) => Promise<Closed<Why>>): Promise<Ended<Why | StaysWhy>> => {
+  const closeTabOf = async (task: TaskRecord, close: (pomade: PomadeTabs, tabId: string) => Promise<Closed>): Promise<Ended> => {
     const pomade = agentTabs();
     if (!pomade) return { ended: false, why: "no-pomade", tabTitle: "" };
     let tab: AgentTabInfo | undefined;
@@ -59,7 +57,7 @@ export function crewmateEnds({ agentTabs, crewmates, turns, closing, say }: EndC
       const closed = await close(pomade, tab.tabId);
       if (!closed.closed) closing.delete(tab.tabId);
       if (closed.closed || closed.reason === "unknown-tab") return { ended: true, already: false };
-      return { ended: false, why: closed.reason as Why, tabTitle: tab.title };
+      return { ended: false, why: closed.reason, tabTitle: tab.title };
     } catch (error) {
       if (tab) closing.delete(tab.tabId);
       const why = !(error instanceof HostError) ? "no-pomade" : error.code === "not-ready" ? "not-ready" : "failed";
@@ -68,8 +66,8 @@ export function crewmateEnds({ agentTabs, crewmates, turns, closing, say }: EndC
     }
   };
 
-  const whileEnding = async <Why>(task: TaskRecord, close: () => Promise<Ended<Why | StaysWhy>>): Promise<Ended<Why | StaysWhy>> => {
-    let made: Ended<Why | StaysWhy> | undefined;
+  const whileEnding = async (task: TaskRecord, close: () => Promise<Ended>): Promise<Ended> => {
+    let made: Ended | undefined;
     await turns.ending(taskFolderOf(task), async () => {
       made = await close();
       return made.ended;
@@ -78,7 +76,7 @@ export function crewmateEnds({ agentTabs, crewmates, turns, closing, say }: EndC
   };
 
   /** Ends the turn there is, then the session. Why nothing was interrupted is not asked: the close says what stands in the way. */
-  const cutAndClose = async (task: TaskRecord, pomade: PomadeTabs, tabId: string, cut: () => void): Promise<Closed<Refusal | "background">> => {
+  const cutAndClose = async (task: TaskRecord, pomade: PomadeTabs, tabId: string, cut: () => void): Promise<Closed> => {
     for (let left = STOP_TRIES - 1; ; left -= 1) {
       const said = await pomade.interrupt(tabId).catch((error: unknown) => {
         say(`the turn of ${task.key} was not interrupted: ${String(error)}`);
@@ -87,27 +85,21 @@ export function crewmateEnds({ agentTabs, crewmates, turns, closing, say }: EndC
       if (said?.interrupted) cut();
       const closed = await closeStopped(pomade, tabId);
       if (closed.closed || (closed.reason !== "working" && closed.reason !== "needs-you")) return closed;
-      const isAtRest = said !== undefined && (said.interrupted || said.reason === "idle");
-      if (!isAtRest) return closed;
-      // At rest and busy all the same: its state tells a new turn from what the last one left running.
-      const now = (await pomade.list()).find((tab) => tab.tabId === tabId)?.state;
-      if (closed.reason === "working" && now === "idle") return { closed: false, reason: "background" };
-      if (left === 0) return closed;
+      // At rest and busy all the same: a new turn began.
+      const wasAtRest = said !== undefined && (said.interrupted || said.reason === "idle");
+      if (!wasAtRest || left === 0) return closed;
     }
   };
 
   return {
-    end: (task) => whileEnding(task, () => closeTabOf<Refusal>(task, (pomade, tabId) => pomade.close(tabId))),
+    end: (task) => whileEnding(task, () => closeTabOf(task, (pomade, tabId) => pomade.close(tabId))),
     async stop(task) {
       let cut = false;
-      const made = await whileEnding(task, () => closeTabOf<Refusal | "background">(task, (pomade, tabId) => cutAndClose(task, pomade, tabId, () => (cut = true))));
+      const made = await whileEnding(task, () => closeTabOf(task, (pomade, tabId) => cutAndClose(task, pomade, tabId, () => (cut = true))));
       return { ...made, cut };
     },
   };
 }
 
-/**
- * Closes the tab of an agent whose turn is over. The one place of Stop where what the turn left running in the background
- * would be ended with it; until Pomade's `close` can do that, it refuses such an agent as `working`.
- */
-const closeStopped = (pomade: PomadeTabs, tabId: string) => pomade.close(tabId);
+/** Closes the tab of an agent whose turn is over, and ends with it what the turn left running in the background. */
+const closeStopped = (pomade: PomadeTabs, tabId: string) => pomade.close(tabId, { endBackgroundWork: true });

@@ -22,6 +22,7 @@ import { openCardIndex } from "./cardIndex.ts";
 import { cardNotices } from "./cardNotices.ts";
 import { accessFolderOf } from "./projectAccess.ts";
 import { groupDocuments, groupsFolderOf } from "./groupDocuments.ts";
+import { groupRowCounts } from "./groupRowCounts.ts";
 import { groupService } from "./groupService.ts";
 import { DIRECTIONS_CHANGED } from "../directions/api.ts";
 import { GROUPS_CHANGED } from "../groups/api.ts";
@@ -57,7 +58,10 @@ function start(root: string, state: string): void {
   // With Pomade away there is nobody to tell: a UI reads anew when it connects.
   const publish = (event: string, change: CardsChanged | TasksChanged): void =>
     void host?.events.publish(event, change).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
-  const tasksChanged = taskChanges((change) => publish(TASKS_CHANGED, change));
+  const tasksChanged = taskChanges((change) => {
+    publish(TASKS_CHANGED, change);
+    void rowCounts.follow();
+  });
   const tasks = tasksChanged.noting(taskFiles(tasksFolderOf(workspace)));
   mkdirSync(tasks.folder, { recursive: true });
   const taskIndex = openTaskIndex(join(state, "task-index.sqlite"), tasks);
@@ -80,6 +84,7 @@ function start(root: string, state: string): void {
     notices.follow();
     comingBack.follow();
     crew.states.cardsChanged();
+    void rowCounts.follow();
   };
   const delivery = answerDelivery({
     state,
@@ -97,7 +102,11 @@ function start(root: string, state: string): void {
   const tell = (event: string) => (): void => {
     host?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   };
-  const groupsChanged = tell(GROUPS_CHANGED);
+  const tellGroupsChanged = tell(GROUPS_CHANGED);
+  const groupsChanged = (): void => {
+    tellGroupsChanged();
+    void rowCounts.setAll();
+  };
   const directionsChanged = tell(DIRECTIONS_CHANGED);
   const crew = crewParts({
     files: tasks,
@@ -116,6 +125,7 @@ function start(root: string, state: string): void {
     taskChanged: tasksChanged.note,
     say,
   });
+  const rowCounts = groupRowCounts({ host: () => host, openCards: () => index.list({ state: "open" }).cards, groupOf: crew.cardTasks.groupOf, say });
   const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed, say });
   const service = cardService({
     store,
@@ -184,10 +194,12 @@ function start(root: string, state: string): void {
           notices.ready(startId);
           delivery.tryAll();
           void groups.follow();
+          void rowCounts.setAll();
           followCrewmates().catch((error: unknown) => say(`the crewmates were not found again: ${String(error)}`));
         });
         delivery.tryAll();
         void groups.follow();
+        void rowCounts.setAll();
         say("connected to Pomade");
       },
       onDisconnect() {

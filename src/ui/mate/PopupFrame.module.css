@@ -11,12 +11,6 @@
   box-shadow: var(--shadow-2);
 }
 
-.popup[data-whole] {
-  position: absolute;
-  inset: var(--space-2);
-  z-index: 3;
-}
-
 .head {
   flex: none;
   display: flex;

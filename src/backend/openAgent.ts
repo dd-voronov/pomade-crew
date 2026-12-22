@@ -15,14 +15,14 @@ import { tabOfAgent, type WantedAgent } from "./cardAgents.ts";
 export type AgentWay = { to: "tab"; tabId: string } | { to: "session"; resume: AgentTabsResumeParams } | { to: "nowhere"; reason: string };
 
 /** The writer as far as it is known; a card from another Mac names its session alone. */
-export type KnownAgent = WantedAgent & { agentId: string | null; cwd: string | null };
+export type KnownAgent = WantedAgent & { agentId: string | null; cwd: string | null; /** It is the crewmate of a task. */ crewmate?: boolean };
 
 /** `workspace` is the real path of the workspace's folder, as an agent's folder is given. */
 export function wayToAgent(agent: KnownAgent | undefined, tabs: readonly AgentTabInfo[], { workspace, owner }: { workspace: string; owner: CardOwner }): AgentWay {
   if (!agent) return { to: "nowhere", reason: "Crew does not know which agent wrote this card." };
   const tab = tabOfAgent(agent, tabs);
   if (tab) return { to: "tab", tabId: tab.tabId };
-  const { agentId, sessionId, cwd } = agent;
+  const { agentId, sessionId, cwd, crewmate } = agent;
   if (sessionId === null) return { to: "nowhere", reason: "The agent's tab is closed, and Crew does not know its session." };
   if (agentId === null) return { to: "nowhere", reason: "The agent's session is not open in any tab, and this Mac does not know which agent to resume it with." };
   const folder = cwd === null ? undefined : relative(workspace, cwd);
@@ -31,7 +31,7 @@ export function wayToAgent(agent: KnownAgent | undefined, tabs: readonly AgentTa
   }
   return {
     to: "session",
-    resume: { agentId, sessionId, projectId: owner.kind === "group" ? WORKSPACE_OWNER_ID : owner.id, ...(folder !== undefined ? { cwd: folder } : {}) },
+    resume: { agentId, sessionId, projectId: owner.kind === "group" ? WORKSPACE_OWNER_ID : owner.id, ...(folder !== undefined ? { cwd: folder } : {}), ...(crewmate ? { crewmate } : {}) },
   };
 }
 

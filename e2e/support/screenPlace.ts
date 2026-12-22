@@ -1,11 +1,14 @@
 // Pomade's full-screen place over the kit's window. The window draws the strip, the panel and the tabs, and no screens; a
 // screen the fake host was asked for (`screen.open`) is drawn here as Pomade does it: over the whole area, one frame a
-// key, kept for the run and only made invisible while a project is in front, so that it keeps its size.
+// key, kept for the run and only made invisible while a project is in front, so that it keeps its size. The popups over
+// it are `popupLayer.ts`.
 
 import type { FrameLocator, Page } from "@playwright/test";
 import type { FakeHost } from "pomade-kit/fake-host";
 import { connect } from "pomade-kit/sdk";
 
+import { expose } from "./expose";
+import { popupLayer } from "./popupLayer";
 import { APP_PORT } from "./ports";
 
 type Post = (message: unknown) => void;
@@ -26,12 +29,30 @@ export type ScreenPlace = {
 const idOf = (screen: string, key = ""): string => `${screen}/${key}`;
 const frameOf = (id: string): string => `iframe[data-screen="${id}"]`;
 
-/** Called once the window is loaded. */
-export async function screenPlace(page: Page, fake: FakeHost): Promise<ScreenPlace> {
+const places = new WeakMap<FakeHost, Promise<ScreenPlace>>();
+/** One a Pomade; asked for once the window is loaded. */
+export const screenPlace = (page: Page, fake: FakeHost): Promise<ScreenPlace> => {
+  const place = places.get(fake) ?? placeOf(page, fake);
+  places.set(fake, place);
+  return place;
+};
+
+const saysPopupsChanged = (message: unknown): boolean => (message as { name?: string }).name === "popups.changed";
+
+async function placeOf(page: Page, fake: FakeHost): Promise<ScreenPlace> {
   const frames = new Map<string, ReturnType<FakeHost["attach"]>>();
-  await page.exposeFunction("screenCalls", (what: "attach" | "receive", id: string, data: unknown) => {
+  const leave = async (): Promise<void> => {
+    for (const frame of frames.values()) frame.setHidden(true);
+    await show(undefined);
+  };
+  fake.popupFrameSize = page.viewportSize() ?? fake.popupFrameSize;
+  const popups = await popupLayer(page, fake, leave);
+  await expose(page, "screenCalls", (what: "attach" | "receive", id: string, data: unknown) => {
     if (what === "receive") return frames.get(id)?.receive(data);
-    const post = (message: unknown): void => void page.evaluate(([to, said]) => window.screenPosts[to as string]?.(said), [id, message]).catch(() => undefined);
+    const post = (message: unknown): void => {
+      if (saysPopupsChanged(message)) void popups.draw(id, (data as { key?: string }).key);
+      void page.evaluate(([to, said]) => window.screenPosts[to as string]?.(said), [id, message]).catch(() => undefined);
+    };
     frames.set(id, fake.attach(post, data as Parameters<FakeHost["attach"]>[1]));
   });
   await page.evaluate(() => void (window.screenPosts = {}));
@@ -42,6 +63,7 @@ export async function screenPlace(page: Page, fake: FakeHost): Promise<ScreenPla
         if (each.dataset.screen === id) each.focus();
         else each.blur();
       }
+      for (const each of document.querySelectorAll<HTMLElement>("[data-popups]")) each.style.visibility = each.dataset.popups === id ? "visible" : "hidden";
     }, shown);
   const mount = (id: string, options: { screen: string; key?: string }): Promise<void> =>
     page.evaluate(
@@ -74,9 +96,6 @@ export async function screenPlace(page: Page, fake: FakeHost): Promise<ScreenPla
       await show(id);
       return page.locator(frameOf(id)).contentFrame();
     },
-    async leave() {
-      for (const frame of frames.values()) frame.setHidden(true);
-      await show(undefined);
-    },
+    leave,
   };
 }

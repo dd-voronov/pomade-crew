@@ -4,12 +4,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { expect, type FrameLocator, type Locator, test as base } from "@playwright/test";
+import { expect, type FrameLocator, type Locator, type Page, test as base } from "@playwright/test";
 
 import type { CardTimes } from "../src/cards/times";
 import { openBakery, startInBakery } from "./support/bakery";
 import { AGENT, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
 import { type MateStage, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
+import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
 
 const test = base.extend<{ options: StageOptions; stage: MateStage; crew: CrewWindow }>({
@@ -20,10 +21,11 @@ const test = base.extend<{ options: StageOptions; stage: MateStage; crew: CrewWi
 
 const GROUP = { id: "g-shop", name: "Shop" };
 
+/** What Pomade draws is drawn anew with each change, and has no box in between. */
 const boxOf = async (locator: Locator) => {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("not on the screen");
-  return box;
+  let box = await locator.boundingBox();
+  await expect(async () => expect((box ??= await locator.boundingBox())).not.toBeNull()).toPass();
+  return box ?? { x: 0, y: 0, width: 0, height: 0 };
 };
 const crewmate = (screen: FrameLocator, name: RegExp): Locator => screen.getByRole("list", { name: "Crew" }).getByRole("button", { name });
 const card = (screen: FrameLocator, name: RegExp): Locator => screen.getByRole("article", { name });
@@ -31,6 +33,8 @@ const waiting = (screen: FrameLocator): Locator => screen.getByRole("complementa
 const listButton = (screen: FrameLocator): Locator => screen.getByRole("button", { name: /^Waiting on you/ });
 const inList = (screen: FrameLocator, name: RegExp): Locator => waiting(screen).getByRole("button", { name });
 const popup = (screen: FrameLocator, name: RegExp): Locator => screen.getByRole("region", { name });
+/** One Pomade draws over the screen, open: a terminal or a file. */
+const over = (page: Page, name: RegExp): Locator => page.getByRole("region", { name });
 
 /** Three crewmates in one group: one at work, one with a decision up, one idle that left a note. */
 async function threeAtWork(crew: CrewWindow): Promise<{ screen: FrameLocator; decision: string; order: string }> {
@@ -53,13 +57,10 @@ async function threeAtWork(crew: CrewWindow): Promise<{ screen: FrameLocator; de
   const order = await put(ORDER, scores);
   await put(NOTE, timer);
   const decision = await put(DECISION, sound);
-  return { screen: openScreen(crew), decision, order };
+  return { screen: await openScreen(crew), decision, order };
 }
 
-function openScreen(crew: CrewWindow): FrameLocator {
-  const { tabId } = crew.fake.openAppTab({ route: `mate/${GROUP.id}` });
-  return crew.page.frameLocator(`[data-testid="tab-frame-${tabId}"]`);
-}
+const openScreen = async ({ page, fake }: CrewWindow): Promise<FrameLocator> => (await screenPlace(page, fake)).open(GROUP.id);
 
 /** Files a task nobody has started; answers its key. */
 async function fileTask(crew: CrewWindow, title: string, ...more: string[]): Promise<string> {
@@ -133,7 +134,7 @@ test("a crewmate is paused and sent on from its task card, and after a restart C
   await task().getByRole("button", { name: "Pause", exact: true }).click();
   await expect(task().getByText("Pausing after this step")).toBeVisible();
   await crew.restartWindow("run-2");
-  screen = openScreen(crew);
+  screen = await openScreen(crew);
   const bar = screen.getByRole("region", { name: "Cut off" });
   await expect(bar).toContainText("1 crewmate was cut off when Pomade quit.");
   await expect(crewmate(screen, /^Add a timer, QuizLab, Cut off when Pomade quit$/)).toBeVisible();
@@ -145,7 +146,7 @@ test("a crewmate is paused and sent on from its task card, and after a restart C
 });
 
 test("a project without git takes work once it is opened in the Group popup, and the next task waits for its folder", async ({ crew }) => {
-  const screen = openScreen(crew);
+  const screen = await openScreen(crew);
   expect(await startInBakery(crew, "Draw the menu")).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Bakery is read-only for the crew.") });
   await screen.getByRole("button", { name: "Group" }).click();
   const choice = popup(screen, /^Group: /).getByRole("combobox", { name: "Bakery" });
@@ -173,7 +174,7 @@ test("a project without git takes work once it is opened in the Group popup, and
 });
 
 test("GROUP.md is made, changed and saved in the Group popup; a change made meanwhile is shown beside the Owner's text, and neither is lost", async ({ crew }) => {
-  const screen = openScreen(crew);
+  const screen = await openScreen(crew);
   const file = join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "GROUP.md");
   await screen.getByRole("button", { name: "Group" }).click();
   const group = popup(screen, /^Group: /);
@@ -359,7 +360,7 @@ test.describe(() => {
 test("the list gives way to what opens beside a card, and only a press brings it back; each card keeps its popups", async ({ stage: { screen, page } }) => {
   await inList(screen, /How should the roster page/).click();
   await screen.getByRole("button", { name: "Open terminal" }).click();
-  const terminal = popup(screen, /^Terminal: Limits on the roster page$/);
+  const terminal = over(page, /^Terminal AGNT-31 Limits on the roster page$/);
   await expect(terminal).toBeVisible();
   await expect(waiting(screen)).toBeHidden();
   await expect(listButton(screen)).toHaveAttribute("aria-expanded", "false");
@@ -389,8 +390,10 @@ test("two popups share the room by the divider, swap by a drag of a head, and on
   await inList(screen, /How should the roster page/).click();
   await screen.getByRole("button", { name: "Open terminal" }).click();
   const left = card(screen, /How should the roster page/);
-  const terminal = popup(screen, /^Terminal: /);
-  const divider = screen.getByRole("separator");
+  const terminal = over(page, /^Terminal /);
+  const divider = page.getByRole("separator");
+  await expect(divider).toBeVisible();
+  await expect.poll(async () => (await boxOf(left)).width).toBeGreaterThan(500);
   const before = await boxOf(left);
   const at = await boxOf(divider);
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
@@ -400,9 +403,6 @@ test("two popups share the room by the divider, swap by a drag of a head, and on
   await page.mouse.move(at.x - 100, at.y + 200, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => Math.round(before.width - (await boxOf(left)).width)).toBeGreaterThan(90);
-  const part = Number(await divider.getAttribute("aria-valuenow"));
-  await divider.press("ArrowRight");
-  await expect(divider).toHaveAttribute("aria-valuenow", String(part + 5));
 
   await left.locator("iframe").evaluate((frame) => void (frame.dataset.first = ""));
   const head = await boxOf(terminal.getByText("Terminal", { exact: true }));
@@ -411,15 +411,30 @@ test("two popups share the room by the divider, swap by a drag of a head, and on
   await page.mouse.move(head.x - 300, head.y + 8, { steps: 6 });
   await page.mouse.up();
   await expect.poll(async () => (await boxOf(terminal)).x < (await boxOf(left)).x).toBe(true);
+  // By the card's own head it goes back.
+  const own = await boxOf(left.locator("header").first());
+  await page.mouse.move(own.x + 4, own.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(own.x - 350, own.y + 8, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await boxOf(left)).x < (await boxOf(terminal)).x).toBe(true);
   // The card's body is the same frame: nothing in it was lost.
   await expect(left.locator("iframe[data-first]")).toHaveCount(1);
 
-  await terminal.getByRole("button", { name: "Whole area" }).click();
+  await left.getByRole("button", { name: "Whole area" }).click();
+  await expect(terminal).toBeHidden();
+  await expect.poll(async () => (await boxOf(left)).width).toBeGreaterThan(900);
+  await page.keyboard.press("Escape");
+  await expect(terminal).toBeVisible();
+
+  await terminal.getByRole("button", { name: "Expand" }).click();
+  await expect(left).toBeHidden();
   await page.mouse.move(5, 5);
   await expect.poll(() => asked.some(({ method, params }) => method === "cards.review" && (params as { over: boolean }).over)).toBe(true);
   await expect.poll(async () => (await boxOf(terminal)).width).toBeGreaterThan(900);
-  await page.keyboard.press("Escape");
+  await terminal.getByRole("button", { name: "Back beside" }).click();
   await expect.poll(async () => (await boxOf(terminal)).width).toBeLessThan(800);
+  await expect(left.locator("iframe[data-first]")).toHaveCount(1);
 });
 
 test("the empty ground around a popup closes it, and nothing of the popup does", async ({ stage: { screen, page } }) => {
@@ -485,11 +500,14 @@ test.describe(() => {
 test.describe(() => {
   test.use({ viewport: { width: 940, height: 790 } });
 
-  test("in a window of 1180 px two popups and the list all have their room", async ({ stage: { screen } }) => {
+  test("in a window of 1180 px two popups and the list all have their room", async ({ stage: { screen, page } }) => {
     await inList(screen, /How should the roster page/).click();
     await screen.getByRole("button", { name: "Open terminal" }).click();
+    await expect(over(page, /^Terminal /)).toBeVisible();
+    await expect(waiting(screen)).toBeHidden();
     await listButton(screen).click();
-    const [left, right, list] = [await boxOf(card(screen, /How should the roster page/)), await boxOf(popup(screen, /^Terminal: /)), await boxOf(waiting(screen))];
+    await expect.poll(async () => (await boxOf(over(page, /^Terminal /))).x).toBeLessThan(400);
+    const [left, right, list] = [await boxOf(card(screen, /How should the roster page/)), await boxOf(over(page, /^Terminal /)), await boxOf(waiting(screen))];
     expect(left.x).toBeGreaterThanOrEqual(0);
     expect(left.x + left.width).toBeLessThan(right.x);
     expect(right.x + right.width).toBeLessThan(list.x);

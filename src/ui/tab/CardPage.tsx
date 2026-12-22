@@ -64,8 +64,8 @@ export type CardPageProps = {
   popup?: CardPopup;
   /** Something else covers the card: the Owner does not see it. */
   covered?: boolean;
-  /** Shows a file beside the card; without it a file opens in its project. `path` is relative to the workspace. */
-  onOpenBeside?: (file: { projectId: string; path: string }) => void;
+  /** Shows a file beside the card, and throws when Pomade refuses; without it a file opens in its project. `path` is relative to the workspace. */
+  onOpenBeside?: (file: { path: string }) => Promise<void>;
   /** An answer of the Owner's was taken. */
   onAnswered?: () => void;
 };
@@ -102,7 +102,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, onOpen
   /** What stands in the card's place; a popup keeps its frame and its buttons. */
   const instead = (words: ReactNode): ReactElement =>
     popup ? (
-      <section className={styles.popup}>
+      <section className={styles.popup} data-popup="">
         <header>{popup.tools}</header>
         <div>{words}</div>
       </section>
@@ -159,7 +159,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, onOpen
       const file = await findFile(host, project.id, cardId, link, at);
       if (file.status === "missing") return `File not found: ${named} was moved or deleted.`;
       const { path, projectId } = file;
-      if (onOpenBeside && !apart) onOpenBeside({ path, projectId });
+      if (onOpenBeside && !apart) await onOpenBeside({ path });
       else await host.tabs.openFile({ path, projectId });
       return undefined;
     } catch (error) {

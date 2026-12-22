@@ -8,6 +8,7 @@
   "capabilities": ["project.read", "files.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
   "strip": [{ "id": "crew", "title": "Crew", "action": "both" }],
   "screens": { "first-mate": { "title": "First mate" } },
+  "groupRow": { "title": "First mate", "screen": "first-mate" },
   "startOnLaunch": true,
   "events": { "publish": ["cards.changed", "tasks.changed", "groups.changed", "directions.changed"], "subscribe": ["pomade.ready", "agentTab.changed", "agentTab.exited", "project.created", "project.updated", "project.renamed", "project.removed", "pomade-crew:cards.changed", "pomade-crew:tasks.changed", "pomade-crew:groups.changed", "pomade-crew:directions.changed", "pomade-agents:roster.changed", "pomade-agents:limits.changed", "pomade-agents:models.changed"] },
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },

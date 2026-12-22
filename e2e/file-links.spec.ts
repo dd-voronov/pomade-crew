@@ -4,7 +4,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { expect, type FrameLocator, type Locator, test as base } from "@playwright/test";
+import { expect, type Locator, type Page, test as base } from "@playwright/test";
 
 import { type MateStage, withMateStage } from "./support/mateStage";
 import { type CrewWindow, withCrewWindow } from "./support/window";
@@ -76,28 +76,31 @@ test("a reply under a card links its files", async ({ crew }) => {
   await expect.poll(() => crew.fake.openedTabs.filter(({ kind }) => kind === "file")).toHaveLength(1);
 });
 
-const beside = (screen: FrameLocator, name: string): Locator => screen.getByRole("region", { name: `File: ${name}` });
+/** A file's popup, which Pomade draws over the screen. */
+const beside = (page: Page, name: string): Locator => page.getByRole("region", { name: `File ${name}`, exact: true });
 
 test("on the first mate's screen a file opens beside its card, and with Cmd in its project", async ({ stage }) => {
-  const { screen, fake } = stage;
+  const { page, screen, fake } = stage;
   await screen.getByRole("complementary", { name: "Waiting on you" }).getByRole("button", { name: /roster page/ }).click();
   const card = screen.getByRole("article", { name: /roster page/ });
   const body = card.frameLocator("iframe");
   await body.getByRole("link", { name: "limits.md" }).click();
-  await expect(beside(screen, "limits.md")).toBeVisible();
+  await expect(beside(page, "limits.md")).toBeVisible();
   expect(fake.openedTabs).toEqual([]);
 
   await body.getByRole("link", { name: "README.md" }).click();
   await screen.getByRole("menu", { name: "README.md" }).getByRole("menuitem").nth(1).click();
-  await expect(beside(screen, "README.md")).toBeVisible();
+  await expect(beside(page, "README.md")).toBeVisible();
   // The first one is rolled up to its line.
-  await expect(beside(screen, "limits.md")).toHaveCount(0);
-  await beside(screen, "README.md").getByRole("button", { name: "Open in project" }).click();
-  await expect.poll(() => fake.openedTabs).toEqual([{ kind: "file", projectId: "agents", path: "Projects/agents/docs/README.md" }]);
+  await expect(beside(page, "limits.md")).toHaveCount(0);
+  expect(fake.screenPopups("g-pomade").beside).toEqual([
+    { kind: "file", path: "Projects/agents/docs/limits.md" },
+    { kind: "file", path: "Projects/agents/docs/README.md" },
+  ]);
 
   await body.getByRole("link", { name: "limits.md" }).click({ modifiers: ["Meta"] });
-  await expect.poll(() => fake.openedTabs).toHaveLength(2);
+  await expect.poll(() => fake.openedTabs).toEqual([{ kind: "file", projectId: "agents", path: "Projects/agents/docs/limits.md" }]);
   await body.getByRole("link", { name: "roster-notes.pdf" }).click();
   await expect(card.getByRole("alert")).toHaveText(/^File not found: Projects\/agents\/docs\/roster-notes\.pdf/);
-  await expect(beside(screen, "README.md")).toBeVisible();
+  await expect(beside(page, "README.md")).toBeVisible();
 });

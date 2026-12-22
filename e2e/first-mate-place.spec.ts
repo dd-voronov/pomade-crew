@@ -4,15 +4,15 @@
 import { expect, type FrameLocator, type Locator, test as base } from "@playwright/test";
 
 import type { CardTimes } from "../src/cards/times";
-import { AGENT, CREWMATE_SESSION } from "./support/crew";
+import { AGENT, AS_CREW, CREWMATE_SESSION } from "./support/crew";
 import { type MateStage, withMateStage } from "./support/mateStage";
 import { screenPlace } from "./support/screenPlace";
-import { type CrewWindow, DECISION, withCrewWindow } from "./support/window";
+import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
 
 const GROUP = { id: "g-shop", name: "Shop" };
 
 const test = base.extend<{ stage: MateStage; crew: CrewWindow }>({
-  stage: async ({ page }, use) => withMateStage(page, { inScreen: true }, use),
+  stage: async ({ page }, use) => withMateStage(page, {}, use),
   crew: async ({ page }, use) => withCrewWindow(page, use, undefined, { group: GROUP }),
 });
 
@@ -37,16 +37,16 @@ test("the screen takes the whole area, one frame a group, and is as it was after
   await screen.getByRole("textbox", { name: "Anything to add?" }).fill("Keep the name wide.");
   await screen.getByRole("button", { name: "Open terminal" }).click();
   await screen.locator("html").evaluate((root) => void (root.dataset.first = ""));
-  await place?.leave();
+  await place.leave();
   await expect(page.locator("iframe[data-screen]")).toBeHidden();
 
-  await place?.open("g-pomade");
+  await place.open("g-pomade");
   await expect(screen.locator("html[data-first]")).toHaveCount(1);
   await expect(screen.getByRole("textbox", { name: "Anything to add?" })).toHaveValue("Keep the name wide.");
-  await expect(screen.getByRole("region", { name: /^Terminal: Read the roster from Crew$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Terminal CREW-\d+ Read the roster from Crew$/ })).toBeVisible();
   // It has the keyboard.
   await page.keyboard.press("Escape");
-  await expect(screen.getByRole("region", { name: /^Terminal: / })).toBeHidden();
+  await expect(page.getByRole("region", { name: /^Terminal / })).toBeHidden();
 });
 
 test("Open in project goes to the crewmate's own tab each time, and Stop ends its turn at once", async ({ crew }) => {
@@ -109,4 +109,108 @@ test("behind a project the screen's card is not in front of the Owner: its time 
 
   await place.open(GROUP.id);
   await expect.poll(seen).toBe(2);
+});
+
+test("a card, its terminal and two files: the terminal comes back with a click on its line, and after a project all is as it was", async ({ stage: { page, fake, screen, place } }) => {
+  const over = (name: RegExp): Locator => page.getByRole("region", { name });
+  const line = (name: RegExp): Locator => page.getByRole("button", { name });
+  await inList(screen, /How should the roster page/).click();
+  const card = screen.getByRole("article", { name: /How should the roster page/ });
+  await card.getByRole("button", { name: "Open terminal" }).click();
+  const terminal = over(/^Terminal AGNT-31 /);
+  await expect(terminal).toBeVisible();
+  // The keyboard is the agent's there.
+  await terminal.click();
+  await page.keyboard.press("Escape");
+  await expect(terminal).toBeVisible();
+
+  const body = card.frameLocator("iframe");
+  await body.getByRole("link", { name: "limits.md" }).click();
+  await expect(over(/^File limits\.md$/)).toContainText("Each agent's row gets one number");
+  await expect(terminal).toBeHidden();
+  await body.getByRole("link", { name: "README.md" }).click();
+  await screen.getByRole("menu", { name: "README.md" }).getByRole("menuitem").nth(1).click();
+  await expect(over(/^File README\.md$/)).toBeVisible();
+  await expect(line(/^(Terminal|File) /)).toHaveText(["TerminalAGNT-31 Limits on the roster page", "Filelimits.md"]);
+
+  await line(/^Terminal AGNT-31 /).click();
+  await expect(terminal).toBeVisible();
+  await expect(line(/^File /)).toHaveText(["Filelimits.md", "FileREADME.md"]);
+
+  const before = fake.screenPopups("g-pomade");
+  const at = await card.boundingBox();
+  await terminal.getByRole("button", { name: "Open in project" }).click();
+  await expect(page.locator("iframe[data-screen]")).toBeHidden();
+  await expect(terminal).toBeHidden();
+  await place.open("g-pomade");
+  await expect(terminal).toBeVisible();
+  expect(fake.screenPopups("g-pomade")).toEqual(before);
+  expect(await card.boundingBox()).toEqual(at);
+
+  // Clear closes all of it and stops nothing; the card brings it back.
+  await screen.getByRole("button", { name: "Clear" }).click();
+  await expect(terminal).toBeHidden();
+  expect(fake.closedAgentTabs).toEqual([]);
+  await screen.getByRole("button", { name: /^Waiting on you/ }).click();
+  await inList(screen, /How should the roster page/).click();
+  await expect(terminal).toBeVisible();
+  await expect(line(/^File /)).toHaveCount(2);
+});
+
+test("what was beside a card goes with its answer, and the next card opens in its place", async ({ stage: { page, fake, screen } }) => {
+  await inList(screen, /Which columns does the roster/).click();
+  await screen.getByRole("button", { name: "Open terminal" }).click();
+  await expect(page.getByRole("region", { name: /^Terminal / })).toBeVisible();
+  const { main } = fake.screenPopups("g-pomade");
+  await screen.getByRole("button", { name: "Keep three" }).click();
+  await expect(screen.getByText("Answer sent", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Terminal / })).toBeHidden();
+  await expect(screen.getByRole("article")).toHaveCount(1);
+  expect(fake.screenPopups("g-pomade").main).not.toEqual(main);
+  await screen.getByRole("button", { name: "Clear" }).click();
+  await screen.getByRole("button", { name: /^Waiting on you/ }).click();
+  await screen.getByRole("button", { name: /^Answered/ }).click();
+  await inList(screen, /Which columns does the roster/).click();
+  await expect(screen.getByRole("article", { name: /Which columns/ })).toBeVisible();
+  expect(fake.screenPopups("g-pomade").beside).toEqual([]);
+});
+
+test("the first mate's terminal opens by itself, and a session that is in no tab is said to be so", async ({ stage: { page, fake, screen } }) => {
+  await screen.getByRole("button", { name: "Open the first mate’s conversation" }).click();
+  const terminal = page.getByRole("region", { name: "Terminal First mate" });
+  await expect(terminal).toBeVisible();
+  expect(fake.screenPopups("g-pomade")).toMatchObject({ main: { kind: "terminal", tabId: "tab-mate" }, card: null });
+  await screen.getByRole("button", { name: "Clear" }).click();
+  await expect(terminal).toBeHidden();
+
+  fake.closeAgentTab("tab-agnt-31");
+  await inList(screen, /How should the roster page/).click();
+  await screen.getByRole("button", { name: "Open terminal" }).click();
+  await expect(screen.getByText("Its session is not open in any tab.", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("complementary", { name: "Waiting on you" })).toBeVisible();
+});
+
+test("the first mate's row counts the group's cards that wait, with no screen open: put up, after a restart, answered, withdrawn", async ({ crew }) => {
+  test.slow();
+  const tabId = await atWork(crew);
+  const own = { POMADE_TAB_ID: tabId };
+  const waits = async (count?: number): Promise<void> => void (await expect.poll(() => crew.fake.groupRowCounts).toEqual(count === undefined ? {} : { [GROUP.id]: count }));
+  const put = async (args: string[]): Promise<string> => /\((card-[a-z0-9-]+)\)/.exec((await crew.card(["emit", ...args], own)).stdout)?.[1] ?? "";
+  const answer = (cardId: string, button: string) => crew.fake.callApi("cards.answer", { cardId, projectId: AGENT.projectId, revision: 1, button }, AS_CREW);
+  const decision = await put(DECISION);
+  const order = await put(ORDER);
+  await waits(2);
+  // One of the Owner's own agent is not the crew's.
+  await crew.put(NOTE);
+  await crew.restartWindow("run-2");
+  await waits(2);
+
+  expect(await answer(decision, "ask")).toMatchObject({ status: "answered" });
+  await waits(1);
+  const screen = await (await screenPlace(crew.page, crew.fake)).open(GROUP.id);
+  await expect(screen.getByRole("button", { name: /^Waiting on you/ })).toHaveText("Waiting on you1");
+  expect(await crew.card(["close", "--card-id", "order", "--reason", "It is ordered."], own)).toMatchObject({ exitCode: 0 });
+  await waits();
+  await expect(screen.getByRole("button", { name: /^Waiting on you/ })).toHaveText("Waiting on you");
+  expect(order).not.toBe("");
 });

@@ -64,6 +64,13 @@
   min-height: 0;
 }
 
+/* Where the popups lie: the room over the stage, but for the row under them. */
+.area {
+  position: absolute;
+  inset: 18px var(--space-5) 42px;
+  visibility: hidden;
+}
+
 .step {
   display: grid;
   place-items: center;

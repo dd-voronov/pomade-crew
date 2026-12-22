@@ -28,11 +28,10 @@ export type GroupCardProps = {
   crew: Crew;
   tools: ReactNode;
   width: number | undefined;
-  whole: boolean;
   onChanged: () => void;
 };
 
-export function GroupCard({ host, groupId, crew, tools, width, whole, onChanged }: GroupCardProps): ReactElement {
+export function GroupCard({ host, groupId, crew, tools, width, onChanged }: GroupCardProps): ReactElement {
   const { name, projects, document } = crew;
   const [draft, setDraft] = useState(drafts.get(groupId));
   const [refusal, setRefusal] = useState<string>();
@@ -81,7 +80,7 @@ export function GroupCard({ host, groupId, crew, tools, width, whole, onChanged 
     </>
   );
   return (
-    <PopupFrame tag="Group" name={`${name} · GROUP.md`} actions={edit} tools={tools} width={width} whole={whole} foot={foot}>
+    <PopupFrame tag="Group" name={`${name} · GROUP.md`} actions={edit} tools={tools} width={width} foot={foot}>
       {refusal !== undefined && (
         <p className={styles.refusal} role="alert">
           {refusal}

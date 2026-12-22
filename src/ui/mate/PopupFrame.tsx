@@ -9,27 +9,21 @@ export type PopupFrameProps = {
   /** What it holds, in a word: "Task". */
   tag: string;
   name: string;
-  /** The whole name, when `name` is a short one. */
-  hint?: string;
   /** Between the name and the popup's own buttons. */
   actions?: ReactNode;
   tools: ReactNode;
   foot?: ReactNode;
   /** The most it widens to; without it as wide as its place. */
   width?: number | undefined;
-  /** It covers the other popup. */
-  whole?: boolean;
   children: ReactNode;
 };
 
-export function PopupFrame({ tag, name, hint, actions, tools, foot, width, whole = false, children }: PopupFrameProps): ReactElement {
+export function PopupFrame({ tag, name, actions, tools, foot, width, children }: PopupFrameProps): ReactElement {
   return (
-    <section className={styles.popup} data-popup="" data-whole={whole || undefined} aria-label={`${tag}: ${name}`} style={{ maxWidth: width }}>
+    <section className={styles.popup} data-popup="" aria-label={`${tag}: ${name}`} style={{ maxWidth: width }}>
       <header className={styles.head}>
         <KindTag>{tag}</KindTag>
-        <span className={styles.name} title={hint}>
-          {name}
-        </span>
+        <span className={styles.name}>{name}</span>
         {actions}
         {tools}
       </header>

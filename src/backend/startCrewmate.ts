@@ -251,7 +251,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   const launch = async (pomade: StartHost, starting: Starting, prompt: string): Promise<string> => {
     const { agentId, projectId, branch, worktreeDir: cwd, model, effort } = starting;
     try {
-      return (await pomade.agentTabs.launch({ agentId, projectId, ...(cwd !== undefined ? { cwd } : {}), mode: CREWMATE_MODE, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), prompt, background: true })).tabId;
+      return (await pomade.agentTabs.launch({ agentId, projectId, ...(cwd !== undefined ? { cwd } : {}), mode: CREWMATE_MODE, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), prompt, background: true, crewmate: true })).tabId;
     } catch (error) {
       if (!(error instanceof HostError)) {
         // Pomade went away while it answered: the tab may be open. `recover` finds out.

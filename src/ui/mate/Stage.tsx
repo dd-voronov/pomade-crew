@@ -28,10 +28,12 @@ export type StageProps = {
   screen: number;
   /** Popups stand over it. */
   covered: boolean;
+  /** Shows the first mate's terminal; undefined while it has none open. */
+  onOpenMate: (() => void) | undefined;
   onOpen: (crewmate: Crewmate) => void;
 };
 
-export function Stage({ crewmates, doing, screen, covered, onOpen }: StageProps): ReactElement {
+export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen }: StageProps): ReactElement {
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -55,9 +57,9 @@ export function Stage({ crewmates, doing, screen, covered, onOpen }: StageProps)
           <ellipse cx="50%" cy="50%" rx="36%" ry="37%" />
         </svg>
         <div className={styles.mate}>
-          <span className={styles.wheel}>
+          <button type="button" className={styles.wheel} disabled={!onOpenMate} aria-label="Open the first mate’s conversation" title={onOpenMate && "Open the conversation"} onClick={onOpenMate}>
             <WheelIcon size={44} />
-          </span>
+          </button>
           <strong>First mate</strong>
           <span className={styles.doing}>{doing}</span>
         </div>

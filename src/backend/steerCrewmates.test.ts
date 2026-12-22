@@ -313,7 +313,7 @@ describe("a restart of Pomade", () => {
     const { restart, call, toCrewmate, fake, held } = await world();
     await restart("run-2");
     await call("tasks.send", { task: "QUIZ-1", text: "Use 20 seconds." });
-    expect(fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true });
+    expect(fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true, crewmate: true });
     await expect.poll(toCrewmate).toEqual([expect.stringContaining(RESTART_REPLAY_NOTE), expect.stringContaining("Use 20 seconds.")]);
     expect(await held()).toBeUndefined();
   });
@@ -408,13 +408,15 @@ describe("Stop", () => {
     expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
   });
 
-  it("says so when the turn is over and something it started still runs", async () => {
+  it("ends with it what the last turn left running in the background", async () => {
     const made = await world();
-    const { call, tab, host, held } = made;
+    const { call, fake, tab, host } = made;
     await tab("idle");
-    vi.spyOn(host.agentTabs, "close").mockResolvedValue({ closed: false, reason: "working" });
-    expect(await call("tasks.stop")).toMatchObject({ status: "refused", why: "background", refusal: expect.stringContaining("still runs in the background") });
-    expect(await held()).toBeUndefined();
+    const tabId = tabOf(made);
+    fake.setAgentBackgroundWork(tabId, true);
+    expect(await host.agentTabs.close(tabId)).toEqual({ closed: false, reason: "working" });
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+    expect(fake.closedAgentTabs).toEqual([tabId]);
   });
 
   it("holds the crewmate as paused when its turn was ended and the Owner's unsent text keeps its session", async () => {

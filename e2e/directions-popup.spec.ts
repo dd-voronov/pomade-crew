@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 
 import { expect, type FrameLocator, type Locator, test as base } from "@playwright/test";
 
+import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
 const GROUP = { id: "g-shop", name: "Shop" };
@@ -32,13 +33,10 @@ async function write(file: string, items: readonly string[]): Promise<void> {
   await writeFile(file, items.map((item) => `- ${item}\n`).join(""));
 }
 
-function openScreen(crew: CrewWindow): FrameLocator {
-  const { tabId } = crew.fake.openAppTab({ route: `mate/${GROUP.id}` });
-  return crew.page.frameLocator(`[data-testid="tab-frame-${tabId}"]`);
-}
+const openScreen = async ({ page, fake }: CrewWindow): Promise<FrameLocator> => (await screenPlace(page, fake)).open(GROUP.id);
 
 async function openPopup(crew: CrewWindow): Promise<{ screen: FrameLocator; button: Locator; popup: Locator }> {
-  const screen = openScreen(crew);
+  const screen = await openScreen(crew);
   const button = screen.getByRole("button", { name: /^Directions/ });
   await button.click();
   return { screen, button, popup: screen.getByRole("region", { name: "Directions: Shop and every group" }) };
@@ -113,10 +111,10 @@ test("a line that comes while the popup is open is shown and counted", async ({ 
 test("a press on a line that was changed meanwhile does nothing, says why, and the list shows what there is", async ({ crew }) => {
   await write(groupFile(crew), ["Check each price twice. [new; suggested by the first mate: One was wrong.]"]);
   const { deafen } = await crew.withDeafFrames();
-  const { popup } = await openPopup(crew);
+  const { screen, popup } = await openPopup(crew);
   const keep = popup.getByRole("button", { name: /^Keep: Check each price twice/ });
   await expect(keep).toBeVisible();
-  await deafen();
+  await deafen(screen);
   await write(groupFile(crew), ["Check each price three times. [new; suggested by the first mate: One was wrong.]"]);
   await keep.click();
   await expect(popup.getByRole("alert")).toHaveText("The line was not kept: it was changed or removed meanwhile. The list shows what there is now.");

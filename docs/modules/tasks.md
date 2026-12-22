@@ -89,7 +89,8 @@ not.
    `crew/<title in a few words>-<code>`, the code from the task's id.
 4. **The texts:** `crewmate.md` and `brief.md`.
 5. **The tab:** `agentTabs.launch` in the background, in the worktree, with the mode `full-autonomy`, the model, the
-   effort and a prompt of one line that names the two files.
+   effort, a prompt of one line that names the two files, and the mark `crewmate`: Pomade does not count such a tab as
+   unread, and names the crewmates at work when it is to quit. Each resume of a crewmate has the mark too.
 6. **The record** is written, then the note goes and the tab is titled `<key> <title>`.
 
 **Nothing half-made.** The record comes last, so before the tab is open there is no task. A step that fails
@@ -477,10 +478,11 @@ the machine-local `holds.json`):
 
 - **Pause is a message, not an interrupt:** the crewmate is told to finish the step it is on and end its turn. A text Pomade
   cannot deliver yet leaves it `pausing`, and `held.waits` says why. One with no turn is paused at once and is told nothing.
-- **Stop** is immediate: it cuts the turn short with `agentTabs.interrupt`, then ends the session and closes the tab
-  (`stop` in `src/backend/endCrewmate.ts`). The task, its branch and its worktree stay. A session that cannot be ended
-  stays, and the answer says why: unsent text in its input box, or something it left running in the background. If its
-  turn was cut all the same, it is held as `paused`. Landing a card and settling a task use `end`, which cuts no turn.
+- **Stop** is immediate: it cuts the turn short with `agentTabs.interrupt`, then ends the session and closes the tab, and with
+  it what the crewmate left running in the background (`stop` in `src/backend/endCrewmate.ts`). The task, its branch and its worktree stay. A session that cannot be ended
+  stays, and the answer says why: such as unsent text in its input box. If its
+  turn was cut all the same, it is held as `paused`. Landing a card and settling a task use `end`, which cuts no turn and ends
+  no work in the background.
 - **Continue** sends on a crewmate that is held, or whose session has ended: an ended session is opened again
   (`src/backend/bringBack.ts`) in Full autonomy, on the model and effort it started on. The first text it gets
   (`src/tasks/steerTexts.ts`) says what happened, and after a turn cut short that it checks what it already did before it
@@ -652,7 +654,6 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
 - The ported texts name things Crew does not have, such as `responses`.
 - `tasks` lists 100 at most, with no next page.
-- **Stop does not end what an agent left running in the background:** Pomade's `close` refuses such an agent.
 - A message sent right before Stop, which the crewmate has not begun to answer, is lost.
 - A crewmate stopped before its session id is known cannot be continued.
 - A hold is kept on one Mac: another shows the crewmate as `closed`, and cannot send it on.

@@ -140,6 +140,19 @@ const LINKS: CardFileLink[] = [
 ];
 const FILES = LINKS.slice(0, 2).flatMap(({ paths }) => paths);
 
+const FILE_TEXT = `# Limits on the roster page
+
+Each agent's row gets one number: how much of its limit is used today.
+
+- The number comes from the same reading as the panel's bar.
+- A row without a reading shows a dash, and no zero.
+- Above 85 % the number is red.
+
+## Not in this step
+
+A page of its own for the limits, and a limit for each project.
+`;
+
 type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
 
 const low = (why: string) => ({ level: "low" as const, why });
@@ -248,8 +261,7 @@ export type MateStage = {
   page: Page;
   fake: FakeHost;
   screen: FrameLocator;
-  /** Where the screen is with `inScreen`. */
-  place: ScreenPlace | undefined;
+  place: ScreenPlace;
   tasks: StageTask[];
   /** Each call of a method that changes something, in order. */
   asked: { method: string; params: unknown }[];
@@ -265,12 +277,10 @@ export type StageOptions = {
   /** As after a start of Pomade that cut the crew off. */
   restarted?: boolean;
   empty?: boolean;
-  /** The screen is in Pomade's full-screen place, over the window with a tab of Crew's, and not in a tab. */
-  inScreen?: boolean;
 };
 
-/** Puts the screen over the whole window: a tab's frame made as large, or with `inScreen` Pomade's own place for it. */
-export async function withMateStage(page: Page, { mate: mateThere = true, queue = false, restarted = false, empty = false, inScreen = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+/** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
+export async function withMateStage(page: Page, { mate: mateThere = true, queue = false, restarted = false, empty = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted) for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : CARDS().map(cardOf);
@@ -280,6 +290,7 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   let versions = 1;
   const write = (text: string): void => void (document = { text, version: `v${(versions += 1)}` });
   const mate: MateAnswer = {
+    ...(mateThere ? { tabId: "tab-mate" } : {}),
     doing: empty ? "ready, nothing started" : restarted ? "idle" : "watching the crew",
     exchange: empty
       ? []
@@ -451,9 +462,12 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   const fake = createFakeHost({
     manifest: { ...manifest, api: [...new Set([...manifest.api, ...Object.keys(api)])] },
     projects: PROJECTS,
-    files: Object.fromEntries(FILES.map((path) => [path, ""])),
+    files: Object.fromEntries(FILES.map((path) => [path, FILE_TEXT])),
     groups: [{ id: GROUP, name: "Pomade" }],
-    agentTabs: tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", projectId, agentId: "claude" })),
+    agentTabs: [
+      ...(mateThere ? [{ tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "First mate" }] : []),
+      ...tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", projectId, agentId: "claude", title: `${task.key} ${task.title}` })),
+    ],
     apps: {
       "pomade-agents": {
         "sessions.get": (params) => {
@@ -471,18 +485,12 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   const tell = (): void => {
     for (const event of [TASKS_CHANGED, GROUPS_CHANGED]) void backend.host.events.publish(event, event === TASKS_CHANGED ? { tasks: [] } : {});
   };
-  const { tabId } = fake.openAppTab({ route: inScreen ? "settings" : `mate/${GROUP}` });
+  fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
   try {
     await page.goto(relay.url);
-    if (inScreen) {
-      const place = await screenPlace(page, fake);
-      await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell });
-      return;
-    }
-    const frame = `[data-testid="tab-frame-${tabId}"]`;
-    await page.locator(frame).evaluate((element) => Object.assign(element.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", zIndex: "9999", background: "#fff" }));
-    await use({ page, fake, screen: page.frameLocator(frame), place: undefined, tasks, asked, tell });
+    const place = await screenPlace(page, fake);
+    await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell });
   } finally {
     backend.host.close();
     await relay.close();

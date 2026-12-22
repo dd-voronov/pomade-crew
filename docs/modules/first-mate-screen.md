@@ -1,20 +1,26 @@
 ---
 doc: docs/modules/first-mate-screen.md
 audience: engineers, product
-holds: a group's first mate's screen — what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, what it shows without a first mate, tests and known limits
+holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, what it shows without a first mate, tests and known limits
 kind: reference
 ---
 
 # The first mate's screen
 
 One screen a group: its first mate in the middle, the crewmates around it, and at the right the cards that wait on the
-Owner. The code is `src/ui/mate/`; `MatePage.tsx` puts it together, and knows nothing of the place around it. There are two:
+Owner. The code is `src/ui/mate/`; `MatePage.tsx` puts it together.
 
-- **Pomade's whole area:** the manifest's screen `first-mate`, one frame a group, opened by
-  `screen.open({ key: <group id> })` (`MateScreen.tsx`). Behind a project the frame lives on at its
-  size and is not told that it is hidden. So there a card counts as read, and the time of review runs, only while the
-  frame itself has the keyboard (`src/ui/core/frameFocus.ts`).
-- **A tab:** the route `mate/<group id>` (`mateRoute` in `src/ui/core/routes.ts`).
+It stands in Pomade's whole area: the manifest's screen `first-mate`, one frame a group, the group's id its key
+(`MateScreen.tsx`). Behind a project the frame lives on at its size and is not told that it is hidden. So a card counts as
+read, and the time of review runs, only while the frame itself has the keyboard (`src/ui/core/frameFocus.ts`).
+
+## The row that opens it
+
+Pomade draws Crew's row "First mate" (the manifest's `groupRow`) in each top-level group of the Projects panel, and a press
+opens the group's screen. Its number is the group's cards that wait on the Owner, the ones "Waiting on you" lists: both go
+by `src/cards/ofTask.ts`, and by the same group of a card. The backend sets it (`src/backend/groupRowCounts.ts`), so no
+screen has to be open: when a card, a task or a group changes, and all of them anew at each connection, at a start of
+Pomade and after a change of the groups, since Pomade keeps them only for its run. What a folded group shows is Pomade's.
 
 ## What it shows
 
@@ -57,19 +63,28 @@ done. An open task that waits for somebody to start it is not on the screen.
 ## The popups
 
 The main popup holds a card, a task, the group or its directions. Beside it is a stack: one part open, the others rolled up to a line
-each, a terminal first. `popups.ts` is the whole state and each change of it, with no screen in it.
+each, a terminal first. **Pomade holds them** (`popups.*`): which are open, their widths and sides, and what was beside each
+main popup until it is forgotten. It draws the terminals, which are the very tabs, the files, the lines and the divider over
+the frame. Crew draws its own main popup where Pomade says (`usePopups.ts`, `PopupPlace.tsx`), and gives the area the
+popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a task by project and id, `group`, `directions`.
 
-- **A card** is `CardPage`, the same as in the tab: its drafts, its place and its count of the Owner's review; Esc pressed in its body reaches the page too. While the
-  popup beside covers it, or another card is there, its time does not count.
+- **Alone,** a popup of Crew's has the width that fits it: a card the Owner's setting, the group 820 px.
+- **A terminal** is opened by its tab's id, any session's (`openTerminal` in `MatePage.tsx`): beside the popup that is open,
+  else by itself. The wheel in the middle opens the first mate's, when `mates.read` names its tab. A session that is in no
+  tab is said to be so.
+- **A file** named on a card opens beside it, with Cmd in its project. What Pomade cannot show it says itself.
+- **"Open in project"** on a terminal or a file is Pomade's button; the task card has its own for the crewmate's tab.
+- **A card** is `CardPage`, the same as in the tab: its drafts, its place and its count of the Owner's review; Esc pressed
+  in its body reaches the page too. While the popup beside covers it, or another card is there, its time does not count.
 - **After an answer** the next waiting card opens in its place. `‹ 1 / 4 ›` steps through them.
 - **Put aside, Clear,** a press on the empty ground and Esc close popups and stop nothing. Esc goes one step: the popup
-  that covers the other gives way, then the one beside closes, then the main one.
-- **Each popup keeps** what was beside it, the width of the two and their sides, until its card is answered, also while
-  Crew's tab shows something else.
+  that covers the other gives way, then the open one beside closes, then the main one. With the keyboard in a terminal Esc is
+  the agent's; in a file it closes the file.
+- **Each popup keeps** what was beside it, the width of the two and their sides, until its card is answered
+  (`popups.forget`) or Pomade quits.
 - **The list gives way** when something opens beside, into its button; only a press on the button brings it back.
-- **What fills the popup beside** is `BesideFill` (`beside.tsx`): one element for an item, a terminal or a file. The
-  screen owns the head, the stack and the sizes. The sides swap by their order on the screen alone, so a frame in them is
-  never loaded anew.
+- **The sides swap** by a drag of a head, past a quarter of the width: Pomade's heads are Pomade's, the card's is Crew's.
+  Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew.
 
 "Stop" asks once, then ends the session at once through `tasks.stop`, also in the middle of a turn. When the session
 cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
@@ -114,9 +129,16 @@ and sends nothing. Nothing is made up in its place.
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a Crew without one, 1180 px, reduced motion |
+| `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
+| `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |
+
+The kit's fake host holds the popups and draws none. `e2e/support/popupLayer.ts` draws them as Pomade does, with the kit's
+layout and moves; the terminal's text is made up, and a file is its plain text.
 
 ## Known limits
 
 - Pomade does not tell an app a project's icon, so a crewmate's sign has two letters of the project's name.
-- The popup beside says that a terminal cannot be shown there yet, and "Open in project" goes to its tab.
-- Nothing in Pomade opens the screen by itself yet: it has no row in the Projects panel.
+- While the Owner types in a terminal beside a card, the frame has no keyboard: the card's time of review stands.
+- A card dragged by its head to the other side goes under the popup Pomade draws there.
+- The divider is moved by the pointer alone.
+- A Pomade without screens and popups (0.4.0) shows no row, and the screen cannot be opened.

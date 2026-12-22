@@ -95,7 +95,7 @@ describe("what a crewmate runs on", () => {
     app.answers.fable = [refusal("used-up")];
     const world = await taskWorld({ apps: { "pomade-agents": app.api } });
     const answer = await start(startsOf(world), { intelligence: "high" });
-    expect(world.fake.openedAgentTabs).toMatchObject([{ agentId: "claude", model: "opus", effort: "medium" }]);
+    expect(world.fake.openedAgentTabs).toMatchObject([{ agentId: "claude", model: "opus", effort: "medium", crewmate: true }]);
     expect(only(world)).toMatchObject({ level: "high", model: "opus", effort: "medium" });
     expect(answer.status === "started" && startedWords(answer)).toContain(
       "The crewmate is the agent `claude` on Opus with the effort Medium, for a task of the level Hard. Fable is used up, so it runs on the model of the level Normal.",

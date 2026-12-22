@@ -4,7 +4,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { JsonValue } from "pomade-kit/protocol";
-import { describe, expect, it } from "vitest";
+import { HostError } from "pomade-kit/sdk";
+import { describe, expect, it, vi } from "vitest";
 
 import { APP_ID } from "../app.ts";
 import type { CardList } from "../cards/api.ts";
@@ -15,6 +16,7 @@ import { NO_LINKS } from "./cards.fixture.ts";
 import { cardService } from "./cardService.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
 import { groupDocuments } from "./groupDocuments.ts";
+import { type GroupRowCounts, groupRowCounts } from "./groupRowCounts.ts";
 import { groupService } from "./groupService.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 import { taskService } from "./taskService.ts";
@@ -220,5 +222,75 @@ describe("a group's document", () => {
     const renamed = await taskWorld({ groups: [{ id: "g-quiz", name: "Games" }], projects: PROJECTS.slice(0, 1) });
     const answer = await running({ ...renamed, workspace: at.workspace }).call<DocumentAnswer>("groups.document", { groupId: "g-quiz" });
     expect(answer).toMatchObject({ status: "ok", text: "# Ours\n" });
+  });
+});
+
+describe("the number on the first mate's row", () => {
+  type Counted = { at: TaskWorld; crew: Running; counts: GroupRowCounts; said: string[]; put: (id: string) => Promise<void> };
+  /** One task in the Quiz group, whose crewmate puts up cards. */
+  async function counted(): Promise<Counted> {
+    const at = await world();
+    const crew = running(at);
+    await crew.groups.follow();
+    await crew.call("tasks.start", START);
+    const { crewmate } = (await crew.call<{ task: { crewmate: { tabId: string } } }>("tasks.read", { task: "QUIZ-1" })).task;
+    const said: string[] = [];
+    const counts = groupRowCounts({ host: () => at.host, openCards: () => crew.cards.index.list({ state: "open" }).cards, groupOf: crew.cardTasks.groupOf, say: (words) => said.push(words) });
+    const put = async (id: string): Promise<void> => void (await crew.call("cards.emit", { caller: { tabId: crewmate.tabId, projectId: "quizlab" }, params: { title: `Which ${id}?`, id, body: "<p>Round or square.</p>" } }));
+    return { at, crew, counts, said, put };
+  }
+
+  it("is how many of the group's cards wait, and none is shown for none", async () => {
+    const { at, crew, counts, put } = await counted();
+    await counts.setAll();
+    expect(at.fake.groupRowCounts).toEqual({});
+    await put("clock");
+    await put("sound");
+    // An agent of no task put this one up.
+    await crew.call("cards.emit", { caller: CALLER, params: { title: "Flour is low", id: "flour", body: "<p>One bag.</p>" } });
+    await counts.follow();
+    expect(at.fake.groupRowCounts).toEqual({ "g-quiz": 2 });
+    const waiting = (await crew.call<CardList>("cards.list", { groupId: "g-quiz", state: "open" })).cards.flatMap((card) => (card.status === "ok" && card.taskId !== null ? [card.cardId] : []));
+    for (const cardId of waiting) {
+      expect(await crew.call("cards.answer", { projectId: "quizlab", cardId, revision: 1, button: "note-done" })).toMatchObject({ status: "answered" });
+    }
+    await counts.follow();
+    expect(at.fake.groupRowCounts).toEqual({});
+  });
+
+  it("is set anew when Pomade may have lost it, and else only when it changed", async () => {
+    const { at, counts, put } = await counted();
+    await put("clock");
+    const set = vi.spyOn(at.host.groupRow, "setCount");
+    await counts.follow();
+    await counts.follow();
+    expect(set.mock.calls).toEqual([[{ groupId: "g-quiz", count: 1 }]]);
+    await counts.setAll();
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries again after a failure, and says nothing of a Pomade that has no such row", async () => {
+    const { at, counts, said, put } = await counted();
+    await put("clock");
+    const set = vi.spyOn(at.host.groupRow, "setCount").mockRejectedValueOnce(new HostError("unknown-method", "no such method"));
+    await counts.follow();
+    expect(said).toEqual([]);
+    set.mockRejectedValueOnce(new HostError("io-error", "busy"));
+    await counts.setAll();
+    expect(said).toEqual([expect.stringContaining("was not set")]);
+    await counts.follow();
+    expect(at.fake.groupRowCounts).toEqual({ "g-quiz": 1 });
+  });
+
+  it("goes with the cards when an open task's project moves to another group", async () => {
+    const rows = [{ status: "ok", taskId: "t-1", owner: { kind: "project", id: "quizlab" }, state: "open" }] as unknown as CardList["cards"];
+    const { at } = await counted();
+    let group = "g-quiz";
+    const counts = groupRowCounts({ host: () => at.host, openCards: () => rows, groupOf: () => group, say: () => {} });
+    await counts.follow();
+    expect(at.fake.groupRowCounts).toEqual({ "g-quiz": 1 });
+    group = "g-shop";
+    await counts.setAll();
+    expect(at.fake.groupRowCounts).toEqual({ "g-shop": 1 });
   });
 });

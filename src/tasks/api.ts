@@ -6,7 +6,7 @@ import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { RunsOn } from "./modelTexts.ts";
 import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
-import type { StopStaysWhy } from "./stays.ts";
+import type { StaysWhy } from "./stays.ts";
 import type { TaskTimes } from "./times.ts";
 
 export const TASK_METHODS = {
@@ -243,7 +243,7 @@ export type StopAnswer =
    * Its session is still open; the words are for the agent. `why`: what keeps it, when there was a crewmate to stop.
    * `paused`: its turn was cut short all the same, and it is held as paused.
    */
-  | { status: "refused"; refusal: string; why?: StopStaysWhy; paused?: true }
+  | { status: "refused"; refusal: string; why?: StaysWhy; paused?: true }
   | NotRead;
 
 export type PauseRequest = Scope & { task: string };

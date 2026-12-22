@@ -34,6 +34,14 @@
   gap: var(--space-2);
 }
 
+.wheel:enabled {
+  cursor: pointer;
+}
+
+.wheel:enabled:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
 .mate strong {
   font-weight: var(--fw-semibold);
   line-height: 24px;

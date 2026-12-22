@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { APP_ID } from "../app.ts";
 import { CARD_METHODS, type CardsChanged } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
+import { taskRecord } from "../tasks/record.fixture.ts";
 import { AGENT, BAKERY, CHOICES, NO_LINKS, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
 import { type AgentTabsCalls, cardService, type CardTasks } from "./cardService.ts";
 
@@ -41,7 +42,7 @@ type Service = {
   call: (method: string, request: JsonValue, from?: string) => Promise<JsonValue>;
 };
 
-async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Service> {
+async function service(agentTabs?: AgentTabsCalls, refuses?: string, tasks: CardTasks = NO_TASKS): Promise<Service> {
   const store = testStore();
   const told: CardsChanged[] = [];
   const handed: Service["handed"] = [];
@@ -58,7 +59,7 @@ async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Se
       },
       of: () => null,
     },
-    tasks: NO_TASKS,
+    tasks,
     links: NO_LINKS,
     changed: (change) => told.push(change),
     say: (words) => said.push(words),
@@ -319,6 +320,24 @@ describe("Open agent", () => {
     given.fake.closeAgentTab("tab-1");
     expect(await open(given, { cwd: `${WORKSPACE}/quizlab` })).toMatchObject({ reach: { possible: true }, answer: { status: "opened" } });
     expect(given.fake.openedAgentTabs).toMatchObject([{ agentId: "claude", sessionId: "s-1", projectId: "quizlab", cwd: "quizlab" }]);
+  });
+
+  it("marks the session as a crewmate's when it is the one its card's task is worked on in, and no other", async () => {
+    const ofTask = (sessionId: string): CardTasks => ({ ...NO_TASKS, named: () => ({ ...taskRecord(), crewmate: { agentId: "claude", tabId: "tab-9", sessionId } }) });
+    const marks = async (tasks: CardTasks | undefined, taskId: string | undefined): Promise<unknown> => {
+      const given = await service(undefined, undefined, tasks);
+      given.fake.closeAgentTab("tab-1");
+      const saved = savedCard("flour");
+      if (taskId !== undefined) saved.card.taskId = taskId;
+      given.store.files.put(saved);
+      given.store.index.followAll();
+      given.store.agents.keep({ owner: saved.owner, cardId: saved.card.id }, AGENT);
+      await given.call("cards.openAgent", { cardId: saved.card.id });
+      return given.fake.openedAgentTabs.map(({ crewmate }) => crewmate);
+    };
+    expect(await marks(ofTask("s-1"), "t-1")).toEqual([true]);
+    expect(await marks(ofTask("s-7"), "t-1")).toEqual([undefined]);
+    expect(await marks(undefined, undefined)).toEqual([undefined]);
   });
 
   it("goes by the tab while no session is known", async () => {

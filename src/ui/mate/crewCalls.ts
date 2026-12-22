@@ -6,7 +6,7 @@ import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
 import { APP_ID } from "../../app";
 import { CARD_METHODS, type CardList, type ListRequest } from "../../cards/api";
 import { type Access, type DocumentAnswer, type DocumentRequest, GROUP_METHODS, type GroupAccessAnswer, type GroupAccessRequest, type GroupList, type SetAccessRequest, type WriteDocumentRequest } from "../../groups/api";
-import type { StopStaysWhy } from "../../tasks/stays";
+import type { StaysWhy } from "../../tasks/stays";
 import {
   SCREEN_METHODS,
   type ScreenContinue,
@@ -60,11 +60,10 @@ export const setAccess = (host: HostClient, projectId: string, access: Access): 
 const taskRequest = ({ project, task }: Crewmate): ScreenTaskRequest => ({ projectId: project.id, task: task.id });
 
 /** Why a crewmate's session is still open after Stop, in the screen's own words: the backend's are for an agent. */
-const STOP_STAYS: Readonly<Record<StopStaysWhy, string>> = {
+const STOP_STAYS: Readonly<Record<StaysWhy, string>> = {
   working: "its turn did not end in time. Press Stop again, or Esc in its terminal.",
   "needs-you": "it waits at a prompt. Answer it in its terminal first.",
   draft: "its input box holds text you have not sent. Send it or clear it, then press Stop again.",
-  background: "something it started still runs in the background, and Crew cannot end that yet. End it in its terminal, then press Stop again.",
   "not-yours": "Crew did not open its tab. Close the tab yourself.",
   "no-pomade": "Crew is not connected to Pomade.",
   "not-ready": "Pomade is still opening its tabs. Try again in a moment.",

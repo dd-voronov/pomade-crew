@@ -1,7 +1,7 @@
 // Why a text has not reached a task's crewmate yet, and why a crewmate was not ended, for the agent that asked.
 
 import type { DeliveryWait } from "../cards/api.ts";
-import type { StaysWhy, StopStaysWhy } from "./stays.ts";
+import type { StaysWhy } from "./stays.ts";
 import { TASK_COMMAND } from "./taskCall.ts";
 
 export const MESSAGE_WAIT_WORDS: Readonly<Record<DeliveryWait, string>> = {
@@ -32,10 +32,9 @@ export const STAYS_WORDS: Readonly<Record<StaysWhy, (tabTitle: string, key: stri
 const again = (key: string): string => `run \`${TASK_COMMAND} stop ${key}\` again`;
 
 /** Why it was not stopped. */
-export const STOP_STAYS_WORDS: Readonly<Record<StopStaysWhy, (tabTitle: string, key: string) => string>> = {
+export const STOP_STAYS_WORDS: Readonly<Record<StaysWhy, (tabTitle: string, key: string) => string>> = {
   ...STAYS_WORDS,
   working: (_tab, key) => `Its turn did not end in time. In a moment, ${again(key)}.`,
   "needs-you": (_tab, key) => `It waits for the Owner at a prompt in its terminal that Crew does not answer for them. Once they answered it, ${again(key)}.`,
   draft: (_tab, key) => `Its input box holds text the Owner has not sent. Once they sent or cleared it, ${again(key)}.`,
-  background: (_tab, key) => `Something it started still runs in the background, and Pomade does not end that with the session. Once it is over, or the Owner ended it in its terminal, ${again(key)}.`,
 };

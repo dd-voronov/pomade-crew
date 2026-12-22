@@ -1,8 +1,8 @@
-// The screen of a group's first mate: the crew, what waits on the Owner, and the popups over it. It is a page of Crew's
-// in the app's screen of the group (`MateScreen.tsx`) and behind the tab's route `mate/<group id>`, and knows nothing of
-// what is around it.
+// The screen of a group's first mate: the crew, what waits on the Owner, and the popups over it. Pomade holds the popups
+// and draws the terminals and files in them (`usePopups.ts`); the cards are drawn here, where Pomade says.
 
-import type { HostClient } from "pomade-kit/sdk";
+import type { PopupItem } from "pomade-kit/protocol";
+import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { CardList, type ListedCard } from "../cards/CardList";
@@ -11,20 +11,20 @@ import { Button } from "../core/Button";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
-import { fillBeside } from "./beside";
-import { continueAll } from "./crewCalls";
+import { continueAll, readTask } from "./crewCalls";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
 import { tellMate } from "./laterCalls";
 import { CutOff, MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
-import { PopupFrame, PopupTools } from "./PopupFrame";
-import { PopupPair } from "./PopupPair";
-import { answered, type BesideItem, clear, closeBeside, escape, keyOf, type MainItem, nextAfter, NO_POPUPS, openBeside, openMain, type Popups, share, stepFrom, swap, toggleWhole, unroll } from "./popups";
+import { PopupTools } from "./PopupFrame";
+import { PopupPlace } from "./PopupPlace";
+import { isMain, itemOf, type MainItem, nextAfter, popupOf, stepBack, stepFrom } from "./popups";
 import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
 import { type Crew, type Crewmate, type CrewProject, type MateCard, useCrew } from "./useCrew";
+import { usePopups } from "./usePopups";
 import { WaitingButton, WaitingPlace } from "./Waiting";
 
 const TASK_WIDTH = 560;
@@ -32,10 +32,9 @@ const GROUP_WIDTH = 820;
 const DIRECTIONS_WIDTH = 560;
 const TOLD_MS = 2600;
 
-/** Each group's popups as they were left, while Crew's tab shows something else; a screen's frame stays as it is. */
-const left = new Map<string, Popups>();
+const NO_TAB = "Its session is not open in any tab.";
 
-const mainOf = (card: MateCard): MainItem => ({ kind: "card", projectId: card.project.id, cardId: card.cardId });
+const mainOf = ({ cardId }: MateCard): MainItem => ({ kind: "card", cardId });
 const taskOf = ({ project, task }: Crewmate): MainItem => ({ kind: "task", projectId: project.id, taskId: task.id });
 
 export function MatePage({ host, groupId }: { host: HostClient; groupId: string }): ReactElement | null {
@@ -56,15 +55,20 @@ export function MatePage({ host, groupId }: { host: HostClient; groupId: string 
 }
 
 function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: string; crew: Crew; reload: () => void }): ReactElement {
-  const [popups, setPopups] = useState(() => left.get(groupId) ?? NO_POPUPS);
-  useEffect(() => void left.set(groupId, popups), [groupId, popups]);
+  const area = useRef<HTMLDivElement>(null);
+  const { state: popups, card: cardAt, now: popupsNow, ask } = usePopups(host, area);
+  /** Whether "Waiting on you" is shown, and in it the cards that were answered. */
+  const [list, setList] = useState(true);
+  const [answeredShown, setAnsweredShown] = useState(false);
   /** The task whose Stop was pressed once. */
   const [confirming, setConfirming] = useState<string>();
   const { told, tell } = useTold();
   const directions = useDirections(host, groupId);
   const now = useNow();
   const { screen, width } = useWidth();
-  const { main, beside, whole } = popups;
+  const { expanded } = popups;
+  const main = useMemo(() => itemOf(popups.main), [popups.main]);
+  const two = popups.beside.length > 0 && expanded === null;
   const { crewmates, everywhere } = crew;
 
   // An answered card waits no more, also before the list is read again.
@@ -74,24 +78,49 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
 
   const open = (item: MainItem) => {
     setConfirming(undefined);
-    setPopups((old) => openMain(old, item));
+    void ask((to) => to.open({ main: popupOf(item) })).then((refused) => refused && tell(refused === "not-found" ? NO_TAB : "Pomade could not open it."));
   };
   const clearAll = () => {
     setConfirming(undefined);
-    setPopups(clear);
+    void ask((to) => to.close());
+  };
+  /** The list gives way to what opens beside a popup, and only the Owner brings it back. */
+  const openBeside = async (beside: PopupItem): Promise<ErrorCode | "failed" | undefined> => {
+    const refused = await ask((to) => to.open({ beside }));
+    if (!refused) setList(false);
+    return refused;
+  };
+  /** Any session's: beside the popup that is open, else by itself. */
+  const openTerminal = async (tabId: string | undefined): Promise<void> => {
+    if (tabId === undefined) return tell(NO_TAB);
+    const terminal = { kind: "terminal", tabId } as const;
+    if (popupsNow().main === null) return open(terminal);
+    const refused = await openBeside(terminal);
+    if (refused) tell(refused === "not-found" ? NO_TAB : "Pomade could not show its terminal.");
   };
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (confirming !== undefined) setConfirming(undefined);
-      else setPopups(escape);
+      if (confirming !== undefined) return setConfirming(undefined);
+      const back = stepBack(popupsNow());
+      if (back) void ask((to) => (back.does === "shrink" ? to.arrange({ expanded: null }) : to.close(back.item && { item: back.item })));
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [confirming]);
+  }, [confirming, popupsNow, ask]);
 
   const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "" };
   const crewmateOf = (taskId: string): Crewmate | undefined => crewmates.find(({ task }) => task.id === taskId);
+  /** Also of a task that has left the crew. */
+  const openTerminalOf = async (taskId: string): Promise<void> => {
+    const task =
+      crewmateOf(taskId)?.task ??
+      (await readTask(host, { task: taskId }).then(
+        (read) => (read.status === "ok" ? read.task : undefined),
+        () => undefined,
+      ));
+    await openTerminal(task?.crewmate?.tabId);
+  };
   const openInProject = async ({ task }: Crewmate): Promise<string | undefined> => {
     try {
       if (task.crewmate) await host.agentTabs.focus(task.crewmate.tabId);
@@ -118,43 +147,50 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       withdrawn: state === "withdrawn",
     };
   };
-  const at = main?.kind === "card" ? waiting.findIndex(({ cardId, project }) => cardId === main.cardId && project.id === main.projectId) : -1;
+  /** The next one opens in the place of a card that was answered, unless the Owner went to another popup meanwhile; what was beside the card goes. */
+  const leaveAnswered = async (card: MainItem, next: MainItem | undefined): Promise<void> => {
+    if (isMain(popupsNow(), card)) await ask((to) => (next ? to.open({ main: popupOf(next) }) : to.close()));
+    await ask((to) => to.forget({ main: popupOf(card) }));
+  };
+  const at = main?.kind === "card" ? waiting.findIndex(({ cardId }) => cardId === main.cardId) : -1;
   const step = (by: 1 | -1) => {
     const next = stepFrom(waiting, at, by);
     if (next) open(mainOf(next));
   };
 
-  const toolsFor = (which: "main" | "beside", close: "Put aside" | "Close", onClose: () => void) => (
-    <PopupTools whole={whole === which} onWhole={() => setPopups((old) => toggleWhole(old, which))} close={close} onClose={onClose} />
+  const toolsFor = (close: "Put aside" | "Close") => (
+    <PopupTools whole={expanded === "main"} onWhole={() => void ask((to) => to.arrange({ expanded: expanded === "main" ? null : "main" }))} close={close} onClose={clearAll} />
   );
-  const drawMain = (item: MainItem) => {
-    const isWhole = whole === "main";
-    const alone = beside === undefined && !isWhole;
+  const alone = popups.beside.length === 0 && expanded === null;
+  const drawMain = (item: Exclude<MainItem, { kind: "terminal" }>) => {
     switch (item.kind) {
       case "card": {
-        const card = [...crew.waiting, ...crew.answered].find(({ cardId, project }) => cardId === item.cardId && project.id === item.projectId);
+        const card = [...crew.waiting, ...crew.answered].find(({ cardId }) => cardId === item.cardId);
         const taskId = card?.taskId ?? undefined;
         const crewmate = taskId === undefined ? undefined : crewmateOf(taskId);
         return (
           <CardPage
-            key={keyOf(item)}
+            key={item.cardId}
             host={host}
-            project={projectOf(item.projectId)}
+            project={card?.project ?? { id: "", name: "" }}
             cardId={item.cardId}
-            covered={whole === "beside"}
-            onOpenBeside={(file) => setPopups((old) => openBeside(old, { kind: "file", ...file }))}
+            covered={expanded === "beside"}
+            onOpenBeside={async ({ path }) => {
+              const refused = await openBeside({ kind: "file", path });
+              if (refused) throw new Error(refused);
+            }}
             onAnswered={() => {
               const next = nextAfter(waiting, at);
               if (card) setAnsweredNow((old) => new Set(old).add(revisionOf(card)));
-              setPopups((old) => answered(old, item, next && mainOf(next)));
+              void leaveAnswered(item, next && mainOf(next));
               tell("Answer sent");
               reload();
             }}
             popup={{
               name: crewmate?.task.key ?? "Task",
-              onOpenTask: taskId === undefined ? undefined : () => open({ kind: "task", projectId: item.projectId, taskId }),
-              onOpenTerminal: () => taskId !== undefined && setPopups((old) => openBeside(old, { kind: "terminal", projectId: item.projectId, taskId })),
-              tools: toolsFor("main", "Put aside", clearAll),
+              onOpenTask: card && (() => open({ kind: "task", projectId: card.project.id, taskId: card.taskId })),
+              onOpenTerminal: () => void (taskId !== undefined && openTerminalOf(taskId)),
+              tools: toolsFor("Put aside"),
               fill: !alone,
             }}
           />
@@ -163,60 +199,32 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       case "task":
         return (
           <TaskCard
-            key={keyOf(item)}
+            key={item.taskId}
             host={host}
             project={projectOf(item.projectId)}
             taskId={item.taskId}
             known={crewmateOf(item.taskId)}
             now={now}
-            tools={toolsFor("main", "Close", clearAll)}
+            tools={toolsFor("Close")}
             width={alone ? TASK_WIDTH : undefined}
-            whole={false}
             confirming={confirming === item.taskId}
             onConfirm={(asks) => setConfirming(asks ? item.taskId : undefined)}
             onOpenCard={({ card }) => card && open(mainOf(card))}
-            onOpenTerminal={() => setPopups((old) => openBeside(old, { kind: "terminal", projectId: item.projectId, taskId: item.taskId }))}
+            onOpenTerminal={() => void openTerminalOf(item.taskId)}
             onOpenInProject={openInProject}
             onChanged={reload}
           />
         );
       case "group":
-        return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("main", "Close", clearAll)} width={alone ? GROUP_WIDTH : undefined} whole={false} onChanged={reload} />;
+        return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
       case "directions":
-        return <DirectionsCard host={host} groupId={groupId} group={crew.name} loaded={directions.loaded} tools={toolsFor("main", "Close", clearAll)} width={alone ? DIRECTIONS_WIDTH : undefined} tell={tell} onChanged={directions.reload} />;
+        return <DirectionsCard host={host} groupId={groupId} group={crew.name} loaded={directions.loaded} tools={toolsFor("Close")} width={alone ? DIRECTIONS_WIDTH : undefined} tell={tell} onChanged={directions.reload} />;
     }
   };
-  const lineOf = (item: BesideItem) => (item.kind === "file" ? { tag: "File", name: item.path.slice(item.path.lastIndexOf("/") + 1) } : { tag: "Terminal", name: crewmateOf(item.taskId)?.task.title ?? projectOf(item.projectId).name });
-  const drawBeside = (item: BesideItem, index: number) => {
-    const { tag, name } = lineOf(item);
-    const crewmate = item.kind === "terminal" ? crewmateOf(item.taskId) : undefined;
-    const goTo =
-      item.kind === "file"
-        ? () => host.tabs.openFile({ path: item.path, projectId: item.projectId }).then(() => undefined, () => "Pomade could not open the file.")
-        : crewmate?.isOpen
-          ? () => openInProject(crewmate)
-          : undefined;
-    return (
-      <PopupFrame
-        tag={tag}
-        name={name}
-        hint={item.kind === "file" ? item.path : name}
-        whole={whole === "beside"}
-        actions={
-          <Button size="small" hint={goTo ? undefined : "Its session is not open in any tab"} onPress={goTo && (() => void goTo().then((said) => said !== undefined && tell(said)))}>
-            Open in project
-          </Button>
-        }
-        tools={toolsFor("beside", "Close", () => setPopups((old) => closeBeside(old, index)))}
-      >
-        {fillBeside(item)}
-      </PopupFrame>
-    );
-  };
-
   const working = crewmates.filter(({ state }) => state === "working" || state === "pausing").length;
   const cutOff = crewmates.filter(({ state }) => state === "cut-off").length;
   const doing = crew.mate === "absent" ? "not there yet" : crew.mate.doing;
+  const mateTab = crew.mate === "absent" ? undefined : crew.mate.tabId;
   return (
     <div ref={screen} className={styles.screen}>
       <header className={styles.top}>
@@ -227,22 +235,20 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           Group
         </Button>
         <DirectionsButton loaded={directions.loaded} onPress={() => open({ kind: "directions" })} />
-        <WaitingButton count={waiting.length} shown={popups.list} onPress={() => setPopups((old) => ({ ...old, list: !old.list }))} />
+        <WaitingButton count={waiting.length} shown={list} onPress={() => setList(!list)} />
       </header>
       <div className={styles.row}>
         <main className={styles.center}>
           <div className={styles.middle}>
-            <Stage crewmates={crewmates} doing={doing} screen={width} covered={main !== undefined} onOpen={(crewmate) => open(taskOf(crewmate))} />
+            <Stage crewmates={crewmates} doing={doing} screen={width} covered={main !== undefined} onOpenMate={mateTab === undefined ? undefined : () => void openTerminal(mateTab)} onOpen={(crewmate) => open(taskOf(crewmate))} />
+            <div ref={area} className={styles.area} />
             {main && (
-              <PopupPair
-                mainKey={keyOf(main)}
-                main={drawMain(main)}
-                mainWhole={whole === "main"}
-                beside={beside}
-                drawOpen={drawBeside}
-                lineOf={lineOf}
-                share={popups.share}
-                swapped={popups.swapped}
+              <PopupPlace
+                mainKey={main.kind === "terminal" ? undefined : JSON.stringify(main)}
+                main={main.kind === "terminal" ? null : drawMain(main)}
+                at={alone ? null : cardAt}
+                covered={expanded === "beside"}
+                two={two}
                 nav={
                   <>
                     {at >= 0 && waiting.length > 1 && (
@@ -261,10 +267,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
                     </Button>
                   </>
                 }
-                onShare={(part) => setPopups((old) => share(old, part))}
-                onSwap={() => setPopups(swap)}
-                onUnroll={(index) => setPopups((old) => unroll(old, index))}
-                onCloseBeside={(index) => setPopups((old) => closeBeside(old, index))}
+                onSwap={() => void ask((to) => to.arrange({ swapped: !popupsNow().swapped }))}
                 onClear={clearAll}
               />
             )}
@@ -288,13 +291,13 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             }}
           />
         </main>
-        <WaitingPlace shown={popups.list}>
+        <WaitingPlace shown={list}>
           <CardList
             roomy
             open={waiting.map(listed)}
             answered={answeredCards.map(listed)}
-            answeredShown={popups.answered}
-            onAnsweredShown={(shown) => setPopups((old) => ({ ...old, answered: shown }))}
+            answeredShown={answeredShown}
+            onAnsweredShown={setAnsweredShown}
             openCardId={main?.kind === "card" ? main.cardId : undefined}
             message={waiting.length === 0 ? "Nothing waits on you." : undefined}
             now={now}
@@ -333,7 +336,7 @@ function useWidth() {
   useLayoutEffect(() => {
     const box = screen.current;
     if (!box) return;
-    // A tab behind another has no width.
+    // A frame that is not shown may have no width.
     const measure = () => box.clientWidth > 0 && setWidth(box.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);

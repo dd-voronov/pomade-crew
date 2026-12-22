@@ -2,6 +2,7 @@
 // link_tasks and settle_task answer and refuse, each rendered with made-up inputs.
 
 import { PORTED_WORDS as DONE } from "../ported/core/orchestrator/doneClose.ts";
+import { PORTED_WORDS as CONTEXT } from "../ported/core/orchestrator/firstmateContext.ts";
 import { PORTED_WORDS as FIRSTMATE } from "../ported/core/orchestrator/firstmateTaskTools.ts";
 import { PORTED_WORDS as HOST } from "../ported/core/orchestrator/hostOps.ts";
 import { PORTED_WORDS as INTAKE } from "../ported/core/orchestrator/intake.ts";
@@ -25,6 +26,13 @@ const inFile = (module: string, words: readonly Occasion[]): WordEntry[] =>
   words.map(([name, occasion, render]) => ({ name: `PORTED_WORDS.${name}`, module, receiver: "first mate", occasion, step: 5, render }));
 
 export const FIRSTMATE_TASK_ENTRIES: readonly WordEntry[] = [
+  ...inFile("core/orchestrator/firstmateContext.ts", [
+    ["contextText", "Each turn begins with the facts Crew has for it.", () => CONTEXT.contextText({ context: { as_of: "Tue, Dec 22, 10:00 AM GMT+1", tasks: [{ task: TASK.key, title: TASK.title }] } })],
+    ["openCardLine", "The context names a card that waits for the captain.", () => CONTEXT.openCardLine({ card: { id: "card-1a2b-colors", title: "Which colors?", actions: [1] }, by: `the crewmate of ${TASK.key}`, mark: (words) => words, digest: "Two palettes are ready.", choices: ["Warm", "Cold"] })],
+    ["captainDid", "The context lists what the captain did past the first mate.", () => CONTEXT.captainDid()],
+    ["captainDidMore", "The captain did more past the first mate than one context lists.", () => CONTEXT.captainDidMore({ rest: 3 })],
+    ["projectScopesNote", "The context lists the group's projects.", () => CONTEXT.projectScopesNote()],
+  ]),
   ...inFile("core/tasks/taskLinkWrites.ts", [["linkSelf", "link_tasks names one task twice.", () => LINKS.linkSelf({ type: "blocks" })]]),
   ...inFile("core/orchestrator/intake.ts", [
     ["unknownTask", "A call on tasks names one that is not there.", () => INTAKE.unknownTask({ ref: "QL-99", param: "task" })],

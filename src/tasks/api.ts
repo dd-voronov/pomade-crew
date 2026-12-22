@@ -134,7 +134,7 @@ export type TaskEvent =
   | { at: number; kind: "started"; agentId: string; tabId: string; branch?: string }
   /** It waits for the project's folder; the reason is what had it then. */
   | { at: number; kind: "queued"; reason: string }
-  /** `from` is the tab of the agent that sent it. */
+  /** `from` is the tab of the agent that sent it; without it the Owner did. */
   | { at: number; kind: "message"; text: string; from?: string }
   | ReportEvent
   | { at: number; kind: "progress"; text: string; plan?: PlanItem[] }
@@ -145,9 +145,9 @@ export type TaskEvent =
   | CardEvent
   | FirstMateEvent
   /** The crewmate's session was ended, by Stop or by hand; the task and its worktree stay. */
-  | { at: number; kind: "stopped"; from?: string }
+  | { at: number; kind: "stopped"; from?: string; by?: "captain" }
   /** The crewmate was told to pause, or was sent on: by the agent in the tab `from`, or by the Owner. */
-  | { at: number; kind: "paused" | "continued"; from?: string }
+  | { at: number; kind: "paused" | "continued"; from?: string; by?: "captain" }
   /** Its session ended by an error, or while it was at work as Pomade quit. */
   | { at: number; kind: "broken" | "cut-off"; from?: string };
 

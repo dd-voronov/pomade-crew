@@ -22,6 +22,8 @@ const params = { title: "Flour is low", body: "<p>One bag left.</p>", id: "flour
 
 /** Agents of no task. */
 const NO_TASKS: CardTasks = {
+  mates: { groupOf: () => undefined, writerOf: () => ({ role: "crewmate", scope: "", meta: "" }), refusalOf: () => undefined, answer: () => {}, of: () => null },
+  ownerActed: () => {},
   ownersWords: () => undefined,
   ownTask: () => undefined,
   named: () => undefined,

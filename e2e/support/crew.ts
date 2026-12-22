@@ -14,6 +14,7 @@ import { type AgentTabInfo, isGitBranchOutput, type RosterAgent } from "pomade-k
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "./github";
+import { withGroupSessions } from "./groupSessions";
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
 
@@ -32,6 +33,9 @@ export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", 
 export const CREWMATE_SESSION = "c-1";
 /** That of a second one. */
 export const SECOND_SESSION = "c-2";
+
+/** The session of the group's first mate. */
+export const FIRST_MATE_SESSION = "m-1";
 
 /** The project `quizlab` on the stand-in GitHub. */
 export const GITHUB_PROJECT = "nora/quizlab";
@@ -121,9 +125,11 @@ export type CrewWorldOptions = {
   saved?: FakeHostOptions["state"];
   /** The group both projects are in; without it they are in none. */
   group?: { id: string; name: string };
+  /** The project `bakery` is a git repository too. */
+  bakery?: boolean;
 };
 
-export async function createCrewWorld({ roster, apps, saved, group }: CrewWorldOptions = {}): Promise<CrewWorld> {
+export async function createCrewWorld({ roster, apps, saved, group, bakery }: CrewWorldOptions = {}): Promise<CrewWorld> {
   // macOS caps a socket's path at 103 bytes, and its own temp folder takes half of them.
   const tmp = await realpath(await mkdtemp("/tmp/crew-e2e-"));
   const app = join(tmp, "app");
@@ -141,6 +147,7 @@ export async function createCrewWorld({ roster, apps, saved, group }: CrewWorldO
   await writeFile(join(repo, ".gitignore"), "/private/\n");
   await git("add", ".");
   await git("commit", "-qm", "chore: start the quiz");
+  if (bakery) await run("git", ["clone", "-q", repo, join(workspace, "Projects/bakery")], base);
   const asked = join(tmp, "asked");
   await mkdir(asked);
   await writeFile(join(tmp, "home/bin/pomade-git"), wrapperOf(asked), { mode: 0o755 });
@@ -153,16 +160,16 @@ export async function createCrewWorld({ roster, apps, saved, group }: CrewWorldO
       workspaceRoot: workspace,
       projects: group ? PROJECTS.map((project) => ({ ...project, group: group.id })) : PROJECTS,
       ...(group ? { groups: [group] } : {}),
-      files: { "Projects/quizlab/notes.md": "", ...Object.fromEntries(crewmates.map(({ cwd }) => [`${relative(workspace, cwd ?? "")}/.git`, ""])) },
+      files: { "Projects/quizlab/notes.md": "", ...(bakery ? { "Projects/bakery/notes.md": "" } : {}), ...(group ? { [`Apps/pomade-crew/groups/${group.id}/GROUP.md`]: "" } : {}), ...Object.fromEntries(crewmates.map(({ cwd }) => [`${relative(workspace, cwd ?? "")}/.git`, ""])) },
       // A link leaves Crew's own tab in front.
       webLinksOpenIn: "default-browser",
       agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }, ...crewmates.map((tab) => ({ ...tab, tabId: `${startId}-${tab.tabId}`, state: "exited" as const, openedByApp: true }))],
-      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }],
+      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }, { agentId: AGENT.agentId, sessionId: FIRST_MATE_SESSION }],
       ...(roster ? { roster } : {}),
       ...(apps ? { apps } : {}),
       ...(saved ? { state: saved } : {}),
     });
-    const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
+    const pomade = await serveFakeHost(withGroupSessions(fake), { userData: join(tmp, "ud") });
     fake.ready();
     return { fake, pomade };
   };

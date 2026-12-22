@@ -56,11 +56,11 @@ const CREATE = toolNamed("create_task", TASK_TOOLS);
 const POLICY = fieldOf(CREATE, "start_policy");
 export const CREATE_CALL = callOf(
   CREATE,
-  ["title", "short_title", "goal", "user_words", "constraints", "delivery_note", "blocked_by", "start_policy", "intelligence", "premium_ask", "result_schema", "rigor", "delivery", "ticket"],
+  ["title", "short_title", "goal", "user_words", "constraints", "delivery_note", "blocked_by", "start_policy", "intelligence", "premium_ask", "result_schema", "rigor", "delivery", "ticket", "project"],
   // The tool's text goes on about plans, containers and holds, which Crew does not have.
   "File work in this terminal's project without starting it. when-ready can start now; declare blocked_by.",
   {
-    ...Object.fromEntries(["goal", "user_words", "constraints", "delivery_note", "intelligence", "premium_ask", "result_schema", "rigor", "delivery", "ticket"].map((name) => [name, own(name)])),
+    ...Object.fromEntries(["goal", "user_words", "constraints", "delivery_note", "intelligence", "premium_ask", "result_schema", "rigor", "delivery", "ticket", "project"].map((name) => [name, own(name)])),
     // Crew has no parent tasks and no alarms.
     start_policy: says(POLICY, inSeatCommands(without(POLICY.description ?? "", " Leave a parent on request"))),
   },
@@ -100,7 +100,7 @@ export const LINK_CALL = callOf(LINK, ["from", "to", "type", "remove"], without(
 const SETTLE = toolNamed("settle_task", CREW_TOOLS);
 export const SETTLE_CALL = callOf(
   SETTLE,
-  ["task_id", "mode", "why", "carried_by", "delivered_in", "evidence", "captain_words", "confirm", "closing_sentence"],
+  ["task_id", "mode", "why", "carried_by", "delivered_in", "evidence", "captain_words", "confirm", "from", "closing_sentence"],
   [
     "Close a task that is not merged: discard or done.",
     "discard removes unwanted work unmerged; never discard results.",
@@ -115,6 +115,7 @@ export const SETTLE_CALL = callOf(
     confirm: says(fieldOf(SETTLE, "confirm"), "Discard work that is not merged, after the captain chose"),
     delivered_in: says(fieldOf(SETTLE, "delivered_in"), "For merged: the commit on the main branch"),
     captain_words: says(fieldOf(SETTLE, "captain_words"), "For done on the captain's own words asking the close or saying the work is over, never thanks or an acknowledgement alone: those words"),
+    from: { type: "string", description: "For a group's first mate, with captain_words or confirm: where the captain said or chose it, message:<id> or the id of the card they answered" },
     closing_sentence: says(fieldOf(SETTLE, "closing_sentence"), "Required except done answered or carried_on: one plain sentence for the captain on what became of the work and why"),
   },
 );

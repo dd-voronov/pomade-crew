@@ -14,7 +14,7 @@ Read with it:
 - [the questions to decision models](decision-questions.md), which the app asks small models on the first mate's behalf.
 
 Not on this page:
-- the context block the first mate reads at the start of every turn (the crew, open cards, the about line): its words are not ported yet;
+- the context block the first mate reads at the start of every turn, and the passage of Crew's own at the end of its instructions (`src/mates/texts.ts`);
 - the list of commands a first mate served commands reads after the prompt: the app builds it from the tools it holds;
 - the captain's own instructions and the runbooks the captain turned on, served after the prompt.
 

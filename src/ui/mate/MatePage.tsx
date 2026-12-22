@@ -11,11 +11,10 @@ import { Button } from "../core/Button";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
-import { continueAll, readTask } from "./crewCalls";
+import { continueAll, readTask, tellMate } from "./crewCalls";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
-import { tellMate } from "./laterCalls";
 import { CutOff, MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
 import { PopupTools } from "./PopupFrame";
@@ -141,7 +140,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       status: "ok",
       kind: card.kind,
       title: card.title,
-      by: card.answerLabel === null ? project.name : `${project.name} · ${card.answerLabel}`,
+      by: [card.taskId === null ? "First mate" : project.name, ...(card.answerLabel === null ? [] : [card.answerLabel])].join(" · "),
       at: card.closedAt ?? card.revisedAt,
       unread: state === "open" && !answeredNow.has(revisionOf(card)) && seenOf !== undefined && seenOf[card.cardId] !== card.revision,
       withdrawn: state === "withdrawn",
@@ -187,9 +186,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               reload();
             }}
             popup={{
-              name: crewmate?.task.key ?? "Task",
-              onOpenTask: card && (() => open({ kind: "task", projectId: card.project.id, taskId: card.taskId })),
-              onOpenTerminal: () => void (taskId !== undefined && openTerminalOf(taskId)),
+              name: crewmate?.task.key ?? (card && taskId === undefined ? "First mate" : "Task"),
+              onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
+              onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
               tools: toolsFor("Put aside"),
               fill: !alone,
             }}
@@ -223,8 +222,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   };
   const working = crewmates.filter(({ state }) => state === "working" || state === "pausing").length;
   const cutOff = crewmates.filter(({ state }) => state === "cut-off").length;
-  const doing = crew.mate === "absent" ? "not there yet" : crew.mate.doing;
-  const mateTab = crew.mate === "absent" ? undefined : crew.mate.tabId;
+  const { doing, tabId: mateTab } = crew.mate;
   return (
     <div ref={screen} className={styles.screen}>
       <header className={styles.top}>

@@ -4,17 +4,18 @@
 import type { HostClient } from "pomade-kit/sdk";
 import { useCallback, useEffect } from "react";
 
-import { type CardOfTask, isOfTask, isWaiting } from "../../cards/ofTask";
+import { type CardOfCrew, groupScope, isOfCrew, isWaiting } from "../../cards/ofCrew";
 import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
+import { type MateAnswer, MATES_CHANGED } from "../../mates/api";
 import { SCREEN_EVENT, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
 import type { TaskTimes } from "../../tasks/times";
 import { listCards, type Loaded, useLoaded } from "../core/backend";
-import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readTask } from "./crewCalls";
+import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readMate, readTask } from "./crewCalls";
 import { type AskingCard, crewState, type CrewState, nowWords, stepsOf, type WaitedTask, waitWords } from "./crewState";
-import { type MateAnswer, readMate } from "./laterCalls";
 
 export type CrewProject = Pick<GroupProject, "id" | "name">;
-export type MateCard = CardOfTask & { project: CrewProject };
+/** With `project` as a call names whose card it is: the group stands there for the first mate's own. */
+export type MateCard = CardOfCrew & { project: CrewProject };
 
 export type Crewmate = {
   project: CrewProject;
@@ -41,7 +42,7 @@ export type Crew = {
   /** The last answered or withdrawn first. */
   answered: readonly MateCard[];
   document: GroupDocument;
-  mate: MateAnswer | "absent";
+  mate: MateAnswer;
 };
 /** GROUP.md as it was read; `text` and `version` are null while there is none. */
 export type GroupDocument = Pick<Extract<DocumentAnswer, { status: "ok" }>, "text" | "version">;
@@ -50,7 +51,7 @@ type ReadTask = Extract<ScreenTaskRead, { status: "ok" }>;
 
 const always = () => true;
 /** What tells that the crew changed, beside its cards. */
-const EVENTS = [SCREEN_EVENT, GROUPS_CHANGED] as const;
+const EVENTS = [SCREEN_EVENT, GROUPS_CHANGED, MATES_CHANGED] as const;
 
 const decides = (card: MateCard | undefined): AskingCard | undefined => (card && card.kind !== "note" ? { kind: card.kind, title: card.title } : undefined);
 
@@ -85,7 +86,7 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
   if (!group || access.status === "missing" || document.status === "missing") return "missing";
   const everywhere = [...groups.flatMap(({ projects }) => projects), ...ungrouped];
   const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "A project that is gone" };
-  const cards = cardList.cards.flatMap((row): MateCard[] => (isOfTask(row) ? [{ ...row, project: projectOf(row.owner.id) }] : []));
+  const cards = cardList.cards.flatMap((row): MateCard[] => (isOfCrew(row) ? [{ ...row, project: row.owner.kind === "group" ? { id: groupScope(groupId), name: group.name } : projectOf(row.owner.id) }] : []));
   const rows = lists.flatMap(({ tasks }) => tasks).filter(({ status }) => status === "ok");
   const reads = await Promise.all(rows.map(({ id }) => readTask(host, { task: id })));
   const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, projectOf(read.task.projectId), cards)] : [])));
@@ -112,7 +113,7 @@ export function useTask(host: HostClient, project: CrewProject, taskId: string, 
   const { id, name } = project;
   const load = useCallback(async (): Promise<Crewmate | "missing"> => {
     const [read, { cards }] = await Promise.all([readTask(host, { projectId: id, task: taskId }), listCards(host, id)]);
-    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfTask(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
+    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfCrew(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
   }, [host, id, name, taskId]);
   const { loaded, reload } = useLoaded(host, load, always, undefined, EVENTS);
   useEffect(reload, [reload, now]);

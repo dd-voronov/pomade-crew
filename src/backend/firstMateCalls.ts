@@ -1,5 +1,5 @@
-// What the first mate's calls on tasks do: `create`, `update` and `link` here, `settle` in `settleTask.ts`. Any
-// agent in one of Pomade's terminals may make them. The checks and the words are Infinitary's (upstream
+// What the first mate's calls on tasks do: `create`, `update` and `link` here, `settle` in `settleTask.ts`. A
+// crewmate may not make them, and a group's first mate only on its group's tasks (`whoCalls.ts`). The checks and the words are Infinitary's (upstream
 // `src/core/orchestrator/intake.ts` and `firstmateTaskTools.ts`), but for the few that name what Crew does
 // otherwise. Everything is checked before anything is written, so a refused call changes nothing.
 
@@ -27,7 +27,6 @@ import { folderTexts } from "../tasks/folderTexts.ts";
 import { modelTexts } from "../tasks/modelTexts.ts";
 import { TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { TASK_COMMAND } from "../tasks/taskCall.ts";
-import { projectOf } from "./caller.ts";
 import { levelOf } from "./chooseModel.ts";
 import { crewSettings } from "./crewFolder.ts";
 import { handleOf, putFiledBrief, saidOf } from "./filedTasks.ts";
@@ -41,6 +40,7 @@ import type { TaskFiles } from "./taskFiles.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
 import { openWaits, startWaits, waitCircle } from "./taskWaits.ts";
+import type { WhoCalls } from "./whoCalls.ts";
 
 export type FirstMateHost = { project: Pick<HostClient["project"], "list">; agentTabs: Pick<HostClient["agentTabs"], "list" | "setTitle"> };
 
@@ -53,6 +53,8 @@ export type FirstMateCallsOptions = {
   settling: SettleTask;
   starts: Pick<Starts, "startFiled" | "taskFolders" | "queued" | "unqueue">;
   queued: Pick<QueuedStarts, "sweep">;
+  /** Whether the caller may make the call, and from which project. */
+  admit: WhoCalls["admit"];
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
   git: Pick<Git, "repoProblem">;
@@ -68,7 +70,7 @@ type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: Firs
 /** What `update_task` changes only before a crewmate works on the task. */
 const BEFORE_START = ["start_policy", "result_schema", "intelligence", "premium_ask", "rigor", "delivery"] as const;
 
-export function firstMateCalls({ files, index, edits, settling, starts, queued, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
+export function firstMateCalls({ files, index, edits, settling, starts, queued, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
   const intentOf = ({ goal, user_words, constraints, delivery_note }: CreateParams): SpawnIntent => {
     try {
       return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
@@ -284,12 +286,13 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
       const pomade = host();
       if (!pomade) return { status: "refused", refusal: "Nothing was changed. Crew is not connected to Pomade." };
       const tabs = await pomade.agentTabs.list();
-      const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
-      const agent: TaskAgent = { tabId: caller.tabId, ...(tab?.sessionId ? { sessionId: tab.sessionId } : {}) };
+      const admitted = await admit(caller, tabs, params as Record<string, unknown>, call === CREATE_CALL);
+      if (!admitted.ok) return { status: "refused", refusal: admitted.refusal };
+      const { agent, projectId } = admitted;
       try {
         const text = await withSeatWords(
           () => true,
-          async () => answer(params as Params, { caller, agent, projectId: projectOf(caller, tab), pomade, tabs }),
+          async () => answer(admitted.params as Params, { caller, agent, projectId, pomade, tabs }),
         );
         return { status: "answered", text };
       } catch (error) {

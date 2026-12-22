@@ -24,7 +24,7 @@ import {
   type TaskReadAnswer,
   type TaskRow,
 } from "../tasks/api.ts";
-import { messageText } from "../tasks/crewmateTexts.ts";
+import { messageText, ownersMessageText } from "../tasks/crewmateTexts.ts";
 import { MESSAGE_WAIT_WORDS } from "../tasks/deliveryWords.ts";
 import { TASK_STATES, type TaskAgent, type TaskRecord } from "../tasks/record.ts";
 import type { TaskTimes } from "../tasks/times.ts";
@@ -42,6 +42,7 @@ import type { SteerCrewmates } from "./steerCrewmates.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { queryTasks } from "./taskQuery.ts";
+import { CALLER_REFUSALS, type Who, type WhoCalls } from "./whoCalls.ts";
 
 export type TaskServiceOptions = {
   files: TaskFiles;
@@ -56,6 +57,9 @@ export type TaskServiceOptions = {
   /** The answer to a crewmate's call, with what else the crewmate is to be told. */
   answered?: (caller: Caller, tabs: readonly AgentTabInfo[], made: CrewmateAnswer) => Promise<CrewmateAnswer>;
   firstMateCalls: FirstMateCalls;
+  callers: WhoCalls;
+  /** The Owner did something in a group, by its id, or in all of them. */
+  ownerActed: (groupId: string | null | undefined) => void;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
   /** Pauses, stops and sends on the crewmate of a task. */
@@ -75,9 +79,22 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, callers, ownerActed, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
+
+  /** Who calls; without a caller it is Crew's own screen, the Owner. An answer that says who may do what never does without Pomade's tabs. */
+  const whoIs = async (caller: Caller | undefined): Promise<{ who: Who; isAgent: boolean }> => {
+    if (!caller) return { who: { is: "other" }, isAgent: false };
+    const tabs = (await agentTabs()?.list()) ?? [];
+    return { who: callers.of(caller, tabs), isAgent: tabs.some(({ tabId, state }) => tabId === caller.tabId && state !== "exited") };
+  };
+  /** The group whose first mate asks, for a read: its terminal is in no project. */
+  const mateGroup = async (params: Params): Promise<string | undefined> => {
+    const caller = callerOf(params);
+    const who = caller && callers.of(caller, (await tabsNow()) ?? []);
+    return who?.is === "mate" ? who.groupId : undefined;
+  };
 
   const scopeOf = async (params: Params): Promise<string | undefined> => {
     const projectId = textOf(params, "projectId");
@@ -109,7 +126,8 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
   const folderFor = async (params: Params): Promise<string | Extract<TaskReadAnswer, { status: "missing" | "several" }>> => {
     const name = neededText(params, "task").trim();
     const scope = await scopeOf(params);
-    const near = scope === undefined ? [] : index.named(name, scope);
+    const mate = await mateGroup(params);
+    const near = mate !== undefined ? index.named(name).filter((row) => groupOfTask(row) === mate) : scope === undefined ? [] : index.named(name, scope);
     const found = near.length > 0 ? near : index.named(name);
     const [only] = found;
     if (!only) return { status: "missing" };
@@ -136,20 +154,32 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
     };
   };
 
+  const rowOf = (folder: string): TaskRow | undefined => {
+    const read = files.read(folder);
+    return read.status === "ok" ? index.named(read.task.id).find(({ path }) => folderOfPath(path) === folder) : undefined;
+  };
+  const groupOf = (folder: string): string | null => {
+    const row = rowOf(folder);
+    return row ? groupOfTask(row) : null;
+  };
+
   /** A call that names a task, and what is done with it; `from` is the tab of the agent that asks. */
   const onTask =
     (act: (own: OwnTask, from: string | undefined) => Promise<StopAnswer | PauseAnswer | ContinueAnswer>): ApiHandler =>
     async (raw) => {
       const params = paramsOf(raw);
+      const caller = callerOf(params);
+      const { who, isAgent } = await whoIs(caller);
       const folder = await folderFor(params);
       if (typeof folder !== "string") return answer(folder);
+      const refusal = callers.steerRefusal(who, rowOf(folder));
+      if (refusal !== undefined) return answer({ status: "refused", refusal });
       const read = files.read(folder);
-      return answer(read.status === "ok" ? await act({ folder, task: read.task }, callerOf(params)?.tabId) : await readTask(folder));
+      if (read.status !== "ok") return answer(await readTask(folder));
+      const made = await act({ folder, task: read.task }, isAgent ? caller?.tabId : undefined);
+      if (!isAgent) ownerActed(groupOf(folder));
+      return answer(made);
     };
-
-  /** Whether an agent calls, and not the Owner: in Crew's screen, or in a terminal of their own. */
-  const isAgent = async (caller: Caller | undefined): Promise<boolean> =>
-    caller !== undefined && ((await tabsNow())?.some(({ tabId, state }) => tabId === caller.tabId && state !== "exited") ?? true);
 
   /** A call a crewmate makes on its own task. Who calls is told by its tab, so without Pomade's tabs it fails. */
   const byCrewmate =
@@ -161,7 +191,7 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       return answer(await answered(caller, tabs, crewmateCalls[verb](caller, request.params, tabs)));
     };
 
-  /** A call a first mate makes on any task. */
+  /** A call on any task, by a first mate or whoever else may make it. */
   const byFirstMate =
     (verb: keyof FirstMateCalls): ApiHandler =>
     async (raw) => {
@@ -175,9 +205,9 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const caller = callerOf(request) ?? invalid("caller is missing.");
       const problem = shapeProblem(START_CALL.parameters, request.params);
       if (problem) return answer({ status: "invalid", message: `start refused: ${problem}` });
-      const tab = (await agentTabs()?.list())?.find(({ tabId }) => tabId === caller.tabId);
-      const startedBy: TaskAgent = { tabId: caller.tabId, ...(tab?.sessionId ? { sessionId: tab.sessionId } : {}) };
-      return answer(await starts.start({ projectId: projectOf(caller, tab), params: request.params as StartParams, startedBy }));
+      const admitted = await callers.admit(caller, (await agentTabs()?.list()) ?? [], request.params as Record<string, unknown>, true);
+      if (!admitted.ok) return answer({ status: "refused", refusal: admitted.refusal });
+      return answer(await starts.start({ projectId: admitted.projectId, params: admitted.params as StartParams, startedBy: admitted.agent }));
     },
 
     [TASK_METHODS.list]: async (raw) => {
@@ -185,7 +215,8 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const projectId = await scopeOf(params);
       const asked = textOf(params, "state");
       const state = TASK_STATES.find((known) => known === asked) ?? (asked === undefined ? undefined : invalid(`state is one of ${TASK_STATES.join(", ")}.`));
-      const groupId = textOf(params, "groupId");
+      // A first mate's own project is its group.
+      const groupId = textOf(params, "groupId") ?? (textOf(params, "projectId") === undefined ? await mateGroup(params) : undefined);
       const { limit } = limitOf(params);
       const found = index.list({ ...(projectId !== undefined && groupId === undefined ? { projectId } : {}), ...(state ? { state } : {}), ...(limit !== undefined && groupId === undefined ? { limit } : {}) });
       const ofGroup = groupId === undefined ? undefined : found.tasks.filter((row) => groupOfTask(row) === groupId);
@@ -216,20 +247,24 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const params = paramsOf(raw);
       const text = neededText(params, "text");
       const caller = callerOf(params);
+      const { who, isAgent } = await whoIs(caller);
       const folder = await folderFor(params);
       if (typeof folder !== "string") return answer(folder);
+      const refusal = callers.steerRefusal(who, rowOf(folder));
+      if (refusal !== undefined) return answer({ status: "refused", refusal });
       const read = files.read(folder);
       if (read.status !== "ok") return answer(await readTask(folder));
       const { task } = read;
       if (task.status !== "active" || !task.crewmate) return answer({ status: "refused", refusal: `Nothing was sent. Task ${task.key} is ${task.status} and has no crewmate at work.` });
-      const whole = messageText(task, text);
+      const whole = (isAgent ? messageText : ownersMessageText)(task, text);
       const problem = text.trim() === "" ? "The message is blank." : agentTextProblem(whole, "The message");
       if (problem) return answer({ status: "refused", refusal: `Nothing was sent. ${problem}` });
       // An agent's text waits for a held crewmate to go on; the Owner's own words send it on.
-      const before = (await isAgent(caller)) ? undefined : steering.ownersWords(folder);
+      const before = isAgent ? undefined : steering.ownersWords(folder);
       if (before !== undefined) messages.deliver(folder, before);
       messages.deliver(folder, whole);
-      files.addEvent(folder, { at: now(), kind: "message", text: text.trim(), ...(caller ? { from: caller.tabId } : {}) });
+      files.addEvent(folder, { at: now(), kind: "message", text: text.trim(), ...(isAgent && caller ? { from: caller.tabId } : {}) });
+      if (!isAgent) ownerActed(groupOf(folder));
       await Promise.race([messages.settled(folder), pause(firstTryMs)]);
       const delivery = messages.of(folder);
       return answer(delivery?.status === "waiting" ? { status: "waiting", key: task.key, reason: MESSAGE_WAIT_WORDS[delivery.why] } : { status: "delivered", key: task.key });
@@ -240,7 +275,14 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
     [TASK_METHODS.continue]: onTask(steering.sendOn),
     [TASK_METHODS.continueAll]: async (raw) => {
       const params = paramsOf(raw);
-      return answer(await steering.sendAllOn(textOf(params, "group"), callerOf(params)?.tabId));
+      const caller = callerOf(params);
+      const { who, isAgent } = await whoIs(caller);
+      const group = textOf(params, "group");
+      if (who.is === "crewmate") return answer({ status: "refused", refusal: CALLER_REFUSALS.crewmate });
+      if (who.is === "mate" && group !== undefined && group !== who.groupId) return answer({ status: "refused", refusal: CALLER_REFUSALS.otherGroupsCrew });
+      const made = await steering.sendAllOn(who.is === "mate" ? who.groupId : group, isAgent ? caller?.tabId : undefined);
+      if (!isAgent) ownerActed(group);
+      return answer(made);
     },
   };
   return closedToOthers(handlers, READS);

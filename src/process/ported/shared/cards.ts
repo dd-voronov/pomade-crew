@@ -30,3 +30,6 @@ export const RISK_WHY_MAX = 100;
 export const TURN_IMAGES_MAX = 4;
 /** Durable copy of a turn whose images the inbox cannot keep. */
 export const ATTACHMENTS_DROPPED_NOTE = "[image attachments could not be kept - ask to resend]";
+export function cardWord(card: { actions: readonly unknown[] }): "decision" | "note" {
+  return card.actions.length > 0 ? "decision" : "note";
+}

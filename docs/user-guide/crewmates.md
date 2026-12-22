@@ -8,7 +8,7 @@ kind: reference
 # Crewmates
 
 A crewmate is an agent that Crew starts for one piece of work, in a background tab, in a git worktree and on a
-branch of its own. You ask an agent you run in a Pomade terminal to start one. The work comes back to you as a card.
+branch of its own. You ask your group's [first mate](first-mate.md) for the work, or an agent you run in a Pomade terminal. The work comes back to you as a card.
 
 ## Ask for one
 
@@ -74,6 +74,7 @@ compares that branch with the one on GitHub:
 - The crewmate commits on its branch. It never pushes or merges: Crew does that.
 - When the work is done, its card comes to Crew: a merge card for a change, a note with **Done** for an answer to a
   question. [Your cards](cards.md#a-crewmates-merge-card) says what each button does.
+- A crewmate starts, changes and closes no tasks: it reports on its own and notes what it found for later.
 - Crew types into the session of the agent that started it what that agent has to know, such as that the crewmate
   asks it to act, has stopped or has gone quiet. A card that asks you something is yours: the agent is not told
   while it waits for you.

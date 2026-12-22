@@ -54,8 +54,8 @@ function running(at: TaskWorld, over: Partial<CrewPartsOptions> = {}): Running {
 
 const START = { caller: CALLER, params: { title: "Add a timer", goal: "A question closes after 30 seconds.", user_words: "Give them a clock!" } };
 const keysOf = async ({ call }: Running, groupId: string): Promise<string[]> => (await call<TaskList>("tasks.list", { groupId })).tasks.map(({ key }) => key);
-const textsTo = async (at: TaskWorld, { news, mates }: Crew, tabId: string): Promise<string[]> => {
-  await Promise.all([...at.files.folders().map((folder) => news.settled(folder)), ...GROUPS.map(({ id }) => mates.settled(id))]);
+const textsTo = async (at: TaskWorld, { news }: Crew, tabId: string): Promise<string[]> => {
+  await Promise.all(at.files.folders().map((folder) => news.settled(folder)));
   return at.fake.sentAgentTexts.filter((sent) => sent.tabId === tabId).map(({ text }) => text);
 };
 
@@ -113,16 +113,21 @@ describe("a project that goes to another top-level group", () => {
     expect(texts[0]).toContain("moved the project QuizLab out of every group");
   });
 
-  it("is told to the first mates of both groups", async () => {
+  it("is told to the first mates of both groups, with the next turn the Owner begins", async () => {
     const at = await world();
-    for (let mates = 0; mates < 2; mates += 1) await at.host.agentTabs.launch({ agentId: "claude", projectId: "quizlab", background: true });
-    const [quiz = "", shop = ""] = at.fake.agentTabs.slice(-2).map(({ tabId }) => tabId);
-    const crew = running(at, { firstMateOf: (id) => ({ tabId: id === "g-quiz" ? quiz : shop, sessionId: null }) });
+    const crew = running(at);
+    for (const { id } of GROUPS) at.fake.writeFile(`Apps/pomade-crew/groups/${id}/GROUP.md`, "");
+    crew.mates.pomadeRuns("start-1");
     await crew.groups.follow();
+    for (const group of ["g-quiz", "g-shop"]) await crew.mates.send(group, "Hello");
+    await expect.poll(() => ["g-quiz", "g-shop"].map((group) => crew.mates.agentOf(group))).not.toContain(undefined);
     at.fake.updateProject("quizlab", { group: "g-shop" });
     await crew.groups.follow();
-    expect((await textsTo(at, crew, quiz))[0]).toContain("New work there is not yours any more.");
-    expect((await textsTo(at, crew, shop))[0]).toContain("New work there is yours.");
+    const textsOf = (group: string) => at.fake.sentAgentTexts.filter(({ tabId }) => tabId === crew.mates.agentOf(group)?.tabId).map(({ text }) => text);
+    expect([...textsOf("g-quiz"), ...textsOf("g-shop")]).toEqual([]);
+    for (const group of ["g-quiz", "g-shop"]) await crew.mates.send(group, "What is new?");
+    await expect.poll(() => textsOf("g-quiz")[0]).toContain("New work there is not yours any more.");
+    await expect.poll(() => textsOf("g-shop")[0]).toContain("New work there is yours.");
   });
 
   it("is no move inside one top-level group", async () => {

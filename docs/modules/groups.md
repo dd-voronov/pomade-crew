@@ -23,7 +23,7 @@ noticed too.
 
 **A project moved to another group.** What is at work there stays with the agent that started it, and so do its cards;
 new work, and what is filed there and not started, is the new group's. That agent is told, in one text for all its tasks there; so are the first mates of the two
-groups, where there are any (`groupNews.ts`). A move inside one top-level group, and a rename, change nothing.
+groups, with their next turn, where there are any (`groupNews.ts`). A move inside one top-level group, and a rename, change nothing.
 
 ## What the crew may do in a project
 

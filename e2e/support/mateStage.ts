@@ -16,7 +16,7 @@ import { type ContinueAllAnswer, type ContinueAnswer, type CrewmateNow, type Pau
 import type { HeldState } from "../../src/tasks/held";
 import type { TaskRecord } from "../../src/tasks/record";
 import type { TaskTimes } from "../../src/tasks/times";
-import type { MateAnswer, MateSend } from "../../src/ui/mate/laterCalls";
+import type { MateAnswer, MateSend } from "../../src/mates/api";
 import { APP_PORT } from "./ports";
 import { type ScreenPlace, screenPlace } from "./screenPlace";
 
@@ -270,8 +270,8 @@ export type MateStage = {
 };
 
 export type StageOptions = {
-  /** The first mate is there; by default it is. */
-  mate?: boolean;
+  /** The first mate waits at a prompt, so nothing can be typed to it. */
+  prompted?: boolean;
   /** Two more tasks that have not started. */
   queue?: boolean;
   /** As after a start of Pomade that cut the crew off. */
@@ -280,7 +280,7 @@ export type StageOptions = {
 };
 
 /** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
-export async function withMateStage(page: Page, { mate: mateThere = true, queue = false, restarted = false, empty = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, empty = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted) for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : CARDS().map(cardOf);
@@ -290,8 +290,8 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   let versions = 1;
   const write = (text: string): void => void (document = { text, version: `v${(versions += 1)}` });
   const mate: MateAnswer = {
-    ...(mateThere ? { tabId: "tab-mate" } : {}),
-    doing: empty ? "ready, nothing started" : restarted ? "idle" : "watching the crew",
+    tabId: "tab-mate",
+    doing: prompted ? "waits for you in its terminal" : empty ? "ready, nothing started" : restarted ? "idle" : "watching the crew",
     exchange: empty
       ? []
       : [
@@ -405,17 +405,13 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
         return { status: "done", sentOn: cut.map(({ task }) => task.key), left: [] };
       }),
     ]),
-    ...(mateThere
-      ? {
-          "mates.read": () => sent(mate),
-          ...Object.fromEntries([
-            does("mates.send", ({ text }: { text: string }): MateSend => {
-              mate.exchange.push({ who: "you", text });
-              return { status: "done" };
-            }),
-          ]),
-        }
-      : {}),
+    "mates.read": () => sent(mate),
+    ...Object.fromEntries([
+      does("mates.send", ({ text }: { text: string }): MateSend => {
+        mate.exchange.push({ who: "you", text, ...(prompted ? { waits: "The first mate waits for you in its terminal." } : {}) });
+        return { status: "done" };
+      }),
+    ]),
     "cards.list": (params) => {
       const { projectId } = params as { projectId?: string };
       const rows = cards.filter((card) => projectId === undefined || card.projectId === projectId).map(rowOf);
@@ -465,7 +461,7 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
     files: Object.fromEntries(FILES.map((path) => [path, FILE_TEXT])),
     groups: [{ id: GROUP, name: "Pomade" }],
     agentTabs: [
-      ...(mateThere ? [{ tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "First mate" }] : []),
+      { tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "First mate" },
       ...tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", projectId, agentId: "claude", title: `${task.key} ${task.title}` })),
     ],
     apps: {

@@ -7,6 +7,7 @@ import { APP_ID } from "../../app";
 import { CARD_METHODS, type CardList, type ListRequest } from "../../cards/api";
 import { type Access, type DocumentAnswer, type DocumentRequest, GROUP_METHODS, type GroupAccessAnswer, type GroupAccessRequest, type GroupList, type SetAccessRequest, type WriteDocumentRequest } from "../../groups/api";
 import type { StaysWhy } from "../../tasks/stays";
+import { MATE_METHODS, type MateAnswer, type MateRequest, type MateSend, type MateSendRequest } from "../../mates/api";
 import {
   SCREEN_METHODS,
   type ScreenContinue,
@@ -39,6 +40,8 @@ export const listTasks = (host: HostClient, request: ScreenTaskListRequest): Pro
 export const readTask = (host: HostClient, request: ScreenTaskRequest): Promise<ScreenTaskRead> => ask<ScreenTaskRequest, ScreenTaskRead>(host, SCREEN_METHODS.read, request);
 export const listGroupCards = (host: HostClient, groupId: string): Promise<CardList> => ask<Required<Pick<ListRequest, "groupId">>, CardList>(host, CARD_METHODS.list, { groupId });
 
+export const readMate = (host: HostClient, groupId: string): Promise<MateAnswer> => ask<MateRequest, MateAnswer>(host, MATE_METHODS.read, { groupId });
+
 /** Does something; `not` says in a few words what did not happen when it fails. */
 export async function act(not: string, work: () => Promise<string | undefined>): Promise<string | undefined> {
   try {
@@ -55,6 +58,13 @@ export const setAccess = (host: HostClient, projectId: string, access: Access): 
   act("Nothing was changed", async () => {
     const said = await ask<SetAccessRequest, GroupAccessAnswer>(host, GROUP_METHODS.setAccess, { projectId, access });
     return said.status === "ok" ? undefined : "Nothing was changed. Pomade does not have the project any more.";
+  });
+
+/** Undefined once the message is kept; that it cannot be delivered yet is told with the exchange. */
+export const tellMate = (host: HostClient, groupId: string, text: string): Promise<string | undefined> =>
+  act("The message was not sent", async () => {
+    const said = await ask<MateSendRequest, MateSend>(host, MATE_METHODS.send, { groupId, text });
+    return said.status === "refused" ? said.reason : undefined;
   });
 
 const taskRequest = ({ project, task }: Crewmate): ScreenTaskRequest => ({ projectId: project.id, task: task.id });

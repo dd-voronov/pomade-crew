@@ -25,6 +25,7 @@ import {
 } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
+import { groupOfScope } from "../cards/ofCrew.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
 import { cardTimes, type ReviewSpan } from "../cards/times.ts";
 import { asNote, withPullRequestLine } from "../cards/pullRequestLine.ts";
@@ -47,6 +48,7 @@ import type { OwnTask } from "./ownTasks.ts";
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { TaskLandings } from "./taskLandings.ts";
 import { isOpen } from "./taskWaits.ts";
+import type { MateCards } from "./mates/mateCards.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
 export type AgentTabsCalls = Pick<HostClient["agentTabs"], "list" | "focus" | "resume">;
@@ -61,6 +63,10 @@ export type CardTasks = {
   /** The top-level group whose card it is; null for none. */
   groupOf(card: CardRow): string | null;
   landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
+  /** The cards of the groups' first mates. */
+  mates: MateCards;
+  /** The Owner did something with the card. */
+  ownerActed(place: CardPlace): void;
   /** The Owner's answer is about to go to the crewmate of the task with this id, which may be held: the text to give it first. */
   ownersWords(taskId: string): string | undefined;
 };
@@ -120,18 +126,24 @@ export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agent
 export function cardService({ store, workspace, agentTabs, delivery, tasks, links, changed, say, now = Date.now }: CardServiceOptions): Record<string, ApiHandler> {
   /** The tab as Pomade knows it; undefined for a plain terminal. A failed question fails the call: a card must not get a guessed writer. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[]> => (await agentTabs()?.list()) ?? [];
-  const tabOf = async ({ tabId }: Caller): Promise<AgentTabInfo | undefined> => (await tabsNow()).find((tab) => tab.tabId === tabId);
 
   const ownerFor = (projectId: string): CardOwner => {
-    const owner = cardOwnerSchema.safeParse(ownerOfProject(projectId));
+    const groupId = groupOfScope(projectId);
+    const owner = cardOwnerSchema.safeParse(groupId === undefined ? ownerOfProject(projectId) : { kind: "group", id: groupId });
     return owner.success ? owner.data : invalid(`"${projectId}" is no project's id.`);
+  };
+
+  /** Whose cards the caller's are: those of its tab's project, or of its group for a first mate. */
+  const ownerOfCaller = (caller: Caller, tabs: readonly AgentTabInfo[]): CardOwner => {
+    const groupId = tasks.mates.groupOf(caller, tabs);
+    return groupId === undefined ? ownerFor(projectOf(caller, tabs.find(({ tabId }) => tabId === caller.tabId))) : { kind: "group", id: groupId };
   };
 
   const scopeOf = async (params: Params): Promise<CardOwner | undefined> => {
     const projectId = textOf(params, "projectId");
     if (projectId !== undefined) return ownerFor(projectId);
     const caller = callerOf(params);
-    return caller && ownerFor(projectOf(caller, await tabOf(caller)));
+    return caller && ownerOfCaller(caller, await tabsNow());
   };
 
   /**
@@ -141,6 +153,8 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
   const writerFor = (caller: Caller, tabs: readonly AgentTabInfo[]): { writer: CardCaller["writer"]; own?: OwnTask } => {
     const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
     const writer = writerOf({ tabId: caller.tabId, sessionId: tab?.sessionId ?? null }, tab?.title);
+    const groupId = tasks.mates.groupOf(caller, tabs);
+    if (groupId !== undefined) return { writer: { ...writer, ...tasks.mates.writerOf(groupId) } };
     const own = tasks.ownTask(caller, tabs);
     if (!own || "broken" in own) return { writer };
     const { id, key, title } = own.task;
@@ -167,7 +181,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       const caller = callerOf(request) ?? invalid("caller is missing.");
       const tabs = await tabsNow();
       const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
-      const owner = ownerFor(projectOf(caller, tab));
+      const owner = ownerOfCaller(caller, tabs);
       const { writer, own } = writerFor(caller, tabs);
       const text = (request.params as { text?: unknown } | null | undefined)?.text;
       const found = verb === "reply" && typeof text === "string" ? await links.find({ lines: [text] }, searchFrom(owner, own, tab?.cwd)) : undefined;
@@ -241,13 +255,15 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
       const agent = { tabId: caller.tabId, sessionId: tab?.sessionId ?? null, agentId: tab?.agentId ?? null, cwd: tab?.cwd ?? null };
       const { writer, own } = writerFor(caller, tabs);
-      const owner = ownerFor(own?.task.projectId ?? projectOf(caller, tab));
+      const owner = own ? ownerFor(own.task.projectId) : ownerOfCaller(caller, tabs);
       const { squash, ...given } = request.params as EmitCardParams & { squash?: Squash };
       // The text of `body_file` stands for it; its path means nothing here.
       const params = { ...given, ...(bodyFile !== undefined ? { body_file: "body_file" } : {}) };
       const settles = (params.actions ?? []).some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle");
       const after = mergeAfter(params.actions ?? []);
       if (squash && (!own || after === undefined)) return answer({ status: "refused", refusal: "Card refused: squash is for a crewmate's merge card. Leave it out here. Nothing was shown." });
+      const mateRefusal = owner.kind === "group" ? tasks.mates.refusalOf(owner.id, { ...given, ...(bodyFile !== undefined ? { body: bodyFile } : {}) }) : undefined;
+      if (mateRefusal !== undefined) return answer({ status: "refused", refusal: mateRefusal });
       const shape = own && settles ? tasks.mergeCards.shapeRefusal(own.task) : undefined;
       if (shape !== undefined) return answer({ status: "refused", refusal: shape });
       const finding = links.find(proseOfCall(params, bodyFile), searchFrom(owner, own, cwd ?? agent.cwd));
@@ -323,7 +339,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
         agent: store.agents.of(place),
         pictures: picturesOf(read.saved, (name) => `${CARDS_FOLDER}/${picturePath(place, name)}`),
         links: await links.shown(store.files.links(place)),
-        delivery: delivery.of(place),
+        delivery: place.owner.kind === "group" ? tasks.mates.of(place) : delivery.of(place),
         landing: tasks.landings.of(place, read.saved),
         leftOut: tasks.landings.leftOut(place, read.saved),
         pullRequest: tasks.landings.pullRequestOf(read.saved),
@@ -363,11 +379,13 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
           const text = answerText(saved, saved.answered);
           const before = saved.card.taskId === undefined ? undefined : tasks.ownersWords(saved.card.taskId);
           if (before !== undefined) delivery.deliverAnswer(place, before);
-          delivery.deliverAnswer(place, text);
+          if (place.owner.kind === "group") tasks.mates.answer(place, text);
+          else delivery.deliverAnswer(place, text);
         } catch (error) {
           say(`the answer to ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
         }
       }
+      tasks.ownerActed(place);
       changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
       return answer({ status: "answered", saved });
     },

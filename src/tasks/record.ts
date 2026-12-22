@@ -24,7 +24,12 @@ export const DELIVERIES = ["local-only", "direct-pr"] as const;
 export type TaskDelivery = (typeof DELIVERIES)[number];
 
 /** An agent in one of Pomade's tabs; no session while Pomade knows none. */
-export type TaskAgent = { tabId: string; sessionId?: string };
+export type TaskAgent = {
+  tabId: string;
+  sessionId?: string;
+  /** With an agent that started a task: the group whose first mate it was. */
+  mateOf?: string;
+};
 
 /** A file kept out of a merge card's version: where it is in the branch, what it holds, and the private file it is a copy of. */
 export type LeftOut = {

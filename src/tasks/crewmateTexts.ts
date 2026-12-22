@@ -130,3 +130,8 @@ export function launchPrompt({ key, title }: Pick<TaskRecord, "key" | "title">, 
 export function messageText({ key }: Pick<TaskRecord, "key">, text: string): string {
   return `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${text.trim()}`;
 }
+
+/** The same for words of the Owner's own, which they said past the first mate. */
+export function ownersMessageText({ key }: Pick<TaskRecord, "key">, text: string): string {
+  return `This is the captain's own message on your task ${key}, past the first mate. Crew sends it to you.\n\n${text.trim()}`;
+}

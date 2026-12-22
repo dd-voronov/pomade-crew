@@ -206,7 +206,8 @@ keyword it does not read is refused.
 
 ## Filing, changing and closing a task
 
-What the first mate does to tasks, from any agent's terminal: `src/backend/firstMateCalls.ts` over `taskEdits.ts` (the
+What the first mate does to tasks, and the Owner's own agents from their terminals ([first mate](first-mate.md), "Who may
+call what"): `src/backend/firstMateCalls.ts` over `taskEdits.ts` (the
 links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusals and answers are Infinitary's;
 `src/tasks/firstMateCall.ts` picks the fields Crew has something behind.
 
@@ -555,8 +556,8 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
-| `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
+| `start` | starts a crewmate in the project the caller's tab is in, or for a first mate in the one `--project` names. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
+| `list` | this project's tasks, or for a first mate its group's, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its times, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
 | `pause <task>` | has its crewmate finish the step it is on and wait |
@@ -566,7 +567,7 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
 | `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
 | `link` | `--from`, `--to`, `--type blocks\|related\|discovered-from\|replaced-by`, `--remove` |
-| `settle --task-id <task>` | `--mode done\|discard`, `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm` |
+| `settle --task-id <task>` | `--mode done\|discard`, `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a first mate names with `--from` where the captain said so |
 | `status [<task>]` | the crew's tasks as the first mate's texts read them, or one |
 
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
@@ -647,7 +648,8 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
   ended by then, so only another hand makes one.
 - An open task that one at work waits on keeps it from a merge card that would close it, until it is closed or the link
   is taken away. A merge after which the work goes on is not held.
-- Any agent in a Pomade terminal can change and close any project's tasks.
+- Any agent in a Pomade terminal can change and close any project's tasks, but for crewmates and first mates
+  ([first mate](first-mate.md)).
 - `settle --delivered-in` takes a commit: Crew does not read a pull request by its number.
 - `settle --mode discard` cannot remove files that are not committed.
 - A landing is kept on one Mac. A press made there does not go on from another.

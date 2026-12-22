@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/first-mate-screen.md
 audience: engineers, product
-holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, what it shows without a first mate, tests and known limits
+holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the first mate's words, tests and known limits
 kind: reference
 ---
 
@@ -18,7 +18,7 @@ read, and the time of review runs, only while the frame itself has the keyboard 
 
 Pomade draws Crew's row "First mate" (the manifest's `groupRow`) in each top-level group of the Projects panel, and a press
 opens the group's screen. Its number is the group's cards that wait on the Owner, the ones "Waiting on you" lists: both go
-by `src/cards/ofTask.ts`, and by the same group of a card. The backend sets it (`src/backend/groupRowCounts.ts`), so no
+by `src/cards/ofCrew.ts`, and by the same group of a card. The backend sets it (`src/backend/groupRowCounts.ts`), so no
 screen has to be open: when a card, a task or a group changes, and all of them anew at each connection, at a start of
 Pomade and after a change of the groups, since Pomade keeps them only for its run. What a folded group shows is Pomade's.
 
@@ -27,13 +27,13 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 | Part | Where | From |
 |---|---|---|
 | the crew | `useCrew.ts`, `Stage.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
-| "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks. A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
+| "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the first mate's own ([first mate](first-mate.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
 | the task card | `TaskCard.tsx` | the task, its times and history; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
 | the Group popup | `GroupCard.tsx` | `groups.access` and `groups.document` ([groups](groups.md)) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
-| the message box, and the bar over it for who was cut off | `MateBox.tsx` | the last exchange with the first mate |
+| the message box, and the bar over it for who was cut off | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
 
-It reads again at `cards.changed`, `tasks.changed` and `groups.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
+It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
 times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no
 ellipse holds stands in two columns beside the first mate (`ring.ts`).
 
@@ -115,11 +115,12 @@ says the first mate will not suggest it again.
 No line is added here: the foot sends the Owner to the first mate. The list follows each change, also one made by hand in
 the files. A press on a line that was changed or removed meanwhile does nothing and says so, over the list as it is now.
 
-## Without a first mate
+## The first mate's words
 
-`laterCalls.ts` is the one place that names what the screen asks of the first mate's session: `mates.read` and
-`mates.send`. A build whose backend does not have them shows the first mate as not there yet, and the message box says so
-and sends nothing. Nothing is made up in its place.
+Over the message box stand the Owner's last message and the first mate's last words, in the order they came. A message is
+there at once, the answer when its turn ends. Each message that has not been delivered stands there with the reason, and
+goes by itself when it can. The wheel says what the first mate does, and when news of the crew waits for the Owner's next
+message.
 
 ## Tests
 
@@ -128,8 +129,9 @@ and sends nothing. Nothing is made up in its place.
 | `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the directions' headings, the words |
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
-| `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a Crew without one, 1180 px, reduced motion |
+| `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
 | `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
+| `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count ([first mate](first-mate.md)) |
 | `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |
 
 The kit's fake host holds the popups and draws none. `e2e/support/popupLayer.ts` draws them as Pomade does, with the kit's

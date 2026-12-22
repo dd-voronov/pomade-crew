@@ -47,7 +47,7 @@ the Owner's words for a line were heard, and the lines they dismissed, deleted o
 only) or a project of the group.
 
 - **`--from`** names where the Owner said or chose it. Code checks it (`src/backend/directionSources.ts`): a card of this
-  group that they answered or wrote under. A press on Merge, or on a note's button with no words, says nothing about a
+  group that they answered or wrote under, or `message:<id>`, a message of theirs to the first mate. A press on Merge, or on a note's button with no words, says nothing about a
   direction. The line is then approved. A source that fails is refused and nothing is saved.
 - **With no `--from`** the line is new, and `--why` is needed. `--suggested-by` names the task whose crewmate had the idea.
 - **An approved line** is replaced or removed only with a source. So is a line that is to reach every group from now on.
@@ -56,9 +56,8 @@ only) or a project of the group.
 
 Whether the Owner's words say what the line says is the first mate's to judge.
 
-`src/backend/directionCallers.ts` is the one place that says who may call: an agent in a project of the group that is no
-crewmate. A crewmate hands its idea back in its report, and `pomade-crew-task` has no such verb. The Owner's messages to a
-first mate are asked of `OwnersMessages`; Crew has none yet, so `message:<id>` is refused.
+`src/backend/directionCallers.ts` is the one place that says who may call: the group's [first mate](first-mate.md), and an agent
+in a project of the group that is no crewmate. A crewmate hands its idea back in its report, and `pomade-crew-task` has no such verb.
 
 ## What a crewmate is given
 

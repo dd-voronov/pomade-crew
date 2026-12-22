@@ -141,10 +141,10 @@ describe("a change by the first mate", () => {
       ["nowhere", 'There is no card "nowhere"'],
       [cardId("open"), 'no words of the captain\'s on card "Flour is low"'],
       [cardId("agents"), 'no words of the captain\'s on card "Flour is low"'],
-      [cardId("read"), "never words about a direction"],
+      [cardId("read"), "never words of theirs"],
       [cardId("merge"), "consent to that merge, never words about a direction"],
       [cardId("theirs"), "is not one of this group's"],
-      ["message:m-1", "keeps no conversation with a first mate yet"],
+      ["message:m-1", "There is no message \"m-1\" of the captain's"],
     ] as const) {
       const said = await saidOf(from);
       expect(said, from).toMatch(/^REFUSED Direction refused: nothing was saved\. /);
@@ -154,13 +154,15 @@ describe("a change by the first mate", () => {
     expect(at.events()).toBe(0);
   });
 
-  it("takes a message once there is a conversation that has it", async () => {
+  it("takes a message of the Owner's to the group's first mate, and no other", async () => {
     const made = await taskWorld({ groups: [{ id: GROUP, name: "Quiz" }], projects: PROJECTS });
-    const crew = crewOf(made, () => NOW, { ownersMessages: { has: (groupId, id) => groupId === GROUP && id === "m-1" } });
+    const crew = crewOf(made, () => NOW);
+    const { id } = crew.mates.messages.add(GROUP, "Merge the docs alone.", NOW);
+    const other = crew.mates.messages.add("g-other", "Theirs.", NOW);
     await crew.groups.follow();
     const add = async (from: string) => crew.directionMethods["directions.change"]?.({ caller: CALLER, params: { op: "add", text: `By ${from}`, scope: "group", from } }, { from: APP_ID });
-    expect(await add("message:m-1")).toMatchObject({ status: "answered" });
-    expect(await add("message:m-2")).toMatchObject({ status: "refused" });
+    expect(await add(`message:${id}`)).toMatchObject({ status: "answered" });
+    expect(await add(`message:${other.id}`)).toMatchObject({ status: "refused" });
   });
 
   it("does not touch an approved line without a source, and replaces a new one or approves it with one", async () => {

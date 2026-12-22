@@ -4,6 +4,8 @@
 
 import { join } from "node:path";
 
+import { cardPaths } from "pomade-kit/cards";
+import type { AgentTabInfo } from "pomade-kit/protocol";
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
 import type { CardsChanged } from "../cards/api.ts";
@@ -12,7 +14,7 @@ import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { type TaskTimes, taskTimes } from "../tasks/times.ts";
 import { type BringBack, bringBack } from "./bringBack.ts";
 import { ownerOfProject } from "./caller.ts";
-import type { CardTasks } from "./cardService.ts";
+import { type CardTasks, changeOf } from "./cardService.ts";
 import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
 import { crewmateCards } from "./crewmateCards.ts";
 import { crewmateHolds } from "./crewmateHolds.ts";
@@ -25,7 +27,7 @@ import { directionCallers } from "./directionCallers.ts";
 import { type DirectionDelivery, directionDelivery } from "./directionDelivery.ts";
 import { directionLists } from "./directionLists.ts";
 import { directionService } from "./directionService.ts";
-import { directionSources, type OwnersMessages } from "./directionSources.ts";
+import { directionSources, ownersWordsIn } from "./directionSources.ts";
 import { firstMateDirections } from "./firstMateDirections.ts";
 import { crewmateEnds } from "./endCrewmate.ts";
 import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
@@ -43,7 +45,13 @@ import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { type BeforeMerge, type TaskLandings, taskLandings } from "./taskLandings.ts";
 import { isOpen, taskOfId } from "./taskWaits.ts";
-import type { WantedAgent } from "./cardAgents.ts";
+import { tabOfAgent } from "./cardAgents.ts";
+import { groupDocuments } from "./groupDocuments.ts";
+import { mateCards } from "./mates/mateCards.ts";
+import { mateFacts } from "./mates/mateFacts.ts";
+import { type Mates, mates as groupMates } from "./mates/mates.ts";
+import { accessOf } from "./projectAccess.ts";
+import { whoCalls, type WhoCalls } from "./whoCalls.ts";
 import { groupNews } from "./groupNews.ts";
 import { type Groups, groupsOf } from "./groups.ts";
 
@@ -63,10 +71,10 @@ export type CrewPartsOptions = {
   closed: () => void;
   /** A project went to another group, or the groups are not what they were. */
   groupsChanged?: () => void;
-  /** The first mate of a top-level group; without it there are none. */
-  firstMateOf?: (groupId: string) => WantedAgent | undefined;
-  /** The Owner's messages to the first mates; without it there are none. */
-  ownersMessages?: OwnersMessages;
+  /** What the screen shows of a group's first mate is not what it was. */
+  matesChanged?: () => void;
+  /** How long news for a first mate waits for more of it. */
+  gatherMs?: number;
   /** A standing direction was changed by a call. */
   directionsChanged?: () => void;
   /** The task in a folder is not what it was, beyond what its files say. */
@@ -86,8 +94,12 @@ export type CrewParts = {
   steers: KeptTexts;
   messages: KeptTexts;
   news: KeptTexts;
-  /** The texts to the groups' first mates, by the group. */
-  mates: KeptTexts;
+  /** The groups' first mates: their sessions, and all that goes to them. */
+  mates: Mates;
+  /** Who makes a call on tasks. */
+  callers: WhoCalls;
+  /** The Owner did something in a group, by its id; in none for null, in all of them for undefined. */
+  ownerActed: (groupId: string | null | undefined) => void;
   groups: Groups;
   /** The top-level group whose work a task is; null for none. */
   groupOfTask: (row: TaskRow) => string | null;
@@ -114,7 +126,7 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, firstMateOf = () => undefined, ownersMessages = { has: () => false }, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
@@ -131,7 +143,17 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   });
   const messages = kept("messages", "The message", crewmates.agentOf, { carry, held: (folder) => holds.of(folder) !== undefined || isSteered(folder) || steering.isStopping(folder) });
   const news = kept("news", "The news", crewmates.starterOf);
-  const mates = kept("mates", "The news", firstMateOf);
+  /** News of a task goes to the agent that started it; a first mate's goes with its next turn, and `wakes` it for one or not. */
+  const newsTo = (wakes: boolean): Pick<KeptTexts, "deliver"> => ({
+    deliver(folder, text, once) {
+      const read = files.read(folder);
+      const groupId = read.status === "ok" ? read.task.startedBy?.mateOf : undefined;
+      if (groupId === undefined) news.deliver(folder, text, once);
+      else mates.news(groupId, text, { wakes, ...(once !== undefined ? { once: `${folder} ${once}` } : {}) });
+    },
+  });
+  const wakingNews = newsTo(true);
+  const quietNews = newsTo(false);
   const cards = crewmateCards(store);
   const states = crewmateStates({ files, index, state, agentTabs, cards, holds, tabTold: taskChanged, say, now });
   const turns = crewmateTurns({
@@ -142,7 +164,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     openCards: cards.open,
     holds,
     messages: { deliver: messages.deliver, of: (folder) => (isSteered(folder) ? steers.of(folder) : messages.of(folder)) },
-    news,
+    news: wakingNews,
     // A turn may end with a commit the crewmate's merge card does not show.
     turnEnded: (folder) => void merge.follow(folder).catch((error: unknown) => say(`the merge cards of ${folder} were not looked at: ${String(error)}`)),
     say,
@@ -179,7 +201,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     goesOn: (folder) => steering.release(folder),
     forget,
     messages,
-    news,
+    news: quietNews,
     isSettling: (folder) => isSettling(folder),
     closed: taskClosed,
     changed,
@@ -206,8 +228,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     now,
   });
   const isSettling = (folder: string): boolean => settling.isSettling(folder);
-  const starts: Starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, isSettling, directionsFor: (task) => directions.forBrief(task), queueChanged: taskChanged, notStarted: (folder, text) => news.deliver(folder, text), say, now, ...(pullRequests ? { pullRequests } : {}) });
-  const groups = groupsOf({ state, host, moved: groupNews({ files, index, news, mates, firstMateOf }), changed: groupsChanged, say });
+  const starts: Starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, isSettling, directionsFor: (task) => directions.forBrief(task), queueChanged: taskChanged, notStarted: (folder, text) => wakingNews.deliver(folder, text), say, now, ...(pullRequests ? { pullRequests } : {}) });
+  const groups = groupsOf({ state, host, moved: groupNews({ files, index, news: quietNews, mates: { has: (groupId) => mates.agentOf(groupId) !== undefined, tell: (groupId, text, once) => mates.news(groupId, text, { wakes: false, once }) } }), changed: groupsChanged, say });
   const groupOfTask = (row: TaskRow): string | null => (row.status === "ok" && row.state !== "open" && row.groupId !== undefined ? row.groupId : groups.of(row.projectId));
   const lists = directionLists({ workspace, now });
   const ownTask: CardTasks["ownTask"] = (caller, tabs) => taskOfCaller(files, index, caller, tabs);
@@ -236,22 +258,55 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     return card.owner?.kind === "group" ? card.owner.id : groups.of(card.owner?.id ?? null);
   };
   const group = async (groupId: string) => (await groups.list()).groups.find(({ id }) => id === groupId);
+  const documents = groupDocuments(workspace);
+  const tabs = async (): Promise<readonly AgentTabInfo[]> => (await agentTabs()?.list()) ?? [];
+  const mates: Mates = groupMates({
+    state,
+    workspace,
+    host,
+    nameOf: async (groupId) => (await group(groupId))?.name,
+    factsOf: mateFacts({
+      workspace,
+      files,
+      index,
+      store,
+      group,
+      accessOf: (project) => accessOf({ workspace, git }, project),
+      tabs,
+      groupOfTask,
+      groupOfCard: cardGroup,
+      crewmateNow: (folder, { crewmate }, there) => holds.of(folder)?.state ?? (crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, there)?.state) ?? "closed",
+      directions: directions.forFirstMate,
+      documents,
+      now,
+    }),
+    changed: matesChanged,
+    ...(gatherMs !== undefined ? { gatherMs } : {}),
+    answerChanged: (path) => changed(changeOf([path])),
+    say,
+    now,
+  });
+  const ownersWords = ownersWordsIn({ store, groupOf: cardGroup, messages: mates.messages });
+  const callers = whoCalls({ ownTask, mateOf: mates.groupOf, index, groupOfTask, group, ownersWords });
+  const ownerActed: CrewParts["ownerActed"] = (groupId) => {
+    for (const each of groupId === undefined ? mates.groups() : groupId === null ? [] : [groupId]) mates.ownerActed(each);
+  };
   const directionMethods = directionService({
     lists,
     group,
     firstMate: firstMateDirections({
       lists,
       group,
-      whoMay: directionCallers({ ownTask, groupOf: groups.of }),
-      sources: directionSources({ store, groupOf: cardGroup, messages: ownersMessages }),
+      whoMay: directionCallers({ who: callers.of, groupOf: groups.of }),
+      sources: directionSources(ownersWords),
       index,
       groupOfTask,
       changed: directionsChanged,
     }),
-    tabs: async () => (await agentTabs()?.list()) ?? [],
+    tabs,
     changed: directionsChanged,
   });
-  const queued = queuedStarts({ files, index, starts, isSettling, connected: () => host() !== undefined, news, say, now });
+  const queued = queuedStarts({ files, index, starts, isSettling, connected: () => host() !== undefined, news: wakingNews, say, now });
   const edits = taskEdits({ files, index, starts, now });
   const follows = afterClose({ files, index, store, forget, messages, changed, now });
   const settling: SettleTask = settleTask({
@@ -269,7 +324,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       }),
     end,
     messages,
-    news,
+    news: quietNews,
     afterClose: (...closing) => {
       follows(...closing);
       taskClosed();
@@ -283,6 +338,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     messages,
     news,
     mates,
+    callers,
+    ownerActed,
     groups,
     groupOfTask,
     turns,
@@ -292,13 +349,18 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     landings,
     steering,
     starts,
-    firstMateCalls: firstMateCalls({ files, index, edits, settling, starts, queued, workspace, git, host, say, now }),
+    firstMateCalls: firstMateCalls({ files, index, edits, settling, starts, queued, admit: callers.admit, workspace, git, host, say, now }),
     queued,
     directions,
     directionMethods,
     crewmateCalls: crewmateCalls({ files, index, cards, turns, starts, now }),
     cardTasks: {
       ownTask,
+      mates: mateCards({ mates, documents, store, documentChanged: groupsChanged }),
+      ownerActed(place) {
+        const row = store.index.list({ owner: place.owner }).cards.find(({ path }) => path === cardPaths(place).card);
+        ownerActed(row ? cardGroup(row) : null);
+      },
       named(ref, projectId) {
         const near = index.named(ref, projectId);
         const [row] = near.length > 0 ? near : index.named(ref);

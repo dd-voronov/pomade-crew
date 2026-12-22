@@ -5,7 +5,6 @@
 import { isAbsolute, relative } from "node:path";
 
 import type { CardOwner } from "pomade-kit/cards";
-import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import type { AgentTabInfo, AgentTabsResumeParams } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
@@ -22,6 +21,7 @@ export function wayToAgent(agent: KnownAgent | undefined, tabs: readonly AgentTa
   if (!agent) return { to: "nowhere", reason: "Crew does not know which agent wrote this card." };
   const tab = tabOfAgent(agent, tabs);
   if (tab) return { to: "tab", tabId: tab.tabId };
+  if (owner.kind === "group") return { to: "nowhere", reason: "The group's first mate wrote this card. Its terminal opens on its own screen." };
   const { agentId, sessionId, cwd, crewmate } = agent;
   if (sessionId === null) return { to: "nowhere", reason: "The agent's tab is closed, and Crew does not know its session." };
   if (agentId === null) return { to: "nowhere", reason: "The agent's session is not open in any tab, and this Mac does not know which agent to resume it with." };
@@ -31,7 +31,7 @@ export function wayToAgent(agent: KnownAgent | undefined, tabs: readonly AgentTa
   }
   return {
     to: "session",
-    resume: { agentId, sessionId, projectId: owner.kind === "group" ? WORKSPACE_OWNER_ID : owner.id, ...(folder !== undefined ? { cwd: folder } : {}), ...(crewmate ? { crewmate } : {}) },
+    resume: { agentId, sessionId, projectId: owner.id, ...(folder !== undefined ? { cwd: folder } : {}), ...(crewmate ? { crewmate } : {}) },
   };
 }
 

@@ -5,7 +5,7 @@
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { CardRow } from "../cards/api.ts";
-import { isOfTask, isWaiting } from "../cards/ofTask.ts";
+import { isOfCrew, isWaiting } from "../cards/ofCrew.ts";
 
 export type GroupRowCounts = {
   /** The cards changed: sets the numbers that are not what they were. */
@@ -32,7 +32,7 @@ export function groupRowCounts({ host, openCards, groupOf, say }: GroupRowCounts
   const countsNow = (): Map<string, number> => {
     const counts = new Map<string, number>();
     for (const card of openCards()) {
-      const group = isOfTask(card) && isWaiting(card) ? groupOf(card) : null;
+      const group = isOfCrew(card) && isWaiting(card) ? groupOf(card) : null;
       if (group !== null) counts.set(group, (counts.get(group) ?? 0) + 1);
     }
     return counts;

@@ -344,7 +344,7 @@ function inventoryPage(records: ProcessRecords): Page {
       ["Text", "Waits for", "Files", "What it is"],
       WAITING_TEXTS.map((text) => [text.name, text.waitsFor, text.files.length, text.what]),
     ),
-    "The first mate's per-turn context block is not ported yet: it waits as a row of the manifest (`src/core/orchestrator/firstmateContext.ts`).",
+    "The first mate's per-turn context block is built by Crew (`src/backend/mates/mateFacts.ts`) from the words of `src/core/orchestrator/firstmateContext.ts`, for what Crew has.",
     "## Exceptions",
     `Crew holds text differently from Infinitary in ${exceptions.length} places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.`,
   ];

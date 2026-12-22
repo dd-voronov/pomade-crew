@@ -93,8 +93,10 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       const read = row.status === "ok" ? files.read(folder) : undefined;
       return read?.status === "ok" && read.task.status === "active" && read.task.crewmate ? [{ folder, task: read.task }] : [];
     });
-  const note = (folder: string, kind: "paused" | "continued" | "stopped" | "broken" | "cut-off", from?: string): void =>
-    files.addEvent(folder, { at: now(), kind, ...(from !== undefined ? { from } : {}) });
+  const note = (folder: string, kind: "continued" | "stopped" | "broken" | "cut-off"): void => files.addEvent(folder, { at: now(), kind });
+  /** What somebody asked for: the agent in the tab `from`, or else the Owner. */
+  const noteAsked = (folder: string, kind: "paused" | "continued" | "stopped", from: string | undefined): void =>
+    files.addEvent(folder, { at: now(), kind, ...(from !== undefined ? { from } : { by: "captain" as const }) });
 
   /** Why the text on its way to the crewmate has not reached it. */
   const waitsOf = (folder: string): { waits?: string } => {
@@ -158,7 +160,7 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       steers.drop(folder);
       return refuse(REFUSALS.notBack(task, back.reason));
     }
-    note(folder, "continued", from);
+    noteAsked(folder, "continued", from);
     letGo(folder);
     await firstTry(folder);
     return { status: "sent-on", key: task.key, ...waitsOf(folder) };
@@ -177,7 +179,7 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
     if (task.status !== "active" || !task.crewmate) return refuse(`Nothing was stopped. Task ${key} is ${task.status} and has no crewmate at work.`);
     const made = await stopNow(task);
     if (made.ended) {
-      if (!made.already) note(folder, "stopped", from);
+      if (!made.already) noteAsked(folder, "stopped", from);
       holds.put(folder, "stopped", made.cut || holds.of(folder)?.cut);
       return { status: "stopped", key, already: made.already, ...(task.inFolder ? { inFolder: true } : {}) };
     }
@@ -186,7 +188,7 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
     // One that goes on by itself was not stopped at all.
     if (!cut || why === "working" || why === "needs-you") return { ...refuse(`The crewmate of ${key} was not stopped. ${words}`), why };
     // Its session stays, and still nobody asks it for anything: whoever pressed Stop wants it to rest.
-    note(folder, "paused", from);
+    noteAsked(folder, "paused", from);
     holds.put(folder, "paused", holds.of(folder)?.cut);
     return { ...refuse(`The turn of the crewmate of ${key} was ended and it is paused, but its session is still open. ${words}`), why, paused: true };
   };
@@ -206,7 +208,7 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       if (before !== "pausing" && before !== "paused") {
         if (before !== undefined || !tab || tab.state === "exited") return refuse(REFUSALS.notRunning(task));
         steers.drop(folder);
-        note(folder, "paused", from);
+        noteAsked(folder, "paused", from);
         // With no turn there is no step to finish, and nothing to tell it.
         holds.put(folder, tab.state === "idle" ? "paused" : "pausing");
         await firstTry(folder);

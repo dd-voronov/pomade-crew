@@ -78,7 +78,7 @@ export type CardCallRequest = { caller: Caller; params: Record<string, unknown> 
 /** The words are for the agent. `refused`: nothing changed; `invalid`: the call does not have the verb's shape. */
 export type CardCallAnswer = { status: "answered" | "refused" | "invalid"; text: string };
 
-/** Which project's cards: the one named, else the one the caller's tab is in now, else every project's. */
+/** Which project's cards: the one named, or the group `groupScope` names in its place, else the one the caller's tab is in now, else every project's. */
 type Scope = { projectId?: string; caller?: Caller };
 /** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
 export type ListRequest = Scope & { /** The cards of a top-level group: those of its tasks, whichever projects they are in; it goes before the scope. */ groupId?: string; state?: CardState; limit?: number };

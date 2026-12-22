@@ -290,7 +290,73 @@
     {
       "upstream": "src/core/orchestrator/firstmateContext.ts",
       "state": "waiting",
-      "reason": "Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context."
+      "ported": "src/process/ported/core/orchestrator/firstmateContext.ts",
+      "reason": "FirstmateContext is the class that builds the context block of each of the first mate's turns from the app's stores: mechanism, which Crew has in src/backend/mates. The words for what Crew has come through the lifted words. The rest names what Crew does not have: other computers (COMPUTERS_RULE and CARD_FILES_RULE are served only while another computer runs work, SSH_REACH_RULE only while one of those was added by its SSH address, so nothing is lost on one computer), the captain's window and phone, the project filter, open messages, schedules, integrations, panels, model buckets, automatic answers, saved knowledge and the app's own source; and the line on a card's thread, which waits for the captain's comments on a card. FOLD_RECOVERY waits for the step that carries a conversation over a fold.",
+      "cut": {
+        "lines": [[1, 3], [5, 7], [9, 9], [11, 23], [26, 1489]],
+        "why": "The module is the context's assembly, mechanism; it keeps only the imports its lifted words read."
+      },
+      "plumbing": [
+        {
+          "upstream": ["import { encode } from \"@toon-format/toon\";"],
+          "ported": ["import { encode } from \"../../../local/toon.ts\";"],
+          "why": "Crew writes TOON with its own stand-in for the package."
+        },
+        {
+          "upstream": ["import { seatTool, seatWords } from \"../axi/appToolWords\";"],
+          "ported": ["import { seatTool } from \"../axi/appToolWords\";"],
+          "why": "What reads seatWords is cut."
+        }
+      ],
+      "words": {
+        "why": "The words around the facts of a first mate's turn that the class writes inline.",
+        "lift": [
+          {
+            "name": "contextText",
+            "line": 118,
+            "inputs": [
+              "context: Record<string, unknown>"
+            ]
+          },
+          {
+            "name": "openCardLine",
+            "line": 217,
+            "inputs": [
+              "card: { id: string; title: string; actions: readonly unknown[] }",
+              "by: string",
+              "mark: (words: string) => string",
+              "digest: string",
+              "choices: readonly string[]"
+            ]
+          },
+          {
+            "name": "captainDid",
+            "line": 361,
+            "inputs": []
+          },
+          {
+            "name": "captainDidMore",
+            "line": 365,
+            "inputs": [
+              "rest: number"
+            ]
+          },
+          {
+            "name": "projectScopesNote",
+            "line": 836,
+            "inputs": []
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/contextDelivery.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/contextDelivery.ts",
+      "cut": {
+        "lines": [[1, 41], [48, 213]],
+        "why": "Only the two words that say how a context is read are ported; what one context has read of the facts is mechanism, which Crew has in src/backend/mates/contextView.ts."
+      }
     },
     {
       "upstream": "src/core/decisions/decisionModel.ts",

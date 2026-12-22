@@ -71,8 +71,7 @@ checkout, so it is not in the gate.
 
 - A crewmate's brief on the pages joins the parts Infinitary's brief assembly writes; the assembly
   itself (`CrewBrief`) is not ported.
-- The first mate's per-turn context block, the commands list a session served commands reads, and the
-  wrapper every decision-model question is served in are not ported yet.
+- The commands list a session served commands reads, and the wrapper every decision-model question is served in are not ported yet.
 - The texts that name each tool on the inventory are found by name: a one-word tool name counts only
   where it reads as a tool (quoted, "`x` tool", or as its command).
 

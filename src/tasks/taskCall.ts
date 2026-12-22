@@ -58,6 +58,7 @@ const parameters: JsonSchema = {
       enum: MAIN_CHOICES,
       description: "The captain's answer, never your own, once a start for a pull request was refused because the local main is behind GitHub's: pull moves the local main forward first, as-is starts from it as it is",
     },
+    project: { type: "string", description: "For a group's first mate, whose terminal is in no project: the project of this work, by its id. Any other agent's is this terminal's project" },
     ticket: { type: "string", description: "The Owner's ticket this work serves, as the project names it, such as QUIZ-T-12" },
     agent: { type: "string", description: "The id of the agent in Pomade's roster to start, and no other; unless given, one with room among those the captain chose for crewmates in Crew's settings. Its profile must have Full autonomy on" },
   },

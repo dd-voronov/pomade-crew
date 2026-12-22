@@ -28,9 +28,9 @@ export const DIRECTION_REFUSALS = {
   noTask: (ref: string): string => `There is no task "${ref}" in this group for suggested_by to name. Nothing was saved.`,
   form: "The text cannot be kept as one line of the list: it is blank, or it ends in brackets that Crew would read as the line's own. Nothing was saved.",
   long: (name: string, most: number): string => `${name} is longer than ${most} characters. Nothing was saved.`,
-  noMessage: (id: string): string => `There is no message "${id}" of the captain's: Crew keeps no conversation with a first mate yet. Cite the card they answered.`,
+  noMessage: (id: string): string => `There is no message "${id}" of the captain's to this group's first mate. Its id stands above their words, as message:<id>. Words typed into a terminal have none: cite a card they answered.`,
   otherGroup: (id: string): string => `Card "${id}" is not one of this group's.`,
-  noteDone: "The captain's click on a note says they have read it, never words about a direction.",
+  noteDone: "The captain's click on a note says they have read it, never words of theirs.",
   notNew: "This line is approved. Delete it to take it away.",
 } as const;
 

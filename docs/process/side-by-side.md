@@ -9,9 +9,9 @@ kind: reference
 
 Each row is a file of Infinitary at the pinned commit that holds, or was checked for, text an agent reads. A ported file names its place in Crew; any other names why it has none. [The inventory](inventory.md) counts them. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
-## Prompts and briefs (73)
+## Prompts and briefs (74)
 
-### Ported (38)
+### Ported (39)
 
 | Infinitary | Crew |
 |---|---|
@@ -27,6 +27,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/knowledge/context.ts` | `src/process/ported/core/knowledge/context.ts` |
 | `src/core/orchestrator/automaticChoice.ts` | `src/process/ported/core/orchestrator/automaticChoice.ts` |
 | `src/core/orchestrator/briefLines.ts` | `src/process/ported/core/orchestrator/briefLines.ts` |
+| `src/core/orchestrator/contextDelivery.ts` | `src/process/ported/core/orchestrator/contextDelivery.ts` |
 | `src/core/orchestrator/reviewBrief.ts` | `src/process/ported/core/orchestrator/reviewBrief.ts` |
 | `src/core/orchestrator/sideEffectBrief.ts` | `src/process/ported/core/orchestrator/sideEffectBrief.ts` |
 | `src/core/orchestrator/taskInto.ts` | `src/process/ported/core/orchestrator/taskInto.ts` |
@@ -59,7 +60,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | Infinitary | Why |
 |---|---|
 | `src/core/orchestrator/crewBrief.ts` | Held at `src/process/ported/core/orchestrator/crewBrief.ts`. CrewBrief is the class that assembles a crewmate's brief from the task record, the graph, the cards and the computers: mechanism. The words it writes inline come through the lifted words; the parts it assembles are ported where they are declared (intentBrief, reviewBrief, sideEffectBrief, taskInto, automaticChoice, knowledge/context, forge/contributions, startDirection, crewStartedWords, handedPictures). One text cannot be lifted without porting mechanism: the line for an attached text file (upstream line 256) awaits the file's hand-over inside its template. The errors a start throws (that a source computer is gone, that work is not home yet, that the work computer needs an update) are not words of a brief and are left with the refusals of other tools (S-008). |
-| `src/core/orchestrator/firstmateContext.ts` | Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context. |
+| `src/core/orchestrator/firstmateContext.ts` | Held at `src/process/ported/core/orchestrator/firstmateContext.ts`. FirstmateContext is the class that builds the context block of each of the first mate's turns from the app's stores: mechanism, which Crew has in src/backend/mates. The words for what Crew has come through the lifted words. The rest names what Crew does not have: other computers (COMPUTERS_RULE and CARD_FILES_RULE are served only while another computer runs work, SSH_REACH_RULE only while one of those was added by its SSH address, so nothing is lost on one computer), the captain's window and phone, the project filter, open messages, schedules, integrations, panels, model buckets, automatic answers, saved knowledge and the app's own source; and the line on a card's thread, which waits for the captain's comments on a card. FOLD_RECOVERY waits for the step that carries a conversation over a fold. |
 
 ### Not ported (33)
 

@@ -1,0 +1,229 @@
+// The first mate's session of a group end to end, with a stand-in for its agent: what the spec runs in its terminal is
+// what an agent would. The Owner is at the screen; the backend, the commands and git are real.
+
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { expect, type FrameLocator, test as base } from "@playwright/test";
+
+import { CREWMATE_SESSION, type CrewWorld, FIRST_MATE_SESSION, type Finished, SECOND_SESSION } from "./support/crew";
+import { screenPlace } from "./support/screenPlace";
+import { type CrewWindow, DECISION, MERGE, withCrewWindow } from "./support/window";
+
+const GROUP = { id: "g-study", name: "Study" };
+/** Longer than news for a first mate is gathered. */
+const WAKE_MS = 10_000;
+
+type MateWorld = CrewWindow & {
+  /** What the first mate said last, as the Agents app reads it. */
+  says(text: string): void;
+};
+
+const test = base.extend<{ crew: MateWorld }>({
+  crew: async ({ page }, use) => {
+    let said: { text: string; at: string } | null = null;
+    const apps = { "pomade-agents": { "sessions.lastMessage": () => ({ message: said }) } };
+    await withCrewWindow(page, (crew) => use(Object.assign(crew, { says: (text: string) => void (said = { text, at: new Date().toISOString() }) })), undefined, { group: GROUP, bakery: true, apps });
+  },
+});
+
+const screenOf = async (crew: CrewWindow): Promise<FrameLocator> => (await screenPlace(crew.page, crew.fake)).open(GROUP.id);
+async function tell(screen: FrameLocator, text: string): Promise<void> {
+  await screen.getByRole("textbox", { name: "Message the first mate" }).fill(text);
+  await screen.getByRole("button", { name: "Send" }).click();
+}
+
+const mateTab = (crew: CrewWorld): string => crew.fake.agentTabs.filter(({ groupId }) => groupId === GROUP.id).at(-1)?.tabId ?? "";
+const promptOf = (crew: CrewWorld): string => {
+  const opened = crew.fake.openedAgentTabs.find((each) => "prompt" in each && "groupId" in each && each.groupId === GROUP.id);
+  return opened && "prompt" in opened ? opened.prompt : "";
+};
+const textsTo = (crew: CrewWorld, tabId: string): string[] => crew.fake.sentAgentTexts.filter((sent) => sent.tabId === tabId).map(({ text }) => text);
+/** The terminal of the first mate, which is in no project. */
+const env = (tabId: string): Record<string, string> => ({ POMADE_TAB_ID: tabId, POMADE_PROJECT_ID: "__workspace__" });
+
+async function does(ran: Promise<Finished>): Promise<string> {
+  const done = await ran;
+  expect(done, done.stdout).toMatchObject({ exitCode: 0 });
+  return done.stdout;
+}
+
+/** The Owner's first message, and the session it starts, at work on it. */
+async function begin(crew: CrewWorld, screen: FrameLocator, text: string): Promise<string> {
+  await tell(screen, text);
+  await expect.poll(() => mateTab(crew)).not.toBe("");
+  const tabId = mateTab(crew);
+  crew.fake.updateAgentTab(tabId, { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
+  return tabId;
+}
+
+type Task = { key: string; status: string; worktreeDir: string; crewmate: { tabId: string } };
+async function taskIn(crew: CrewWorld, project: string): Promise<Task> {
+  const folder = join(crew.tasks, `project-${project}`);
+  const [name = ""] = await readdir(folder);
+  return JSON.parse(await readFile(join(folder, name, "task.json"), "utf8")) as Task;
+}
+
+test("one request that touches two projects is split, delivered and reported back as cards", async ({ crew }) => {
+  test.slow();
+  const screen = await screenOf(crew);
+  await expect(screen.getByText("starts with your first message")).toBeVisible();
+  const request = "Show the price list in the quiz, and have the bakery export it.";
+  const mate = await begin(crew, screen, request);
+  await expect(screen.getByText(request)).toBeVisible();
+  const prompt = promptOf(crew);
+  expect(prompt).toMatch(/^You are the first mate of the group "Study" in Crew\./);
+  const message = /\[captain\] (message:[0-9a-f]+)\n/.exec(prompt)?.[1] ?? "";
+  const instructions = /follow them: (.+)\.\n/.exec(prompt)?.[1] ?? "";
+  expect(await readFile(instructions, "utf8")).toContain("How this works in Crew.");
+
+  // Split: a task in each project, and none without one named.
+  const brief = ["--goal", "It is done as asked.", "--user-words", request];
+  expect(await crew.crew(["start", "--title", "Export the price list", ...brief], env(mate))).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Name the project of this work") });
+  await does(crew.crew(["start", "--project", "bakery", "--title", "Export the price list", ...brief], env(mate)));
+  await does(crew.crew(["start", "--project", "quizlab", "--title", "Show the price list", ...brief], env(mate)));
+  crew.says("Two crewmates started, one in each project.");
+  crew.fake.updateAgentTab(mate, { state: "idle" });
+  await expect(screen.getByText("Two crewmates started, one in each project.")).toBeVisible();
+
+  // Each does its part and reports; the two reports are one wake.
+  const sessions = { bakery: CREWMATE_SESSION, quizlab: SECOND_SESSION };
+  for (const [project, sessionId] of Object.entries(sessions)) {
+    const { crewmate, worktreeDir } = await taskIn(crew, project);
+    crew.fake.updateAgentTab(crewmate.tabId, { sessionId, state: "working" }, "first");
+    await expect.poll(async () => (await taskIn(crew, project)).crewmate).toMatchObject({ sessionId });
+    const worktree = join(crew.workspace, worktreeDir);
+    await writeFile(join(worktree, "prices.txt"), "rye 4\n");
+    await crew.git("-C", worktree, "add", ".");
+    await crew.git("-C", worktree, "commit", "-qm", "feat: the price list");
+    // A crewmate changes no task, by any of the commands.
+    expect(await crew.crew(["start", "--title", "More", ...brief], { POMADE_TAB_ID: crewmate.tabId, POMADE_PROJECT_ID: project })).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Tasks are the first mate's") });
+  }
+  for (const project of Object.keys(sessions)) {
+    const { crewmate } = await taskIn(crew, project);
+    await does(crew.task(["report", "--text", `The price list of ${project} is ready.`], crewmate.tabId));
+    crew.fake.updateAgentTab(crewmate.tabId, { state: "idle" });
+  }
+  await expect.poll(() => textsTo(crew, mate), { timeout: WAKE_MS }).toHaveLength(1);
+  const [woken = ""] = textsTo(crew, mate);
+  for (const project of Object.keys(sessions)) expect(woken).toContain(`The price list of ${project} is ready.`);
+  expect(woken).toContain("delivery: changes");
+  expect(woken).not.toContain("project_scopes");
+
+  // Their merge cards are the Owner's turn, and wake nobody.
+  for (const project of Object.keys(sessions)) {
+    const { crewmate } = await taskIn(crew, project);
+    crew.fake.updateAgentTab(crewmate.tabId, { state: "working" });
+    const { stdout } = await crew.card(["emit", "--title", `The price list in ${project}`, ...MERGE.slice(MERGE.indexOf("--body"))], { POMADE_TAB_ID: crewmate.tabId, POMADE_PROJECT_ID: project });
+    expect(stdout).toContain("Card shown");
+    crew.fake.updateAgentTab(crewmate.tabId, { state: "idle" });
+  }
+
+  // Reported back: its own card beside those of the crew, answered like any other.
+  expect(textsTo(crew, mate)).toHaveLength(1);
+  crew.fake.updateAgentTab(mate, { state: "working" });
+  await does(crew.card(["emit", "--id", "result", "--title", "Both parts are ready", "--body", "<p>Merge the bakery first.</p>", "--actions-json", '[{"id":"tell","label":"Tell me when it is in","default":true},{"id":"fine","label":"Fine"}]'], env(mate)));
+  crew.fake.updateAgentTab(mate, { state: "idle" });
+  const waiting = screen.getByRole("complementary", { name: "Waiting on you" });
+  for (const name of [/The price list in bakery/, /The price list in quizlab/, /Both parts are ready/]) await expect(waiting.getByRole("button", { name })).toBeVisible();
+  await expect.poll(() => crew.fake.groupRowCounts).toEqual({ [GROUP.id]: 3 });
+  await waiting.getByRole("button", { name: /Both parts are ready/ }).click();
+  const card = screen.getByRole("article", { name: "Both parts are ready" });
+  await expect(screen.getByText("First mate · Study")).toBeVisible();
+  await card.getByRole("button", { name: "Tell me when it is in" }).click();
+  await expect.poll(() => textsTo(crew, mate).at(-1)).toMatch(/\[captain\] answer\n\n[\s\S]*Tell me when it is in/);
+
+  // Delivered: the Owner merges on the crewmate's card, and the first mate reads it with its next turn.
+  const merge = screen.getByRole("article", { name: "The price list in bakery" });
+  await waiting.getByRole("button", { name: /The price list in bakery/ }).click();
+  await merge.getByRole("button", { name: "Merge the branch", exact: true }).click();
+  await expect.poll(async () => (await taskIn(crew, "bakery")).status).toBe("done");
+  expect(textsTo(crew, mate)).toHaveLength(2);
+
+  // Words of the Owner's close a task only where Crew finds them.
+  const { key } = await taskIn(crew, "quizlab");
+  const settle = ["settle", "--task-id", key, "--mode", "done", "--captain-words", "Leave it.", "--closing-sentence", "The Owner left it."];
+  expect(await crew.crew(settle, env(mate))).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("counts only with") });
+  expect(await crew.crew([...settle, "--from", "message:0000"], env(mate))).toMatchObject({ exitCode: 1 });
+  await tell(screen, "Is it in?");
+  await expect.poll(() => textsTo(crew, mate)).toHaveLength(3);
+  expect(textsTo(crew, mate).at(-1)).toMatch(/captain_resolutions[\s\S]*The price list in bakery[\s\S]*Is it in\?$/);
+  expect(await does(crew.crew(["direction", "add", "--scope", "group", "--text", "Export prices from the bakery.", "--from", message], env(mate)))).not.toContain("not heard from the captain");
+  await does(crew.crew([...settle, "--from", message], env(mate)));
+  expect((await taskIn(crew, "quizlab")).status).toBe("done");
+});
+
+test("after a restart nothing goes to the first mate until the Owner writes, and the same conversation goes on", async ({ crew }) => {
+  test.slow();
+  const first = await begin(crew, await screenOf(crew), "Hello");
+  await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(first)));
+  crew.fake.updateAgentTab(first, { state: "idle" });
+  const { crewmate } = await taskIn(crew, "quizlab");
+  crew.fake.updateAgentTab(crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+  await expect.poll(async () => (await taskIn(crew, "quizlab")).crewmate).toMatchObject({ sessionId: CREWMATE_SESSION });
+
+  await crew.restartWindow("run-2");
+  const tabId = mateTab(crew);
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  const again = crew.fake.agentTabs.find(({ sessionId }) => sessionId === CREWMATE_SESSION)?.tabId ?? "";
+  crew.fake.updateAgentTab(again, { state: "working" });
+  await does(crew.task(["report", "--text", "The timer ticks."], again));
+  crew.fake.updateAgentTab(again, { state: "idle" });
+  const screen = await screenOf(crew);
+  await expect(screen.getByText("reads the news of its crew with your next message")).toBeVisible();
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing must come: longer than news is gathered
+  await crew.page.waitForTimeout(4000);
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+
+  await tell(screen, "What is new?");
+  await expect.poll(() => textsTo(crew, tabId)).toHaveLength(1);
+  expect(textsTo(crew, tabId)[0]).toMatch(/The timer ticks\.[\s\S]*What is new\?$/);
+  expect(crew.fake.openedAgentTabs).toEqual([]);
+});
+
+test("the Owner's words to a crewmate wait for the first mate's next turn, and its card changes GROUP.md on their yes alone", async ({ crew }) => {
+  test.slow();
+  const screen = await screenOf(crew);
+  const mate = await begin(crew, screen, "Hello");
+  await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(mate)));
+  const { key, crewmate } = await taskIn(crew, "quizlab");
+  crew.fake.updateAgentTab(crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+
+  // Its own card, one of an agent of the Owner's own, and a change that does not fit the document.
+  const file = join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "GROUP.md");
+  const before = await readFile(file, "utf8");
+  const proposal = (inForce: string): string[] => [
+    "emit", "--title", "Say how prices are written?", "--body",
+    `<figure data-inf-wording><blockquote data-inf-before>${inForce}</blockquote><blockquote data-inf-after>## Agreed for all of them\n\nPrices are whole cents.</blockquote></figure>`,
+    "--actions-json", '[{"id":"change-group-document","label":"Change GROUP.md","default":true},{"id":"leave","label":"Leave it"}]',
+  ];
+  expect(await crew.crew(["direction", "add", "--scope", "group", "--text", "x", "--from", "message:0000"], env(mate))).toMatchObject({ exitCode: 1 });
+  expect(await crew.card(proposal("## Agreed for some"), env(mate))).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("nowhere") });
+  await does(crew.card(proposal("## Agreed for all of them"), env(mate)));
+  await crew.put(DECISION);
+  const waiting = screen.getByRole("complementary", { name: "Waiting on you" });
+  await expect(waiting.getByRole("button", { name: /Say how prices/ })).toBeVisible();
+  await expect(waiting.getByRole("button", { name: /flour supplier/ })).toBeHidden();
+  await expect.poll(() => crew.fake.groupRowCounts).toEqual({ [GROUP.id]: 1 });
+  expect(await readFile(file, "utf8")).toBe(before);
+
+  // The Owner, in a terminal of their own.
+  crew.fake.updateAgentTab(mate, { state: "idle" });
+  await does(crew.crew(["send", key, "Make it red."], { POMADE_TAB_ID: "term-1" }));
+  await expect.poll(() => textsTo(crew, crewmate.tabId).at(-1)).toContain("Make it red.");
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing must come: longer than news is gathered
+  await crew.page.waitForTimeout(4000);
+  expect(textsTo(crew, mate)).toEqual([]);
+
+  // What cannot be typed to it yet is kept, and says so.
+  crew.fake.setAgentDraft(mate, true);
+  await waiting.getByRole("button", { name: /Say how prices/ }).click();
+  await screen.getByRole("article", { name: "Say how prices are written?" }).getByRole("button", { name: "Change GROUP.md" }).click();
+  await expect.poll(() => readFile(file, "utf8")).toBe(before.replace("## Agreed for all of them", "## Agreed for all of them\n\nPrices are whole cents."));
+  await tell(screen, "Go on");
+  await expect(screen.getByText("Not delivered yet. The first mate's input box holds text you have not sent.")).toBeVisible();
+  crew.fake.setAgentDraft(mate, false);
+  await expect.poll(() => textsTo(crew, mate), { timeout: 15_000 }).toHaveLength(1);
+  const [sent = ""] = textsTo(crew, mate);
+  for (const words of ["Make it red.", "Crew put the wording the card shows into the group's document.", "Go on"]) expect(sent).toContain(words);
+});

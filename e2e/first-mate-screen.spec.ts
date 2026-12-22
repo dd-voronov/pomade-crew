@@ -487,13 +487,13 @@ test("a message goes to the first mate and joins the exchange", async ({ stage: 
 });
 
 test.describe(() => {
-  test.use({ options: { mate: false } });
+  test.use({ options: { prompted: true } });
 
-  test("without a first mate the box says so and sends nothing", async ({ stage: { screen, asked } }) => {
-    await expect(screen.getByText("The first mate is not there yet, so it cannot be written to.")).toBeVisible();
-    await expect(screen.getByRole("textbox", { name: "Message the first mate" })).toBeDisabled();
-    await expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    expect(asked).toEqual([]);
+  test("a message that cannot be delivered yet is there and says why", async ({ stage: { screen } }) => {
+    await screen.getByRole("textbox", { name: "Message the first mate" }).fill("start on the docs");
+    await screen.getByRole("button", { name: "Send" }).click();
+    await expect(screen.getByText("start on the docs")).toBeVisible();
+    await expect(screen.getByText("Not delivered yet. The first mate waits for you in its terminal.")).toBeVisible();
   });
 });
 

@@ -21,7 +21,7 @@ export type CrewmateTabs = {
 };
 
 /** Where the agent is by this tab; undefined when the tab says nothing new of it. */
-function movedTo<Agent extends TaskAgent>(agent: Agent, { tab, session }: Pick<AgentTabChangedPayload, "tab" | "session">): Agent | undefined {
+export function movedTo<Agent extends TaskAgent>(agent: Agent, { tab, session }: Pick<AgentTabChangedPayload, "tab" | "session">): Agent | undefined {
   const { tabId, sessionId } = tab;
   if (sessionId === null) return undefined;
   // Its session was taken up in another tab.

@@ -271,7 +271,8 @@ a time, whichever of its cards is pressed.
   commit Crew added on top of it, with everything committed.
 - **A press that cannot be carried out,** such as a merge with a conflict, leaves main's commit and files as they
   were. The card is open again as its next revision, with the reason in its thread; the crewmate's session is
-  resumed in the background and told why, and so is the agent that started it.
+  resumed in the background, in Full autonomy, and told why, and so is the agent that started it. With Full
+  autonomy off in its agent's profile by then, the session is not resumed, and the agent that started it is told.
 - **Discard** ends the task as `dropped` and tells the agent that started it. It drops no changes that are not
   committed, and waits while another agent is in the worktree.
 - **Done** ends a task that delivers an answer: the button of a note its crewmate emits with `answering`
@@ -452,7 +453,7 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.
-- A crewmate that is resumed runs in its agent's normal mode, not Full autonomy: `agentTabs.resume` takes no mode.
+- A crewmate whose session "Open agent" resumes, its tab being closed, runs in its agent's normal mode.
 - With `local-only`, a commit made between the last look at the branch and the merge lands with it. The crewmate is
   ended by then, so only another hand makes one.
 - A follow-up can be neither started nor closed, so one filed with `--blocks-me`, or named in `--waits-on`, keeps the

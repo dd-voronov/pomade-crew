@@ -33,7 +33,7 @@ import type { TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
 
 /** The mode a crewmate runs in: nobody sits at its terminal to answer a permission prompt. */
-const CREWMATE_MODE = "full-autonomy";
+export const CREWMATE_MODE = "full-autonomy";
 
 export const INSTRUCTIONS_FILE = "crewmate.md";
 export const BRIEF_FILE = "brief.md";

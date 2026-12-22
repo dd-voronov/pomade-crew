@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { EmitCardParams } from "pomade-kit/cards";
 import type { JsonValue } from "pomade-kit/protocol";
+import { HostError } from "pomade-kit/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APP_ID } from "../app.ts";
@@ -344,6 +345,7 @@ describe("Merge", () => {
     expect(back).toBeDefined();
     expect(back?.tabId).not.toBe(made.tabId);
     const tabId = back?.tabId ?? "";
+    expect(made.fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true });
     made.fake.updateAgentTab(tabId, { state: "idle" });
     made.run.crewmates.followAll(await made.host.agentTabs.list());
     made.run.messages.tryAll();
@@ -360,6 +362,19 @@ describe("Merge", () => {
     expect(await made.press(cardId, "merge", 2)).toMatchObject({ status: "answered" });
     await made.run.landings.settled();
     expect(made.landed).toHaveLength(1);
+  });
+
+  it("that fails tells the first mate when Full autonomy is off by then, and does not bring the crewmate back in another mode", async () => {
+    const made = await mate();
+    const cardId = await shown(made);
+    made.fails.merge = { ok: false, why: "conflict", reason: "conflict", files: ["src/quiz.ts"] };
+    vi.spyOn(made.host.agentTabs, "resume").mockRejectedValue(new HostError("invalid-params", 'Agent "claude" has no mode "full-autonomy"'));
+    await made.press(cardId, "merge");
+    await made.run.landings.settled();
+    await made.run.news.settled(made.folder);
+    expect((await made.card(cardId)).saved).toMatchObject({ state: "open", revision: 2 });
+    expect((await made.host.agentTabs.list()).map(({ tabId }) => tabId)).toEqual([STARTER]);
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER, text: expect.stringContaining("Full autonomy is off in the profile of the crewmate's agent") }]);
   });
 
   it.each([

@@ -26,6 +26,7 @@ import { type BranchPlace, branchOf, mergeAfter, type MergeCards } from "./merge
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import type { OwnTask } from "./ownTasks.ts";
 import type { PullRequests } from "./pullRequests.ts";
+import { CREWMATE_MODE } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { openWaits, taskOfId, waitersOf } from "./taskWaits.ts";
@@ -372,11 +373,13 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
         if (!crewmate || (!tab && crewmate.sessionId === undefined)) gone = "Crew does not know the crewmate's session, so it did not bring it back.";
         else if (!tab) {
           const { agentId, sessionId = "" } = crewmate;
-          await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), background: true });
+          await pomade.agentTabs.resume({ agentId, sessionId, projectId: task.projectId, ...(task.worktreeDir !== undefined ? { cwd: task.worktreeDir } : {}), mode: CREWMATE_MODE, background: true });
         }
       } catch (error) {
-        if (!(error instanceof HostError) || error.code !== "not-found") return wait("Pomade did not open the crewmate's session again. Crew tries again.");
-        gone = "Pomade could not resume the crewmate's session: the session, its agent or its folder is gone.";
+        const code = error instanceof HostError ? error.code : undefined;
+        if (code === "not-found") gone = "Pomade could not resume the crewmate's session: the session, its agent or its folder is gone.";
+        else if (code === "invalid-params") gone = "Full autonomy is off in the profile of the crewmate's agent, so Crew did not bring its session back.";
+        else return wait("Pomade did not open the crewmate's session again. Crew tries again.");
       }
       if (gone !== undefined) say(`${task.key}: ${gone}`);
       const words = wordsOf(landing);

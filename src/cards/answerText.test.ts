@@ -115,15 +115,22 @@ describe("the answer's text", () => {
 
 describe("an answer too long to send whole", () => {
   const big = (name: string, length: number): CardAnswer => ({ name, values: ["x".repeat(length)], changed: true });
+  /** The card's file with words the kit refuses in one press today: a file holds what it holds. */
+  const withWords = (card: SavedCard, button: string, words: string, sent: Sent = {}): [SavedCard, CardAnswered] => {
+    const [saved, answer] = answered(card, button, sent);
+    if (saved.state !== "answered") throw new Error(saved.state);
+    const long = { ...answer, words };
+    return [{ ...saved, answered: long }, long];
+  };
   /** The length of the text with no words. */
   const bare = answerText(...answered(NOTE, "note-done")).length + `\n${CAPTAIN_WORDS_HEAD}\n`.length;
 
   it("is whole at exactly the limit, and says what is cut one character past it", () => {
     const fits = "w".repeat(AGENT_PROMPT_MAX - bare);
-    const whole = answerText(...answered(NOTE, "note-done", { words: fits }));
+    const whole = answerText(...withWords(NOTE, "note-done", fits));
     expect(whole).toHaveLength(AGENT_PROMPT_MAX);
     expect(whole).not.toContain("too long");
-    const cut = answerText(...answered(NOTE, "note-done", { words: `${fits}w` }));
+    const cut = answerText(...withWords(NOTE, "note-done", `${fits}w`));
     expect(cut.length).toBeLessThanOrEqual(AGENT_PROMPT_MAX);
     expect(cut.split("\n")[1]).toBe(leftOutWords(ID, { answers: 0, wordsCut: true }));
   });
@@ -143,7 +150,7 @@ describe("an answer too long to send whole", () => {
   });
 
   it("cuts the words only once no answer is left, using the room there is", () => {
-    const text = answerText(...answered(DECISION, "buy", { words: "w\n".repeat(20_000), answers: [BAGS, KIND] }));
+    const text = answerText(...withWords(DECISION, "buy", "w\n".repeat(20_000), { answers: [BAGS, KIND] }));
     expect(text.split("\n")[1]).toBe(leftOutWords(ID, { answers: 2, wordsCut: true }));
     expect(text.length).toBeLessThanOrEqual(AGENT_PROMPT_MAX);
     expect(text.length).toBeGreaterThan(AGENT_PROMPT_MAX - 12);
@@ -152,7 +159,7 @@ describe("an answer too long to send whole", () => {
 
   it("splits no character in two", () => {
     for (const pad of ["", "x"]) {
-      const text = answerText(...answered(NOTE, "note-done", { words: pad + "🍞".repeat(10_000) }));
+      const text = answerText(...withWords(NOTE, "note-done", pad + "🍞".repeat(10_000)));
       expect(text).toContain("🍞");
       expect(text).not.toMatch(/\p{Surrogate}/u);
     }
@@ -167,6 +174,6 @@ describe("an answer too long to send whole", () => {
 
   it("is whole in the words a card is read back in", () => {
     const words = "w".repeat(20_000);
-    expect(answerWords(...answered(DECISION, "buy", { words }))).toContain(words);
+    expect(answerWords(...withWords(DECISION, "buy", words))).toContain(words);
   });
 });

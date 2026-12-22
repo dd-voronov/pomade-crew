@@ -1,6 +1,6 @@
 ---
 name: pomade-crew-cards
-description: Show the user a card in Pomade's Crew app with `pomade-crew-card` — a question with buttons to press, a plan or a merge to approve, or a note with a result to read — and read, list and search the cards there are. Use when the user asks for a card, when work cannot go on without their choice, or when a finished result needs their eyes; not for progress. Works in a Pomade terminal.
+description: Show the user a card in Pomade's Crew app with `pomade-crew-card` — a question with buttons to press, a plan or a merge to approve, or a note with a result to read — take back or add a line to a card of yours, and read, list and search the cards there are. Use when the user asks for a card, when work cannot go on without their choice, or when a finished result needs their eyes; not for progress. Works in a Pomade terminal.
 ---
 
 # Crew cards
@@ -37,6 +37,8 @@ what is wrong with it; a file written by hand skips all three.
 |---|---|
 | `pomade-crew-card emit --title "<title>" --body-file <file>` | shows a note; with `--actions-json`, a decision |
 | `pomade-crew-card emit --id <id> …` | with the id of your own open card: replaces it with the new version |
+| `pomade-crew-card close --card-id <id> --reason "<why>"` | takes back your own open card, which the user then sees as withdrawn |
+| `pomade-crew-card reply --card-id <id> --text "<line>"` | writes a line in the thread of your own card |
 | `pomade-crew-card show <id>` | one card: its state, the answer, whether it asks, its buttons, its body and its thread |
 | `pomade-crew-card list` | this project's cards; `--state open`, `answered` or `withdrawn`; `--all` for every project |
 | `pomade-crew-card search <words>` | the cards whose title or body has the words; the flags of `list` |
@@ -99,19 +101,20 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 
 - **The captain** is the user. **The host** and **the app** are Crew.
 - **The first mate, tasks, reports, runbooks, and the tools and `pomade-crew-…` commands** the rules name
-  do not exist here; `pomade-crew-card` is there, with only the four commands above. What a rule tells you
+  do not exist here; `pomade-crew-card` is there, with only the commands in the table above. What a rule tells you
   to report or hand to the first mate, say to the user in this session.
 - **A card shows at once,** not at your next report or your turn's end.
-- **Closing:** there is no `pomade-crew-card close`. When your card is out of date, emit it again under its
-  id with what holds now; without `--actions-json` it becomes a note.
-- **Replying:** the user's words come with a button's press, which closes the card. Answer by emitting it
+- **Closing and replying** work on your own cards alone, open ones for `close`. When a card is out of date
+  and something still holds, emit it again under its id instead; without `--actions-json` it becomes a note.
+- **The user's words:** they come with a button's press, which closes the card. Answer by emitting it
   again under its id, as a note, with `--reply`: a line of at most 4000 characters in the card's thread,
   which the user sees on the card. An answered card comes back only as a note, and a note they closed
   not at all: a new question is a new card.
-- **Merge and Discard:** Crew performs neither. The choice comes to you like any other: carry it out
+- **Merge and Discard:** on your card Crew performs neither; it does on a crewmate's alone. The choice comes to you like any other: carry it out
   yourself, exactly as pressed.
-- **"Not until…":** only `until` with kind `date` works. The press comes to you as the answer, and Crew
-  raises the same card again at that time. The kinds `close`, `event` and `word` are refused.
+- **"Not until…":** `until` works with kind `date`, and with kind `close` when `task` names a task of Crew. The
+  press comes to you as the answer, and Crew raises the same card again at that time, or when the task closes.
+  The kinds `event` and `word` are refused.
 - **The effects `open` and `request_write`** are refused: Crew opens no settings and sends no write.
 - **Width:** a card is as wide as the user's setting, 560 or 800 px. `--width wide` or `full` asks for
   more room, and never makes a card narrower.

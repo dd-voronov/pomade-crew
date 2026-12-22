@@ -11,7 +11,8 @@ It is one piece of the Pomade family. The platform and its rules live in the sib
 types the answer into the agent's session. A skill that teaches an agent to write cards comes with Crew
 ([user guide](docs/user-guide/index.md)). Crew holds the text Infinitary tells its agents, ported unchanged but
 for Crew's names. An agent can start a crewmate, which works on one task in a git worktree of its own
-(`pomade-crew`, below) and reports back to the session that started it. What each agent is told, and what of that process Crew holds:
+(`pomade-crew`, below) and reports back to the session that started it; you merge its work with a press on its
+card. What each agent is told, and what of that process Crew holds:
 [`docs/process/`](docs/process/index.md).
 
 ## Cards from a terminal
@@ -23,6 +24,8 @@ pomade-crew-card emit --id flour --title "Buy flour?" --body-file question.html 
 pomade-crew-card show card-1cff6f22-flour   # the card, its state and its answer
 pomade-crew-card list --state open          # this project's cards; --all for every project's
 pomade-crew-card search flour
+pomade-crew-card reply --card-id flour --text "One bag is left."
+pomade-crew-card close --card-id flour --reason "The flour came."
 pomade-crew-card emit --help                # every flag
 ```
 
@@ -37,6 +40,7 @@ pomade-crew start --title "Add a timer" --goal "A question closes after 30 secon
 pomade-crew list                # this project's tasks and what each crewmate does now; --all for every project's
 pomade-crew show QUIZ-1         # one task: what was asked, its worktree, its history
 pomade-crew send QUIZ-1 "Use 20 seconds."
+pomade-crew stop QUIZ-1         # end its idle crewmate; the task and its branch stay
 pomade-crew start --help        # every flag
 ```
 
@@ -49,10 +53,12 @@ pomade-crew-task followup --title "Mute the tick" --goal "The tick is quiet." --
 pomade-crew-task tasks --key QUIZ-1
 ```
 
-When its turn ends, its report is typed into the session that started it.
+When its turn ends, its report is typed into the session that started it. It shows its finished work on a merge
+card: on **Merge** Crew ends the crewmate, puts the version the card shows on main as one commit, and removes the
+branch and the worktree. If that fails, main stays as it was and the crewmate comes back with the reason.
 
 A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
-Pomade's `pomade-git` with the operation `worktree`. The tasks are files in
+Pomade's `pomade-git` with the operations `worktree`, `merge` and `remove`. The tasks are files in
 `<workspace>/Apps/pomade-crew/tasks/`; the project's settings are in its `.crew/settings.json`. More:
 [tasks](docs/modules/tasks.md).
 

@@ -34,21 +34,26 @@ reads the body's pictures, runs the kit's `createCard`, and then without a pause
 the file, keeps the writer's tab and session, and makes the index entry. A refused call shows nothing and gives
 its reason, in the kit's words where the kit has the check.
 
-- **The writer** is a session with no task of Crew's. Its card ids are `card-<scope>-<id>`, the scope eight
+- **The writer** is a crewmate's task, or a session with no task of Crew's. A crewmate's card ids are
+  `card-<task id>-<id>`, whichever session it is in, and the card names the task ([tasks](tasks.md), "The merge
+  card"). An ordinary agent's card ids are `card-<scope>-<id>`, the scope eight
   characters made from the session's id, so a session resumed in another tab still revises its own cards, and
-  no other writer's. While Pomade knows no session, the tab stands for it, and the card's `session` is
+  no other writer's. Another agent's card is refused: in Crew a card is its author's alone. While Pomade knows no session, the tab stands for it, and the card's `session` is
   `tab:<tab id>`.
 - **The owner** of a new card is the project the caller's tab is in, as Pomade says; for a terminal that is no
   agent's tab, the project the terminal was opened in. A revision keeps its card's owner.
-- **Who wrote it,** as the list and the card name it, is the agent tab's title.
+- **Who wrote it,** as the list and the card name it, is the agent tab's title, or the task's key and title.
 - **The same `id` again** revises an open card, and the replaced version goes into its thread. An answered
   decision or merge card comes back only as a note; a note the Owner pressed "Got it" on stays closed.
 - **Buttons refused** (`src/cards/buttonRefusal.ts`): one with the effect `open` or `request_write`, and one
-  whose `until` waits for a task's close, an event or the captain's word. The refusal says what to write
-  instead. An `until` with a date is taken ("Putting a card off").
+  whose `until` waits for an event or the captain's word. The refusal says what to write
+  instead. An `until` with a date or a task's close is taken ("Putting a card off").
 - **The buttons' order** in the file is the writer's. On a card with buttons of the app's own (a merge card)
   it is the kit's, the default last.
-- **A merge or discard button** needs a task to act on; the writer's scope stands as the task id.
+- **A merge or discard button** needs a task to act on; for an agent with none its scope stands as the task id.
+- **`answering`** on a note of a crewmate whose task delivers an answer makes its button "Done", which closes the
+  task (`noteDone.closesTask`). A revision that is still a note keeps it.
+- **`squash`** is Crew's own field, `{ subject, body? }`: the message a crewmate's merge lands with.
 - **A message of the captain's** in the thread that no line answers makes the next revision answer it, with
   `reply`. Nothing in Crew writes such a message.
 - **`reply`** is a line on the card's thread, at most 4000 characters, whatever state the card was in: the
@@ -71,6 +76,9 @@ it `POMADE_TAB_ID` and `POMADE_PROJECT_ID`.
 | Verb | Does, and its flags |
 |---|---|
 | `emit` | puts a card up. Flags are made from the parameters of `emit_card`: `--title`, `--body` or `--body-file`, `--id`, `--actions-json <json>` (or `@file`), `--risk <json>`, `--required-actions-json <json>` and others; `--input` takes the whole call as JSON. `emit --help` lists them, `--full` in every word |
+| `close` | takes back an open card of the agent's own: `--card-id`, `--reason` |
+| `reply` | a line in the thread of a card of its own: `--card-id`, `--text`, `--interim`, `--answers-message <n>` |
+| `revise-action` | corrects a required action's words; Crew files none as a task, so it answers that there is none |
 | `show <card-id>` | one card: state, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off |
 | `list` | this project's cards, open first; `--state open\|answered\|withdrawn`, `--all` (every project), `--limit <n>` (30) |
 | `search <words>` | cards whose title or body has every word; the flags of `list` |
@@ -91,7 +99,10 @@ With no verb it lists the project's open cards. Answers are in TOON, as Infinita
 - The command reads `--body-file` and `@file` itself, with the agent's own rights.
 - **Parameters not offered,** since Crew would take them and do nothing: `files`, `reads`, `sql`,
   `presentation`, `since_seen`, `parts`, `validation_request`, `allows`, `standing`, `contribution_reason`,
-  `operation_id` (`NOT_OFFERED` in `src/cards/cardCall.ts`).
+  `operation_id` (`NOT_OFFERED` in `src/cards/cardCall.ts`). Of `reply`: `signs_off`, `settles`, `response`,
+  `operation_id`.
+- **One declaration a call:** `CARD_CALLS` has each verb's name, description and parameters, for the command and a
+  tool server alike.
 
 Agents learn the command from the skill `pomade-crew-cards` ([process](process.md), "The skill for ordinary
 agents").
@@ -124,8 +135,7 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 - **Unread.** An open card's row is unread until its revision has been on the screen.
 - **State in Pomade:** `cardWidth` (560 or 800, for every project), `seen.<project id>` (the revision of each
   open card last on the screen) and `skillNoticeDismissed`.
-- **What has no callback is off:** `onViewFile` has none, since Crew keeps no copy of an attached file, and
-  neither has `onOpenLink`.
+- **What has no callback is off:** `onViewFile` has none, since Crew keeps no copy of an attached file.
 
 ### The body's frame
 
@@ -155,6 +165,9 @@ time.
 - **On the screen,** `CardView` reads the body's answers at the press and gives `onAnswer` the button, the
   words and the answers; `CardPage` sends them with the revision on the screen. While the call runs no button
   takes a press. A refusal gives its `reason` as a line under the head, and the card is read again.
+- **On a crewmate's card** Merge, Discard and a task's Done are Crew's to carry out ([tasks](tasks.md),
+  "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. Discard asks once
+  more, in the line of a refusal.
 - **"Anything to add?"** (up to 4000 characters) is on every open card. On a note its words go with "Got it".
 - **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
 
@@ -187,6 +200,9 @@ revision, so the answer that put it off stays in the thread.
 - **The clock** is looked at each minute while a card waits, and at its time.
 - **A card revised meanwhile** is not raised: its agent has replaced it with a note.
 - **At emit** the kit refuses a time that has passed or is no time, and an `until` beside an effect.
+
+**Until a task closes:** `until` with the kind `close` names a task by its key or id. The card is raised when that
+task has closed.
 
 ## The answer's way to the agent
 
@@ -257,6 +273,8 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
   click, or Enter or Space on a focused picture, gives `host.pictures.show` the paths of all the card's
   pictures; the menu of a right-click gives `host.tabs.openFile` the one. A picture inside a link, a button, a
   `<summary>` or a label takes no press of its own.
+- **A link** in a body goes to `host.tabs.openLink`, which opens an `http:` or `https:` address where the user's
+  "Web links open in" setting says and refuses any other.
 
 ## The API
 
@@ -276,8 +294,9 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null` |
 | `cards.answer` | `{ cardId, revision, button, words?, answers?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
+| `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 
@@ -318,13 +337,12 @@ is closed are not told: a frame reads when it connects.
 
 **What a card asks for and Crew does not do**
 
-- **Merge and Discard perform nothing:** the press reaches the agent as an answer, and the agent carries it out.
+- **Merge and Discard on an ordinary agent's card perform nothing:** the press reaches the agent as an answer, and the agent carries it out.
 - **A put-off button pressed after its time** closes the card and raises it again at once, as in Infinitary.
 - **Two Macs with Crew running on one synced workspace** each raise a put-off card.
 - **`asking`, `answering` and `design_only`** are taken and draw nothing on the card, as in Infinitary.
 - **The Owner cannot write in a thread:** their words go with an answer only.
-- **Nothing in Crew withdraws a card;** an obsolete one stays open until it is revised or answered.
-- **A link in a body does nothing,** and an attached file cannot be viewed.
+- **An attached file cannot be viewed.**
 - **Not in the body, of what Infinitary has:** an author's scripts, `data-inf-action` and `data-inf-draft`
   buttons, the Copy button of a `data-inf-copy` block, keys that move between questions, charts of tradeoffs,
   `inf.stage`, `data-inf-check-all`.

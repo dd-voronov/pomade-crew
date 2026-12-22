@@ -134,7 +134,7 @@ test("an agent whose Full autonomy is off is refused with what to do, and nothin
 });
 
 test("a start the backend's stop cut short is undone when Crew is back", async ({ crew }) => {
-  const [killed, started] = await Promise.all([crew.killBackendAtWorktree(), crew.crew(TIMER)]);
+  const [killed, started] = await Promise.all([crew.killBackendAt("worktree"), crew.crew(TIMER)]);
   expect(killed).toBeUndefined();
   expect(started.exitCode).toBe(1);
   expect(await branchesOf(crew)).toHaveLength(2);
@@ -193,8 +193,7 @@ test("another app may read the tasks and not act on them", async ({ crew }) => {
 test("the command's help names its verbs, and a malformed start exits 2 with the flags", async ({ crew }) => {
   const help = await crew.crew(["--help"]);
   expect(help.exitCode).toBe(0);
-  for (const verb of ["start", "list", "show", "send"]) expect(help.stdout).toContain(verb);
-  expect(help.stdout).not.toMatch(/\bstop\b/);
+  for (const verb of ["start", "list", "show", "send", "stop"]) expect(help.stdout).toContain(verb);
   expect(await crew.crew(["start", "--title", "Add a timer"])).toMatchObject({ exitCode: 2, stdout: expect.stringContaining("--goal") });
   expect(await crew.crew(["list"], { POMADE_TAB_ID: undefined })).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NO_CHANNEL") });
   await expectNothingLeft(crew);

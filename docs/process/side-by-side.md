@@ -9,7 +9,7 @@ kind: reference
 
 Each row is a file of Infinitary at the pinned commit that holds, or was checked for, text an agent reads. A ported file names its place in Crew; any other names why it has none. [The inventory](inventory.md) counts them. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
-## Prompts and briefs (75)
+## Prompts and briefs (74)
 
 ### Ported (38)
 
@@ -61,7 +61,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/crewBrief.ts` | Held at `src/process/ported/core/orchestrator/crewBrief.ts`. CrewBrief is the class that assembles a crewmate's brief from the task record, the graph, the cards and the computers: mechanism. The words it writes inline come through the lifted words; the parts it assembles are ported where they are declared (intentBrief, reviewBrief, sideEffectBrief, taskInto, automaticChoice, knowledge/context, forge/contributions, startDirection, crewStartedWords, handedPictures). One text cannot be lifted without porting mechanism: the line for an attached text file (upstream line 256) awaits the file's hand-over inside its template. The errors a start throws (that a source computer is gone, that work is not home yet, that the work computer needs an update) are not words of a brief and are left with the refusals of other tools (S-008). |
 | `src/core/orchestrator/firstmateContext.ts` | Not ported yet: the per-turn context block the first mate reads. Its words are about 8 top-level statements (FOLD_RECOVERY, OPEN_ASKS_LISTED, THREAD_OWED_WORDS, COMPUTERS_RULE, SSH_REACH_RULE, CARD_FILES_RULE, AUTOMATIC_READS_NO_HOURS, indexStatus) and about 77 texts written inline in the FirstmateContext class, which need lifted words, at least 8 of them left because they read the class's state, a widened row of the card format (Card, cardPresentation, cardWord), and Crew's word for the ssh key value `infinitary` in SSH_REACH_RULE, which no map entry covers. It is ported by the step that builds the first mate's context. |
 
-### Not ported (35)
+### Not ported (34)
 
 | Infinitary | Why |
 |---|---|
@@ -87,7 +87,6 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/selfSource/resolve.ts` | The block that tells a crewmate where the app's own source is, appended to its prompt, waits for the app's self-source feature; its facts are run-time JSON. |
 | `src/core/session/personalResources.ts` | The rules on which of the captain's own instructions win, and the wrappers of the captain's instructions and plugins, wait for personal instructions and plugins, which Crew does not have; they are mixed with the loading code. |
 | `src/core/storage/taskRecords.ts` | The store of the app's tasks: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
-| `src/core/tasks/taskGraph.ts` | The task graph: links, waits and what merged, mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
 | `src/shared/antigravity.ts` | Crew holds it only as a stand-in (src/process/local/shared/antigravity.ts): the provider catalog reads its provider id and the sign-in warning a person reads in the window, neither of them text an agent reads. |
 | `src/shared/approvalMode.ts` | The crew approval mode's zod schema and the rules that pick it from an administrator's policy: mechanism. Its words to a crewmate are crewApprovalNote's, in the ported crewmate prompt. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path. |
 | `src/shared/changeFileStat.ts` | Crew holds it only as a stand-in (src/process/local/shared/changeFileStat.ts): the merge question reads the type of a changed file's stat. |
@@ -323,9 +322,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/session/toolArgs.ts` | Checks a call's arguments against the tool's schema with zod, whose words are zodRefusal's. The card command checks a call's shape with Crew's own reading of the schema (src/cards/callShape.ts). |
 | `src/shared/changePresentation.ts` | Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape. |
 
-## Messages (138)
+## Messages (150)
 
-### Ported (86)
+### Ported (97)
 
 | Infinitary | Crew |
 |---|---|
@@ -333,12 +332,18 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/integrations/commandWords.ts` | `src/process/ported/core/integrations/commandWords.ts` |
 | `src/core/jobs/jobManager.ts` | `src/process/ported/core/jobs/jobManager.ts` |
 | `src/core/orchestrator/captainWakes.ts` | `src/process/ported/core/orchestrator/captainWakes.ts` |
+| `src/core/orchestrator/cardActions.ts` | `src/process/ported/core/orchestrator/cardActions.ts` |
 | `src/core/orchestrator/cardMutationText.ts` | `src/process/ported/core/orchestrator/cardMutationText.ts` |
+| `src/core/orchestrator/cardService.ts` | `src/process/ported/core/orchestrator/cardService.ts` |
+| `src/core/orchestrator/cardText.ts` | `src/process/ported/core/orchestrator/cardText.ts` |
+| `src/core/orchestrator/cardThreads.ts` | `src/process/ported/core/orchestrator/cardThreads.ts` |
 | `src/core/orchestrator/carefulReview.ts` | `src/process/ported/core/orchestrator/carefulReview.ts` |
 | `src/core/orchestrator/ciFact.ts` | `src/process/ported/core/orchestrator/ciFact.ts` |
+| `src/core/orchestrator/crewmateCards.ts` | `src/process/ported/core/orchestrator/crewmateCards.ts` |
 | `src/core/orchestrator/crewSession.ts` | `src/process/ported/core/orchestrator/crewSession.ts` |
 | `src/core/orchestrator/crewStartedWords.ts` | `src/process/ported/core/orchestrator/crewStartedWords.ts` |
 | `src/core/orchestrator/deliveryWakes.ts` | `src/process/ported/core/orchestrator/deliveryWakes.ts` |
+| `src/core/orchestrator/endedCards.ts` | `src/process/ported/core/orchestrator/endedCards.ts` |
 | `src/core/orchestrator/handedPictures.ts` | `src/process/ported/core/orchestrator/handedPictures.ts` |
 | `src/core/orchestrator/heldMergeWake.ts` | `src/process/ported/core/orchestrator/heldMergeWake.ts` |
 | `src/core/orchestrator/holds.ts` | `src/process/ported/core/orchestrator/holds.ts` |
@@ -386,6 +391,8 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/storage/projectStore.ts` | `src/process/ported/core/storage/projectStore.ts` |
 | `src/core/tasks/crewFilings.ts` | `src/process/ported/core/tasks/crewFilings.ts` |
 | `src/core/tasks/firstmateTasks.ts` | `src/process/ported/core/tasks/firstmateTasks.ts` |
+| `src/core/tasks/taskDeliveries.ts` | `src/process/ported/core/tasks/taskDeliveries.ts` |
+| `src/core/tasks/taskGraph.ts` | `src/process/ported/core/tasks/taskGraph.ts` |
 | `src/core/tasks/taskResult.ts` | `src/process/ported/core/tasks/taskResult.ts` |
 | `src/core/tasks/waitCycles.ts` | `src/process/ported/core/tasks/waitCycles.ts` |
 | `src/shared/attachments.ts` | `src/process/ported/shared/attachments.ts` |
@@ -404,10 +411,13 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/shared/i18n/current.ts` | `src/process/ported/shared/i18n/current.ts` |
 | `src/shared/i18n/languages.ts` | `src/process/ported/shared/i18n/languages.ts` |
 | `src/shared/i18n/messages/en/card.json` | `src/process/ported/shared/i18n/messages/en/card.json` |
+| `src/shared/i18n/messages/en/merge.json` | `src/process/ported/shared/i18n/messages/en/merge.json` |
 | `src/shared/integrations.ts` | `src/process/ported/shared/integrations.ts` |
 | `src/shared/load.ts` | `src/process/ported/shared/load.ts` |
+| `src/shared/mergeHeld.ts` | `src/process/ported/shared/mergeHeld.ts` |
 | `src/shared/outsideData.ts` | `src/process/ported/shared/outsideData.ts` |
 | `src/shared/quotaSignals.ts` | `src/process/ported/shared/quotaSignals.ts` |
+| `src/shared/refusalList.ts` | `src/process/ported/shared/refusalList.ts` |
 | `src/shared/repos.ts` | `src/process/ported/shared/repos.ts` |
 | `src/shared/servedFrame.ts` | `src/process/ported/shared/servedFrame.ts` |
 | `src/shared/taskPlan.ts` | `src/process/ported/shared/taskPlan.ts` |
@@ -423,7 +433,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/reportIntake.ts` | Held at `src/process/ported/core/orchestrator/reportIntake.ts`. Four texts cannot be lifted without porting mechanism, named with their reasons in the row's leave: the validation receipt joined to a report (upstream line 521) and the field name in the first mate's cut mark (line 848) sit in expressions that call the object or a local closure, and the saved-plan receipts (lines 685, 1154-1155) read the clock through the object. Every other text comes through the lifted words. Waits for the lead's call on those four. |
 | `src/core/orchestrator/settleRefusals.ts` | Held at `src/process/ported/core/orchestrator/settleRefusals.ts`. One text cannot be lifted without porting mechanism: the keep-instead way's label (upstream line 125) reads the host and the task's batch through inOwnBatch. Every other refusal comes through the lifted words. Waits for the lead's call on that label. |
 
-### Not ported (50)
+### Not ported (51)
 
 | Infinitary | Why |
 |---|---|
@@ -439,6 +449,7 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/orchestrator/keptMergeStop.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/keptMergeStop.ts): the idle wakes read its stop type. Keeping a merge stopped is mechanism. |
 | `src/core/orchestrator/seat.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seat.ts): the notice wakes read its pause class. The module is the first mate's seat: the session it runs in, mechanism. |
 | `src/core/orchestrator/seatDigest.ts` | Crew holds it only as a stand-in (src/process/local/core/orchestrator/seatDigest.ts): the notice wakes read its turn digest type. Making the digest is mechanism. |
+| `src/core/orchestrator/settleCardFacts.ts` | What the app draws on a merge card from its task's record, mechanism. Crew holds the type of why a card is behind in a stand-in under src/process/local/ at the mirrored path, and writes the held line itself with the ported words (src/cards/heldMerge.ts). |
 | `src/core/orchestrator/threadWords.ts` | The feed's lines the captain reads (a firstmate_note broadcast to the app's window), not words served to an agent. |
 | `src/core/pi/fontFaces.ts` | Finds the font files a card's style sheets name: mechanism, with no words. Crew keeps no copies of fonts. |
 | `src/core/placed/crewMemoryNotices.ts` | Crew holds it only as a stand-in (src/process/local/core/placed/crewMemoryNotices.ts): the job wakes read its memory notice facts. Watching a computer's memory is mechanism. |

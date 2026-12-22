@@ -14,6 +14,12 @@ export const CARD_METHODS = {
   read: "cards.read",
   /** `AnswerRequest` → `AnswerAnswer`: the Owner's answer to an open card, written into its file and taken to its agent. */
   answer: "cards.answer",
+  /** `CardCallRequest` → `CardCallAnswer`: an agent takes back an open card of its own. */
+  close: "cards.close",
+  /** `CardCallRequest` → `CardCallAnswer`: an agent writes under a card of its own. */
+  reply: "cards.reply",
+  /** `CardCallRequest` → `CardCallAnswer`: an agent corrects a required action's words. */
+  reviseAction: "cards.reviseAction",
   /** `PictureRequest` → `PictureAnswer`: the bytes of a picture in a card's body, for a frame to draw. */
   picture: "cards.picture",
   /** `OpenAgentRequest` → `OpenAgentAnswer`: brings the terminal of the agent that wrote a card to the front. */
@@ -43,6 +49,11 @@ export type EmitAnswer =
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of an `emit_card` call. */
   | { status: "invalid"; message: string };
+
+/** `params` are the fields of the verb's call (`src/cards/cardCall.ts`). */
+export type CardCallRequest = { caller: Caller; params: Record<string, unknown> };
+/** The words are for the agent. `refused`: nothing changed; `invalid`: the call does not have the verb's shape. */
+export type CardCallAnswer = { status: "answered" | "refused" | "invalid"; text: string };
 
 /** Which project's cards: the one named, else the one the caller's tab is in now, else every project's. */
 type Scope = { projectId?: string; caller?: Caller };
@@ -118,6 +129,17 @@ export type DeliveryWait =
 /** Where a card's answer is on its way to the agent. */
 export type CardDelivery = { status: "delivered"; at: number } | { status: "waiting"; why: DeliveryWait; reason: string };
 
+/**
+ * What the press on a card that acts on its task became: a merge, a drop of the branch, or the close of a task
+ * whose answer was read. The reason is for a person. `branch`: that branch stays, with work that is not on main.
+ */
+export type CardLanding =
+  | { status: "running"; kind: "merge" | "discard" | "close" }
+  | { status: "waiting"; kind: "merge" | "discard" | "close"; reason: string }
+  | { status: "done"; kind: "merge"; at: number; commit: string | null }
+  | { status: "done"; kind: "discard"; at: number; tip: string | null }
+  | { status: "done"; kind: "close"; at: number; branch?: string };
+
 /** Whether "Open agent" can do something; `reason` is for a person. */
 export type AgentReach = { possible: true } | { possible: false; reason: string };
 
@@ -130,6 +152,8 @@ export type ReadAnswer =
       pictures: CardPictureFile[];
       /** `null` while nothing was sent to the agent for this card. */
       delivery: CardDelivery | null;
+      /** `null` for a card whose press acts on no task. */
+      landing: CardLanding | null;
       openAgent: AgentReach;
     }
   | { status: "newer" | "broken"; reason: string }

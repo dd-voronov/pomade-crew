@@ -14,10 +14,18 @@ import { APP_ID } from "../app.ts";
 import { CARD_METHODS, type CardsChanged } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { AGENT, BAKERY, CHOICES, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
-import { type AgentTabsCalls, cardService } from "./cardService.ts";
+import { type AgentTabsCalls, cardService, type CardTasks } from "./cardService.ts";
 
 const caller = { tabId: "tab-1", projectId: "bakery" };
 const params = { title: "Flour is low", body: "<p>One bag left.</p>", id: "flour" };
+
+/** Agents of no task. */
+const NO_TASKS: CardTasks = {
+  ownTask: () => undefined,
+  named: () => undefined,
+  mergeCards: { offer: () => Promise.reject(new Error("offer")), shapeRefusal: () => undefined, keep: () => {} },
+  landings: { kindOf: () => undefined, press: () => Promise.reject(new Error("press")), of: () => null },
+};
 
 type Service = {
   store: TestStore;
@@ -25,7 +33,7 @@ type Service = {
   /** What was handed over for the agents. */
   handed: { place: CardPlace; text: string }[];
   said: string[];
-   fake: FakeHost;
+  fake: FakeHost;
   host: HostClient;
   /** Calls as Crew's command and frames do, or as `from`. */
   call: (method: string, request: JsonValue, from?: string) => Promise<JsonValue>;
@@ -48,6 +56,7 @@ async function service(agentTabs?: AgentTabsCalls, refuses?: string): Promise<Se
       },
       of: () => null,
     },
+    tasks: NO_TASKS,
     changed: (change) => told.push(change),
     say: (words) => said.push(words),
     now: () => NOW,

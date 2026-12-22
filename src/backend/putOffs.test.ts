@@ -30,6 +30,7 @@ function world(): World {
     },
     start(index = store.index) {
       const made: PutOffs = putOffs({
+        taskClosed: () => false,
         store: { files: store.files, index },
         // As the backend has it: a change is followed at once.
         changed(change) {

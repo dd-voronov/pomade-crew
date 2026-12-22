@@ -13,6 +13,8 @@ export const TASK_METHODS = {
   read: "tasks.read",
   /** `SendRequest` → `SendAnswer`: hands a text to the task's crewmate. */
   send: "tasks.send",
+  /** `StopRequest` → `StopAnswer`: ends the task's crewmate while it has no turn; the task and its worktree stay. */
+  stop: "tasks.stop",
   /** `CrewmateRequest` → `CrewmateAnswer`: a crewmate's report on its task. */
   report: "tasks.report",
   /** `CrewmateRequest` → `CrewmateAnswer`: a line, and the plan, on the history of the crewmate's task. */
@@ -103,7 +105,22 @@ export type TaskEvent =
   /** On the task whose crewmate filed a follow-up: which one, and whether this task waits on it. */
   | { at: number; kind: "followup"; key: string; title: string; blocks: boolean }
   /** On the follow-up: the task it was found in, and why it is needed. */
-  | { at: number; kind: "filed"; origin: string; why: string };
+  | { at: number; kind: "filed"; origin: string; why: string }
+  | CardEvent
+  /** The crewmate's session was ended by `pomade-crew stop`; the task and its worktree stay. */
+  | { at: number; kind: "stopped"; from?: string };
+
+/**
+ * What a press on a card of the task's did, by the card and the revision that was pressed; `words` is what the
+ * Owner said with it. `landed`: the branch is on main as `commit`, null when it had landed before. `discarded`:
+ * the branch was dropped at `tip`, from which git can still bring it back for a while. `closed`: the task ended
+ * with its answer read; `branch` when that stays, since it holds work that is not on main.
+ */
+export type CardEvent = { at: number; cardId: string; revision: number; words?: string } & (
+  | { kind: "landed"; head: string; commit: string | null; subject: string }
+  | { kind: "discarded"; branch: string; tip: string | null }
+  | { kind: "closed"; branch?: string }
+);
 
 /** A report, whole. `file` is its readable copy, a name in the task's folder. */
 export type ReportEvent = { at: number; kind: "report"; text: string; summary?: string; file: string; declared: Declared };
@@ -150,6 +167,14 @@ export type SendAnswer =
   /** The text is kept and is sent as soon as it can be; the reason is a sentence. */
   | { status: "waiting"; key: string; reason: string }
   /** Nothing was kept; the words are for the agent. */
+  | { status: "refused"; refusal: string }
+  | Exclude<TaskReadAnswer, { status: "ok" }>;
+
+export type StopRequest = Scope & { task: string };
+export type StopAnswer =
+  /** `already`: no session of its crewmate's was open. */
+  | { status: "stopped"; key: string; already: boolean }
+  /** It runs on; the words are for the agent. */
   | { status: "refused"; refusal: string }
   | Exclude<TaskReadAnswer, { status: "ok" }>;
 

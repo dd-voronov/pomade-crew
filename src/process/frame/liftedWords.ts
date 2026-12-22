@@ -53,6 +53,10 @@ function holdsText(node: ts.Node): boolean {
   return ts.forEachChild(node, holdsText) ?? false;
 }
 
+function namesIt(node: ts.Node, name: string): boolean {
+  return (ts.isIdentifier(node) && node.text === name) || (ts.forEachChild(node, (child) => namesIt(child, name)) ?? false);
+}
+
 /** An identifier read as a value or type, not a property's name. */
 function isReference(node: ts.Identifier): boolean {
   const parent = node.parent;
@@ -88,16 +92,15 @@ export function liftedExpression(path: string, text: string, word: LiftedWord): 
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const lineOf = (offset: number): number => source.getLineAndCharacterOfPosition(offset).line + 1;
   const problems: string[] = [];
-  let found: ts.Expression | undefined;
+  const starting: ts.Expression[] = [];
   const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (isWordingExpression(node) && lineOf(node.getStart(source)) === word.line) {
-      found = node;
-      return;
-    }
-    ts.forEachChild(node, visit);
+    if (isWordingExpression(node) && lineOf(node.getStart(source)) === word.line) starting.push(node);
+    else ts.forEachChild(node, visit);
   };
   visit(source);
+  // A line can start several (`{ effect: "refused", refusal: `…${ref}.` }`): the one that names the inputs is meant.
+  const inputNames = word.inputs.map((input) => input.slice(0, input.indexOf(":")).trim());
+  const found = starting.find((node) => inputNames.every((name) => namesIt(node, name))) ?? starting[0];
   const empty = { lines: [], statement: { start: word.line, end: word.line }, moduleReads: [] };
   if (!found) return { ...empty, problems: [`no expression that words a text starts on upstream line ${word.line}`] };
   const expression = found;

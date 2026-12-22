@@ -21,16 +21,16 @@ Each row is one upstream file. [The side-by-side list](side-by-side.md) names ev
 
 | Kind | What it holds | Ported | Waiting | Not ported | Files |
 |---|---|---|---|---|---|
-| Prompts and briefs | the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 38 | 2 | 35 | 75 |
+| Prompts and briefs | the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 38 | 2 | 34 | 74 |
 | Runbooks | the 18 built-in runbooks: guidance, skills and card parts, with their message files | 65 | 10 | 48 | 123 |
 | Tools | the tools' names, descriptions and parameters, as an agent is served them | 57 | 1 | 7 | 65 |
-| Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 86 | 2 | 50 | 138 |
+| Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 97 | 2 | 51 | 150 |
 | Other | the live voice call and the personal workspace's skills | 0 | 15 | 5 | 20 |
-| **All** |  | 246 | 30 | 145 | 421 |
+| **All** |  | 257 | 30 | 145 | 432 |
 
 ## What is not ported in this epic: what tools answer
 
-What a tool answers or refuses when an agent calls it is written beside the code that runs the tool, and Crew ports it with the tool: each later step that builds a tool ports that tool whole. Its size at the pin: 2,155 texts marked as read by an agent or a model in 306 files of Infinitary's `src/core`, tests left out. Of those, 872 marks in 80 files sit in files Crew already ports in part, mostly the messages; the rest wait for their tools.
+What a tool answers or refuses when an agent calls it is written beside the code that runs the tool, and Crew ports it with the tool: each later step that builds a tool ports that tool whole. Its size at the pin: 2,155 texts marked as read by an agent or a model in 306 files of Infinitary's `src/core`, tests left out. Of those, 889 marks in 85 files sit in files Crew already ports in part, mostly the messages; the rest wait for their tools.
 
 ## Runbooks
 
@@ -209,11 +209,11 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `spawn_crewmate` (step 5, first mates): 6 texts. prompts: the first mate's prompt, the escalation guide, the delivery guide, the task-settings guide; wakes: taken-back; runbook files: runbooks/care/guide.md
 - `steer_crewmate` (step 5, first mates): 9 texts. prompts: the first mate's prompt, the follow-ups guide; wakes: idle-stall, resource-pressure, disk-filling, disk-writer-confirmed, provider-stuck, crash-held, handover-failed
 - `interrupt_crewmate` (step 5, first mates): no text names it
-- `settle_task` (step 5, first mates): 7 texts. prompts: the first mate's prompt, the follow-ups guide; tool descriptions: update_task (first mate); wakes: finished-open, firstmate-task-handed; other messages: waitingWords; runbook files: runbooks/heartbeat/guide.md
+- `settle_task` (step 5, first mates): 8 texts. prompts: the first mate's prompt, the follow-ups guide; tool descriptions: update_task (first mate); wakes: finished-open, firstmate-task-handed; other messages: waitingWords, PORTED_WORDS.closeWaits; runbook files: runbooks/heartbeat/guide.md
 - `crew_status` (step 5, first mates): 3 texts. prompts: the first mate's prompt, the escalation guide; tool descriptions: settle_task (first mate)
 - `create_task` (step 5, first mates): 6 texts. prompts: the first mate's prompt, the plans guide, the delivery guide, the outside-actions guide; wakes: correction-review; runbook files: runbooks/outside-work-items/guide.md
 - `update_task` (step 5, first mates): 35 texts. prompts: the first mate's prompt, the start-plan guide, the plans guide, the escalation guide, the follow-ups guide, the delivery guide, the task-settings guide, the outside-actions guide, the sequences; tool descriptions: schedule_prompt (first mate); wakes: backlog-news, next-move, idle-owed, provider-stuck, crash-held, program-bound, captain-hold-ended, captain-start, ready-start, firstmate-task-handed, event-watch-gone, steps-moment-unsaid, moments-unsaid, nothing-merged, tag-projects, plan-unfiled, plan-parts-wait, system-wait, named-model-wait; other messages: heldMergeWords, PORTED_WORDS.keptMergeRefusal, PORTED_WORDS.mergeRefusal; runbook files: runbooks/care/guide.md, runbooks/heartbeat/guide.md, runbooks/sequences/guide.md
-- `link_tasks` (step 5, first mates): 9 texts. prompts: the first mate's prompt, the plans guide, the follow-ups guide, the delivery guide; tool descriptions: create_task (first mate); wakes: backlog-news, nothing-merged, tag-projects; runbook files: runbooks/outside-work-items/guide.md
+- `link_tasks` (step 5, first mates): 10 texts. prompts: the first mate's prompt, the plans guide, the follow-ups guide, the delivery guide; tool descriptions: create_task (first mate); wakes: backlog-news, nothing-merged, tag-projects; other messages: PORTED_WORDS.closeWaits; runbook files: runbooks/outside-work-items/guide.md
 - `open_work` (step 5, first mates): no text names it
 - `locate_project` (step 5, first mates): 1 text. prompts: the first mate's prompt
 - `supervision_log` (step 5, first mates): 2 texts. prompts: the first mate's prompt; tool descriptions: flag_missed_escalation (first mate)
@@ -261,24 +261,24 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 
 ## Messages
 
-What the app tells an agent between its actions: a wake that starts a turn, a note, a refusal, the intake of a report. Crew holds 333 of them (161 wake kinds and 172 other messages), each with the step of the plan that will send it.
+What the app tells an agent between its actions: a wake that starts a turn, a note, a refusal, the intake of a report. Crew holds 352 of them (161 wake kinds and 191 other messages), each with the step of the plan that will send it.
 
 | Plan step | Messages |
 |---|---|
 | 2, cards | 15 |
-| 4, the Crew command | 61 |
+| 4, the Crew command | 80 |
 | 8, own agent sessions | 86 |
 | 9, strict steps | 71 |
 | none | 100 |
-| **All** | 333 |
+| **All** | 352 |
 
 | Who reads it | Messages |
 |---|---|
-| crewmate | 179 |
-| first mate | 135 |
+| crewmate | 196 |
+| first mate | 137 |
 | first mate or crewmate | 17 |
 | decision model | 2 |
-| **All** | 333 |
+| **All** | 352 |
 
 ## Texts that wait for a feature
 

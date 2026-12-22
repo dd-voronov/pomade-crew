@@ -23,6 +23,8 @@ import {
 import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
+import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.ts";
+import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { AnswerDelivery } from "./answerDelivery.ts";
 import { keptName, picturesOf } from "./bodyPictures.ts";
 import { ownerOfProject, projectOf, writerOf } from "./caller.ts";
@@ -30,11 +32,26 @@ import { agentInFile } from "./cardAgents.ts";
 import { CARDS_FOLDER, picturePath } from "./cardFiles.ts";
 import { cardIdOfPath, ownerOfPath } from "./cardIndex.ts";
 import { closedToOthers } from "./closedToOthers.ts";
+import { type CardCaller, cardCalls } from "./cardCalls.ts";
 import { type CardStore, emitCard, placeOfCard } from "./emitCard.ts";
+import { mergeAfter, type MergeCards, type Squash } from "./mergeCards.ts";
 import { type AgentWay, goToAgent, type KnownAgent, wayToAgent } from "./openAgent.ts";
+import type { OwnTask } from "./ownTasks.ts";
+import type { TaskLandings } from "./taskLandings.ts";
+import { isOpen } from "./taskWaits.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
 export type AgentTabsCalls = Pick<HostClient["agentTabs"], "list" | "focus" | "resume">;
+
+/** What the cards know of tasks: whose crewmate writes, what its merge card offers, and what a press sets going. */
+export type CardTasks = {
+  /** The task of the crewmate that calls; `broken` when its file cannot be read. */
+  ownTask(caller: Caller, tabs: readonly AgentTabInfo[]): OwnTask | { broken: string } | undefined;
+  /** The task a key or an id names, those of the project first. */
+  named(ref: string, projectId: string): TaskRecord | undefined;
+  mergeCards: Pick<MergeCards, "offer" | "shapeRefusal" | "keep">;
+  landings: Pick<TaskLandings, "kindOf" | "press" | "of">;
+};
 
 export type CardServiceOptions = {
   store: CardStore;
@@ -44,6 +61,7 @@ export type CardServiceOptions = {
   agentTabs: () => AgentTabsCalls | undefined;
   /** Takes a card's answer to its agent, and knows where it is on its way. */
   delivery: Pick<AnswerDelivery, "deliverAnswer" | "of">;
+  tasks: CardTasks;
   changed: (change: CardsChanged) => void;
   say: (words: string) => void;
   now?: () => number;
@@ -77,9 +95,10 @@ export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agent
   return read.status === "ok" ? agentInFile(read.saved) : undefined;
 }
 
-export function cardService({ store, workspace, agentTabs, delivery, changed, say, now = Date.now }: CardServiceOptions): Record<string, ApiHandler> {
+export function cardService({ store, workspace, agentTabs, delivery, tasks, changed, say, now = Date.now }: CardServiceOptions): Record<string, ApiHandler> {
   /** The tab as Pomade knows it; undefined for a plain terminal. A failed question fails the call: a card must not get a guessed writer. */
-  const tabOf = async ({ tabId }: Caller): Promise<AgentTabInfo | undefined> => (await agentTabs()?.list())?.find((tab) => tab.tabId === tabId);
+  const tabsNow = async (): Promise<readonly AgentTabInfo[]> => (await agentTabs()?.list()) ?? [];
+  const tabOf = async ({ tabId }: Caller): Promise<AgentTabInfo | undefined> => (await tabsNow()).find((tab) => tab.tabId === tabId);
 
   const ownerFor = (projectId: string): CardOwner => {
     const owner = cardOwnerSchema.safeParse(ownerOfProject(projectId));
@@ -92,6 +111,39 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
     const caller = callerOf(params);
     return caller && ownerFor(projectOf(caller, await tabOf(caller)));
   };
+
+  /**
+   * The writer an agent's cards name: a crewmate's task, whichever tab or session it is in by now, or else the
+   * agent's session.
+   */
+  const writerFor = (caller: Caller, tabs: readonly AgentTabInfo[]): { writer: CardCaller["writer"]; own?: OwnTask } => {
+    const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
+    const writer = writerOf({ tabId: caller.tabId, sessionId: tab?.sessionId ?? null }, tab?.title);
+    const own = tasks.ownTask(caller, tabs);
+    if (!own || "broken" in own) return { writer };
+    const { id, key, title } = own.task;
+    return { own, writer: { ...writer, scope: id, taskId: id, meta: `${key} ${title}` } };
+  };
+
+  const calls = cardCalls({
+    store,
+    changed: ({ owner, cardId }) => changed({ cards: [{ cardId, owner }] }),
+    closed: (place, { card }) => {
+      const task = card.taskId === undefined ? undefined : tasks.named(card.taskId, place.owner.id);
+      if (task) tasks.mergeCards.keep(taskFolderOf(task), place.cardId, undefined);
+    },
+    now,
+  });
+  /** A call an agent makes on a card of its own. Who calls is told by its tab, so without Pomade's tabs it fails. */
+  const byAgent =
+    (verb: keyof typeof calls): ApiHandler =>
+    async (raw) => {
+      const request = paramsOf(raw);
+      const caller = callerOf(request) ?? invalid("caller is missing.");
+      const tabs = await tabsNow();
+      const owner = ownerFor(projectOf(caller, tabs.find(({ tabId }) => tabId === caller.tabId)));
+      return asJson(calls[verb]({ writer: writerFor(caller, tabs).writer, owner }, request.params));
+    };
 
   const queryOf = async (params: Params) => {
     const owner = await scopeOf(params);
@@ -107,8 +159,7 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
     const whole = placeOfCard(store, cardId, owner);
     const caller = whole ? undefined : callerOf(params);
     if (!caller) return whole;
-    const tab = await tabOf(caller);
-    const own = namedCardId(cardId, writerOf({ tabId: caller.tabId, sessionId: tab?.sessionId ?? null }, tab?.title));
+    const own = namedCardId(cardId, writerFor(caller, await tabsNow()).writer);
     return own === undefined ? undefined : placeOfCard(store, own, owner);
   };
 
@@ -133,17 +184,36 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
       const problem = shapeProblem(CARD_CALL.parameters, request.params);
       if (problem) return answer({ status: "invalid", message: `${CARD_CALL.name} refused: ${problem}` });
       if (bodyFile === undefined && (request.params as EmitCardParams).body_file !== undefined) invalid("bodyFile, the text of body_file, is missing.");
-      const tab = await tabOf(caller);
+      const tabs = await tabsNow();
+      const tab = tabs.find(({ tabId }) => tabId === caller.tabId);
       const agent = { tabId: caller.tabId, sessionId: tab?.sessionId ?? null, agentId: tab?.agentId ?? null, cwd: tab?.cwd ?? null };
-      const writer = writerOf(agent, tab?.title);
+      const { writer, own } = writerFor(caller, tabs);
+      const owner = ownerFor(own?.task.projectId ?? projectOf(caller, tab));
+      const { squash, ...given } = request.params as EmitCardParams & { squash?: Squash };
       // The text of `body_file` stands for it; its path means nothing here.
-      const params = { ...(request.params as EmitCardParams), ...(bodyFile !== undefined ? { body_file: "body_file" } : {}) };
+      const params = { ...given, ...(bodyFile !== undefined ? { body_file: "body_file" } : {}) };
       const settles = (params.actions ?? []).some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle");
+      const after = mergeAfter(params.actions ?? []);
+      if (squash && (!own || after === undefined)) return answer({ status: "refused", refusal: "Card refused: squash is for a crewmate's merge card. Leave it out here. Nothing was shown." });
+      const shape = own && settles ? tasks.mergeCards.shapeRefusal(own.task) : undefined;
+      if (shape !== undefined) return answer({ status: "refused", refusal: shape });
+      const offered = own && after !== undefined ? await tasks.mergeCards.offer(own.task, { title: params.title, after, ...(squash ? { squash } : {}) }) : undefined;
+      if (offered && !offered.ok) return answer({ status: "refused", refusal: offered.refusal });
       const made = emitCard(store, {
         params,
-        // A merge or a discard acts on a task, and this agent's work is one, under its session's name.
-        writer: { ...writer, ...(settles ? { taskId: writer.scope } : {}) },
-        owner: ownerFor(projectOf(caller, tab)),
+        // A merge or a discard acts on a task, and the work of an agent with none is one, under its session's name.
+        writer: { ...writer, ...(settles && !own ? { taskId: writer.scope } : {}) },
+        owner,
+        facts: {
+          awaitedTask: (ref) => {
+            const task = tasks.named(ref, owner.id);
+            return task && { id: task.id, key: task.key, closed: !isOpen(task) };
+          },
+          ...(own
+            ? { taskClosed: (id: string) => id === own.task.id && !isOpen(own.task), rigor: own.task.rigor, pullRequest: own.task.delivery === "direct-pr", ownCopy: own.task.worktreeDir !== undefined }
+            : {}),
+        },
+        ...(own && params.answering === true && isOpen(own.task) && deliverableFor(own.task.intent, undefined) === "answer" ? { answers: own.task.key } : {}),
         agent,
         now: now(),
         newId: randomBytes(4).toString("hex"),
@@ -153,8 +223,9 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
       if (made.status !== "shown") {
         return answer(made.status === "refused" ? made : invalid("A reply alone is the first mate's."));
       }
-      const { card, owner, revision } = made.saved;
-      changed({ cards: [{ cardId: card.id, owner }] });
+      const { card, revision } = made.saved;
+      if (own) tasks.mergeCards.keep(own.folder, card.id, offered?.offer);
+      changed({ cards: [{ cardId: card.id, owner: made.saved.owner }] });
       return answer({ status: "shown", cardId: card.id, title: card.title, revision, pictures: made.pictures });
     },
 
@@ -181,6 +252,7 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
         agent: store.agents.of(place),
         pictures: picturesOf(read.saved, (name) => `${CARDS_FOLDER}/${picturePath(place, name)}`),
         delivery: delivery.of(place),
+        landing: tasks.landings.of(place, read.saved),
         openAgent: await reachOf(place),
       });
     },
@@ -193,23 +265,36 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
       const answers = answersOf(params);
       const place = await placeOf(params);
       if (!place) return answer({ status: "missing" });
-      const made = store.files.answer(place, { button, revision, at: now(), ...(words !== undefined ? { words } : {}), ...(answers ? { answers } : {}) });
+      const take = () => {
+        const taken = store.files.answer(place, { button, revision, at: now(), ...(words !== undefined ? { words } : {}), ...(answers ? { answers } : {}) });
+        if (taken.ok) store.index.follow(cardPaths(place).card);
+        return taken;
+      };
+      const read = store.files.read(place);
+      const acts = read.status === "ok" ? tasks.landings.kindOf(read.saved, button) : undefined;
+      const made = acts && read.status === "ok" ? await tasks.landings.press(acts, { place, saved: read.saved, revision, button }, take) : take();
+      if (typeof made === "string") return answer({ status: "refused", reason: made });
       if (!made.ok) return answer(made.problem === "missing" ? { status: "missing" } : { status: "refused", reason: made.message });
       const { saved } = made;
       // The file first, then the agent. A stop between the two leaves an answered card whose agent was not
       // told: the Owner sees their answer, and the agent finds it with `show`. The other order could leave an
       // agent acting on an answer no card holds, while the Owner presses another button on the open card.
-      if (saved.state === "answered") {
+      // A press that acts on the task is Crew's to carry out: the crewmate is ended for it, and hears of it only
+      // when its task goes on.
+      if (saved.state === "answered" && !acts) {
         try {
           delivery.deliverAnswer(place, answerText(saved, saved.answered));
         } catch (error) {
           say(`the answer to ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
         }
       }
-      store.index.follow(cardPaths(place).card);
       changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
       return answer({ status: "answered", saved });
     },
+
+    [CARD_METHODS.close]: byAgent("close"),
+    [CARD_METHODS.reply]: byAgent("reply"),
+    [CARD_METHODS.reviseAction]: byAgent("reviseAction"),
 
     [CARD_METHODS.picture]: async (raw) => {
       const params = paramsOf(raw);

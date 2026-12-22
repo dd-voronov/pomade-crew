@@ -1,12 +1,10 @@
-// The cards of a task's crewmate. A card names no task, so its crewmate's cards are those its agent wrote: from
-// the tab it is in, or in its session.
+// The cards of a task's crewmate: those that carry the task.
 
 import type { CardPlace } from "pomade-kit/cards";
 
 import type { TaskRecord } from "../tasks/record.ts";
-import { ownerOfProject, writerOf } from "./caller.ts";
+import { ownerOfProject } from "./caller.ts";
 import type { CardIndex } from "./cardIndex.ts";
-import { writerOfCard } from "./cardService.ts";
 import type { CardStore } from "./emitCard.ts";
 
 /** `decides` when it asks the Owner to choose, and does not only tell them something. */
@@ -20,21 +18,19 @@ export type CrewmateCards = {
   closed(task: TaskRecord, name: string): boolean;
 };
 
-export function crewmateCards(store: Pick<CardStore, "files" | "agents"> & { index: Pick<CardIndex, "list" | "placesOf"> }): CrewmateCards {
-  const isOwn = ({ crewmate }: TaskRecord, place: CardPlace): boolean => {
-    const writer = writerOfCard(store, place);
-    if (!crewmate || !writer) return false;
-    return writer.tabId === crewmate.tabId || (crewmate.sessionId !== undefined && writer.sessionId === crewmate.sessionId);
+/** The ids a crewmate may mean by a name: a card's id carries its task's. */
+const idsOf = ({ id }: Pick<TaskRecord, "id">, name: string): string[] => [name, `card-${id}-${name}`];
+
+export function crewmateCards(store: Pick<CardStore, "files"> & { index: Pick<CardIndex, "list" | "placesOf"> }): CrewmateCards {
+  const isOwn = ({ id }: TaskRecord, place: CardPlace): boolean => {
+    const read = store.files.read(place);
+    return read.status === "ok" && read.saved.card.taskId === id;
   };
-  const idsOf = ({ crewmate }: TaskRecord, name: string): string[] =>
-    crewmate ? [name, `card-${writerOf({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, undefined).scope}-${name}`] : [name];
   return {
-    open(task) {
-      const owner = ownerOfProject(task.projectId);
-      return store.index
-        .list({ owner, state: "open" })
-        .cards.flatMap((row) => (row.status === "ok" && isOwn(task, { owner, cardId: row.cardId }) ? [{ id: row.cardId, decides: row.kind !== "note" }] : []));
-    },
+    open: ({ id, projectId }) =>
+      store.index
+        .list({ owner: ownerOfProject(projectId), state: "open" })
+        .cards.flatMap((row) => (row.status === "ok" && row.taskId === id ? [{ id: row.cardId, decides: row.kind !== "note" }] : [])),
     named: (task, name, cards) => cards.find(({ id }) => idsOf(task, name).includes(id)),
     closed: (task, name) => idsOf(task, name).some((id) => store.index.placesOf(id).some((place) => isOwn(task, place))),
   };

@@ -1,0 +1,54 @@
+// The texts Crew types into agents about a crewmate's merge card and what became of its press. The body of each is
+// Infinitary's wake; the first lines are Crew's.
+
+import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
+import { discardedText } from "../process/ported/core/orchestrator/settleWords.ts";
+import { renderWake, type WakeFacts } from "../process/ported/core/orchestrator/wakes.ts";
+import { CARD_COMMAND } from "../cards/cardCall.ts";
+import type { HeldWhy } from "../cards/heldMerge.ts";
+import { crewmateLine, starterLine } from "./newsTexts.ts";
+import type { MergeOffer, TaskRecord } from "./record.ts";
+
+type Named = Pick<TaskRecord, "id" | "key" | "title">;
+
+const wake = (facts: WakeFacts): string => withAppToolWords("commands", () => renderWake({ facts }));
+
+/** How a crewmate shows its card again; Infinitary has a command of its own for it. */
+const showAgain = (cardId: string): string => `Show the card again with \`${CARD_COMMAND} emit\` and the id ${cardId}, once its body says what the branch holds now.`;
+
+/** Tells a crewmate that its card lost its Merge, since the branch is not what the card shows. */
+export function behindText(task: Named, offer: MergeOffer, held: { why: HeldWhy; current?: string }): string {
+  const { cardId, head } = offer;
+  if (held.why === "committed") {
+    const { current } = held;
+    return `${crewmateLine(task.key)} ${showAgain(cardId)}\n\n${wake({ kind: "merge-card-behind", lane: "crewmate", card: cardId, task: { id: task.key, title: task.title }, why: "committed", shown: head, ...(current !== undefined ? { current } : {}) })}`;
+  }
+  if (held.why === "gone") return `${crewmateLine(task.key)}\n\nYour branch is gone, so your merge card ${cardId} has nothing to merge and lost its Merge button. Say in your report what became of it.`;
+  return `${crewmateLine(task.key)}\n\nYour merge card ${cardId} shows ${head.slice(0, 7)}, and your worktree has changes that are not committed. A merge would leave them out, so the card has no Merge button now. Commit what belongs to the work and take the rest back. ${showAgain(cardId)} With nothing new to commit, Merge returns by itself when your turn ends.`;
+}
+
+const captainSaid = (words: string | undefined): string => (words ? ` The captain said with it: ${words}` : "");
+
+/** Tells a crewmate that its branch landed and its task goes on. */
+export function landedText(task: Named & Pick<TaskRecord, "branch">, { commit, words }: { commit: string | null; words?: string | undefined }): string {
+  const text = `Your branch ${task.branch ?? ""} and its worktree are made again from main, in the same folder.${captainSaid(words)}`;
+  return `${crewmateLine(task.key)} It landed on main here, and there is no pull request.\n\n${wake({ kind: "merge-continued", ok: true, change: `branch ${task.branch ?? ""}`, ...(commit !== null ? { head: commit.slice(0, 7) } : {}), text })}`;
+}
+
+/** Tells a crewmate that the press on its card could not be carried out. */
+export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId, why, drop, words }: { cardId: string; why: string; drop: boolean; words?: string | undefined }): string {
+  const card = `Your card ${cardId} is open again.${captainSaid(words)}`;
+  if (drop) return `${crewmateLine(task.key)}\n\nThe captain chose Discard on your card, and Crew did not drop your branch. ${why} ${card} Do not go on with the work: put right what stood in the way, and end your turn.`;
+  return `${crewmateLine(task.key)}\n\n${wake({ kind: "merge-continued", ok: false, change: `branch ${task.branch ?? ""}`, text: `${why} ${card} Put right what stood in the way on your branch, and show the card again if the branch changed.` })}`;
+}
+
+/** Tells the agent that started a crewmate what became of a press that did not merge. */
+export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined }): string {
+  const { chose, why, back = false, words } = outcome;
+  const said = why === undefined ? discardedText() : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
+  return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome: `${said}${captainSaid(words)}` })}`;
+}
+
+/** Wakes a crewmate whose task waited on one that has closed. */
+export const dependencyClosedText = (waiter: Named, { key, title }: Named, closed: "done" | "dropped"): string =>
+  `${crewmateLine(waiter.key)}\n\n${wake({ kind: "dependency-closed", dependency: { key, title }, closed, wait: "blocks" })}`;

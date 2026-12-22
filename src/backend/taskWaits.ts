@@ -13,7 +13,8 @@ export const allTasks = (files: TaskFiles, index: TaskIndex): TaskRecord[] =>
     return read.status === "ok" ? [read.task] : [];
   });
 
-const taskOfId = (files: TaskFiles, index: TaskIndex, id: string): TaskRecord | undefined => {
+/** The task of this id, when its file can be read. */
+export const taskOfId = (files: TaskFiles, index: TaskIndex, id: string): TaskRecord | undefined => {
   const row = index.named(id).find((each) => each.id === id);
   const read = row && files.read(folderOfPath(row.path));
   return read?.status === "ok" ? read.task : undefined;

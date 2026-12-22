@@ -14,16 +14,16 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them |
-| the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
-| the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts crewmates, reads their tasks and sends them messages, by asking the backend |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; carries out Merge, Discard and Done on a crewmate's card |
+| the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
+| the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, reads their tasks and sends them messages, by asking the backend |
 | the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend |
 
 The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts` and `src/tasks/api.ts`; what they do is
 in [modules/cards](modules/cards.md) and [modules/tasks](modules/tasks.md). The backend also writes the
 workspace's cards and tasks folders, a project's `.crew/` and the app's state folder directly, reads a
-project's repository with `git`, has `pomade-git` make and remove a crewmate's worktree and branch
+project's repository with `git`, has `pomade-git` make, merge and remove a crewmate's worktree and branch
 (`src/backend/git.ts`), and with Pomade closed leaves a notice's withdrawal in Pomade's queue (`pomade-kit/node`).
 Other apps may call an API of Crew's for its reads alone; a method that is not one answers Crew's commands and
 frames only (`src/backend/closedToOthers.ts`).
@@ -38,6 +38,7 @@ What Crew asks of Pomade. A capability is one the manifest declares; an event is
 | UI | `strip.setBadge` | the count on the icon | none |
 | UI | `tabs.openApp`, `tabs.close` | a card or the settings in the tab; the empty tab gives way | none |
 | UI | `pictures.show`, `tabs.openFile` | a card's picture large, or in a tab | `tabs.open` |
+| UI | `tabs.openLink` | a link in a card's body | `tabs.open` |
 | UI | `files.reveal` | "Show in files" for a card file Crew cannot read | `files.read` |
 | UI | `state.get`, `state.set`, `state.changed` | the card's width, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
@@ -47,11 +48,12 @@ What Crew asks of Pomade. A capability is one the manifest declares; an event is
 | backend | `agentTabs.sendText` | an answer or a message, typed into the agent's session; a crewmate's report, typed into the session that started it | `agentTabs.write` |
 | backend | `agentTabs.launch` | a crewmate's tab, in the background | `tabs.open` |
 | backend | `agentTabs.setTitle` | the task's key and title on it | `agentTabs.write` |
-| backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent" | `tabs.open` |
+| backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent"; a crewmate comes back, in the background | `tabs.open` |
+| backend | `agentTabs.close` | a crewmate's session ends, for a landing or `pomade-crew stop`: only in a tab Crew opened, never at work | `agentTabs.write` |
 | backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
-| backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone | none |
-| backend | `agentTab.changed` | a text that waits for that agent is tried again; the sessions of a crewmate and of the agent that started it are followed; a crewmate's turn begins or ends | none |
-| commands | `apps.call` of Crew's own API | cards: emit, show, list, search; crewmates: start, list, show, send; a crewmate's own: report, progress, followup, tasks | none |
+| backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone, landings go on | none |
+| backend | `agentTab.changed` | a text that waits for that agent is tried again; the sessions of a crewmate and of the agent that started it are followed; a crewmate's turn begins or ends; a landing that waits is tried again | none |
+| commands | `apps.call` of Crew's own API | cards: emit, close, reply, revise-action, show, list, search; crewmates: start, list, show, send, stop; a crewmate's own: report, progress, followup, tasks | none |
 
 ## Stack
 
@@ -68,7 +70,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/`; `core/`: the shared elements and hooks |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/tasks/` | what the backend and the commands share about tasks: the record and its file, the API's types, the start call and a crewmate's calls, which report is told to whom (`reportSort.ts`), and the texts a crewmate reads and an agent is answered or told (Node only) |
-| `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, its calls and its turns, the API and who may call it |
+| `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, its calls and its turns, its merge cards (`mergeCards.ts`) and their landing (`landings.ts`, `taskLandings.ts`), the API and who may call it |
 | `src/command/` | the commands `pomade-crew-card` (`cli.ts`), `pomade-crew` (`crewCli.ts`) and `pomade-crew-task` (`taskCli.ts`), and what they share |
 | `src/backend/privateCopies/` | the check that no copy of a private file lands or is pushed: which files of a branch, or of its whole history, are copies of files in the folders the caller names (`privateCopies.ts`), by content or by git's own measure of likeness (`similarity.ts`), and the commit that takes them out (`takeOut.ts`). Text pasted into another file is not seen |
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/` |
@@ -298,7 +300,8 @@ instead, read from TypeScript's parse of the upstream copy (`src/process/frame/l
 
 - The row names each text by the upstream line its expression starts on. The expression is the
   outermost one starting on that line that words a text: a string, a template, a conditional, a `+`,
-  `??` or `||` of them, an array literal or `[...].join(...)`. It must hold a string or a template.
+  `??` or `||` of them, an array literal or `[...].join(...)`. It must hold a string or a template. Of several
+  on one line, it is the one that reads the inputs the row names.
 - It is copied as the upstream lines that hold it, whole: its first line keeps upstream's indentation and
   drops what precedes the expression on that line (`return `, `text: `), its last line ends at the
   expression's end. No sentence is retyped, rejoined or reindented, and the comparison proves the copy.

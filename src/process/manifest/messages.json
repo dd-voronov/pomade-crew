@@ -115,8 +115,8 @@
       "state": "ported",
       "ported": "src/process/ported/core/orchestrator/cardMutationText.ts",
       "cut": {
-        "lines": [[2, 57], [72, 113]],
-        "why": "Only the name of a card line's writer, which a response refusal reads, is ported here; the rest of the file is words of card changes, read with the card tool."
+        "lines": [[2, 2], [79, 85]],
+        "why": "What the first mate's own line on its own card did is left out: Crew's first mate has no cards of its own."
       },
       "plumbing": [
         {
@@ -124,9 +124,9 @@
             "import type { CardMessage, CardMutation } from \"@shared/cards\";"
           ],
           "ported": [
-            "import type { CardMessage } from \"../../../local/shared/cards.ts\";"
+            "import type { CardMessage, CardMutation } from \"../../../local/shared/cards.ts\";"
           ],
-          "why": "CardMessage is a type the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
+          "why": "CardMessage and CardMutation are types the ported part of shared/cards.ts leaves out, served by Crew's stand-in."
         }
       ]
     },

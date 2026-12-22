@@ -63,11 +63,11 @@ describe("the skill on cards", () => {
     const own = text.slice(text.indexOf("## Reading the rules below"), text.indexOf("## The rules: how to call"));
     const rules = text.slice(text.indexOf("## The rules: how to call"));
     // Each is in the rules an agent reads below, so Crew's own part has to speak of it.
-    for (const promise of ["pomade-crew-card close", "at your next report", "data-inf-draft", "data-inf-action", "data-inf-copy", "data-inf-tradeoff", "inf.stage", "<script>"]) {
+    for (const promise of ["at your next report", "data-inf-draft", "data-inf-action", "data-inf-copy", "data-inf-tradeoff", "inf.stage", "<script>"]) {
       expect(rules, promise).toContain(promise);
       expect(own, promise).toContain(promise);
     }
-    for (const kind of ["close", "event", "word"] as const) {
+    for (const kind of ["event", "word"] as const) {
       expect(own).toContain(`\`${kind}\``);
       expect(buttonRefusal([{ id: "later", label: "Later", until: { kind } }]), kind).toContain("Card refused");
     }

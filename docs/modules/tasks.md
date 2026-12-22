@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, how its work lands, is dropped or ends, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -11,11 +11,14 @@ A task is one piece of work with one crewmate: an agent of Pomade's roster, in a
 worktree of its own. An agent in a Pomade terminal starts one with `pomade-crew start`; the crewmate reports
 with `pomade-crew-task`, and the session that started it hears of it.
 
+The Owner's Merge on the crewmate's card lands the work: Crew does it, not the agent.
+
 ```
 agent → pomade-crew start → Pomade's broker → backend → worktree and branch (pomade-git)
       → the crewmate's texts → its tab (agentTabs.launch) → task.json → index
 crewmate → pomade-crew-task report → backend → history.jsonl, report-<n>.md
          → the turn ends (agentTab.changed) → the starting session (agentTabs.sendText)
+Merge on its card → backend → the crewmate ends (agentTabs.close) → pomade-git merge, remove → the task closes
 ```
 
 ## Where a task lives
@@ -25,7 +28,7 @@ crewmate → pomade-crew-task report → backend → history.jsonl, report-<n>.m
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up) |
+| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped` |
 | `crewmate.md`, `brief.md` | what the crewmate was given to read; a follow-up has its `brief.md` from its filing |
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
@@ -44,6 +47,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `resultSchema?` | the JSON Schema a report's `result` must fit |
 | `waitsOn?` | the ids of the tasks it waits on; one that is closed holds nothing |
 | `discoveredFrom?`, `testPath?` | a follow-up's: the id of the task it was found in; the failing test it is about |
+| `offers?` | what each open merge card offers: `{ cardId, head, after, subject, body, lookedAt?, leftOut?, held? }` ("The merge card") |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
 | `repoDir?`, `worktreeDir?`, `branch?` | the folders relative to the workspace |
@@ -99,6 +103,7 @@ goal, the constraints, the delivery, the rigor. It ends with one passage of Crew
 - where the project's main folder is, that the files git ignores are there, to read what the brief names, and
   to hand back in the report what has to change outside the worktree;
 - to commit on its branch, and never to push, open a pull request or merge: Crew does that;
+- to show its merge card when the work is done, and what Merge then does;
 - that `pomade-crew` is not for it;
 - the commands the ported texts name that Crew does not install: `COMMAND_INVENTORY` less the manifest's
   commands, so the list shortens as commands are built;
@@ -169,6 +174,78 @@ waits for and its result. Of a report over 10,000 characters, or one that does n
 the rest, it has the start and the path of `report-<n>.md`. The text is kept and tried again until the session
 takes it (`src/backend/keptTexts.ts`, the folder `news`).
 
+## The merge card
+
+A crewmate's card belongs to its task: the ids start with the task's id, the card names the task, and the head
+shows its key and title. The rest of a card is in [cards](cards.md).
+
+`src/backend/mergeCards.ts` fixes what a merge card offers when it goes up, in the record's `offers`:
+
+| Field | |
+|---|---|
+| `head` | the version of the branch the card shows; its Merge lands this one and no other |
+| `after` | `close` or `continue`: what the merge leaves of the task |
+| `subject`, `body` | the message of the commit on main: `--squash-subject` and `--squash-body`, else the branch's one commit's, else the card's title over the subjects of its commits |
+| `lookedAt?`, `leftOut?` | the commit that was looked at, and the files kept out of it, `{ path, hash, original }` each |
+| `held?` | why the card has no Merge now |
+
+- **Refused at `emit`,** with nothing shown: a task that delivers an answer or an operation; a merge that closes a
+  task which waits on open work; a branch with nothing to merge; changes that are not committed; a press on
+  another card of the task that is being carried out.
+- **Behind.** When a crewmate's turn ends, and at a press, Crew looks at the branch. After a newer commit, with
+  changes that are not committed, or with the branch gone, the card's Merge is taken off and a line on top of the
+  body says why (`src/cards/heldMerge.ts`); the crewmate is told once. Merge is back when the card is shown
+  again, or when the branch is what the card shows again.
+- **A step before the card** (`BeforeMergeCard`, does nothing by default) may add one commit of Crew's and name the
+  new head, or refuse the card with a reason.
+
+## Landing
+
+A press on Merge, Discard, or Done on the answer to a task is one operation of several steps
+(`src/backend/landings.ts`). It is kept in `<app state>/landings/<owner>/<key>-<id>.json` before the card takes
+the press and after every step, so a stop of the backend loses nothing: at the next start it goes on from the
+step the file names. Every step may be done twice, and does nothing the second time. A task has one operation at
+a time, whichever of its cards is pressed.
+
+| Kept | After it | A start then |
+|---|---|---|
+| `asked` | the press is about to be on the card | ends the crewmate; forgets the operation when the card does not hold the press |
+| `ended` | the crewmate's session is ended and its tab closed | does the step before the merge |
+| `prepared` | the versions are known | checks the branch and merges; `pomade-git` answers a merge that is there already with its commit |
+| `merged` | the work is one commit on main | removes the branch and the worktree |
+| `removed` | they are gone | makes them again when the task goes on, else writes the outcome |
+| `renewed` | they are there again, from main | writes the outcome |
+| `settled` | the outcome is on the task | brings the crewmate back, when the task goes on |
+| `refused` | it cannot be done, and nothing was | opens the card again |
+| `raised` | the card asks again | brings the crewmate back with the reason |
+
+**What the steps do** is `src/backend/taskLandings.ts`:
+
+- **Ending the crewmate** (`endCrewmate.ts`) goes through `agentTabs.close`, which ends no agent at work, none
+  that waits for the Owner or has their unsent text, and closes no tab Crew did not open.
+- **Right before the merge** the branch is looked at again: it has to be at the card's version, or at the one
+  commit Crew added on top of it, with everything committed.
+- **A merge that fails** leaves main's commit and files as they were. The card is open again as its next revision,
+  with the reason in its thread; the crewmate's session is resumed in the background and told why, and so is the
+  agent that started it.
+- **Discard** ends the task as `dropped` and tells the agent that started it. It drops no changes that are not
+  committed, and waits while another agent is in the worktree.
+- **Done** ends a task that delivers an answer. The branch goes when it holds nothing that is not on main, else
+  it stays.
+- **A task that closes** takes back its other open cards, wakes the crewmates whose tasks wait on it, and raises
+  the cards that were put off until then. Nothing more is asked of its crewmate.
+
+**What it waits for** is tried again when any agent's tab changes, when Pomade is ready and every 10 seconds, and
+the card says it: the crewmate's turn, the Owner's answer or text in its terminal, a tab to close, an agent at
+work in the project's folder, another git operation, Pomade itself. Once the work is on main, everything that
+stands in the way is waited for.
+
+**Two steps of their own,** functions given to `crewParts` (`src/backend/crewParts.ts`), do nothing by default:
+
+- `BeforeMerge` runs after the press with the crewmate ended, and may add one commit on top of the card's version.
+- `merges` maps a delivery to its `MergeWay`, which puts a version on main. `local-only` is `pomade-git merge`; a
+  delivery with none is refused.
+
 ## Check-backs and turns with no report
 
 - **`check_back`** counts from the end of the turn and types a wake into the crewmate's session at its time. A
@@ -177,6 +254,9 @@ takes it (`src/backend/keptTexts.ts`, the folder `news`).
   later, or 20 after the end when its tab is closed or its agent has exited, the session that started it is told,
   once. Then nothing until the crewmate has a turn of its own. Nobody is asked while the task waits on open
   work or a card of the crewmate's is open, nor after a report that said `finished`.
+
+Crew's own ending of a crewmate is no quiet turn: nobody is asked, and nobody is told. A task that closes has
+nothing kept of its turns.
 
 What is known of the turns is in the app's machine-local state, `turns/<owner>/<key>-<id>.json`.
 
@@ -191,6 +271,7 @@ What is known of the turns is in the app's machine-local state, `turns/<owner>/<
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its crewmate, its worktree, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
+| `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
 
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
 everywhere. `start` waits up to 60 seconds; past that it says to look at `list` before starting again.
@@ -210,14 +291,17 @@ A verb the ported texts name and Crew does not have (`program`) answers that it 
 ## The API
 
 Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
-`tasks.query` answer every caller; `tasks.start`, `tasks.send`, `tasks.report`, `tasks.progress` and
+`tasks.query` answer every caller; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.report`, `tasks.progress` and
 `tasks.followup` Crew alone ([cards](cards.md), "The API").
 
 ## Tests
 
 - Unit: the record, the index, a start's rules with git and Pomade set by the test, `.crew/` with real git, the
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
-  a crewmate's turns on a clock the test sets, a test a method of the API.
+  a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
+  of git, a test a method of the API.
+- `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
+  killed during a landing.
 - `e2e/crewmates.spec.ts`: the built command and backend, a real repository, the kit's fake host, and a
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
@@ -228,8 +312,11 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.
-- A task that closes does not wake the ones that wait on it: nothing closes a task yet.
+- A crewmate that is resumed runs in its agent's normal mode, not Full autonomy: `agentTabs.resume` takes no mode.
+- A commit made between the last look at the branch and the merge lands with it. The crewmate is ended by then, so
+  only another hand makes one.
+- A landing is kept on one Mac. A press made there does not go on from another.
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
-- The ported texts name things Crew does not have: `responses`, a merge card, `link_tasks`, `settle_task`.
+- The ported texts name things Crew does not have: `responses`, `link_tasks`, `settle_task`.
 - `tasks` lists 100 at most, with no next page.
 - No event tells that a task changed; nothing on the screen shows one.

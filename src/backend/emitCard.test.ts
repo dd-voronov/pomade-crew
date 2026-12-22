@@ -63,7 +63,7 @@ describe("emitCard", () => {
     const store = testStore();
     emit(store, { id: "flour", actions: CHOICES });
     const other = writerOf({ tabId: "tab-2", sessionId: "s-2" }, undefined);
-    expect(refusalOf(emit(store, { id: ID }, { writer: other }))).toContain("is someone else's");
+    expect(refusalOf(emit(store, { id: ID }, { writer: other }))).toContain("another agent put it up, and in Crew a card is its author's alone. Put up a card of your own under another id");
 
     const read = store.files.read(place);
     if (read.status !== "ok") throw new Error(read.status);
@@ -108,7 +108,6 @@ describe("emitCard", () => {
   it.each<[string, Partial<NonNullable<EmitCardParams["actions"]>[number]>, string]>([
     ["opens a page", { effect: { kind: "open", target: "settings" } }, "Crew opens none from a card. Drop its effect"],
     ["sends a write", { effect: { kind: "request_write", ask: "w-1" } }, "Crew sends none. Drop its effect"],
-    ["waits for a task", { until: { kind: "close", task: "T-1" } }, "Crew has no tasks. Give its until kind date"],
     ["waits for an event", { until: { kind: "event", integration: "github", event: "merged" } }, "Crew hears of none. Give its until kind date"],
     ["waits for the captain's word", { until: { kind: "word" } }, "no way for them to ask. Give its until kind date"],
   ])("refuses a button that %s, since its press would do nothing", (_what, over, words) => {
@@ -117,6 +116,13 @@ describe("emitCard", () => {
     expect(refusal).toMatch(/^Card refused: action "wait" .* Nothing was shown\.$/);
     expect(refusal).toContain(words);
     expect(store.files.paths()).toEqual([]);
+  });
+
+  it("takes a button that puts the card off until a task closes, when there is that task", () => {
+    const awaitedTask = (ref: string) => (ref === "QUIZ-2" ? { id: "00000002", key: "QUIZ-2", closed: false } : undefined);
+    const after = (task: string): Emitted => emit(testStore(), { id: "flour", actions: [CHOICES[0]!, { ...CHOICES[1]!, until: { kind: "close", task } }] }, { facts: { awaitedTask } });
+    expect(after("QUIZ-2")).toMatchObject({ status: "shown" });
+    expect(refusalOf(after("QUIZ-9"))).toContain("QUIZ-9");
   });
 
   it("takes a button that puts the card off to a time still to come", () => {

@@ -26,6 +26,7 @@ import { planCounts, readPlan } from "../tasks/plan.ts";
 import { TASK_FILE, TASK_FORMAT, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { CrewmateCards, OpenCard } from "./crewmateCards.ts";
 import type { CrewmateTurns } from "./crewmateTurns.ts";
+import { type OwnTask, taskOfCaller } from "./ownTasks.ts";
 import { BRIEF_FILE, type Starts } from "./startCrewmate.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
@@ -65,26 +66,15 @@ type ReportParams = {
 };
 type FollowupParams = { title: string; short_title?: string; goal: string; why: string; blocks_me?: boolean; test_failure?: boolean; test_path?: string };
 
-/** The task of the crewmate that calls, and its folder. */
-type Own = { folder: string; task: TaskRecord };
-
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 export function crewmateCalls({ files, index, cards, turns, starts, now = Date.now }: CrewmateCallsOptions): CrewmateCalls {
-  /** The caller's own task: by the session in its tab, or by the tab while the crewmate's session is not known. */
-  const ownTask = ({ tabId }: Caller, tabs: readonly AgentTabInfo[]): Own => {
-    const session = tabs.find((tab) => tab.tabId === tabId)?.sessionId ?? null;
-    const own = index.list({}).tasks.filter(
-      (row) =>
-        row.status === "ok" && ((session !== null && row.sessionId === session) || (row.tabId === tabId && (session === null || row.sessionId === null))),
-    );
-    const row = own.find((each) => each.status === "ok" && each.state === "active") ?? own[0];
-    if (!row) return refuse(`Nothing was recorded. This terminal's agent is no task's crewmate, and \`${CREWMATE_COMMAND}\` records what a crewmate says of its own task.`);
-    const folder = folderOfPath(row.path);
-    const read = files.read(folder);
-    if (read.status !== "ok") return refuse(`Nothing was recorded. The file of task ${row.key} cannot be read.`);
-    if (read.task.status !== "active") return refuse(`Nothing was recorded. Your task ${row.key} is ${read.task.status}.`);
-    return { folder, task: read.task };
+  const ownTask = (caller: Caller, tabs: readonly AgentTabInfo[]): OwnTask => {
+    const own = taskOfCaller(files, index, caller, tabs);
+    if (!own) return refuse(`Nothing was recorded. This terminal's agent is no task's crewmate, and \`${CREWMATE_COMMAND}\` records what a crewmate says of its own task.`);
+    if ("broken" in own) return refuse(`Nothing was recorded. The file of task ${own.broken} cannot be read.`);
+    if (own.task.status !== "active") return refuse(`Nothing was recorded. Your task ${own.task.key} is ${own.task.status}.`);
+    return own;
   };
 
   const put = (task: TaskRecord): void => {
@@ -207,7 +197,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     return receipt.join(" ");
   };
 
-  const report = ({ folder, task }: Own, params: ReportParams): string => {
+  const report = ({ folder, task }: OwnTask, params: ReportParams): string => {
     const text = params.text.trim();
     if (text === "") refuse(INTAKE.reportTextRequired());
     const implausible = implausibleReport(text);
@@ -227,7 +217,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     return receiptOf(task, params, declared, { waits, linked, open, told });
   };
 
-  const progress = ({ folder, task }: Own, params: { text: string; plan?: unknown }): string => {
+  const progress = ({ folder, task }: OwnTask, params: { text: string; plan?: unknown }): string => {
     const text = oneLine(params.text);
     if (text === "") refuse(INTAKE.progressTextRequired());
     const plan = params.plan === undefined ? undefined : readPlan(params.plan);
@@ -238,7 +228,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     return plan ? INTAKE.progressNotedWithPlan(planCounts(plan.items)) : INTAKE.progressNoted();
   };
 
-  const followup = ({ folder, task: origin }: Own, params: FollowupParams): string => {
+  const followup = ({ folder, task: origin }: OwnTask, params: FollowupParams): string => {
     const [title, goal, why] = [params.title.trim(), params.goal.trim(), params.why.trim()];
     if (title === "") refuse(INTAKE.followupTitleRequired());
     const titleRefused = taskTitleRefusal(title);
@@ -291,7 +281,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
 
   /** A call checked for its shape, then answered in the words of an agent whose tools are commands. */
   const answering =
-    <Params>(verb: string, call: { parameters: typeof REPORT_CALL.parameters }, answer: (own: Own, params: Params) => string, loose?: string) =>
+    <Params>(verb: string, call: { parameters: typeof REPORT_CALL.parameters }, answer: (own: OwnTask, params: Params) => string, loose?: string) =>
     (caller: Caller, params: unknown, tabs: readonly AgentTabInfo[]): CrewmateAnswer => {
       // The field `loose` has a refusal of its own.
       const checked = loose !== undefined && typeof params === "object" && params !== null ? Object.fromEntries(Object.entries(params).filter(([name]) => name !== loose)) : params;

@@ -6,7 +6,7 @@
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { sentWords, startedWords } from "../tasks/answerWords.ts";
-import { type ListedTask, type SendAnswer, type StartAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
+import { type ListedTask, type SendAnswer, type StartAnswer, type StopAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
 import { TASK_STATES } from "../tasks/record.ts";
 import { START_CALL, TASK_COMMAND } from "../tasks/taskCall.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
@@ -54,6 +54,9 @@ function listAnswer({ count, tasks }: TaskList, none: string): Record<string, un
   };
 }
 
+/** What the Owner added to a press, after what became of it. */
+const saying = (words?: string): string => (words === undefined || words === "" ? "" : `; the captain said: ${words}`);
+
 function eventLine(event: TaskEvent): Record<string, unknown> {
   switch (event.kind) {
     case "started":
@@ -66,6 +69,14 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
       return { at: time(event.at), event: "progress", text: event.text };
     case "followup":
       return { at: time(event.at), event: "follow-up filed", text: `${event.key} ${event.title}${event.blocks ? " (this task waits on it)" : ""}` };
+    case "landed":
+      return { at: time(event.at), event: "landed", text: `${event.commit === null ? "nothing was left to merge" : `on main as ${event.commit.slice(0, 7)}: ${event.subject}`}${saying(event.words)}` };
+    case "discarded":
+      return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${saying(event.words)}` };
+    case "closed":
+      return { at: time(event.at), event: "closed", text: `its answer was read${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${saying(event.words)}` };
+    case "stopped":
+      return { at: time(event.at), event: "stopped", text: "its crewmate's session was ended" };
     case "filed":
       return { at: time(event.at), event: "filed", text: `found in ${event.origin}: ${event.why}` };
   }
@@ -121,6 +132,8 @@ const LIST = "list [--state <state>] [--all] [--limit <n>]";
 const SHOW = "show <task>";
 const SEND = "send <task> <text>";
 
+const STOP = "stop <task>";
+
 const refuseList = (message: string): never => {
   throw new AxiError(message, "VALIDATION_ERROR", [`${TASK_COMMAND} ${LIST}`, ...Object.entries(LIST_FLAGS).map(([flag, { help }]) => `${flag}: ${help}`)]);
 };
@@ -154,13 +167,20 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     if (sent.status === "delivered" || sent.status === "waiting") return { result: sentWords(sent) };
     throw new AxiError(sent.status === "refused" ? sent.refusal : `Nothing was sent. The task's file cannot be read: ${sent.reason}`, "REFUSED");
   }),
+  stop: ownCommand(STOP, "End an idle crewmate's session and close its tab. The task, its branch and its worktree stay.", {}, async ({ positional }, { ask, caller }) => {
+    const [task, ...more] = positional;
+    if (task === undefined || more.length > 0) throw new AxiError("stop takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${STOP}`]);
+    const made = named<Exclude<StopAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.stop, { task, caller })) as StopAnswer);
+    if (made.status === "stopped") return { result: made.already ? `The crewmate of ${made.key} was not running.` : `Stopped the crewmate of ${made.key}. Its task, branch and worktree stay.` };
+    throw new AxiError(made.status === "refused" ? made.refusal : `Nothing was stopped. The task's file cannot be read: ${made.reason}`, "REFUSED");
+  }),
 };
 
 const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "Start crewmates, list and read their tasks, and send them messages.",
+      description: "Start crewmates, list and read their tasks, send them messages, and stop them.",
       verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }],
     },
   ],

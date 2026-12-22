@@ -6,7 +6,8 @@ import type { SQLInputValue } from "node:sqlite";
 import { cardIndexEntry, cardPaths, type CardOwner, cardPlaceOf, type CardPlace, type CardState, parseCardFile } from "pomade-kit/cards";
 
 import type { CardList, CardRow } from "../cards/api.ts";
-import { comesBackAt } from "../cards/putOff.ts";
+import { shownKind } from "../cards/shownKind.ts";
+import { comesBackAfter, comesBackAt } from "../cards/putOff.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
 import { openFileIndex, type Values } from "./fileIndex.ts";
 import { decodeEntities } from "./htmlTags.ts";
@@ -26,7 +27,8 @@ const SCHEMA = `
     task_id TEXT, session TEXT, revision INTEGER,
     created_at INTEGER, revised_at INTEGER, closed_at INTEGER,
     answer_button TEXT, answer_label TEXT, answer_words TEXT,
-    comes_back_at INTEGER           -- when a card its answer put off is raised again
+    comes_back_at INTEGER,          -- when a card its answer put off is raised again
+    comes_back_after TEXT           -- the id of the task whose close raises it again
   );
   CREATE INDEX cards_owner ON cards (owner_kind, owner_id, state);
   CREATE INDEX cards_card_id ON cards (card_id);
@@ -45,6 +47,8 @@ export type CardIndex = {
   search(words: string, query: CardQuery): CardList;
   /** The answered cards that come back, and when, the soonest first. */
   putOffs(): { place: CardPlace; at: number }[];
+  /** The answered cards that come back once a task has closed, by the task's id. */
+  putOffsUntilClosed(): { place: CardPlace; task: string }[];
   /** Every place a card of this id is in. */
   placesOf(cardId: string): CardPlace[];
   close(): void;
@@ -83,7 +87,7 @@ function rowOf(path: string, text: string): Values {
     status: "ok",
     card_id: entry.cardId,
     title: entry.title,
-    kind: entry.kind,
+    kind: shownKind(read.saved.card),
     state: entry.state,
     related_projects: JSON.stringify(entry.relatedProjects),
     task_id: entry.taskId,
@@ -96,6 +100,7 @@ function rowOf(path: string, text: string): Values {
     answer_label: entry.answerLabel,
     answer_words: entry.answerWords,
     comes_back_at: comesBackAt(read.saved) ?? null,
+    comes_back_after: comesBackAfter(read.saved) ?? null,
   };
 }
 
@@ -197,6 +202,11 @@ export function openCardIndex(file: string, files: CardFiles): CardIndex {
       (db.prepare("SELECT path, comes_back_at AS at FROM cards WHERE comes_back_at IS NOT NULL ORDER BY comes_back_at, path").all() as { path: string; at: number }[]).flatMap(({ path, at }) => {
         const place = cardPlaceOf(path);
         return place ? [{ place, at }] : [];
+      }),
+    putOffsUntilClosed: () =>
+      (db.prepare("SELECT path, comes_back_after AS task FROM cards WHERE comes_back_after IS NOT NULL ORDER BY path").all() as { path: string; task: string }[]).flatMap(({ path, task }) => {
+        const place = cardPlaceOf(path);
+        return place ? [{ place, task }] : [];
       }),
     placesOf: (cardId) =>
       (db.prepare("SELECT path FROM cards WHERE card_id = ? ORDER BY path").all(cardId) as { path: string }[]).flatMap(({ path }) => {

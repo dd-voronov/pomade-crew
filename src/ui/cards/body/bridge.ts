@@ -78,7 +78,7 @@ ${QUESTIONS_SCRIPT}
     const link = event.target.closest?.("a, area");
     if (link) {
       event.preventDefault();
-      const href = link.getAttribute("href");
+      const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
       if (href) send({ type: "link", href });
       return;
     }
@@ -106,4 +106,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-UAMINMcMXs9zwc4at0KfnWMp/NUa8iue7d69C62BBDw=";
+export const BRIDGE_HASH = "sha256-OmBjTeLIetB1LhBfBDy/xK+uXxKkR7gN5glsg6DflnY=";

@@ -257,12 +257,18 @@ test("show takes the short id, and prints whether the card asks, its buttons in 
 
 test("show prints an answer whole that was too long to send whole", async ({ crew }) => {
   const cardId = idOf((await crew.card(["emit", "--id", "flour", ...NOTE])).stdout);
-  const words = "w".repeat(20_000);
-  expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "note-done", words }, AS_CREW)).toMatchObject({ status: "answered" });
+  const answer = { cardId, revision: 1, button: "note-done" };
+  expect(await crew.fake.callApi("cards.answer", { ...answer, words: "w".repeat(4001) }, AS_CREW)).toMatchObject({ status: "refused", reason: expect.stringContaining("over the 4,000-character limit") });
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+  // Each answer is within the limit of one, and together they are more than an agent's prompt takes.
+  const words = "w".repeat(4000);
+  const answers = ["a", "b", "c", "d", "e"].map((name) => ({ name, values: [], changed: true, written: name.repeat(3900) }));
+  expect(await crew.fake.callApi("cards.answer", { ...answer, words, answers }, AS_CREW)).toMatchObject({ status: "answered" });
   await expect.poll(() => crew.fake.sentAgentTexts).toHaveLength(1);
   expect(crew.fake.sentAgentTexts[0]?.text).toContain(`Read the whole answer with pomade-crew-card show ${cardId} before you act on it.`);
-  expect(crew.fake.sentAgentTexts[0]?.text).not.toContain(words);
-  expect((await crew.card(["show", cardId])).stdout).toContain(words);
+  expect(answers.filter(({ written }) => crew.fake.sentAgentTexts[0]?.text.includes(written))).not.toHaveLength(answers.length);
+  const { stdout } = await crew.card(["show", cardId]);
+  for (const whole of [words, ...answers.map(({ written }) => written)]) expect(stdout).toContain(whole);
 });
 
 test("an answer kept for an agent reaches its session once the agent can take it", async ({ crew }) => {

@@ -422,11 +422,6 @@
       "reason": "The captain's saved knowledge and its store: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
     },
     {
-      "upstream": "src/core/tasks/taskGraph.ts",
-      "state": "not-ported",
-      "reason": "The task graph: links, waits and what merged, mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."
-    },
-    {
       "upstream": "src/core/storage/taskRecords.ts",
       "state": "not-ported",
       "reason": "The store of the app's tasks: mechanism. Crew holds the types the ported text reads in a stand-in under src/process/local/ at the mirrored path."

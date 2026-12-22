@@ -1,9 +1,10 @@
 // What Crew asks git about a project's repository, and what it has `pomade-git` do there: the command
-// Pomade installs beside Crew's own (Pomade's `docs/contracts/git-operations.md`). Crew itself changes
-// nothing in a repository.
+// Pomade installs beside Crew's own (Pomade's `docs/contracts/git-operations.md`). The one change Crew makes
+// itself is `discard`, since `pomade-git` removes no branch whose work is not in main. Nothing here pushes, and
+// nothing is forced.
 
 import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { pomadeHome } from "pomade-kit/node";
@@ -15,9 +16,9 @@ const GIT_MS = 10_000;
 
 type Ran = { code: number | null; stdout: string; stderr: string };
 
-function run(command: string, args: string[], timeout: number): Promise<Ran> {
+function run(command: string, args: string[], { timeout, env }: { timeout: number; env: NodeJS.ProcessEnv }): Promise<Ran> {
   return new Promise((done) => {
-    execFile(command, args, { timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(command, args, { timeout, env, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       // `code` is a word when the command could not be run at all.
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : null;
       done({ code, stdout, stderr: stderr || (error?.message ?? "") });
@@ -25,9 +26,14 @@ function run(command: string, args: string[], timeout: number): Promise<Ran> {
   });
 }
 
-const git = (repo: string, ...args: string[]): Promise<Ran> => run("git", ["-C", repo, ...args], GIT_MS);
-
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string };
+
+/**
+ * Why `pomade-git` left a repository as it was. `agents`: an agent is in a folder the operation would change;
+ * `busy`: another operation holds the repository; both pass by themselves. `conflict`: the branch and main
+ * changed the same lines of `files`. `refused`: anything else, such as uncommitted changes on main.
+ */
+export type NotDone = { ok: false; why: "agents" | "busy" | "conflict" | "refused"; reason: string; files: string[] };
 
 export type Git = {
   /** Why a folder cannot be a project crewmates work in: it is not the top of a repository's own checkout. */
@@ -36,14 +42,36 @@ export type Git = {
   branches(repo: string): Promise<string[]>;
   /** Makes a branch from main and its worktree; a failure leaves neither unless the reason says so. */
   worktree(repo: string, branch: string): Promise<Done<{ worktree: string }>>;
-  /** Removes a branch with no work of its own, and its worktree; one that is gone already is done. */
-  remove(repo: string, branch: string): Promise<Done>;
+  /** Removes a branch whose work is in main, and its worktree; one that is gone already is done. */
+  remove(repo: string, branch: string): Promise<{ ok: true } | NotDone>;
+  /** The commit a branch is at; undefined when there is no such branch. */
+  version(repo: string, branch: string): Promise<string | undefined>;
+  /** How many files in a checkout or a worktree have changes that are not committed, new files included. */
+  uncommitted(folder: string): Promise<number>;
+  /** How many commits the branch has that main does not. */
+  ahead(repo: string, branch: string): Promise<number>;
+  /** The messages of those commits, the oldest first. */
+  messages(repo: string, branch: string): Promise<string[]>;
+  /** The parents of a commit. */
+  parents(repo: string, commit: string): Promise<string[]>;
+  /**
+   * Puts the branch's work on main as one commit with this message. A branch that landed already is done, with
+   * the commit it landed as. A failure leaves main and its files as they were.
+   */
+  merge(repo: string, branch: string, message: string): Promise<{ ok: true; commit: string | null } | NotDone>;
+  /**
+   * Drops a branch at `tip` with its worktree, whether or not its work is in main. A worktree with changes that
+   * are not committed, and a branch that is at another commit, are left as they are. The commits stay in the
+   * repository until git clears them away.
+   */
+  discard(repo: string, branch: string, tip: string): Promise<Done>;
 };
 
 export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
-  const pomadeGit = async (op: "worktree" | "remove", repo: string, branch: string, ...flags: string[]): Promise<Done<{ result: GitBranchResult }>> => {
+  const git = (repo: string, ...args: string[]): Promise<Ran> => run("git", ["-C", repo, ...args], { timeout: GIT_MS, env });
+  const pomadeGit = async (op: "worktree" | "merge" | "remove", repo: string, branch: string, ...flags: string[]): Promise<{ ok: true; result: GitBranchResult } | NotDone> => {
     const command = join(pomadeHome(env), HOME_FILES.bin, "pomade-git");
-    const { code, stdout, stderr } = await run(command, [op, repo, branch, ...flags, "--json"], POMADE_GIT_MS);
+    const { code, stdout, stderr } = await run(command, [op, repo, branch, ...flags, "--json"], { timeout: POMADE_GIT_MS, env });
     let output: unknown;
     try {
       output = JSON.parse(stdout);
@@ -53,9 +81,45 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
     const [result] = isGitBranchOutput(output) ? output.results : [];
     if (!result) {
       const said = stderr.trim().split("\n")[0];
-      return { ok: false, reason: `pomade-git ${op} did not answer as Crew expects${code === null ? "" : ` (exit code ${code})`}${said ? `: ${said}` : ""}.` };
+      return { ok: false, why: "refused", files: [], reason: `pomade-git ${op} did not answer as Crew expects${code === null ? "" : ` (exit code ${code})`}${said ? `: ${said}` : ""}.` };
     }
-    return result.status === "done" ? { ok: true, result } : { ok: false, reason: `pomade-git ${op} ${result.status === "skipped" ? "did nothing" : "failed"}: ${result.reason ?? "it gave no reason"}` };
+    if (result.status === "done") return { ok: true, result };
+    const skipped = result.status === "skipped";
+    const agents = result.steps.find(({ step, outcome }) => step === "agents" && outcome === "skipped");
+    return {
+      ok: false,
+      why: skipped ? (agents ? "agents" : "busy") : result.conflicts.length > 0 ? "conflict" : "refused",
+      reason: `pomade-git ${op} ${skipped ? "did nothing" : "failed"}: ${agents?.detail ?? result.reason ?? "it gave no reason"}`,
+      files: result.conflicts,
+    };
+  };
+  const asked = async (what: string, repo: string, ...args: string[]): Promise<string> => {
+    const { code, stdout, stderr } = await git(repo, ...args);
+    if (code !== 0) throw new Error(`git could not ${what} in ${repo}: ${stderr.trim()}`);
+    return stdout;
+  };
+  const versionOf = async (repo: string, branch: string): Promise<string | undefined> => {
+    const { code, stdout, stderr } = await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`);
+    if (code === 0) return stdout.trim();
+    if (code === 1) return undefined;
+    throw new Error(`git could not read the branch ${branch} of ${repo}: ${stderr.trim()}`);
+  };
+  /** Its main branch, found as `pomade-git` finds it. */
+  const mainOf = async (repo: string): Promise<string> => ((await versionOf(repo, "main")) === undefined ? "refs/heads/master" : "refs/heads/main");
+  const worktreeOf = async (repo: string, branch: string): Promise<string | undefined> => {
+    const entry = (await asked("list the worktrees", repo, "worktree", "list", "--porcelain", "-z")).split("\0\0").find((each) => each.split("\0").includes(`branch refs/heads/${branch}`));
+    return entry?.split("\0")[0]?.replace(/^worktree /, "");
+  };
+  /** The commit a branch that is at `tip` landed as, from `pomade-git`'s own record. */
+  const landedAs = async (repo: string, branch: string, tip: string | undefined): Promise<string | null> => {
+    try {
+      const common = (await asked("find its folder", repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim();
+      const landings = JSON.parse(readFileSync(join(common, "pomade-landings.json"), "utf8")) as { branch?: unknown; tip?: unknown; commit?: unknown }[];
+      const found = landings.find((each) => each.branch === branch && each.tip === tip)?.commit;
+      return typeof found === "string" ? found : null;
+    } catch {
+      return null;
+    }
   };
   return {
     async repoProblem(folder) {
@@ -80,10 +144,36 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
       return worktree === null ? { ok: false, reason: "pomade-git worktree named no folder." } : { ok: true, worktree };
     },
     async remove(repo, branch) {
-      const { code } = await git(repo, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`);
-      if (code === 1) return { ok: true };
+      if ((await versionOf(repo, branch)) === undefined) return { ok: true };
       const removed = await pomadeGit("remove", repo, branch);
       return removed.ok ? { ok: true } : removed;
+    },
+    version: versionOf,
+    uncommitted: async (folder) => (await asked("read the changes", folder, "status", "--porcelain", "-z", "--no-renames")).split("\0").filter((entry) => entry !== "").length,
+    ahead: async (repo, branch) => Number(await asked("count the commits", repo, "rev-list", "--count", `${await mainOf(repo)}..refs/heads/${branch}`)),
+    messages: async (repo, branch) =>
+      (await asked("read the commits", repo, "log", "--reverse", "-z", "--format=%B", `${await mainOf(repo)}..refs/heads/${branch}`))
+        .split("\0")
+        .map((message) => message.trim())
+        .filter((message) => message !== ""),
+    parents: async (repo, commit) => (await asked("read a commit", repo, "rev-list", "--parents", "-n", "1", commit)).trim().split(" ").slice(1),
+    async merge(repo, branch, message) {
+      const tip = await versionOf(repo, branch);
+      const merged = await pomadeGit("merge", repo, branch, "--message", message);
+      return merged.ok ? { ok: true, commit: merged.result.commit ?? (await landedAs(repo, branch, tip)) } : merged;
+    },
+    async discard(repo, branch, tip) {
+      const now = await versionOf(repo, branch);
+      if (now === undefined) return { ok: true };
+      if (now !== tip) return { ok: false, reason: `The branch ${branch} is at ${now.slice(0, 7)}, not at ${tip.slice(0, 7)}.` };
+      const worktree = await worktreeOf(repo, branch);
+      if (worktree !== undefined) {
+        const { code, stderr } = await git(repo, "worktree", "remove", worktree);
+        if (code !== 0) return { ok: false, reason: `git did not remove the worktree ${worktree}: ${stderr.trim()}` };
+      }
+      // Only while it is still there: git checks the old value itself.
+      const { code, stderr } = await git(repo, "update-ref", "-d", `refs/heads/${branch}`, tip);
+      return code === 0 ? { ok: true } : { ok: false, reason: `git did not remove the branch ${branch}: ${stderr.trim()}` };
     },
   };
 }

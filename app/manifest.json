@@ -10,7 +10,7 @@
   "startOnLaunch": true,
   "events": { "publish": ["cards.changed"], "subscribe": ["pomade.ready", "agentTab.changed", "pomade-crew:cards.changed"] },
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade" },
-  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.picture", "cards.openAgent", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query"],
+  "api": ["cards.emit", "cards.list", "cards.search", "cards.read", "cards.answer", "cards.close", "cards.reply", "cards.reviseAction", "cards.picture", "cards.openAgent", "tasks.start", "tasks.list", "tasks.read", "tasks.send", "tasks.stop", "tasks.report", "tasks.progress", "tasks.followup", "tasks.query"],
   "commands": [
     { "name": "pomade-crew-card", "entry": "command/card.mjs", "title": "Cards from an agent's terminal" },
     { "name": "pomade-crew", "entry": "command/crew.mjs", "title": "Crewmates from an agent's terminal" },

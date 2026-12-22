@@ -1,6 +1,6 @@
 // The `pomade-crew-card` command: how an agent in a Pomade terminal puts a card up and reads cards. It is a
-// thin client of Crew's backend. `emit` is Infinitary's card command as ported: its flags come from the
-// call's schema, and its help, answers, refusals and exit codes are Infinitary's words. `show`, `list` and
+// thin client of Crew's backend. `emit`, `close`, `reply` and `revise-action` are Infinitary's tools as commands:
+// their flags come from the call's schema, and their help, answers, refusals and exit codes are Infinitary's words. `show`, `list` and
 // `search` are Crew's own, in the same form.
 
 import { resolve } from "node:path";
@@ -8,9 +8,9 @@ import { resolve } from "node:path";
 import { CARD_STATES, type CardState } from "pomade-kit/cards";
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { CARD_METHODS, type Caller, type CardList, type CardRow, type EmitAnswer, type ReadAnswer } from "../cards/api.ts";
+import { CARD_METHODS, type Caller, type CardCallAnswer, type CardList, type CardRow, type EmitAnswer, type ReadAnswer } from "../cards/api.ts";
 import { answerWords } from "../cards/answerText.ts";
-import { CARD_CALL, CARD_COMMAND } from "../cards/cardCall.ts";
+import { CARD_CALLS, CARD_COMMAND, CLOSE_CALL, REPLY_CALL, REVISE_ACTION_CALL } from "../cards/cardCall.ts";
 import { comesBackAt } from "../cards/putOff.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
@@ -32,7 +32,19 @@ function shownWords({ title, cardId, pictures }: Extract<EmitAnswer, { status: "
   return `Card shown: ${title} (${cardId})${kept}`;
 }
 
-/** A call to the backend as the ported command table makes it; only `emit_card` is one. */
+const CALL_METHODS: Readonly<Record<string, string>> = {
+  [CLOSE_CALL.name]: CARD_METHODS.close,
+  [REPLY_CALL.name]: CARD_METHODS.reply,
+  [REVISE_ACTION_CALL.name]: CARD_METHODS.reviseAction,
+};
+
+/** `close`, `reply` or `revise-action`. */
+async function change(ask: Call, caller: Caller, method: string, params: Record<string, unknown>): Promise<AppToolReply> {
+  const { status, text } = (await ask(method, { caller, params } as JsonValue)) as CardCallAnswer;
+  return { kind: "answer", answer: { text, ...(status === "answered" ? {} : { refused: status }) } };
+}
+
+/** `emit`. */
 async function emit(ask: Call, caller: Caller, cwd: string, params: Record<string, unknown>): Promise<AppToolReply> {
   const { body_file: path, ...rest } = params;
   let bodyFile: string | undefined;
@@ -151,7 +163,12 @@ const TABLE = appToolTable(
     {
       command: CARD_COMMAND,
       description: "Show cards to the captain, and read, list and search the cards there are.",
-      verbs: [{ verb: "emit", tool: CARD_CALL.name, does: "show cards to the captain" }],
+      verbs: [
+        { verb: "emit", tool: CARD_CALLS.emit.name, does: "show cards to the captain" },
+        { verb: "close", tool: CLOSE_CALL.name, does: "take back a card of yours that no longer holds" },
+        { verb: "reply", tool: REPLY_CALL.name, does: "write a line in the thread of a card of yours" },
+        { verb: "revise-action", tool: REVISE_ACTION_CALL.name, does: "correct a required action's wrong words" },
+      ],
     },
   ],
   true,
@@ -163,9 +180,13 @@ export async function answerCommand(argv: string[], deps: CommandDeps): Promise<
   return answerLine<Connection>(CARD_COMMAND, deps, argv, (reach) => {
     const connection = async (): Promise<Connection> => {
       const { ask, caller } = await reach();
-      return { ask, caller, call: async (_command, _op, input) => emit(ask, caller, cwd, "params" in input ? input.params : {}) };
+      return { ask, caller, call: async (_command, _op, input) => {
+          const { tool, params } = input as { tool: string; params: Record<string, unknown> };
+          const method = CALL_METHODS[tool];
+          return method === undefined ? emit(ask, caller, cwd, params) : change(ask, caller, method, params);
+        } };
     };
-    const ported = appToolAxi(CARD_COMMAND, [CARD_CALL], version, connection, cwd, TABLE);
+    const ported = appToolAxi(CARD_COMMAND, Object.values(CARD_CALLS), version, connection, cwd, TABLE);
     return {
       ...ported,
       connect: connection,

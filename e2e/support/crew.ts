@@ -27,10 +27,15 @@ const PROJECTS = [
 /** The agent every world starts with, in the project `quizlab`. */
 export const AGENT = { tabId: "tab-1", projectId: "quizlab", agentId: "claude", sessionId: "5f0c-session", title: "Quiz timer" };
 
+/** The session of a crewmate, which a resume finds. */
+export const CREWMATE_SESSION = "c-1";
+
 /** `fake.callApi`'s options for a call as Crew's own screen makes it; with none, Pomade is the caller. */
 export const AS_CREW = { from: manifest.id };
 
 export type Finished = { exitCode: number | null; stdout: string; stderr: string };
+
+type GitOp = "worktree" | "merge" | "remove";
 
 export type CrewWorld = {
   /** The Pomade that runs now. */
@@ -50,8 +55,10 @@ export type CrewWorld = {
   stopBackend(): Promise<void>;
   /** Pomade goes away and comes back with its tabs as they were and no notices: in the run `startId` names. */
   restartPomade(startId: string): Promise<void>;
-  /** The next time Crew makes a worktree, its backend is killed before `pomade-git` answers. */
-  killBackendAtWorktree(): Promise<void>;
+  /** The next time Crew has `pomade-git` do this, its backend is killed once that is done and before it hears so. */
+  killBackendAt(op: GitOp): Promise<void>;
+  /** An agent of another app's works in the project's own folder, or no longer does. */
+  agentInProject(works: boolean): Promise<void>;
   /** Runs `pomade-crew-card` in the agent's terminal, or with another environment. */
   card(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
   /** Runs `pomade-crew` the same way. */
@@ -99,9 +106,12 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
   const repo = join(workspace, "Projects/quizlab");
   await mkdir(repo, { recursive: true });
   const base = { PATH: process.env.PATH ?? "", HOME: join(tmp, "home"), POMADE_HOME: join(tmp, "home") };
-  const git = (...args: string[]): Promise<string> => run("git", ["-C", repo, "-c", "user.name=Nora", "-c", "user.email=nora@example.com", ...args], base);
+  const git = (...args: string[]): Promise<string> => run("git", ["-C", repo, ...args], base);
   await mkdir(join(tmp, "home/bin"), { recursive: true });
   await git("init", "-q", "-b", "main");
+  // For the merges of `pomade-git` too.
+  await git("config", "user.name", "Nora");
+  await git("config", "user.email", "nora@example.com");
   await writeFile(join(repo, ".gitignore"), "/private/\n");
   await git("add", ".");
   await git("commit", "-qm", "chore: start the quiz");
@@ -115,8 +125,10 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
       workspaceRoot: workspace,
       projects: PROJECTS,
       files: { "Projects/quizlab/notes.md": "" },
+      // A link leaves Crew's own tab in front.
+      webLinksOpenIn: "default-browser",
       agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }],
-      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }],
+      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }],
       ...(roster ? { roster } : {}),
     });
     const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
@@ -125,20 +137,18 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
   };
   let { fake, pomade } = await startPomade("run-1");
   let backend: ChildProcess | undefined;
-  let killAtWorktree = false;
+  let killAt: GitOp | undefined;
   let wrong: Error | undefined;
   const takeAsked = async (): Promise<void> => {
     for (const name of (await readdir(asked)).filter((each) => each.endsWith(".json"))) {
       const output: unknown = JSON.parse(await readFile(join(asked, name), "utf8"));
       if (!isGitBranchOutput(output)) throw new Error(`pomade-git's output is not the kit's: ${JSON.stringify(output)}`);
       const [result] = output.results;
-      if (output.op === "worktree" && result?.worktree) {
-        if (killAtWorktree) {
-          killAtWorktree = false;
-          backend?.kill("SIGKILL");
-        } else {
-          fake.writeFile(`${relative(workspace, result.worktree)}/.git`, "");
-        }
+      if (output.op === killAt) {
+        killAt = undefined;
+        backend?.kill("SIGKILL");
+      } else if (output.op === "worktree" && result?.worktree) {
+        fake.writeFile(`${relative(workspace, result.worktree)}/.git`, "");
       }
       await rm(join(asked, name));
     }
@@ -189,10 +199,14 @@ export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {
       ({ fake, pomade } = await startPomade(startId));
       await connects(times);
     },
-    killBackendAtWorktree: async () => {
-      killAtWorktree = true;
+    killBackendAt: async (op) => {
+      killAt = op;
       await expect.poll(() => backend?.signalCode, { message: "the backend is killed" }).toBe("SIGKILL");
       backend = undefined;
+    },
+    async agentInProject(works) {
+      const file = join(tmp, "home/agent-at-work");
+      await (works ? writeFile(file, "") : rm(file, { force: true }));
     },
     async stopBackend() {
       if (!backend) return;

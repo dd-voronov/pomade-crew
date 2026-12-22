@@ -1,0 +1,365 @@
+{
+  "rows": [
+    {
+      "upstream": "src/shared/i18n/messages/en/merge.json",
+      "state": "ported",
+      "ported": "src/process/ported/shared/i18n/messages/en/merge.json"
+    },
+    {
+      "upstream": "src/shared/mergeHeld.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/mergeHeld.ts",
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  type Card,",
+            "  type CardAction,",
+            "  cardActionSchema,",
+            "  MERGE_HELD_MARK,",
+            "  mergeEffectOf,",
+            "} from \"./cards.ts\";"
+          ],
+          "ported": [
+            "import {",
+            "  type Card,",
+            "  type CardAction,",
+            "  cardActionSchema,",
+            "  MERGE_HELD_MARK,",
+            "  mergeEffectOf,",
+            "} from \"../../local/shared/cards.ts\";"
+          ],
+          "why": "The card's format is pomade-kit's: Crew's stand-in gives its types, the reading of a merge action and the mark's name."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/cardText.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/cardText.ts"
+    },
+    {
+      "upstream": "src/core/orchestrator/endedCards.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/endedCards.ts",
+      "cut": {
+        "lines": [
+          [1, 6],
+          [13, 149]
+        ],
+        "why": "Which withdrawn cards stay on the stage, mechanism of the app's own screen; the sentence that says so in close_card's answer is ported."
+      }
+    },
+    {
+      "upstream": "src/shared/refusalList.ts",
+      "state": "ported",
+      "ported": "src/process/ported/shared/refusalList.ts",
+      "cut": {
+        "lines": [
+          [65, 78]
+        ],
+        "why": "The refusal of a choice on a card that is not open is the app's own window's, which Crew's card service words by itself."
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/cardService.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/cardService.ts",
+      "cut": {
+        "lines": [
+          [1, 64],
+          [66, 75],
+          [121, 1616]
+        ],
+        "why": "The card stack: which cards are open, saved and shown, mechanism. The words of an author's withdrawal come through the lifted words."
+      },
+      "words": {
+        "why": "What close_card answers a crewmate.",
+        "lift": [
+          {
+            "name": "closeNeedsCardId",
+            "line": 928,
+            "inputs": []
+          },
+          {
+            "name": "closeAlreadyClosed",
+            "line": 931,
+            "inputs": [
+              "id: string"
+            ]
+          },
+          {
+            "name": "closeNotOwn",
+            "line": 966,
+            "inputs": [
+              "id: string"
+            ]
+          },
+          {
+            "name": "closeUnchosen",
+            "line": 997,
+            "inputs": [
+              "card: { actions: readonly unknown[] }"
+            ]
+          },
+          {
+            "name": "closed",
+            "line": 998,
+            "inputs": [
+              "card: { title: string }",
+              "id: string",
+              "decision: string",
+              "kept: boolean"
+            ]
+          }
+        ]
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { ENDED_STAYS, EndedCards } from \"./endedCards\";"
+          ],
+          "ported": [
+            "import { ENDED_STAYS } from \"./endedCards\";"
+          ],
+          "why": "EndedCards, the cards that stay on the stage, was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/cardThreads.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/cardThreads.ts",
+      "cut": {
+        "lines": [
+          [1, 6],
+          [9, 23],
+          [25, 1526]
+        ],
+        "why": "The threads under the cards, the card writes of several authors and the required actions, mechanism. What reply answers comes through the lifted words."
+      },
+      "words": {
+        "why": "What reply answers a crewmate.",
+        "lift": [
+          {
+            "name": "replyNeedsCardId",
+            "line": 264,
+            "inputs": []
+          },
+          {
+            "name": "replyUnknownCard",
+            "line": 267,
+            "inputs": [
+              "id: string"
+            ]
+          },
+          {
+            "name": "replyPosted",
+            "line": 312,
+            "inputs": [
+              "card: { title: string }",
+              "id: string",
+              "question: { id: number }",
+              "held: string"
+            ]
+          },
+          {
+            "name": "replied",
+            "line": 314,
+            "inputs": [
+              "card: { title: string }",
+              "id: string"
+            ]
+          },
+          {
+            "name": "replyAnswers",
+            "line": 345,
+            "inputs": [
+              "mutation: { answered: number | undefined }",
+              "question: { id: number } | undefined"
+            ]
+          },
+          {
+            "name": "replyNeedsWords",
+            "line": 1031,
+            "inputs": []
+          },
+          {
+            "name": "replyTooLong",
+            "line": 1034,
+            "inputs": []
+          },
+          {
+            "name": "replyNotCaptainMessage",
+            "line": 1278,
+            "inputs": [
+              "named: number"
+            ]
+          }
+        ]
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import {",
+            "  CARD_REPLY_MAX_CHARS,",
+            "} from \"@shared/cards\";"
+          ],
+          "ported": [
+            "import { CARD_REPLY_MAX_CHARS } from \"../../../local/shared/cards.ts\";"
+          ],
+          "why": "The longest reply is the card format's, which is pomade-kit's, served by Crew's stand-in."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/crewmateCards.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/crewmateCards.ts",
+      "cut": {
+        "lines": [
+          [1, 18],
+          [20, 1734]
+        ],
+        "why": "A crewmate's cards: the checks of an emit against its task and change, mechanism. The refusals come through the lifted words."
+      },
+      "words": {
+        "why": "The refusals of a merge card on a task that cannot merge.",
+        "lift": [
+          {
+            "name": "operationHasNoMerge",
+            "line": 779,
+            "inputs": []
+          },
+          {
+            "name": "answerHasNoMerge",
+            "line": 786,
+            "inputs": []
+          },
+          {
+            "name": "mergeWaitsOnOpenWork",
+            "line": 826,
+            "inputs": [
+              "waiting: { text: string }"
+            ]
+          }
+        ]
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import { fixedHoldWords, softHoldWords } from \"@shared/holds\";"
+          ],
+          "ported": [
+            "import { softHoldWords } from \"@shared/holds\";"
+          ],
+          "why": "fixedHoldWords was read only by what the cut leaves out."
+        }
+      ]
+    },
+    {
+      "upstream": "src/core/orchestrator/cardActions.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/orchestrator/cardActions.ts",
+      "cut": {
+        "lines": [
+          [1, 27],
+          [29, 86],
+          [88, 132],
+          [148, 1799]
+        ],
+        "why": "What a press on a card does, mechanism. The refusal of a press that cannot be taken comes through the lifted words."
+      },
+      "plumbing": [
+        {
+          "upstream": [
+            "import * as m from \"@shared/i18n/messages.generated\";"
+          ],
+          "ported": [
+            "import * as m from \"../../../local/shared/i18n/messages.generated.ts\";"
+          ],
+          "why": "The generated message catalog is the app's i18n machinery, served by Crew's stand-in."
+        },
+        {
+          "upstream": [
+            "import { holdsMerge, type MergeBehind } from \"./settleCardFacts\";"
+          ],
+          "ported": [
+            "import type { MergeBehind } from \"../../../local/core/orchestrator/settleCardFacts.ts\";"
+          ],
+          "why": "MergeBehind is a type only, served by Crew's stand-in; holdsMerge was read only by what the cut leaves out."
+        }
+      ],
+      "words": {
+        "why": "Why a press on a card's button was not taken, for the captain.",
+        "lift": [
+          {
+            "name": "choiceUnavailable",
+            "line": 107,
+            "inputs": [
+              "reason: string",
+              "behind: MergeBehind | undefined"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/tasks/taskGraph.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/taskGraph.ts",
+      "cut": {
+        "lines": [
+          [1, 5],
+          [7, 1507]
+        ],
+        "why": "The task graph: links, waits and what merged, mechanism. The one refusal Crew words from it comes through the lifted words."
+      },
+      "words": {
+        "why": "Why a task that waits on open work cannot close.",
+        "lift": [
+          {
+            "name": "closeWaits",
+            "line": 1470,
+            "inputs": [
+              "task: { key: string }",
+              "names: string",
+              "one: boolean",
+              "holding: readonly unknown[]",
+              "them: string",
+              "blockers: readonly { key: string }[]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/tasks/taskDeliveries.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/taskDeliveries.ts",
+      "cut": {
+        "lines": [
+          [1, 1471]
+        ],
+        "why": "What the app keeps of a task's delivery and its writes, mechanism. The one refusal Crew answers comes through the lifted words."
+      },
+      "words": {
+        "why": "The refusal of revise_required_action for an action that is not on the record.",
+        "lift": [
+          {
+            "name": "noRequiredAction",
+            "line": 1238,
+            "inputs": [
+              "ref: string"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "upstream": "src/core/orchestrator/settleCardFacts.ts",
+      "state": "not-ported",
+      "reason": "What the app draws on a merge card from its task's record, mechanism. Crew holds the type of why a card is behind in a stand-in under src/process/local/ at the mirrored path, and writes the held line itself with the ported words (src/cards/heldMerge.ts)."
+    }
+  ]
+}

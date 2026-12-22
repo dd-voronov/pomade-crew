@@ -18,6 +18,6 @@ What Crew's agents are told, assembled from the text Crew ports from Infinitary,
 | [reviewer.md](reviewer.md) | The brief a reviewer starts from. | 2,938 |
 | [plan-brief.md](plan-brief.md) | The brief a crewmate starts from when asked for a plan. | 1,817 |
 | [decision-questions.md](decision-questions.md) | The questions the app puts to decision models, each with its answers. | 6,538 |
-| [inventory.md](inventory.md) | What of Infinitary's process Crew holds, what waits and why, in counts. | 4,916 |
-| [side-by-side.md](side-by-side.md) | Every upstream file the manifest names, with its place in Crew or the reason it has none. | 6,373 |
+| [inventory.md](inventory.md) | What of Infinitary's process Crew holds, what waits and why, in counts. | 4,920 |
+| [side-by-side.md](side-by-side.md) | Every upstream file the manifest names, with its place in Crew or the reason it has none. | 6,445 |
 | [exceptions.md](exceptions.md) | Each place Crew holds text differently from Infinitary, with its reason. | 2,851 |

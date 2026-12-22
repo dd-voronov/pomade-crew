@@ -127,11 +127,13 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
         thread={card.thread}
         pictures={shown.pictures}
         delivery={card.delivery}
+        landing={card.landing}
         draft={drafts.get(draftKey)}
         onDraft={keepDraft}
         onAnswer={answer}
         agent={card.openAgent}
         onOpenAgent={goToAgent}
+        onOpenLink={(url) => inBackground(host.tabs.openLink({ url, projectId: project.id }), "the link was not opened")}
         onOpenPicture={(src) => {
           const start = placeOf(src);
           if (start >= 0) inBackground(host.pictures.show({ paths: card.pictures.map(({ path }) => path), start }), "the picture was not shown");

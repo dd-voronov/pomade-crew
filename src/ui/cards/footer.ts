@@ -1,5 +1,6 @@
 import type { Card } from "pomade-kit/cards";
 
+import { heldMerges } from "../../process/ported/shared/mergeHeld";
 import { declineButtonOf, noteButtonOf } from "../../cards/answerButtons";
 
 export type FooterButton = {
@@ -18,10 +19,11 @@ const DECLINE_HINT = "Answer that you will not decide this now; the agent goes o
  * last. A decision with no way to say no gets the app's Decline, a note one "Got it". As in Infinitary, only the
  * default waits for the questions a card needs answered; the others send whatever is picked.
  */
-export function footerButtons(card: Pick<Card, "author" | "actions" | "noteDone">): { quiet: FooterButton[]; own: FooterButton[] } {
+export function footerButtons(card: Pick<Card, "author" | "actions" | "noteDone"> & { body?: string }): { quiet: FooterButton[]; own: FooterButton[] } {
   const done = noteButtonOf(card, card.noteDone?.closesTask);
   if (done) return { quiet: [], own: [{ ...done, look: "primary" }] };
-  const decline = declineButtonOf(card);
+  // A merge card whose Merge is held is asked for no other choice meanwhile.
+  const decline = heldMerges(card.body) ? undefined : declineButtonOf(card);
   const quiet: FooterButton[] = decline ? [{ ...decline, look: "ghost", hint: DECLINE_HINT }] : [];
   const own: FooterButton[] = [];
   let recommended: FooterButton | undefined;

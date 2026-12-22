@@ -21,6 +21,10 @@ import {
 import type { CardAgent } from "../cards/api.ts";
 import { buttonRefusal } from "../cards/buttonRefusal.ts";
 import { kitWords } from "../cards/cardCall.ts";
+import { cardAnswerDoneRest } from "../process/local/shared/i18n/messages.generated.ts";
+import { cardMutationText } from "../process/ported/core/orchestrator/cardMutationText.ts";
+import { ANSWER_DONE_LABEL } from "../process/ported/shared/cardLeave.ts";
+import { withoutHeldMark } from "../process/ported/shared/mergeHeld.ts";
 import { pictureBody, type PicturedBody } from "./bodyPictures.ts";
 import type { CardAgents } from "./cardAgents.ts";
 import type { CardFiles } from "./cardFiles.ts";
@@ -42,6 +46,8 @@ export type EmitInput = {
   /** The text of the call's `body_file`. */
   bodyFile?: string;
   facts?: CardFacts;
+  /** The key of the task that ends when the Owner has read this card, a note that is its answer. */
+  answers?: string;
 };
 
 export type Emitted =
@@ -78,20 +84,50 @@ function inWritersOrder(saved: SavedCard, listed: EmitCardParams["actions"] = []
   return { ...saved, card: { ...saved.card, actions: [...actions].sort((a, b) => placeIn(a) - placeIn(b)) } };
 }
 
-export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts }: EmitInput): Emitted {
+/** The card under its author's own prefix, as the kit tells it. */
+const isOwnCard = (cardId: string, { scope }: Pick<CardWriter, "scope">): boolean => cardId.startsWith(`card-${scope ?? ""}-`);
+
+/**
+ * The refusal of another agent's card. The kit's own words offer a way in that Crew does not have, so Crew
+ * answers before it does.
+ */
+export const notYours = (cardId: string, { meta }: Pick<CardWriter, "meta">): string =>
+  cardMutationText({
+    effect: "refused",
+    cardId,
+    contributor: { label: meta ?? "" },
+    display: "available",
+    refusal: "another agent put it up, and in Crew a card is its author's alone. Put up a card of your own under another id, and name this one in its body.",
+  });
+
+/**
+ * A note that is its task's answer: its button says Done, and the press closes the task. A revision that is still
+ * a note stays one, whether or not its author says so again.
+ */
+function withDone(saved: SavedCard, before: SavedCard | undefined, key: string | undefined): SavedCard {
+  if (saved.card.actions.length > 0) return saved;
+  const kept = before?.card.noteDone?.closesTask === true ? before.card.noteDone : undefined;
+  const noteDone = key !== undefined ? { label: ANSWER_DONE_LABEL, restWords: cardAnswerDoneRest(key), closesTask: true } : kept;
+  return noteDone ? { ...saved, card: { ...saved.card, noteDone } } : saved;
+}
+
+export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, now, newId, bodyFile, facts, answers }: EmitInput): Emitted {
   const refusal = buttonRefusal(params.actions);
   if (refusal) return { status: "refused", refusal };
   const words = params.reply?.trim();
   if (words && words.length > REPLY_MAX) return { status: "refused", refusal: `Card refused: reply is at most ${REPLY_MAX} characters; say it shorter. The card and its thread are unchanged.` };
   const cardId = namedCardId(params.id, writer);
   const place = cardId ? placeOfCard(store, cardId, owner) : undefined;
+  // The first mate may write under any card; what it may not, the kit says.
+  if (cardId && place && writer.role !== "firstmate" && !isOwnCard(cardId, writer)) return { status: "refused", refusal: notYours(cardId, writer) };
   const read = place ? store.files.read(place) : undefined;
   if (cardId && read && (read.status === "newer" || read.status === "broken")) {
     return { status: "refused", refusal: `Card refused: the file of card "${cardId}" cannot be read, so it cannot be revised. Nothing was shown.` };
   }
   const named = read?.status === "ok" ? read.saved : undefined;
   const waiting = place && named ? waitingMessage(store.files.thread(place)) : undefined;
-  const source = params.body ?? bodyFile ?? "";
+  // The line that holds a card's Merge is Crew's to write, never an agent's.
+  const source = withoutHeldMark(params.body ?? bodyFile ?? "");
   // A body too long for a card is refused below, with nothing it names read.
   const pictured: PicturedBody =
     source.length <= MAX_CARD_BODY_LENGTH
@@ -99,11 +135,11 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
       : ({ ok: true, body: source, pictures: [], copies: [] });
   if (!pictured.ok) return { status: "refused", refusal: pictured.refusal };
   const resolved: ResolvedCardInput = {
-    ...(bodyFile !== undefined ? { bodyFile } : {}),
+    ...(bodyFile !== undefined ? { bodyFile: source } : {}),
     ...(pictured.pictures.length > 0 ? { body: pictured.body, pictures: pictured.pictures } : {}),
   };
   const made = createCard({
-    params,
+    params: params.body !== undefined ? { ...params, body: source } : params,
     writer,
     owner,
     now,
@@ -122,7 +158,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
   const written = { owner: made.saved.owner, cardId: made.saved.card.id };
   // First, so a reader never sees a card whose picture is not there.
   for (const { name, bytes } of pictured.copies) store.files.keepPicture(written, name, bytes);
-  const saved = inWritersOrder(made.saved, params.actions);
+  const saved = withDone(inWritersOrder(made.saved, params.actions), named, answers);
   const kept = store.files.put(saved);
   if (!kept.ok) return { status: "refused", refusal: kept.message };
   // The kit gives the line on an open card alone. The captain's words come with an answer, which closes the

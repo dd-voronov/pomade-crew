@@ -17,6 +17,7 @@ import { LIFTED_ENTRIES } from "./lifted.ts";
 import { CREW_BRIEF_ENTRIES } from "./liftedBrief.ts";
 import { CARD_PICTURE_ENTRIES } from "./liftedPictures.ts";
 import { REPORT_INTAKE_ENTRIES } from "./liftedReport.ts";
+import { TASK_CARD_ENTRIES } from "./liftedTaskCards.ts";
 import { WORD_ENTRIES } from "./words.ts";
 
 /** The wake families, each named by the ported module that words it. */
@@ -59,4 +60,5 @@ export const WORD_INDEX: readonly WordEntry[] = [
   ...REPORT_INTAKE_ENTRIES,
   ...CREW_BRIEF_ENTRIES,
   ...CARD_PICTURE_ENTRIES,
+  ...TASK_CARD_ENTRIES,
 ];

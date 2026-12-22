@@ -7,7 +7,7 @@
 // A text is sent once. The one exception is a connection that ends while Pomade answers: Crew cannot know
 // whether the text was typed, and sends it again, since a text told twice does less harm than one that is lost.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { AGENT_PROMPT_MAX, type AgentTabInfo } from "pomade-kit/protocol";
@@ -33,6 +33,8 @@ export type KeptTexts = {
   tabChanged(tab: AgentTabInfo): void;
   /** Tries everything that waits. */
   tryAll(): void;
+  /** Forgets everything of the key's, what still waits too: nobody is there to read it. */
+  drop(key: string): void;
   stop(): void;
 };
 
@@ -123,6 +125,8 @@ export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now 
       due.delete(entry);
       if (stopped || entry.waiting.length === 0) continue;
       const why = await send(entry);
+      // Dropped while it was being sent.
+      if (entries.get(entry.key) !== entry) continue;
       if (why === undefined) {
         entry.waiting.shift();
         entry.deliveredAt = now();
@@ -181,6 +185,14 @@ export function keptTexts({ folder, what, agentOf, agentTabs, changed, say, now 
       );
     },
     tryAll,
+    drop(key) {
+      const entry = entries.get(key);
+      if (!entry) return;
+      entry.waiting = [];
+      entries.delete(key);
+      rmSync(join(folder, `${key}${FILE_END}`), { force: true });
+      for (const tell of entry.heard.splice(0)) tell();
+    },
     stop() {
       stopped = true;
       clearTimeout(timer);

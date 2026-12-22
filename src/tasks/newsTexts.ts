@@ -42,8 +42,8 @@ const wake = (facts: WakeFacts): string => withAppToolWords("commands", () => re
 const named = ({ key, title }: Named): Named => ({ key, title });
 const cut = (words: string, field: string, key: string): string => withAppToolWords("commands", () => deliveredAsk(words, field, key).delivered);
 
-const starterLine = (key: string): string => `This is Crew's news of task ${key}. You started its crewmate, so you are its first mate.`;
-const crewmateLine = (key: string): string => `This is Crew's message on your task ${key}.`;
+export const starterLine = (key: string): string => `This is Crew's news of task ${key}. You started its crewmate, so you are its first mate.`;
+export const crewmateLine = (key: string): string => `This is Crew's message on your task ${key}.`;
 
 function stopLine(stop: NonNullable<Declared["stop"]>, key: string): string {
   return `The crewmate stopped its work and does nothing until it gets a message (\`${TASK_COMMAND} send ${key} "..."\`). Why: ${cut(stop.why, "stop why", key)} What starts it again: ${cut(stop.until, "stop until", key)} Who ends the wait: ${stop.owner}.`;

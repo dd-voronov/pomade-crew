@@ -1,11 +1,12 @@
 // One card, whole. It takes the saved card and what each press does; it knows nothing of the tab around it.
 
-import { type CardAnswer, cardKind, type CardFile, type SavedCard } from "pomade-kit/cards";
+import { type CardAnswer, type CardFile, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import type { AgentReach, CardDelivery, CardLine } from "../../cards/api";
+import { shownKind } from "../../cards/shownKind";
+import type { AgentReach, CardDelivery, CardLanding, CardLine } from "../../cards/api";
 import { Button } from "../core/Button";
 import { KindChip } from "../core/Chip";
 import { Menu } from "../core/Menu";
@@ -44,6 +45,8 @@ export type CardViewProps = {
   pictures?: CardPictures;
   /** Where the answer is on its way to the agent; null when nothing was sent. */
   delivery: CardDelivery | null;
+  /** What the press made of the card's task; null when it acts on none. */
+  landing?: CardLanding | null;
   /** What was given before, when the card was last on the screen. */
   draft?: CardDraft | undefined;
   /** After each change; undefined once there is nothing left to send. */
@@ -80,6 +83,7 @@ export function CardView({
   thread,
   pictures,
   delivery,
+  landing = null,
   draft,
   onDraft,
   onAnswer,
@@ -97,6 +101,8 @@ export function CardView({
   const [reading, setReading] = useState<BodyReading>({ answers: draft?.answers ?? [], unanswered: 0 });
   /** Why the last press did nothing. */
   const [refusal, setRefusal] = useState<Refusal>();
+  /** The revision whose button that drops work was pressed once: the next press of it is meant. */
+  const [warned, setWarned] = useState<string>();
   const [sending, setSending] = useState(false);
   /** The revision whose answer was taken: its buttons stay off until the card's new state is here. */
   const [taken, setTaken] = useState<number>();
@@ -119,7 +125,14 @@ export function CardView({
     onDraft?.(done ? undefined : { words, answers: reading.answers });
   }, [onDraft, done, words, reading]);
 
-  const answerWith = async ({ id, waits }: FooterButton): Promise<void> => {
+  const answerWith = async ({ id, label, waits }: FooterButton): Promise<void> => {
+    const action = card.actions.find((each) => each.id === id);
+    const drops = action !== undefined && settleEffectOf(action) !== undefined;
+    if (drops && warned !== `${revision}/${id}`) {
+      setWarned(`${revision}/${id}`);
+      return setRefusal(`${label} deletes the branch and its worktree, with every commit that is not on main. Press ${label} again to do it.`);
+    }
+    setWarned(undefined);
     setRefusal(undefined);
     const read = hasControls(card.body) ? await bodyFrame.current?.read() : NOTHING_ASKED;
     if (!read) return setRefusal("The card’s questions could not be read, so nothing was sent. Press again.");
@@ -177,7 +190,7 @@ export function CardView({
       <article className={styles.card} data-response-card="" style={{ width: layout.card + layout.thread }} aria-label={card.title}>
         <div className={styles.main}>
           <header className={styles.head}>
-            <KindChip kind={cardKind(card)} size="large" />
+            <KindChip kind={shownKind(card)} size="large" />
             <span className={styles.meta} title={`${card.meta} · ${projectName}`}>
               {card.meta} · {projectName}
             </span>
@@ -188,7 +201,7 @@ export function CardView({
               {shortTime(saved.revisedAt, now)}
             </time>
           </header>
-          {!open && <Outcome saved={saved} delivery={delivery} now={now} />}
+          {!open && <Outcome saved={saved} delivery={delivery} landing={landing} now={now} />}
           {refusal !== undefined && (
             <p className={styles.refusal} role="alert">
               {refusal}
@@ -289,8 +302,17 @@ export function CardView({
   );
 }
 
-/** What became of a card that waits no more, and when; then whether its agent has the answer. */
-function Outcome({ saved, delivery, now }: { saved: Exclude<SavedCard, { state: "open" }>; delivery: CardDelivery | null; now: number }): ReactElement {
+const RUNNING = { merge: "Merging into main", discard: "Discarding the branch and its worktree", close: "Closing the task" };
+const WAITING = { merge: "Not merged yet.", discard: "Not discarded yet.", close: "The task is not closed yet." };
+
+function landedWords(landing: Extract<CardLanding, { status: "done" }>): string {
+  if (landing.kind === "discard") return "Discarded the branch and its worktree";
+  if (landing.kind === "close") return landing.branch === undefined ? "Closed the task" : `Closed the task. The branch ${landing.branch} stays: it has work that is not on main`;
+  return landing.commit === null ? "Nothing was left to merge into main" : `Merged into main as ${landing.commit.slice(0, 7)}`;
+}
+
+/** What became of a card that waits no more, and when; then what the press did, or whether its agent has the answer. */
+function Outcome({ saved, delivery, landing, now }: { landing: CardLanding | null; saved: Exclude<SavedCard, { state: "open" }>; delivery: CardDelivery | null; now: number }): ReactElement {
   return (
     <div className={styles.outcome}>
       {saved.state === "answered" ? (
@@ -308,6 +330,17 @@ function Outcome({ saved, delivery, now }: { saved: Exclude<SavedCard, { state: 
         </OutcomeLine>
       )}
       {saved.state === "answered" && delivery?.status === "waiting" && <OutcomeLine now={now}>Not delivered yet. {delivery.reason}</OutcomeLine>}
+      {landing?.status === "running" && <OutcomeLine now={now}>{RUNNING[landing.kind]}</OutcomeLine>}
+      {landing?.status === "waiting" && (
+        <OutcomeLine now={now}>
+          {WAITING[landing.kind]} {landing.reason}
+        </OutcomeLine>
+      )}
+      {landing?.status === "done" && (
+        <OutcomeLine at={landing.at} now={now}>
+          {landedWords(landing)}
+        </OutcomeLine>
+      )}
     </div>
   );
 }

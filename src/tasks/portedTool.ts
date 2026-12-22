@@ -23,3 +23,21 @@ export function without(text: string, from: string, to?: string): string {
   if (start < 0 || end < 0) throw new Error(`the ported text has no passage from "${from}"`);
   return `${text.slice(0, start)}${text.slice(end)}`;
 }
+
+/** A tool's name, description and parameters, as a command or a tool server serves it. */
+export type ToolCall = { readonly name: string; readonly description: string; readonly parameters: JsonSchema };
+
+/** The tool's call with these of its fields; one Crew does nothing with is left out, so nobody relies on it. */
+export function callOf(tool: ToolData, names: readonly string[], description: string, changed: Record<string, JsonSchema> = {}): ToolCall {
+  const { required } = tool.parameters as JsonSchema;
+  return {
+    name: tool.name,
+    description,
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      ...(required ? { required } : {}),
+      properties: Object.fromEntries(names.map((name) => [name, changed[name] ?? fieldOf(tool, name)])),
+    },
+  };
+}

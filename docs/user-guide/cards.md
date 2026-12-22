@@ -45,14 +45,29 @@ them; the number beside **Thread** counts its lines. A line that comes while the
 ## Answering
 
 Press a button at the bottom of the card. Your answer is saved with the card, and Crew types it into the session
-of the agent that wrote it. Nothing is sent before you press. Crew itself does nothing else with the button: a
-**Merge** or **Discard** is carried out by the agent.
+of the agent that wrote it. Nothing is sent before you press. On the card of an ordinary
+agent Crew does nothing else with the button: a **Merge** or **Discard** is carried out by the agent.
 
 - **Anything to add?** takes your own words. They go with whichever button you press, on a note with **Got it**.
 - **Decline** is there on a decision that has no button for saying no. A note has **Got it**.
 - If the agent changed the card while you were reading, your answer is not taken. The card shows its new state
   and a line that says why.
 - What you picked and wrote stays while you look at other cards. It is lost when Crew's tab closes.
+
+### A crewmate's merge card
+
+A crewmate's card names its task, such as `QUIZ-1 Add a timer`. Here Crew does what you press:
+
+- **Merge** ends the crewmate, puts the version the card shows on main as one commit, removes the branch and its
+  worktree, and closes the task. The card then says **Merged into main as** with the commit.
+- **Discard** deletes the branch and its worktree. It asks once more: press it again to do it.
+- **Done**, on a note that answers a task, closes the task.
+- **Not merged yet** says what Crew waits for: the crewmate's turn, or an agent at work in the project's folder. It
+  goes on by itself. When it names a tab, close that tab.
+- **Merge is gone and a line says why:** the branch has a newer commit, or changes that are not committed. The
+  crewmate is told, and Merge is back when the card shows the branch as it is.
+- **The card is open again after your press:** the merge could not be done, and main is as it was. The reason is in
+  the card's thread, and the crewmate is back to put it right.
 
 ### Questions in a card
 

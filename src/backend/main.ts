@@ -1,7 +1,8 @@
 // Crew's backend (the manifest's `backend`): Pomade starts it and stops it with itself. It is the one
 // process that writes the cards folder and the tasks folder; it keeps their indexes, serves Crew's API to its
 // commands and UI through Pomade, raises the open cards' notices, takes answers to the agents, raises put-off
-// cards again, starts crewmates, takes messages to them and their reports to the agents that started them.
+// cards again, starts crewmates, takes messages to them and their reports to the agents that started them, and
+// lands their work when the Owner presses Merge.
 
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,14 +18,9 @@ import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import { cardNotices } from "./cardNotices.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
-import { crewmateCalls } from "./crewmateCalls.ts";
-import { crewmateCards } from "./crewmateCards.ts";
-import { crewmateTabs } from "./crewmateTabs.ts";
-import { crewmateTurns } from "./crewmateTurns.ts";
+import { crewParts } from "./crewParts.ts";
 import { gitOf } from "./git.ts";
-import { keptTexts } from "./keptTexts.ts";
 import { putOffs } from "./putOffs.ts";
-import { crewmateStarts } from "./startCrewmate.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { openTaskIndex } from "./taskIndex.ts";
 import { taskService } from "./taskService.ts";
@@ -67,7 +63,6 @@ function start(root: string, state: string): void {
     notices.follow();
     comingBack.follow();
   };
-  const comingBack = putOffs({ store, changed, say });
   const delivery = answerDelivery({
     state,
     agentOf: (place) => writerOfCard(store, place),
@@ -75,36 +70,30 @@ function start(root: string, state: string): void {
     changed: ({ owner, cardId }) => publish({ cards: [{ cardId, owner }] }),
     say,
   });
+  const crew = crewParts({
+    files: tasks,
+    index: taskIndex,
+    store,
+    state,
+    workspace,
+    git: gitOf(),
+    host: () => host,
+    changed,
+    closed: () => comingBack.follow(),
+    say,
+  });
+  const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed, say });
   const service = cardService({
     store,
     workspace,
     agentTabs: () => host?.agentTabs,
     delivery,
+    tasks: crew.cardTasks,
     changed,
     say,
   });
-  const crewmates = crewmateTabs({ files: tasks, index: taskIndex });
-  const messages = keptTexts({
-    folder: join(state, "messages"),
-    what: "The message",
-    agentOf: crewmates.agentOf,
-    agentTabs: () => host?.agentTabs,
-    changed: () => {},
-    say,
-  });
-  const news = keptTexts({
-    folder: join(state, "news"),
-    what: "The news",
-    agentOf: crewmates.starterOf,
-    agentTabs: () => host?.agentTabs,
-    changed: () => {},
-    say,
-  });
-  const crewCards = crewmateCards(store);
-  const turns = crewmateTurns({ files: tasks, index: taskIndex, state, agentTabs: () => host?.agentTabs, openCards: crewCards.open, messages, news, say });
-  const starts = crewmateStarts({ files: tasks, index: taskIndex, state, workspace, git: gitOf(), host: () => host, say });
-  const calls = crewmateCalls({ files: tasks, index: taskIndex, cards: crewCards, turns, starts });
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: calls, messages, agentTabs: () => host?.agentTabs });
+  const { crewmates, messages, news, turns, starts, landings } = crew;
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, messages, end: crew.end, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex);
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
   const followCrewmates = async (): Promise<void> => {
@@ -112,6 +101,7 @@ function start(root: string, state: string): void {
     if (host) crewmates.followAll(await host.agentTabs.list());
     messages.tryAll();
     news.tryAll();
+    landings.tryAll();
     await turns.look();
   };
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
@@ -128,6 +118,7 @@ function start(root: string, state: string): void {
           turns.tabChanged(change);
           messages.tabChanged(change.tab);
           news.tabChanged(change.tab);
+          landings.tryAll();
         });
         await connected.events.subscribe("pomade.ready", ({ startId }) => {
           notices.ready(startId);
@@ -147,9 +138,7 @@ function start(root: string, state: string): void {
   const stop = (): void => {
     watching.stop();
     watchingTasks.stop();
-    turns.stop();
-    messages.stop();
-    news.stop();
+    crew.stop();
     delivery.stop();
     comingBack.stop();
     pomade.stop();

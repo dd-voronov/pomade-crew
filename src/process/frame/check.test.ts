@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { checkPortedProcess } from "./check.ts";
 import { diskFiles } from "./diskFiles.ts";
+import { liftedExpression } from "./liftedWords.ts";
 import type { FileSource, Finding } from "./records.ts";
 
 const PIN = `${"a".repeat(40)}\n`;
@@ -580,6 +581,13 @@ describe("the lifted words", () => {
     expect(typed).toContain("carries a string, a template or a comment");
     const none = messages(checkPortedProcess(wordsRepo({ row: lift({ name: "nothing", line: 2 }) }))).join("\n");
     expect(none).toContain("no expression that words a text starts on upstream line 2");
+  });
+
+  it("takes, of several texts starting on one line, the one that reads the inputs", () => {
+    const text = 'export function demo(ref: string) {\n  return { effect: "refused", refusal: `Nothing is filed as ${ref}.` };\n}\n';
+    const lifted = liftedExpression(WORDS_PATH, text, { name: "notFiled", line: 2, inputs: ["ref: string"] });
+    expect(lifted.problems).toEqual([]);
+    expect(lifted.lines[0]?.text.trim()).toBe("`Nothing is filed as ${ref}.`");
   });
 
   it("fails a lifted text whose statement the cut keeps", () => {

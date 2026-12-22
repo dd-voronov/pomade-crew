@@ -14,19 +14,21 @@ import {
   type SendAnswer,
   type StartAnswer,
   type StartParams,
+  type StopAnswer,
   TASK_METHODS,
   type TaskList,
   type TaskReadAnswer,
   type TaskRow,
 } from "../tasks/api.ts";
 import { messageText } from "../tasks/crewmateTexts.ts";
-import { MESSAGE_WAIT_WORDS } from "../tasks/deliveryWords.ts";
+import { MESSAGE_WAIT_WORDS, STAYS_WORDS } from "../tasks/deliveryWords.ts";
 import { TASK_STATES, type TaskAgent } from "../tasks/record.ts";
 import { START_CALL } from "../tasks/taskCall.ts";
 import { projectOf } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import type { CrewmateCalls } from "./crewmateCalls.ts";
+import type { EndCrewmate } from "./endCrewmate.ts";
 import { agentTextProblem, type KeptTexts } from "./keptTexts.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 import type { Starts } from "./startCrewmate.ts";
@@ -44,6 +46,8 @@ export type TaskServiceOptions = {
   crewmateCalls: CrewmateCalls;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
+  /** Ends the crewmate of a task. */
+  end: EndCrewmate;
   /** Pomade's agent tabs; undefined while Pomade is away. */
   agentTabs: () => Pick<HostClient["agentTabs"], "list"> | undefined;
   now?: () => number;
@@ -54,11 +58,11 @@ export type TaskServiceOptions = {
 /** The methods that change nothing, open to every app. */
 const READS: readonly string[] = [TASK_METHODS.list, TASK_METHODS.read, TASK_METHODS.query];
 
-const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | CrewmateAnswer): JsonValue => asJson(value);
+const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | StopAnswer | CrewmateAnswer): JsonValue => asJson(value);
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, crewmateCalls, messages, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, crewmateCalls, messages, end, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -167,6 +171,21 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, me
       await Promise.race([messages.settled(folder), pause(firstTryMs)]);
       const delivery = messages.of(folder);
       return answer(delivery?.status === "waiting" ? { status: "waiting", key: task.key, reason: MESSAGE_WAIT_WORDS[delivery.why] } : { status: "delivered", key: task.key });
+    },
+
+    [TASK_METHODS.stop]: async (raw) => {
+      const params = paramsOf(raw);
+      const caller = callerOf(params);
+      const folder = await folderFor(params);
+      if (typeof folder !== "string") return answer(folder);
+      const read = files.read(folder);
+      if (read.status !== "ok") return answer(await readTask(folder));
+      const { task } = read;
+      if (task.status !== "active" || !task.crewmate) return answer({ status: "refused", refusal: `Nothing was stopped. Task ${task.key} is ${task.status} and has no crewmate at work.` });
+      const ended = await end(task);
+      if (!ended.ended) return answer({ status: "refused", refusal: `The crewmate of ${task.key} was not stopped. ${STAYS_WORDS[ended.why](ended.tabTitle, task.key)}` });
+      if (!ended.already) files.addEvent(folder, { at: now(), kind: "stopped", ...(caller ? { from: caller.tabId } : {}) });
+      return answer({ status: "stopped", key: task.key, already: ended.already });
     },
   };
   return closedToOthers(handlers, READS);

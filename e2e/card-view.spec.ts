@@ -533,6 +533,8 @@ test("a body's scripts, addresses and forms reach nothing", async ({ crew, page 
   await body.getByText("The shop").click();
   await body.getByText("A new window").click();
   await body.getByText("Drawn link").click();
+  // A link goes to Pomade, which opens it where the user's setting says.
+  await expect.poll(() => crew.fake.openedLinks.map(({ url }) => url)).toEqual([`${away}/link`, `${away}/link`, `${away}/drawn`]);
   await expect(card.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
   await expect(card.getByText("Crew shows them still.")).toBeVisible();
   // Long enough for a refresh of no seconds to have gone.

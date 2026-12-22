@@ -3,6 +3,7 @@
 // passage of Crew's own at the brief's end; the prompt it starts with, which names the two files; and the
 // opening of a text sent to it later.
 
+import { CARD_COMMAND } from "../cards/cardCall.ts";
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
 import {
@@ -60,6 +61,11 @@ function crewPassage({ intent, ticket }: Briefed, { project, worktree, branch }:
     `- Your worktree is ${worktree}, on branch ${branch}. Write there and nowhere else.`,
     `- The project's main folder is ${project}. The files git ignores, such as those in \`private/\`, are there and not in your worktree. Read there what this brief names. When something outside your worktree has to change, do not change it: hand the text back in your report.`,
     `- ${change ? "Commit your work on your branch. " : ""}Never push, open a pull request or merge: Crew does that itself.`,
+    ...(change
+      ? [
+          `- When the work is finished and committed, show its merge card with \`${CARD_COMMAND} emit\`, then report and end your turn. The card is for the version your branch has at that moment. On Merge, Crew ends this session, puts that version on main as one commit, and removes the branch and this worktree; \`--squash-subject\` and \`--squash-body\` give that commit's message. After any later commit the card has no Merge until you show it again under the same id. If the merge fails, this session comes back with the reason.`,
+        ]
+      : []),
     `- You may use sub-agents of your own. Start no crewmates: \`${TASK_COMMAND}\` is the first mate's.`,
     ...(MISSING_COMMANDS.length > 0
       ? [`- These commands your instructions name are not installed: ${MISSING_COMMANDS.map((name) => `\`${name}\``).join(", ")}. Go on without them, and say in your report what that leaves open.`]

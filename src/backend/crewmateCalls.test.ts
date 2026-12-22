@@ -42,7 +42,8 @@ async function world(fields: Partial<TaskRecord> = {}): Promise<World> {
 
 /** A card the crewmate wrote. */
 function putCard({ cards }: World, id: string, params: Partial<EmitCardParams>, change: (saved: SavedCard) => SavedCard = (saved) => saved): string {
-  const saved = change(savedCard(id, params));
+  const made = savedCard(id, params);
+  const saved = change({ ...made, card: { ...made.card, taskId: taskRecord().id } });
   const place = { owner: saved.owner, cardId: saved.card.id };
   const path = join(cards.files.folder, cardPaths(place).card);
   mkdirSync(dirname(path), { recursive: true });

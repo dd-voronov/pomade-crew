@@ -8,7 +8,7 @@
 // a tab is this Mac's own: a restart forgets no report, no check-back and no question already asked. A time
 // that passed while Crew was not running counts at its start.
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { AgentTabChangedPayload, AgentTabInfo } from "pomade-kit/protocol";
@@ -68,6 +68,13 @@ export type CrewmateTurns = {
   filed(folder: string, followup: FiledFollowup): void;
   /** An agent's tab changed: a turn may have begun or ended. */
   tabChanged(change: Pick<AgentTabChangedPayload, "tab" | "changes">): void;
+  /**
+   * Crew is ending the crewmate, and does it in `end`: while that runs nothing is due, and once the crewmate is
+   * ended (`end` gives true) nobody asks it for a report, or tells the agent that started it that it is quiet.
+   */
+  ending(folder: string, end: () => Promise<boolean>): Promise<boolean>;
+  /** The task closed: nothing of its turns is kept. */
+  forget(folder: string): void;
   /** Reads the tabs there are, then does what the time has come for. */
   look(): Promise<void>;
   stop(): void;
@@ -85,11 +92,13 @@ export type CrewmateTurnsOptions = {
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "of">;
   news: Pick<KeptTexts, "deliver">;
+  /** A crewmate's turn ended, and its report is sorted. */
+  turnEnded: (folder: string) => void;
   say: (words: string) => void;
   now?: () => number;
 };
 
-export function crewmateTurns({ files, index, state, agentTabs, openCards, messages, news, say, now = Date.now }: CrewmateTurnsOptions): CrewmateTurns {
+export function crewmateTurns({ files, index, state, agentTabs, openCards, messages, news, turnEnded, say, now = Date.now }: CrewmateTurnsOptions): CrewmateTurns {
   const fileOf = (folder: string): string => join(state, "turns", `${folder}.json`);
   const read = (folder: string): Turns => {
     const text = whenThere(() => readFileSync(fileOf(folder), "utf8"));
@@ -134,6 +143,9 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
       }),
     );
   };
+
+  /** The tasks whose crewmate Crew is ending now. */
+  const beingEnded = new Set<string>();
 
   /** A new turn: whatever the last one left to wait for is over. */
   const begun = ({ filed, finishTold, nudgedAt, nudgeTurn }: Turns): Turns => ({
@@ -183,11 +195,13 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
     if (tab === "working" && !turns.working) keep(folder, begun(turns));
     if (tab === "working" || tab === "needs-you" || !turns.working) return undefined;
     keep(folder, ended(folder, task, turns));
+    turnEnded(folder);
     return "ended";
   };
 
   /** Does what the time has come for on a task whose crewmate has no turn; the next moment to look, if there is one. */
   const due = (folder: string, task: TaskRecord, gone: Gone | undefined): number | undefined => {
+    if (beingEnded.has(folder)) return undefined;
     const turns = read(folder);
     const { idleSince, checkBack, nudgedAt } = turns;
     if (turns.working || idleSince === undefined) return undefined;
@@ -294,6 +308,23 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, messa
       // What the turn left to wait for may be due before the next look.
       if (followed.includes("ended")) void look();
     },
+    async ending(folder, end) {
+      beingEnded.add(folder);
+      try {
+        const over = await end();
+        if (over) {
+          const task = taskIn(folder);
+          // Its last turn may have ended just now, before its tab said so.
+          if (task) seen(folder, task, "closed");
+          const { checkBack: _over, ...turns } = read(folder);
+          keep(folder, { ...turns, rests: true });
+        }
+        return over;
+      } finally {
+        beingEnded.delete(folder);
+      }
+    },
+    forget: (folder) => rmSync(fileOf(folder), { force: true }),
     look,
     stop() {
       stopped = true;

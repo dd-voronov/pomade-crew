@@ -98,7 +98,7 @@ describe("a start that does not", () => {
 
   it("says what stayed when it cannot be undone, and undoes it at the next recovery", async () => {
     const world = await taskWorld();
-    world.fails.remove = "an agent is live there.";
+    world.fails.remove = { ok: false, why: "agents", files: [], reason: "an agent is live there." };
     const starts = startsOf(world);
     expect(refusalOf(await start(starts, { agent: "nobody" }))).toContain("and its worktree are still there: an agent is live there.");
     expect(world.index.list({}).count).toBe(0);

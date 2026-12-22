@@ -5,28 +5,10 @@ import type { JsonSchema } from "../cards/callShape.ts";
 import { TASK_AXI_COMMAND } from "../process/ported/core/axi/appToolRegistry.ts";
 import { FOLLOWUP_AFTER_MERGE_RULE, PORTED_TOOLS as CREWMATE_TOOLS } from "../process/ported/core/pi/crewmateTaskTools.ts";
 import { PORTED_TOOLS as TASK_TOOLS } from "../process/ported/core/pi/taskTools.ts";
-import type { ToolData } from "../process/tools/types.ts";
-import { fieldOf, toolNamed, without } from "./portedTool.ts";
+import { callOf, fieldOf, toolNamed, without } from "./portedTool.ts";
 
 /** The command's name, as the ported texts call it; the manifest declares it. */
 export const CREWMATE_COMMAND = TASK_AXI_COMMAND;
-
-type ToolCall = { readonly name: string; readonly description: string; readonly parameters: JsonSchema };
-
-/** The tool's call with these of its fields; one Crew does nothing with is left out, so nobody relies on it. */
-function callOf(tool: ToolData, names: readonly string[], description: string, changed: Record<string, JsonSchema> = {}): ToolCall {
-  const { required } = tool.parameters as JsonSchema;
-  return {
-    name: tool.name,
-    description,
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      ...(required ? { required } : {}),
-      properties: Object.fromEntries(names.map((name) => [name, changed[name] ?? fieldOf(tool, name)])),
-    },
-  };
-}
 
 /** A field in fewer words: its description without a passage. */
 const shorter = (field: JsonSchema, from: string, to?: string): JsonSchema => ({ ...field, description: without(field.description ?? "", from, to).trim() });

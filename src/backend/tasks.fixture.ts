@@ -5,24 +5,19 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
-import type { RosterAgent } from "pomade-kit/protocol";
+import { createFakeHost, type FakeHost, type FakeHostOptions } from "pomade-kit/fake-host";
 import { connect, type HostClient } from "pomade-kit/sdk";
 import { onTestFinished } from "vitest";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
+import type { CardsChanged } from "../cards/api.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles } from "./cardFiles.ts";
 import { type CardIndex, openCardIndex } from "./cardIndex.ts";
-import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
-import { crewmateCards } from "./crewmateCards.ts";
-import { crewmateTabs } from "./crewmateTabs.ts";
-import { crewmateTurns, type CrewmateTurns } from "./crewmateTurns.ts";
+import { type CrewParts, crewParts, type CrewPartsOptions } from "./crewParts.ts";
 import type { CardStore } from "./emitCard.ts";
-import type { Git } from "./git.ts";
-import { type KeptTexts, keptTexts } from "./keptTexts.ts";
-import { crewmateStarts, type Starts } from "./startCrewmate.ts";
+import type { Git, NotDone } from "./git.ts";
 import { type TaskFiles, taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { openTaskIndex, type TaskIndex } from "./taskIndex.ts";
 
@@ -34,11 +29,34 @@ export function tempFolder(): string {
   return folder;
 }
 
-/** Git with one branch, main; it notes what it was asked, and `fails` says why an operation does not work. */
-export function testGit(workspace: string, told: (worktree: string) => void): { git: Git; asked: string[]; branches: string[]; fails: { worktree?: string; remove?: string; repo?: string } } {
+export type TestGit = {
+  git: Git;
+  asked: string[];
+  branches: string[];
+  /** The branch is at another commit, as after the crewmate's; its worktree has files that are not committed. */
+  commit(branch: string, tip: string, message?: string, parent?: string): void;
+  dirty: Map<string, number>;
+  /** What is on main beside its start: one entry per landing. */
+  landed: { branch: string; tip: string; message: string; commit: string }[];
+  fails: { worktree?: string; remove?: NotDone; repo?: string; merge?: NotDone };
+};
+
+/** Git with one branch, main; it notes what it was asked to do, and `fails` says why an operation does not work. */
+export function testGit(workspace: string, told: (worktree: string) => void): TestGit {
   const asked: string[] = [];
   const branches = ["main"];
-  const fails: { worktree?: string; remove?: string; repo?: string } = {};
+  const tips = new Map<string, string>();
+  const messages = new Map<string, string[]>();
+  const parents = new Map<string, string>();
+  const dirty = new Map<string, number>();
+  const landed: TestGit["landed"] = [];
+  const fails: TestGit["fails"] = {};
+  const drop = (branch: string): void => {
+    const at = branches.indexOf(branch);
+    if (at >= 0) branches.splice(at, 1);
+    tips.delete(branch);
+    messages.delete(branch);
+  };
   const git: Git = {
     repoProblem: () => Promise.resolve(fails.repo),
     branches: () => Promise.resolve([...branches]),
@@ -48,18 +66,46 @@ export function testGit(workspace: string, told: (worktree: string) => void): { 
       const worktree = join(repo, ".pomade", branch.replace("/", "-"));
       mkdirSync(worktree, { recursive: true });
       branches.push(branch);
+      tips.set(branch, "0000000");
       told(worktree.slice(workspace.length + 1));
       return Promise.resolve({ ok: true, worktree });
     },
     remove(_repo, branch) {
       asked.push(`remove ${branch}`);
-      if (fails.remove !== undefined) return Promise.resolve({ ok: false, reason: fails.remove });
-      const at = branches.indexOf(branch);
-      if (at >= 0) branches.splice(at, 1);
+      if (fails.remove !== undefined) return Promise.resolve(fails.remove);
+      drop(branch);
+      return Promise.resolve({ ok: true });
+    },
+    version: (_repo, branch) => Promise.resolve(tips.get(branch)),
+    uncommitted: (folder) => Promise.resolve(dirty.get(folder) ?? 0),
+    ahead: (_repo, branch) => Promise.resolve(landed.some(({ tip }) => tip === tips.get(branch)) ? 0 : (messages.get(branch)?.length ?? 0)),
+    messages: (_repo, branch) => Promise.resolve([...(messages.get(branch) ?? [])]),
+    parents: (_repo, commit) => Promise.resolve([parents.get(commit)].filter((parent) => parent !== undefined)),
+    merge(_repo, branch, message) {
+      asked.push(`merge ${branch}`);
+      if (fails.merge !== undefined) return Promise.resolve(fails.merge);
+      const tip = tips.get(branch);
+      if (tip === undefined) return Promise.resolve({ ok: false, why: "refused", reason: `no branch ${branch}`, files: [] });
+      const before = landed.find((each) => each.branch === branch && each.tip === tip);
+      if (before) return Promise.resolve({ ok: true, commit: before.commit });
+      const commit = `a${String(landed.length + 1).padStart(39, "0")}`;
+      landed.push({ branch, tip, message, commit });
+      return Promise.resolve({ ok: true, commit });
+    },
+    discard(_repo, branch, tip) {
+      asked.push(`discard ${branch}`);
+      const now = tips.get(branch);
+      if (now !== undefined && now !== tip) return Promise.resolve({ ok: false, reason: `The branch ${branch} is at ${now}, not at ${tip}.` });
+      drop(branch);
       return Promise.resolve({ ok: true });
     },
   };
-  return { git, asked, branches, fails };
+  const commit: TestGit["commit"] = (branch, tip, message = "Add the quiz timer", parent = tips.get(branch)) => {
+    if (parent !== undefined) parents.set(tip, parent);
+    tips.set(branch, tip);
+    messages.set(branch, [...(messages.get(branch) ?? []), message]);
+  };
+  return { git, asked, branches, commit, dirty, landed, fails };
 }
 
 export type TaskWorld = ReturnType<typeof testGit> & {
@@ -71,7 +117,7 @@ export type TaskWorld = ReturnType<typeof testGit> & {
   host: HostClient;
 };
 
-export async function taskWorld(options: { roster?: RosterAgent[] } = {}): Promise<TaskWorld> {
+export async function taskWorld(options: Pick<FakeHostOptions, "roster" | "sessions"> = {}): Promise<TaskWorld> {
   const root = tempFolder();
   const workspace = join(root, "ws");
   const state = join(root, "state");
@@ -104,29 +150,19 @@ export function putTask({ files, index }: Pick<TaskWorld, "files" | "index">, ta
   return taskFolderOf(task);
 }
 
-export type Crew = { starts: Starts; messages: KeptTexts; news: KeptTexts; turns: CrewmateTurns; crewmateCalls: CrewmateCalls; cards: CardStore & { index: CardIndex } };
+export type Crew = CrewParts & { cards: CardStore & { index: CardIndex }; told: CardsChanged[]; say: string[] };
 
-/** What the backend makes of the tasks folder beside its API, put together as `main.ts` does. */
-export function crewOf(world: TaskWorld, now: () => number): Crew {
-  const { files, index, state, workspace, host } = world;
-  const say = (): void => {};
-  const agentTabs = (): HostClient["agentTabs"] => host.agentTabs;
-  const tabs = crewmateTabs({ files, index, now });
-  const kept = (folder: string, agentOf: (task: string) => ReturnType<typeof tabs.agentOf>): KeptTexts => {
-    const texts = keptTexts({ folder: join(state, folder), what: "The text", agentOf, agentTabs, changed: () => {}, say, now });
-    onTestFinished(() => texts.stop());
-    return texts;
-  };
-  const messages = kept("messages", tabs.agentOf);
-  const news = kept("news", tabs.starterOf);
+/** What the backend makes of the tasks folder beside its API, with a cards folder of its own. */
+export function crewOf(world: TaskWorld, now: () => number, over: Partial<CrewPartsOptions> = {}): Crew {
+  const { files, index, state, workspace, git, host } = world;
   const shelf = cardFiles(join(workspace, "Apps/pomade-crew/cards"));
   mkdirSync(shelf.folder, { recursive: true });
   const cardIndex = openCardIndex(join(state, "cards.sqlite"), shelf);
   onTestFinished(() => cardIndex.close());
   const cards = { files: shelf, index: cardIndex, agents: cardAgents(state) };
-  const own = crewmateCards(cards);
-  const turns = crewmateTurns({ files, index, state, agentTabs, openCards: own.open, messages, news, say, now });
-  onTestFinished(() => turns.stop());
-  const starts = crewmateStarts({ ...world, host: () => host, say, now });
-  return { starts, messages, news, turns, cards, crewmateCalls: crewmateCalls({ files, index, cards: own, turns, starts, now }) };
+  const told: CardsChanged[] = [];
+  const say: string[] = [];
+  const parts = crewParts({ files, index, store: cards, state, workspace, git, host: () => host, changed: (change) => told.push(change), closed: () => {}, say: (words) => say.push(words), now, ...over });
+  onTestFinished(() => parts.stop());
+  return { ...parts, cards, told, say };
 }

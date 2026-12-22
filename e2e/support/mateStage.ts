@@ -17,6 +17,7 @@ import type { TaskRecord } from "../../src/tasks/record";
 import type { TaskTimes } from "../../src/tasks/times";
 import type { MateAnswer, MateSend } from "../../src/ui/mate/laterCalls";
 import { APP_PORT } from "./ports";
+import { type ScreenPlace, screenPlace } from "./screenPlace";
 
 const MINUTE = 60_000;
 const ago = (count: number): number => Date.now() - count * MINUTE;
@@ -43,6 +44,8 @@ export type StageTask = {
   history: TaskEvent[];
   times: TaskTimes;
   session: { used: number; window: number; costUsd: number; model: string; effort: string };
+  /** What a Stop answers in place of ending the session. */
+  stays?: Extract<StopAnswer, { status: "refused" }>;
 };
 
 type TaskSketch = {
@@ -244,6 +247,8 @@ export type MateStage = {
   page: Page;
   fake: FakeHost;
   screen: FrameLocator;
+  /** Where the screen is with `inScreen`. */
+  place: ScreenPlace | undefined;
   tasks: StageTask[];
   /** Each call of a method that changes something, in order. */
   asked: { method: string; params: unknown }[];
@@ -259,10 +264,12 @@ export type StageOptions = {
   /** As after a start of Pomade that cut the crew off. */
   restarted?: boolean;
   empty?: boolean;
+  /** The screen is in Pomade's full-screen place, over the window with a tab of Crew's, and not in a tab. */
+  inScreen?: boolean;
 };
 
-/** Puts the screen alone in the window: no strip, no panel, no row of tabs. */
-export async function withMateStage(page: Page, { mate: mateThere = true, queue = false, restarted = false, empty = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+/** Puts the screen over the whole window: a tab's frame made as large, or with `inScreen` Pomade's own place for it. */
+export async function withMateStage(page: Page, { mate: mateThere = true, queue = false, restarted = false, empty = false, inScreen = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted) for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : CARDS().map(cardOf);
@@ -359,7 +366,10 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
       does("tasks.stop", (params: unknown): StopAnswer => {
         const found = findTask(params);
         if (!found) return { status: "missing" };
-        if (found.crewmate === "working") return { status: "refused", refusal: "in a turn" };
+        if (found.stays) {
+          if (found.stays.paused) Object.assign(found, { crewmate: "idle", held: "paused" });
+          return found.stays;
+        }
         Object.assign(found, { crewmate: "closed", held: "stopped" });
         found.history.push({ at: Date.now(), kind: "stopped" });
         return { status: "stopped", key: found.task.key, already: false };
@@ -459,13 +469,18 @@ export async function withMateStage(page: Page, { mate: mateThere = true, queue 
   const tell = (): void => {
     for (const event of [TASKS_CHANGED, GROUPS_CHANGED]) void backend.host.events.publish(event, event === TASKS_CHANGED ? { tasks: [] } : {});
   };
-  const { tabId } = fake.openAppTab({ route: `mate/${GROUP}` });
+  const { tabId } = fake.openAppTab({ route: inScreen ? "settings" : `mate/${GROUP}` });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
   try {
     await page.goto(relay.url);
+    if (inScreen) {
+      const place = await screenPlace(page, fake);
+      await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell });
+      return;
+    }
     const frame = `[data-testid="tab-frame-${tabId}"]`;
     await page.locator(frame).evaluate((element) => Object.assign(element.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", zIndex: "9999", background: "#fff" }));
-    await use({ page, fake, screen: page.frameLocator(frame), tasks, asked, tell });
+    await use({ page, fake, screen: page.frameLocator(frame), place: undefined, tasks, asked, tell });
   } finally {
     backend.host.close();
     await relay.close();

@@ -2,7 +2,8 @@
 
 import { cardPaths } from "pomade-kit/cards";
 import type { AgentExitReason, JsonValue } from "pomade-kit/protocol";
-import { describe, expect, it } from "vitest";
+import { HostError } from "pomade-kit/sdk";
+import { describe, expect, it, vi } from "vitest";
 
 import { APP_ID } from "../app.ts";
 import { RESTART_REPLAY_NOTE } from "../process/ported/core/orchestrator/wakes.ts";
@@ -315,6 +316,130 @@ describe("a restart of Pomade", () => {
     expect(fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true });
     await expect.poll(toCrewmate).toEqual([expect.stringContaining(RESTART_REPLAY_NOTE), expect.stringContaining("Use 20 seconds.")]);
     expect(await held()).toBeUndefined();
+  });
+});
+
+describe("Stop", () => {
+  const kinds = async ({ read }: World): Promise<string[]> => (await read()).history.map(({ kind }) => kind);
+  const tabOf = ({ fake }: World): string => fake.agentTabs.at(-1)?.tabId ?? "";
+
+  it.each<State>(["working", "needs-you"])("ends a crewmate whose tab is %s at once, asks it for nothing, and Continue brings it back", async (state) => {
+    const made = await world();
+    const { tab, call, held, later, toCrewmate, toStarter, fake } = made;
+    await tab(state);
+    const tabId = tabOf(made);
+    expect(await call("tasks.stop")).toEqual({ status: "stopped", key: "QUIZ-1", already: false });
+    expect([fake.interruptedAgentTabs, fake.closedAgentTabs]).toEqual([[tabId], [tabId]]);
+    expect(await held()).toBe("stopped");
+    expect((await made.read()).task.status).toBe("active");
+    await later(60 * MINUTE);
+    expect([await toStarter(), await kinds(made)]).toEqual([[], ["stopped"]]);
+    expect(await call("tasks.continue")).toMatchObject({ status: "sent-on" });
+    expect(await toCrewmate()).toEqual([expect.stringContaining("check what already took effect")]);
+    expect(await held()).toBeUndefined();
+  });
+
+  it("closes the session of one whose turn ends by itself at that moment", async () => {
+    const made = await world();
+    const { call, fake, host, tab } = made;
+    const tabId = tabOf(made);
+    const interrupt = host.agentTabs.interrupt.bind(host.agentTabs);
+    vi.spyOn(host.agentTabs, "interrupt").mockImplementation(async () => {
+      await tab("idle");
+      return interrupt(tabId);
+    });
+    expect(await call("tasks.stop")).toEqual({ status: "stopped", key: "QUIZ-1", already: false });
+    expect([fake.interruptedAgentTabs, fake.closedAgentTabs]).toEqual([[], [tabId]]);
+    expect(await kinds(made)).toEqual(["stopped"]);
+  });
+
+  it("is done when the tab goes on the way, and when there is none", async () => {
+    const made = await world();
+    const { call, host, ends, held } = made;
+    vi.spyOn(host.agentTabs, "interrupt").mockImplementationOnce(async () => {
+      await ends("tab-closed");
+      return { interrupted: false, reason: "unknown-tab" };
+    });
+    expect(await call("tasks.stop")).toEqual({ status: "stopped", key: "QUIZ-1", already: false });
+    expect(await call("tasks.stop")).toEqual({ status: "stopped", key: "QUIZ-1", already: true });
+    expect([await held(), await kinds(made)]).toEqual(["stopped", ["stopped"]]);
+  });
+
+  it("pressed twice is one stop", async () => {
+    const made = await world();
+    const { call, fake } = made;
+    const [first, second] = await Promise.all([call("tasks.stop"), call("tasks.stop")]);
+    expect(second).toEqual(first);
+    expect(first).toEqual({ status: "stopped", key: "QUIZ-1", already: false });
+    expect([fake.interruptedAgentTabs.length, fake.closedAgentTabs.length]).toEqual([1, 1]);
+    expect(await kinds(made)).toEqual(["stopped"]);
+  });
+
+  it("cuts short the turn that began right after the first one was", async () => {
+    const made = await world();
+    const { call, fake, host, tab } = made;
+    const interrupt = host.agentTabs.interrupt.bind(host.agentTabs);
+    vi.spyOn(host.agentTabs, "interrupt").mockImplementationOnce(async (tabId) => {
+      const said = await interrupt(tabId);
+      await tab("working");
+      return said;
+    });
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+    expect(fake.interruptedAgentTabs).toHaveLength(2);
+  });
+
+  it("leaves a crewmate at work, not held, when its turn does not end", async () => {
+    const made = await world();
+    const { call, fake, held } = made;
+    fake.refuseAgentInterrupt(tabOf(made), "working");
+    expect(await call("tasks.stop")).toEqual({ status: "refused", why: "working", refusal: expect.stringContaining("The crewmate of QUIZ-1 was not stopped. Its turn did not end in time.") });
+    expect([await held(), await kinds(made), fake.closedAgentTabs]).toEqual([undefined, [], []]);
+    fake.refuseAgentInterrupt(tabOf(made), null);
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+  });
+
+  it("still ends an idle one when the interrupt fails, and none at work", async () => {
+    const made = await world();
+    const { call, tab, host, crew } = made;
+    vi.spyOn(host.agentTabs, "interrupt").mockRejectedValue(new HostError("unknown-method", "no such method"));
+    expect(await call("tasks.stop")).toMatchObject({ status: "refused", why: "working" });
+    expect(crew().say.join()).toContain("was not interrupted");
+    await tab("idle");
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+  });
+
+  it("says so when the turn is over and something it started still runs", async () => {
+    const made = await world();
+    const { call, tab, host, held } = made;
+    await tab("idle");
+    vi.spyOn(host.agentTabs, "close").mockResolvedValue({ closed: false, reason: "working" });
+    expect(await call("tasks.stop")).toMatchObject({ status: "refused", why: "background", refusal: expect.stringContaining("still runs in the background") });
+    expect(await held()).toBeUndefined();
+  });
+
+  it("holds the crewmate as paused when its turn was ended and the Owner's unsent text keeps its session", async () => {
+    const made = await world();
+    const { call, fake, host, held, later, toCrewmate, toStarter } = made;
+    fake.setAgentDraft(tabOf(made), true);
+    // Pomade says so of a tab that shows `needs-you` for the draft alone; the kit's stand-in answers `needs-you`.
+    vi.spyOn(host.agentTabs, "close").mockResolvedValueOnce({ closed: false, reason: "draft" });
+    expect(await call("tasks.stop")).toEqual({ status: "refused", why: "draft", paused: true, refusal: expect.stringContaining("was ended and it is paused, but its session is still open.") });
+    expect(await held()).toBe("paused");
+    await later(3 * 60 * MINUTE);
+    expect([await toCrewmate(), await toStarter(), await kinds(made)]).toEqual([[], [], ["paused"]]);
+    fake.setAgentDraft(tabOf(made), false);
+    fake.updateAgentTab(tabOf(made), { state: "idle" });
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+  });
+
+  it("starts no turn with a message that waited, and gives it after Continue", async () => {
+    const { call, tab, toCrewmate, fake } = await world();
+    await tab("needs-you");
+    expect(await call("tasks.send", { task: "QUIZ-1", text: "Use 20 seconds." })).toMatchObject({ status: "waiting" });
+    expect(await call("tasks.stop")).toMatchObject({ status: "stopped" });
+    expect([fake.sentAgentTexts, fake.interruptedAgentTabs.length]).toEqual([[], 1]);
+    await call("tasks.continue");
+    await expect.poll(toCrewmate).toEqual([expect.stringContaining("Your session had ended"), expect.stringContaining("Use 20 seconds.")]);
   });
 });
 

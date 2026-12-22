@@ -7,13 +7,13 @@ kind: reference
 
 # pomade-crew — architecture
 
-Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a side panel and a tab, with a background
+Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a side panel, a tab and a screen of its own, with a background
 process and three commands for agents. Each talks to Pomade only through the Host API
 (`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
 
 | Part | Runs | Does |
 |---|---|---|
-| the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, the settings or a group's first mate's screen in the tab |
+| the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, the settings or a group's first mate's screen in the tab; shows that screen in the whole area beside the Projects panel too (the manifest's `screens`, `first-mate`: `screen.open` with the group's id as `key`) |
 | the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder, and of what the crew may do in each project; makes a group's document and writes it for the screen; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; writes down what each crewmate's time goes to, and how long the Owner has a card in front of them; carries out Merge, Discard and Done on a crewmate's card, here or through a pull request on GitHub |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
 | the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, files, changes, links and closes tasks, reads them and sends messages, by asking the backend |
@@ -63,7 +63,8 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `agentTabs.launch` | a crewmate's tab, in the background, on its model and effort | `tabs.open` |
 | backend | `agentTabs.setTitle` | the task's key and title on it | `agentTabs.write` |
 | backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent"; a crewmate comes back, in the background | `tabs.open` |
-| backend | `agentTabs.close` | a crewmate's session ends, for a landing or `pomade-crew stop`: only in a tab Crew opened, never at work | `agentTabs.write` |
+| backend | `agentTabs.interrupt` | Stop cuts a crewmate's turn short before its session ends | `agentTabs.write` |
+| backend | `agentTabs.close` | a crewmate's session ends, for a landing, a settled task or Stop: only in a tab Crew opened, never on a turn | `agentTabs.write` |
 | backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
 | backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone, landings go on | none |
 | backend | `host.info` | whether this is a new run of Pomade, which cut off the crewmates at work ([modules/tasks](modules/tasks.md), "Pause, Continue and a restart") | none |
@@ -92,7 +93,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/backend/privateCopies/`, `src/backend/privateFiles.ts` | keeps copies of private files out of what lands: which files of a branch, or of its whole history, are copies of files in given folders (`privateCopies.ts`), by content or by git's own measure of likeness (`similarity.ts`); which folders those are for a task (`folders.ts`); Crew's commits that take copies out and put back what the Owner chose (`takeOut.ts`); and `privateFiles.ts`, which does so before a merge card goes up and after its press ([modules/tasks](modules/tasks.md), "Private files"). Text pasted into another file is not seen |
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
 | `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the commands as one file each; checks the manifest |
-| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
+| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), also in Pomade's full-screen place, which the kit's window does not draw (`support/screenPlace.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |

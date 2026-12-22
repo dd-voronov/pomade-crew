@@ -11,7 +11,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
-import type { StaysWhy } from "../tasks/deliveryWords.ts";
+import type { StaysWhy } from "../tasks/stays.ts";
 import { closedWithWordsText, type Closing, landedText, notLandedText, settledText } from "../tasks/landingTexts.ts";
 import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { BringBack } from "./bringBack.ts";

@@ -2,6 +2,7 @@
 // say so, and a frame knows only of its own keyboard. A row pressed in the side panel opens a card while the keyboard
 // stays in the panel, so the panel tells the card's frame.
 
+import type { HostClient } from "pomade-kit/sdk";
 import { useEffect } from "react";
 
 type Said = { type: "who" } | { type: "focus"; frame: string; has: boolean };
@@ -32,8 +33,14 @@ export function useAnnounceFocus(): void {
   }, []);
 }
 
-/** The card's side: whether this frame or one that announces itself has the keyboard. */
-export function followFocus(): { has: () => boolean; stop: () => void } {
+/**
+ * Whether the frame is Pomade's full-screen place. Behind a project it keeps its size and is told nothing, so that it is
+ * in front follows from its own keyboard alone: Crew's other frames are seen only while it is not.
+ */
+export const isScreen = (host: HostClient): boolean => host.welcome.surface === "screen";
+
+/** The card's side: whether this frame has the keyboard, or, unless it is `alone`, one that announces itself. */
+export function followFocus({ alone }: { alone: boolean }): { has: () => boolean; stop: () => void } {
   const others = new Set<string>();
   const channel = new BroadcastChannel(CHANNEL);
   channel.onmessage = ({ data }: MessageEvent<Said>) => {
@@ -42,5 +49,5 @@ export function followFocus(): { has: () => boolean; stop: () => void } {
     else others.delete(data.frame);
   };
   channel.postMessage({ type: "who" } satisfies Said);
-  return { has: () => document.hasFocus() || others.size > 0, stop: () => channel.close() };
+  return { has: () => document.hasFocus() || (!alone && others.size > 0), stop: () => channel.close() };
 }

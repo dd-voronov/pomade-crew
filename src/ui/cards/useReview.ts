@@ -2,7 +2,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 
 import { isSilent, tellReview } from "../core/backend";
-import { followFocus } from "../core/frameFocus";
+import { followFocus, isScreen } from "../core/frameFocus";
 import { reviewClock } from "./reviewClock";
 
 const LOOK_MS = 1000;
@@ -24,7 +24,7 @@ export function useReview(host: HostClient, projectId: string, holder: RefObject
       });
       if (over) view = crypto.randomUUID();
     });
-    const focus = followFocus();
+    const focus = followFocus({ alone: isScreen(host) });
     // A frame behind another tab has no size, and draws nothing.
     const isShown = () => document.visibilityState === "visible" && (holder.current?.clientWidth ?? 0) > 0;
     const look = () => counting.look(Date.now(), { shown: isShown(), focused: focus.has() });

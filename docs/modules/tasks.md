@@ -477,8 +477,10 @@ the machine-local `holds.json`):
 
 - **Pause is a message, not an interrupt:** the crewmate is told to finish the step it is on and end its turn. A text Pomade
   cannot deliver yet leaves it `pausing`, and `held.waits` says why. One with no turn is paused at once and is told nothing.
-- **Stop** ends an idle crewmate's session and none at work. `stop` in `src/backend/steerCrewmates.ts` is the one place
-  where a stop in the middle of a turn would begin.
+- **Stop** is immediate: it cuts the turn short with `agentTabs.interrupt`, then ends the session and closes the tab
+  (`stop` in `src/backend/endCrewmate.ts`). The task, its branch and its worktree stay. A session that cannot be ended
+  stays, and the answer says why: unsent text in its input box, or something it left running in the background. If its
+  turn was cut all the same, it is held as `paused`. Landing a card and settling a task use `end`, which cuts no turn.
 - **Continue** sends on a crewmate that is held, or whose session has ended: an ended session is opened again
   (`src/backend/bringBack.ts`) in Full autonomy, on the model and effort it started on. The first text it gets
   (`src/tasks/steerTexts.ts`) says what happened, and after a turn cut short that it checks what it already did before it
@@ -557,7 +559,7 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `send <task> <text>` | a message to its crewmate |
 | `pause <task>` | has its crewmate finish the step it is on and wait |
 | `continue <task>` | sends on its crewmate, paused, stopped, broken or cut off. `--all`: every one that was cut off, in every project, or with `--group <name or id>` in that group's |
-| `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay, or what it changed in the project's folder. One at work is refused, with what to do |
+| `stop <task>` | ends its crewmate's session at once, also in the middle of a turn, and closes its tab; the task, its branch and its worktree stay, or what it changed in the project's folder. One that cannot be ended is named with the reason |
 
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
 | `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
@@ -650,7 +652,9 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - The answer to `progress` with no plan does not repeat the saved one; `tasks --key <key> --field plan` has it.
 - The ported texts name things Crew does not have, such as `responses`.
 - `tasks` lists 100 at most, with no next page.
-- **Stop does not cut a turn short:** Pomade has no call that interrupts an agent. Pause first, or press Esc in its terminal.
+- **Stop does not end what an agent left running in the background:** Pomade's `close` refuses such an agent.
+- A message sent right before Stop, which the crewmate has not begun to answer, is lost.
+- A crewmate stopped before its session id is known cannot be continued.
 - A hold is kept on one Mac: another shows the crewmate as `closed`, and cannot send it on.
 - A tab closed while Crew does not run leaves its crewmate with no hold: `closed`, and Continue opens it again.
 - The screen of a group's first mate ([first mate's screen](first-mate-screen.md)) shows the tasks at work and those that

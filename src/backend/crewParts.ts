@@ -21,7 +21,7 @@ import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
 import { type CrewmateTurns, crewmateTurns } from "./crewmateTurns.ts";
 import type { CardStore } from "./emitCard.ts";
 import { afterClose } from "./closeTask.ts";
-import { endCrewmate } from "./endCrewmate.ts";
+import { crewmateEnds } from "./endCrewmate.ts";
 import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
 import type { Git } from "./git.ts";
 import { type KeptTexts, keptTexts, type KeptTextsOptions } from "./keptTexts.ts";
@@ -113,7 +113,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       if (!isSteered(folder)) messages.tryAll();
     },
   });
-  const messages = kept("messages", "The message", crewmates.agentOf, { held: (folder) => holds.of(folder) !== undefined || isSteered(folder) });
+  const messages = kept("messages", "The message", crewmates.agentOf, { held: (folder) => holds.of(folder) !== undefined || isSteered(folder) || steering.isStopping(folder) });
   const news = kept("news", "The news", crewmates.starterOf);
   const mates = kept("mates", "The news", firstMateOf);
   const cards = crewmateCards(store);
@@ -134,7 +134,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   });
   const merge = mergeCards({ files, index, store, workspace, git, isLanding: (folder) => landings.isLanding(folder), messages, changed, say, now, ...(beforeMergeCard ? { beforeMergeCard } : {}), ...(pullRequests ? { pullRequests } : {}) });
   const closing = new Set<string>();
-  const end = endCrewmate({ agentTabs, crewmates, turns, closing, say });
+  const { end, stop: stopNow } = crewmateEnds({ agentTabs, crewmates, turns, closing, say });
   const open = bringBack({ host, say });
   const back: BringBack = (task) => (task.inFolder ? starts.intoFolder(task, () => open(task)) : open(task));
   /** What a closed task held back can start: its folder is free, and nobody waits on it any more. */
@@ -180,7 +180,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     steers,
     tryTexts: messages.tryAll,
     bringBack: back,
-    end,
+    stopNow,
     closing,
     isLanding: landings.isLanding,
     host,

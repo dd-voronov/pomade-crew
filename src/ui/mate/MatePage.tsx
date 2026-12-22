@@ -1,5 +1,6 @@
 // The screen of a group's first mate: the crew, what waits on the Owner, and the popups over it. It is a page of Crew's
-// behind the route `mate/<group id>`, and knows nothing of the tab around it.
+// in the app's screen of the group (`MateScreen.tsx`) and behind the tab's route `mate/<group id>`, and knows nothing of
+// what is around it.
 
 import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +29,7 @@ const TASK_WIDTH = 560;
 const GROUP_WIDTH = 820;
 const TOLD_MS = 2600;
 
-/** Each group's popups as they were left, while Crew's tab shows something else. */
+/** Each group's popups as they were left, while Crew's tab shows something else; a screen's frame stays as it is. */
 const left = new Map<string, Popups>();
 
 const mainOf = (card: MateCard): MainItem => ({ kind: "card", projectId: card.project.id, cardId: card.cardId });

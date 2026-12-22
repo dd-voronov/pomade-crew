@@ -6,6 +6,7 @@ import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { RunsOn } from "./modelTexts.ts";
 import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
+import type { StopStaysWhy } from "./stays.ts";
 import type { TaskTimes } from "./times.ts";
 
 export const TASK_METHODS = {
@@ -17,7 +18,7 @@ export const TASK_METHODS = {
   read: "tasks.read",
   /** `SendRequest` → `SendAnswer`: hands a text to the task's crewmate. */
   send: "tasks.send",
-  /** `StopRequest` → `StopAnswer`: ends the task's crewmate while it has no turn; the task and its worktree stay. */
+  /** `StopRequest` → `StopAnswer`: ends the task's crewmate at once, a turn of its cut short; the task and its worktree stay. */
   stop: "tasks.stop",
   /** `PauseRequest` → `PauseAnswer`: has the crewmate finish the step it is on and wait. */
   pause: "tasks.pause",
@@ -238,8 +239,11 @@ export type StopRequest = Scope & { task: string };
 export type StopAnswer =
   /** `already`: no session of its crewmate's was open. */
   | { status: "stopped"; key: string; already: boolean; inFolder?: true }
-  /** It runs on; the words are for the agent. */
-  | { status: "refused"; refusal: string }
+  /**
+   * Its session is still open; the words are for the agent. `why`: what keeps it, when there was a crewmate to stop.
+   * `paused`: its turn was cut short all the same, and it is held as paused.
+   */
+  | { status: "refused"; refusal: string; why?: StopStaysWhy; paused?: true }
   | NotRead;
 
 export type PauseRequest = Scope & { task: string };

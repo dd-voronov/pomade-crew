@@ -1,5 +1,5 @@
 // Pauses crewmates, stops them and sends them on. Pause is a message: the crewmate finishes the step it is on and ends
-// its turn. Stop ends the session. Whatever holds a crewmate (`crewmateHolds.ts`), it goes on when somebody says so:
+// its turn. Stop cuts its turn short and ends the session. Whatever holds a crewmate (`crewmateHolds.ts`), it goes on when somebody says so:
 // with Continue, or with the Owner's own words to one that is paused or was cut off. After a restart of Pomade nobody
 // goes on unasked: those that were at work then are cut off.
 
@@ -8,7 +8,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import { groupsNamed, projectsWithin } from "../groups/tree.ts";
 import type { ContinueAllAnswer, ContinueAnswer, NotRead, PauseAnswer, StopAnswer } from "../tasks/api.ts";
-import { MESSAGE_WAIT_WORDS, STAYS_WORDS } from "../tasks/deliveryWords.ts";
+import { MESSAGE_WAIT_WORDS, STOP_STAYS_WORDS } from "../tasks/deliveryWords.ts";
 import { type Held, isQuiet } from "../tasks/held.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import { continueText, pauseText, STEER_REFUSALS as REFUSALS } from "../tasks/steerTexts.ts";
@@ -17,7 +17,7 @@ import { tabOfAgent } from "./cardAgents.ts";
 import type { CrewmateHolds, Hold } from "./crewmateHolds.ts";
 import type { CrewmateStates } from "./crewmateStates.ts";
 import type { CrewmateTurns } from "./crewmateTurns.ts";
-import type { EndCrewmate } from "./endCrewmate.ts";
+import type { StopCrewmate } from "./endCrewmate.ts";
 import type { KeptTexts } from "./keptTexts.ts";
 import type { OwnTask } from "./ownTasks.ts";
 import type { TaskFiles } from "./taskFiles.ts";
@@ -33,6 +33,8 @@ export type SteerCrewmates = {
   /** `from` is the tab of the agent that asks; undefined for the Owner. */
   pause(own: OwnTask, from?: string): Promise<Of<PauseAnswer>>;
   stop(own: OwnTask, from?: string): Promise<Of<StopAnswer>>;
+  /** Whether a stop is under way: a text sent now would start a turn. */
+  isStopping(folder: string): boolean;
   sendOn(own: OwnTask, from?: string): Promise<Of<ContinueAnswer>>;
   /** Sends on those that were cut off: the crewmates of a group's work, all in the groups inside it included, or all. */
   sendAllOn(group?: string, from?: string): Promise<ContinueAllAnswer>;
@@ -66,7 +68,7 @@ export type SteerCrewmatesOptions = {
   /** The crewmate's other texts may go now. */
   tryTexts: () => void;
   bringBack: BringBack;
-  end: EndCrewmate;
+  stopNow: StopCrewmate;
   /** The tabs Crew closes itself. */
   closing: Set<string>;
   isLanding: (folder: string) => boolean;
@@ -83,7 +85,7 @@ export type SteerCrewmatesOptions = {
 const refuse = (refusal: string): Refused => ({ status: "refused", refusal });
 
 export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
-  const { files, index, holds, turns, states, steers, tryTexts, bringBack, end, closing, isLanding, host, taskChanged, say, now = Date.now, firstTryMs = 5000 } = options;
+  const { files, index, holds, turns, states, steers, tryTexts, bringBack, stopNow, closing, isLanding, host, taskChanged, say, now = Date.now, firstTryMs = 5000 } = options;
 
   const atWork = (): OwnTask[] =>
     index.list({ state: "active" }).tasks.flatMap((row) => {
@@ -170,6 +172,27 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
     return under;
   };
 
+  const halt = async ({ folder, task }: OwnTask, from: string | undefined): Promise<Of<StopAnswer>> => {
+    const { key } = task;
+    if (task.status !== "active" || !task.crewmate) return refuse(`Nothing was stopped. Task ${key} is ${task.status} and has no crewmate at work.`);
+    const made = await stopNow(task);
+    if (made.ended) {
+      if (!made.already) note(folder, "stopped", from);
+      holds.put(folder, "stopped", made.cut || holds.of(folder)?.cut);
+      return { status: "stopped", key, already: made.already, ...(task.inFolder ? { inFolder: true } : {}) };
+    }
+    const { why, tabTitle, cut } = made;
+    const words = STOP_STAYS_WORDS[why](tabTitle, key);
+    // One that goes on by itself was not stopped at all.
+    if (!cut || why === "working" || why === "needs-you") return { ...refuse(`The crewmate of ${key} was not stopped. ${words}`), why };
+    // Its session stays, and still nobody asks it for anything: whoever pressed Stop wants it to rest.
+    note(folder, "paused", from);
+    holds.put(folder, "paused", holds.of(folder)?.cut);
+    return { ...refuse(`The turn of the crewmate of ${key} was ended and it is paused, but its session is still open. ${words}`), why, paused: true };
+  };
+  /** A second call for a crewmate that is being stopped gets the answer of the first. */
+  const stopping = new Map<string, Promise<Of<StopAnswer>>>();
+
   return {
     heldOf,
     async pause(own, from) {
@@ -191,14 +214,19 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       const held = heldOf(folder);
       return held?.state === "pausing" ? { status: "pausing", key: task.key, ...waitsOf(folder) } : { status: "paused", key: task.key };
     },
-    async stop({ folder, task }, from) {
-      if (task.status !== "active" || !task.crewmate) return refuse(`Nothing was stopped. Task ${task.key} is ${task.status} and has no crewmate at work.`);
-      const ended = await end(task);
-      if (!ended.ended) return refuse(`The crewmate of ${task.key} was not stopped. ${STAYS_WORDS[ended.why](ended.tabTitle, task.key)}`);
-      if (!ended.already) note(folder, "stopped", from);
-      holds.put(folder, "stopped", holds.of(folder)?.cut);
-      return { status: "stopped", key: task.key, already: ended.already, ...(task.inFolder ? { inFolder: true } : {}) };
+    stop(own, from) {
+      const { folder } = own;
+      const under =
+        stopping.get(folder) ??
+        halt(own, from).finally(() => {
+          stopping.delete(folder);
+          // What waited for the stop goes to a crewmate that is still there.
+          tryTexts();
+        });
+      stopping.set(folder, under);
+      return under;
     },
+    isStopping: (folder) => stopping.has(folder),
     sendOn,
     async sendAllOn(group, from) {
       let isIn = (_task: TaskRecord): boolean => true;

@@ -224,10 +224,10 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     if (sent.status === "delivered" || sent.status === "waiting") return { result: sentWords(sent) };
     throw new AxiError(sent.status === "refused" ? sent.refusal : `Nothing was sent. The task's file cannot be read: ${sent.reason}`, "REFUSED");
   }),
-  stop: ownCommand(STOP, "End an idle crewmate's session and close its tab. The task, its branch and its worktree stay.", {}, async ({ positional }, { ask, caller }) => {
+  stop: ownCommand(STOP, "End a crewmate's session at once, also in the middle of a turn, and close its tab. The task, its branch and its worktree stay, and `continue` brings the crewmate back.", {}, async ({ positional }, { ask, caller }) => {
     const [task, ...more] = positional;
     if (task === undefined || more.length > 0) throw new AxiError("stop takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${STOP}`]);
-    const made = named<Exclude<StopAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.stop, { task, caller })) as StopAnswer);
+    const made = named<Exclude<StopAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.stop, { task, caller }, { timeoutMs: START_MS, unanswered: `it was not stopped after ${START_MS / 1000} seconds: see \`${TASK_COMMAND} show ${task}\`` })) as StopAnswer);
     if (made.status === "stopped") return { result: made.already ? `The crewmate of ${made.key} was not running.` : `Stopped the crewmate of ${made.key}. ${made.inFolder ? "Its task stays open, and what it changed in the project's folder stays. The next task in the queue may start there now." : "Its task, branch and worktree stay."}` };
     throw refusedWords(made);
   }),

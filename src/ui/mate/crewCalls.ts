@@ -6,6 +6,7 @@ import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
 import { APP_ID } from "../../app";
 import { CARD_METHODS, type CardList, type ListRequest } from "../../cards/api";
 import { type Access, type DocumentAnswer, type DocumentRequest, GROUP_METHODS, type GroupAccessAnswer, type GroupAccessRequest, type GroupList, type SetAccessRequest, type WriteDocumentRequest } from "../../groups/api";
+import type { StopStaysWhy } from "../../tasks/stays";
 import {
   SCREEN_METHODS,
   type ScreenContinue,
@@ -19,7 +20,6 @@ import {
   type ScreenTaskRequest,
 } from "../../tasks/onScreen";
 import { isSilent } from "../core/backend";
-import type { CrewState } from "./crewState";
 import type { Crewmate } from "./useCrew";
 
 /** Opening an ended session starts its agent, which takes a while. */
@@ -59,19 +59,27 @@ export const setAccess = (host: HostClient, projectId: string, access: Access): 
 
 const taskRequest = ({ project, task }: Crewmate): ScreenTaskRequest => ({ projectId: project.id, task: task.id });
 
-/** In these the backend's refusal of a stop is told in the screen's own words: its own are for an agent with a terminal. */
-const TURN_STATES: ReadonlySet<CrewState> = new Set(["working", "pausing"]);
+/** Why a crewmate's session is still open after Stop, in the screen's own words: the backend's are for an agent. */
+const STOP_STAYS: Readonly<Record<StopStaysWhy, string>> = {
+  working: "its turn did not end in time. Press Stop again, or Esc in its terminal.",
+  "needs-you": "it waits at a prompt. Answer it in its terminal first.",
+  draft: "its input box holds text you have not sent. Send it or clear it, then press Stop again.",
+  background: "something it started still runs in the background, and Crew cannot end that yet. End it in its terminal, then press Stop again.",
+  "not-yours": "Crew did not open its tab. Close the tab yourself.",
+  "no-pomade": "Crew is not connected to Pomade.",
+  "not-ready": "Pomade is still opening its tabs. Try again in a moment.",
+  failed: "Pomade did not end its session. Try again in a moment.",
+};
 
 export const stopCrewmate = (host: HostClient, crewmate: Crewmate): Promise<string | undefined> => {
-  const { task, state } = crewmate;
+  const { task } = crewmate;
   const not = `${task.key} was not stopped`;
   return act(not, async () => {
     const said = await ask<ScreenTaskRequest, ScreenStop>(host, SCREEN_METHODS.stop, taskRequest(crewmate), SESSION_MS);
     if (said.status === "stopped") return undefined;
     if (said.status !== "refused") return `${not}: its file cannot be read.`;
-    if (TURN_STATES.has(state)) return `${not}: it is in the middle of a turn, and Crew cannot end one yet. Stop it once the turn is over, or press Esc in its terminal.`;
-    if (state === "prompt") return `${not}: it waits at a prompt. Answer it in its terminal first.`;
-    return said.refusal;
+    if (said.why === undefined) return said.refusal;
+    return `${said.paused ? `${task.key} is paused, but its session is still open` : not}: ${STOP_STAYS[said.why]}`;
   });
 };
 

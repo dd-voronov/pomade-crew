@@ -1,4 +1,4 @@
-// Crew's UI: the side panel and the tab inside Pomade; in a plain browser it says that it has no host.
+// Crew's UI: the side panel, the tab and the first mate's screen inside Pomade; in a plain browser it says that it has no host.
 
 import "pomade-kit/tokens.css";
 import "./base.css";

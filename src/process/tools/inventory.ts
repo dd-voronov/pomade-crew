@@ -85,7 +85,7 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
   // The first mate and its crew.
   { name: "spawn_crewmate", servedTo: FM, does: "Commissions a crewmate for a piece of work.", step: 5 },
   { name: "steer_crewmate", servedTo: FM, does: "Sends guidance to a running crewmate.", step: 5 },
-  { name: "interrupt_crewmate", servedTo: FM, does: "Stops a crewmate's current turn.", step: 5, note: "Not built: Pomade gives an app no way to end a turn alone; `pomade-crew stop` ends the session of an idle crewmate." },
+  { name: "interrupt_crewmate", servedTo: FM, does: "Stops a crewmate's current turn.", step: 5, note: "Not built: `pomade-crew stop` ends the turn and the session with it, and `pomade-crew pause` has the crewmate end its turn itself." },
   { name: "settle_task", servedTo: FM, does: "Settles a task: merges its pull request, or closes it with its outcome.", step: 5, note: "A verb, `settle`, for discard and done. A merge is the captain's press on the merge card, and the verb refuses it with those words." },
   { name: "crew_status", servedTo: FM, does: "Reads the crew's tasks, their state and CI.", step: 5, note: "A verb, `status`, over the tasks' files; CI is not read." },
   { name: "create_task", servedTo: FM, does: "Files a task, started now, queued or on request.", step: 5, note: "A verb, `create`, which files it on request or queued; `start` starts one at once." },

@@ -9,7 +9,7 @@ import { expect, type FrameLocator, type Locator, test as base } from "@playwrig
 import type { CardTimes } from "../src/cards/times";
 import { openBakery, startInBakery } from "./support/bakery";
 import { AGENT, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
-import { type MateStage, type StageOptions, withMateStage } from "./support/mateStage";
+import { type MateStage, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
 import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
 
 const test = base.extend<{ options: StageOptions; stage: MateStage; crew: CrewWindow }>({
@@ -289,7 +289,7 @@ test("a crewmate has no button in it; resting on it, by pointer or keyboard, sho
   await expect(summary).toBeHidden();
 });
 
-test("Stop asks once, and Esc takes the question back; a crewmate in a turn is not stopped, and the card says why", async ({ stage: { screen, page, asked } }) => {
+test("Stop asks once, and Esc takes the question back; it ends a crewmate in a turn, and says why when it could not", async ({ stage: { screen, page, asked, tasks } }) => {
   await crewmate(screen, /^Limits on the roster page/).click();
   const task = popup(screen, /^Task: AGNT-31/);
   await task.getByRole("button", { name: "Stop", exact: true }).click();
@@ -304,10 +304,24 @@ test("Stop asks once, and Esc takes the question back; a crewmate in a turn is n
   await page.keyboard.press("Escape");
   await expect(crewmate(screen, /^Limits on the roster page, Pm-Agents, Stopped by you$/)).toBeVisible();
 
-  await crewmate(screen, /^Comments on a card/).click();
-  await screen.getByRole("button", { name: "Stop", exact: true }).click();
-  await screen.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(screen.getByRole("alert")).toContainText("CREW-12 was not stopped: it is in the middle of a turn");
+  const stop = async (): Promise<void> => {
+    await screen.getByRole("button", { name: "Stop", exact: true }).click();
+    await screen.getByRole("button", { name: "Stop", exact: true }).click();
+  };
+  const stays = (answer: NonNullable<StageTask["stays"]>) => tasks.filter(({ task: { key } }) => key === "CREW-12").forEach((task) => (task.stays = answer));
+  stays({ status: "refused", refusal: "for an agent", why: "working" });
+  await crewmate(screen, /^Comments on a card, Pm-Crew, Working$/).click();
+  await stop();
+  await expect(screen.getByRole("alert")).toHaveText("CREW-12 was not stopped: its turn did not end in time. Press Stop again, or Esc in its terminal.");
+  stays({ status: "refused", refusal: "for an agent", why: "draft", paused: true });
+  await stop();
+  await expect(screen.getByRole("alert")).toContainText("CREW-12 is paused, but its session is still open: its input box holds text you have not sent.");
+  await screen.getByRole("button", { name: "Close", exact: true }).click();
+
+  await crewmate(screen, /^Interrupt call for agents, Pomade, Working$/).click();
+  await stop();
+  await expect(popup(screen, /^Task: POM-399/).getByText("Stopped by you")).toBeVisible();
+  await expect(screen.getByRole("alert")).toHaveCount(0);
 });
 
 test("a crewmate is paused and goes on from its task card", async ({ stage: { screen, asked } }) => {

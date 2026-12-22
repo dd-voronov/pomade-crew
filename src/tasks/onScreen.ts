@@ -4,6 +4,7 @@
 
 import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
+import type { StopStaysWhy } from "./stays.ts";
 import type { TaskTimes } from "./times.ts";
 
 export const SCREEN_METHODS = { list: "tasks.list", read: "tasks.read", stop: "tasks.stop", pause: "tasks.pause", continue: "tasks.continue", continueAll: "tasks.continueAll" } as const;
@@ -56,7 +57,7 @@ export type ScreenTaskRead =
   /** `queued`: why it waits for its project's folder, a sentence. */
   | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null }
   | NotRead;
-export type ScreenStop = { status: "stopped" } | Refused | NotRead;
+export type ScreenStop = { status: "stopped" } | (Refused & { why?: StopStaysWhy; paused?: true }) | NotRead;
 export type ScreenPause = { status: "pausing" | "paused" } | Refused | NotRead;
 export type ScreenContinue = { status: "sent-on" } | Refused | NotRead;
 export type ScreenContinueAllRequest = { group: string };

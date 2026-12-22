@@ -1079,11 +1079,13 @@ describe("stop", () => {
     await vi.waitFor(() => expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: made.tabId }]));
   });
 
-  it("says why it does not end one at work, and what to do", async () => {
+  it("ends one at work, its turn cut short, and keeps its branch and worktree", async () => {
     const made = await mate();
     made.fake.updateAgentTab(made.tabId, { state: "working" });
-    expect(await made.run.call("tasks.stop", { task: "QUIZ-1", caller: CALLER })).toEqual({ status: "refused", refusal: expect.stringMatching(/on a turn.*interrupt it in its tab, and run `pomade-crew stop QUIZ-1` again/) });
-    expect(made.fake.closedAgentTabs).toEqual([]);
+    expect(await made.run.call("tasks.stop", { task: "QUIZ-1", caller: CALLER })).toMatchObject({ status: "stopped" });
+    expect(made.fake.closedAgentTabs).toEqual([made.tabId]);
+    expect(made.branches).toContain(made.branch);
+    expect(made.asked.filter((what) => what.startsWith("remove") || what.startsWith("discard"))).toEqual([]);
   });
 });
 

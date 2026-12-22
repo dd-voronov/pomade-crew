@@ -8,8 +8,13 @@ kind: reference
 # The first mate's screen
 
 One screen a group: its first mate in the middle, the crewmates around it, and at the right the cards that wait on the
-Owner. It is a page of Crew's behind the route `mate/<group id>` (`mateRoute` in `src/ui/core/routes.ts`), and knows
-nothing of the tab around it. The code is `src/ui/mate/`; `MatePage.tsx` puts it together.
+Owner. The code is `src/ui/mate/`; `MatePage.tsx` puts it together, and knows nothing of the place around it. There are two:
+
+- **Pomade's whole area:** the manifest's screen `first-mate`, one frame a group, opened by
+  `screen.open({ key: <group id> })` (`MateScreen.tsx`). Behind a project the frame lives on at its
+  size and is not told that it is hidden. So there a card counts as read, and the time of review runs, only while the
+  frame itself has the keyboard (`src/ui/core/frameFocus.ts`).
+- **A tab:** the route `mate/<group id>` (`mateRoute` in `src/ui/core/routes.ts`).
 
 ## What it shows
 
@@ -65,8 +70,8 @@ each, a terminal first. `popups.ts` is the whole state and each change of it, wi
   screen owns the head, the stack and the sizes. The sides swap by their order on the screen alone, so a frame in them is
   never loaded anew.
 
-"Stop" asks once. It ends a session through `tasks.stop`, which refuses a crewmate in the middle of a turn; the card then
-says so.
+"Stop" asks once, then ends the session at once through `tasks.stop`, also in the middle of a turn. When the session
+cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
 
 **Pause** is for a crewmate at work, **Continue** for one that is held or whose session has ended. **Continue all**, in the
 bar over the message box, sends on the group's crewmates that a restart of Pomade cut off, and says who was left and why.
@@ -99,4 +104,4 @@ and sends nothing. Nothing is made up in its place.
 
 - Pomade does not tell an app a project's icon, so a crewmate's sign has two letters of the project's name.
 - The popup beside says that a terminal cannot be shown there yet, and "Open in project" goes to its tab.
-- Nothing in Pomade opens the screen by itself; its route does.
+- Nothing in Pomade opens the screen by itself yet: it has no row in the Projects panel.

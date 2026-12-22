@@ -5,6 +5,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { type RefObject, useEffect, useMemo, useState } from "react";
 
 import { listCards } from "../core/backend";
+import { isScreen } from "../core/frameFocus";
 import { inBackground } from "../core/log";
 import { useSaved } from "../core/useSaved";
 
@@ -67,18 +68,23 @@ async function markSeen(host: HostClient, projectId: string, cardId: string, rev
   for (const tell of markedHere) tell(seenKey(projectId), next);
 }
 
-/** Marks an open card's revision seen once `shown` is on the screen, not when its tab loads behind another. */
+/** Marks an open card's revision seen once `shown` is on the screen, not while its frame is behind another. */
 export function useMarkSeen(host: HostClient, projectId: string, shown: RefObject<HTMLElement | null>, card: { cardId: string; revision: number } | undefined): void {
   const cardId = card?.cardId;
   const revision = card?.revision;
   useEffect(() => {
     if (!shown.current || cardId === undefined || revision === undefined) return;
+    const mark = () => inBackground(markSeen(host, projectId, cardId, revision), "the card was not marked as read");
     const observer = new IntersectionObserver((entries) => {
       if (document.visibilityState !== "visible" || !entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      inBackground(markSeen(host, projectId, cardId, revision), "the card was not marked as read");
+      if (isScreen(host) && !document.hasFocus()) window.addEventListener("focus", mark, { once: true });
+      else mark();
     });
     observer.observe(shown.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("focus", mark);
+    };
   }, [host, projectId, shown, cardId, revision]);
 }

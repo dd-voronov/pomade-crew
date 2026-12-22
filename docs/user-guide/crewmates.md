@@ -94,7 +94,7 @@ Crew's screen has no list of tasks. Ask the agent, or type in a Pomade terminal:
 | `pomade-crew pause <task>` | the crewmate finishes the step it is on, then waits; nobody asks it for anything meanwhile |
 | `pomade-crew continue <task>` | sends it on, also when its session was stopped or broke off |
 | `pomade-crew continue --all` | sends on every crewmate that was at work when Pomade quit; `--group <name>` only those of one group |
-| `pomade-crew stop <task>` | ends an idle crewmate's session and closes its tab; the branch and the worktree stay |
+| `pomade-crew stop <task>` | ends its session at once, also in the middle of its turn, and closes its tab; the branch and the worktree stay |
 
 A paused crewmate also goes on when you answer its card, or write to it in its own terminal.
 

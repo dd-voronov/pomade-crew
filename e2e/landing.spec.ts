@@ -249,7 +249,7 @@ test("Discard asks once more, then drops the branch and its worktree and tells t
   await expect.poll(() => crew.fake.sentAgentTexts.map(({ tabId }) => tabId)).toEqual([AGENT.tabId]);
 });
 
-test("the crewmate writes under its card and takes it back; stop ends it when it is idle", async ({ crew, at }) => {
+test("the crewmate writes under its card and takes it back; stop ends it in the middle of its turn", async ({ crew, at }) => {
   await at.commit("form.txt", "words\n", "Say what is wrong");
   const id = await at.show();
   const own = { POMADE_TAB_ID: at.tabId };
@@ -261,10 +261,8 @@ test("the crewmate writes under its card and takes it back; stop ends it when it
   expect(await crew.card(["revise-action", "--help"], own)).toMatchObject({ exitCode: 0 });
 
   const { key } = await at.task();
-  expect(await crew.crew(["stop", key])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Wait until the turn ends") });
-  at.rest();
   expect(await crew.crew(["stop", key])).toMatchObject({ exitCode: 0, stdout: expect.stringContaining(`Stopped the crewmate of ${key}`) });
-  expect(crew.fake.closedAgentTabs).toEqual([at.tabId]);
+  expect([crew.fake.interruptedAgentTabs, crew.fake.closedAgentTabs]).toEqual([[at.tabId], [at.tabId]]);
   expect((await at.task()).status).toBe("active");
   expect(await has(at.worktree)).toBe(true);
 });

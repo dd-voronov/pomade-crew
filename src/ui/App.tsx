@@ -3,10 +3,11 @@ import type { ReactElement } from "react";
 
 import styles from "./App.module.css";
 import { StatePage } from "./core/StatePage";
+import { MateScreen } from "./mate/MateScreen";
 import { Panel } from "./panel/Panel";
 import { Tab } from "./tab/Tab";
 
-/** What Pomade opened the frame for: the side panel or a tab. A plain browser has no host to show cards of. */
+/** What Pomade opened the frame for: the side panel, a tab or the whole area beside the Projects panel. A plain browser has no host to show cards of. */
 export function App({ connection }: { connection: ConnectResult }): ReactElement {
   if (connection.status !== "connected") {
     return (
@@ -16,5 +17,7 @@ export function App({ connection }: { connection: ConnectResult }): ReactElement
     );
   }
   const { host } = connection;
-  return host.welcome.surface === "panel" ? <Panel host={host} /> : <Tab host={host} />;
+  const { surface } = host.welcome;
+  if (surface === "panel") return <Panel host={host} />;
+  return surface === "screen" ? <MateScreen host={host} /> : <Tab host={host} />;
 }

@@ -3,9 +3,10 @@
 // with Continue, or with the Owner's own words to one that is paused or was cut off. After a restart of Pomade nobody
 // goes on unasked: those that were at work then are cut off.
 
-import type { AgentTabExitedPayload, AgentTabInfo, ProjectListResult } from "pomade-kit/protocol";
+import type { AgentTabExitedPayload, AgentTabInfo } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { groupsNamed, projectsWithin } from "../groups/tree.ts";
 import type { ContinueAllAnswer, ContinueAnswer, NotRead, PauseAnswer, StopAnswer } from "../tasks/api.ts";
 import { MESSAGE_WAIT_WORDS, STAYS_WORDS } from "../tasks/deliveryWords.ts";
 import { type Held, isQuiet } from "../tasks/held.ts";
@@ -33,7 +34,7 @@ export type SteerCrewmates = {
   pause(own: OwnTask, from?: string): Promise<Of<PauseAnswer>>;
   stop(own: OwnTask, from?: string): Promise<Of<StopAnswer>>;
   sendOn(own: OwnTask, from?: string): Promise<Of<ContinueAnswer>>;
-  /** Sends on those that were cut off, in the projects of a group, its sub-groups included, or in all. */
+  /** Sends on those that were cut off: the crewmates of a group's work, all in the groups inside it included, or all. */
   sendAllOn(group?: string, from?: string): Promise<ContinueAllAnswer>;
   /**
    * The Owner has words for the crewmate, and gives them right after this. One that is paused or was cut off goes on
@@ -196,21 +197,23 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       if (!ended.ended) return refuse(`The crewmate of ${task.key} was not stopped. ${STAYS_WORDS[ended.why](ended.tabTitle, task.key)}`);
       if (!ended.already) note(folder, "stopped", from);
       holds.put(folder, "stopped", holds.of(folder)?.cut);
-      return { status: "stopped", key: task.key, already: ended.already };
+      return { status: "stopped", key: task.key, already: ended.already, ...(task.inFolder ? { inFolder: true } : {}) };
     },
     sendOn,
     async sendAllOn(group, from) {
-      let projects: ReadonlySet<string> | undefined;
+      let isIn = (_task: TaskRecord): boolean => true;
       if (group !== undefined) {
         const all = await host()?.project.list().catch(() => undefined);
         if (!all) return refuse(REFUSALS.noPomade);
-        const named = groupsNamed(all, group);
+        const named = groupsNamed(all.groups, group);
         const [only] = named;
         if (!only) return refuse(REFUSALS.noGroup(group));
         if (named.length > 1) return refuse(REFUSALS.severalGroups(group, named.map(({ id }) => id)));
-        projects = projectsOf(all, only.id);
+        const projects = projectsWithin(all, only.id);
+        // Work stays with the top-level group it was started in; a group inside one says only where projects are.
+        isIn = ({ groupId, projectId }) => (only.parentId === null && groupId !== undefined ? groupId === only.id : projects.has(projectId));
       }
-      const cut = atWork().filter(({ folder, task }) => holds.of(folder)?.state === "cut-off" && (projects?.has(task.projectId) ?? true));
+      const cut = atWork().filter(({ folder, task }) => holds.of(folder)?.state === "cut-off" && isIn(task));
       const answers = await Promise.all(cut.map(async (own) => ({ key: own.task.key, answer: await sendOn(own, from) })));
       return {
         status: "done",
@@ -285,20 +288,4 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       for (const own of atWork()) if (states.isHere(own.folder)) cutOff(own);
     },
   };
-}
-
-type Groups = ProjectListResult["groups"];
-
-/** The group with this id, else those with this name. */
-function groupsNamed({ groups }: ProjectListResult, name: string): Groups {
-  const byId = groups.filter(({ id }) => id === name);
-  return byId.length > 0 ? byId : groups.filter((group) => group.name.toLowerCase() === name.trim().toLowerCase());
-}
-
-/** The projects of a group and of the groups in it. */
-function projectsOf({ groups, projects }: ProjectListResult, id: string): Set<string> {
-  const within = new Set([id]);
-  // A group is listed after the one it is in.
-  for (const group of groups) if (group.parentId !== null && within.has(group.parentId)) within.add(group.id);
-  return new Set(projects.flatMap((project) => (project.groupId !== null && within.has(project.groupId) ? [project.id] : [])));
 }

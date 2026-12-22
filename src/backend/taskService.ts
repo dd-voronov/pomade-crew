@@ -48,7 +48,9 @@ export type TaskServiceOptions = {
   index: TaskIndex;
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
-  starts: Pick<Starts, "start">;
+  starts: Pick<Starts, "start" | "queued">;
+  /** The top-level group whose work a task is; null for none. */
+  groupOfTask: (row: TaskRow) => string | null;
   /** What a crewmate says of its own task. */
   crewmateCalls: CrewmateCalls;
   firstMateCalls: FirstMateCalls;
@@ -71,7 +73,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, crewmateCalls, firstMateCalls, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, firstMateCalls, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -89,10 +91,17 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, fi
     const held = steering.heldOf(folder);
     return held ? { held } : {};
   };
-  const listed = (row: TaskRow, tabs: readonly AgentTabInfo[] | undefined): ListedTask =>
-    row.status === "ok" && row.state === "active" && row.tabId !== null
-      ? { ...row, crewmate: crewmateNow({ tabId: row.tabId, ...(row.sessionId !== null ? { sessionId: row.sessionId } : {}) }, tabs), ...heldIn(folderOfPath(row.path)) }
-      : row;
+  const listed = (row: TaskRow, tabs: readonly AgentTabInfo[] | undefined): ListedTask => {
+    if (row.status !== "ok") return row;
+    const folder = folderOfPath(row.path);
+    const queued = row.state === "open" ? starts.queued(folder) : undefined;
+    return {
+      ...row,
+      groupId: groupOfTask(row),
+      ...(row.state === "active" && row.tabId !== null ? { crewmate: crewmateNow({ tabId: row.tabId, ...(row.sessionId !== null ? { sessionId: row.sessionId } : {}) }, tabs), ...heldIn(folder) } : {}),
+      ...(queued !== undefined ? { queued } : {}),
+    };
+  };
 
   /** The task a call names: its folder, or why there is not one. */
   const folderFor = async (params: Params): Promise<string | Extract<TaskReadAnswer, { status: "missing" | "several" }>> => {
@@ -111,11 +120,13 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, fi
     if (read.status !== "ok") return read;
     const { task } = read;
     const delivery = messages.of(folder);
+    const queued = starts.queued(folder);
     return {
       status: "ok",
       task,
       folder: join(files.folder, folder),
       ...(task.worktreeDir !== undefined ? { worktree: join(workspace, task.worktreeDir) } : {}),
+      ...(queued !== undefined ? { queued } : {}),
       ...(task.status === "active" && task.crewmate ? { crewmate: crewmateNow(task.crewmate, await tabsNow()), ...heldIn(folder) } : {}),
       history: files.history(folder),
       times: timesOf(task),
@@ -171,7 +182,11 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, fi
       const projectId = await scopeOf(params);
       const asked = textOf(params, "state");
       const state = TASK_STATES.find((known) => known === asked) ?? (asked === undefined ? undefined : invalid(`state is one of ${TASK_STATES.join(", ")}.`));
-      const { count, tasks } = index.list({ ...(projectId !== undefined ? { projectId } : {}), ...(state ? { state } : {}), ...limitOf(params) });
+      const groupId = textOf(params, "groupId");
+      const { limit } = limitOf(params);
+      const found = index.list({ ...(projectId !== undefined && groupId === undefined ? { projectId } : {}), ...(state ? { state } : {}), ...(limit !== undefined && groupId === undefined ? { limit } : {}) });
+      const ofGroup = groupId === undefined ? undefined : found.tasks.filter((row) => groupOfTask(row) === groupId);
+      const { count, tasks } = ofGroup ? { count: ofGroup.length, tasks: ofGroup.slice(0, limit) } : found;
       const tabs = await tabsNow();
       return answer({ count, tasks: tasks.map((row) => listed(row, tabs)) });
     },

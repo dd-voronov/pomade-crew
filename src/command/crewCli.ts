@@ -5,7 +5,7 @@
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { sentWords, startedWords } from "../tasks/answerWords.ts";
+import { queuedWords, sentWords, startedWords } from "../tasks/answerWords.ts";
 import { type ContinueAllAnswer, type ContinueAnswer, type ListedTask, type PauseAnswer, type SendAnswer, type StartAnswer, type StopAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
 import { LEVEL_NAMES } from "../tasks/models.ts";
 import { effortName, modelName } from "../tasks/modelTexts.ts";
@@ -36,6 +36,8 @@ async function start({ ask, caller }: Reached, params: Record<string, unknown>):
   switch (made.status) {
     case "started":
       return { kind: "answer", answer: { text: startedWords(made) } };
+    case "queued":
+      return { kind: "answer", answer: { text: queuedWords(made) } };
     case "refused":
       return { kind: "answer", answer: { text: made.refusal, refused: "refused" } };
     case "invalid":
@@ -46,7 +48,7 @@ async function start({ ask, caller }: Reached, params: Record<string, unknown>):
 /** A task in a list. A file Crew cannot read says so where its title would be. */
 const listed = (row: ListedTask): Record<string, unknown> =>
   row.status === "ok"
-    ? { key: row.key, title: row.title, state: row.state, crewmate: row.held?.state ?? row.crewmate ?? "", branch: row.branch ?? "", created: time(row.createdAt) }
+    ? { key: row.key, title: row.title, state: row.state, crewmate: row.held?.state ?? row.crewmate ?? (row.queued !== undefined ? "queued" : ""), branch: row.branch ?? "", created: time(row.createdAt) }
     : { key: row.key, title: row.reason, state: row.status, crewmate: "", branch: "", created: "" };
 
 function listAnswer({ count, tasks }: TaskList, none: string): Record<string, unknown> {
@@ -61,10 +63,12 @@ function listAnswer({ count, tasks }: TaskList, none: string): Record<string, un
 /** What the Owner added to a press, after what became of it. */
 const saying = (words?: string): string => (words === undefined || words === "" ? "" : `; the captain said: ${words}`);
 
-function eventLine(event: TaskEvent): Record<string, unknown> {
+function eventLine(event: TaskEvent, inFolder: boolean): Record<string, unknown> {
   switch (event.kind) {
     case "started":
-      return { at: time(event.at), event: "started", text: `${event.agentId} on ${event.branch}` };
+      return { at: time(event.at), event: "started", text: `${event.agentId} ${event.branch === undefined ? "in the project's folder" : `on ${event.branch}`}` };
+    case "queued":
+      return { at: time(event.at), event: "queued", text: event.reason };
     case "message":
       return { at: time(event.at), event: "message", text: event.text };
     case "report":
@@ -78,7 +82,7 @@ function eventLine(event: TaskEvent): Record<string, unknown> {
     case "discarded":
       return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} ${event.open ? "is still open" : "is closed"}`}${saying(event.words)}` };
     case "closed":
-      return { at: time(event.at), event: "closed", text: `${event.pullRequest === undefined ? "its answer was read" : "its work is delivered"}${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
+      return { at: time(event.at), event: "closed", text: `${event.pullRequest === undefined ? (inFolder ? "its work was read" : "its answer was read") : "its work is delivered"}${event.branch === undefined ? "" : `; ${event.branch} stays, with work that is not on main`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} is its maintainer's to merge`}${saying(event.words)}` };
     case "stopped":
       return { at: time(event.at), event: "stopped", text: "its crewmate's session was ended" };
     case "created":
@@ -119,7 +123,7 @@ function named<T extends { status: string }>(task: string, read: T | Extract<Tas
 function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
   const read = named<Extract<TaskReadAnswer, { status: "ok" | "newer" | "broken" }>>(name, answer);
   if (read.status !== "ok") return { key: name, state: read.status, reason: read.reason };
-  const { task, folder, worktree, crewmate, held, history, times, delivery } = read;
+  const { task, folder, worktree, crewmate, held, queued, history, times, delivery } = read;
   const { intent } = task;
   return {
     key: task.key,
@@ -128,6 +132,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     state: task.status,
     ...(crewmate !== undefined ? { crewmate: held?.state ?? crewmate } : {}),
     ...(held?.waits !== undefined ? { not_told_yet: held.waits } : {}),
+    ...(queued !== undefined ? { queued: `starts by itself when the project's folder is free. ${queued}` } : {}),
     ...(task.level !== undefined ? { level: LEVEL_NAMES[task.level] } : {}),
     ...(task.crewmate ? { agent: task.crewmate.agentId, tab: task.crewmate.tabId, session: task.crewmate.sessionId ?? "" } : {}),
     ...(task.model !== undefined ? { model: modelName(task.model) } : {}),
@@ -138,7 +143,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     ...(intent.constraints ? { constraints: intent.constraints.map(({ kind, text }) => ({ kind, text: text ?? "" })) } : {}),
     ...(intent.deliveryNote !== undefined ? { delivery_note: intent.deliveryNote } : {}),
     rigor: task.rigor,
-    delivery: task.delivery,
+    ...(task.inFolder ? { works_in: "the project's folder itself" } : { delivery: task.delivery }),
     ...(task.startPolicy !== undefined ? { start_policy: task.startPolicy } : {}),
     ...(task.branch !== undefined ? { branch: task.branch } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
@@ -149,7 +154,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     ...(task.closedAt !== undefined ? { closed: time(task.closedAt) } : {}),
     ...(times ? { times: taskTimeWords(times) } : {}),
     ...(delivery ? { last_message: delivery.status === "delivered" ? `delivered ${time(delivery.at)}` : `waiting: ${delivery.reason}` } : {}),
-    ...(history.length > 0 ? { history: history.map(eventLine) } : {}),
+    ...(history.length > 0 ? { history: history.map((event) => eventLine(event, task.inFolder === true)) } : {}),
   };
 }
 
@@ -223,7 +228,7 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     const [task, ...more] = positional;
     if (task === undefined || more.length > 0) throw new AxiError("stop takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${STOP}`]);
     const made = named<Exclude<StopAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.stop, { task, caller })) as StopAnswer);
-    if (made.status === "stopped") return { result: made.already ? `The crewmate of ${made.key} was not running.` : `Stopped the crewmate of ${made.key}. Its task, branch and worktree stay.` };
+    if (made.status === "stopped") return { result: made.already ? `The crewmate of ${made.key} was not running.` : `Stopped the crewmate of ${made.key}. ${made.inFolder ? "Its task stays open, and what it changed in the project's folder stays. The next task in the queue may start there now." : "Its task, branch and worktree stay."}` };
     throw refusedWords(made);
   }),
   pause: ownCommand(PAUSE, "Have a task's crewmate finish the step it is on and wait. It does nothing more until it is sent on.", {}, async ({ positional }, { ask, caller }) => {

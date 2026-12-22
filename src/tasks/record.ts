@@ -63,6 +63,12 @@ export type TaskRecord = {
   key: string;
   seq: number;
   projectId: string;
+  /**
+   * The top-level group whose work it is: the one its project was in when the work was started, wherever the project
+   * goes later; null for none. Work nobody has started is that of the group its project is in now, and has here the one
+   * of its filing.
+   */
+  groupId?: string | null;
   title: string;
   /** Its name in three words at most. */
   shortTitle?: string;
@@ -81,6 +87,8 @@ export type TaskRecord = {
   repoDir?: string;
   worktreeDir?: string;
   branch?: string;
+  /** Its crewmate works in `repoDir` itself, a project without git: there is no worktree, no branch and nothing to merge. */
+  inFolder?: true;
   crewmate?: TaskAgent & { agentId: string };
   /** The agent that started it, or had it start by itself. */
   startedBy?: TaskAgent;
@@ -130,6 +138,7 @@ const SHAPE: JsonSchema = {
     key: text,
     seq: whole,
     projectId: text,
+    groupId: { anyOf: [text, { const: null }] },
     title: text,
     shortTitle: text,
     intent: {
@@ -153,6 +162,7 @@ const SHAPE: JsonSchema = {
     repoDir: text,
     worktreeDir: text,
     branch: text,
+    inFolder: { const: true },
     crewmate: { type: "object", additionalProperties: true, required: ["agentId", "tabId"], properties: { agentId: text, ...AGENT } },
     startedBy: { type: "object", additionalProperties: true, required: ["tabId"], properties: AGENT },
     waitsOn: { type: "array", items: text },

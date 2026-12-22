@@ -64,8 +64,10 @@ export type StartParams = {
 };
 export type StartRequest = { caller: Caller; params: StartParams };
 export type StartAnswer =
-  /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute; `pulled` is how many commits the local main was moved forward by first. */
-  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string; runsOn: RunsOn; pulled?: number }
+  /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute, and with no `branch` the project's folder itself; `pulled` is how many commits the local main was moved forward by first. */
+  | { status: "started"; id: string; key: string; title: string; branch?: string; worktree: string; runsOn: RunsOn; pulled?: number }
+  /** The task is recorded and starts by itself once the project's folder is free; the reason, a sentence, says what has it now. */
+  | { status: "queued"; id: string; key: string; title: string; folder: string; reason: string }
   /** Nothing was started, and nothing is left of the start unless the words say so. They are for the agent. */
   | { status: "refused"; refusal: string }
   /** The call does not have the shape of a start. */
@@ -74,7 +76,7 @@ export type StartAnswer =
 /** Which project's tasks: the one named, else the one the caller's tab is in now, else every project's. */
 type Scope = { projectId?: string; caller?: Caller };
 /** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
-export type TaskListRequest = Scope & { state?: TaskState; limit?: number };
+export type TaskListRequest = Scope & { /** The tasks of a top-level group, whichever projects they are in; it goes before the scope. */ groupId?: string; state?: TaskState; limit?: number };
 /** `task` is a task's key or its id. A key is looked for in the scope first, then everywhere. */
 export type TaskReadRequest = Scope & { task: string };
 
@@ -94,6 +96,8 @@ export type TaskRow = {
       goal: string;
       state: TaskState;
       ticket: string | null;
+      /** The top-level group whose work it is, null for none; `tasks.list` names it always, the index when the record does. */
+      groupId?: string | null;
       agentId: string | null;
       tabId: string | null;
       sessionId: string | null;
@@ -117,12 +121,18 @@ export type TaskList = { count: number; tasks: ListedTask[] };
  * `unknown` while Pomade does not say.
  */
 export type CrewmateNow = "working" | "needs-you" | "idle" | "exited" | "closed" | "unknown";
-/** `crewmate` is absent for a task that has none, or whose file cannot be read; `held` is there while something holds it. */
-export type ListedTask = TaskRow & { crewmate?: CrewmateNow; held?: Held };
+/**
+ * `crewmate` is absent for a task that has none, or whose file cannot be read; `held` is there while something holds
+ * it. `queued`: the task starts by itself once the project's folder is free; a sentence says what it waits for.
+ */
+export type ListedTask = TaskRow & { crewmate?: CrewmateNow; held?: Held; queued?: string };
 
 /** A line of a task's history, `history.jsonl` beside its file, but for the changes of its state (`StateEvent`). */
 export type TaskEvent =
-  | { at: number; kind: "started"; agentId: string; tabId: string; branch: string }
+  /** With no `branch` it works in the project's folder itself. */
+  | { at: number; kind: "started"; agentId: string; tabId: string; branch?: string }
+  /** It waits for the project's folder; the reason is what had it then. */
+  | { at: number; kind: "queued"; reason: string }
   /** `from` is the tab of the agent that sent it. */
   | { at: number; kind: "message"; text: string; from?: string }
   | ReportEvent
@@ -199,6 +209,7 @@ export type TaskReadAnswer =
       folder: string;
       worktree?: string;
       crewmate?: CrewmateNow;
+      queued?: string;
       held?: Held;
       history: TaskEvent[];
       /** `null` for a task nobody has started. */
@@ -226,7 +237,7 @@ export type NotRead = Exclude<TaskReadAnswer, { status: "ok" }>;
 export type StopRequest = Scope & { task: string };
 export type StopAnswer =
   /** `already`: no session of its crewmate's was open. */
-  | { status: "stopped"; key: string; already: boolean }
+  | { status: "stopped"; key: string; already: boolean; inFolder?: true }
   /** It runs on; the words are for the agent. */
   | { status: "refused"; refusal: string }
   | NotRead;

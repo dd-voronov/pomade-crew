@@ -14,6 +14,7 @@ import {
   CARD_METHODS,
   type Caller,
   type CardList,
+  type CardRow,
   type CardsChanged,
   type EmitAnswer,
   type OpenAgentAnswer,
@@ -33,7 +34,7 @@ import { keptName, picturesOf } from "./bodyPictures.ts";
 import { ownerOfProject, projectOf, writerOf } from "./caller.ts";
 import { agentInFile } from "./cardAgents.ts";
 import { CARDS_FOLDER, picturePath } from "./cardFiles.ts";
-import { cardIdOfPath, ownerOfPath } from "./cardIndex.ts";
+import { cardIdOfPath, type CardQuery, ownerOfPath } from "./cardIndex.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import { type CardCaller, cardCalls } from "./cardCalls.ts";
 import { type CardStore, emitCard, placeOfCard } from "./emitCard.ts";
@@ -54,6 +55,8 @@ export type CardTasks = {
   /** The task a key or an id names, those of the project first. */
   named(ref: string, projectId: string): TaskRecord | undefined;
   mergeCards: Pick<MergeCards, "offer" | "shapeRefusal" | "keep">;
+  /** The top-level group whose card it is; null for none. */
+  groupOf(card: CardRow): string | null;
   landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
   /** The Owner's answer is about to go to the crewmate of the task with this id, which may be held: the text to give it first. */
   ownersWords(taskId: string): string | undefined;
@@ -166,6 +169,16 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
     return { ...(owner ? { owner } : {}), ...(state ? { state } : {}), ...limitOf(params) };
   };
 
+  /** A group's cards when the call names one: those of its tasks and its own, whichever projects they are in. */
+  const listed = async (params: Params, find: (query: CardQuery) => CardList): Promise<CardList> => {
+    const query = await queryOf(params);
+    const groupId = textOf(params, "groupId");
+    if (groupId === undefined) return find(query);
+    const { state } = query;
+    const cards = find(state ? { state } : {}).cards.filter((row) => tasks.groupOf(row) === groupId);
+    return { count: cards.length, cards: cards.slice(0, query.limit) };
+  };
+
   const spanOf = (params: Params): ReviewSpan => {
     const [from, to] = ["from", "to"].map((name) => (Number.isInteger(params[name]) ? (params[name] as number) : invalid(`${name} is not a whole number.`))) as [number, number];
     // The frame and the backend read one clock, but it may be set between the two.
@@ -221,7 +234,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       if (offered && !offered.ok) return answer({ status: "refused", refusal: offered.refusal });
       const { pullRequest, maintainer } = offered ?? {};
       const named = (text: string): string => (pullRequest ? withPullRequestLine(text, pullRequest, maintainer) : text);
-      const isAnswer = own !== undefined && params.answering === true && deliverableFor(own.task.intent, undefined) === "answer";
+      const isAnswer = own !== undefined && params.answering === true && (own.task.inFolder === true || deliverableFor(own.task.intent, undefined) === "answer");
       const made = emitCard(store, {
         // The maintainer merges, so there is nothing to press but Done.
         params: { ...(maintainer === undefined ? params : asNote(params)), ...(params.body !== undefined ? { body: named(params.body) } : {}) },
@@ -263,11 +276,11 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       });
     },
 
-    [CARD_METHODS.list]: async (raw) => answer(store.index.list(await queryOf(paramsOf(raw)))),
+    [CARD_METHODS.list]: async (raw) => answer(await listed(paramsOf(raw), store.index.list)),
 
     [CARD_METHODS.search]: async (raw) => {
       const params = paramsOf(raw);
-      return answer(store.index.search(neededText(params, "words"), await queryOf(params)));
+      return answer(await listed(params, (query) => store.index.search(neededText(params, "words"), query)));
     },
 
     [CARD_METHODS.read]: async (raw) => {

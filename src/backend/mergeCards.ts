@@ -14,6 +14,7 @@ import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
 import { PORTED_WORDS as EMIT } from "../process/ported/core/orchestrator/crewmateCards.ts";
 import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { PORTED_WORDS as GRAPH } from "../process/ported/core/tasks/taskGraph.ts";
+import { folderTexts } from "../tasks/folderTexts.ts";
 import { behindText } from "../tasks/landingTexts.ts";
 import { type LeftOut, type MergeOffer, TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { ownerOfProject } from "./caller.ts";
@@ -161,7 +162,8 @@ export function mergeCards({ files, index, store, workspace, git, isLanding, mes
     );
   };
 
-  const shapeRefusal: MergeCards["shapeRefusal"] = ({ intent }) => {
+  const shapeRefusal: MergeCards["shapeRefusal"] = ({ intent, inFolder }) => {
+    if (inFolder) return folderTexts.nothingToMerge;
     const deliverable = deliverableFor(intent, undefined);
     if (deliverable === "change") return undefined;
     return withAppToolWords("commands", () => (deliverable === "answer" ? EMIT.answerHasNoMerge() : EMIT.operationHasNoMerge()));

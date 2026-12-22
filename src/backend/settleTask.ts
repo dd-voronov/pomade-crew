@@ -18,6 +18,7 @@ import { closingSentenceMissing } from "../process/ported/core/pi/crewTools.ts";
 import { PORTED_WORDS as GRAPH } from "../process/ported/core/tasks/taskGraph.ts";
 import { STAYS_WORDS } from "../tasks/deliveryWords.ts";
 import type { DoneWhy, SettleParams } from "../tasks/firstMateCall.ts";
+import { folderTexts } from "../tasks/folderTexts.ts";
 import { settledText } from "../tasks/landingTexts.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { tabOfAgent } from "./cardAgents.ts";
@@ -136,11 +137,14 @@ export function settleTask(options: SettleTaskOptions): SettleTask {
     if (left && !left.ok) no(`its crewmate is ended and its branch is gone, and its pull request is still open. ${left.reason} Settle the task again to close it.`);
     const number = task.pullRequest?.number;
     const open = left?.ok === true && left.open === true;
-    close(caller, task, "dropped", { ...said, ...(work ? { facts: [`Its branch ${work.at.branch} was at ${work.tip.slice(0, 7)}`] } : {}) });
+    // What a crewmate did in the project's folder itself is there, and Crew touches none of it.
+    const filesStay = task.inFolder ? { facts: [folderTexts.filesStay] } : {};
+    close(caller, task, "dropped", { ...said, ...filesStay, ...(work ? { facts: [`Its branch ${work.at.branch} was at ${work.tip.slice(0, 7)}`] } : {}) });
     // The agent that started the crewmate hears of a drop another one asked for.
     if (task.startedBy && task.startedBy.tabId !== caller.tabId) {
-      news.deliver(taskFolderOf(task), settledText(task, { chose: "discard", ...(number !== undefined ? { pullRequest: { number, open } } : {}) }), "settled");
+      news.deliver(taskFolderOf(task), settledText(task, { chose: "discard", ...(number !== undefined ? { pullRequest: { number, open } } : {}), ...(task.inFolder ? { stays: folderTexts.filesStay } : {}) }), "settled");
     }
+    if (task.inFolder) return discardedText(folderTexts.filesStay);
     return discardedText(number === undefined ? "" : `Pull request #${number} is ${open ? "still open on GitHub: Crew could not close it" : "closed"}.`);
   };
 

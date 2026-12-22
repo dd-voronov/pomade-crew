@@ -44,10 +44,10 @@ export function notLandedText(task: Named & Pick<TaskRecord, "branch">, { cardId
   return `${crewmateLine(task.key)}\n\n${wake({ kind: "merge-continued", ok: false, change: `branch ${task.branch ?? ""}`, text: `${why} ${card}${back} Put right what stood in the way on your branch, and show the card again if the branch changed.` })}`;
 }
 
-/** Tells the agent that started a crewmate that a press was a Discard, or could not be carried out. */
-export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined; pullRequest?: { number: number; open: boolean } }): string {
-  const { chose, why, back = false, words, pullRequest } = outcome;
-  const said = why === undefined ? discardedText(pullRequest && `Pull request #${pullRequest.number} is ${pullRequest.open ? "still open on GitHub: Crew could not close it" : "closed"}.`) : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
+/** Tells the agent that started a crewmate that its work was discarded, or that a press could not be carried out. `stays` is what a discard leaves. */
+export function settledText(task: Named, outcome: { chose: "merge" | "discard" | "close"; why?: string; back?: boolean; words?: string | undefined; pullRequest?: { number: number; open: boolean }; stays?: string }): string {
+  const { chose, why, back = false, words, pullRequest, stays } = outcome;
+  const said = why === undefined ? discardedText(stays ?? (pullRequest && `Pull request #${pullRequest.number} is ${pullRequest.open ? "still open on GitHub: Crew could not close it" : "closed"}.`)) : `${why} Its card is open again${back ? ", and Crew brought the crewmate back with the reason" : ""}.`;
   return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome: `${said}${captainSaid(words)}` })}`;
 }
 

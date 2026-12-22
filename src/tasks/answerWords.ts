@@ -12,9 +12,13 @@ export function startedWords({ id, key, title, branch, worktree, runsOn, pulled 
     named: PORTED_WORDS.namedTask({ key, title }),
     shape: undefined,
     review: undefined,
-    line: ` Its worktree is ${worktree}, on branch ${branch}.${modelTexts.runsOn(runsOn)}${pulled === undefined ? "" : mainTexts.pulledFirst(pulled)}`,
+    line: `${branch === undefined ? ` It works in the project's folder itself, ${worktree}: there is no worktree and no branch, and nothing to merge.` : ` Its worktree is ${worktree}, on branch ${branch}.`}${modelTexts.runsOn(runsOn)}${pulled === undefined ? "" : mainTexts.pulledFirst(pulled)}`,
   });
 }
+
+/** A start that waits for the project's folder. */
+export const queuedWords = ({ key, title, folder, reason }: Extract<StartAnswer, { status: "queued" }>): string =>
+  `Recorded ${key} "${title}". It has no crewmate yet: this project has no git, so one crewmate at a time works in its folder, ${folder}, and only while no other agent is at work there. ${reason} Crew starts it by itself when the folder is free. Do not wait for it and do not start it again; if you are at work in that folder yourself, end your turn.`;
 
 export function sentWords(sent: Extract<SendAnswer, { status: "delivered" | "waiting" }>): string {
   const params = { task_id: sent.key };

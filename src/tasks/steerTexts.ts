@@ -13,11 +13,11 @@ export const pauseText = ({ key }: Named): string =>
   `${crewmateLine(key)}\n\nThis task is paused. Finish the step you are on so that nothing is left half done, start no other, leave nothing running that would wake you, and end your turn. You owe no report. Do nothing more until the next message: that one sends you on.`;
 
 /** Sends a crewmate on. `cut`: a turn of its was cut short when its session ended. */
-export function continueText({ key }: Named, held: { state: HeldState; cut?: boolean } | undefined): string {
-  return `${crewmateLine(key)}\n\n${wordsFor(held)}`;
+export function continueText({ key, inFolder }: Named & Pick<TaskRecord, "inFolder">, held: { state: HeldState; cut?: boolean } | undefined): string {
+  return `${crewmateLine(key)}\n\n${wordsFor(held, inFolder ? "the files you changed" : "your worktree and branch")}`;
 }
 
-function wordsFor(held: { state: HeldState; cut?: boolean } | undefined): string {
+function wordsFor(held: { state: HeldState; cut?: boolean } | undefined, work: string): string {
   switch (held?.state) {
     case "pausing":
     case "paused":
@@ -29,7 +29,7 @@ function wordsFor(held: { state: HeldState; cut?: boolean } | undefined): string
     case "stopped":
     case "broken":
     case undefined:
-      return "Your session had ended, and is open again. Before you repeat a step, check what already took effect - your worktree and branch, a card you showed, anything you started. Then carry on with your task from where you stopped.";
+      return `Your session had ended, and is open again. Before you repeat a step, check what already took effect - ${work}, a card you showed, anything you started. Then carry on with your task from where you stopped.`;
   }
 }
 

@@ -77,7 +77,7 @@ export type CardCallAnswer = { status: "answered" | "refused" | "invalid"; text:
 /** Which project's cards: the one named, else the one the caller's tab is in now, else every project's. */
 type Scope = { projectId?: string; caller?: Caller };
 /** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
-export type ListRequest = Scope & { state?: CardState; limit?: number };
+export type ListRequest = Scope & { /** The cards of a top-level group: those of its tasks, whichever projects they are in; it goes before the scope. */ groupId?: string; state?: CardState; limit?: number };
 export type SearchRequest = ListRequest & { words: string };
 /** `cardId` is a card's whole id, or with a `caller` the short one that agent gave its own card. */
 export type ReadRequest = Scope & { cardId: string };

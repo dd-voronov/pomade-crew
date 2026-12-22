@@ -20,7 +20,9 @@ export type QueuedStarts = {
 export type QueuedStartsOptions = {
   files: TaskFiles;
   index: TaskIndex;
-  starts: Pick<Starts, "startFiled" | "isStarting">;
+  starts: Pick<Starts, "startFiled" | "isStarting" | "queued">;
+  /** Whether an agent's call is closing the task in a folder. */
+  isSettling?: (folder: string) => boolean;
   /** Whether Pomade is there to start anything. */
   connected: () => boolean;
   /** The texts on their way to the agents that queued tasks, by the task's folder. */
@@ -29,12 +31,13 @@ export type QueuedStartsOptions = {
   now?: () => number;
 };
 
-export function queuedStarts({ files, index, starts, connected, news, say, now = Date.now }: QueuedStartsOptions): QueuedStarts {
+export function queuedStarts({ files, index, starts, isSettling = () => false, connected, news, say, now = Date.now }: QueuedStartsOptions): QueuedStarts {
   const running = new Set<Promise<void>>();
 
   const startOne = async (task: TaskRecord): Promise<void> => {
     const answer = await starts.startFiled({ task });
-    if (answer.status === "started") return;
+    // In the queue for its project's folder it starts from there.
+    if (answer.status === "started" || answer.status === "queued") return;
     const reason = answer.status === "refused" ? answer.refusal : answer.message;
     const current = taskOfId(files, index, task.id);
     // Pomade went away on the way: the start is finished or undone when it is back, and tried again.
@@ -51,7 +54,7 @@ export function queuedStarts({ files, index, starts, connected, news, say, now =
     sweep() {
       if (!connected()) return;
       for (const task of allTasks(files, index)) {
-        if (task.status !== "open" || task.startPolicy === undefined || starts.isStarting(task.id)) continue;
+        if (task.status !== "open" || task.startPolicy === undefined || starts.isStarting(task.id) || starts.queued(taskFolderOf(task)) !== undefined || isSettling(taskFolderOf(task))) continue;
         const waits = startWaits(files, index, task);
         if (waits.length === 0) {
           const start = startOne(task)

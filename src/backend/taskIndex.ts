@@ -20,6 +20,7 @@ const SCHEMA = `
     owner TEXT NOT NULL,            -- the folder its project's tasks are in
     key TEXT NOT NULL, task_id TEXT NOT NULL, -- from the folder's name, whatever the file holds
     title TEXT, goal TEXT, state TEXT, ticket TEXT,
+    group_id TEXT,                  -- as the record says; empty for none, NULL when it does not say
     agent_id TEXT, tab_id TEXT, session_id TEXT, branch TEXT,
     starter_tab_id TEXT, starter_session_id TEXT,
     created_at INTEGER, updated_at INTEGER, closed_at INTEGER
@@ -60,6 +61,7 @@ function rowOf(path: string, text: string): Values {
     goal: task.intent.goal,
     state: task.status,
     ticket: task.ticket ?? null,
+    group_id: task.groupId === undefined ? null : (task.groupId ?? ""),
     agent_id: task.crewmate?.agentId ?? null,
     tab_id: task.crewmate?.tabId ?? null,
     session_id: task.crewmate?.sessionId ?? null,
@@ -83,6 +85,7 @@ type StoredRow = {
   goal: string;
   state: TaskState;
   ticket: string | null;
+  group_id: string | null;
   agent_id: string | null;
   tab_id: string | null;
   session_id: string | null;
@@ -110,6 +113,7 @@ function taskRowOf(row: StoredRow): TaskRow {
     goal: row.goal,
     state: row.state,
     ticket: row.ticket,
+    ...(row.group_id !== null ? { groupId: row.group_id === "" ? null : row.group_id } : {}),
     agentId: row.agent_id,
     tabId: row.tab_id,
     sessionId: row.session_id,

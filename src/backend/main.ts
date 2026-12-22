@@ -19,6 +19,11 @@ import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { cardReviews } from "./cardReviews.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import { cardNotices } from "./cardNotices.ts";
+import { accessFolderOf } from "./projectAccess.ts";
+import { groupDocuments, groupsFolderOf } from "./groupDocuments.ts";
+import { groupService } from "./groupService.ts";
+import { GROUPS_CHANGED } from "../groups/api.ts";
+import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
 import { gitOf } from "./git.ts";
@@ -79,6 +84,9 @@ function start(root: string, state: string): void {
     say,
   });
   const git = gitOf();
+  const groupsChanged = (): void => {
+    host?.events.publish(GROUPS_CHANGED, {}).catch((error: unknown) => say(`${GROUPS_CHANGED} was not published: ${String(error)}`));
+  };
   const crew = crewParts({
     files: tasks,
     index: taskIndex,
@@ -91,6 +99,7 @@ function start(root: string, state: string): void {
     host: () => host,
     changed,
     closed: () => comingBack.follow(),
+    groupsChanged,
     taskChanged: tasksChanged.note,
     say,
   });
@@ -104,9 +113,17 @@ function start(root: string, state: string): void {
     changed,
     say,
   });
-  const { crewmates, steers, messages, news, turns, states, steering, starts, landings } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const { crewmates, steers, messages, news, mates, turns, states, steering, starts, landings, groups } = crew;
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, firstMateCalls: crew.firstMateCalls, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex, (paths) => paths.map(folderOfPath).forEach(tasksChanged.note));
+  /** An access that was given may be what a task in the queue waits for. */
+  const accessChanged = (): void => {
+    groupsChanged();
+    void starts.startQueued();
+  };
+  const groupMethods = groupService({ workspace, git, groups, documents: groupDocuments(workspace), changed: accessChanged });
+  // Both are synced, and a person edits a group's document in any editor.
+  const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: () => true, read: accessChanged }));
   /** Finds the crewmates and their starters again among Pomade's tabs, then sends what waits for them. */
   const followCrewmates = async (): Promise<void> => {
     await starts.recover();
@@ -115,9 +132,11 @@ function start(root: string, state: string): void {
     steers.tryAll();
     messages.tryAll();
     news.tryAll();
+    mates.tryAll();
     landings.tryAll();
     crew.queued.sweep();
     await turns.look();
+    await starts.startQueued();
   };
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
   comingBack.follow();
@@ -128,7 +147,7 @@ function start(root: string, state: string): void {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         steering.pomadeRuns((await connected.info()).startId);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService });
+        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);
@@ -138,15 +157,20 @@ function start(root: string, state: string): void {
           steers.tabChanged(change.tab);
           messages.tabChanged(change.tab);
           news.tabChanged(change.tab);
+          mates.tabChanged(change.tab);
           landings.tryAll();
+          void starts.startQueued();
         });
         await connected.events.subscribe("agentTab.exited", steering.tabExited);
+        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed"] as const) await connected.events.subscribe(event, () => void groups.follow());
         await connected.events.subscribe("pomade.ready", ({ startId }) => {
           notices.ready(startId);
           delivery.tryAll();
+          void groups.follow();
           followCrewmates().catch((error: unknown) => say(`the crewmates were not found again: ${String(error)}`));
         });
         delivery.tryAll();
+        void groups.follow();
         say("connected to Pomade");
       },
       onDisconnect() {
@@ -159,6 +183,7 @@ function start(root: string, state: string): void {
   const stop = (): void => {
     watching.stop();
     watchingTasks.stop();
+    for (const each of watchingGroups) each.stop();
     tasksChanged.stop();
     crew.stop();
     reviews.stop();

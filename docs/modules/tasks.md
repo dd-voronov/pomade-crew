@@ -8,7 +8,7 @@ kind: reference
 # Tasks and crewmates
 
 A task is one piece of work for one crewmate: an agent of Pomade's roster, in a background tab, in a git
-worktree of its own. An agent in a Pomade terminal starts one with `pomade-crew start`; the crewmate reports
+worktree of its own, or in the folder itself of a project without git ([groups](groups.md)). An agent in a Pomade terminal starts one with `pomade-crew start`; the crewmate reports
 with `pomade-crew-task`, and the session that started it hears of it.
 
 The Owner's Merge on the crewmate's card lands the work: Crew does it, not the agent.
@@ -29,7 +29,7 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `paused`, `continued`, `stopped`, `broken`, `cut-off`, `created`, `changed`, `not-started` (a queued start failed), `settled` (closed on an agent's word); and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
+| `history.jsonl` | what happened, a line each: `started`, `queued` (it waits for its project's folder), `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `paused`, `continued`, `stopped`, `broken`, `cut-off`, `created`, `changed`, `not-started` (it was to start by itself and could not), `settled` (closed on an agent's word); and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
 | `crewmate.md`, `brief.md` | what the crewmate was given to read; a filed task has its `brief.md` from its filing |
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
@@ -43,6 +43,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `format` | 1. It rises when a field's meaning changes |
 | `id`, `key`, `seq` | eight hex characters; the project's key and the task's number in it, `QUIZ-3`; the number |
 | `projectId`, `title`, `ticket?` | the ticket is the Owner's, as the project names it |
+| `groupId?`, `inFolder?` | the group it was started for, or filed in while nobody has started it; it works in the project's folder itself ([groups](groups.md)) |
 | `intent` | `goal`, `userWords`, `constraints?`, `deliveryNote?` |
 | `shortTitle?` | up to three words |
 | `resultSchema?` | the JSON Schema a report's `result` must fit |
@@ -56,7 +57,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `putBack?` | the versions of files, `{ path, hash }`, the Owner let land though they are copies |
 | `rigor`, `delivery` | `quick`, `standard`, `reviewed`; `local-only`, `direct-pr` |
 | `level?`, `model?`, `effort?` | how hard the work is, `low`, `medium`, `high` or `premium`, and what its crewmate was started on; an agent on its own model has no `model` and no `effort` ("What a crewmate runs on") |
-| `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one |
+| `status` | `open` (nobody has started it), `active`, `done`, `dropped`. A start makes an `active` one, or an `open` one that waits for its project's folder |
 | `repoDir?`, `worktreeDir?`, `branch?` | the folders relative to the workspace |
 | `crewmate?`, `startedBy?` | `{ agentId, tabId, sessionId? }`; `{ tabId, sessionId? }` |
 | `createdAt`, `updatedAt`, `startedAt?`, `closedAt?` | milliseconds |
@@ -79,7 +80,7 @@ not.
 `start` in `src/backend/startCrewmate.ts` is the one function that does it.
 
 1. **Checks.** The title (64 characters at most), the intent and the `result_schema` in Infinitary's words; the
-   project is the top of a git repository's own checkout; `.crew/settings.json` can be read and its delivery is one
+   project is open for the crew ([groups](groups.md), which has what is different in one without git); `.crew/settings.json` can be read and its delivery is one
    Crew knows; there is an agent and a model to start on ("What a crewmate runs on"); for a change delivered as a pull request, GitHub is ready and the local main is GitHub's ("Pull
    requests"), or the captain has chosen what to do about it. A blank title is made
    from the goal.
@@ -100,7 +101,7 @@ When Pomade is ready Crew finishes it if an agent's tab is in the worktree, and 
 (`recover`).
 
 **A filed task** (status `open`) starts by the same steps, `startFiled` in the same file: its key, its words and its level
-are those of the record, and the model is chosen at the start. A follow-up's why stays in its brief. An undone start leaves
+are those of the record, and the model and its group are those of the start. A follow-up's why stays in its brief. An undone start leaves
 the task filed as it was.
 
 **An agent** whose profile has Full autonomy off, or that the project does not offer, is refused by Pomade, and the
@@ -157,6 +158,7 @@ Crew's own:
 - that `pomade-crew` is not for it;
 - the commands the ported texts name that Crew does not install: `COMMAND_INVENTORY` less the manifest's
   commands, so the list shortens as commands are built;
+- the document of the project's group, when there is one;
 - the ticket, when the start named one.
 
 ## The project's `.crew/` folder
@@ -211,13 +213,17 @@ links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusa
   `--start-now` (`on-request`), or starts by itself (`when-ready`).
 - **Start** (`update --start-now`): refused while a task in its `waitsOn` is not `done`. One that was dropped holds the
   start until its link is taken away: what it was waited on for will not come.
-- **Queued starts** (`when-ready`) are looked at after every close and when Pomade is ready. One that fails goes back to
-  `on-request`, and the agent that queued it is told why.
+- **Starts by itself** (`when-ready`) are looked at after every close and when Pomade is ready. One that fails goes back to
+  `on-request`, and the agent that asked for it is told why.
+- **In a project without git** both starts go through the queue for the project's folder ([groups](groups.md)). A task is in
+  that queue or has a start policy, never both: coming into the queue takes the policy away, and giving either policy takes
+  the task out. In the queue it is `open`, and what is changed on it is what starts. Filing makes no `.crew/` there.
 - **Link:** `blocks`, `related`, `discovered-from`, `replaced-by`; `--remove` takes one away. A circle is refused. Whoever
   waited on a replaced task waits on the one that does its work.
 - **Drop** (`update --drop`) closes a task nobody has started.
 - **Discard** (`settle --mode discard`) ends the crewmate, and removes the worktree, the branch and the open pull
   request. Work that is not merged needs `--confirm`; files that are not committed refuse it always.
+  Of a task in the project's folder itself Crew touches no file, and the answer says that what was changed stays.
 - **Done** (`settle --mode done`) needs a `--why`, or the captain's own words. Refused without those words: a task whose
   card asks the captain, that waits on an open task, whose crewmate works or has not reported, or whose work is
   nowhere on main. A branch with work that is not on main stays, and so does an open pull request.
@@ -477,7 +483,10 @@ the machine-local `holds.json`):
   (`src/backend/bringBack.ts`) in Full autonomy, on the model and effort it started on. The first text it gets
   (`src/tasks/steerTexts.ts`) says what happened, and after a turn cut short that it checks what it already did before it
   repeats a step. When the session cannot be opened again the hold stays, and the answer says why.
-- **Continue all** sends on those that are `cut-off`, in every project or in those of a group and its sub-groups, and no other.
+- **In the project's folder itself** a session is opened again only while nobody else has the folder; the refusal says who
+  has it ([groups](groups.md)).
+- **Continue all** sends on those that are `cut-off`, and no other: in every project, in a top-level group's work
+  wherever its projects are now, or in the projects of a sub-group.
 - **A restart** is a new `startId` of Pomade's: one of Crew alone holds nobody. Nobody goes on unasked after it. What was
   `pausing` is `paused`; a crewmate that was neither on a turn nor waiting for a check-back is as it was.
 
@@ -495,8 +504,8 @@ What reaches a held crewmate:
 A `send` is the Owner's when no agent runs in the tab it comes from. The texts of a pause and of Continue are kept apart from
 the others (the folder `steers`), so that they come first.
 
-**`tasks.changed`**, `{ tasks: [{ path, id, projectId }] }`, tells that a task changed, or its crewmate's state or hold did,
-whoever changed it: read those again. A burst is told at once (`src/backend/taskChanges.ts`).
+**`tasks.changed`**, `{ tasks: [{ path, id, projectId }] }`, tells that a task changed, its crewmate's state or hold did, or its place in the queue
+for its project's folder, whoever changed it: read those again. A burst is told at once (`src/backend/taskChanges.ts`).
 
 ## The times of a task
 
@@ -547,7 +556,7 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `send <task> <text>` | a message to its crewmate |
 | `pause <task>` | has its crewmate finish the step it is on and wait |
 | `continue <task>` | sends on its crewmate, paused, stopped, broken or cut off. `--all`: every one that was cut off, in every project, or with `--group <name or id>` in that group's |
-| `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
+| `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay, or what it changed in the project's folder. One at work is refused, with what to do |
 
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
 | `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
@@ -578,7 +587,7 @@ answers that it is not built.
 Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
 `tasks.query` answer every caller, and `tasks.read` has the task's `times`; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.pause`, `tasks.continue`, `tasks.continueAll`, `tasks.report`,
 `tasks.progress`, `tasks.followup`, `tasks.create`, `tasks.update`, `tasks.link` and `tasks.settle` Crew alone ([cards](cards.md), "The API"). `tasks.list` and `tasks.read` have `held`
-beside `crewmate`: what holds it and since when.
+beside `crewmate`, what holds it and since when, and `queued` for a task that waits for its project's folder: for what.
 
 ## Tests
 
@@ -624,7 +633,6 @@ beside `crewmate`: what holds it and since when.
 - A check on a pull request that never ends keeps a press waiting. Closing the pull request on GitHub ends that.
 - When the card itself is refused after its version was pushed, the pull request shows the version until the next
   card.
-- A project whose folder is not the top of its own repository gets no crewmate.
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.

@@ -24,6 +24,7 @@ const NO_TASKS: CardTasks = {
   ownersWords: () => undefined,
   ownTask: () => undefined,
   named: () => undefined,
+  groupOf: () => null,
   mergeCards: { offer: () => Promise.reject(new Error("offer")), shapeRefusal: () => undefined, keep: () => {} },
   landings: { kindOf: () => undefined, press: () => Promise.reject(new Error("press")), of: () => null, leftOut: () => [], pullRequestOf: () => null },
 };

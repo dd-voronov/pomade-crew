@@ -269,7 +269,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     files.putText(
       filed,
       BRIEF_FILE,
-      renderFollowupBrief({ goal, why, filedBy: "a crewmate", originTitle: origin.title, originKey: origin.key }, origin.delivery),
+      renderFollowupBrief({ goal, why, filedBy: "a crewmate", originTitle: origin.title, originKey: origin.key }, origin.inFolder ? undefined : origin.delivery),
     );
     put(record);
     files.addEvent(filed, { at, kind: "filed", origin: origin.key, why });

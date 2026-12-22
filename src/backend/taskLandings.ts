@@ -240,9 +240,9 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     },
     async prepare(landing) {
       const task = taskIn(landing.task);
-      const at = placeOf(task, landing);
       const { kind, head, place } = landing;
       if (kind === "close") return { ok: true };
+      const at = placeOf(task, landing);
       const open = await uncommitted(at);
       if (open) return open;
       if (kind === "discard") {
@@ -277,6 +277,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     async remove(landing) {
       const { kind, head = "", added = head } = landing;
       const task = taskIn(landing.task);
+      if (task.inFolder) return { ok: true };
       const at = placeOf(task, landing);
       const there = await git.version(at.repo, at.branch);
       const pulls = onGitHub(task);

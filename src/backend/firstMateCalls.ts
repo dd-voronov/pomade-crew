@@ -19,9 +19,11 @@ import { parseSpawnIntent, type SpawnIntent } from "../process/ported/core/orche
 import { PORTED_WORDS as TOOLS } from "../process/ported/core/pi/taskTools.ts";
 import { resultSchemaRefusal } from "../process/ported/core/tasks/taskResult.ts";
 import { savedShortTitle, shortTitleRefusal, taskTitleRefusal } from "../process/ported/shared/taskTitle.ts";
-import { startedWords } from "../tasks/answerWords.ts";
+import { topGroupOf } from "../groups/tree.ts";
+import { queuedWords, startedWords } from "../tasks/answerWords.ts";
 import type { CrewmateAnswer } from "../tasks/api.ts";
 import { CREATE_CALL, type CreateParams, LINK_CALL, type LinkParams, SETTLE_CALL, type SettleParams, UPDATE_CALL, type UpdateParams } from "../tasks/firstMateCall.ts";
+import { folderTexts } from "../tasks/folderTexts.ts";
 import { modelTexts } from "../tasks/modelTexts.ts";
 import { TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { TASK_COMMAND } from "../tasks/taskCall.ts";
@@ -29,6 +31,8 @@ import { projectOf } from "./caller.ts";
 import { levelOf } from "./chooseModel.ts";
 import { crewSettings } from "./crewFolder.ts";
 import { handleOf, putFiledBrief, saidOf } from "./filedTasks.ts";
+import type { Git } from "./git.ts";
+import { accessOf } from "./projectAccess.ts";
 import type { QueuedStarts } from "./queuedStarts.ts";
 import type { SettleTask } from "./settleTask.ts";
 import { nameTab, type Starts } from "./startCrewmate.ts";
@@ -47,10 +51,11 @@ export type FirstMateCallsOptions = {
   index: TaskIndex;
   edits: TaskEdits;
   settling: SettleTask;
-  starts: Pick<Starts, "startFiled" | "taskFolders">;
+  starts: Pick<Starts, "startFiled" | "taskFolders" | "queued" | "unqueue">;
   queued: Pick<QueuedStarts, "sweep">;
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
+  git: Pick<Git, "repoProblem">;
   /** Pomade; undefined while it is away. */
   host: () => FirstMateHost | undefined;
   say: (words: string) => void;
@@ -63,7 +68,7 @@ type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: Firs
 /** What `update_task` changes only before a crewmate works on the task. */
 const BEFORE_START = ["start_policy", "result_schema", "intelligence", "premium_ask", "rigor", "delivery"] as const;
 
-export function firstMateCalls({ files, index, edits, settling, starts, queued, workspace, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
+export function firstMateCalls({ files, index, edits, settling, starts, queued, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
   const intentOf = ({ goal, user_words, constraints, delivery_note }: CreateParams): SpawnIntent => {
     try {
       return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
@@ -99,9 +104,12 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     const level = levelIn(params, "filed");
     const intent = intentOf(params);
     checkSchema(params.result_schema, "filed");
-    const { workspace: whole, projects } = await pomade.project.list();
+    const { workspace: whole, projects, groups } = await pomade.project.list();
     const project = projectId === WORKSPACE_OWNER_ID ? whole : (projects.find(({ id }) => id === projectId) ?? refuse(`Nothing was filed. Pomade knows no project ${projectId}.`));
-    const settings = crewSettings(join(workspace, project.root));
+    // Work in a project without git ships nothing, and nothing is made there before the Owner opened it.
+    const inFolder = (await accessOf({ workspace, git }, project)).worksIn === "folder";
+    if (inFolder && params.delivery === "direct-pr") refuse(`Nothing was filed. ${folderTexts.noPullRequest}`);
+    const settings = inFolder ? { ok: true as const, settings: { delivery: "local-only" as const } } : crewSettings(join(workspace, project.root));
     if (!settings.ok) return refuse(`Nothing was filed. ${settings.reason}`);
     // Nothing waits between here and the record, so two filings never take the same number.
     const waitsOn = blockersIn(params.blocked_by, projectId).map(({ id }) => id);
@@ -112,6 +120,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
       id: randomBytes(4).toString("hex"),
       ...nextKey(starts.taskFolders(), project),
       projectId,
+      groupId: topGroupOf(groups, projects.find(({ id }) => id === projectId)?.groupId ?? null),
       title,
       ...(shortTitle !== undefined ? { shortTitle } : {}),
       intent,
@@ -122,6 +131,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
       delivery: params.delivery ?? settings.settings.delivery,
       status: "open",
       repoDir: project.root,
+      ...(inFolder ? { inFolder } : {}),
       ...(waitsOn.length > 0 ? { waitsOn } : {}),
       ...(queues ? { startPolicy: "when-ready" as const, startedBy: agent } : {}),
       createdAt: at,
@@ -195,7 +205,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     if (goal !== undefined && goal.trim() !== task.intent.goal) change({ intent: { ...task.intent, goal: goal.trim() } }, `goal "${goal.trim()}"`);
     if (added.length > 0) change({ waitsOn: [...(task.waitsOn ?? []), ...added.map(({ id }) => id)] }, `waits for ${added.map(({ key }) => key).join(", ")}`);
     if (policy === "when-ready" && task.startPolicy === undefined) change({ startPolicy: policy, startedBy: agent }, "start policy when-ready");
-    if (policy === "on-request" && task.startPolicy !== undefined) {
+    if (policy === "on-request" && (task.startPolicy !== undefined || starts.queued(taskFolderOf(task)) !== undefined)) {
       lose("startPolicy");
       lose("startedBy");
       changes.push("start policy on-request");
@@ -223,6 +233,8 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     const { next, changes } = edited(task, params, asker);
     let text = ANSWER.unchanged({ record: task });
     if (changes.length > 0) {
+      // What says how it starts is one of the two: its place in the queue for its project's folder, or its policy.
+      if (params.start_policy !== undefined) starts.unqueue(taskFolderOf(task));
       edits.put(next);
       files.addEvent(taskFolderOf(task), { at: now(), by: asker.caller.tabId, kind: "changed", changes });
       if (next.status === "open") putFiledBrief(files, index, next);
@@ -237,6 +249,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     const { agent, main } = params;
     const made = await starts.startFiled({ task: edits.current(next), startedBy: asker.agent, ...(agent !== undefined ? { agent } : {}), ...(main !== undefined ? { main } : {}) });
     if (made.status === "started") return `${before}${startedWords(made)}`;
+    if (made.status === "queued") return `${before}${queuedWords(made)}`;
     return refuse(`${before}${made.status === "refused" ? made.refusal : made.message}`);
   };
 

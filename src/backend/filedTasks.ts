@@ -51,7 +51,8 @@ export function foundIn(files: TaskFiles, index: TaskIndex, task: TaskRecord): F
 
 /** Writes the brief of a task nobody has started. */
 export function putFiledBrief(files: TaskFiles, index: TaskIndex, task: TaskRecord): void {
-  const { intent, delivery, resultSchema } = task;
+  const { intent, resultSchema } = task;
+  const delivery = task.inFolder ? undefined : task.delivery;
   const found = foundIn(files, index, task);
   const text = withAppToolWords("commands", () =>
     [

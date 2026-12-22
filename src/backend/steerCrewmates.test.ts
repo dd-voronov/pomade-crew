@@ -364,7 +364,7 @@ it("sends on those that were cut off in one group, the groups in it included", a
       { id: "bakery", name: "Bakery", root: "bakery", group: "shops" },
     ],
     groups: [{ id: "home", name: "Home" }, { id: "games", name: "Games", parent: "home" }, { id: "shops", name: "Shops" }, { id: "shops-2", name: "shops" }],
-    sessions: ["c-1", "c-2"].map((sessionId) => ({ agentId: "claude", sessionId })),
+    sessions: ["c-1", "c-2", "c-4"].map((sessionId) => ({ agentId: "claude", sessionId })),
   });
   const { steering, states } = crewOf(made, () => NOW);
   steering.pomadeRuns("run-1");
@@ -378,7 +378,12 @@ it("sends on those that were cut off in one group, the groups in it included", a
   steering.pomadeRuns("run-2");
   expect(await steering.sendAllOn("Attic")).toMatchObject({ status: "refused" });
   expect(await steering.sendAllOn("Shops")).toMatchObject({ status: "refused", refusal: expect.stringContaining("shops, shops-2") });
+  // Started for Shops, before its project went to another group.
+  const moved = taskRecord({ id: "00000004", key: "QUIZ-4", seq: 4, groupId: "shops", worktreeDir: "quizlab", crewmate: { agentId: "claude", tabId: "tab-6", sessionId: "c-4" } });
+  states.started(putTask(made, moved), NOW);
+  steering.pomadeRuns("run-3");
   expect(await steering.sendAllOn("home")).toEqual({ status: "done", sentOn: [quiz.key], left: [] });
+  expect(await steering.sendAllOn("games")).toMatchObject({ sentOn: ["QUIZ-4"] });
   expect(await steering.sendAllOn()).toEqual({ status: "done", sentOn: ["BAKE-1"], left: [] });
 });
 

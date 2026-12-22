@@ -10,7 +10,8 @@ import type { TaskRecord } from "./record.ts";
 
 type Constraint = NonNullable<TaskRecord["intent"]["constraints"]>[number];
 
-const places = { project: "/Users/me/ws/quizlab", worktree: "/Users/me/ws/quizlab/.pomade/worktrees/quizlab/crew-timer-1a2b", branch: "crew/timer-1a2b" };
+const worktree = { folder: "/Users/me/ws/quizlab/.pomade/worktrees/quizlab/crew-timer-1a2b", branch: "crew/timer-1a2b" };
+const places = { project: "/Users/me/ws/quizlab", projectName: "QuizLab", worktree };
 const task = (constraints?: Constraint[]) => ({
   key: "QUIZ-1",
   title: "Add a timer",
@@ -28,7 +29,7 @@ describe("the brief", () => {
     expect(brief).toContain("Give them a clock!");
     expect(words).toBeLessThan(brief.indexOf("A question closes after 30 seconds."));
     const passage = brief.slice(brief.indexOf("How this task runs in Crew."));
-    for (const place of Object.values(places)) expect(passage).toContain(place);
+    for (const place of [places.project, ...Object.values(worktree)]) expect(passage).toContain(place);
     expect(passage).toContain("`private/`");
     expect(passage).toContain("hand the text back in your report");
   });
@@ -70,6 +71,31 @@ describe("the brief", () => {
   it("names the ticket when there is one", () => {
     expect(crewmateBrief({ ...task(), ticket: "T-7" }, places)).toContain("serves the ticket T-7.");
     expect(crewmateBrief(task(), places)).not.toContain("serves the ticket");
+  });
+
+  it("names the group's document when there is one", () => {
+    const document = "/Users/me/ws/Apps/pomade-crew/groups/g-quiz/GROUP.md";
+    expect(crewmateBrief(task(), { ...places, group: { document } })).toContain(`What this project's group shares is in ${document}. Read it before you start`);
+    expect(crewmateBrief(task(), places)).not.toContain("group shares");
+  });
+});
+
+describe("the brief of a task that works in the project's folder itself", () => {
+  const inFolder = { project: places.project, projectName: places.projectName };
+  const briefOf = (constraints?: Constraint[]): string => crewmateBrief({ ...task(constraints), inFolder: true }, inFolder);
+
+  it("says where the work is and how it ends, and names no worktree, branch of its own or merge card to show", () => {
+    const brief = briefOf();
+    expect(brief).toContain("You work in the project's folder itself, /Users/me/ws/quizlab: there is no worktree and no branch.");
+    expect(brief).toContain("The captain's Done on that note ends this session and closes the task.");
+    for (const word of ["Your worktree", "Commit your work on your branch", "show its merge card", "undefined"]) expect(brief).not.toContain(word);
+    expect(crewmateInstructions({ ...task(), inFolder: true })).not.toContain("undefined");
+  });
+
+  it("has an answer change nothing there", () => {
+    const brief = briefOf([{ kind: "read-only" }]);
+    expect(brief).toContain("change, add and delete nothing");
+    expect(brief).not.toContain("laboratory");
   });
 });
 

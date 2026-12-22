@@ -130,6 +130,8 @@ export function gitOf(env: NodeJS.ProcessEnv = process.env): Git {
   return {
     async repoProblem(folder) {
       const { code, stdout } = await git(folder, "rev-parse", "--show-toplevel", "--absolute-git-dir", "--path-format=absolute", "--git-common-dir");
+      // Not run at all: that says nothing of the folder.
+      if (code === null) throw new Error(`git could not look into ${folder}.`);
       const [top = "", own = "", common = ""] = stdout.trimEnd().split("\n");
       if (code !== 0) return `${folder} is in no git repository.`;
       if (realpathSync(top) !== realpathSync(folder)) return `${folder} is a folder inside the repository ${top}, not a repository of its own.`;

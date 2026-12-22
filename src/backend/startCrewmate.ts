@@ -1,0 +1,301 @@
+// Starts a crewmate: the one function that does, whoever asks. A start records the task, makes its branch and
+// worktree, writes its texts and opens its agent in a background tab.
+//
+// The record is written last, once the tab is open: before that there is no task, whatever stops the start.
+// What a start makes on the way is named beforehand in the app's machine-local state, `starts/<id>.json`,
+// and that file goes when the start has come about or was undone. One that is still there when Pomade is
+// ready belongs to a start the backend's stop cut short, or one that could not be undone: `recover` finishes
+// it when its agent is in a tab, and undoes it otherwise.
+
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
+import type { AgentTabInfo, ProjectRef } from "pomade-kit/protocol";
+import { type HostClient, HostError } from "pomade-kit/sdk";
+
+import { parseSpawnIntent, type SpawnIntent } from "../process/ported/core/orchestrator/intentBrief.ts";
+import { NOTHING_SPAWNED } from "../process/ported/core/pi/crewTools.ts";
+import { deriveProjectKey } from "../process/ported/core/tasks/projectKey.ts";
+import { taskBranchStem } from "../process/ported/core/workspace/taskBranches.ts";
+import { shortTaskTitle, taskTitleRefusal } from "../process/ported/shared/taskTitle.ts";
+import type { StartAnswer, StartParams } from "../tasks/api.ts";
+import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
+import { ownerFolderOf, TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, taskPlaceOf, type TaskRecord } from "../tasks/record.ts";
+import { DEFAULT_AGENT, TASK_COMMAND } from "../tasks/taskCall.ts";
+import { crewSettings } from "./crewFolder.ts";
+import type { Git } from "./git.ts";
+import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
+import type { TaskIndex } from "./taskIndex.ts";
+
+/** The mode a crewmate runs in: nobody sits at its terminal to answer a permission prompt. */
+const CREWMATE_MODE = "full-autonomy";
+
+export const INSTRUCTIONS_FILE = "crewmate.md";
+export const BRIEF_FILE = "brief.md";
+
+export type StartHost = {
+  project: Pick<HostClient["project"], "list">;
+  agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "setTitle">;
+};
+
+export type StartsOptions = {
+  files: TaskFiles;
+  index: TaskIndex;
+  /** The app's machine-local state. */
+  state: string;
+  /** The workspace's folder, with no symlink in it. */
+  workspace: string;
+  git: Git;
+  /** Pomade; undefined while it is away. */
+  host: () => StartHost | undefined;
+  say: (words: string) => void;
+  now?: () => number;
+};
+
+export type NewTask = { projectId: string; params: StartParams; startedBy?: TaskAgent };
+
+export type Starts = {
+  start(asked: NewTask): Promise<StartAnswer>;
+  /** Finishes or undoes every start that was cut short. */
+  recover(): Promise<void>;
+};
+
+/** Everything of a task that is about to start; the crewmate's tab is what it does not have yet. */
+type Starting = Omit<TaskRecord, "crewmate"> & Required<Pick<TaskRecord, "repoDir" | "branch">> & { agentId: string };
+
+/** Why nothing was started, in words for the agent that asked. */
+class NotStarted extends Error {}
+
+const stop = (words: string): never => {
+  throw new NotStarted(words);
+};
+
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The branch's name: Infinitary's stem and a code from the task's id, longer while the name is taken. */
+export function branchName(task: Pick<TaskRecord, "id" | "key" | "title">, taken: readonly string[]): string {
+  const stem = taskBranchStem(task);
+  for (let length = 4; length <= task.id.length; length += 1) {
+    const name = `${stem}-${task.id.slice(0, length)}`;
+    // Git keeps no branch under a name another branch has as its folder.
+    if (!taken.some((other) => other === name || other.startsWith(`${name}/`) || name.startsWith(`${other}/`))) return name;
+  }
+  return stop(`Every branch name for "${task.title}" is taken.`);
+}
+
+export function crewmateStarts({ files, index, state, workspace, git, host, say, now = Date.now }: StartsOptions): Starts {
+  const startsFolder = join(state, "starts");
+  mkdirSync(startsFolder, { recursive: true });
+  const noteOf = (id: string): string => join(startsFolder, `${id}.json`);
+  /** The starts that have not come about and are not undone, this process's and those of one before it. */
+  const pending = new Map<string, Starting>();
+  /** Those a call or a recovery works on now. */
+  const busy = new Set<string>();
+  for (const name of readdirSync(startsFolder).filter((each) => each.endsWith(".json"))) {
+    try {
+      const starting = JSON.parse(readFileSync(join(startsFolder, name), "utf8")) as Starting;
+      pending.set(starting.id, starting);
+    } catch (error) {
+      say(`the start kept in ${name} cannot be read: ${wordsOf(error)}`);
+    }
+  }
+  const forget = ({ id }: Starting): void => {
+    rmSync(noteOf(id), { force: true });
+    pending.delete(id);
+  };
+  const absolute = (path: string): string => join(workspace, path);
+
+  /** The project's key and its next number, from the folders of all tasks and of the starts on the way. */
+  const nextKey = (project: ProjectRef): { key: string; seq: number } => {
+    const places = [...files.folders(), ...[...pending.values()].map(taskFolderOf)].flatMap((folder) => taskPlaceOf(folder) ?? []);
+    const owner = ownerFolderOf(project.id);
+    const own = places.filter((place) => place.owner === owner).sort((a, b) => b.seq - a.seq);
+    const others = places.filter((place) => place.owner !== owner).map(({ prefix }) => prefix);
+    const prefix = own[0]?.prefix ?? deriveProjectKey(project.name, others);
+    const seq = (own[0]?.seq ?? 0) + 1;
+    return { key: `${prefix}-${seq}`, seq };
+  };
+
+  /** The tab is open: the task is there from here on. */
+  const finish = (starting: Starting, tab: TaskAgent): TaskRecord => {
+    const { agentId, ...rest } = starting;
+    const at = now();
+    const task: TaskRecord = { ...rest, crewmate: { agentId, ...tab }, startedAt: at, updatedAt: at };
+    const folder = taskFolderOf(task);
+    files.put(task);
+    forget(starting);
+    files.addEvent(folder, { at, kind: "started", agentId, tabId: tab.tabId, branch: starting.branch });
+    index.follow(`${folder}/${TASK_FILE}`);
+    return task;
+  };
+
+  /** Takes away what a start made. The words say what stayed; undefined when nothing did. */
+  const undo = async (starting: Starting): Promise<string | undefined> => {
+    const removed = await git.remove(absolute(starting.repoDir), starting.branch).catch((error: unknown) => ({ ok: false as const, reason: wordsOf(error) }));
+    if (!removed.ok) {
+      say(`the start of ${starting.key} is not undone: ${removed.reason}`);
+      return `The branch ${starting.branch} and its worktree are still there: ${removed.reason} Crew tries again when Pomade starts.`;
+    }
+    files.remove(taskFolderOf(starting));
+    forget(starting);
+    return undefined;
+  };
+
+  const title = async (pomade: StartHost, tabId: string, task: Pick<TaskRecord, "key" | "title">): Promise<void> => {
+    await pomade.agentTabs.setTitle(tabId, `${task.key} ${task.title}`).catch((error: unknown) => say(`the tab of ${task.key} was not named: ${wordsOf(error)}`));
+  };
+
+  const launch = async (pomade: StartHost, starting: Starting, cwd: string, prompt: string): Promise<string> => {
+    const { agentId, projectId, branch } = starting;
+    try {
+      return (await pomade.agentTabs.launch({ agentId, projectId, cwd, mode: CREWMATE_MODE, prompt, background: true })).tabId;
+    } catch (error) {
+      if (!(error instanceof HostError)) {
+        // Pomade went away while it answered: the tab may be open. `recover` finds out.
+        throw new NotStarted(`Pomade closed while the crewmate's tab was being opened. The branch ${branch} stays until Pomade is back; then Crew finishes the start or undoes it. See \`${TASK_COMMAND} list\` before you start it again.`, { cause: "unknown" });
+      }
+      if (error.code === "invalid-params") return stop(`The agent "${agentId}" cannot run a crewmate: Full autonomy is off in its profile. Turn it on there, or name another agent. (Pomade: ${error.message})`);
+      if (error.code === "not-found") return stop(`Pomade cannot start the agent "${agentId}": ${error.message}. Name an agent of Pomade's roster whose command is installed.`);
+      return stop(`Pomade did not open the crewmate's tab: ${error.message}`);
+    }
+  };
+
+  const intentOf = ({ goal, user_words, constraints, delivery_note }: StartParams): SpawnIntent => {
+    try {
+      return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
+    } catch (error) {
+      return stop(wordsOf(error));
+    }
+  };
+
+  /** What is asked, checked, and named: nothing is made yet but the project's `.crew/`. */
+  const prepare = async (pomade: StartHost, { projectId, params, startedBy }: NewTask): Promise<{ starting: Starting; mainBranch: string }> => {
+    const refused = taskTitleRefusal(params.title);
+    if (refused !== undefined) stop(refused);
+    const intent = intentOf(params);
+    const { workspace: whole, projects } = await pomade.project.list();
+    const project = projectId === WORKSPACE_OWNER_ID ? whole : (projects.find(({ id }) => id === projectId) ?? stop(`Pomade knows no project ${projectId}.`));
+    const folder = absolute(project.root);
+    const problem = await git.repoProblem(folder);
+    if (problem !== undefined) stop(`A crewmate works in a git worktree of its project, and ${problem}`);
+    const read = crewSettings(folder);
+    if (!read.ok) return stop(read.reason);
+    const { delivery } = read.settings;
+    if (delivery !== "local-only") stop(`${project.name} delivers as ${delivery} (.crew/settings.json), and Crew can deliver local-only work alone so far.`);
+    const branches = await git.branches(folder);
+    // Nothing waits between here and the start being kept, so two starts never take the same number.
+    const id = randomBytes(4).toString("hex");
+    const { key, seq } = nextKey(project);
+    const named = { id, key, title: params.title.trim() || shortTaskTitle(intent.goal) };
+    const ticket = params.ticket?.trim();
+    const at = now();
+    const starting: Starting = {
+      format: TASK_FORMAT,
+      ...named,
+      seq,
+      projectId,
+      intent,
+      ...(ticket ? { ticket } : {}),
+      rigor: params.rigor ?? "standard",
+      delivery,
+      status: "active",
+      repoDir: project.root,
+      branch: branchName(named, branches),
+      ...(startedBy ? { startedBy } : {}),
+      createdAt: at,
+      updatedAt: at,
+      agentId: params.agent?.trim() || DEFAULT_AGENT,
+    };
+    writeWhole(noteOf(id), `${JSON.stringify(starting)}\n`);
+    pending.set(id, starting);
+    return { starting, mainBranch: branches.includes("main") ? "main" : "master" };
+  };
+
+  const carryOut = async (pomade: StartHost, starting: Starting, mainBranch: string): Promise<StartAnswer> => {
+    const project = absolute(starting.repoDir);
+    const made = await git.worktree(project, starting.branch);
+    if (!made.ok) return stop(made.reason);
+    const { worktree } = made;
+    starting.worktreeDir = relative(workspace, worktree);
+    const folder = taskFolderOf(starting);
+    const prompt = launchPrompt(starting, {
+      instructions: files.putText(folder, INSTRUCTIONS_FILE, crewmateInstructions(starting, mainBranch)),
+      brief: files.putText(folder, BRIEF_FILE, crewmateBrief(starting, { project, worktree, branch: starting.branch })),
+    });
+    // With its worktree, so a start cut short from here on is told by its tab.
+    writeWhole(noteOf(starting.id), `${JSON.stringify(starting)}\n`);
+    const tabId = await launch(pomade, starting, starting.worktreeDir, prompt);
+    let task: TaskRecord;
+    try {
+      task = finish(starting, { tabId });
+    } catch (error) {
+      say(`the record of ${starting.key} was not written: ${wordsOf(error)}`);
+      throw new NotStarted(`The crewmate of ${starting.key} runs in a tab, and its record could not be written: ${wordsOf(error)}. Crew tries again when Pomade starts.`, { cause: "unknown" });
+    }
+    await title(pomade, tabId, task);
+    const { id, key, title: name, branch } = starting;
+    return { status: "started", id, key, title: name, branch, worktree };
+  };
+
+  /** What `error` says to the agent that asked, once what the start made is gone again. */
+  const refusalOf = async (error: unknown, starting: Starting | undefined): Promise<StartAnswer> => {
+    if (!(error instanceof NotStarted)) say(`a start failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    if (error instanceof NotStarted && error.cause === "unknown") return { status: "refused", refusal: error.message };
+    const stayed = starting && (await undo(starting));
+    return { status: "refused", refusal: [NOTHING_SPAWNED, wordsOf(error), ...(stayed !== undefined ? [stayed] : [])].join(" ") };
+  };
+
+  const recoverOne = async (pomade: StartHost, starting: Starting, tabs: readonly AgentTabInfo[]): Promise<void> => {
+    const read = files.read(taskFolderOf(starting));
+    if (read.status !== "missing") {
+      // The stop came after the record and before the note went.
+      forget(starting);
+      return;
+    }
+    const worktree = starting.worktreeDir === undefined ? undefined : absolute(starting.worktreeDir);
+    const tab = worktree === undefined ? undefined : tabs.find(({ cwd }) => cwd !== null && whenThere(() => realpathSync(cwd)) === worktree);
+    if (!tab) {
+      if ((await undo(starting)) === undefined) say(`the start of ${starting.key} was cut short and is undone`);
+      return;
+    }
+    const task = finish(starting, { tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}) });
+    await title(pomade, tab.tabId, task);
+    say(`the start of ${starting.key} was cut short and is finished: its crewmate is in a tab`);
+  };
+
+  return {
+    async start(asked) {
+      const pomade = host();
+      if (!pomade) return { status: "refused", refusal: `${NOTHING_SPAWNED} Crew is not connected to Pomade.` };
+      let starting: Starting | undefined;
+      try {
+        const prepared = await prepare(pomade, asked);
+        starting = prepared.starting;
+        busy.add(starting.id);
+        return await carryOut(pomade, starting, prepared.mainBranch);
+      } catch (error) {
+        return await refusalOf(error, starting);
+      } finally {
+        if (starting) busy.delete(starting.id);
+      }
+    },
+    async recover() {
+      const pomade = host();
+      const left = [...pending.values()].filter(({ id }) => !busy.has(id));
+      if (!pomade || left.length === 0) return;
+      for (const { id } of left) busy.add(id);
+      try {
+        const tabs = await pomade.agentTabs.list();
+        for (const starting of left) {
+          await recoverOne(pomade, starting, tabs).catch((error: unknown) => say(`the start of ${starting.key} could not be recovered: ${wordsOf(error)}`));
+        }
+      } catch (error) {
+        say(`the starts cut short are not recovered yet: ${wordsOf(error)}`);
+      } finally {
+        for (const { id } of left) busy.delete(id);
+      }
+    },
+  };
+}

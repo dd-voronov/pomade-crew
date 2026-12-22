@@ -13,7 +13,7 @@ Infinitary's text is shown before Crew's names are applied, Crew's as written in
 
 ## 1. In `src/core/axi/crewCommandTool.ts`
 
-Crew's card command is any agent's in a Pomade terminal, which names the tab and project; Infinitary's is a task's, reached through that task's channel.
+Crew's commands are any agent's in a Pomade terminal, which names the tab and project; Infinitary's are a task's, reached through that task's channel.
 
 Infinitary:
 
@@ -24,7 +24,7 @@ this shell has no channel to an Infinitary task, so ${tool} cannot reach its tas
 Crew:
 
 ```text
-this shell is not a terminal of Pomade, so ${tool} cannot tell whose card it is\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in a terminal of Pomade\n
+this shell is not a terminal of Pomade, so ${tool} cannot tell which agent runs it\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in a terminal of Pomade\n
 ```
 
 ## 2. In `src/core/pi/cardBodyFile.ts`
@@ -696,4 +696,20 @@ Crew:
 ```text
 
 export const BROWSER_SIGN_IN_DESCRIPTION = [
+```
+
+## 40. In `src/core/pi/crewTools.ts`
+
+A crewmate of Crew runs in a tab of Pomade on this computer: it has no tile, waits for no room, and a start that fails says so in its answer.
+
+Infinitary:
+
+```text
+it is starting now, and its tile shows any wait, such as for room on its computer. You hear an [fm-op] if it cannot start or waits for something its tile does not name${
+```
+
+Crew:
+
+```text
+it is starting now, in a background tab of Pomade${
 ```

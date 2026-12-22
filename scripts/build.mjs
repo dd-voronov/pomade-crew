@@ -1,5 +1,5 @@
 // Builds the Pomade app folder `dist/`: the UI (Vite) at its root with the static files of `app/`
-// (manifest, icon), and the backend and the command the manifest names, each bundled into one file with
+// (manifest, icon), and the backend and the commands the manifest names, each bundled into one file with
 // everything it imports but Node's own modules: an installed copy has no `node_modules`. The manifest is
 // checked against the kit's rules before anything is built, and against the files after.
 
@@ -16,7 +16,8 @@ const dist = join(root, "dist");
 /** Each bundled entry the manifest names: its path in the build folder → its source. */
 const NODE_ENTRIES = {
   "backend/main.mjs": "src/backend/main.ts",
-  "command/card.mjs": "src/command/main.ts",
+  "command/card.mjs": "src/command/card.ts",
+  "command/crew.mjs": "src/command/crew.ts",
 };
 
 const parsed = parseManifest(JSON.parse(await readFile(join(root, "app/manifest.json"), "utf8")));
@@ -38,7 +39,8 @@ for (const [out, source] of Object.entries(NODE_ENTRIES)) {
     build: {
       ssr: join(root, source),
       outDir: join(dist, dirname(out)),
-      emptyOutDir: true,
+      // The UI's build emptied `dist/`; two commands share a folder.
+      emptyOutDir: false,
       // The oldest Node that runs it: the repo's `engines`.
       target: "node22",
       rolldownOptions: { output: { format: "es", entryFileNames: basename(out), codeSplitting: false } },

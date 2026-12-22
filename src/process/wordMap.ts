@@ -69,6 +69,12 @@ export const WORD_MAP: readonly WordMapEntry[] = [
   },
   {
     kind: "app-name",
+    upstream: /(?<![\w./-])inf\/(?=["`\s])/g,
+    crew: "crew/",
+    why: "A task's branch starts with the app's short name (`inf/`); Crew's branches carry Crew's.",
+  },
+  {
+    kind: "app-name",
     upstream: /(?<=\bmcp__)infinitary(?=__)|(?<=\bCLAUDE_SEAT_TOOL_SERVER = ")infinitary(?=")/g,
     crew: "crew",
     why: "The app's tool server, and so a tool's full name (`mcp__infinitary__<name>`), is named after the app.",

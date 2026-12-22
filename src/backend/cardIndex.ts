@@ -1,17 +1,14 @@
-// The card index: a SQLite database in the app's machine-local state that answers lists and searches. The
-// card files are the truth: the database is made anew from them at every start and follows them after, so
-// it holds nothing a file does not, and deleting it loses nothing. Every card file has a row, one in a
-// newer format or a broken one too.
+// The card index: a SQLite database made of the card files (`fileIndex.ts`) that answers lists and
+// searches. Every card file has a row, one in a newer format or a broken one too.
 
-import { createHash } from "node:crypto";
-import { rmSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { SQLInputValue } from "node:sqlite";
 
 import { cardIndexEntry, cardPaths, type CardOwner, cardPlaceOf, type CardPlace, type CardState, parseCardFile } from "pomade-kit/cards";
 
 import type { CardList, CardRow } from "../cards/api.ts";
 import { comesBackAt } from "../cards/putOff.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
+import { openFileIndex, type Values } from "./fileIndex.ts";
 import { decodeEntities } from "./htmlTags.ts";
 
 const SCHEMA = `
@@ -69,42 +66,36 @@ export function bodyText(html: string): string {
   return decodeEntities(text).replace(/\s+/g, " ").trim();
 }
 
-type Values = Record<string, SQLInputValue>;
-
-/** A file's row, and its text for the search. */
-function rowOf(path: string, text: string): { values: Values; body: string } {
+function rowOf(path: string, text: string): Values {
   const place = cardPlaceOf(path);
   const read = place
     ? parseCardFile(text, place)
     : ({ status: "broken", reason: `${path} is not where a card file goes: <owner>/<card-id>${CARD_FILE_END}.` } as const);
   const owner = ownerOfPath(path);
-  const file = { path, owner_kind: owner?.kind ?? null, owner_id: owner?.id ?? null };
+  const file = { owner_kind: owner?.kind ?? null, owner_id: owner?.id ?? null };
   if (read.status !== "ok") {
     const reason = read.status === "newer" ? `It is in format ${read.format}, which a newer version of Crew writes.` : read.reason;
-    return { values: { ...file, status: read.status, reason, card_id: cardIdOfPath(path) }, body: "" };
+    return { ...file, status: read.status, reason, card_id: cardIdOfPath(path) };
   }
   const entry = cardIndexEntry(read.saved);
   return {
-    values: {
-      ...file,
-      status: "ok",
-      card_id: entry.cardId,
-      title: entry.title,
-      kind: entry.kind,
-      state: entry.state,
-      related_projects: JSON.stringify(entry.relatedProjects),
-      task_id: entry.taskId,
-      session: entry.session,
-      revision: entry.revision,
-      created_at: entry.createdAt,
-      revised_at: entry.revisedAt,
-      closed_at: entry.closedAt,
-      answer_button: entry.answerButton,
-      answer_label: entry.answerLabel,
-      answer_words: entry.answerWords,
-      comes_back_at: comesBackAt(read.saved) ?? null,
-    },
-    body: bodyText(read.saved.card.body),
+    ...file,
+    status: "ok",
+    card_id: entry.cardId,
+    title: entry.title,
+    kind: entry.kind,
+    state: entry.state,
+    related_projects: JSON.stringify(entry.relatedProjects),
+    task_id: entry.taskId,
+    session: entry.session,
+    revision: entry.revision,
+    created_at: entry.createdAt,
+    revised_at: entry.revisedAt,
+    closed_at: entry.closedAt,
+    answer_button: entry.answerButton,
+    answer_label: entry.answerLabel,
+    answer_words: entry.answerWords,
+    comes_back_at: comesBackAt(read.saved) ?? null,
   };
 }
 
@@ -162,54 +153,18 @@ const queryOf = (words: string): string =>
 
 /** Opens the index at `file`, made anew from the card files. */
 export function openCardIndex(file: string, files: CardFiles): CardIndex {
-  for (const end of ["", "-journal", "-wal", "-shm"]) rmSync(`${file}${end}`, { force: true });
-  const db = new DatabaseSync(file);
-  // Made again at the next start, so it is never worth waiting for the disk.
-  db.exec(`PRAGMA synchronous = OFF; ${SCHEMA}`);
-
-  const known = db.prepare("SELECT id, digest FROM cards WHERE path = ?");
-  const remove = (id: number): void => {
-    db.prepare("DELETE FROM card_text WHERE rowid = ?").run(id);
-    db.prepare("DELETE FROM cards WHERE id = ?").run(id);
-  };
-
-  const follow = (path: string): boolean => {
-    const text = files.text(path);
-    const row = known.get(path) as { id: number; digest: string } | undefined;
-    if (text === undefined) {
-      if (row) remove(row.id);
-      return row !== undefined;
-    }
-    const digest = createHash("sha256").update(text).digest("hex");
-    if (row?.digest === digest) return false;
-    if (row) remove(row.id);
-    const { values, body } = rowOf(path, text);
-    const all: Values = { ...values, digest };
-    const names = Object.keys(all);
-    const { lastInsertRowid } = db
-      .prepare(`INSERT INTO cards (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`)
-      .run(...Object.values(all));
-    if (values.status === "ok") db.prepare("INSERT INTO card_text (rowid, title, body) VALUES (?, ?, ?)").run(lastInsertRowid, values.title ?? "", body);
-    return true;
-  };
-
-  /** One step for a reader: a row is never seen without its text. */
-  const inOneStep = <T>(work: () => T): T => {
-    db.exec("BEGIN");
-    try {
-      const done = work();
-      db.exec("COMMIT");
-      return done;
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  };
-
-  const followAll = (): string[] => {
-    const indexed = (db.prepare("SELECT path FROM cards").all() as { path: string }[]).map(({ path }) => path);
-    return [...new Set([...files.paths(), ...indexed])].filter(follow);
-  };
+  const { db, follow, followAll, close } = openFileIndex(file, {
+    table: "cards",
+    schema: SCHEMA,
+    files,
+    rowOf,
+    added(cards, id, path, text) {
+      const place = cardPlaceOf(path);
+      const read = place && parseCardFile(text, place);
+      if (read?.status === "ok") cards.prepare("INSERT INTO card_text (rowid, title, body) VALUES (?, ?, ?)").run(id, read.saved.card.title, bodyText(read.saved.card.body));
+    },
+    removing: (cards, id) => void cards.prepare("DELETE FROM card_text WHERE rowid = ?").run(id),
+  });
 
   const select = (from: string, wheres: string[], values: SQLInputValue[], order: string, { owner, state, limit }: CardQuery): CardList => {
     const conditions = [...wheres];
@@ -228,10 +183,9 @@ export function openCardIndex(file: string, files: CardFiles): CardIndex {
     return { count, cards: rows.map(cardRowOf) };
   };
 
-  inOneStep(followAll);
   return {
-    follow: (path) => inOneStep(() => follow(path)),
-    followAll: () => inOneStep(followAll),
+    follow,
+    followAll,
     // What waits comes first, a file nobody can read with it, then the newest.
     list: (query) => select("cards", [], [], "coalesce(cards.state, 'open') = 'open' DESC, coalesce(cards.closed_at, cards.revised_at) DESC, cards.path", query),
     search: (words, query) => {
@@ -249,6 +203,6 @@ export function openCardIndex(file: string, files: CardFiles): CardIndex {
         const place = cardPlaceOf(path);
         return place && cardPaths(place).card === path ? [place] : [];
       }),
-    close: () => db.close(),
+    close,
   };
 }

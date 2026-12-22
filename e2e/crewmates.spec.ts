@@ -1,0 +1,201 @@
+// Crewmates end to end, as an agent in a Pomade terminal starts them: the built command and backend as
+// processes, the fake host between them, a real git repository, the task files on disk.
+
+import { access, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { expect, test as base } from "@playwright/test";
+
+import { AGENT, AS_CREW, createCrewWorld, type CrewWorld } from "./support/crew";
+
+const test = base.extend<{ crew: CrewWorld }>({
+  crew: async ({}, use) => {
+    const crew = await createCrewWorld();
+    try {
+      await crew.startBackend();
+      await use(crew);
+    } finally {
+      await crew.dispose();
+    }
+  },
+});
+
+const TIMER = ["start", "--title", "Add a timer", "--goal", "A question closes after 30 seconds.", "--user-words", "Give them a clock!"];
+const SOUND = ["start", "--title", "Play a sound", "--goal", "A right answer plays a sound.", "--user-words", "Make it cheer.", "--ticket", "T-7"];
+
+type Task = {
+  id: string;
+  key: string;
+  title: string;
+  status: string;
+  repoDir: string;
+  worktreeDir: string;
+  branch: string;
+  crewmate: { agentId: string; tabId: string; sessionId?: string };
+  startedBy: { tabId: string; sessionId?: string };
+  ticket?: string;
+};
+
+const there = (path: string): Promise<boolean> => access(path).then(
+  () => true,
+  () => false,
+);
+const taskFolders = async (crew: CrewWorld): Promise<string[]> => {
+  const owner = join(crew.tasks, `project-${AGENT.projectId}`);
+  return (await there(owner)) ? (await readdir(owner)).sort() : [];
+};
+const folderOf = async (crew: CrewWorld, key: string): Promise<string> => {
+  const name = (await taskFolders(crew)).find((each) => each.startsWith(`${key}-`));
+  if (name === undefined) throw new Error(`no folder of ${key}`);
+  return join(crew.tasks, `project-${AGENT.projectId}`, name);
+};
+const taskIn = async (crew: CrewWorld, key: string): Promise<Task> => JSON.parse(await readFile(join(await folderOf(crew, key), "task.json"), "utf8")) as Task;
+const branchesOf = async (crew: CrewWorld): Promise<string[]> => (await crew.git("for-each-ref", "--format=%(refname:short)", "refs/heads")).split("\n");
+const worktreesOf = async (crew: CrewWorld): Promise<string[]> => [...(await crew.git("worktree", "list", "--porcelain")).matchAll(/^worktree (.+)$/gm)].map((each) => each[1] ?? "");
+
+function titled(tasks: Task[], title: string): Task {
+  const task = tasks.find((each) => each.title === title);
+  if (!task) throw new Error(`no task ${title}`);
+  return task;
+}
+
+/** The project as it was before any start, but for its `.crew/`. */
+async function expectNothingLeft(crew: CrewWorld, main = "main"): Promise<void> {
+  expect(await taskFolders(crew)).toEqual([]);
+  expect(await branchesOf(crew)).toEqual([main]);
+  expect(await worktreesOf(crew)).toEqual([crew.repo]);
+  expect(await readdir(join(crew.state, "starts"))).toEqual([]);
+  expect(await crew.git("status", "--porcelain")).toBe("");
+}
+
+test("two starts give two tasks, two worktrees and two background crewmates, each with its own brief", async ({ crew }) => {
+  const [timer, sound] = await Promise.all([crew.crew(TIMER), crew.crew(SOUND)]);
+  for (const started of [timer, sound]) expect(started).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(await taskFolders(crew)).toHaveLength(2);
+  const tasks = await Promise.all((await taskFolders(crew)).map((name) => taskIn(crew, name.split("-").slice(0, 2).join("-"))));
+  expect(new Set(tasks.map(({ key }) => key)).size).toBe(2);
+  expect(await worktreesOf(crew)).toHaveLength(3);
+
+  const opened = crew.fake.openedAgentTabs;
+  expect(opened).toHaveLength(2);
+  for (const [title, words, ran] of [
+    ["Add a timer", "Give them a clock!", timer],
+    ["Play a sound", "Make it cheer.", sound],
+  ] as const) {
+    const task = titled(tasks, title);
+    const worktree = join(crew.workspace, task.worktreeDir);
+    expect(task).toMatchObject({ status: "active", repoDir: "Projects/quizlab", startedBy: { tabId: AGENT.tabId, sessionId: AGENT.sessionId } });
+    expect(task.key).toMatch(/^[A-Z0-9]{2,4}-[12]$/);
+    expect(task.branch).toMatch(/^crew\/[a-z-]+-[0-9a-f]{4}$/);
+    expect(ran.stdout).toContain(task.key);
+    expect(ran.stdout).toContain(worktree);
+    expect(await crew.git("-C", worktree, "branch", "--show-current")).toBe(task.branch);
+
+    const folder = await folderOf(crew, task.key);
+    expect(opened.find(({ cwd }) => cwd === task.worktreeDir)).toMatchObject({ agentId: "claude", projectId: AGENT.projectId, mode: "full-autonomy", background: true });
+    const prompt = opened.find(({ cwd }) => cwd === task.worktreeDir)?.prompt ?? "";
+    expect(prompt).toContain(join(folder, "crewmate.md"));
+    expect(prompt).toContain(join(folder, "brief.md"));
+    const brief = await readFile(join(folder, "brief.md"), "utf8");
+    expect(brief.split("\n")[1]).toBe(words);
+    expect(brief).toContain(worktree);
+    expect(brief).toContain(`The project's main folder is ${crew.repo}.`);
+    expect(await readFile(join(folder, "crewmate.md"), "utf8")).toContain("You are a crewmate");
+    expect(crew.fake.agentTabs.find(({ tabId }) => tabId === task.crewmate.tabId)?.title).toBe(`${task.key} ${title}`);
+  }
+  expect(titled(tasks, "Play a sound").ticket).toBe("T-7");
+  // Neither the worktrees nor `.crew/` show in the project.
+  expect(await crew.git("status", "--porcelain")).toBe("");
+  expect(await readFile(join(crew.repo, ".crew/.gitignore"), "utf8")).toBe("*\n");
+  expect(JSON.parse(await readFile(join(crew.repo, ".crew/settings.json"), "utf8"))).toEqual({ delivery: "local-only" });
+});
+
+test("a start whose worktree cannot be made leaves nothing and says why", async ({ crew }) => {
+  await crew.git("branch", "-m", "main", "trunk");
+  const refused = await crew.crew(TIMER);
+  expect(refused).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("pomade-git worktree failed: There is no main branch here") });
+  await expectNothingLeft(crew, "trunk");
+  expect(crew.fake.openedAgentTabs).toEqual([]);
+  expect((await crew.crew(["list"])).stdout).toBe('count: 0\ntasks: "0 tasks"\n');
+});
+
+test("an agent whose Full autonomy is off is refused with what to do, and nothing is left", async () => {
+  const crew = await createCrewWorld({
+    roster: [{ id: "claude", name: "Claude", command: "claude", provider: "claude", modes: [{ id: "normal", name: "Normal", args: [] }] }],
+  });
+  try {
+    await crew.startBackend();
+    const refused = await crew.crew(TIMER);
+    expect(refused).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Full autonomy is off in its profile. Turn it on there, or name another agent.") });
+    await expectNothingLeft(crew);
+  } finally {
+    await crew.dispose();
+  }
+});
+
+test("a start the backend's stop cut short is undone when Crew is back", async ({ crew }) => {
+  const [killed, started] = await Promise.all([crew.killBackendAtWorktree(), crew.crew(TIMER)]);
+  expect(killed).toBeUndefined();
+  expect(started.exitCode).toBe(1);
+  expect(await branchesOf(crew)).toHaveLength(2);
+  expect(await taskFolders(crew)).toEqual([]);
+  await crew.startBackend();
+  await expect.poll(() => branchesOf(crew)).toEqual(["main"]);
+  await expect.poll(() => readdir(join(crew.state, "starts"))).toEqual([]);
+  await expectNothingLeft(crew);
+});
+
+test("list and show read the task; send reaches the crewmate, at once or when it can", async ({ crew }) => {
+  await crew.crew(TIMER);
+  const [name = ""] = await taskFolders(crew);
+  const key = name.split("-").slice(0, 2).join("-");
+  const { crewmate, branch, id } = await taskIn(crew, key);
+  const { tabId } = crewmate;
+  // Pomade tells the session after the first prompt.
+  crew.fake.updateAgentTab(tabId, { sessionId: "c-1", state: "working" }, "first");
+  await expect.poll(async () => (await taskIn(crew, key)).crewmate).toEqual({ agentId: "claude", tabId, sessionId: "c-1" });
+
+  expect((await crew.crew(["list"])).stdout).toContain(`count: 1\ntasks[1]{key,title,state,crewmate,branch,created}:\n  ${key},Add a timer,active,working,${branch},`);
+  const elsewhere = { POMADE_TAB_ID: "tab-9", POMADE_PROJECT_ID: "bakery" };
+  expect((await crew.crew(["list"], elsewhere)).stdout).toBe('count: 0\ntasks: "0 tasks"\n');
+  expect((await crew.crew(["list", "--all"], elsewhere)).stdout).toContain(key);
+  const shown = await crew.crew(["show", key.toLowerCase()]);
+  expect(shown.exitCode).toBe(0);
+  for (const line of [`key: ${key}`, id, "crewmate: working", "session: c-1", "user_words: Give them a clock!", `branch: ${branch}`]) expect(shown.stdout).toContain(line);
+  expect(await crew.crew(["show", "ZZ-9"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NOT_FOUND") });
+
+  const text = (words: string): string => `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${words}`;
+  expect(await crew.crew(["send", key, "Use 20 seconds."])).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(crew.fake.sentAgentTexts).toEqual([{ tabId, text: text("Use 20 seconds.") }]);
+
+  crew.fake.updateAgentTab(tabId, { state: "needs-you" });
+  const waits = await crew.crew(["send", key, "Or 25."]);
+  expect(waits).toMatchObject({ exitCode: 0, stderr: "" });
+  expect((await crew.crew(["show", key])).stdout).toContain('last_message: "waiting: ');
+  expect(crew.fake.sentAgentTexts).toHaveLength(1);
+  // Kept through a stop of the backend, and sent once the crewmate can take it.
+  await crew.stopBackend();
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  await crew.startBackend();
+  await expect.poll(() => crew.fake.sentAgentTexts.map((sent) => sent.text)).toEqual([text("Use 20 seconds."), text("Or 25.")]);
+  await expect.poll(async () => (await crew.crew(["show", key])).stdout).toContain('last_message: "delivered ');
+});
+
+test("another app may read the tasks and not act on them", async ({ crew }) => {
+  await crew.crew(TIMER);
+  expect(await crew.fake.callApi("tasks.list", {}, { from: "bakery-app" })).toMatchObject({ count: 1 });
+  const start = { caller: { tabId: AGENT.tabId, projectId: AGENT.projectId }, params: { title: "Add a door", goal: "There is a door.", user_words: "A door." } };
+  await expect(crew.fake.callApi("tasks.start", start, { from: "bakery-app" })).rejects.toThrow();
+  expect(crew.fake.openedAgentTabs).toHaveLength(1);
+  expect(await crew.fake.callApi("tasks.start", start, AS_CREW)).toMatchObject({ status: "started" });
+});
+
+test("the command's help names its verbs, and a malformed start exits 2 with the flags", async ({ crew }) => {
+  const help = await crew.crew(["--help"]);
+  expect(help.exitCode).toBe(0);
+  for (const verb of ["start", "list", "show", "send"]) expect(help.stdout).toContain(verb);
+  expect(help.stdout).not.toMatch(/\bstop\b/);
+  expect(await crew.crew(["start", "--title", "Add a timer"])).toMatchObject({ exitCode: 2, stdout: expect.stringContaining("--goal") });
+  expect(await crew.crew(["list"], { POMADE_TAB_ID: undefined })).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NO_CHANNEL") });
+  await expectNothingLeft(crew);
+});

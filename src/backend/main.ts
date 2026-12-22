@@ -1,6 +1,7 @@
 // Crew's backend (the manifest's `backend`): Pomade starts it and stops it with itself. It is the one
-// process that writes the cards folder; it keeps the card index, serves the card API to Crew's command and
-// UI through Pomade, raises the open cards' notices, takes answers to the agents and raises put-off cards again.
+// process that writes the cards folder and the tasks folder; it keeps their indexes, serves Crew's API to its
+// commands and UI through Pomade, raises the open cards' notices, takes answers to the agents, raises put-off
+// cards again, starts crewmates and takes messages to them.
 
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -16,17 +17,31 @@ import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import { cardNotices } from "./cardNotices.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
+import { crewmateTabs } from "./crewmateTabs.ts";
+import { gitOf } from "./git.ts";
+import { keptTexts } from "./keptTexts.ts";
 import { putOffs } from "./putOffs.ts";
+import { crewmateStarts } from "./startCrewmate.ts";
+import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
+import { openTaskIndex } from "./taskIndex.ts";
+import { taskService } from "./taskService.ts";
 import { watchCards } from "./watchCards.ts";
+import { watchTasks } from "./watchTasks.ts";
 
 const say = (words: string): void => void process.stdout.write(`${new Date().toISOString()} ${words}\n`);
 
-function start(workspace: string, state: string): void {
+function start(root: string, state: string): void {
+  const workspace = realpathSync(root);
   const files = cardFiles(cardsFolderOf(workspace));
   mkdirSync(files.folder, { recursive: true });
   mkdirSync(state, { recursive: true });
   const index = openCardIndex(join(state, "card-index.sqlite"), files);
   say(`cards: ${index.list({ limit: 1 }).count} in ${files.folder}`);
+
+  const tasks = taskFiles(tasksFolderOf(workspace));
+  mkdirSync(tasks.folder, { recursive: true });
+  const taskIndex = openTaskIndex(join(state, "task-index.sqlite"), tasks);
+  say(`tasks: ${taskIndex.list({ limit: 1 }).count} in ${tasks.folder}`);
 
   let host: HostClient | undefined;
   const store = { files, index, agents: cardAgents(state) };
@@ -59,12 +74,30 @@ function start(workspace: string, state: string): void {
   });
   const service = cardService({
     store,
-    workspace: realpathSync(workspace),
+    workspace,
     agentTabs: () => host?.agentTabs,
     delivery,
     changed,
     say,
   });
+  const crewmates = crewmateTabs({ files: tasks, index: taskIndex });
+  const messages = keptTexts({
+    folder: join(state, "messages"),
+    what: "The message",
+    agentOf: crewmates.agentOf,
+    agentTabs: () => host?.agentTabs,
+    changed: () => {},
+    say,
+  });
+  const starts = crewmateStarts({ files: tasks, index: taskIndex, state, workspace, git: gitOf(), host: () => host, say });
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, messages, agentTabs: () => host?.agentTabs });
+  const watchingTasks = watchTasks(tasks, taskIndex);
+  /** Finds the crewmates again among Pomade's tabs, then sends what waits for them. */
+  const followCrewmates = async (): Promise<void> => {
+    await starts.recover();
+    if (host) crewmates.followAll(await host.agentTabs.list());
+    messages.tryAll();
+  };
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
   comingBack.follow();
   const pomade = stayConnected(
@@ -72,11 +105,16 @@ function start(workspace: string, state: string): void {
     {
       async onConnect(connected) {
         host = connected;
-        await connected.api.serve(service);
-        await connected.events.subscribe("agentTab.changed", ({ tab }) => delivery.tabChanged(tab));
+        await connected.api.serve({ ...service, ...crewmateService });
+        await connected.events.subscribe("agentTab.changed", (change) => {
+          delivery.tabChanged(change.tab);
+          crewmates.tabChanged(change);
+          messages.tabChanged(change.tab);
+        });
         await connected.events.subscribe("pomade.ready", ({ startId }) => {
           notices.ready(startId);
           delivery.tryAll();
+          followCrewmates().catch((error: unknown) => say(`the crewmates were not found again: ${String(error)}`));
         });
         delivery.tryAll();
         say("connected to Pomade");
@@ -90,10 +128,13 @@ function start(workspace: string, state: string): void {
   );
   const stop = (): void => {
     watching.stop();
+    watchingTasks.stop();
+    messages.stop();
     delivery.stop();
     comingBack.stop();
     pomade.stop();
     index.close();
+    taskIndex.close();
     process.exit(0);
   };
   process.once("SIGTERM", stop);

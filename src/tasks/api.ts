@@ -1,0 +1,116 @@
+// What Crew's backend answers about tasks (the manifest's `api`): the names and shapes its command shares
+// with it. Types and names only, so any side may read it.
+
+import type { Caller } from "../cards/api.ts";
+import type { TaskRecord, TaskRigor, TaskState } from "./record.ts";
+
+export const TASK_METHODS = {
+  /** `StartRequest` → `StartAnswer`: records a task and starts its crewmate. */
+  start: "tasks.start",
+  /** `TaskListRequest` → `TaskList`: a project's tasks from the index. */
+  list: "tasks.list",
+  /** `TaskReadRequest` → `TaskReadAnswer`: one task whole, from its files. */
+  read: "tasks.read",
+  /** `SendRequest` → `SendAnswer`: hands a text to the task's crewmate. */
+  send: "tasks.send",
+} as const;
+
+/** The fields of a start, as the command's flags give them (`START_CALL.parameters`). */
+export type StartParams = {
+  title: string;
+  goal: string;
+  user_words?: string;
+  constraints?: { kind: string; text?: string }[];
+  delivery_note?: string;
+  rigor?: TaskRigor;
+  ticket?: string;
+  agent?: string;
+};
+export type StartRequest = { caller: Caller; params: StartParams };
+export type StartAnswer =
+  /** The crewmate's tab is open and its prompt on the way. `worktree` is absolute. */
+  | { status: "started"; id: string; key: string; title: string; branch: string; worktree: string }
+  /** Nothing was started, and nothing is left of the start unless the words say so. They are for the agent. */
+  | { status: "refused"; refusal: string }
+  /** The call does not have the shape of a start. */
+  | { status: "invalid"; message: string };
+
+/** Which project's tasks: the one named, else the one the caller's tab is in now, else every project's. */
+type Scope = { projectId?: string; caller?: Caller };
+/** A file Crew cannot read is in no state, so it is in every answer, whatever state is asked for. */
+export type TaskListRequest = Scope & { state?: TaskState; limit?: number };
+/** `task` is a task's key or its id. A key is looked for in the scope first, then everywhere. */
+export type TaskReadRequest = Scope & { task: string };
+
+/** A task as the index knows it. A file it cannot read is a row too: `newer` or `broken`. */
+export type TaskRow = {
+  /** The file's path under the tasks folder; it names one task, whatever the file holds. */
+  path: string;
+  /** From the folder's name; the folder's whole name when it names no task. */
+  key: string;
+  id: string;
+  /** The project's id, from the folder; null when the folder names none. */
+  projectId: string | null;
+} & (
+  | {
+      status: "ok";
+      title: string;
+      state: TaskState;
+      ticket: string | null;
+      agentId: string | null;
+      tabId: string | null;
+      sessionId: string | null;
+      branch: string | null;
+      createdAt: number;
+      updatedAt: number;
+      closedAt: number | null;
+    }
+  /** Why it cannot be read, for a person. */
+  | { status: "newer" | "broken"; reason: string }
+);
+
+/** `count` is every match; `tasks` stops at the limit. */
+export type TaskList = { count: number; tasks: ListedTask[] };
+
+/**
+ * What the crewmate does now, as Pomade tells it: its tab's state; `closed` when no tab holds its session;
+ * `unknown` while Pomade does not say.
+ */
+export type CrewmateNow = "working" | "needs-you" | "idle" | "exited" | "closed" | "unknown";
+/** `crewmate` is absent for a task that has none, or whose file cannot be read. */
+export type ListedTask = TaskRow & { crewmate?: CrewmateNow };
+
+/** A line of a task's history, `history.jsonl` beside its file. */
+export type TaskEvent =
+  | { at: number; kind: "started"; agentId: string; tabId: string; branch: string }
+  /** `from` is the tab of the agent that sent it. */
+  | { at: number; kind: "message"; text: string; from?: string };
+
+/** Where the last text for a crewmate is on its way; the reason is a sentence. */
+export type MessageDelivery = { status: "delivered"; at: number } | { status: "waiting"; reason: string };
+
+export type TaskReadAnswer =
+  | {
+      status: "ok";
+      task: TaskRecord;
+      /** Absolute: the task's folder, with its brief, and its worktree when it has one. */
+      folder: string;
+      worktree?: string;
+      crewmate?: CrewmateNow;
+      history: TaskEvent[];
+      /** `null` while nothing was sent to the crewmate. */
+      delivery: MessageDelivery | null;
+    }
+  | { status: "newer" | "broken"; reason: string }
+  | { status: "missing" }
+  /** Several tasks have this key: two computers gave it at once. Their ids tell them apart. */
+  | { status: "several"; ids: string[] };
+
+export type SendRequest = Scope & { task: string; text: string };
+export type SendAnswer =
+  | { status: "delivered"; key: string }
+  /** The text is kept and is sent as soon as it can be; the reason is a sentence. */
+  | { status: "waiting"; key: string; reason: string }
+  /** Nothing was kept; the words are for the agent. */
+  | { status: "refused"; refusal: string }
+  | Exclude<TaskReadAnswer, { status: "ok" }>;

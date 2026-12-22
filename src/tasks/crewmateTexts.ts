@@ -1,0 +1,97 @@
+// What a crewmate is given to read: its instructions and its brief, both Infinitary's words from the ported
+// builders in the order upstream `src/core/orchestrator/crewBrief.ts` (`mintInWords`) puts them, with one
+// passage of Crew's own at the brief's end; the prompt it starts with, which names the two files; and the
+// opening of a text sent to it later.
+
+import manifest from "../../app/manifest.json" with { type: "json" };
+import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
+import {
+  deliverableFor,
+  renderAnswerShapeSection,
+  renderFiledAtLine,
+  renderIntentBrief,
+  renderOperationShapeSection,
+  renderRigorSection,
+} from "../process/ported/core/orchestrator/intentBrief.ts";
+import { buildCrewmateSystemPrompt } from "../process/ported/core/pi/piResources.ts";
+import { COMMAND_INVENTORY } from "../process/tools/commands.ts";
+import type { TaskRecord } from "./record.ts";
+import { TASK_COMMAND } from "./taskCall.ts";
+
+type Briefed = Pick<TaskRecord, "key" | "title" | "intent" | "ticket" | "rigor" | "delivery" | "createdAt">;
+
+/** A crewmate's instructions: Infinitary's crewmate prompt for Claude Code, its app's tools named as commands. */
+export function crewmateInstructions({ intent, delivery, rigor }: Briefed, mainBranch: string): string {
+  // Work that ships nothing passes no gate.
+  const gated = deliverableFor(intent, undefined) === "change";
+  return withAppToolWords("commands", () =>
+    buildCrewmateSystemPrompt(
+      "claude",
+      undefined,
+      undefined,
+      undefined,
+      gated ? { delivery, rigor } : { delivery: "none", rigor: "none" },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      mainBranch,
+      { tool: "WebSearch", loadsBy: "ToolSearch" },
+    ),
+  );
+}
+
+/** The commands the ported texts name that Crew has not built. */
+export const MISSING_COMMANDS: readonly string[] = COMMAND_INVENTORY.map(({ name }) => name).filter((name) => !manifest.commands.some((command) => command.name === name));
+
+/** Absolute paths. */
+export type BriefPlaces = { project: string; worktree: string; branch: string };
+
+/** Crew's own passage: where the crewmate works, what of Infinitary's instructions Crew does itself, and what is not there. */
+function crewPassage({ intent, ticket }: Briefed, { project, worktree, branch }: BriefPlaces): string {
+  const change = deliverableFor(intent, undefined) === "change";
+  return [
+    "How this task runs in Crew. Where your instructions say otherwise, this holds:",
+    `- Your worktree is ${worktree}, on branch ${branch}. Write there and nowhere else.`,
+    `- The project's main folder is ${project}. The files git ignores, such as those in \`private/\`, are there and not in your worktree. Read there what this brief names. When something outside your worktree has to change, do not change it: hand the text back in your report.`,
+    `- ${change ? "Commit your work on your branch. " : ""}Never push, open a pull request or merge: Crew does that itself.`,
+    `- You may use sub-agents of your own. Start no crewmates: \`${TASK_COMMAND}\` is the first mate's.`,
+    ...(MISSING_COMMANDS.length > 0
+      ? [`- These commands your instructions name are not installed: ${MISSING_COMMANDS.map((name) => `\`${name}\``).join(", ")}. Go on without them, and say in your report what that leaves open.`]
+      : []),
+    ...(ticket !== undefined ? [`- This task serves the ticket ${ticket}.`] : []),
+  ].join("\n");
+}
+
+/** A crewmate's brief: the user's words, the goal, the constraints and the delivery, then what the host adds. */
+export function crewmateBrief(task: Briefed, places: BriefPlaces): string {
+  const { intent, delivery, rigor, createdAt } = task;
+  const deliverable = deliverableFor(intent, undefined);
+  return withAppToolWords("commands", () =>
+    [
+      renderIntentBrief(intent, delivery),
+      ...(deliverable === "change" ? [renderRigorSection(rigor)] : []),
+      ...(intent.userWords !== "" ? [renderFiledAtLine(createdAt)] : []),
+      ...(deliverable === "answer" ? [renderAnswerShapeSection()] : []),
+      ...(deliverable === "operation" ? [renderOperationShapeSection()] : []),
+      crewPassage(task, places),
+    ].join("\n\n"),
+  );
+}
+
+/** The prompt a crewmate starts with: one short line, since its texts are too long for one and are kept as files. */
+export function launchPrompt({ key, title }: Pick<TaskRecord, "key" | "title">, files: { instructions: string; brief: string }): string {
+  return `You are the crewmate of task ${key}, "${title}". Before anything else read two files whole and follow them: your instructions, ${files.instructions}, then your brief, ${files.brief}.`;
+}
+
+/**
+ * A text sent to a crewmate later. An agent may take a pasted text for one that came from elsewhere, so the
+ * first line says whose it is; it also keeps a text from starting with "/", which an agent would run.
+ */
+export function messageText({ key }: Pick<TaskRecord, "key">, text: string): string {
+  return `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${text.trim()}`;
+}

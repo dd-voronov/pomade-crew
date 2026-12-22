@@ -10,7 +10,8 @@ It is one piece of the Pomade family. The platform and its rules live in the sib
 (`pomade-crew-card`, below). Crew's side panel lists the project's cards, and in its tab you answer one; Crew
 types the answer into the agent's session. A skill that teaches an agent to write cards comes with Crew
 ([user guide](docs/user-guide/index.md)). Crew holds the text Infinitary tells its agents, ported unchanged but
-for Crew's names; Crew runs no agent yet. What each agent is told, and what of that process Crew holds:
+for Crew's names. An agent can start a crewmate, which works on one task in a git worktree of its own
+(`pomade-crew`, below). What each agent is told, and what of that process Crew holds:
 [`docs/process/`](docs/process/index.md).
 
 ## Cards from a terminal
@@ -26,6 +27,23 @@ pomade-crew-card emit --help                # every flag
 ```
 
 The cards are files in `<workspace>/Apps/pomade-crew/cards/`. More: [cards](docs/modules/cards.md).
+
+## Crewmates from a terminal
+
+In a terminal of Pomade in a project that is a git repository, with Crew installed:
+
+```sh
+pomade-crew start --title "Add a timer" --goal "A question closes after 30 seconds." --user-words "Give them a clock!"
+pomade-crew list                # this project's tasks and what each crewmate does now; --all for every project's
+pomade-crew show QUIZ-1         # one task: what was asked, its worktree, its history
+pomade-crew send QUIZ-1 "Use 20 seconds."
+pomade-crew start --help        # every flag
+```
+
+A crewmate runs in a background tab with Full autonomy, which the agent's profile must have on. It needs
+Pomade's `pomade-git` with the operation `worktree`. The tasks are files in
+`<workspace>/Apps/pomade-crew/tasks/`; the project's settings are in its `.crew/settings.json`. More:
+[tasks](docs/modules/tasks.md).
 
 ## Develop
 

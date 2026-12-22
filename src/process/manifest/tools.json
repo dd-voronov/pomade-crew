@@ -136,6 +136,10 @@
           ],
           [
             34,
+            201
+          ],
+          [
+            220,
             362
           ],
           [
@@ -148,7 +152,11 @@
           ],
           [
             575,
-            605
+            604
+          ],
+          [
+            606,
+            606
           ],
           [
             615,
@@ -204,6 +212,25 @@
           "why": "../session/tools is mechanism the kept words only build with: served by Crew's stand-in; the rest is read only by what the cut leaves out."
         }
       ],
+      "words": {
+        "why": "What spawn_crewmate answers for a task it recorded and steer_crewmate for a message it took is written inline in the code that runs them.",
+        "lift": [
+          { "name": "namedTask", "line": 872, "inputs": ["key: string | undefined", "title: string | undefined"] },
+          {
+            "name": "recordedTask",
+            "line": 893,
+            "inputs": [
+              "taskId: string",
+              "named: string",
+              "shape: { override_model_id?: string } | undefined",
+              "review: ReviewAssigned | undefined",
+              "line: string"
+            ]
+          },
+          { "name": "steerSending", "line": 973, "inputs": ["params: { task_id: string }"] },
+          { "name": "steered", "line": 976, "inputs": ["params: { task_id: string }"] }
+        ]
+      },
       "tools": {
         "why": "Each tool's name, label, description and parameters reach the agent it is served to; the code that runs it does not."
       }
@@ -1403,11 +1430,7 @@
       "cut": {
         "lines": [
           [
-            1,
-            11
-          ],
-          [
-            16,
+            39,
             47
           ],
           [
@@ -1415,7 +1438,7 @@
             94
           ]
         ],
-        "why": "Only a short title's limits reach an agent, in a ported tool's words; the rest is mechanism or words of features no tool here reads."
+        "why": "The title check and the host's own shortening of a title word what a start answers and saves, and a short title's limits reach an agent in a ported tool's words; the rest is mechanism or words of features no tool here reads."
       }
     },
     {
@@ -1978,6 +2001,24 @@
       "upstream": "src/shared/changePresentation.ts",
       "state": "not-ported",
       "reason": "Crew holds it only as a stand-in (src/process/local/shared/changePresentation.ts): the forge tools pass its zod schemas to a parameter by name. The change story's format is mechanism, and each parameter holds its description, not its shape."
+    },
+    {
+      "upstream": "src/core/tasks/projectKey.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/tasks/projectKey.ts",
+      "cut": {
+        "lines": [[54, 85]],
+        "why": "How a project's key is derived is ported; the refusals of a key a person chose are not, since Crew asks nobody for one."
+      }
+    },
+    {
+      "upstream": "src/core/workspace/taskBranches.ts",
+      "state": "ported",
+      "ported": "src/process/ported/core/workspace/taskBranches.ts",
+      "cut": {
+        "lines": [[1, 35], [42, 44], [67, 102], [107, 409]],
+        "why": "How an unnamed task's branch is named from its title is ported; reading, marking and moving branches in a repository is mechanism."
+      }
     }
   ]
 }

@@ -6,7 +6,7 @@ import { isAbsolute } from "node:path";
 
 import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
-import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
+import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
 import {
   type AgentReach,
@@ -32,6 +32,7 @@ import { cardIdOfPath, ownerOfPath } from "./cardIndex.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import { type CardStore, emitCard, placeOfCard } from "./emitCard.ts";
 import { type AgentWay, goToAgent, type KnownAgent, wayToAgent } from "./openAgent.ts";
+import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
 export type AgentTabsCalls = Pick<HostClient["agentTabs"], "list" | "focus" | "resume">;
 
@@ -51,30 +52,6 @@ export type CardServiceOptions = {
 /** The methods that change nothing, open to every app. */
 const READS: readonly string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
 
-type Params = Record<string, unknown>;
-
-const invalid = (message: string): never => {
-  throw new HostError("invalid-params", message);
-};
-
-function paramsOf(params: JsonValue): Params {
-  return typeof params === "object" && params !== null && !Array.isArray(params) ? params : invalid("The parameters are not an object.");
-}
-
-function textOf(params: Params, name: string): string | undefined {
-  const value = params[name];
-  if (value === undefined || typeof value === "string") return value;
-  return invalid(`${name} is not text.`);
-}
-
-const neededText = (params: Params, name: string): string => textOf(params, name) ?? invalid(`${name} is missing.`);
-
-function callerOf(params: Params): Caller | undefined {
-  if (params.caller === undefined) return undefined;
-  const caller = paramsOf(params.caller as JsonValue);
-  return { tabId: neededText(caller, "tabId"), projectId: neededText(caller, "projectId") };
-}
-
 /** The kit's schema of the answers to a body's questions, as a card file holds them. */
 const ANSWERS = savedCardSchema.options[1].shape.answered.shape.answers;
 
@@ -83,8 +60,7 @@ function answersOf({ answers }: Params): CardAnswered["answers"] {
   return read.success ? read.data : invalid("answers are not the answers of a card.");
 }
 
-/** The kit's types say `undefined` where JSON has nothing, so an answer crosses as JSON writes it. */
-const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
+const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => asJson(value);
 
 /** The change of these files, as the event tells it. */
 export const changeOf = (paths: readonly string[]): CardsChanged => ({
@@ -121,9 +97,7 @@ export function cardService({ store, workspace, agentTabs, delivery, changed, sa
     const owner = await scopeOf(params);
     const asked = textOf(params, "state");
     const state = CARD_STATES.find((known) => known === asked) ?? (asked === undefined ? undefined : invalid(`state is one of ${CARD_STATES.join(", ")}.`));
-    const { limit } = params;
-    if (limit !== undefined && !(Number.isInteger(limit) && (limit as number) > 0)) invalid("limit is not a whole number above 0.");
-    return { ...(owner ? { owner } : {}), ...(state ? { state } : {}), ...(limit !== undefined ? { limit: limit as number } : {}) };
+    return { ...(owner ? { owner } : {}), ...(state ? { state } : {}), ...limitOf(params) };
   };
 
   /** The card a call names: by its whole id, or by the short one its writer gave, which the caller's session completes. */

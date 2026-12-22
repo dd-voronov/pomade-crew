@@ -8,20 +8,23 @@ kind: reference
 # pomade-crew — architecture
 
 Crew is a Pomade app: an app folder (`dist/`) that Pomade serves and shows in a side panel and a tab, with a background
-process and a command for agents. Each talks to Pomade only through the Host API
+process and two commands for agents. Each talks to Pomade only through the Host API
 (`../Pomade/docs/HOST-API.md`), with `pomade-kit`'s SDK.
 
 | Part | Runs | Does |
 |---|---|---|
 | the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab |
-| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder; keeps the card index; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time |
+| the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; starts crewmates and takes messages to them |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up and reads them, by asking the backend |
+| the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts crewmates, reads their tasks and sends them messages, by asking the backend |
 
-The command and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
-methods, their parameters and the event are typed in `src/cards/api.ts`; what they do is in
-[modules/cards](modules/cards.md). The backend also writes the workspace's cards folder and the app's state
-folder directly, and with Pomade closed leaves a notice's withdrawal in Pomade's queue (`pomade-kit/node`).
-Other apps may call an API of Crew's for its reads alone; a method that is not one answers Crew's command and
+The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
+methods, their parameters and the event are typed in `src/cards/api.ts` and `src/tasks/api.ts`; what they do is
+in [modules/cards](modules/cards.md) and [modules/tasks](modules/tasks.md). The backend also writes the
+workspace's cards and tasks folders, a project's `.crew/` and the app's state folder directly, reads a
+project's repository with `git`, has `pomade-git` make and remove a crewmate's worktree and branch
+(`src/backend/git.ts`), and with Pomade closed leaves a notice's withdrawal in Pomade's queue (`pomade-kit/node`).
+Other apps may call an API of Crew's for its reads alone; a method that is not one answers Crew's commands and
 frames only (`src/backend/closedToOthers.ts`).
 
 What Crew asks of Pomade. A capability is one the manifest declares; an event is one its `events` lists.
@@ -38,19 +41,22 @@ What Crew asks of Pomade. A capability is one the manifest declares; an event is
 | UI | `state.get`, `state.set`, `state.changed` | the card's width, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | backend | `api.serve`, `events.publish` of `cards.changed` | Crew's API and its event | none |
-| backend | `agentTabs.list` | who writes a card, and which tab its agent is in | `agentTabs.read` |
-| backend | `agentTabs.sendText` | an answer, typed into the agent's session | `agentTabs.write` |
+| backend | `agentTabs.list` | who writes a card, which tab its agent is in, and what a crewmate does now | `agentTabs.read` |
+| backend | `project.list` | the project a crewmate is started in | `project.read` |
+| backend | `agentTabs.sendText` | an answer or a message, typed into the agent's session | `agentTabs.write` |
+| backend | `agentTabs.launch` | a crewmate's tab, in the background | `tabs.open` |
+| backend | `agentTabs.setTitle` | the task's key and title on it | `agentTabs.write` |
 | backend | `agentTabs.focus`, `agentTabs.resume` | "Open agent" | `tabs.open` |
 | backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
-| backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again | none |
-| backend | `agentTab.changed` | an answer that waits for that agent is tried again | none |
-| command | `apps.call` of Crew's own API | emit, show, list, search | none |
+| backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone | none |
+| backend | `agentTab.changed` | a text that waits for that agent is tried again; a crewmate's session is followed | none |
+| commands | `apps.call` of Crew's own API | cards: emit, show, list, search; crewmates: start, list, show, send | none |
 
 ## Stack
 
 TypeScript, React 19, Vite; `pomade-kit` for the SDK, the cards, the design tokens and the fake host; Node's
-own SQLite (`node:sqlite`) for the card index; Vitest for unit tests, Playwright for e2e. The backend and the
-command run on Pomade's runtime (Node 24), each bundled into one file.
+own SQLite (`node:sqlite`) for the card and task indexes; Vitest for unit tests, Playwright for e2e. The backend and the
+commands run on Pomade's runtime (Node 24), each bundled into one file.
 
 ## Repo layout
 
@@ -60,10 +66,11 @@ command run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/`; `core/`: the shared elements and hooks |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), and the text an answer reaches its agent in (`answerText.ts`, Node only, since the ported wakes read Node's modules when they load) |
-| `src/backend/` | the backend: the card files, their pictures, the index, the watch, the notices, the delivery of answers, the API and who may call it |
-| `src/command/` | the command `pomade-crew-card` |
-| `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the command as one file each; checks the manifest |
-| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and command as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`) |
+| `src/tasks/` | what the backend and the command `pomade-crew` share about tasks: the record and its file, the API's types, the start call, and the texts a crewmate reads and an agent is answered (Node only) |
+| `src/backend/` | the backend: the card and task files, the cards' pictures, the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate, the API and who may call it |
+| `src/command/` | the commands `pomade-crew-card` (`cli.ts`) and `pomade-crew` (`crewCli.ts`), and what they share |
+| `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the commands as one file each; checks the manifest |
+| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |
@@ -171,6 +178,7 @@ Today:
 | `infinitary-crew-shell` | `pomade-crew-shell` | the program a crewmate's shell runs through |
 | any other `infinitary-<x>` | `crew-<x>` | no command: a branch, a type file, a skill |
 | `infinitary/queue` | `crew/queue` | the merge queue's check |
+| `inf/` | `crew/` | what a task's branch starts with |
 | `mcp__infinitary__<name>` | `mcp__crew__<name>` | a tool's full name; the tool server is `crew` |
 | a call of `github_read` | `gh api` | a tool Crew does not port |
 | a call of `read_workflow` | `gh run view` | the same |

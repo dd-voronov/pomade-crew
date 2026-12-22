@@ -23,14 +23,14 @@ Each row is one upstream file. [The side-by-side list](side-by-side.md) names ev
 |---|---|---|---|---|---|
 | Prompts and briefs | the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 38 | 2 | 35 | 75 |
 | Runbooks | the 18 built-in runbooks: guidance, skills and card parts, with their message files | 65 | 10 | 48 | 123 |
-| Tools | the tools' names, descriptions and parameters, as an agent is served them | 54 | 1 | 8 | 63 |
+| Tools | the tools' names, descriptions and parameters, as an agent is served them | 56 | 1 | 8 | 65 |
 | Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 83 | 2 | 48 | 133 |
 | Other | the live voice call and the personal workspace's skills | 0 | 15 | 5 | 20 |
-| **All** |  | 240 | 30 | 144 | 414 |
+| **All** |  | 242 | 30 | 144 | 416 |
 
 ## What is not ported in this epic: what tools answer
 
-What a tool answers or refuses when an agent calls it is written beside the code that runs the tool, and Crew ports it with the tool: each later step that builds a tool ports that tool whole. Its size at the pin: 2,155 texts marked as read by an agent or a model in 306 files of Infinitary's `src/core`, tests left out. Of those, 830 marks in 78 files sit in files Crew already ports in part, mostly the messages; the rest wait for their tools.
+What a tool answers or refuses when an agent calls it is written beside the code that runs the tool, and Crew ports it with the tool: each later step that builds a tool ports that tool whole. Its size at the pin: 2,155 texts marked as read by an agent or a model in 306 files of Infinitary's `src/core`, tests left out. Of those, 831 marks in 79 files sit in files Crew already ports in part, mostly the messages; the rest wait for their tools.
 
 ## Runbooks
 
@@ -261,24 +261,24 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 
 ## Messages
 
-What the app tells an agent between its actions: a wake that starts a turn, a note, a refusal, the intake of a report. Crew holds 325 of them (161 wake kinds and 164 other messages), each with the step of the plan that will send it.
+What the app tells an agent between its actions: a wake that starts a turn, a note, a refusal, the intake of a report. Crew holds 329 of them (161 wake kinds and 168 other messages), each with the step of the plan that will send it.
 
 | Plan step | Messages |
 |---|---|
 | 2, cards | 15 |
-| 4, the Crew command | 53 |
+| 4, the Crew command | 57 |
 | 8, own agent sessions | 86 |
 | 9, strict steps | 71 |
 | none | 100 |
-| **All** | 325 |
+| **All** | 329 |
 
 | Who reads it | Messages |
 |---|---|
 | crewmate | 177 |
-| first mate | 131 |
+| first mate | 135 |
 | first mate or crewmate | 15 |
 | decision model | 2 |
-| **All** | 325 |
+| **All** | 329 |
 
 ## Texts that wait for a feature
 
@@ -301,4 +301,4 @@ The first mate's per-turn context block is not ported yet: it waits as a row of 
 
 ## Exceptions
 
-Crew holds text differently from Infinitary in 39 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.
+Crew holds text differently from Infinitary in 40 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.

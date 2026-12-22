@@ -1,19 +1,23 @@
 // Crew as processes: a copy of the built app folder outside the repo (as an installed one, with no
-// `node_modules` above it), its backend and its `pomade-crew-card` command, against pomade-kit's fake host
+// `node_modules` above it), its backend and its commands, against pomade-kit's fake host
 // on a socket. Everything is in a temp folder, which `dispose()` removes with the processes.
 
-import { type ChildProcess, spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect } from "@playwright/test";
 import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
+import { isGitBranchOutput, type RosterAgent } from "pomade-kit/protocol";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
+
+/** The `pomade-git` a world's Crew runs: the stand-in, or a built one of Pomade's that `CREW_E2E_POMADE_GIT` names. */
+const POMADE_GIT = process.env.CREW_E2E_POMADE_GIT ?? fileURLToPath(new URL("pomade-git.mjs", import.meta.url));
 
 const PROJECTS = [
   { id: "quizlab", name: "QuizLab", root: "Projects/quizlab" },
@@ -32,30 +36,76 @@ export type CrewWorld = {
   /** The Pomade that runs now. */
   readonly fake: FakeHost;
   tmp: string;
+  workspace: string;
   /** `<workspace>/Apps/pomade-crew/cards`. */
   cards: string;
+  /** `<workspace>/Apps/pomade-crew/tasks`. */
+  tasks: string;
   /** The app's machine-local state. */
   state: string;
+  /** The project `quizlab`'s folder, a git repository. */
+  repo: string;
+  git(...args: string[]): Promise<string>;
   startBackend(): Promise<void>;
   stopBackend(): Promise<void>;
   /** Pomade goes away and comes back with its tabs as they were and no notices: in the run `startId` names. */
   restartPomade(startId: string): Promise<void>;
+  /** The next time Crew makes a worktree, its backend is killed before `pomade-git` answers. */
+  killBackendAtWorktree(): Promise<void>;
   /** Runs `pomade-crew-card` in the agent's terminal, or with another environment. */
   card(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
+  /** Runs `pomade-crew` the same way. */
+  crew(args: string[], env?: Record<string, string | undefined>): Promise<Finished>;
   dispose(): Promise<void>;
 };
 
 const ended = (child: ChildProcess): Promise<number | null> =>
   child.exitCode !== null || child.signalCode !== null ? Promise.resolve(child.exitCode) : new Promise((done) => child.once("close", done));
 
-export async function createCrewWorld(): Promise<CrewWorld> {
+const run = (command: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> =>
+  new Promise((done, failed) => {
+    execFile(command, args, { env }, (error, stdout, stderr) => (error ? failed(new Error(stderr || error.message)) : done(stdout.trimEnd())));
+  });
+
+/**
+ * `pomade-git` as Crew finds it: it runs the real or the stand-in one, leaves the output in `asked/` and
+ * answers once the world has taken it from there. The fake Pomade knows only the folders it is told of, so
+ * the world tells it of a new worktree before Crew opens a tab there.
+ */
+const wrapperOf = (asked: string): string => `#!${process.execPath}
+const { spawnSync } = require("node:child_process");
+const { existsSync, renameSync, writeFileSync } = require("node:fs");
+const ran = spawnSync(process.execPath, [${JSON.stringify(POMADE_GIT)}, ...process.argv.slice(2)], { encoding: "utf8" });
+const file = ${JSON.stringify(`${asked}/`)} + process.pid;
+writeFileSync(file + ".tmp", ran.stdout);
+renameSync(file + ".tmp", file + ".json");
+const wait = () => {
+  if (existsSync(file + ".json")) return setTimeout(wait, 10);
+  process.stderr.write(ran.stderr);
+  process.stdout.write(ran.stdout);
+  process.exitCode = ran.status;
+};
+wait();
+`;
+
+export async function createCrewWorld({ roster }: { roster?: RosterAgent[] } = {}): Promise<CrewWorld> {
   // macOS caps a socket's path at 103 bytes, and its own temp folder takes half of them.
   const tmp = await realpath(await mkdtemp("/tmp/crew-e2e-"));
   const app = join(tmp, "app");
   const workspace = join(tmp, "ws");
   await cp(DIST, app, { recursive: true });
-  await mkdir(workspace);
-  await mkdir(join(tmp, "home"));
+  const repo = join(workspace, "Projects/quizlab");
+  await mkdir(repo, { recursive: true });
+  const base = { PATH: process.env.PATH ?? "", HOME: join(tmp, "home"), POMADE_HOME: join(tmp, "home") };
+  const git = (...args: string[]): Promise<string> => run("git", ["-C", repo, "-c", "user.name=Nora", "-c", "user.email=nora@example.com", ...args], base);
+  await mkdir(join(tmp, "home/bin"), { recursive: true });
+  await git("init", "-q", "-b", "main");
+  await writeFile(join(repo, ".gitignore"), "/private/\n");
+  await git("add", ".");
+  await git("commit", "-qm", "chore: start the quiz");
+  const asked = join(tmp, "asked");
+  await mkdir(asked);
+  await writeFile(join(tmp, "home/bin/pomade-git"), wrapperOf(asked), { mode: 0o755 });
   const startPomade = async (startId: string): Promise<{ fake: FakeHost; pomade: FakeSocket }> => {
     const fake = createFakeHost({
       manifest,
@@ -65,24 +115,65 @@ export async function createCrewWorld(): Promise<CrewWorld> {
       files: { "Projects/quizlab/notes.md": "" },
       agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }],
       sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }],
+      ...(roster ? { roster } : {}),
     });
     const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
     fake.ready();
     return { fake, pomade };
   };
   let { fake, pomade } = await startPomade("run-1");
-  const base = { PATH: process.env.PATH ?? "", HOME: join(tmp, "home"), POMADE_HOME: join(tmp, "home") };
   let backend: ChildProcess | undefined;
+  let killAtWorktree = false;
+  let wrong: Error | undefined;
+  const takeAsked = async (): Promise<void> => {
+    for (const name of (await readdir(asked)).filter((each) => each.endsWith(".json"))) {
+      const output: unknown = JSON.parse(await readFile(join(asked, name), "utf8"));
+      if (!isGitBranchOutput(output)) throw new Error(`pomade-git's output is not the kit's: ${JSON.stringify(output)}`);
+      const [result] = output.results;
+      if (output.op === "worktree" && result?.worktree) {
+        if (killAtWorktree) {
+          killAtWorktree = false;
+          backend?.kill("SIGKILL");
+        } else {
+          fake.writeFile(`${relative(workspace, result.worktree)}/.git`, "");
+        }
+      }
+      await rm(join(asked, name));
+    }
+  };
+  let taking = Promise.resolve();
+  const taker = setInterval(() => {
+    taking = taking.then(takeAsked).catch((error: unknown) => {
+      wrong ??= error instanceof Error ? error : new Error(String(error));
+    });
+  }, 20);
   let said = "";
   /** The backend says it is connected once more than it had. */
   const connects = (times: number): Promise<void> => expect.poll(() => said.split("connected to Pomade").length - 1, { message: "the backend serves its API" }).toBeGreaterThanOrEqual(times);
+
+  const command = async (name: string, args: string[], env: Record<string, string | undefined>): Promise<Finished> => {
+    const entry = manifest.commands.find((each) => each.name === name)?.entry ?? "";
+    const child = spawn(process.execPath, [join(app, entry), ...args], {
+      cwd: tmp,
+      env: { ...base, ...pomade.env("command"), POMADE_TAB_ID: AGENT.tabId, POMADE_PROJECT_ID: AGENT.projectId, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const out = { stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk: Buffer) => (out.stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (out.stderr += chunk.toString()));
+    return { exitCode: await ended(child), ...out };
+  };
 
   const world: CrewWorld = {
     get fake() {
       return fake;
     },
     tmp,
+    workspace,
     cards: join(workspace, "Apps/pomade-crew/cards"),
+    tasks: join(workspace, "Apps/pomade-crew/tasks"),
+    repo,
+    git,
     state: pomade.appState,
     async startBackend() {
       backend = spawn(process.execPath, [join(app, manifest.backend.entry)], { env: { ...base, ...pomade.env() }, stdio: ["ignore", "pipe", "inherit"] });
@@ -96,6 +187,11 @@ export async function createCrewWorld(): Promise<CrewWorld> {
       ({ fake, pomade } = await startPomade(startId));
       await connects(times);
     },
+    killBackendAtWorktree: async () => {
+      killAtWorktree = true;
+      await expect.poll(() => backend?.signalCode, { message: "the backend is killed" }).toBe("SIGKILL");
+      backend = undefined;
+    },
     async stopBackend() {
       if (!backend) return;
       const child = backend;
@@ -105,21 +201,15 @@ export async function createCrewWorld(): Promise<CrewWorld> {
       await ended(child);
       clearTimeout(forced);
     },
-    async card(args, env = {}) {
-      const child = spawn(process.execPath, [join(app, manifest.commands[0]?.entry ?? ""), ...args], {
-        cwd: tmp,
-        env: { ...base, ...pomade.env("command"), POMADE_TAB_ID: AGENT.tabId, POMADE_PROJECT_ID: AGENT.projectId, ...env },
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      const out = { stdout: "", stderr: "" };
-      child.stdout.on("data", (chunk: Buffer) => (out.stdout += chunk.toString()));
-      child.stderr.on("data", (chunk: Buffer) => (out.stderr += chunk.toString()));
-      return { exitCode: await ended(child), ...out };
-    },
+    card: (args, env = {}) => command("pomade-crew-card", args, env),
+    crew: (args, env = {}) => command("pomade-crew", args, env),
     async dispose() {
       await world.stopBackend();
+      clearInterval(taker);
+      await taking;
       await pomade.close();
       await rm(tmp, { recursive: true, force: true });
+      if (wrong) throw wrong;
     },
   };
   return world;

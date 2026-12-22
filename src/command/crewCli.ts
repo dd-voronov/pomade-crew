@@ -1,0 +1,182 @@
+// The `pomade-crew` command: how an agent in a Pomade terminal starts crewmates and follows them. It is a thin
+// client of Crew's backend. `start` is Infinitary's `spawn_crewmate` as a command: its flags come from the
+// call's schema, and its answers and most of its refusals are Infinitary's words. The other verbs are Crew's
+// own, in the same form.
+
+import type { JsonValue } from "pomade-kit/protocol";
+
+import { sentWords, startedWords } from "../tasks/answerWords.ts";
+import { type ListedTask, type SendAnswer, type StartAnswer, TASK_METHODS, type TaskEvent, type TaskList, type TaskReadAnswer } from "../tasks/api.ts";
+import { TASK_STATES } from "../tasks/record.ts";
+import { START_CALL, TASK_COMMAND } from "../tasks/taskCall.ts";
+import { AxiError } from "../process/local/axiSdk.ts";
+import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
+import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
+import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
+import { type Answer, answerLine, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
+
+/** How many tasks an answer lists unless `--limit` says. */
+const LISTED = 30;
+/** A start makes a worktree and opens a tab, and waits for another start in the same repository: the longest Pomade lets a call take. */
+const START_MS = 60_000;
+
+type Connection = AppToolConnection & Reached;
+
+const time = (at: number): string => new Date(at).toISOString();
+
+async function start({ ask, caller }: Reached, params: Record<string, unknown>): Promise<AppToolReply> {
+  const made = (await ask(TASK_METHODS.start, { caller, params } as JsonValue, {
+    timeoutMs: START_MS,
+    unanswered: `the start took longer than ${START_MS / 1000} seconds and may still come about: see \`${TASK_COMMAND} list\` before you start it again`,
+  })) as StartAnswer;
+  switch (made.status) {
+    case "started":
+      return { kind: "answer", answer: { text: startedWords(made) } };
+    case "refused":
+      return { kind: "answer", answer: { text: made.refusal, refused: "refused" } };
+    case "invalid":
+      return { kind: "answer", answer: { text: made.message, refused: "invalid" } };
+  }
+}
+
+/** A task in a list. A file Crew cannot read says so where its title would be. */
+const listed = (row: ListedTask): Record<string, unknown> =>
+  row.status === "ok"
+    ? { key: row.key, title: row.title, state: row.state, crewmate: row.crewmate ?? "", branch: row.branch ?? "", created: time(row.createdAt) }
+    : { key: row.key, title: row.reason, state: row.status, crewmate: "", branch: "", created: "" };
+
+function listAnswer({ count, tasks }: TaskList, none: string): Record<string, unknown> {
+  if (count === 0) return { count, tasks: none };
+  return {
+    count,
+    tasks: tasks.map(listed),
+    ...(tasks.length < count ? { help: [`${count - tasks.length} more: narrow with --state, or raise --limit`] } : {}),
+  };
+}
+
+function eventLine(event: TaskEvent): Record<string, unknown> {
+  switch (event.kind) {
+    case "started":
+      return { at: time(event.at), event: "started", text: `${event.agentId} on ${event.branch}` };
+    case "message":
+      return { at: time(event.at), event: "message", text: event.text };
+  }
+}
+
+/** Refuses a name that stands for no one task. */
+function named<T extends { status: string }>(task: string, read: T | Extract<TaskReadAnswer, { status: "missing" | "several" }>): T {
+  if (read.status === "missing") throw new AxiError(`There is no task ${task}`, "NOT_FOUND", [`Run \`${TASK_COMMAND} list --all\` for the tasks there are`]);
+  if (read.status === "several") {
+    const { ids } = read as Extract<TaskReadAnswer, { status: "several" }>;
+    throw new AxiError(`${ids.length} tasks are called ${task}: two computers gave the key at once`, "VALIDATION_ERROR", [`Name one by its id: ${ids.join(", ")}`]);
+  }
+  return read as T;
+}
+
+function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
+  const read = named<Extract<TaskReadAnswer, { status: "ok" | "newer" | "broken" }>>(name, answer);
+  if (read.status !== "ok") return { key: name, state: read.status, reason: read.reason };
+  const { task, folder, worktree, crewmate, history, delivery } = read;
+  const { intent } = task;
+  return {
+    key: task.key,
+    id: task.id,
+    title: task.title,
+    state: task.status,
+    ...(crewmate !== undefined ? { crewmate } : {}),
+    ...(task.crewmate ? { agent: task.crewmate.agentId, tab: task.crewmate.tabId, session: task.crewmate.sessionId ?? "" } : {}),
+    ...(task.ticket !== undefined ? { ticket: task.ticket } : {}),
+    goal: intent.goal,
+    ...(intent.userWords !== "" ? { user_words: intent.userWords } : {}),
+    ...(intent.constraints ? { constraints: intent.constraints.map(({ kind, text }) => ({ kind, text: text ?? "" })) } : {}),
+    ...(intent.deliveryNote !== undefined ? { delivery_note: intent.deliveryNote } : {}),
+    rigor: task.rigor,
+    delivery: task.delivery,
+    ...(task.branch !== undefined ? { branch: task.branch } : {}),
+    ...(worktree !== undefined ? { worktree } : {}),
+    folder,
+    created: time(task.createdAt),
+    ...(task.startedAt !== undefined ? { started: time(task.startedAt) } : {}),
+    ...(task.closedAt !== undefined ? { closed: time(task.closedAt) } : {}),
+    ...(delivery ? { last_message: delivery.status === "delivered" ? `delivered ${time(delivery.at)}` : `waiting: ${delivery.reason}` } : {}),
+    ...(history.length > 0 ? { history: history.map(eventLine) } : {}),
+  };
+}
+
+const LIST_FLAGS = {
+  "--state": { kind: "value", help: `${TASK_STATES.join("|")}; every state unless given` },
+  "--all": { kind: "switch", help: "the tasks of every project, not this one's alone" },
+  "--limit": { kind: "value", help: `how many tasks to list, ${LISTED} unless given` },
+} as const;
+
+const LIST = "list [--state <state>] [--all] [--limit <n>]";
+const SHOW = "show <task>";
+const SEND = "send <task> <text>";
+
+const refuseList = (message: string): never => {
+  throw new AxiError(message, "VALIDATION_ERROR", [`${TASK_COMMAND} ${LIST}`, ...Object.entries(LIST_FLAGS).map(([flag, { help }]) => `${flag}: ${help}`)]);
+};
+
+function listParams({ positional, flags }: AxiArguments, { caller }: Reached): JsonValue {
+  if (positional.length > 0) refuseList("list takes flags only");
+  const given = flags["--state"];
+  const state = TASK_STATES.find((known) => known === given);
+  if (given !== undefined && !state) refuseList(`--state is one of ${TASK_STATES.join(", ")}`);
+  const limit = Number(flags["--limit"] ?? LISTED);
+  if (!Number.isInteger(limit) || limit < 1) refuseList("--limit is a whole number above 0");
+  return { ...(state ? { state } : {}), limit, ...(flags["--all"] ? {} : { caller }) };
+}
+
+const ownCommand = ownCommandOf<Connection>(TASK_COMMAND);
+
+const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
+  list: ownCommand(LIST, "List this project's tasks, those at work first, and what each crewmate does now.", LIST_FLAGS, async (args, reached) =>
+    listAnswer((await reached.ask(TASK_METHODS.list, listParams(args, reached))) as TaskList, "0 tasks"),
+  ),
+  show: ownCommand(SHOW, "Read one task, by its key or id: what was asked, its crewmate, its worktree and its history.", {}, async ({ positional }, { ask, caller }) => {
+    const [task, ...more] = positional;
+    if (task === undefined || more.length > 0) throw new AxiError("show takes one task's key or id", "VALIDATION_ERROR", [`${TASK_COMMAND} ${SHOW}`]);
+    return shown(task, (await ask(TASK_METHODS.read, { task, caller })) as TaskReadAnswer);
+  }),
+  send: ownCommand(SEND, "Send a text to a task's crewmate. It reads the text as its next message, also in the middle of a turn.", {}, async ({ positional }, { ask, caller }) => {
+    const [task, ...words] = positional;
+    const text = words.join(" ");
+    if (task === undefined || text.trim() === "") throw new AxiError("send takes a task's key or id and the text", "VALIDATION_ERROR", [`${TASK_COMMAND} ${SEND}`]);
+    const sent = named<Exclude<SendAnswer, { status: "missing" | "several" }>>(task, (await ask(TASK_METHODS.send, { task, text, caller })) as SendAnswer);
+    if (sent.status === "delivered" || sent.status === "waiting") return { result: sentWords(sent) };
+    throw new AxiError(sent.status === "refused" ? sent.refusal : `Nothing was sent. The task's file cannot be read: ${sent.reason}`, "REFUSED");
+  }),
+};
+
+const TABLE = appToolTable(
+  [
+    {
+      command: TASK_COMMAND,
+      description: "Start crewmates, list and read their tasks, and send them messages.",
+      verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }],
+    },
+  ],
+  true,
+);
+
+/** Answers one command line: what it prints and its exit code. */
+export async function answerCrewCommand(argv: string[], deps: CommandDeps): Promise<Answer> {
+  const { cwd, version } = deps;
+  return answerLine<Connection>(TASK_COMMAND, deps, argv, (reach) => {
+    const connection = async (): Promise<Connection> => {
+      const reached = await reach();
+      return { ...reached, call: async (_command, _op, input) => start(reached, "params" in input ? input.params : {}) };
+    };
+    const ported = appToolAxi(TASK_COMMAND, [START_CALL], version, connection, cwd, TABLE);
+    return {
+      ...ported,
+      connect: connection,
+      commands: { ...ported.commands, ...OWN_COMMANDS },
+      bare: "this project's tasks at work",
+      home: async ({ ask, caller }) => ({
+        ...listAnswer((await ask(TASK_METHODS.list, { caller, state: "active", limit: LISTED })) as TaskList, "0 tasks at work"),
+        help: [`Run \`${TASK_COMMAND} --help\` for its commands`],
+      }),
+    };
+  });
+}

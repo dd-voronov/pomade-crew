@@ -18,6 +18,24 @@ export const PLACEMENT_REQUIREMENTS_PARAM = Type.Object(
   { additionalProperties: false },
 );
 
+/**
+ * The version a review ask assigned, and whether its builder held edits
+ * not yet committed then: true, false, or null when that could not be read.
+ */
+export type ReviewAssigned = { head: string; uncommitted: boolean | null };
+
+/** What a review ask's answer says about the version it assigned (INF-3141). */
+export function reviewAssignedWords(review: ReviewAssigned): string {
+  const head = review.head.slice(0, 7);
+  return ` The review is assigned the builder's committed version ${head}.${
+    review.uncommitted === true
+      ? " The builder also has edits not yet committed; the review does not see them, and once they are committed a later review turn takes the newer version."
+      : review.uncommitted === null
+        ? " Whether the builder has edits not yet committed could not be read."
+        : ""
+  }`;
+}
+
 
 export const CLOSING_SENTENCE_DESCRIPTION =
   "Required except done answered or carried_on, and then too when the close ends the captain's merge click on a card: one plain sentence for the captain on what became of the work and why, which the app also writes in that card's thread as your line.";
@@ -194,7 +212,7 @@ export const INTO_PARAM = Type.String({
     "The branch this task starts from and its change goes into, when the captain names a branch for this one piece of work; it wins over the project's working branch. Its rules: the delivery guide.",
 });
 
-
+export const NOTHING_SPAWNED = "Nothing was spawned.";
 /**
  * spawn_crewmate's `from_card` (INF-3071's plan, its second change): the
  * card whose thread holds the captain's reply this work answers, so the app
@@ -486,3 +504,20 @@ export const PORTED_TOOLS = [
     }),
   },
 ];
+
+// The words this file writes inline in its mechanism, as data: each one the upstream expression
+// as it is, a function of what it reads (docs/ARCHITECTURE.md, "Lifted words").
+export const PORTED_WORDS = {
+  // upstream line 872
+  namedTask: ({ key, title }: { key: string | undefined; title: string | undefined }) =>
+      `${key ? `, key ${key}` : ""}${title ? `, titled "${title}"` : ""}`,
+  // upstream line 893
+  recordedTask: ({ taskId, named, shape, review, line }: { taskId: string; named: string; shape: { override_model_id?: string } | undefined; review: ReviewAssigned | undefined; line: string }) =>
+        `Recorded task ${taskId}${named}; it is starting now, in a background tab of Pomade${shape?.override_model_id ? ", and which model took it once it runs" : ""}.${review ? reviewAssignedWords(review) : ""}${line}`,
+  // upstream line 973
+  steerSending: ({ params }: { params: { task_id: string } }) =>
+                    `Task ${params.task_id} has your message, recorded; it is being delivered now and is retried automatically if delivery fails. Do not resend.`,
+  // upstream line 976
+  steered: ({ params }: { params: { task_id: string } }) =>
+                      `Steered task ${params.task_id}.`,
+};

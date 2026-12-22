@@ -15,6 +15,7 @@ describe("the word map", () => {
     ["run infinitary-crew-axi status", "run pomade-crew status"],
     ["run infinitary-axi status", "run pomade-crew-captain status"],
     ["never infinitary-batch/ or a branch of yours", "never crew-batch/ or a branch of yours"],
+    ["Name a task's branch inf/ plus a few words", "Name a task's branch crew/ plus a few words"],
     ["call it as mcp__infinitary__<name>", "call it as mcp__crew__<name>"],
     ['export const CLAUDE_SEAT_TOOL_SERVER = "infinitary";', 'export const CLAUDE_SEAT_TOOL_SERVER = "crew";'],
     ['`Read each with ${appTool("github_read")}.`', "`Read each with gh api.`"],

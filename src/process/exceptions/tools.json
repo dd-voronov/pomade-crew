@@ -35,6 +35,12 @@
       "upstream": "\nconst BROWSER_SIGN_IN_DESCRIPTION = [",
       "crew": "\nexport const BROWSER_SIGN_IN_DESCRIPTION = [",
       "reason": "Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool."
+    },
+    {
+      "file": "src/core/pi/crewTools.ts",
+      "upstream": "it is starting now, and its tile shows any wait, such as for room on its computer. You hear an [fm-op] if it cannot start or waits for something its tile does not name${",
+      "crew": "it is starting now, in a background tab of Pomade${",
+      "reason": "A crewmate of Crew runs in a tab of Pomade on this computer: it has no tile, waits for no room, and a start that fails says so in its answer."
     }
   ]
 }

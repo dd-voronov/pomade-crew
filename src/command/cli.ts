@@ -15,31 +15,14 @@ import { comesBackAt } from "../cards/putOff.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
-import { answerTaskAxiLine, type AxiArguments, type AxiCommand, type AxiFlagKind, type TaskAxiCli } from "../process/ported/core/axi/cli.ts";
-import { PORTED_WORDS as CHANNEL_WORDS } from "../process/ported/core/axi/crewCommandTool.ts";
+import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
 import { readCardBodyFile } from "../process/ported/core/pi/cardBodyFile.ts";
+import { type Answer, answerLine, type Call, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
 
 /** How many cards an answer lists unless `--limit` says. */
 const LISTED = 30;
 
-/** Calls a method of Crew's backend; rejects with `Unreachable` when it cannot answer. */
-export type Call = (method: string, params: JsonValue) => Promise<unknown>;
-
-/** Crew cannot be reached; the message is the reason. */
-export class Unreachable extends Error {}
-
-export type CommandDeps = {
-  /** The terminal's tab and project; undefined outside a Pomade terminal. */
-  caller: Caller | undefined;
-  cwd: string;
-  version: string;
-  /** Connects to Crew's backend; rejects with `Unreachable`. */
-  connect: () => Promise<Call>;
-};
-
-export type Answer = { exitCode: number; stdout: string };
-
-type Connection = AppToolConnection & { ask: Call; caller: Caller };
+type Connection = AppToolConnection & Reached;
 
 const time = (at: number): string => new Date(at).toISOString();
 
@@ -121,24 +104,7 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
   };
 }
 
-/** One of Crew's own verbs: its flags with a line on each, which a refused call repeats. */
-function ownCommand(
-  usage: string,
-  description: string,
-  flags: Record<string, { kind: AxiFlagKind; help: string }>,
-  run: (args: AxiArguments, connection: Connection) => Promise<Record<string, unknown>>,
-): AxiCommand<Connection> {
-  const lines = Object.entries(flags).map(([flag, { help }]) => `${flag}: ${help}`);
-  return {
-    usage,
-    description,
-    flags: Object.fromEntries(Object.entries(flags).map(([flag, { kind }]) => [flag, kind])),
-    flagHelp: {},
-    helpAnswer: () => ({ description, ...(lines.length > 0 ? { flags: lines } : {}) }),
-    parse: { underscores: true, refusalHelp: [`${CARD_COMMAND} ${usage}`, ...lines] },
-    run,
-  };
-}
+const ownCommand = ownCommandOf<Connection>(CARD_COMMAND);
 
 const LIST_FLAGS = {
   "--state": { kind: "value", help: `${CARD_STATES.join("|")}; every state unless given` },
@@ -192,40 +158,23 @@ const TABLE = appToolTable(
 );
 
 /** Answers one command line: what it prints and its exit code. */
-export async function answerCommand(argv: string[], { caller, cwd, version, connect }: CommandDeps): Promise<Answer> {
-  // Why Crew could not be asked: said in the launcher's words, in place of whatever the failure left.
-  let unreachable: string | undefined;
-  const stop = (stdout: string): never => {
-    unreachable = stdout;
-    throw new Error("Crew cannot be reached");
-  };
-  const noAnswer = (error: unknown): never => {
-    if (error instanceof Unreachable) return stop(CHANNEL_WORDS.unreachable({ tool: CARD_COMMAND, reason: error.message }));
-    throw error;
-  };
-  const connection = async (): Promise<Connection> => {
-    if (!caller) return stop(CHANNEL_WORDS.noChannel({ tool: CARD_COMMAND }));
-    const call = await connect().catch(noAnswer);
-    const ask: Call = (method, params) => call(method, params).catch(noAnswer);
-    return {
-      ask,
-      caller,
-      call: async (_command, _op, input) => emit(ask, caller, cwd, "params" in input ? input.params : {}),
+export async function answerCommand(argv: string[], deps: CommandDeps): Promise<Answer> {
+  const { cwd, version } = deps;
+  return answerLine<Connection>(CARD_COMMAND, deps, argv, (reach) => {
+    const connection = async (): Promise<Connection> => {
+      const { ask, caller } = await reach();
+      return { ask, caller, call: async (_command, _op, input) => emit(ask, caller, cwd, "params" in input ? input.params : {}) };
     };
-  };
-  const ported = appToolAxi(CARD_COMMAND, [CARD_CALL], version, connection, cwd, TABLE);
-  const tool: TaskAxiCli<Connection> = {
-    ...ported,
-    connect: connection,
-    commands: { ...ported.commands, ...OWN_COMMANDS },
-    bare: "this project's open cards",
-    home: async ({ ask, caller: here }) => ({
-      ...listAnswer((await ask(CARD_METHODS.list, { caller: here, state: "open", limit: LISTED })) as CardList, "0 open cards"),
-      help: [`Run \`${CARD_COMMAND} --help\` for its commands`],
-    }),
-  };
-  const answer = await answerTaskAxiLine(tool, argv);
-  if (unreachable !== undefined) return { exitCode: 1, stdout: unreachable };
-  // One line break at the end, as Infinitary's launcher prints an answer.
-  return { exitCode: answer.exitCode, stdout: answer.stdout.replace(/\n+$/, "\n") };
+    const ported = appToolAxi(CARD_COMMAND, [CARD_CALL], version, connection, cwd, TABLE);
+    return {
+      ...ported,
+      connect: connection,
+      commands: { ...ported.commands, ...OWN_COMMANDS },
+      bare: "this project's open cards",
+      home: async ({ ask, caller }) => ({
+        ...listAnswer((await ask(CARD_METHODS.list, { caller, state: "open", limit: LISTED })) as CardList, "0 open cards"),
+        help: [`Run \`${CARD_COMMAND} --help\` for its commands`],
+      }),
+    };
+  });
 }

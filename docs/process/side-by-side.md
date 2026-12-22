@@ -241,9 +241,9 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `resources/runbooks/outside-work-items/messages/zh-Hans.json` | A non-English message file; Crew ports the English messages only. |
 | `resources/runbooks/outside-work-items/messages/zh-Hant.json` | A non-English message file; Crew ports the English messages only. |
 
-## Tools (63)
+## Tools (65)
 
-### Ported (54)
+### Ported (56)
 
 | Infinitary | Crew |
 |---|---|
@@ -285,9 +285,11 @@ Each row is a file of Infinitary at the pinned commit that holds, or was checked
 | `src/core/prompts/startDirection.ts` | `src/process/ported/core/prompts/startDirection.ts` |
 | `src/core/session/answerPages.ts` | `src/process/ported/core/session/answerPages.ts` |
 | `src/core/session/tools.ts` | `src/process/ported/core/session/tools.ts` |
+| `src/core/tasks/projectKey.ts` | `src/process/ported/core/tasks/projectKey.ts` |
 | `src/core/tasks/reportEntry.ts` | `src/process/ported/core/tasks/reportEntry.ts` |
 | `src/core/tasks/taskQuery.ts` | `src/process/ported/core/tasks/taskQuery.ts` |
 | `src/core/workspace/projectReads.ts` | `src/process/ported/core/workspace/projectReads.ts` |
+| `src/core/workspace/taskBranches.ts` | `src/process/ported/core/workspace/taskBranches.ts` |
 | `src/shared/checkRepair.ts` | `src/process/ported/shared/checkRepair.ts` |
 | `src/shared/crewStopOwners.ts` | `src/process/ported/shared/crewStopOwners.ts` |
 | `src/shared/deliveryFacts.ts` | `src/process/ported/shared/deliveryFacts.ts` |

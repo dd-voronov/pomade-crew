@@ -72,7 +72,7 @@ export default tseslint.config(
   },
   {
     name: "pomade-crew/backend-stays-in-its-process",
-    files: ["src/command/**/*.ts", "src/cards/**/*.ts", "src/ui/**/*.{ts,tsx}"],
+    files: ["src/command/**/*.ts", "src/cards/**/*.ts", "src/tasks/**/*.ts", "src/ui/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",

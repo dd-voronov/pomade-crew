@@ -293,7 +293,7 @@ test("Open agent focuses the agent's tab, and resumes its session when the tab i
 test("the command says when it is in no Pomade terminal, when Crew does not answer and when Pomade is closed", async ({ crew }) => {
   expect(await crew.card(["list"], { POMADE_TAB_ID: undefined, POMADE_PROJECT_ID: undefined })).toMatchObject({
     exitCode: 1,
-    stdout: "error: this shell is not a terminal of Pomade, so pomade-crew-card cannot tell whose card it is\ncode: NO_CHANNEL\nhelp[1]: Run pomade-crew-card in a terminal of Pomade\n",
+    stdout: "error: this shell is not a terminal of Pomade, so pomade-crew-card cannot tell which agent runs it\ncode: NO_CHANNEL\nhelp[1]: Run pomade-crew-card in a terminal of Pomade\n",
   });
   expect(await crew.card(["emit", ...NOTE], { POMADE_SOCKET: join(crew.tmp, "none.sock") })).toMatchObject({
     exitCode: 1,

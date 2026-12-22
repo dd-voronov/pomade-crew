@@ -7,12 +7,14 @@ import { PORTED_WORDS as MAIN_CHECK } from "../ported/core/orchestrator/mainChec
 import { PORTED_WORDS as RULE_NOTES } from "../ported/core/orchestrator/ruleNotes.ts";
 import { PORTED_WORDS as SETTLE_REFUSALS } from "../ported/core/orchestrator/settleRefusals.ts";
 import { PORTED_WORDS as OVERFLOW } from "../ported/core/overflow.ts";
+import { PORTED_WORDS as CREW_TOOLS } from "../ported/core/pi/crewTools.ts";
 import { PORTED_WORDS as HOURS_END } from "../ported/core/placed/hoursEnd.ts";
 import type { WordEntry } from "./types.ts";
 
 const LADDER = "core/orchestrator/idleLadder.ts";
 const SETTLE = "core/orchestrator/settleRefusals.ts";
 const NOTES = "core/orchestrator/ruleNotes.ts";
+const TOOLS = "core/pi/crewTools.ts";
 
 const RULE = { id: "rule-1", prompt: "Check the QuizLab nightly build", name: "Nightly build", revision: 3 };
 const TASK = { key: "QL-12" };
@@ -36,6 +38,39 @@ export const LIFTED_ENTRIES: readonly WordEntry[] = [
     occasion: "An agent runs the card command while Pomade is closed or Crew's backend does not answer.",
     step: 2,
     render: () => CARD_CHANNEL.unreachable({ tool: "pomade-crew-card", reason: "Pomade is not open" }),
+  },
+  {
+    name: "PORTED_WORDS.namedTask",
+    module: TOOLS,
+    receiver: "first mate",
+    occasion: "The answer to a start names the task by its key and title.",
+    step: 4,
+    render: () => CREW_TOOLS.namedTask({ key: TASK.key, title: RECORD.title }),
+  },
+  {
+    name: "PORTED_WORDS.recordedTask",
+    module: TOOLS,
+    receiver: "first mate",
+    occasion: "A crewmate was started: the answer to `pomade-crew start`.",
+    step: 4,
+    render: () =>
+      CREW_TOOLS.recordedTask({ taskId: "3f2a9c1e", named: `, key ${TASK.key}, titled "${RECORD.title}"`, shape: undefined, review: undefined, line: "" }),
+  },
+  {
+    name: "PORTED_WORDS.steerSending",
+    module: TOOLS,
+    receiver: "first mate",
+    occasion: "A message for a crewmate is kept and has not reached it yet: the answer to `pomade-crew send`.",
+    step: 4,
+    render: () => CREW_TOOLS.steerSending({ params: { task_id: TASK.key } }),
+  },
+  {
+    name: "PORTED_WORDS.steered",
+    module: TOOLS,
+    receiver: "first mate",
+    occasion: "A message reached a crewmate: the answer to `pomade-crew send`.",
+    step: 4,
+    render: () => CREW_TOOLS.steered({ params: { task_id: TASK.key } }),
   },
   {
     name: "PORTED_WORDS.checksUnreadableNote",

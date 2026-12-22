@@ -4,7 +4,7 @@
 export const PORTED_WORDS = {
   // upstream line 257
   noChannel: ({ tool }: { tool: string }) =>
-      `error: this shell is not a terminal of Pomade, so ${tool} cannot tell whose card it is\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in a terminal of Pomade\n`,
+      `error: this shell is not a terminal of Pomade, so ${tool} cannot tell which agent runs it\ncode: NO_CHANNEL\nhelp[1]: Run ${tool} in a terminal of Pomade\n`,
   // upstream line 302
   unreachable: ({ tool, reason }: { tool: string; reason: string }) =>
       `error: ${tool} could not reach Crew: ${reason}\ncode: NO_CHANNEL\n`,

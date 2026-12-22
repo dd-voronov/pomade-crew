@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/cards.md
 audience: engineers, product
-holds: cards — what one is and where it lives, how it is created, found, shown and answered, how the answer reaches the agent, notices, pictures, the backend's API, what is kept on this Mac, tests and known limits
+holds: cards — what one is and where it lives, how it is created, found, shown and answered, how the answer reaches the agent, notices, pictures, how long the Owner reviewed it, the backend's API, what is kept on this Mac, tests and known limits
 kind: reference
 ---
 
@@ -27,6 +27,9 @@ it. `<owner>` is `project-<id>` or `__workspace__`. The files are the truth and 
 **One writer.** Nothing locks a card file, so only the backend writes them: `src/backend/cardFiles.ts` is the
 one module that imports `pomade-kit/cards/node`. Lint refuses that import elsewhere, and any import of the
 backend's modules from the command, the UI or `src/cards/`.
+
+Beside it are also the Owner's reviews, `<card-id>.reviews.<mac>.jsonl`, a file a Mac ("The times of a card"). The index
+and the watch pass them by.
 
 ## Creating a card
 
@@ -76,6 +79,25 @@ task closes. `card_text` is full-text (FTS5) over the `title` and the words of t
 format, a broken one and one with a name no card has are rows; `*.tmp` files are not.
 `watchCards.ts` follows the folder, so a file changed by a sync or an editor is indexed within a moment.
 
+## The times of a card
+
+`cards.read` answers `times`, made by `cardTimes` (`src/cards/times.ts`): `raisedAt`, `firstShownAt`, `answeredAt`, and
+`reviewing`, how long the card was in front of the Owner, open or closed.
+
+**In front** means that the card is on the screen, Pomade's window is in front, and the Owner did something in the last five
+minutes: moved the pointer over the card, scrolled, pressed, typed, opened it or came back to it. The card's frame counts it
+(`src/ui/cards/reviewClock.ts`, `useReview.ts`), and its body's frame tells of what the Owner does there. Pomade does not
+tell a frame whether its window is in front, so it is taken from the keyboard: in a frame of Crew's it says yes
+(`src/ui/core/frameFocus.ts`; the side panel tells the card), and once it leaves, no, until the Owner does something on the
+card.
+
+**Kept.** The frame tells the backend of a span every 5 seconds while it lasts and at its end (`cards.review`).
+`src/backend/cardReviews.ts` holds it in the machine-local `reviewing.json`, and adds a line `{ kind: "review", from, to }`
+beside the card once it is over, or once the frame is silent for 30 seconds. Each Mac writes a file of its own, named by a code in
+its state (`mac-id`), so two Macs never write one file; a card's times are read from all of them, and time they share counts
+once. The first line of a new card, `{ kind: "raised", at }`, says that its reviews are kept from its beginning. A card
+without it is from before: its first showing is "not recorded", and so is `reviewing` while it was not shown since.
+
 ## The command
 
 `pomade-crew-card` (`src/command/`) is a thin client of the backend. It runs in a Pomade terminal, which gives
@@ -87,7 +109,7 @@ it `POMADE_TAB_ID` and `POMADE_PROJECT_ID`.
 | `close` | takes back an open card of the agent's own: `--card-id`, `--reason` |
 | `reply` | a line in the thread of a card of its own: `--card-id`, `--text`, `--interim`, `--answers-message <n>` |
 | `revise-action` | corrects a required action's words; Crew files none as a task, so it answers that there is none |
-| `show <card-id>` | one card: state, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off to a time; for a withdrawn one `withdrawn: { reason, at }` |
+| `show <card-id>` | one card: state, `times`, `asking`, the buttons as `{ id, label, default }` in the writer's order, body, thread, and for an answered card `answer: { text, revision, at }`, the whole answer in the words its agent is sent, with `comes_back` when it is put off to a time; for a withdrawn one `withdrawn: { reason, at }` |
 | `list` | this project's cards, open first; `--state open\|answered\|withdrawn`, `--all` (every project), `--limit <n>` (30) |
 | `search <words>` | cards whose title or body has every word; the flags of `list` |
 
@@ -343,11 +365,12 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), with `leftOut?: { head, files: { path, original }[] }` and `pullRequest?: { number, url, maintainer? }` on a merge card; `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, pullRequest, openAgent }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null` |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, delivery, landing, leftOut, pullRequest, openAgent, times }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null`; `times` is in "The times of a card" |
 | `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
+| `cards.review` | `{ cardId, view, from, to, over, projectId? }` — one span in front of the Owner, whole each time; `view` names it, `over` ends it | `{ status: "kept" }` or `{ status: "missing" }`; no event tells of it |
 
 With a `caller`, a `cardId` may be the short id that agent gave its own card.
 
@@ -368,22 +391,28 @@ is closed are not told: a frame reads when it connects.
 | the writer's tab and session | `<app state>/card-agents/<owner>/<card-id>.json`: `{ tabId, sessionId, agentId, cwd }`, the last three `null` when unknown | a tab is one Mac's own; the card file names the session too |
 | the index | `<app state>/card-index.sqlite` | made anew from the files at every start |
 | answers | `<app state>/answers/<owner>/<card-id>.json`: `{ waiting: [text, …], deliveredAt \| null }` | read at a start; what waits is sent then |
+| the time a card is in front of the Owner now | `<app state>/reviewing.json`: `{ place, span }[]` | ended at a start |
+| the code of this Mac | `<app state>/mac-id` | in the name of the review files it writes |
 | what Pomade was told | `<app state>/notices.json`: `{ startId, posted: { <card-id>: revision } }` | for one run of Pomade |
 
 ## Tests
 
 | Where | Covers |
 |---|---|
-| `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the body's tags |
+| `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the reviews kept of a card, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
-| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times, the models to choose from and what a start would get |
+| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times, what counts as the Owner's review, the models to choose from and what a start would get |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
-| `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, the settings on crewmates with a scripted Agents app |
+| `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
 
 ## Known limits
+
+- A card opened with the keyboard elsewhere in Pomade, and never pressed, counts for up to five minutes after the Owner
+  leaves Pomade's window: nothing tells the frame.
+- When a card's tab is closed, up to 5 seconds of its last look are lost.
 
 **What a card asks for and Crew does not do**
 

@@ -28,9 +28,10 @@ import { withoutHeldMark } from "../process/ported/shared/mergeHeld.ts";
 import { pictureBody, type PicturedBody } from "./bodyPictures.ts";
 import type { CardAgents } from "./cardAgents.ts";
 import type { CardFiles } from "./cardFiles.ts";
+import type { CardReviews } from "./cardReviews.ts";
 import type { CardIndex } from "./cardIndex.ts";
 
-export type CardStore = { files: CardFiles; index: CardIndex; agents: CardAgents };
+export type CardStore = { files: CardFiles; index: CardIndex; agents: CardAgents; reviews: CardReviews };
 
 export type EmitInput = {
   params: EmitCardParams;
@@ -165,6 +166,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
   // card, so the reply to them is on a closed one.
   const reply = made.reply ?? (words ? { who: writer.role, text: words, at: now, ...(params.answers_message !== undefined ? { answersMessage: params.answers_message } : {}) } : undefined);
   if (reply) store.files.addMessage(written, reply);
+  if (saved.revision === 1) store.reviews.raised(written, now);
   store.agents.keep(written, agent);
   store.index.follow(cardPaths(written).card);
   return { status: "shown", saved, pictures: pictured.copies.length };

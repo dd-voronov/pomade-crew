@@ -9,6 +9,7 @@ import type { CardPictures } from "../cards/body/document";
 import { type CardDraft, CardView, type GivenAnswer } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useMarkSeen } from "../cards/seen";
+import { useReview } from "../cards/useReview";
 import { answerCard, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { StatePage } from "../core/StatePage";
@@ -67,6 +68,7 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
   const shown = loaded.status === "ready" ? loaded.value : undefined;
   const holder = useRef<HTMLDivElement>(null);
   useMarkSeen(host, project.id, holder, shown?.status === "ok" && shown.card.saved.state === "open" ? { cardId, revision: shown.card.saved.revision } : undefined);
+  const acted = useReview(host, project.id, holder, shown?.status === "ok" ? cardId : undefined);
   const draftKey = `${project.id}/${cardId}`;
   const keepDraft = useCallback(
     (draft: CardDraft | undefined) => {
@@ -135,6 +137,7 @@ export function CardPage({ host, project, cardId }: { host: HostClient; project:
         onAnswer={answer}
         agent={card.openAgent}
         onOpenAgent={goToAgent}
+        onActed={acted}
         onOpenLink={(url) => inBackground(host.tabs.openLink({ url, projectId: project.id }), "the link was not opened")}
         onOpenPicture={(src) => {
           const start = placeOf(src);

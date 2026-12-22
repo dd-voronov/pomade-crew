@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, its times, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -29,7 +29,7 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | File | |
 |---|---|
 | `task.json` | the record; a folder without one is no task |
-| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped` |
+| `history.jsonl` | what happened, a line each: `started`, `message`, `report`, `progress`, `followup` (one was filed from it), `filed` (it is a follow-up), `landed`, `discarded`, `closed` (what a press on a card did), `stopped`; and `state`, a change of the crewmate's state, which only the task's times are made of ("The times of a task") |
 | `crewmate.md`, `brief.md` | what the crewmate was given to read; a follow-up has its `brief.md` from its filing |
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
@@ -426,6 +426,41 @@ nothing kept of its turns.
 
 What is known of the turns is in the app's machine-local state, `turns/<owner>/<key>-<id>.json`.
 
+## The times of a task
+
+A started task is in one state at any moment, the first that fits:
+
+| State | |
+|---|---|
+| `working` | the crewmate's turn runs, also with a card up that asks for a decision |
+| `waiting` | on the Owner: its tab is `needs-you`; or its turn is over, or its session, and a card of its that asks for a decision is open, a merge card too. A note is no wait, one whose Done closes the task neither |
+| `stopped` | its session was ended, or no tab holds it |
+| `idle` | all else: a check-back, a wait on another task |
+
+**Written.** `src/backend/crewmateStates.ts` adds a line `{ at, kind: "state", state }` to `history.jsonl` when the state is
+another than the last. It hears the tabs and the cards change, and looks at the tabs every 30 seconds for what no event told.
+`TaskFiles.history` leaves these lines out, so nobody who reads what happened to a task meets them; `TaskFiles.states` gives
+them alone.
+
+**One Mac writes.** Only the Mac whose Pomade has had the crewmate in a tab writes a task's states. Another that syncs the
+workspace reads them. Which tasks those are, with the state written last and the last moment Crew saw its tabs, is in the
+machine-local `work-states.json`: that moment is kept every 30 seconds, and never in a synced file.
+
+**A gap** is more than a minute in which Crew did not see its tabs: Crew or Pomade did not run, or the Mac slept. It starts at
+the last moment kept, and is `waiting` while a card that asks for a decision was open, `stopped` for the rest; a prompt in the
+terminal goes with Pomade, so it is no wait. A gap is never `working`: a crewmate that went on while Crew alone was down did
+work Crew does not count. From the end of the gap on the state is what the tab says. A shorter stop is no gap, and the state
+before it goes on through it.
+
+**Summed.** `taskTimes` (`src/tasks/times.ts`) makes the times, and nothing stores them: `turnaround`, from `startedAt` to
+`closedAt` or to now, by the calendar; the four `parts`; `unrecorded`, the time no state is known for. The parts and
+`unrecorded` add up to the turnaround exactly, whatever the order of the lines. `reviewing` is how long the task's cards were
+in front of the Owner before it closed ([cards](cards.md), "The times of a card"); it overlaps the parts, and what two cards
+share counts once. A task from before Crew kept states has `parts: null`, one with cards from before has `reviewing: null`
+while none was shown since; the command says "not recorded" for both. A task nobody has started has no times.
+
+A state this version does not know counts as `unrecorded`, so a later one may add states.
+
 ## The commands
 
 `pomade-crew` (`src/command/crewCli.ts`), in a Pomade terminal; its answers and exit codes are in the form of
@@ -435,7 +470,7 @@ What is known of the turns is in the app's machine-local state, `turns/<owner>/<
 |---|---|
 | `start` | starts a crewmate in the project the caller's tab is in. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
 | `list` | this project's tasks, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
-| `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its history, and where the last message is |
+| `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its times, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
 | `stop <task>` | ends an idle crewmate's session and closes its tab; the task, its branch and its worktree stay. One at work is refused, with what to do |
 
@@ -457,7 +492,7 @@ A verb the ported texts name and Crew does not have (`program`) answers that it 
 ## The API
 
 Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `tasks.list`, `tasks.read` and
-`tasks.query` answer every caller; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.report`, `tasks.progress` and
+`tasks.query` answer every caller, and `tasks.read` has the task's `times`; `tasks.start`, `tasks.send`, `tasks.stop`, `tasks.report`, `tasks.progress` and
 `tasks.followup` Crew alone ([cards](cards.md), "The API").
 
 ## Tests
@@ -467,6 +502,8 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
   of git and GitHub, the words with a press, a test a method of the API.
+- Unit: a task's times over made-up histories, lines out of order and clocks set back among them; the states written on a
+  clock the test sets, with Crew killed, the Mac asleep and a card open over the gap.
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - Unit, on real git with the stand-in for `gh`: the GitHub layer and what a card, a press and a drop do with it.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
@@ -483,6 +520,9 @@ Types in `src/tasks/api.ts`; the handlers in `src/backend/taskService.ts`. `task
 
 ## Known limits
 
+- On another Mac the last state of a task still at work counts up to now, also while the Mac of its crewmate sleeps: the gap
+  is written once that one is awake.
+- A crewmate whose tab was closed before Crew kept states, and never opened since, has none written.
 - A crewmate whose model is used up while it works stays on it: the choice is made at the start alone.
 - Whether an agent has Full autonomy on is not known before its start, so one that has it off can be chosen and is then
   refused.

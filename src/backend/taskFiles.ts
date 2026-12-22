@@ -1,6 +1,6 @@
 // The tasks folder, `<workspace>/Apps/pomade-crew/tasks/`: a folder a task, `<owner>/<key>-<id>/`, with
 //   task.json      the record (`src/tasks/record.ts`); a folder without it is no task
-//   history.jsonl  what happened, a line each, oldest first
+//   history.jsonl  what happened, a line each, oldest first; the changes of its crewmate's state among them
 //   brief.md, crewmate.md   what the crewmate was given to read
 // Only the backend loads this module, so one process writes the folder: nothing locks a file against a
 // second writer.
@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import type { TaskEvent } from "../tasks/api.ts";
 import { parseTaskFile, type ReadTask, TASK_FILE, taskFileText, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import type { StateEvent } from "../tasks/times.ts";
 
 /** The tasks folder, relative to the workspace. */
 export const TASKS_FOLDER = "Apps/pomade-crew/tasks";
@@ -27,8 +28,11 @@ export type TaskFiles = {
   putText(task: string, name: string, text: string): string;
   /** Takes a task's folder away: that of a start that did not come about. */
   remove(task: string): void;
-  addEvent(task: string, event: TaskEvent): void;
+  addEvent(task: string, event: TaskEvent | StateEvent): void;
+  /** What happened to the task, for whoever reads it: the changes of its crewmate's state are left out. */
   history(task: string): TaskEvent[];
+  /** The changes of its crewmate's state alone, from which its times are counted. */
+  states(task: string): StateEvent[];
   /** Every task's folder there is, one with no record yet too. */
   folders(): string[];
   /** The path of every record, whatever it holds, relative to the folder. */
@@ -59,9 +63,9 @@ export function writeWhole(path: string, text: string): void {
   }
 }
 
-function eventOf(line: string): TaskEvent[] {
+function eventOf(line: string): (TaskEvent | StateEvent)[] {
   try {
-    const event = JSON.parse(line) as TaskEvent | null;
+    const event = JSON.parse(line) as TaskEvent | StateEvent | null;
     return event !== null && typeof event.at === "number" && typeof event.kind === "string" ? [event] : [];
   } catch {
     // A line a stop cut short.
@@ -75,6 +79,7 @@ export function taskFiles(folder: string): TaskFiles {
     (whenThere(() => readdirSync(join(folder, path), { withFileTypes: true })) ?? [])
       .filter((entry) => entry.isDirectory())
       .map(({ name }) => (path === "" ? name : `${path}/${name}`));
+  const events = (task: string): (TaskEvent | StateEvent)[] => (text(`${task}/${HISTORY_FILE}`) ?? "").split("\n").flatMap(eventOf);
   const folders = (): string[] => foldersIn("").flatMap(foldersIn).sort();
   return {
     folder,
@@ -99,7 +104,8 @@ export function taskFiles(folder: string): TaskFiles {
       const before = text(path) ?? "";
       appendFileSync(join(folder, path), `${before === "" || before.endsWith("\n") ? "" : "\n"}${JSON.stringify(event)}\n`);
     },
-    history: (task) => (text(`${task}/${HISTORY_FILE}`) ?? "").split("\n").flatMap(eventOf),
+    history: (task) => events(task).filter((event) => event.kind !== "state"),
+    states: (task) => events(task).filter((event) => event.kind === "state"),
     folders,
     paths: () =>
       folders()

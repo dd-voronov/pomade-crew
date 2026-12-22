@@ -7,9 +7,12 @@ import { join } from "node:path";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { CardsChanged } from "../cards/api.ts";
+import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { type TaskTimes, taskTimes } from "../tasks/times.ts";
 import type { CardTasks } from "./cardService.ts";
 import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
 import { crewmateCards } from "./crewmateCards.ts";
+import { type CrewmateStates, crewmateStates } from "./crewmateStates.ts";
 import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
 import { type CrewmateTurns, crewmateTurns } from "./crewmateTurns.ts";
 import type { CardStore } from "./emitCard.ts";
@@ -53,6 +56,9 @@ export type CrewParts = {
   messages: KeptTexts;
   news: KeptTexts;
   turns: CrewmateTurns;
+  states: CrewmateStates;
+  /** The task's times as they are now; null for one nobody has started. */
+  timesOf: (task: TaskRecord) => TaskTimes | null;
   mergeCards: MergeCards;
   landings: TaskLandings;
   end: EndCrewmate;
@@ -73,6 +79,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   const messages = kept("messages", "The message", crewmates.agentOf);
   const news = kept("news", "The news", crewmates.starterOf);
   const cards = crewmateCards(store);
+  const states = crewmateStates({ files, index, state, agentTabs, cards, say, now });
   const turns = crewmateTurns({
     files,
     index,
@@ -108,12 +115,14 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     ...(beforeMerge ? { beforeMerge } : {}),
     ...(pullRequests ? { pullRequests } : {}),
   });
-  const starts = crewmateStarts({ files, index, state, workspace, git, host, say, now, ...(pullRequests ? { pullRequests } : {}) });
+  const starts = crewmateStarts({ files, index, state, workspace, git, host, started: states.started, say, now, ...(pullRequests ? { pullRequests } : {}) });
   return {
     crewmates,
     messages,
     news,
     turns,
+    states,
+    timesOf: (task) => (task.startedAt === undefined ? null : taskTimes({ startedAt: task.startedAt, ...(task.closedAt !== undefined ? { closedAt: task.closedAt } : {}) }, states.of(taskFolderOf(task)), cards.places(task).map(store.reviews.of), now())),
     mergeCards: merge,
     landings,
     end,
@@ -138,6 +147,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     stop() {
       landings.stop();
       turns.stop();
+      states.stop();
       messages.stop();
       news.stop();
     },

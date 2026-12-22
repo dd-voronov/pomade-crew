@@ -41,9 +41,11 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   /** A press on a kept picture, by its `src` in the body, and a right-click on one. */
   onOpenPicture: (src: string) => void;
   onPictureMenu: (src: string, at: Point) => void;
+  /** The user did something in the body. */
+  onActed?: (() => void) | undefined;
 };
 
-export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, given, onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu }: CardBodyProps): ReactElement {
+export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, given, onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu, onActed }: CardBodyProps): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
@@ -127,6 +129,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
           onPictureMenu(said.src, { x: left + said.x, y: top + said.y });
           break;
         }
+        case "acted":
+          onActed?.();
+          break;
         case "key": {
           const { key, code, metaKey, ctrlKey, altKey, shiftKey } = said;
           // The kit forwards the page's own shortcuts to Pomade; one pressed in the body becomes the page's.
@@ -138,7 +143,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     };
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
-  }, [onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu]);
+  }, [onAnswers, onReveal, onOpenLink, onOpenPicture, onPictureMenu, onActed]);
 
   return (
     <iframe

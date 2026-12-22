@@ -1,12 +1,13 @@
 // The side panel and the card in its tab, as the user has them: Crew's real frames and backend in the kit's
 // window, the cards put up by the command and changed in their files.
 
-import { rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, type Locator, test as base } from "@playwright/test";
 import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdrawCard } from "pomade-kit/cards";
 
+import type { CardTimes } from "../src/cards/times";
 import type { ProjectRoster } from "../src/tasks/projectRoster";
 import { AGENT, AS_CREW } from "./support/crew";
 import { type CrewWindow, DECISION, MERGE, NOTE, ORDER, projectRoster, type SettingsWindow, withCrewWindow, withFile, withReply, withSettingsWindow } from "./support/window";
@@ -851,4 +852,46 @@ test("the ticked agents are saved at once, and a start goes to the one with the 
     expect(await simple()).toEqual(["No start", "no agent is chosen below"]);
     await expect.poll(() => window.fake.state.crewmateAgents).toEqual([]);
   });
+});
+
+test("the time a card is in front of the Owner is counted, and behind another tab it is not", async ({ crew, page }) => {
+  const cardId = await crew.put(DECISION);
+  const times = async (): Promise<CardTimes> => ((await crew.fake.callApi("cards.read", { projectId: AGENT.projectId, cardId })) as unknown as { times: CardTimes }).times;
+  const reviewing = async (): Promise<number> => (await times()).reviewing ?? -1;
+  expect(await times()).toMatchObject({ firstShownAt: null, reviewing: 0 });
+
+  await openCard(crew, /flour supplier/);
+  const cardTab = crew.fake.appTabs[0]?.tabId ?? "";
+  // What the Owner does in the body reaches the count, though the body is a frame of its own.
+  await crew.tab().locator("html").evaluate((root) => window.addEventListener("message", ({ data }: MessageEvent<{ crewCard?: { type: string } } | null>) => {
+    if (data?.crewCard?.type === "acted") root.dataset.acted = "";
+  }));
+  await bodyOf(crew).getByText(/stops delivering in January/).hover();
+  await expect(crew.tab().locator("html")).toHaveAttribute("data-acted", "");
+  await expect.poll(async () => (await times()).firstShownAt).not.toBeNull();
+
+  // A tab of another project comes over it: what was counted is written beside the card, and no more comes.
+  crew.fake.openAppTab({ projectId: "bakery", route: "settings" });
+  await expect(page.getByTestId(`tab-frame-${cardTab}`)).toBeHidden();
+  const spans = async (): Promise<{ from: number; to: number }[]> => {
+    const folder = join(crew.cards, `project-${AGENT.projectId}`);
+    const [name = ""] = (await readdir(folder)).filter((each) => each.startsWith(`${cardId}.reviews.`));
+    return (await readFile(join(folder, name), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { kind: string; from: number; to: number }).filter(({ kind }) => kind === "review");
+  };
+  await expect.poll(spans).toHaveLength(1);
+  const before = await reviewing();
+  expect(before).toBeGreaterThan(0);
+  const hiddenAt = Date.now();
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing happens is what is looked for, and the frame looks once a second
+  await page.waitForTimeout(3000);
+  expect(await reviewing()).toBe(before);
+
+  await page.getByTestId(`tab-${cardTab}`).click();
+  await expect(crew.tab().getByRole("article", { name: /flour supplier/ })).toBeVisible();
+  await crew.tab().getByRole("heading", { name: /flour supplier/ }).hover();
+  await crew.tab().getByRole("textbox", { name: "Anything to add?" }).fill("The mill it is.");
+  await page.getByTestId(`tab-${crew.fake.appTabs.at(-1)?.tabId}`).click();
+  await expect.poll(spans).toHaveLength(2);
+  expect((await spans())[1]?.from).toBeGreaterThanOrEqual(hiddenAt + 3000);
+  expect((await crew.card(["show", cardId])).stdout).toMatch(/times:\n {2}raised: .*\n {2}first_shown: "?\d{4}-.*\n {2}answered: not yet\n {2}reviewing: "\d+s"/);
 });

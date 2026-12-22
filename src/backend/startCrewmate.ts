@@ -62,6 +62,8 @@ export type StartsOptions = {
   pullRequests?: Pick<PullRequests, "ready">;
   /** Pomade; undefined while it is away. */
   host: () => StartHost | undefined;
+  /** A task has started, after its record says so. */
+  started?: (folder: string, at: number) => void;
   say: (words: string) => void;
   now?: () => number;
 };
@@ -102,7 +104,7 @@ export function branchName(task: Pick<TaskRecord, "id" | "key" | "title">, taken
   return stop(`Every branch name for "${task.title}" is taken.`);
 }
 
-export function crewmateStarts({ files, index, state, workspace, git, pullRequests, host, say, now = Date.now }: StartsOptions): Starts {
+export function crewmateStarts({ files, index, state, workspace, git, pullRequests, host, started = () => {}, say, now = Date.now }: StartsOptions): Starts {
   const startsFolder = join(state, "starts");
   mkdirSync(startsFolder, { recursive: true });
   const noteOf = (id: string): string => join(startsFolder, `${id}.json`);
@@ -136,6 +138,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     forget(starting);
     files.addEvent(folder, { at, kind: "started", agentId, tabId: tab.tabId, branch: starting.branch });
     index.follow(`${folder}/${TASK_FILE}`);
+    started(folder, at);
     return task;
   };
 

@@ -13,6 +13,7 @@ import manifest from "../../app/manifest.json" with { type: "json" };
 import type { CardAgent } from "../cards/api.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles } from "./cardFiles.ts";
+import { cardReviews } from "./cardReviews.ts";
 import { openCardIndex } from "./cardIndex.ts";
 import type { CardStore } from "./emitCard.ts";
 
@@ -54,6 +55,7 @@ export function testStore(): TestStore {
   const tmp = mkdtempSync(join(tmpdir(), "crew-cards-"));
   const files = cardFiles(join(tmp, "cards"));
   mkdirSync(files.folder);
+  const reviews = cardReviews({ files, state: join(tmp, "state") });
   const open: CardStore["index"][] = [];
   const reopen = (): CardStore["index"] => {
     open.pop()?.close();
@@ -62,6 +64,7 @@ export function testStore(): TestStore {
     return index;
   };
   onTestFinished(() => {
+    reviews.stop();
     open.pop()?.close();
     rmSync(tmp, { recursive: true, force: true });
   });
@@ -70,6 +73,7 @@ export function testStore(): TestStore {
     files,
     index: reopen(),
     agents: cardAgents(join(tmp, "state")),
+    reviews,
     drop(path, text) {
       mkdirSync(dirname(join(files.folder, path)), { recursive: true });
       writeFileSync(join(files.folder, path), text);

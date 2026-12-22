@@ -101,7 +101,7 @@ test("a body and the actions come from files, and the same id revises the card",
   const revised = await crew.card(["emit", "--id", "flour", "--title", "Buy flour?", "--body-file", "body.html", "--actions-json", "@actions.json"]);
   expect(revised).toMatchObject({ exitCode: 0, stdout: `result: "Card shown: Buy flour? (${cardId})"\n` });
   expect(await cardIn(fileOf(crew, cardId))).toMatchObject({ revision: 2, card: { title: "Buy flour?", body: "<h3>Question</h3><p>Buy two bags – or wait?</p>" } });
-  expect(await files(crew)).toEqual([`project-${AGENT.projectId}/${cardId}.card.json`, `project-${AGENT.projectId}/${cardId}.thread.jsonl`]);
+  expect(await files(crew)).toEqual([`project-${AGENT.projectId}/${cardId}.card.json`, expect.stringMatching(new RegExp(`^project-${AGENT.projectId}/${cardId}\\.reviews\\.[0-9a-f]{8}\\.jsonl$`)), `project-${AGENT.projectId}/${cardId}.thread.jsonl`]);
   expect(await crew.card(["emit", "--title", "x", "--body-file", "nope.html"])).toMatchObject({ exitCode: 1, stdout: 'error: "Card body file refused: file not found."\ncode: REFUSED\n' });
 });
 

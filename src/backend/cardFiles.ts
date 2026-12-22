@@ -2,7 +2,7 @@
 // that imports the kit's file functions, and only the backend loads it, so one process writes the folder:
 // nothing locks a card file against a second writer. Lint refuses the import anywhere else.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { CardChange, CardPlace, CardProblem, NewAnswer, NewCardMessage, SavedCard, ThreadEntry } from "pomade-kit/cards";
@@ -12,6 +12,15 @@ import { addCardMessage, answerCardFile, type CardOnDisk, readCardFile, readCard
 /** How a card file's name ends; a file being written ends in `.tmp` until it is whole. */
 export const CARD_FILE_END = ".card.json";
 export const THREAD_FILE_END = ".thread.jsonl";
+
+/**
+ * A line of a card's reviews on one Mac: the card was raised there, or was in front of the Owner from one moment to
+ * another.
+ */
+export type ReviewLine = { kind: "raised"; at: number } | { kind: "review"; from: number; to: number };
+const REVIEWS_FILE_END = ".jsonl";
+/** How the names of a card's review files begin, a file a Mac; what follows is the Mac's code. */
+const reviewsStart = (place: CardPlace): string => `${cardPaths(place).files}.reviews.`;
 
 /** The cards folder, relative to the workspace. */
 export const CARDS_FOLDER = "Apps/pomade-crew/cards";
@@ -35,6 +44,10 @@ export type CardFiles = {
   keepPicture(place: CardPlace, name: string, bytes: Buffer): void;
   /** A kept picture's bytes; undefined when it is not there. */
   picture(place: CardPlace, name: string): Buffer | undefined;
+  /** Adds a line to the card's reviews on this Mac, `mac` being its code. */
+  addReview(place: CardPlace, mac: string, line: ReviewLine): void;
+  /** The card's reviews on every Mac. */
+  reviews(place: CardPlace): ReviewLine[];
   /** The path of every card file, whatever it holds, relative to the folder. */
   paths(): string[];
   /** A file's text; undefined when it is gone. */
@@ -52,7 +65,19 @@ function whenThere<T>(read: () => T): T | undefined {
   }
 }
 
+function reviewLineOf(line: string): ReviewLine[] {
+  try {
+    const read = JSON.parse(line) as Partial<Record<"kind" | "at" | "from" | "to", unknown>> | null;
+    if (read?.kind === "raised" && typeof read.at === "number") return [{ kind: "raised", at: read.at }];
+    return read?.kind === "review" && typeof read.from === "number" && typeof read.to === "number" ? [{ kind: "review", from: read.from, to: read.to }] : [];
+  } catch {
+    // A line a stop cut short.
+    return [];
+  }
+}
+
 export function cardFiles(folder: string): CardFiles {
+  const text = (path: string): string | undefined => whenThere(() => readFileSync(join(folder, path), "utf8"));
   const picture = (place: CardPlace, name: string): Buffer | undefined => whenThere(() => readFileSync(join(folder, picturePath(place, name))));
   return {
     folder,
@@ -75,12 +100,27 @@ export function cardFiles(folder: string): CardFiles {
       }
     },
     picture,
+    addReview(place, mac, line) {
+      const path = `${reviewsStart(place)}${mac}${REVIEWS_FILE_END}`;
+      const before = text(path) ?? "";
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      appendFileSync(join(folder, path), `${before === "" || before.endsWith("\n") ? "" : "\n"}${JSON.stringify(line)}\n`);
+    },
+    reviews(place) {
+      const start = reviewsStart(place);
+      const owner = dirname(start);
+      return (whenThere(() => readdirSync(join(folder, owner))) ?? [])
+        .map((name) => `${owner}/${name}`)
+        .filter((path) => path.startsWith(start) && path.endsWith(REVIEWS_FILE_END))
+        .flatMap((path) => (text(path) ?? "").split("\n"))
+        .flatMap(reviewLineOf);
+    },
     paths: () =>
       (whenThere(() => readdirSync(folder, { withFileTypes: true })) ?? [])
         .filter((entry) => entry.isDirectory())
         .flatMap(({ name }) => (whenThere(() => readdirSync(join(folder, name))) ?? []).map((file) => `${name}/${file}`))
         .filter((path) => path.endsWith(CARD_FILE_END))
         .sort(),
-    text: (path) => whenThere(() => readFileSync(join(folder, path), "utf8")),
+    text,
   };
 }

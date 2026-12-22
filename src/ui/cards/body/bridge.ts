@@ -25,6 +25,8 @@ export type BodyMessage =
   | ({ type: "answers"; seq?: number } & BodyReading)
   /** The part of the body the user has to see now. */
   | { type: "reveal"; top: number; height: number }
+  /** The user moved, scrolled, pressed or typed in the body; once a second at most. */
+  | { type: "acted" }
   /** A shortcut pressed while the body has the keyboard. */
   | { type: "key"; key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
@@ -74,6 +76,14 @@ ${QUESTIONS_SCRIPT}
     const picture = target.closest?.("img[data-crew-picture]");
     return picture && !inControl(picture) ? picture.dataset.crewPicture : undefined;
   };
+  let actedAt = -Infinity;
+  for (const act of ["pointermove", "pointerdown", "wheel", "keydown"]) {
+    addEventListener(act, ({ timeStamp }) => {
+      if (timeStamp - actedAt < 1000) return;
+      actedAt = timeStamp;
+      send({ type: "acted" });
+    }, { passive: true, capture: true });
+  }
   addEventListener("click", (event) => {
     const link = event.target.closest?.("a, area");
     if (link) {
@@ -106,4 +116,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-OmBjTeLIetB1LhBfBDy/xK+uXxKkR7gN5glsg6DflnY=";
+export const BRIDGE_HASH = "sha256-KKNBYkpYyjxlI6RnBPlg5kE4718Zjiu2z5oi50JH34o=";

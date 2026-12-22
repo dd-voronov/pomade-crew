@@ -19,10 +19,12 @@ import {
   type OpenAgentAnswer,
   type PictureAnswer,
   type ReadAnswer,
+  type ReviewAnswer,
 } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
+import { cardTimes, type ReviewSpan } from "../cards/times.ts";
 import { asNote, withPullRequestLine } from "../cards/pullRequestLine.ts";
 import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
@@ -88,7 +90,7 @@ function putBackOf({ putBack = [] }: Params): FileVersion[] {
   });
 }
 
-const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer): JsonValue => asJson(value);
+const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer | ReviewAnswer): JsonValue => asJson(value);
 
 /** The change of these files, as the event tells it. */
 export const changeOf = (paths: readonly string[]): CardsChanged => ({
@@ -160,6 +162,12 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
     const asked = textOf(params, "state");
     const state = CARD_STATES.find((known) => known === asked) ?? (asked === undefined ? undefined : invalid(`state is one of ${CARD_STATES.join(", ")}.`));
     return { ...(owner ? { owner } : {}), ...(state ? { state } : {}), ...limitOf(params) };
+  };
+
+  const spanOf = (params: Params): ReviewSpan => {
+    const [from, to] = ["from", "to"].map((name) => (Number.isInteger(params[name]) ? (params[name] as number) : invalid(`${name} is not a whole number.`))) as [number, number];
+    // The frame and the backend read one clock, but it may be set between the two.
+    return { from, to: Math.min(to, now()) };
   };
 
   /** The card a call names: by its whole id, or by the short one its writer gave, which the caller's session completes. */
@@ -280,6 +288,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
         leftOut: tasks.landings.leftOut(place, read.saved),
         pullRequest: tasks.landings.pullRequestOf(read.saved),
         openAgent: await reachOf(place),
+        times: cardTimes(read.saved, store.reviews.of(place)),
       });
     },
 
@@ -318,6 +327,16 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, chan
       }
       changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
       return answer({ status: "answered", saved });
+    },
+
+    [CARD_METHODS.review]: async (raw) => {
+      const params = paramsOf(raw);
+      const span = spanOf(params);
+      const view = neededText(params, "view");
+      const place = await placeOf(params);
+      if (!place || store.files.read(place).status !== "ok") return answer({ status: "missing" });
+      if (span.to >= span.from) store.reviews.seen(place, view, span, params.over === true);
+      return answer({ status: "kept" });
     },
 
     [CARD_METHODS.close]: byAgent("close"),

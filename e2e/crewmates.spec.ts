@@ -164,6 +164,7 @@ test("list and show read the task; send reaches the crewmate, at once or when it
   for (const line of [`key: ${key}`, id, "crewmate: working", "session: c-1", "user_words: Give them a clock!", `branch: ${branch}`]) expect(shown.stdout).toContain(line);
   expect(await crew.crew(["show", "ZZ-9"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("code: NOT_FOUND") });
 
+  expect(shown.stdout).toMatch(/times:\n {2}turnaround: "\d+s"\n {2}working: "\d+s"\n {2}waiting: "0s"\n {2}stopped: "0s"\n {2}idle: "\d+s"\n {2}reviewing: "0s"\n/);
   const text = (words: string): string => `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${words}`;
   expect(await crew.crew(["send", key, "Use 20 seconds."])).toMatchObject({ exitCode: 0, stderr: "" });
   expect(crew.fake.sentAgentTexts).toEqual([{ tabId, text: text("Use 20 seconds.") }]);

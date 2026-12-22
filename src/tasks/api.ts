@@ -5,6 +5,7 @@ import type { Caller } from "../cards/api.ts";
 import type { Level } from "./models.ts";
 import type { RunsOn } from "./modelTexts.ts";
 import type { LeftOut, TaskDelivery, TaskRecord, TaskRigor, TaskState } from "./record.ts";
+import type { TaskTimes } from "./times.ts";
 
 export const TASK_METHODS = {
   /** `StartRequest` → `StartAnswer`: records a task and starts its crewmate. */
@@ -104,7 +105,7 @@ export type CrewmateNow = "working" | "needs-you" | "idle" | "exited" | "closed"
 /** `crewmate` is absent for a task that has none, or whose file cannot be read. */
 export type ListedTask = TaskRow & { crewmate?: CrewmateNow };
 
-/** A line of a task's history, `history.jsonl` beside its file. */
+/** A line of a task's history, `history.jsonl` beside its file, but for the changes of its state (`StateEvent`). */
 export type TaskEvent =
   | { at: number; kind: "started"; agentId: string; tabId: string; branch: string }
   /** `from` is the tab of the agent that sent it. */
@@ -165,6 +166,8 @@ export type TaskReadAnswer =
       worktree?: string;
       crewmate?: CrewmateNow;
       history: TaskEvent[];
+      /** `null` for a task nobody has started. */
+      times: TaskTimes | null;
       /** `null` while nothing was sent to the crewmate. */
       delivery: MessageDelivery | null;
     }

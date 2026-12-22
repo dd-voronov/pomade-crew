@@ -11,6 +11,7 @@ import { LEVEL_NAMES } from "../tasks/models.ts";
 import { effortName, modelName } from "../tasks/modelTexts.ts";
 import { TASK_STATES } from "../tasks/record.ts";
 import { START_CALL, TASK_COMMAND } from "../tasks/taskCall.ts";
+import { taskTimeWords } from "../tasks/timeWords.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
@@ -97,7 +98,7 @@ function named<T extends { status: string }>(task: string, read: T | Extract<Tas
 function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
   const read = named<Extract<TaskReadAnswer, { status: "ok" | "newer" | "broken" }>>(name, answer);
   if (read.status !== "ok") return { key: name, state: read.status, reason: read.reason };
-  const { task, folder, worktree, crewmate, history, delivery } = read;
+  const { task, folder, worktree, crewmate, history, times, delivery } = read;
   const { intent } = task;
   return {
     key: task.key,
@@ -123,6 +124,7 @@ function shown(name: string, answer: TaskReadAnswer): Record<string, unknown> {
     created: time(task.createdAt),
     ...(task.startedAt !== undefined ? { started: time(task.startedAt) } : {}),
     ...(task.closedAt !== undefined ? { closed: time(task.closedAt) } : {}),
+    ...(times ? { times: taskTimeWords(times) } : {}),
     ...(delivery ? { last_message: delivery.status === "delivered" ? `delivered ${time(delivery.at)}` : `waiting: ${delivery.reason}` } : {}),
     ...(history.length > 0 ? { history: history.map(eventLine) } : {}),
   };

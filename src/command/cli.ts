@@ -13,6 +13,7 @@ import { answerWords } from "../cards/answerText.ts";
 import { CARD_CALLS, CARD_COMMAND, CLOSE_CALL, REPLY_CALL, REVISE_ACTION_CALL } from "../cards/cardCall.ts";
 import { comesBackAt } from "../cards/putOff.ts";
 import { leftOutText } from "../tasks/leftOutTexts.ts";
+import { cardTimeWords } from "../tasks/timeWords.ts";
 import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
@@ -95,7 +96,7 @@ function listAnswer({ count, cards }: CardList, none: string): Record<string, un
 function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
   if (read.status === "missing") throw new AxiError(`There is no card ${cardId}`, "NOT_FOUND", [`Run \`${CARD_COMMAND} list --all\` for the cards there are`]);
   if (read.status !== "ok") return { id: cardId, state: read.status, reason: read.reason };
-  const { saved, thread } = read;
+  const { saved, thread, times } = read;
   const { card } = saved;
   const back = comesBackAt(saved);
   return {
@@ -118,6 +119,7 @@ function shown(cardId: string, read: ReadAnswer): Record<string, unknown> {
     revision: saved.revision,
     created: time(card.createdAt),
     revised: time(saved.revisedAt),
+    times: cardTimeWords(times),
     asking: card.asking === true,
     ...(card.actions.length > 0 ? { actions: card.actions.map(({ id, label, default: isDefault }) => ({ id, label, default: isDefault === true })) } : {}),
     body: card.body,

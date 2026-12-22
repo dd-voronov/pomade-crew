@@ -68,6 +68,7 @@ describe("tasks.start", () => {
     fake.updateAgentTab(CALLER.tabId, { projectId: "bakery" });
     expect(await call("tasks.start", { caller: CALLER, params: PARAMS })).toMatchObject({ status: "started" });
     expect(fake.openedAgentTabs).toMatchObject([{ projectId: "bakery" }]);
+    expect(await call("tasks.read", { task: "BAKE-1" })).toMatchObject({ times: { startedAt: NOW, closedAt: null, turnaround: 0, parts: { working: 0 }, reviewing: 0 } });
     expect(await call("tasks.read", { task: "BAKE-1" })).toMatchObject({ task: { startedBy: { tabId: CALLER.tabId, sessionId: "s-1" } } });
   });
 

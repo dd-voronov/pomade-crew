@@ -14,6 +14,7 @@ import type { CardsChanged } from "../cards/api.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { cardAgents } from "./cardAgents.ts";
 import { cardFiles } from "./cardFiles.ts";
+import { cardReviews } from "./cardReviews.ts";
 import { type CardIndex, openCardIndex } from "./cardIndex.ts";
 import { type CrewParts, crewParts, type CrewPartsOptions } from "./crewParts.ts";
 import type { CardStore } from "./emitCard.ts";
@@ -160,7 +161,7 @@ export function crewOf(world: TaskWorld, now: () => number, over: Partial<CrewPa
   mkdirSync(shelf.folder, { recursive: true });
   const cardIndex = openCardIndex(join(state, "cards.sqlite"), shelf);
   onTestFinished(() => cardIndex.close());
-  const cards = { files: shelf, index: cardIndex, agents: cardAgents(state) };
+  const cards = { files: shelf, index: cardIndex, agents: cardAgents(state), reviews: cardReviews({ files: shelf, state }) };
   const told: CardsChanged[] = [];
   const say: string[] = [];
   const parts = crewParts({ files, index, store: cards, state, workspace, git, host: () => host, changed: (change) => told.push(change), closed: () => {}, say: (words) => say.push(words), now, ...over });

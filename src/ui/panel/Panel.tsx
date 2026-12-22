@@ -11,6 +11,7 @@ import { useWriters, writerKey } from "../cards/useWriters";
 import { listCards, useLoaded } from "../core/backend";
 import { IconButton } from "../core/Button";
 import { GearIcon } from "../core/icons";
+import { useAnnounceFocus } from "../core/frameFocus";
 import { inBackground } from "../core/log";
 import { useOpenCard } from "../core/openTabs";
 import { cardRoute } from "../../cards/cardRoute";
@@ -25,6 +26,7 @@ const NONE: CardRow[] = [];
 
 export function Panel({ host }: { host: HostClient }): ReactElement {
   const { id: projectId } = useActiveProject(host);
+  useAnnounceFocus();
   const load = useCallback(() => listCards(host, projectId), [host, projectId]);
   // A file in a folder that names no owner is in every project's list.
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some(({ owner }) => owner === null || (owner.kind === "workspace" ? "__workspace__" : owner.id) === projectId), [projectId]);

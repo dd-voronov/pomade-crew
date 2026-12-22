@@ -22,7 +22,8 @@ import {
 } from "../tasks/api.ts";
 import { messageText } from "../tasks/crewmateTexts.ts";
 import { MESSAGE_WAIT_WORDS, STAYS_WORDS } from "../tasks/deliveryWords.ts";
-import { TASK_STATES, type TaskAgent } from "../tasks/record.ts";
+import { TASK_STATES, type TaskAgent, type TaskRecord } from "../tasks/record.ts";
+import type { TaskTimes } from "../tasks/times.ts";
 import { START_CALL } from "../tasks/taskCall.ts";
 import { projectOf } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
@@ -48,6 +49,7 @@ export type TaskServiceOptions = {
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
   /** Ends the crewmate of a task. */
   end: EndCrewmate;
+  timesOf: (task: TaskRecord) => TaskTimes | null;
   /** Pomade's agent tabs; undefined while Pomade is away. */
   agentTabs: () => Pick<HostClient["agentTabs"], "list"> | undefined;
   now?: () => number;
@@ -62,7 +64,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, crewmateCalls, messages, end, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, crewmateCalls, messages, end, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -105,6 +107,7 @@ export function taskService({ files, index, workspace, starts, crewmateCalls, me
       ...(task.worktreeDir !== undefined ? { worktree: join(workspace, task.worktreeDir) } : {}),
       ...(task.status === "active" && task.crewmate ? { crewmate: crewmateNow(task.crewmate, await tabsNow()) } : {}),
       history: files.history(folder),
+      times: timesOf(task),
       delivery: delivery?.status === "waiting" ? { status: "waiting", reason: MESSAGE_WAIT_WORDS[delivery.why] } : delivery,
     };
   };

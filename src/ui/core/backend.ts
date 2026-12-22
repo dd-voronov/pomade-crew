@@ -15,6 +15,7 @@ import {
   type OpenAgentAnswer,
   type PictureAnswer,
   type ReadAnswer,
+  type ReviewRequest,
 } from "../../cards/api";
 import { APP_ID } from "../../app";
 
@@ -39,6 +40,9 @@ export const answerCard = (host: HostClient, request: AnswerRequest & { projectI
 
 export const readPicture = (host: HostClient, projectId: string, cardId: string, src: string): Promise<PictureAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.picture, { projectId, cardId, src }) as Promise<PictureAnswer>;
+
+export const tellReview = (host: HostClient, { projectId, cardId, view, from, to, over }: ReviewRequest & { projectId: string }): Promise<unknown> =>
+  host.apps.call(APP_ID, CARD_METHODS.review, { projectId, cardId, view, from, to, over });
 
 export const openAgent = (host: HostClient, projectId: string, cardId: string): Promise<OpenAgentAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.openAgent, { projectId, cardId }, { timeoutMs: OPEN_AGENT_MS }) as Promise<OpenAgentAnswer>;

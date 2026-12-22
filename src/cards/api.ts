@@ -3,6 +3,8 @@
 
 import type { CardAnswered, CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
 
+import type { CardTimes } from "./times.ts";
+
 export const CARD_METHODS = {
   /** `EmitRequest` → `EmitAnswer`: an agent puts a card up, or revises its own. */
   emit: "cards.emit",
@@ -24,6 +26,8 @@ export const CARD_METHODS = {
   picture: "cards.picture",
   /** `OpenAgentRequest` → `OpenAgentAnswer`: brings the terminal of the agent that wrote a card to the front. */
   openAgent: "cards.openAgent",
+  /** `ReviewRequest` → `ReviewAnswer`: a card's frame tells how long the card has been in front of the Owner. */
+  review: "cards.review",
 } as const;
 
 /** Published when cards change, whoever changed them, or an answer's delivery does; its payload is `CardsChanged`. */
@@ -183,6 +187,7 @@ export type ReadAnswer =
       /** The number of the pull request the card's task has open now, which its Discard closes. */
       pullRequest: number | null;
       openAgent: AgentReach;
+      times: CardTimes;
     }
   | { status: "newer" | "broken"; reason: string }
   | { status: "missing" };
@@ -195,6 +200,13 @@ export type OpenAgentAnswer =
   | { status: "opened"; tabId: string }
   /** There is no session to go to, or Pomade refused; the reason is for a person. */
   | { status: "unavailable"; reason: string };
+
+/**
+ * One span in which the card was in front of the Owner without a break. The frame names it by `view` and tells of it
+ * again while it goes on, each time whole, then once with `over`.
+ */
+export type ReviewRequest = Scope & { cardId: string; view: string; from: number; to: number; over: boolean };
+export type ReviewAnswer = { status: "kept" | "missing" };
 
 /**
  * The Owner's answer: a button of the card's own, the app's Decline or a note's button, with the words of

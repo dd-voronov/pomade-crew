@@ -274,6 +274,23 @@ describe("another caller", () => {
   });
 });
 
+describe("cards.review", () => {
+  it("keeps how long the card was in front of the Owner, and the card's times have it", async () => {
+    const { store, told, call } = await service();
+    const { cardId } = (await call("cards.emit", { caller, params })) as { cardId: string };
+    const about = { projectId: "quizlab", cardId, view: "v1" };
+    told.length = 0;
+    // The frame's clock may be ahead of the backend's.
+    expect(await call("cards.review", { ...about, from: NOW - 5000, to: NOW + 1000, over: true })).toEqual({ status: "kept" });
+    expect(await call("cards.read", { cardId })).toMatchObject({ times: { raisedAt: NOW, firstShownAt: NOW - 5000, answeredAt: null, reviewing: 5000 } });
+    expect(await call("cards.review", { ...about, cardId: "card-shelf-rice", from: 1, to: 2, over: true })).toEqual({ status: "missing" });
+    await expect(call("cards.review", { ...about, from: 1.5, to: 2, over: true })).rejects.toMatchObject({ code: "invalid-params" });
+    // Nobody reads the cards again for it.
+    expect(told).toEqual([]);
+    expect(store.files.paths()).toHaveLength(1);
+  });
+});
+
 describe("Open agent", () => {
   /** Asks for the agent of a card on file, `null` when this Mac kept nothing about it. */
   const open = async (given: Service, over: Partial<typeof AGENT> | null = {}): Promise<{ reach: JsonValue; answer: JsonValue }> => {

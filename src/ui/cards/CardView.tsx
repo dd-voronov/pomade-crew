@@ -71,6 +71,8 @@ export type CardViewProps = {
   onOpenPicture: (src: string) => void;
   onOpenPictureInTab: (src: string) => void;
   onOpenLink?: (href: string) => void;
+  /** The user did something in the body, whose events do not reach the page. */
+  onActed?: () => void;
 };
 
 const NO_PICKS: [] = [];
@@ -106,6 +108,7 @@ export function CardView({
   onOpenPicture,
   onOpenPictureInTab,
   onOpenLink,
+  onActed,
 }: CardViewProps): ReactElement {
   const { card, revision } = saved;
   const open = saved.state === "open";
@@ -271,6 +274,7 @@ export function CardView({
                   onOpenLink={onOpenLink}
                   onOpenPicture={onOpenPicture}
                   onPictureMenu={openMenu}
+                  onActed={onActed}
                 />
                 {hasScript(card.body) && <p className={styles.still}>This card has drawings that move by a script. Crew shows them still.</p>}
               </div>

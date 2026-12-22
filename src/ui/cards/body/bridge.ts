@@ -1,4 +1,5 @@
-// The one script that runs in a card's body: Crew's own, told apart from any other by its hash. It tells the
+// Crew's own script in a card's body, told apart from any other by its hash; an open card has the kit's beside it
+// (`pageScript.ts`). It tells the
 // page how tall the body is, what the user pressed and what they answered; the page checks that a message
 // comes from this frame and trusts nothing else in it.
 
@@ -40,7 +41,9 @@ export type BodyCommand =
   | { type: "fill"; answers: CardAnswer[] }
   | { type: "read"; seq: number }
   /** Go to the first question that still needs an answer. */
-  | { type: "showUnanswered" };
+  | { type: "showUnanswered" }
+  /** Nothing is selected any more. */
+  | { type: "deselect" };
 
 /**
  * The script. `data-crew-locked` on the root turns the body's controls off, and `data-crew-picks` holds the
@@ -72,6 +75,11 @@ ${QUESTIONS_SCRIPT}
       report();
     } else if (command?.type === "read") report(command.seq);
     else if (command?.type === "showUnanswered") showUnanswered();
+    else if (command?.type === "deselect") getSelection()?.removeAllRanges();
+  });
+  // From the kit's script: where the mark is that the page asked for.
+  addEventListener("crew-reveal", ({ detail }) => {
+    if (detail) send({ type: "reveal", top: detail.top, height: detail.bottom - detail.top });
   });
   const inControl = (picture) => picture.closest("a, button, summary, label") !== null;
   const pictureOf = ({ target }) => {
@@ -86,6 +94,15 @@ ${QUESTIONS_SCRIPT}
       send({ type: "acted" });
     }, { passive: true, capture: true });
   }
+  // The click that ends the selecting of text presses nothing: no link, no option, no fold.
+  const SELECTING = 4;
+  let downAt;
+  addEventListener("pointerdown", ({ clientX, clientY }) => { downAt = { x: clientX, y: clientY }; }, true);
+  addEventListener("click", (event) => {
+    if (event.detail === 0 || !downAt || Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) < SELECTING || getSelection()?.isCollapsed !== false) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   addEventListener("click", (event) => {
     const link = event.target.closest?.("a, area");
     if (link) {
@@ -124,4 +141,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-tEk+Q0Rf1eXKg+gWfgck6+0nrw0KiUc9umFT+dtG+j4=";
+export const BRIDGE_HASH = "sha256-4jSWycil18hPbeGC9pcofrqJvsS9vqXVQWGcUqI1/+c=";

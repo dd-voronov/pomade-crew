@@ -7,14 +7,14 @@
   height: 100%;
 }
 
-/* The card and its thread are one surface with a line between them. */
+/* The card's text and its conversation are one surface with a line between them. */
 .card {
   --side: 20px;
-  --foot-side: var(--space-4);
 
-  flex: none;
   position: relative;
   display: flex;
+  flex-direction: column;
+  max-width: 100%;
   max-height: 100%;
   min-height: 200px;
   border: 1px solid var(--border);
@@ -23,70 +23,51 @@
   box-shadow: var(--shadow-2);
 }
 
-.main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.thread {
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-}
-
-/* Level with the card's head. */
-.thread h2 {
-  flex: none;
-  margin: var(--space-4) var(--side) var(--space-2);
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-normal);
-  letter-spacing: 0.06em;
-  line-height: 20px;
-  text-transform: uppercase;
-}
-
-.segments,
-.threadInPlace {
-  flex: none;
-  margin-top: var(--space-3);
-}
-
-.segments {
-  padding: 0 var(--side);
-}
-
-.threadInPlace {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+/* The conversation takes all the height there is, so the card stays as tall while it grows. */
+.card[data-talk] {
+  height: 100%;
 }
 
 .head {
   flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
-  height: 20px;
-  margin: var(--space-4) var(--side) 0;
+  min-height: 24px;
+  margin: var(--space-3) var(--side) 6px;
+  user-select: none;
 }
 
+/* The name is as wide as its words, and the head is dragged by what is beside them. */
 .meta {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  display: flex;
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
+}
+
+.meta > * {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.meta > button {
+  cursor: pointer;
+}
+
+.meta > button:hover {
+  color: var(--badge-fg);
+  text-decoration: underline;
 }
 
 .time {
@@ -94,52 +75,140 @@
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
+  line-height: normal;
   font-variant-numeric: tabular-nums;
 }
 
-.outcome,
 .refusal {
   flex: none;
-  margin: var(--space-3) var(--side) 0;
+  margin: var(--space-1) var(--side) var(--space-2);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--active-bg);
-  color: var(--text-muted);
+  background: var(--warning-soft);
+  color: var(--text);
   font-size: var(--fs-sm);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
 
-.outcome > p {
+.columns {
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: 0;
+  flex-direction: column;
+  container: card / inline-size;
 }
 
-.outcome > p > span {
+.card:is([data-talk], [data-popup]) .columns {
   flex: 1;
-  min-width: 0;
 }
 
-.outcome strong {
-  color: var(--text);
+.grid {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template: "text" minmax(0, 1fr) "side" auto "closed" auto / minmax(0, 1fr);
+}
+
+.card:is([data-talk], [data-popup]) .grid {
+  flex: 1;
+}
+
+/* Beside a terminal or in a narrow tab the conversation is under the card's text, and in line with it. */
+.grid[data-talk] {
+  --talk-side: var(--side);
+
+  grid-template-rows: minmax(0, 5fr) minmax(0, 6fr) auto;
+}
+
+.main {
+  grid-area: text;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.side {
+  grid-area: side;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.side > footer {
+  flex: none;
+  padding: var(--space-3) var(--side);
+}
+
+.grid[data-talk] > .side > footer {
+  padding-inline: var(--talk-side);
+  border-top: 1px solid var(--border);
+}
+
+.closed {
+  grid-area: closed;
+  padding: var(--space-3) var(--side);
+  border-top: 1px solid var(--border);
+}
+
+/* Beside the card's text, where that keeps some 390 px. */
+@container card (min-width: 680px) {
+  .grid[data-talk] {
+    --talk-side: var(--space-4);
+
+    grid-template: "text side" minmax(0, 1fr) "closed side" auto / minmax(0, 1fr) clamp(288px, 40cqw, 360px);
+  }
+
+  .grid[data-talk] > .side {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  /* With the foot in the other column, the card's corner is theirs. */
+  .grid[data-talk] :is(.fade, .hint) {
+    border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+  }
+}
+
+.talkHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 calc(var(--talk-side) - var(--space-2)) 0 var(--talk-side);
+}
+
+.talkHead h2 {
+  margin: 0;
+  font-size: var(--fs-base);
   font-weight: var(--fw-semibold);
 }
 
-.refusal {
-  background: var(--warning-soft);
-  color: var(--text);
+.talkHead button {
+  font-size: 14px;
+  line-height: 1;
 }
 
-.outcome + .refusal {
-  margin-top: var(--space-2);
+/* What comment mode waits for, at the foot of the card's text. */
+.hint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) 14px var(--space-1) var(--side);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+  font-size: var(--fs-sm);
 }
 
 .titleRow {
   position: relative;
   flex: none;
-  padding: var(--space-2) var(--side) 0;
+  padding: 2px var(--side) 0;
 }
 
 .title {
@@ -153,7 +222,7 @@
 /* Over the body and its fade, so a dot's note is never cut. */
 .chart {
   position: absolute;
-  top: var(--space-2);
+  top: 2px;
   right: var(--side);
   z-index: 1;
 }
@@ -165,14 +234,6 @@
   display: flex;
   flex-direction: column;
   margin-top: var(--space-3);
-}
-
-/* Behind the thread the body keeps its width, its place and what was picked in it. */
-.bodyArea[data-behind] {
-  flex: 0 0 0;
-  margin: 0;
-  overflow: hidden;
-  visibility: hidden;
 }
 
 .body {
@@ -214,7 +275,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  padding: 8px var(--foot-side) 7px var(--side);
+  padding: 8px var(--side) 7px var(--side);
   border-top: 1px solid var(--border);
 }
 
@@ -240,105 +301,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-.comment {
-  flex: none;
-  padding: var(--space-3) var(--foot-side) 0;
-  border-top: 1px solid var(--border);
-}
-
-.comment textarea {
-  display: block;
-  width: 100%;
-  min-height: 32px;
-  /* Five lines, then it scrolls. */
-  max-height: 112px;
-  padding: 5px var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--panel-raised);
-  line-height: 20px;
-  field-sizing: content;
-  resize: none;
-}
-
-.comment textarea::placeholder {
-  color: var(--text-faint);
-}
-
-.comment textarea:focus {
-  border-color: var(--accent);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -1px;
-}
-
-.comment textarea:read-only {
-  border-color: var(--border);
-  background: var(--panel);
-  color: var(--text-muted);
-}
-
-.actions {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--foot-side) var(--space-4);
-}
-
-/* Between the quiet buttons and the card's own, beside the one it holds. */
-.toAnswer {
-  flex: 1;
-  align-self: center;
-  padding-inline: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  text-align: end;
-  white-space: nowrap;
-}
-
 /* In a popup the card is the popup: as tall as it, with the popup's buttons at its head's end. */
 .card[data-popup] {
   --side: 18px;
-  --foot-side: 14px;
 
   height: 100%;
   border-color: var(--border-strong);
 }
 
 .card[data-popup] .head {
-  align-items: center;
-  height: auto;
   min-height: 40px;
   margin: 0;
   padding: 6px var(--space-2) 6px var(--side);
-}
-
-.card[data-popup] .titleRow {
-  padding-top: 2px;
-}
-
-.card[data-popup] .chart {
-  top: 2px;
-}
-
-.card[data-popup] .actions {
-  padding-block: 10px var(--space-3);
-}
-
-.card[data-popup] .thread h2 {
-  margin-top: 10px;
-}
-
-.task {
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-
-.task:hover {
-  color: var(--badge-fg);
-  text-decoration: underline;
 }

@@ -6,8 +6,8 @@ export type ButtonProps = {
   children: ReactNode;
   /** What a press does; without it the button is off. */
   onPress?: (() => void) | undefined;
-  /** The one button a user most likely wants is `primary`; a quiet way out is `ghost`; `stop` confirms what cannot be taken back. */
-  look?: "plain" | "primary" | "danger" | "ghost" | "stop" | undefined;
+  /** The one button a user most likely wants is `primary`; a quiet way out is `ghost`; `lit` is one that has something to send; `stop` confirms what cannot be taken back. */
+  look?: "plain" | "primary" | "danger" | "ghost" | "lit" | "stop" | undefined;
   size?: "regular" | "small";
   /** It holds an icon alone; `name` says what it is. */
   square?: boolean;
@@ -17,13 +17,15 @@ export type ButtonProps = {
   hint?: string | undefined;
   /** Its name for a screen reader, where the words on it need the row they stand in; it has those words in it. */
   name?: string;
+  /** It turns something on and off: whether that is on. */
+  pressed?: boolean;
   /** It shows and hides something: whether that is shown, and its id. */
   expands?: { id: string; open: boolean };
 };
 
-export function Button({ children, onPress, look = "plain", size = "regular", square, held = false, hint, name, expands }: ButtonProps): ReactElement {
+export function Button({ children, onPress, look = "plain", size = "regular", square, held = false, hint, name, pressed, expands }: ButtonProps): ReactElement {
   return (
-    <button type="button" className={styles.button} data-look={look} data-size={size} data-square={square || undefined} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
+    <button type="button" className={styles.button} data-look={look} data-size={size} data-square={square || undefined} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-pressed={pressed} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
       {children}
     </button>
   );

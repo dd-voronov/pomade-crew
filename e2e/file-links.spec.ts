@@ -72,7 +72,7 @@ test("a reply under a card links its files", async ({ crew }) => {
   expect(stdout).toContain("No file is at docs/old.md");
   await crew.panel.getByRole("button", { name: /plan is ready/ }).click();
   await expect.poll(() => crew.fake.appTabs.some(({ icon }) => icon === undefined)).toBe(true);
-  await crew.tab().getByRole("log", { name: "Thread" }).getByRole("link", { name: "docs/limits.md" }).click();
+  await crew.tab().getByRole("log", { name: "Conversation" }).getByRole("link", { name: "docs/limits.md" }).click();
   await expect.poll(() => crew.fake.openedTabs.filter(({ kind }) => kind === "file")).toHaveLength(1);
 });
 

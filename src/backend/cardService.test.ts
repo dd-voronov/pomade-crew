@@ -244,6 +244,80 @@ describe("answering", () => {
   });
 });
 
+describe("writing under a card", () => {
+  const place = { owner: QUIZLAB, cardId: savedCard("flour").card.id };
+  const ask = { cardId: place.cardId, projectId: "quizlab", revision: 1 };
+  const decision = savedCard("flour", { actions: CHOICES });
+  const note = { kind: "paragraph", label: "", heading: "", path: "p", quote: "One bag left.\nMerge it.", comment: "Buy two." };
+  const withCard = async (tasks?: CardTasks): Promise<Service> => {
+    const given = await service(undefined, undefined, tasks);
+    given.store.files.put(decision);
+    given.store.index.followAll();
+    return given;
+  };
+
+  it("adds a line to the thread, tells it, hands its text over, and leaves the card open", async () => {
+    const { store, told, handed, call } = await withCard();
+    expect(await call("cards.comment", { ...ask, words: " Two things. ", notes: [note] })).toEqual({ status: "sent", number: 1 });
+    expect(store.files.read(place)).toEqual({ status: "ok", saved: decision });
+    const line = "Two things.\n\n> [1] paragraph\n> One bag left.\n> Merge it.\nBuy two.";
+    expect(store.files.thread(place)).toMatchObject([{ kind: "message", message: { who: "captain", text: line, at: NOW } }]);
+    expect(told).toEqual([{ cards: [place] }]);
+    expect(handed).toEqual([{ place, text: expect.stringContaining("One bag left.\n> Merge it.\nBuy two.") }]);
+    // A send whose answer was lost is made again.
+    expect(await call("cards.comment", { ...ask, words: "Two things.", notes: [note] })).toEqual({ status: "sent", number: 1 });
+    expect(handed).toHaveLength(1);
+    expect(await call("cards.comment", { ...ask, words: "And milk." })).toEqual({ status: "sent", number: 2 });
+    expect(handed).toHaveLength(2);
+  });
+
+  it("sends a held crewmate on with what it was told first", async () => {
+    const taskId = decision.card.taskId ?? "";
+    const { handed, call } = await withCard({ ...NO_TASKS, ownersWords: (id) => (id === taskId ? "The pause is over." : undefined) });
+    await call("cards.comment", { ...ask, words: "Go on." });
+    expect(handed.map(({ text }) => text)).toEqual([...(taskId === "" ? [] : ["The pause is over."]), expect.stringMatching(/\nGo on\.$/)]);
+  });
+
+  it("gives the first mate what is written under a card of its own, as the Owner's act", async () => {
+    const owner = { kind: "group", id: "g-study" } as const;
+    const own = savedCard("flour", { actions: CHOICES }, { owner });
+    const answered: unknown[] = [];
+    const acted: unknown[] = [];
+    const { store, handed, call } = await service(undefined, undefined, { ...NO_TASKS, mates: { ...NO_TASKS.mates, answer: (at, text) => void answered.push([at, text]) }, ownerActed: (at) => void acted.push(at) });
+    store.files.put(own);
+    store.index.followAll();
+    const at = { owner, cardId: own.card.id };
+    expect(await call("cards.comment", { cardId: own.card.id, revision: 1, words: "Go on." })).toEqual({ status: "sent", number: 1 });
+    expect(answered).toEqual([[at, expect.stringMatching(/\nGo on\.$/)]]);
+    expect(acted).toEqual([at]);
+    expect(handed).toEqual([]);
+  });
+
+  it("puts the notes that came with an answer in the thread and in the answer's text", async () => {
+    const { store, handed, call } = await withCard();
+    expect(await call("cards.answer", { ...ask, button: "buy", words: "Yes.", notes: [note] })).toMatchObject({ status: "answered", saved: { answered: { words: "Yes." } } });
+    expect(store.files.thread(place)).toMatchObject([{ message: { who: "captain", text: "> [1] paragraph\n> One bag left.\n> Merge it.\nBuy two.", at: NOW } }]);
+    expect(handed).toEqual([{ place, text: expect.stringMatching(/Buy flour[^]*With the answer the captain sent a note[^]*\n> Merge it\.\nBuy two\.$/) }]);
+    expect(await call("cards.comment", { ...ask, words: "Wait." })).toEqual({ status: "refused", reason: "The card is already answered." });
+    expect(handed).toHaveLength(1);
+  });
+
+  it("writes no notes with an answer that is refused", async () => {
+    const { store, call } = await withCard();
+    expect(await call("cards.answer", { ...ask, button: "sell", notes: [note] })).toMatchObject({ status: "refused" });
+    expect(store.files.thread(place)).toEqual([]);
+  });
+
+  it("takes nothing blank, too long or of another shape", async () => {
+    const { store, handed, call } = await withCard();
+    for (const wrong of [{}, { words: " " }, { words: "x".repeat(4001) }, { notes: "x" }, { notes: [{ ...note, comment: "" }] }, { notes: Array.from({ length: 21 }, () => note) }, { words: "Hi", revision: "1" }]) {
+      await expect(call("cards.comment", { ...ask, ...wrong } as JsonValue)).rejects.toMatchObject({ code: "invalid-params" });
+    }
+    expect(await call("cards.comment", { ...ask, cardId: "card-none", words: "Hi" })).toEqual({ status: "missing" });
+    expect([store.files.thread(place), handed]).toEqual([[], []]);
+  });
+});
+
 describe("another caller", () => {
   const READS: string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
   const flour = savedCard("flour", { actions: CHOICES });

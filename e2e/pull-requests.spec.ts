@@ -76,7 +76,7 @@ test("the card opens a pull request, and Merge waits for its checks and merges i
   expect(await hub.git("rev-list", "--count", `main..${at.branch}`)).toBe("1");
   at.rest();
   const card = await openCard(crew);
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard", "Merge the pull request"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard", "Merge the pull request", "Chat"]);
   await button(card, "Merge the pull request").click();
   await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(AGAIN);
   expect(hub.pull()?.state).toBe("OPEN");
@@ -244,7 +244,7 @@ test.describe("an account that may not merge", () => {
     await at.show(WORDS);
     at.rest();
     const card = await openCard(crew);
-    await expect(card.locator("footer").getByRole("button")).toHaveText(["Done"]);
+    await expect(card.locator("footer").getByRole("button")).toHaveText(["Done", "Chat"]);
     const [pull] = hub.read().pulls[UPSTREAM] ?? [];
     expect(pull).toMatchObject({ number: 1, state: "OPEN", from: GITHUB_PROJECT });
     await button(card, "Done").click();

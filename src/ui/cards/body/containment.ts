@@ -27,9 +27,9 @@ export const FORBIDDEN_SANDBOX_TOKENS = [
 export const IMAGE_SOURCE = "data:";
 
 /**
- * The body document's policy. One script runs, Crew's bridge, by its hash; every other way to the network
+ * The body document's policy. Only the scripts with these hashes run, which are Crew's; every other way to the network
  * inherits `default-src 'none'`. A frame's own policy does not stop it from navigating itself, so Crew's page
  * allows its frames no address (`frame-src` in `index.html`).
  */
-export const bodyPolicy = (bridgeHash: string): string =>
-  `default-src 'none'; style-src 'unsafe-inline'; img-src ${IMAGE_SOURCE}; script-src '${bridgeHash}'`;
+export const bodyPolicy = (...scripts: readonly string[]): string =>
+  `default-src 'none'; style-src 'unsafe-inline'; img-src ${IMAGE_SOURCE}; script-src ${scripts.map((hash) => `'${hash}'`).join(" ")}`;

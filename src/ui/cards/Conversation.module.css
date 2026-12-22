@@ -1,0 +1,85 @@
+.list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--talk-side) var(--space-3);
+}
+
+.list:focus-visible {
+  outline-offset: -2px;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  margin-top: var(--space-3);
+}
+
+.message:first-child {
+  margin-top: var(--space-1);
+}
+
+.message > b {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 20px;
+}
+
+.message[data-who="captain"] > b {
+  color: var(--badge-fg);
+}
+
+.message p {
+  margin: 0;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The app is no party to the talk: its whole line is quiet. */
+.message[data-who="host"] :is(b, p) {
+  color: var(--text-faint);
+}
+
+/* Not selected, so words copied from a line do not end in its time. */
+.message time {
+  margin-left: var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.message blockquote {
+  margin-top: var(--space-1);
+}
+
+.message blockquote:first-child {
+  margin-top: 1px;
+}
+
+.message p + blockquote {
+  margin-top: 10px;
+}
+
+.after {
+  margin: var(--space-3) 0 0;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.unsent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > :empty + .unsent > :first-child {
+  margin-top: var(--space-1);
+}

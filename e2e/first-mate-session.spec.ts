@@ -307,3 +307,21 @@ test("Start fresh goes on from the summary of the conversation before it, which 
   await expect(crew.page.getByText("Noted: Thursdays only.")).toBeVisible();
   await crew.page.screenshot({ path: info.outputPath("past-open.png") });
 });
+
+test("a comment on the first mate's own card reaches it as the Owner's words, and the card stays open", async ({ crew }) => {
+  test.slow();
+  const screen = await screenOf(crew);
+  const mate = await begin(crew, screen, "Hello");
+  await does(crew.card(["emit", "--id", "plan", ...DECISION.slice(DECISION.indexOf("--title"))], env(mate)));
+  crew.fake.updateAgentTab(mate, { state: "idle" });
+  await screen.getByRole("complementary", { name: "Waiting on you" }).getByRole("button", { name: /flour supplier/ }).click();
+  const card = screen.getByRole("article", { name: /flour supplier/ });
+  await card.getByRole("textbox", { name: "Anything to add?" }).fill("Is the old mill still open?");
+  await card.getByRole("button", { name: "Chat" }).click();
+  await expect.poll(() => textsTo(crew, mate).at(-1)).toMatch(/\[captain\][\s\S]*Is the old mill still open\?/);
+  await expect(card.getByRole("log", { name: "Conversation" })).toContainText("Is the old mill still open?");
+  crew.fake.updateAgentTab(mate, { state: "working" });
+  await does(crew.card(["reply", "--card-id", "plan", "--answers-message", "1", "--text", "Until January."], env(mate)));
+  await expect(card.getByRole("log", { name: "Conversation" }).locator("[data-who]").last()).toHaveText(/^mateUntil January\./);
+  await expect(card.getByRole("button", { name: "Go with these" })).toBeVisible();
+});

@@ -69,12 +69,12 @@ export function answerWords(saved: SavedCard, answered: CardAnswered): string {
 }
 
 /**
- * The text for the agent that wrote the card: never blank, never starting with "/", at most
- * `AGENT_PROMPT_MAX` characters, the most `agentTabs.sendText` takes. When it would be longer, answers to
+ * The text for the agent that wrote the card: never blank, never starting with "/", at most `max` characters,
+ * by itself the most `agentTabs.sendText` takes. When it would be longer, answers to
  * the body's questions give way first, the longest first and each whole; then the end of the captain's
  * words. The text then says so.
  */
-export function answerText(saved: SavedCard, answered: CardAnswered): string {
+export function answerText(saved: SavedCard, answered: CardAnswered, max = AGENT_PROMPT_MAX): string {
   const { id } = saved.card;
   const { words, answers: all } = sentWith(answered);
   const textWith = (answers: readonly CardAnswer[], kept: string): string => {
@@ -94,7 +94,7 @@ export function answerText(saved: SavedCard, answered: CardAnswered): string {
   const kept = (): CardAnswer[] => all.filter((answer) => !given.has(answer));
   let text = textWith(all, words);
   for (const answer of longestFirst) {
-    if (text.length <= AGENT_PROMPT_MAX) return text;
+    if (text.length <= max) return text;
     given.add(answer);
     text = textWith(kept(), words);
   }
@@ -102,10 +102,10 @@ export function answerText(saved: SavedCard, answered: CardAnswered): string {
   // One character may take six in the text (a control character is escaped there), so each pass cuts a sixth
   // of the excess: the words keep all there is room for.
   let length = words.length;
-  while (text.length > AGENT_PROMPT_MAX && length > 0) {
-    length = Math.max(0, length - Math.max(1, Math.ceil((text.length - AGENT_PROMPT_MAX) / 6)));
+  while (text.length > max && length > 0) {
+    length = Math.max(0, length - Math.max(1, Math.ceil((text.length - max) / 6)));
     text = textWith([], cutText(words, length));
   }
   // A title or a label past every limit of the card's checks, from a file edited by hand.
-  return cutText(text, AGENT_PROMPT_MAX);
+  return cutText(text, max);
 }

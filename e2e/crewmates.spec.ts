@@ -209,6 +209,7 @@ async function atWork(crew: CrewWorld, more: string[] = []): Promise<{ key: stri
   const { tabId } = (await taskIn(crew, key)).crewmate;
   crew.fake.updateAgentTab(tabId, { sessionId: "c-1", state: "working" }, "first");
   await expect.poll(async () => (await taskIn(crew, key)).crewmate.sessionId).toBe("c-1");
+  await expect.poll(async () => (await historyOf(crew, key)).at(-1)).toMatchObject({ kind: "state", state: "working" });
   return { key, tabId };
 }
 const historyOf = async (crew: CrewWorld, key: string): Promise<Record<string, unknown>[]> =>

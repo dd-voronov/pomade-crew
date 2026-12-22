@@ -432,6 +432,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
         leftOut: [],
         pullRequest: null,
         openAgent: { possible: true },
+        agentWorks: false,
         times: { raisedAt: cardIndexEntry(found.saved).createdAt, firstShownAt: null, answeredAt: cardIndexEntry(found.saved).closedAt, reviewing: 0, whole: true },
       };
       return sent(answer);

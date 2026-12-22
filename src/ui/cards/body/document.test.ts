@@ -5,6 +5,7 @@ import { afterMergeStrip } from "./afterMerge";
 import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy, FORBIDDEN_SANDBOX_TOKENS, FRAME_SANDBOX } from "./containment";
 import { bodyDocument, withPictures } from "./document";
+import { PAGE_SCRIPT, PAGE_SCRIPT_HASH } from "./pageScript";
 
 const made = (parts: Partial<Parameters<typeof bodyDocument>[0]> = {}): string => bodyDocument({ body: "<p>Flour</p>", strip: { lead: "", trail: "" }, locked: true, ...parts });
 
@@ -21,6 +22,15 @@ describe("the containment of a card's body", () => {
     const order = [`content="${bodyPolicy(BRIDGE_HASH)}"`, "<style>", BRIDGE_SCRIPT, "steal()"].map((part) => document.indexOf(part));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order[0]).toBeGreaterThan(0);
+  });
+
+  it("lets the kit's page script run in an open card, by its hash and before the bridge", () => {
+    expect(bodyPolicy("sha256-x", "sha256-y")).toMatch(/; script-src 'sha256-x' 'sha256-y'$/);
+    const document = made({ locked: false, body: "<script>steal()</script>" });
+    const order = [`content="${bodyPolicy(PAGE_SCRIPT_HASH, BRIDGE_HASH)}"`, PAGE_SCRIPT, BRIDGE_SCRIPT, "steal()"].map((part) => document.indexOf(part));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+    expect(made()).not.toContain(PAGE_SCRIPT);
   });
 });
 

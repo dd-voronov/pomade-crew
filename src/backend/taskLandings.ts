@@ -9,6 +9,7 @@ import { type CardPlace, cardPaths, NOTE_DONE_ACTION_ID, type SavedCard, settleE
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { CardLanding, CardLeftOut, CardsChanged } from "../cards/api.ts";
+import { saidWithPress } from "../cards/commentText.ts";
 import { PORTED_WORDS as PRESS } from "../process/ported/core/orchestrator/cardActions.ts";
 import type { CardEvent, TaskEvent } from "../tasks/api.ts";
 import type { StaysWhy } from "../tasks/stays.ts";
@@ -168,8 +169,12 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
   /** What the Owner said with the press. */
   const wordsOf = ({ place }: Landing): string | undefined => {
     const read = store.files.read(place);
-    const last = store.files.thread(place).flatMap((entry) => (entry.kind === "version" && entry.saved.state === "answered" ? [entry.saved.answered] : [])).at(-1);
-    return (read.status === "ok" && read.saved.state === "answered" ? read.saved.answered : last)?.words;
+    const thread = store.files.thread(place);
+    const last = thread.flatMap((entry) => (entry.kind === "version" && entry.saved.state === "answered" ? [entry.saved.answered] : [])).at(-1);
+    const answered = read.status === "ok" && read.saved.state === "answered" ? read.saved.answered : last;
+    // `cards.answer` writes the notes that came with an answer at the answer's own time.
+    const notes = thread.flatMap((entry) => (entry.kind === "message" && entry.message.who === "captain" && entry.message.at === answered?.at ? [entry.message.text] : [])).at(-1);
+    return saidWithPress(place.cardId, answered?.words, notes);
   };
 
   const uncommitted = async ({ worktree, repo, branch }: BranchPlace): Promise<Hindrance | undefined> => {

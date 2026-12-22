@@ -1,0 +1,33 @@
+.outcome {
+  color: var(--text-muted);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.outcome > p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.outcome > p + p {
+  font-size: var(--fs-sm);
+}
+
+.outcome > p > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.outcome strong {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.time {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}

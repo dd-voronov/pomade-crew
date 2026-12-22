@@ -150,7 +150,7 @@ test("a decision: a question that needs an answer holds the default button, and 
   const card = await openCard(crew, /January order/);
   const body = bodyOf(crew);
   const go = card.getByRole("button", { name: "Order it" });
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline", "Ask me on Friday", "Order it"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline", "Ask me on Friday", "Order it", "Chat"]);
 
   // What is recommended is tagged and not picked; what may be skipped has a default.
   await expect(body.locator("label[data-crew-tag=Recommended]")).toHaveText(["Old Mill Flour"]);
@@ -204,9 +204,9 @@ test("a decision: a question that needs an answer holds the default button, and 
   for (const name of ["Two bags", "Yeast", "Sea salt"]) await expect(body.getByLabel(name)).toBeChecked();
   await expect(body.getByLabel("Which day?", { exact: true })).toHaveValue("mon");
   for (const control of await body.locator("input, select").all()) await expect(control).toBeDisabled();
-  await expect(card.getByLabel("Anything to add?")).toHaveValue("Before ten, please.");
-  await expect(card.getByLabel("Anything to add?")).not.toBeEditable();
-  for (const button of await card.locator("footer").getByRole("button").all()) await expect(button).toBeDisabled();
+  await expect(card.getByRole("log", { name: "Conversation" })).toContainText("youBefore ten, please.");
+  await expect(card.getByLabel("Anything to add?")).toHaveCount(0);
+  for (const name of ["Order it", "Chat", "Comment"]) await expect(card.getByRole("button", { name, exact: true })).toHaveCount(0);
 });
 
 test("Decline waits for no question; a merge and a note's Got it are answers too", async ({ crew }) => {
@@ -219,7 +219,7 @@ test("Decline waits for no question; a merge and a note's Got it are answers too
   await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Merge the branch");
   expect((await answered(merge)).saved.answered?.button.label).toBe("Merge the branch");
   const opened = await openCard(crew, /storefront/);
-  await expect(opened.locator("footer").getByRole("button")).toHaveText(["Got it"]);
+  await expect(opened.locator("footer").getByRole("button")).toHaveText(["Got it", "Chat"]);
   await opened.getByRole("button", { name: "Got it" }).click();
   await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Got it");
   expect((await answered(note)).saved.answered?.button.label).toBe("Got it");
@@ -332,90 +332,75 @@ test("Open agent goes off and on with the agent's tab, with no change of the car
   await expect.poll(() => crew.fake.focusedAgentTabs).toEqual([tabId]);
 });
 
-test("a card's thread stands beside it, grows as the agent replies, and stays on the answered card", async ({ crew }) => {
+test("a card's conversation stands beside it, grows as the agent replies, and stays on the answered card", async ({ crew }) => {
   await crew.put(DECISION);
   const card = await openCard(crew, /flour supplier/);
-  const thread = card.getByRole("log", { name: "Thread" });
+  const said = card.getByRole("log", { name: "Conversation" });
   await expect(card.getByRole("button", { name: "Go with these" })).toBeVisible();
-  await expect(thread).toHaveCount(0);
+  await expect(said).toHaveCount(0);
 
   const body = bodyOf(crew);
   await body.getByRole("radio", { name: /Grain/ }).check();
+  await card.getByLabel("Anything to add?").pressSequentially("Which one ");
   await crew.put(withReply(DECISION, "Added the delivery days.\nThe prices are the same."));
-  await expect(thread.locator("p")).toHaveText([/^Added the delivery days\.\nThe prices are the same\.\d\d:\d\d$/]);
-  await expect(thread.getByText("agent", { exact: true })).toBeVisible();
+  await expect(said.locator("p")).toHaveText([/^Added the delivery days\.\nThe prices are the same\.\d\d:\d\d$/]);
+  await expect(said.getByText("crew", { exact: true })).toBeVisible();
+  // The foot has gone to the column with the words in it, and the keyboard with them.
+  await crew.page.keyboard.type("is cheaper?");
+  await expect(card.getByLabel("Anything to add?")).toHaveValue("Which one is cheaper?");
+  await card.getByLabel("Anything to add?").fill("");
   await crew.put(withReply(DECISION, "Old Mill has the bags again."));
-  await expect(thread.locator("p")).toHaveCount(2);
-  await expect(thread.locator("p").last()).toContainText("Old Mill has the bags again.");
+  await expect(said.locator("p")).toHaveCount(2);
+  await expect(said.locator("p").last()).toContainText("Old Mill has the bags again.");
   await expect(body.getByRole("radio", { name: /Grain/ })).toBeChecked();
 
-  // One surface, 560 px of card and the thread at its right, as high as the card.
+  // One surface: some 560 px of card and the conversation at its right, down to the card's foot.
   const [whole, column] = [await boxOf(card), await boxOf(card.getByRole("complementary"))];
-  expect(whole.width - column.width).toBeCloseTo(560, 0);
+  expect(whole.width - column.width).toBeCloseTo(560, -1);
   expect(column.x + column.width).toBeCloseTo(whole.x + whole.width - 1, 0);
-  expect(column.height).toBeCloseTo(whole.height - 2, 0);
+  expect(column.y + column.height).toBeCloseTo(whole.y + whole.height - 1, 0);
 
   await aMoment(crew.page);
   await card.getByRole("button", { name: "Go with these" }).click();
   await expect(card.getByText(/^You chose/)).toBeVisible();
-  await expect(thread.locator("p")).toHaveCount(2);
+  await expect(said.locator("p")).toHaveCount(2);
 });
 
-test("a long thread scrolls by itself: it follows new lines, and stays where the user reads", async ({ crew }) => {
+test("a long conversation scrolls by itself: it follows new lines, and stays where the user reads", async ({ crew }) => {
   await crew.put(NOTE);
   const words = (line: number) => `Line ${line}. ${"The basket and the opening hours are in one row now. ".repeat(6)}`;
   for (let line = 1; line <= 9; line++) await crew.put(withReply(NOTE, words(line)));
   const card = await openCard(crew, /storefront/);
-  const thread = card.getByRole("log", { name: "Thread" });
-  await expect(thread.getByText(/^Line 9\./)).toBeInViewport({ ratio: 1 });
-  await expect(thread.getByText(/^Line 1\./)).not.toBeInViewport();
+  const list = card.getByRole("region", { name: "Messages" });
+  await expect(list.getByText(/^Line 9\./)).toBeInViewport({ ratio: 1 });
+  await expect(list.getByText(/^Line 1\./)).not.toBeInViewport();
   await crew.put(withReply(NOTE, words(10)));
-  await expect(thread.getByText(/^Line 10\./)).toBeInViewport({ ratio: 1 });
-  await thread.evaluate((element) => element.scrollTo(0, 0));
-  await expect(thread.getByText(/^Line 1\./)).toBeInViewport({ ratio: 1 });
+  await expect(list.getByText(/^Line 10\./)).toBeInViewport({ ratio: 1 });
+  await list.evaluate((element) => element.scrollTo(0, 0));
+  await expect(list.getByText(/^Line 1\./)).toBeInViewport({ ratio: 1 });
   await crew.put(withReply(NOTE, words(11)));
-  await expect(thread.locator("p")).toHaveCount(11);
-  await expect(thread).toHaveJSProperty("scrollTop", 0);
+  await expect(list.locator("p")).toHaveCount(11);
+  await expect(list).toHaveJSProperty("scrollTop", 0);
 });
 
-test("in a narrow tab the thread and the body take turns, and a held button brings the body back", async ({ crew, page }) => {
-  await page.setViewportSize({ width: 800, height: 760 });
-  await crew.put(ORDER);
-  await crew.put(withReply(ORDER, "The yeast is in the list."));
-  const card = await openCard(crew, /January order/);
-  const body = bodyOf(crew);
-  const views = card.getByRole("group", { name: "Card or thread" });
-  const thread = card.getByRole("log", { name: "Thread" });
-  await expect(views.getByRole("button", { name: "Card" })).toHaveAttribute("aria-pressed", "true");
-  await expect(thread).toHaveCount(0);
-  await body.getByRole("checkbox", { name: "Sea salt" }).check();
-  await views.getByRole("button", { name: "Thread · 1" }).click();
-  await expect(thread).toContainText("The yeast is in the list.");
-  await expect(card.locator("iframe")).toBeHidden();
-  await views.getByRole("button", { name: "Card" }).click();
-  await expect(body.getByRole("checkbox", { name: "Sea salt" })).toBeChecked();
-
-  // What the agent says while the card is open comes forward.
-  await crew.put(withReply(ORDER, "The salt too."));
-  await expect(thread).toContainText("The salt too.");
-  await aMoment(crew.page);
-  await card.getByRole("button", { name: "Order it" }).press("Enter");
-  await expect(thread).toHaveCount(0);
-  await expect(body.getByRole("radio", { name: "Old Mill Flour" })).toBeFocused();
-});
-
-test("in a narrow tab a merge card's chart leaves the choice of thread free, and gives way to the thread", async ({ crew, page }) => {
+test("in a narrow tab the conversation is under the card's text, and hiding it gives the text its room", async ({ crew, page }) => {
   await page.setViewportSize({ width: 800, height: 760 });
   await crew.put(MERGE);
   await crew.put(withReply(MERGE, "The phone field takes spaces now."));
   const card = await openCard(crew, /order form/);
+  const column = card.getByRole("complementary", { name: "Conversation" });
+  await expect(column).toContainText("The phone field takes spaces now.");
   await expect(card.locator("[data-risk-chart]")).toBeVisible();
-  await card.getByRole("button", { name: "Thread · 1" }).click();
-  await expect(card.getByRole("log", { name: "Thread" })).toContainText("The phone field takes spaces now.");
-  await expect(card.locator("[data-risk-chart]")).toHaveCount(0);
-  await card.getByRole("button", { name: "Card", exact: true }).click();
-  await expect(card.locator("[data-risk-chart]")).toBeVisible();
-  await expect(bodyOf(crew).getByText(/A customer saw only/)).toBeVisible();
+  const text = card.getByRole("region", { name: "Card" });
+  const [whole, side, shown] = [await boxOf(card), await boxOf(column), await boxOf(text)];
+  expect(side.y).toBeGreaterThanOrEqual(shown.y + shown.height);
+  expect(side.width).toBeCloseTo(whole.width - 2, 0);
+  await card.getByRole("button", { name: "Hide the conversation" }).click();
+  await expect(card.getByTitle("Show the conversation")).toHaveText("crewThe phone field takes spaces now.Show");
+  expect((await boxOf(text)).height).toBeGreaterThan(shown.height + 80);
+  // What the agent says does not take the room back.
+  await crew.put(withReply(MERGE, "And dashes."));
+  await expect(card.getByTitle("Show the conversation")).toContainText("And dashes.");
 });
 
 test("words written on a note go to the agent with Got it", async ({ crew }) => {
@@ -426,8 +411,7 @@ test("words written on a note go to the agent with Got it", async ({ crew }) => 
   await expect(card.getByText("Delivered to the agent")).toBeVisible();
   expect(await crew.saved(id)).toMatchObject({ state: "answered", answered: { button: { label: "Got it" }, words: "Make the hours bold." } });
   expect(crew.fake.sentAgentTexts.map(({ text }) => text)).toEqual([expect.stringContaining("Make the hours bold.")]);
-  await expect(card.getByLabel("Anything to add?")).toHaveValue("Make the hours bold.");
-  await expect(card.getByLabel("Anything to add?")).not.toBeEditable();
+  await expect(card.getByRole("log", { name: "Conversation" })).toContainText("youMake the hours bold.");
 });
 
 test("the body follows the theme, and keeps what was picked", async ({ crew }) => {
@@ -485,8 +469,8 @@ test("an answered and a withdrawn card say what became of them and are read-only
   const answers = [{ name: "supplier", values: ["grain"], labels: ["Grain & Co"], changed: true }];
   await crew.rewrite(answered, (saved) => changed(answerCard(saved, { button: "go", revision: 1, words: "The 25 kg bags.", answers, at: new Date(2025, 11, 18, 14, 2).getTime() })));
   await expect(card.getByText(/^You chose/)).toHaveText("You chose Go with these");
-  await expect(card.getByText("18 Dec 2025")).toHaveAttribute("title", "18 Dec 2025, 14:02");
-  await expect(card.getByLabel("Anything to add?")).toHaveValue("The 25 kg bags.");
+  for (const time of await card.getByText("18 Dec 2025").all()) await expect(time).toHaveAttribute("title", "18 Dec 2025, 14:02");
+  await expect(card.getByRole("log", { name: "Conversation" })).toContainText("youThe 25 kg bags.");
   await expect(bodyOf(crew).getByRole("radio", { name: /Grain/ })).toBeChecked();
   await expect(bodyOf(crew).getByRole("radio", { name: /Grain/ })).toBeDisabled();
 

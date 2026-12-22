@@ -3,6 +3,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   height: 28px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
@@ -62,6 +63,18 @@
 .button[data-look="ghost"]:hover {
   background: var(--hover-bg);
   color: var(--text);
+}
+
+.button[data-look="lit"] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--badge-fg);
+}
+
+.button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--badge-fg);
 }
 
 /* Off: dimmed, and no look answers the pointer. */

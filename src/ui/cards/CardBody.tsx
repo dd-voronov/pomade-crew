@@ -2,7 +2,8 @@
 // The frame is as tall as its content, so the card scrolls and the frame never does.
 
 import type { CardAnswer } from "pomade-kit/cards";
-import { type ReactElement, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type HostMessage, type PageMark, type PageMessage, pageCommentsPost, readPageMessages } from "pomade-kit/page-comments";
+import { type ReactElement, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useTheme } from "../core/useTheme";
 import type { BodyCommand, BodyMessage, BodyReading } from "./body/bridge";
@@ -23,6 +24,9 @@ export type CardBodyHandle = {
   read(): Promise<BodyReading | undefined>;
   /** Puts the keyboard in the first question that still needs an answer. */
   showUnanswered(): void;
+  /** Asks for the part with this mark: `onReveal` then tells where it is. */
+  reveal(mark: string): void;
+  deselect(): void;
 };
 
 export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
@@ -45,9 +49,15 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   onPictureMenu: (src: string, at: Point) => void;
   /** The user did something in the body. */
   onActed?: (() => void) | undefined;
+  /** The parts the user's comments are on. */
+  marks: readonly PageMark[];
+  /** Comment mode: a click picks a part of the body and does nothing else, and a drag selects words. */
+  pointing: boolean;
+  /** What the kit's page script tells of an open card's body; `frame` is where its boxes are measured from. */
+  onPage: (message: PageMessage, frame: HTMLElement) => void;
 };
 
-export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, links, given, onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed }: CardBodyProps): ReactElement {
+export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, links, given, onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed, marks, pointing, onPage }: CardBodyProps): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
@@ -79,6 +89,39 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     if (insetWidth !== undefined) tell({ type: "inset", height: insetHeight });
   }, [insetWidth, insetHeight]);
 
+  const tellPage = (message: HostMessage) => {
+    frame.current?.contentWindow?.postMessage(pageCommentsPost(message), "*");
+  };
+  useEffect(() => tellPage({ type: "marks", marks: [...marks] }), [marks]);
+  /** The script answers each `mode`: this many answers are on their way, and say nothing new. */
+  const modeAnswers = useRef(0);
+  const tellMode = useCallback((on: boolean) => {
+    modeAnswers.current += 1;
+    tellPage({ type: "mode", on });
+  }, []);
+  const toldMode = useRef(false);
+  useEffect(() => {
+    if (toldMode.current === pointing) return;
+    toldMode.current = pointing;
+    tellMode(pointing);
+  }, [pointing, tellMode]);
+  useEffect(() => {
+    const hear = (event: MessageEvent<unknown>) => {
+      if (event.source === null || event.source !== frame.current?.contentWindow) return;
+      for (const message of readPageMessages(event.data)) {
+        if (message.type === "ready") {
+          // A body that is drawn anew knows nothing of either.
+          tellPage({ type: "marks", marks: [...marks] });
+          modeAnswers.current = 0;
+          if (pointing) tellMode(true);
+        } else if (message.type === "mode" && modeAnswers.current > 0) modeAnswers.current -= 1;
+        else onPage(message, frame.current);
+      }
+    };
+    window.addEventListener("message", hear);
+    return () => window.removeEventListener("message", hear);
+  }, [marks, pointing, onPage, tellMode]);
+
   const reads = useRef({ last: 0, waiting: new Map<number, (reading: BodyReading) => void>() });
   useImperativeHandle(
     ref,
@@ -100,6 +143,8 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         frame.current?.focus({ preventScroll: true });
         tell({ type: "showUnanswered" });
       },
+      reveal: (id) => tellPage({ type: "reveal", id }),
+      deselect: () => tell({ type: "deselect" }),
     }),
     [],
   );

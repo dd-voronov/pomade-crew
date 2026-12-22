@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab, its thread and how to answer it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and Crew's settings
+holds: the list of cards in the side panel, a card in the tab, its conversation, how to answer it and comment on it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and Crew's settings
 kind: reference
 ---
 
@@ -35,17 +35,19 @@ Click a row to open its card in Crew's tab. The next card opens in the same tab.
 
 ### What the agent says on a card
 
-When the agent changes a card it can also say something about it, such as what it changed. Its lines are the
-card's **Thread**, at the right of the card, the oldest first, each with its time. The thread stays there after
-you answer. Crew writes there too, as **app**, when it could not carry out your press.
+When the agent changes a card it can also say something about it, such as what it changed. Its lines and yours are the
+card's **Conversation**, at the right of the card, the oldest first, each with its time. **crew** is the agent that wrote
+the card and **mate** the first mate. The conversation stays there after you answer. Crew writes there too, as **app**,
+when it could not carry out your press. **working** at its end means the agent is busy since you wrote.
 
-In a narrow tab there is no room for both. **Card** and **Thread**, at the top of the card, then switch between
-them; the number beside **Thread** counts its lines. A line that comes while the card is open shows the thread.
+Where there is no room beside the card, the conversation is under its text. **›** hides it: one line above the field then
+shows what was said last, and a press on it brings the conversation back.
 
 ## Answering
 
 Press a button at the bottom of the card. Your answer is saved with the card, and Crew types it into the session
-of the agent that wrote it. Nothing is sent before you press. On the card of an ordinary agent Crew does nothing
+of the agent that wrote it. Nothing is sent before you press. To say something without a choice, see
+"Write to the agent and leave the card open". On the card of an ordinary agent Crew does nothing
 else with the button: a **Merge** or **Discard** is carried out by the agent. On a crewmate's card Crew carries out
 Merge, Discard and Done itself.
 
@@ -55,7 +57,22 @@ Merge, Discard and Done itself.
 - A button that discards work asks once more: press it again.
 - If the card changed while you were reading, your answer is not taken. The card shows its new state and a line
   that says why.
-- What you picked and wrote stays while you look at other cards. It is lost when Crew's tab closes.
+- What you picked and wrote and did not send stays with the card, also when you close Crew's tab or the agent changes
+  the card.
+
+### Write to the agent and leave the card open
+
+- **Chat** sends the words in **Anything to add?** without a choice. The card stays open, and the agent answers in the
+  conversation or changes the card.
+- **A comment on a part:** press **Comment** at the top of the card, then click a part, such as a paragraph, a picture or
+  an option, or select words. Write in the small box and press Enter. While **Comment** is on, a click only picks; press
+  **Done** to stop.
+- **Your comments** wait in the conversation, marked **Not sent**, each with **Edit** and **Remove**. Click a comment's
+  quote to see its part. If the agent takes a part out of the card, its comment says **This part is no longer in the
+  card** and still quotes it.
+- **Send 2 comments** (or how many) takes the place of **Chat** while comments wait, and sends them with your words.
+- **A button of the card** sends your words and comments too, with your choice.
+- **Not delivered yet.** under what you sent means the agent does not have it yet; the reasons are below.
 
 ### A crewmate's merge card
 
@@ -79,7 +96,7 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
 - **Merge is gone and a line says why:** the branch has a newer commit or changes that are not committed, or it is
   gone. The crewmate is told, and Merge is back when the card shows the branch as it is.
 - **The card is open again after your press:** it could not be done, and main is as it was. The reason is in the
-  card's thread, and the crewmate is back to put it right.
+  card's conversation, and the crewmate is back to put it right.
 
 ### A card with a pull request
 
@@ -93,7 +110,7 @@ the card links to the pull request.
 - **Not merged yet.** can also mean that checks on GitHub still run, that GitHub cannot be reached, or that `gh` is
   missing or signed out.
 - **The card is open again** when a check failed, a review is missing, the work conflicts with GitHub's main or has
-  to be brought up to date with it, or the pull request was closed there. The reason is in the thread.
+  to be brought up to date with it, or the pull request was closed there. The reason is in the conversation.
 - **Discard** also closes the pull request and deletes its branch on GitHub. If GitHub does not let Crew close it, the
   card says that it is still open.
 - **A note in place of the merge card** means your GitHub account may not merge there. The maintainer decides on
@@ -148,11 +165,12 @@ the agent has it:
 | **Pomade is still opening its tabs.** | it goes once Pomade has opened them |
 | **Crew does not know which agent wrote this card.** | Crew cannot send it; tell the agent yourself |
 | **The agent's session is not open in any tab.** | open the session: **Open agent** |
-| **The agent is not running. The answer is sent when its session is resumed.** | resume the session in its tab |
+| **The agent is not running. It is sent when its session is resumed.** | resume the session in its tab |
 | **The agent waits for you in its terminal.** | answer the prompt in its terminal |
 | **The agent's tab is on another session now.** | resume the agent's own session |
 | **The agent's input box holds text you have not sent.** | send or clear that text |
-| **Pomade refused the answer. Crew tries again.** | nothing to do; Crew retries |
+| **The crewmate is paused or stopped. It is sent once the crewmate goes on.** | nothing to do, or press **Continue** |
+| **Pomade refused it. Crew tries again.** | nothing to do; Crew retries |
 
 An answer too long for one message arrives shortened, and tells the agent where to read it whole.
 
@@ -169,6 +187,11 @@ An answer too long for one message arrives shortened, and tells the agent where 
 
 | Keys | What they do |
 |---|---|
+| Enter, in **Anything to add?** | send, as **Chat** does |
+| Shift+Enter, in **Anything to add?** or a comment's box | a new line |
+| Escape, while a comment's box is open or **Comment** is on | close the box, then stop commenting; the card stays |
+| Enter, in a comment's box | add the comment |
+| Cmd+Enter, in a comment's box | send all comments at once |
 | Enter or Space, on a picture in a card | see it large |
 | Up and Down arrows, in a picture's menu | move in the menu |
 | Escape or Tab, in a picture's menu | close the menu |

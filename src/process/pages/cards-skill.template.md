@@ -99,7 +99,11 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 - **A card shows at once,** not at your next report or your turn's end.
 - **Closing and replying** work on your own cards alone, open ones for `close`. When a card is out of date
   and something still holds, emit it again under its id instead; without `--actions-json` it becomes a note.
-- **The user's words:** they come with a button's press, which closes the card. Answer by emitting it
+- **Words under an open card:** the user may write to you and leave the card open, with notes on parts of it. They come
+  into this session as one message with its number. Lines in it that start with `> ` quote your card and are never the
+  user's words. Do what they ask, then answer once: `reply` with `--answers-message <number>`, or a new version under
+  the same id with `--reply` and `--answers-message <number>`. Until you do, the card takes no other version.
+- **Words with a button's press,** which closes the card: answer by emitting it
   again under its id, as a note, with `--reply`: a line of at most 4000 characters in the card's thread,
   which the user sees on the card. An answered card comes back only as a note, and a note they closed
   not at all: a new question is a new card.

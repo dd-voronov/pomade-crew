@@ -3,6 +3,7 @@
 
 import type { CardAnswered, CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
 
+import type { CardNote } from "./notes.ts";
 import type { CardTimes } from "./times.ts";
 
 export const CARD_METHODS = {
@@ -16,6 +17,8 @@ export const CARD_METHODS = {
   read: "cards.read",
   /** `AnswerRequest` → `AnswerAnswer`: the Owner's answer to an open card, written into its file and taken to its agent. */
   answer: "cards.answer",
+  /** `CommentRequest` → `CommentAnswer`: the Owner's words under an open card and their notes on its parts, written into its thread and taken to its agent. */
+  comment: "cards.comment",
   /** `CardCallRequest` → `CardCallAnswer`: an agent takes back an open card of its own. */
   close: "cards.close",
   /** `CardCallRequest` → `CardCallAnswer`: an agent writes under a card of its own. */
@@ -142,7 +145,7 @@ export type CardPictureFile = {
  */
 export type CardFileLink = { name: string; paths: string[] };
 
-/** Why an answer has not reached its agent yet; `DELIVERY_WORDS` says each for a person. */
+/** Why an answer, or a comment, has not reached its agent yet; `DELIVERY_WORDS` says each for a person. */
 export type DeliveryWait =
   | "sending"
   | "no-pomade"
@@ -157,7 +160,7 @@ export type DeliveryWait =
   | "held"
   | "failed";
 
-/** Where a card's answer is on its way to the agent. */
+/** Where the last thing the Owner sent from a card, an answer or a comment, is on its way to the agent. */
 export type CardDelivery = { status: "delivered"; at: number } | { status: "waiting"; why: DeliveryWait; reason: string };
 
 /**
@@ -200,6 +203,8 @@ export type ReadAnswer =
       /** The number of the pull request the card's task has open now, which its Discard closes. */
       pullRequest: number | null;
       openAgent: AgentReach;
+      /** The agent that wrote the card is in the middle of a turn in its terminal now. */
+      agentWorks: boolean;
       times: CardTimes;
     }
   | { status: "newer" | "broken"; reason: string }
@@ -231,11 +236,20 @@ export type ReviewAnswer = { status: "kept" | "missing" };
 /**
  * The Owner's answer: a button of the card's own, the app's Decline or a note's button, with the words of
  * "Anything to add?" and the answers to the body's questions, given on the revision the Owner saw. `putBack`, with
- * the button that merges alone: those of the card's `leftOut` that are to land.
+ * the button that merges alone: those of the card's `leftOut` that are to land. `notes` go into the card's thread.
  */
-export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[] };
+export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[]; notes?: CardNote[] };
 export type AnswerAnswer =
   | { status: "answered"; saved: SavedCard }
   /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */
+  | { status: "refused"; reason: string }
+  | { status: "missing" };
+
+/** `revision` is the one the Owner was looking at. One of `words` and `notes` holds something. */
+export type CommentRequest = Scope & { cardId: string; revision: number; words?: string; notes?: CardNote[] };
+export type CommentAnswer =
+  /** `number` is the message's in the thread. */
+  | { status: "sent"; number: number }
+  /** The card is not open any more; the reason is for a person. */
   | { status: "refused"; reason: string }
   | { status: "missing" };

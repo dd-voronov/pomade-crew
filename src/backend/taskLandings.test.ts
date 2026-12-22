@@ -255,6 +255,16 @@ describe("Merge", () => {
     expect(made.fake.openedAgentTabs).toHaveLength(1);
   });
 
+  it("tells the agent that started the crewmate of the notes that came with the press", async () => {
+    const made = await mate();
+    const cardId = await shown(made);
+    const notes = [{ kind: "text", label: "", heading: "", path: "", quote: "30 seconds", comment: "Make it 40 next time." }];
+    expect(await made.run.call("cards.answer", { projectId: "quizlab", cardId, revision: 1, button: "merge", answers: [], notes })).toMatchObject({ status: "answered" });
+    await made.run.landings.settled();
+    expect(made.outcomes()).toMatchObject([{ kind: "landed", words: expect.stringContaining("> 30 seconds\nMake it 40 next time.") }]);
+    await expect.poll(() => made.fake.sentAgentTexts.map(({ text }) => text)).toEqual([expect.stringContaining("Make it 40 next time.")]);
+  });
+
   it("makes one landing of two presses, and of a press on another card meanwhile", async () => {
     const made = await mate();
     const [first, second] = [await shown(made), await shown(made, { ...MERGE, id: "again" })];

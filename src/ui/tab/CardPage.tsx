@@ -6,11 +6,12 @@ import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
 import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
-import { type CardDraft, type CardPlace, type CardPopup, CardView, type GivenAnswer } from "../cards/CardView";
+import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
+import { useDraft } from "../cards/notes/useDraft";
 import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
-import { answerCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
+import { answerCard, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
@@ -39,10 +40,7 @@ async function loadPictures(host: HostClient, projectId: string, { saved, pictur
   return Object.fromEntries(loaded.flat());
 }
 
-/** What was given to a card and not sent, kept while the tab shows another card: project and card id → draft. */
-const drafts = new Map<string, CardDraft>();
-
-/** How far each card was scrolled, kept the same way. */
+/** How far each card was scrolled, kept while the tab shows another card: project and card id → place. */
 const places = new Map<string, CardPlace>();
 const placeOf = (key: string): CardPlace => {
   const kept = places.get(key) ?? { top: 0 };
@@ -52,8 +50,8 @@ const placeOf = (key: string): CardPlace => {
 
 const SILENT = "Crew’s background part does not answer.";
 
-/** Whether an agent can be opened follows from which tabs there are and the session in each. */
-const movesAgent = ({ changes }: AgentTabChangedPayload): boolean => changes.some((change) => change === "opened" || change === "closed" || change === "session");
+/** Whether an agent can be opened follows from which tabs there are and the session in each, whether it works from its tab's state. */
+const movesAgent = ({ changes }: AgentTabChangedPayload): boolean => changes.some((change) => change === "opened" || change === "closed" || change === "session" || change === "state");
 
 /** Where the cards folder is in the workspace. */
 const CARDS_FOLDER = "Apps/pomade-crew/cards";
@@ -69,8 +67,8 @@ export type CardPageProps = {
   cameByItself?: boolean;
   /** Shows a file beside the card, and throws when Pomade refuses; without it a file opens in its project. `path` is relative to the workspace. */
   onOpenBeside?: (file: { path: string }) => Promise<void>;
-  /** An answer of the Owner's was taken. */
-  onAnswered?: () => void;
+  /** An answer of the Owner's was taken, with this many comments. */
+  onAnswered?: (comments: number) => void;
 };
 
 export function CardPage({ host, project, cardId, popup, covered = false, cameByItself = false, onOpenBeside, onAnswered }: CardPageProps): ReactElement | null {
@@ -94,14 +92,8 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   useMarkSeen(host, project.id, holder, shown?.status === "ok" && shown.card.saved.state === "open" ? { cardId, revision: shown.card.saved.revision } : undefined);
   useArrival(holder, shown?.status === "ok" && shown.card.saved.state === "open" ? shown.card.saved.revision : undefined, cameByItself);
   const acted = useReview(host, project.id, holder, shown?.status === "ok" && !covered ? cardId : undefined);
-  const draftKey = `${project.id}/${cardId}`;
-  const keepDraft = useCallback(
-    (draft: CardDraft | undefined) => {
-      if (draft) drafts.set(draftKey, draft);
-      else drafts.delete(draftKey);
-    },
-    [draftKey],
-  );
+  const { kept, keep } = useDraft(host, project.id, cardId);
+  const placeKey = `${project.id}/${cardId}`;
 
   /** What stands in the card's place; a popup keeps its frame and its buttons. */
   const instead = (words: ReactNode): ReactElement =>
@@ -114,7 +106,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       <>{words}</>
     );
   if (loaded.status === "silent") return instead(<StatePage tone="warning" title={SILENT.slice(0, -1)}>Asking again…</StatePage>);
-  if (!shown) return instead(null);
+  if (!shown || !kept) return instead(null);
   if (shown.status === "missing") return instead(<StatePage title="This card is not here any more">Its file is gone from the cards folder.</StatePage>);
   if (shown.status !== "ok") {
     const path = `${CARDS_FOLDER}/${shown.path}`;
@@ -136,15 +128,27 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       const said = await answerCard(host, { projectId: project.id, cardId, ...given });
       if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
       if (said.status === "missing") return "Your answer was not taken. The card’s file is gone.";
-      places.delete(draftKey);
-      drafts.delete(draftKey);
-      onAnswered?.();
+      places.delete(placeKey);
+      keep(undefined);
+      onAnswered?.(given.notes.length);
       return undefined;
     } catch (error) {
       if (!isSilent(error)) console.error("Crew: the answer was not taken", error);
       return isSilent(error) ? `${SILENT} Your answer may not be saved.` : "Your answer was not taken. Something went wrong in Crew.";
     } finally {
       // The card as it is now, whether or not its change is heard.
+      reload();
+    }
+  };
+  const comment = async (given: GivenComment): Promise<string | undefined> => {
+    try {
+      const said = await commentOnCard(host, { projectId: project.id, cardId, ...given });
+      if (said.status === "refused") return `Nothing was sent. ${said.reason}`;
+      return said.status === "missing" ? "Nothing was sent. The card’s file is gone." : undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: a comment was not sent", error);
+      return isSilent(error) ? `${SILENT} It may not be sent: look in the conversation.` : "Nothing was sent. Something went wrong in Crew.";
+    } finally {
       reload();
     }
   };
@@ -175,6 +179,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   return (
     <div ref={holder} className={styles.holder}>
       <CardView
+        key={kept.version}
         saved={card.saved}
         projectName={project.name}
         now={now}
@@ -186,13 +191,15 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         landing={card.landing}
         leftOut={card.leftOut}
         pullRequest={card.pullRequest}
-        draft={drafts.get(draftKey)}
-        onDraft={keepDraft}
+        draft={kept.draft}
+        onDraft={keep}
         onAnswer={answer}
+        onComment={comment}
         agent={card.openAgent}
+        agentWorks={card.agentWorks}
         onOpenAgent={goToAgent}
         onActed={acted}
-        place={placeOf(draftKey)}
+        place={placeOf(placeKey)}
         popup={popup}
         onOpenLink={(url) => inBackground(host.tabs.openLink({ url, projectId: project.id }), "the link was not opened")}
         onOpenFile={openFile}

@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 
-import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, savedCardSchema } from "pomade-kit/cards";
+import { CARD_STATES, type CardAnswered, type CardOwner, cardPaths, type CardPlace, cardOwnerSchema, type EmitCardParams, namedCardId, type SavedCard, savedCardSchema } from "pomade-kit/cards";
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
@@ -16,6 +16,7 @@ import {
   type CardList,
   type CardRow,
   type CardsChanged,
+  type CommentAnswer,
   type EmitAnswer,
   type FileAnswer,
   type OpenAgentAnswer,
@@ -25,8 +26,10 @@ import {
 } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { shapeProblem } from "../cards/callShape.ts";
+import { commentText, withNotes } from "../cards/commentText.ts";
 import { groupOfScope } from "../cards/ofCrew.ts";
 import { CARD_CALL } from "../cards/cardCall.ts";
+import { type CardNote, COMMENT_MAX, NOTES_MAX, notesText, readNote } from "../cards/notes.ts";
 import { cardTimes, type ReviewSpan } from "../cards/times.ts";
 import { asNote, withPullRequestLine } from "../cards/pullRequestLine.ts";
 import { proseOfCall } from "../cards/fileNames.ts";
@@ -87,6 +90,9 @@ export type CardServiceOptions = {
   now?: () => number;
 };
 
+/** The same words again within this time are one send. */
+const SENT_AGAIN_MS = 60_000;
+
 /** The methods that change nothing, open to every app. */
 const READS: readonly string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
 
@@ -106,7 +112,14 @@ function putBackOf({ putBack = [] }: Params): FileVersion[] {
   });
 }
 
-const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | PictureAnswer | OpenAgentAnswer | ReviewAnswer | FileAnswer): JsonValue => asJson(value);
+function notesOf({ notes = [] }: Params): CardNote[] {
+  if (!Array.isArray(notes) || notes.length > NOTES_MAX) return invalid(`notes is not a list of at most ${NOTES_MAX}.`);
+  return notes.map((each) => readNote(each) ?? invalid("notes has one that is not a note on a card."));
+}
+
+const revisionOf = ({ revision }: Params): number => (Number.isInteger(revision) ? (revision as number) : invalid("revision is not a whole number."));
+
+const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | ReviewAnswer | FileAnswer): JsonValue => asJson(value);
 
 /** The change of these files, as the event tells it. */
 export const changeOf = (paths: readonly string[]): CardsChanged => ({
@@ -234,11 +247,24 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
   };
 
   /** A card is read whether or not Pomade can say which tabs are open. */
-  const reachOf = async (place: CardPlace): Promise<AgentReach> => {
+  const agentNow = async (place: CardPlace): Promise<{ openAgent: AgentReach; agentWorks: boolean }> => {
     const pomade = agentTabs();
     const way = pomade && (await wayTo(place, pomade).catch(() => undefined));
-    if (!way) return { possible: false, reason: "Pomade cannot say now which tabs are open." };
-    return way.to === "nowhere" ? { possible: false, reason: way.reason } : { possible: true };
+    if (!way) return { openAgent: { possible: false, reason: "Pomade cannot say now which tabs are open." }, agentWorks: false };
+    return { openAgent: way.to === "nowhere" ? { possible: false, reason: way.reason } : { possible: true }, agentWorks: way.to === "tab" && way.works };
+  };
+
+  /** Hands the Owner's words over for the agent that wrote the card: a first mate takes them with its turn, and a crewmate that is held is sent on with them. */
+  const toAgent = (place: CardPlace, { card }: SavedCard, what: string, text: () => string): void => {
+    try {
+      const made = text();
+      if (place.owner.kind === "group") return tasks.mates.answer(place, made);
+      const before = card.taskId === undefined ? undefined : tasks.ownersWords(card.taskId);
+      if (before !== undefined) delivery.deliverAnswer(place, before);
+      delivery.deliverAnswer(place, made);
+    } catch (error) {
+      say(`the ${what} ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
+    }
   };
 
   const handlers: Record<string, ApiHandler> = {
@@ -343,23 +369,28 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
         landing: tasks.landings.of(place, read.saved),
         leftOut: tasks.landings.leftOut(place, read.saved),
         pullRequest: tasks.landings.pullRequestOf(read.saved),
-        openAgent: await reachOf(place),
+        ...(await agentNow(place)),
         times: cardTimes(read.saved, store.reviews.of(place)),
       });
     },
 
     [CARD_METHODS.answer]: async (raw) => {
       const params = paramsOf(raw);
-      const revision = Number.isInteger(params.revision) ? (params.revision as number) : invalid("revision is not a whole number.");
+      const revision = revisionOf(params);
       const button = neededText(params, "button");
       const words = textOf(params, "words");
       const answers = answersOf(params);
       const putBack = putBackOf(params);
+      const notes = notesOf(params);
       const place = await placeOf(params);
       if (!place) return answer({ status: "missing" });
       const take = () => {
-        const taken = store.files.answer(place, { button, revision, at: now(), ...(words !== undefined ? { words } : {}), ...(answers ? { answers } : {}) });
-        if (taken.ok) store.index.follow(cardPaths(place).card);
+        const at = now();
+        const taken = store.files.answer(place, { button, revision, at, ...(words !== undefined ? { words } : {}), ...(answers ? { answers } : {}) });
+        if (!taken.ok) return taken;
+        // At the answer's own time, by which a landing finds the line again.
+        if (notes.length > 0) store.files.addMessage(place, { who: "captain", text: notesText("", notes), at });
+        store.index.follow(cardPaths(place).card);
         return taken;
       };
       const read = store.files.read(place);
@@ -375,19 +406,38 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       // A press that acts on the task is Crew's to carry out: the crewmate is ended for it, and hears of it only
       // when its task goes on.
       if (saved.state === "answered" && !acts) {
-        try {
-          const text = answerText(saved, saved.answered);
-          const before = saved.card.taskId === undefined ? undefined : tasks.ownersWords(saved.card.taskId);
-          if (before !== undefined) delivery.deliverAnswer(place, before);
-          if (place.owner.kind === "group") tasks.mates.answer(place, text);
-          else delivery.deliverAnswer(place, text);
-        } catch (error) {
-          say(`the answer to ${place.cardId} is in its file and cannot be sent to the agent: ${String(error)}`);
-        }
+        const { answered } = saved;
+        toAgent(place, saved, "answer to", () => withNotes(place.cardId, notes, (max) => answerText(saved, answered, max)));
       }
       tasks.ownerActed(place);
       changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
       return answer({ status: "answered", saved });
+    },
+
+    [CARD_METHODS.comment]: async (raw) => {
+      const params = paramsOf(raw);
+      const revision = revisionOf(params);
+      const words = (textOf(params, "words") ?? "").trim();
+      const notes = notesOf(params);
+      if (words.length > COMMENT_MAX) invalid(`words are over ${COMMENT_MAX} characters.`);
+      if (words === "" && notes.length === 0) invalid("There is nothing to send.");
+      const place = await placeOf(params);
+      const read = place && store.files.read(place);
+      if (!place || !read || read.status === "missing") return answer({ status: "missing" });
+      if (read.status !== "ok") return answer({ status: "refused", reason: "Crew cannot read the card's file." });
+      const { saved } = read;
+      if (saved.state !== "open") return answer({ status: "refused", reason: saved.state === "answered" ? "The card is already answered." : "The card was withdrawn." });
+      const text = notesText(words, notes);
+      const last = store.files.thread(place).at(-1);
+      // The same again at once is a send whose answer was lost: the agent has it already.
+      if (last?.kind === "message" && last.message.who === "captain" && last.message.text === text && now() - last.message.at < SENT_AGAIN_MS) return answer({ status: "sent", number: last.line });
+      // The thread first, then the agent, as an answer goes.
+      const added = store.files.addMessage(place, { who: "captain", text, at: now() });
+      if (!added.ok) return answer({ status: "refused", reason: added.message });
+      toAgent(place, saved, "words under", () => commentText({ cardId: place.cardId, number: added.number, revision, current: saved.revision, words, notes }));
+      tasks.ownerActed(place);
+      changed({ cards: [{ cardId: place.cardId, owner: place.owner }] });
+      return answer({ status: "sent", number: added.number });
     },
 
     [CARD_METHODS.review]: async (raw) => {

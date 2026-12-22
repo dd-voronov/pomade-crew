@@ -149,6 +149,8 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
   const live = new Map<string, Live>();
   let run: string | undefined;
   let stopped = false;
+  /** For after an await, where the compiler takes an earlier look at `stopped` to hold still. */
+  const hasStopped = (): boolean => stopped;
 
   const liveOf = (groupId: string): Live => {
     const known = live.get(groupId) ?? { running: false, again: false };
@@ -269,6 +271,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       if (!pomade || name === undefined || stopped) break;
       const kept = each.kept === true || (await writeDown(pomade, groupId, name, each));
       const closed = each.tabId === undefined || (await closeLeft(pomade, each.tabId));
+      if (hasStopped()) break;
       const { ended = [] } = states.read(groupId);
       const { tabId, ...rest } = each;
       const still = kept && closed ? [] : [{ ...rest, kept, ...(closed || tabId === undefined ? {} : { tabId }) }];

@@ -33,7 +33,7 @@ const MARKUP = `
     font: var(--fs-base) / 20px var(--font-ui); color: var(--text-muted); background: transparent;
     -webkit-font-smoothing: antialiased;
   }
-  ::selection { background: var(--selection); }
+  ::selection, ::highlight(crew-selecting) { background-color: var(--selection); }
   :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   [data-crew-inset] { float: right; }
   body > :not([data-crew-inset]):is(:first-child, [data-crew-inset] + *) { margin-top: 0; }
@@ -50,6 +50,8 @@ const MARKUP = `
   small { font-size: var(--fs-sm); }
   hr { margin: var(--space-4) 0; border: 0; border-top: 1px solid var(--border); }
   a { color: var(--badge-fg); text-decoration: underline; text-underline-offset: 2px; }
+  del { background: var(--danger-soft); color: var(--danger); }
+  ins { background: var(--ok-dim); color: var(--ok); text-decoration: none; }
   mark { padding: 0 var(--space-1); border-radius: 2px; background: var(--accent-soft); color: var(--text); }
   code, .inf-mono { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text); }
   code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--active-bg); }

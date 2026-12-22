@@ -71,7 +71,7 @@ test("a commit after the card is not merged: the card says it is behind, and Mer
   await at.commit("form.txt", "words beside each field\n", "Say it for each field");
   await button(card, "Merge the branch").click();
   await expect(card.getByRole("alert")).toContainText("Your answer was not taken.");
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard", "Chat"]);
   await expect(card.locator("header")).toContainText("Merge");
   expect(await crew.git("rev-parse", "main")).toBe(at.main);
   expect((await crew.saved(id)).state).toBe("open");

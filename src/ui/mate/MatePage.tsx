@@ -5,6 +5,7 @@ import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
 import { isWaiting } from "../../cards/ofCrew";
@@ -30,6 +31,8 @@ import { usePopups } from "./usePopups";
 import { useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
 
+/** In less room a card's conversation has no column beside its text, and the list gives way. */
+const CONVERSATION_FITS = 680;
 const TASK_WIDTH = 560;
 const GROUP_WIDTH = 820;
 const DIRECTIONS_WIDTH = 560;
@@ -190,18 +193,19 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               const refused = await openBeside({ kind: "file", path });
               if (refused) throw new Error(refused);
             }}
-            onAnswered={() => {
+            onAnswered={(comments) => {
               const next = nextAfter(waiting, at);
               if (card) setAnsweredNow((old) => new Set(old).add(revisionOf(card)));
               setCameByItself(next?.cardId);
               void leaveAnswered(item, next && mainOf(next));
-              tell("Answer sent");
+              tell(comments === 0 ? "Answer sent" : `Answer sent with ${plural(comments, "comment")}`);
               reload();
             }}
             popup={{
               name: card && taskId === undefined ? "First mate" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
               onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
+              onConversation: () => alone && (area.current?.clientWidth ?? Infinity) < CONVERSATION_FITS && setList(false),
               terminalOff: card && !isWaiting(card) && agentIsOpen === false ? "Its session is not open in any tab" : undefined,
               tools: toolsFor("Put aside"),
               fill: !alone,

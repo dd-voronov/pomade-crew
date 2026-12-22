@@ -65,9 +65,10 @@ its reason, in the kit's words where the kit has the check. Before a crewmate's 
 - **A line that names the pull request** (`src/cards/pullRequestLine.ts`) ends the body of a merge card whose work lands
   through one. Where the account may not merge, the card is a note with the line on top.
 - **A message of the captain's** in the thread that no line answers makes the next revision answer it, with
-  `reply`. Nothing in Crew writes such a message.
+  `reply` and its number in `answers_message`. The Owner's words under an open card are one, and so are the notes
+  sent with an answer ("Comments and the conversation").
 - **`reply`** is a line on the card's thread, at most 4000 characters, whatever state the card was in: the
-  captain's words come with an answer, so the note that replies to them revises an answered card.
+  words of an answer close the card, so the note that replies to them revises an answered one.
 
 ## The index
 
@@ -181,16 +182,20 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
   with Merge alone. A card with no Merge now, and an answered one, has no such buttons.
 - **What a press did** to a crewmate's task (`cards.read`'s `landing`) is a line under "You chose": what Crew is
   doing, what it waits for, or what became of it.
-- **The thread** (`cards/Thread.tsx`) is there once it has a line, oldest first, with who said it: "agent",
-  "you", "mate" (the first mate) or "app". It is a column of 288 to 360 px at the card's right; the card gives
-  up width for it down to 400 px. With less room the thread takes the body's place, under a choice of "Card" and
-  "Thread · <count>", and a new line brings it forward. The list follows new lines while the reader is at its
-  end. The field and the buttons stay under the card.
-- **Left and opened again,** a card has the answer half given and the place it was scrolled to, until it is answered.
+- **The conversation** (`cards/Conversation.tsx`) is there once a line was said or a comment waits: "Comments and the
+  conversation" below.
+- **The foot** (`cards/CardFoot.tsx`) of an open card is the field "Anything to add?" on its own line, growing with the
+  text, then the card's buttons, the quiet ones first, and "Chat" last. A closed card has what became of it instead
+  (`cards/Outcome.tsx`).
+- **In a popup** the caller says why there is no terminal to open (`popup.terminalOff`): the button is off and says it. The
+  head is dragged by its empty part, beside the task's name.
+- **Left and opened again,** a card has the answer half given, and in the same tab the place it was scrolled to, until
+  it is answered.
 - **Unread.** An open card's row is unread until its revision has been on the screen.
 - **State in Pomade:** `cardWidth` (560 or 800, for every project), `modelsByLevel` and `crewmateAgents` (the two
   settings on crewmates, read with `modelTableOf` and `crewmateAgentsOf` of `src/tasks/models.ts`), `seen.<project id>` (the revision of each
-  open card last on the screen) and `skillNoticeDismissed`.
+  open card last on the screen), `draft:<project id>/<card id>` (what was given to a card and not sent) and
+  `skillNoticeDismissed`.
 - **What has no callback is off:** `onViewFile` has none, since Crew keeps no copy of an attached file.
 
 ### The settings on crewmates
@@ -217,11 +222,13 @@ Which model, reasoning effort and agents a crewmate may start with, for every pr
 ### The body's frame
 
 A body is an agent's markup, shown in a sandboxed frame of no origin, in the page's theme (`src/ui/cards/body/`, after
-Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs one script,
-Crew's bridge, by its hash; the bridge reports the body's height, clicks on links and pictures, the answers,
-and shortcuts pressed in the body. The page around it allows no framed address (`frame-src` in
+Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs two scripts, each by
+its hash. Crew's bridge reports the body's height, clicks on links and pictures, the answers, and shortcuts pressed in
+the body. In an open card the kit's page script (`body/pageScript.ts`, `pomade-kit/page-comments`) runs before it and
+reports what is selected and picked; an answered card has the bridge alone. The page around it allows no framed address (`frame-src` in
 `src/ui/index.html`), so a body cannot send its frame to one. An author's own scripts do not run, and a line
-under the body says so. After a change to the bridge's text, `bridge.test.ts` gives the new `BRIDGE_HASH`.
+under the body says so. After a change to the bridge, or of the kit, `bridge.test.ts` gives the new `BRIDGE_HASH` or
+`PAGE_SCRIPT_HASH`. The click that ends the selecting of text presses nothing in the body.
 
 The strip that says what follows a merge (`body/afterMerge.ts`) is at the end of a merge card's body, and at
 the start of any other's.
@@ -254,7 +261,47 @@ time.
   pull request the line names it.
 - **A task that closes** withdraws its other open cards, with the reason "Its task is closed."
 - **"Anything to add?"** (up to 4000 characters) is on every open card. On a note its words go with "Got it".
-- **Drafts.** What was picked and written and not sent is kept in the tab's memory, by project and card.
+- **Drafts** (`cards/notes/useDraft.ts`). What was picked and written and not sent is kept in Crew's state in Pomade, by
+  project and card, whatever the card's revision. It outlives the tab and goes with the answer. Another frame that
+  shows the card follows it.
+
+## Comments and the conversation
+
+The Owner can write to the card's agent without a choice; the card stays open. The code is `src/ui/cards/notes/`,
+`src/cards/notes.ts` and `src/cards/commentText.ts`, where a comment on a part is a "note".
+
+- **Comment mode.** The card is a document until "Comment" in its head is pressed: selecting text opens nothing. In the
+  mode the kit's page script covers the body, and a click or a drag over words opens the box and reaches nothing else. The
+  mode stays on until "Done", "Comment" or Esc.
+- **Selecting in the mode** is Crew's (`body/selectWords.ts`), before the kit's script in the same element: the kit's cover
+  takes a drag for an area. The kit's script is changed for a card by whole strings (`IN_A_CARD` in `body/pageScript.ts`):
+  the accent colour, no name on a part, the scroll of the card and not of the frame. A kit without one of them fails the
+  build of the script, so a unit test meets it first.
+- **The box** lies in the card, under the part, and moves with the card. Enter adds, Shift+Enter breaks the line,
+  Cmd+Enter sends all.
+- **Esc** is done with the box, then a comment being changed, then the mode; only the next one is the popup's. While
+  another popup covers the card, Esc is that popup's.
+- **Not sent.** A comment is a box in the conversation as soon as it is added, at most 20, and part of the draft. One
+  begun in the box counts as one. Its part stays lit; a press on its quote scrolls to the part. A comment whose part the
+  kit no longer finds says so and keeps its quote.
+- **The conversation** is a column of the card, 288 to 360 px, from 680 px of card up; under the text below that, as
+  beside a terminal. The whole foot goes to its end: one element wherever it stands, so the field keeps the keyboard.
+  Hidden, it is one line above the foot, and a new comment shows it again. It follows new lines while the reader is at its
+  end.
+- **"working"** stands after the Owner's last words while they are delivered and the agent's tab is in a turn
+  (`agentWorks` of `cards.read`).
+- **"Chat"** gives the field's words and the comments to `cards.comment`: one line in the thread, then one text for the
+  agent, kept and sent as an answer's is ("The answer's way to the agent"). The same again within a minute, with no
+  line between, is one send. With nothing written it puts the caret in the field. While comments wait it reads "Send 2
+  comments" and is the one primary button.
+- **On a first mate's own card** the text goes to its session as an answer does, and counts as the Owner acting
+  ([first mate](first-mate.md)).
+- **A button** takes the comments along: they are a line in the thread at the answer's own time, and follow the answer's
+  text. For a press Crew carries out they go where its words go.
+- **Whose words.** What the frame reports of a part is untrusted. It is bounded, loses unseen characters
+  (`cleanPart`), and is written on lines that start with `> ` alone; a line of the Owner's never starts so. The text
+  says it to the agent, and the conversation draws those lines as a quote.
+- **Too long** for one text: the quotes are cut first, then the end, and the text names `pomade-crew-card show`.
 
 ### The body's questions
 
@@ -307,7 +354,8 @@ the card answered; the backend's log says why.
 - **Until it is sent** it is tried again when that agent's tab changes, when the backend connects, when Pomade
   is ready, and 10 seconds after the last try. Several texts for one card go in order.
 - **`cards.read`'s `delivery`** is `{ status: "delivered", at }`, `{ status: "waiting", why, reason }`, or `null`
-  when there was nothing to send. `cards.changed` tells when it changes. An answered card shows it. The `reason`
+  when there was nothing to send. `cards.changed` tells when it changes. An answered card shows it, and an open one
+  while a comment waits. The `reason`
   is a sentence for the Owner (`src/cards/deliveryWords.ts`):
 
 | `why` | |
@@ -401,8 +449,9 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.emit` | `{ caller: { tabId, projectId }, params, bodyFile?, cwd? }` — `params` as `emit_card` takes them, `bodyFile` the text of `body_file`, `cwd` the folder a picture's path starts from | `{ status: "shown", cardId, title, revision, pictures }` (`pictures`: how many copies Crew keeps), with `leftOut?: { head, files: { path, original }[] }` and `pullRequest?: { number, url, maintainer? }` on a merge card; `{ status: "refused", refusal }` or `{ status: "invalid", message }` |
 | `cards.list` | `{ projectId? \| caller?, state?, limit? }` — neither project nor caller: every project | `{ count, cards: CardRow[] }`, open ones first, then the newest |
 | `cards.search` | the same with `words` | the same, best match first; every word must match, a word's beginning counts |
-| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, links, delivery, landing, leftOut, pullRequest, openAgent, times }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null`; `times` is in "The times of a card" |
-| `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
+| `cards.read` | `{ cardId, projectId? \| caller? }` | `{ status: "ok", saved, thread, agent, pictures, links, delivery, landing, leftOut, pullRequest, openAgent, agentWorks, times }`, `newer` or `broken` with its `reason`, or `missing`. `agent` is `{ tabId, sessionId, agentId, cwd }` or `null`; `pictures` is `{ src, path, alt, width, height }[]` in the body's order, `path` relative to the workspace; `landing` is what the press did to the card's task (`CardLanding`), or `null`; `leftOut` is the copies of private files kept out of what a merge card lands, `{ path, hash, original, same, back }[]`; `pullRequest` is the number of the one its Discard closes, or `null`; `times` is in "The times of a card" |
+| `cards.answer` | `{ cardId, revision, button, words?, answers?, putBack?, notes?, projectId? \| caller? }` — `revision` the one the Owner saw, `answers` as the card file holds them, `putBack` the `{ path, hash }[]` of `leftOut` that are to land, with the button that merges alone | `{ status: "answered", saved }`, `{ status: "refused", reason }` or `{ status: "missing" }` |
+| `cards.comment` | `{ cardId, revision, words?, notes?, projectId? \| caller? }` — words up to 4000 characters, or notes, or both; a note is `{ kind, label, heading, path, quote, comment }` | `{ status: "sent", number }`, the message's in the thread, `{ status: "refused", reason }` for a card that is not open, or `{ status: "missing" }` |
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.file` | `{ cardId, link, at, projectId? \| caller? }`: the number in `links`, and of a path in it | `{ status: "ok", path, projectId }` or `{ status: "missing" }` |
@@ -427,7 +476,7 @@ is closed are not told: a frame reads when it connects.
 |---|---|---|
 | the writer's tab and session | `<app state>/card-agents/<owner>/<card-id>.json`: `{ tabId, sessionId, agentId, cwd }`, the last three `null` when unknown | a tab is one Mac's own; the card file names the session too |
 | the index | `<app state>/card-index.sqlite` | made anew from the files at every start |
-| answers | `<app state>/answers/<owner>/<card-id>.json`: `{ waiting: [text, …], deliveredAt \| null }` | read at a start; what waits is sent then |
+| answers and comments | `<app state>/answers/<owner>/<card-id>.json`: `{ waiting: [text, …], deliveredAt \| null }` | read at a start; what waits is sent then |
 | the time a card is in front of the Owner now | `<app state>/reviewing.json`: `{ place, span }[]` | ended at a start |
 | the code of this Mac | `<app state>/mac-id` | in the name of the review files it writes |
 | what Pomade was told | `<app state>/notices.json`: `{ startId, posted: { <card-id>: revision } }` | for one run of Pomade |
@@ -437,11 +486,12 @@ is closed are not told: a frame reads when it connects.
 | Where | Covers |
 |---|---|
 | `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the reviews kept of a card, the body's tags |
-| `src/cards/*.test.ts` | the app's buttons, the answer's text, the check of a call's shape |
-| `src/ui/**/*.test.ts` | the body's document and bridge hash, the card's width and its thread's place, the footer's buttons, routes, times, what counts as the Owner's review, the models to choose from and what a start would get |
+| `src/cards/*.test.ts` | the app's buttons, the answer's text, notes and their text, the check of a call's shape |
+| `src/ui/**/*.test.ts` | the body's document and the hashes of its scripts, what is kept of a draft, the card's width, the footer's buttons, routes, times, what counts as the Owner's review, the models to choose from and what a start would get |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
+| `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
@@ -459,7 +509,6 @@ is closed are not told: a frame reads when it connects.
 - **Two Macs with Crew running on one synced workspace** each raise a put-off card.
 - **`asking` and `design_only`** are taken and draw nothing on the card, as in Infinitary; `answering` changes
   only the button of a crewmate's answer note.
-- **The Owner cannot write in a thread:** their words go with an answer only.
 - **An attached file cannot be viewed.**
 - **Not in the body, of what Infinitary has:** an author's scripts, `data-inf-action` and `data-inf-draft`
   buttons, the Copy button of a `data-inf-copy` block, keys that move between questions, charts of tradeoffs,
@@ -470,7 +519,8 @@ is closed are not told: a frame reads when it connects.
 
 **The screen**
 
-- **A draft is lost** when the tab closes or reloads.
+- **The last moment of typing can be lost** when the tab closes: a draft is written five times a second at most.
+- **A draft stays kept** in Crew's state when its card is answered or withdrawn elsewhere and never opened here again.
 - The list reads each card for its writer's name, which a `CardRow` does not carry.
 
 **Delivery and identity**

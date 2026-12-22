@@ -12,6 +12,8 @@ import {
   type FileAnswer,
   type CardsChanged,
   CARD_METHODS,
+  type CommentAnswer,
+  type CommentRequest,
   CARDS_CHANGED,
   type OpenAgentAnswer,
   type PictureAnswer,
@@ -40,6 +42,9 @@ export const readCard = (host: HostClient, projectId: string, cardId: string): P
 
 export const answerCard = (host: HostClient, request: AnswerRequest & { projectId: string }): Promise<AnswerAnswer> =>
   host.apps.call<JsonValue>(APP_ID, CARD_METHODS.answer, JSON.parse(JSON.stringify(request)) as JsonValue) as Promise<AnswerAnswer>;
+
+export const commentOnCard = (host: HostClient, request: CommentRequest & { projectId: string }): Promise<CommentAnswer> =>
+  host.apps.call<JsonValue>(APP_ID, CARD_METHODS.comment, JSON.parse(JSON.stringify(request)) as JsonValue) as Promise<CommentAnswer>;
 
 export const readPicture = (host: HostClient, projectId: string, cardId: string, src: string): Promise<PictureAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.picture, { projectId, cardId, src }) as Promise<PictureAnswer>;

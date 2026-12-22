@@ -30,7 +30,7 @@ write one when it needs your choice or has a result you should see, and never fo
   is refused with the reason, and the agent corrects it.
 - The agent ends its turn and waits for nothing. When you answer, Crew types your answer into its session.
 - With `pomade-crew-card close` the agent takes back a card of its own that no longer holds, and with `reply` it
-  writes a line in the thread of one.
+  writes a line in the conversation of one.
 - With `pomade-crew-card show`, `list` and `search` the agent reads the cards there are, so it does not ask you
   twice. `list` and `search` cover its project unless it asks for all.
 - A button can put a card off to a time ("Not until Monday"), or until a task of Crew's closes. The card closes when you press it, and Crew puts
@@ -39,6 +39,6 @@ write one when it needs your choice or has a result you should see, and never fo
   which carries it out. A [crewmate's](crewmates.md) cards are another matter:
   [Your cards](cards.md#a-crewmates-merge-card).
 - The agent can answer the words you sent with a button: it puts the card up again as a note, with its reply in
-  the card's thread.
+  the card's conversation.
 
 The command works only in a terminal of Pomade, with Pomade open.

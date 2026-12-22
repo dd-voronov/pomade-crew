@@ -21,7 +21,7 @@ is `src/backend/mates/`, and what the screen shares with it `src/mates/`.
   Normal. `place()` in `mates.ts` is the one place that says how such a session is launched and resumed.
 - **It is no crewmate:** no task, no `crewmate` mark, no times.
 - **A new run of Pomade** sends it nothing before the Owner has acted in the group: written to the first mate or to a
-  crewmate, answered a card of the first mate's, or pressed Pause, Stop or Continue. What waited then goes too.
+  crewmate, answered or commented on a card of the first mate's, or pressed Pause, Stop or Continue. What waited then goes too.
 
 What Crew keeps of it, such as the session and what waits for it, is on this Mac: `first-mates/<group's id>.json` in the app's state folder.
 
@@ -40,7 +40,7 @@ text of a conversation tells it to read the instructions; the instructions name 
 | `[fm-op] context (not the user)` | the facts, below |
 | `[fm-op] summary` | its own summary of the conversation before, in the first turn after Start fresh |
 | `[fm-op] news` | what its crew reported or asked, and who stopped without a report |
-| `[captain] answer` | the Owner's answer on a card of its own |
+| `[captain] answer` | the Owner's answer on a card of its own, or their words and comments under it |
 | `[captain] message:<id>` | the Owner's words from the message box |
 
 **The facts** (`mateFacts.ts`): the group's projects with the crew's access to each, the open tasks with what each crewmate
@@ -52,7 +52,7 @@ A conversation has them whole at its start and after a fold, and then only what 
 
 | | |
 |---|---|
-| goes at once, also in the middle of a turn | the Owner's message; their answer on its card |
+| goes at once, also in the middle of a turn | the Owner's message; their answer on its card, or words under it |
 | wakes it when it is idle | a crewmate's report or question that is the first mate's turn ([tasks](tasks.md), who is told of a report); a crewmate that stopped without a report; a start that did not come about |
 | waits for its next turn | a merge or a close, a project that moved to another group, the Owner's words to a crewmate |
 

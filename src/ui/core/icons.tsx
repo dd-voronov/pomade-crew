@@ -24,6 +24,19 @@ export const InboxIcon = ({ size = 16 }: { size?: number }): ReactElement => (
   </Line>
 );
 
+/** Pointing at a part of something. */
+export const PointerIcon = (): ReactElement => (
+  <Line size={14}>
+    <path d="M2.5 2.5l4 11 1.7-4.8 4.8-1.7z" />
+  </Line>
+);
+
+export const ChatIcon = (): ReactElement => (
+  <Line size={14}>
+    <path d="M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8L5 14v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+  </Line>
+);
+
 export const GearIcon = (): ReactElement => (
   <Line>
     <circle cx="8" cy="8" r="2" />

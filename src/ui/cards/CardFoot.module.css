@@ -1,0 +1,106 @@
+.foot textarea {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  /* Five lines, then it scrolls. */
+  max-height: 112px;
+  padding: 7px var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  line-height: 20px;
+  field-sizing: content;
+  resize: none;
+}
+
+.foot textarea::placeholder {
+  color: var(--text-faint);
+}
+
+.foot textarea:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.foot textarea:read-only {
+  color: var(--text-muted);
+}
+
+.foot > p {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 16px;
+}
+
+.foot > .line {
+  margin: 0;
+}
+
+.foot > .line:not(:empty) {
+  margin-top: 6px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: 10px;
+}
+
+/* The last of the card's buttons and Chat stay on one line, where they fit on one. */
+.actions span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A long label takes a second line before it leaves the column. */
+.actions button {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  line-height: 16px;
+  white-space: normal;
+}
+
+.cue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin: -4px 0 var(--space-2);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cue:hover {
+  color: var(--text);
+}
+
+.cue b {
+  flex: none;
+  font-weight: var(--fw-semibold);
+}
+
+.cue span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cue i {
+  flex: none;
+  color: var(--badge-fg);
+  font-style: normal;
+}

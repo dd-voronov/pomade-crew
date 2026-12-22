@@ -87,7 +87,7 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
   the agent's; in a file it closes the file.
 - **Each popup keeps** what was beside it, the width of the two and their sides, until its card is answered
   (`popups.forget`) or Pomade quits.
-- **The list gives way** when something opens beside, into its button; only a press on the button brings it back.
+- **The list gives way** when something opens beside, or when a conversation would leave the card under 680 px, into its button; only a press on the button brings it back.
 - **The sides swap** by a drag of a head, past a quarter of the width: Pomade's heads are Pomade's, the card's is Crew's.
   Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew. A card held still for
   0.8 seconds goes back to its place and follows the next move: when the pointer goes on over a popup of Pomade's, this

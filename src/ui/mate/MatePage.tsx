@@ -23,6 +23,7 @@ import styles from "./MatePage.module.css";
 import { PastCard } from "./PastCard";
 import { PopupTools } from "./PopupFrame";
 import { PopupPlace } from "./PopupPlace";
+import { ProjectIcons, useProjectIcons } from "./projectIcons";
 import { isMain, itemOf, type MainItem, nextAfter, popupOf, stepBack, stepFrom } from "./popups";
 import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
@@ -46,8 +47,15 @@ const taskOf = ({ project, task }: Crewmate): MainItem => ({ kind: "task", proje
 
 export function MatePage({ host, groupId }: { host: HostClient; groupId: string }): ReactElement | null {
   const { loaded, reload } = useCrew(host, groupId);
+  const icons = useProjectIcons(host);
   if (loaded.status === "loading") return null;
-  if (loaded.status === "ready" && loaded.value !== "missing") return <Screen host={host} groupId={groupId} crew={loaded.value} reload={reload} />;
+  if (loaded.status === "ready" && loaded.value !== "missing") {
+    return (
+      <ProjectIcons value={icons}>
+        <Screen host={host} groupId={groupId} crew={loaded.value} reload={reload} />
+      </ProjectIcons>
+    );
+  }
   return (
     <main className={styles.instead}>
       {loaded.status === "silent" ? (

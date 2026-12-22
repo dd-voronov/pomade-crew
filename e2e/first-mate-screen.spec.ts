@@ -143,7 +143,8 @@ test("a crewmate is paused and sent on from its task card, and after a restart C
   await expect(crewmate(screen, /^Play a sound, QuizLab, Paused by you$/)).toBeVisible();
   await bar.getByRole("button", { name: "Continue all" }).click();
   await expect(bar).toBeHidden();
-  expect(crew.fake.openedAgentTabs).toEqual([expect.objectContaining({ sessionId: CREWMATE_SESSION })]);
+  expect(crew.fake.openedAgentTabs).toEqual([]);
+  expect(crew.fake.agentTabs.filter(({ sessionId }) => sessionId === CREWMATE_SESSION)).toEqual([expect.objectContaining({ state: "idle" })]);
   await expect(crewmate(screen, /^Play a sound, QuizLab, Paused by you$/)).toBeVisible();
 });
 

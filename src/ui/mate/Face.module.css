@@ -26,16 +26,24 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 2px solid var(--state);
   border-radius: 50%;
   background: var(--panel);
 }
 
-.face[data-dashed] {
+/* The ring is apart from what stands in it, which is sharp only while it does not turn. */
+.face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--state);
+  border-radius: 50%;
+}
+
+.face[data-dashed]::before {
   border-style: dashed;
 }
 
-.face[data-busy] {
+.face[data-busy]::before {
   border-right-color: transparent;
   animation: turn 2.4s linear infinite;
 }
@@ -48,9 +56,40 @@
   line-height: 1;
 }
 
-/* Upright while the ring turns. */
-.face[data-busy] .letters {
-  animation: turn 2.4s linear infinite reverse;
+/* At 16 px macOS draws an emoji 16 or 20 px wide, by the screen's scale, and off the middle of its box. At 32 px it fills
+   the box, so it is drawn at that size and shown at half, on a layer of its own, where a screen of 1x keeps it whole. */
+.emoji {
+  width: 1em;
+  height: 1em;
+  font-size: 32px;
+  white-space: nowrap;
+  line-height: 1;
+  transform: scale(0.5);
+  will-change: transform;
+}
+
+.picture,
+.tinted,
+.picture img,
+.tinted img {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.picture img {
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.tinted {
+  background: currentColor;
+  color: var(--text-muted);
+  mask: center / contain no-repeat;
+}
+
+.tinted img {
+  visibility: hidden;
 }
 
 @keyframes turn {
@@ -60,16 +99,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .face[data-busy],
-  .face[data-busy] .letters {
+  .face[data-busy]::before {
     animation: none;
   }
 }
 
 .mark {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  right: -3px;
+  bottom: -3px;
   display: grid;
   place-items: center;
   width: 15px;

@@ -105,7 +105,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
                     onOpen(crewmate);
                   }}
                 >
-                  <Face state={state} project={project.name} />
+                  <Face state={state} project={project} />
                   <span className={styles.lines}>
                     <span className={styles.title}>{task.title}</span>
                     <span className={styles.now}>

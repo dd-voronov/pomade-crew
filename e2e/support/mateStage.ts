@@ -5,6 +5,7 @@ import type { FrameLocator, Page } from "@playwright/test";
 import { answerCard, type CardAnswered, cardIndexEntry, createCard, type EmitCardParams, type SavedCard } from "pomade-kit/cards";
 import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { serveFrameRelay } from "pomade-kit/fake-host/node";
+import type { ProjectIcon } from "pomade-kit/protocol";
 import { type ApiHandler, connect, type JsonValue } from "pomade-kit/sdk";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
@@ -277,10 +278,12 @@ export type StageOptions = {
   /** As after a start of Pomade that cut the crew off. */
   restarted?: boolean;
   empty?: boolean;
+  /** By the project's id. */
+  icons?: Readonly<Record<string, ProjectIcon>>;
 };
 
 /** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
-export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, empty = false }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, empty = false, icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted) for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : CARDS().map(cardOf);
@@ -458,7 +461,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   };
   const fake = createFakeHost({
     manifest: { ...manifest, api: [...new Set([...manifest.api, ...Object.keys(api)])] },
-    projects: PROJECTS,
+    projects: PROJECTS.map((project) => ({ ...project, icon: icons[project.id] ?? null })),
     files: Object.fromEntries(FILES.map((path) => [path, FILE_TEXT])),
     groups: [{ id: GROUP, name: "Pomade" }],
     agentTabs: [

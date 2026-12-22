@@ -42,7 +42,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `pomade-crew:cards.changed` | read the cards again | none |
 | UI | `pomade-crew:directions.changed` | read a group's directions again | none |
 | UI | `pomade-crew:mates.changed` | read the first mate's exchange again | none |
-| UI | `project.list` | the projects of a group, for its first mate's screen ([modules/first-mate-screen](modules/first-mate-screen.md)) | `project.read` |
+| UI, a screen frame | `project.list`, `project.updated` | the projects' icons on the first mate's screen; read there alone, and in none of Crew's files or events | `project.read`; without an icon the project's letters |
 | UI | `agentTabs.focus` | "Open in project": a crewmate's tab comes to the front | `tabs.open` |
 | UI, a screen frame | `popups.get`, `open`, `close`, `arrange`, `forget`, `popups.changed` | a card, its terminal and files on the first mate's screen | `tabs.open` |
 | UI | `apps.call` of `pomade-agents`: `sessions.get` | the context and the cost of a crewmate's session on its task card | none; the card says it is not told |

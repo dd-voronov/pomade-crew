@@ -22,7 +22,7 @@
     "process:pages": "CREW_WRITE_PAGES=1 vitest run src/process/pages"
   },
   "dependencies": {
-    "pomade-kit": "github:dd-voronov/pomade-kit#v0.31.0",
+    "pomade-kit": "github:dd-voronov/pomade-kit#626fadeb0d430566b47cac70f43e3cdf7d83efbb",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

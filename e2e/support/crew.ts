@@ -14,7 +14,6 @@ import { type AgentTabInfo, isGitBranchOutput, type RosterAgent } from "pomade-k
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { createStandInGitHub, gitHubAddress, type StandInGitHub, type StandInRepository } from "./github";
-import { withGroupSessions } from "./groupSessions";
 
 const DIST = fileURLToPath(new URL("../../dist", import.meta.url));
 
@@ -70,7 +69,7 @@ export type CrewWorld = {
   stopBackend(): Promise<void>;
   /**
    * Pomade goes away and comes back with no notices: in the run `startId` names, with the first agent's tab alone, or
-   * with every tab it had, restored and with no agent running in it yet.
+   * with every tab it had, each waiting to come back.
    */
   restartPomade(startId: string, restored?: { tabs: true }): Promise<void>;
   /** The next time Crew has `pomade-git` do this, its backend is killed once that is done and before it hears so. */
@@ -165,13 +164,13 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       files: { "Projects/quizlab/notes.md": "", ...(bakery ? { "Projects/bakery/notes.md": "" } : {}), ...(group ? { [`Apps/pomade-crew/groups/${group.id}/GROUP.md`]: "" } : {}), ...Object.fromEntries(crewmates.map(({ cwd }) => [`${relative(workspace, cwd ?? "")}/.git`, ""])) },
       // A link leaves Crew's own tab in front.
       webLinksOpenIn: "default-browser",
-      agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }, ...crewmates.map((tab) => ({ ...tab, tabId: `${startId}-${tab.tabId}`, state: "exited" as const, openedByApp: true }))],
+      agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }, ...crewmates.map((tab) => ({ ...tab, tabId: `${startId}-${tab.tabId}`, waitingToComeBack: true, openedByApp: true }))],
       sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }, { agentId: AGENT.agentId, sessionId: FIRST_MATE_SESSION }],
       ...(roster ? { roster } : {}),
       ...(apps ? { apps } : {}),
       ...(saved ? { state: saved } : {}),
     });
-    const pomade = await serveFakeHost(withGroupSessions(fake), { userData: join(tmp, "ud") });
+    const pomade = await serveFakeHost(fake, { userData: join(tmp, "ud") });
     fake.ready();
     return { fake, pomade };
   };

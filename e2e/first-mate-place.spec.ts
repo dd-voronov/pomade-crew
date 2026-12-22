@@ -211,7 +211,7 @@ test("the first mate's row counts the group's cards that wait, with no screen op
   await waits(1);
   const screen = await (await screenPlace(crew.page, crew.fake)).open(GROUP.id);
   await expect(screen.getByRole("button", { name: /^Waiting on you/ })).toHaveText("Waiting on you1");
-  expect(await crew.card(["close", "--card-id", "order", "--reason", "It is ordered."], own)).toMatchObject({ exitCode: 0 });
+  expect(await crew.card(["close", "--card-id", "order", "--reason", "It is ordered."], { POMADE_TAB_ID: crew.fake.agentTabs.find(({ sessionId }) => sessionId === CREWMATE_SESSION)?.tabId })).toMatchObject({ exitCode: 0 });
   await waits();
   await expect(screen.getByRole("button", { name: /^Waiting on you/ })).toHaveText("Waiting on you");
   expect(order).not.toBe("");

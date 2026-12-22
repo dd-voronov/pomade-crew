@@ -36,7 +36,8 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 
 It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
 times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no
-ellipse holds stands in two columns beside the first mate (`ring.ts`).
+ellipse holds stands in two columns beside the first mate (`ring.ts`). A crewmate's sign holds its project's icon from
+Pomade (`projectIcons.ts`), or two letters of the project's name when it has none or its picture does not load.
 
 A crewmate has no button on it. Resting on it with the pointer or the keyboard shows a summary; a press opens its task.
 
@@ -75,7 +76,8 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
   else by itself. The wheel in the middle opens the first mate's, when `mates.read` names its tab. A session that is in no
   tab is said to be so.
 - **A file** named on a card opens beside it, with Cmd in its project. What Pomade cannot show it says itself.
-- **"Open in project"** on a terminal or a file is Pomade's button; the task card has its own for the crewmate's tab.
+- **"Open in project"** on a terminal or a file is Pomade's button; the task card has its own for the crewmate's tab. After a
+  restart it brings that tab back, with its agent.
 - **A card** is `CardPage`, the same as in the tab: its drafts, its place and its count of the Owner's review; Esc pressed
   in its body reaches the page too. While the popup beside covers it, or another card is there, its time does not count.
 - **After an answer** the next waiting card opens in its place, and takes no press until the Owner can have seen it
@@ -166,7 +168,6 @@ layout and moves; the terminal's text is made up, and a file is its plain text.
 
 ## Known limits
 
-- Pomade does not tell an app a project's icon, so a crewmate's sign has two letters of the project's name.
 - While the Owner types in a terminal beside a card, the frame has no keyboard: the card's time of review stands.
 - A card dragged by its head to the other side goes under the popup Pomade draws there.
 - The divider is moved by the pointer alone.

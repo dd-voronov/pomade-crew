@@ -93,10 +93,10 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
         <StopIcon />
       </Button>
       <span className={styles.gap} />
-      <Button look="ghost" hint={crewmate.isOpen ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.isOpen ? () => run(() => onOpenInProject(crewmate)) : undefined}>
+      <Button look="ghost" hint={crewmate.hasTab ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.hasTab ? () => run(() => onOpenInProject(crewmate)) : undefined}>
         Open in project
       </Button>
-      <Button look="primary" hint={crewmate.isOpen ? undefined : task.crewmate ? "Its session is not open in any tab" : "It has not started"} onPress={crewmate.isOpen ? onOpenTerminal : undefined}>
+      <Button look="primary" hint={crewmate.isOpen ? undefined : crewmate.hasTab ? "Its agent is not running in its tab" : task.crewmate ? "Its session is not open in any tab" : "It has not started"} onPress={crewmate.isOpen ? onOpenTerminal : undefined}>
         Open terminal
       </Button>
     </>
@@ -111,7 +111,7 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
       )}
       <div className={styles.body} tabIndex={0} role="region" aria-label="Task">
         <div className={styles.state}>
-          <Face state={state} project={project.name} />
+          <Face state={state} project={project} />
           <div>
             <StateWords state={state} />
             <p>{crewmate.now}</p>

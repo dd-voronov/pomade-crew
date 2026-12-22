@@ -317,12 +317,15 @@ test("after a restart of Pomade a paused crewmate is still paused, and Continue 
 
   const all = await crew.crew(["continue", "--all"]);
   expect(all).toMatchObject({ exitCode: 0, stderr: "", stdout: expect.stringContaining(`Sent on: ${sound.key}.`) });
-  expect(crew.fake.openedAgentTabs).toEqual([expect.objectContaining({ sessionId: SECOND_SESSION, cwd: sound.worktreeDir, mode: "full-autonomy", background: true })]);
+  // In the tab it had, with no project brought to the front.
+  const back = crew.fake.agentTabs.filter(({ sessionId }) => sessionId === SECOND_SESSION);
+  expect(back).toEqual([expect.objectContaining({ state: "idle" })]);
+  expect([crew.fake.openedAgentTabs, crew.fake.focusedAgentTabs]).toEqual([[], []]);
   await expect.poll(() => crew.fake.sentAgentTexts.map(({ text }) => text)).toEqual([expect.stringContaining("Before you repeat a step, check what already took effect")]);
   expect(await stateOf(timer)).toBe("paused");
 
   // One of Crew alone cuts nobody off.
-  crew.fake.updateAgentTab(crew.fake.openedAgentTabs[0]?.tabId ?? "", { state: "working" });
+  crew.fake.updateAgentTab(back[0]?.tabId ?? "", { state: "working" });
   await expect.poll(() => stateOf(sound)).toBe("working");
   await crew.stopBackend();
   await crew.startBackend();

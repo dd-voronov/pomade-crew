@@ -1,0 +1,85 @@
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel-raised);
+}
+
+.button[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: var(--accent-contrast);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+.place {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  transform-origin: top right;
+}
+
+.place[data-moves] {
+  animation: rise 180ms var(--ease) reverse;
+}
+
+/* It gives its room back at once and goes over what takes it. */
+.place[data-leaving] {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  pointer-events: none;
+  animation: leave 180ms var(--ease) forwards;
+}
+
+/* Two names, so that one starts anew after the other. */
+@keyframes rise {
+  to {
+    transform: translateY(-24px) scaleY(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes leave {
+  to {
+    transform: translateY(-24px) scaleY(0.2);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place[data-moves] {
+    animation: none;
+  }
+}

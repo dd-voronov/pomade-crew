@@ -4,7 +4,7 @@ import type { CardKind } from "pomade-kit/cards";
 import type { ReactElement, ReactNode } from "react";
 
 import { KindChip } from "../core/Chip";
-import { CaretIcon, WarningIcon } from "../core/icons";
+import { CaretIcon, ChevronIcon, WarningIcon } from "../core/icons";
 import { fullTime, shortTime } from "../core/time";
 import styles from "./CardList.module.css";
 
@@ -37,32 +37,36 @@ export type CardListProps = {
   onOpen: (cardId: string) => void;
   /** What stands at the end of the head. */
   tools?: ReactNode;
+  /** For a screen that has the title and the count elsewhere: no head, and rows with more air. */
+  roomy?: boolean;
 };
 
-export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, tools }: CardListProps): ReactElement {
+export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, tools, roomy = false }: CardListProps): ReactElement {
   const rows = (cards: ListedCard[]) => (
     <ul className={styles.rows}>
       {cards.map((card) => (
         <li key={card.path}>
-          <Row card={card} lit={card.cardId === openCardId} now={now} onOpen={() => onOpen(card.cardId)} />
+          <Row card={card} roomy={roomy} lit={card.cardId === openCardId} now={now} onOpen={() => onOpen(card.cardId)} />
         </li>
       ))}
     </ul>
   );
   return (
-    <section className={styles.list} aria-label="Cards">
-      <header className={styles.head}>
-        <h1>Waiting on you</h1>
-        {open.length > 0 && <span className={styles.counter}>{open.length}</span>}
-        <span className={styles.tools}>{tools}</span>
-      </header>
+    <section className={styles.list} data-roomy={roomy || undefined} aria-label="Cards">
+      {!roomy && (
+        <header className={styles.head}>
+          <h1>Waiting on you</h1>
+          {open.length > 0 && <span className={styles.counter}>{open.length}</span>}
+          <span className={styles.tools}>{tools}</span>
+        </header>
+      )}
       <div className={styles.scroll}>
         {message !== undefined && <p className={styles.message}>{message}</p>}
         {open.length > 0 && rows(open)}
         {answered.length > 0 && (
           <>
             <button type="button" className={styles.fold} aria-expanded={answeredShown} onClick={() => onAnsweredShown(!answeredShown)}>
-              <CaretIcon />
+              {roomy ? <ChevronIcon /> : <CaretIcon />}
               <span>Answered</span>
               <span className={styles.count}>{answered.length}</span>
             </button>
@@ -74,7 +78,7 @@ export function CardList({ open, answered, answeredShown, onAnsweredShown, openC
   );
 }
 
-function Row({ card, lit, now, onOpen }: { card: ListedCard; lit: boolean; now: number; onOpen: () => void }): ReactElement {
+function Row({ card, roomy, lit, now, onOpen }: { card: ListedCard; roomy: boolean; lit: boolean; now: number; onOpen: () => void }): ReactElement {
   const current = lit ? "true" : undefined;
   if (card.status !== "ok") {
     const file = card.path.slice(card.path.lastIndexOf("/") + 1);
@@ -102,7 +106,7 @@ function Row({ card, lit, now, onOpen }: { card: ListedCard; lit: boolean; now: 
       <span className={styles.dot} role={card.unread ? "img" : undefined} aria-label={card.unread ? "Unread" : undefined} />
       <span className={styles.lines}>
         <span className={styles.first}>
-          <KindChip kind={card.kind} />
+          <KindChip kind={card.kind} size={roomy ? "medium" : "regular"} />
           <span className={styles.title} title={card.title}>
             {card.title}
           </span>

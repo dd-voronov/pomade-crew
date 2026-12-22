@@ -11,6 +11,12 @@
   white-space: nowrap;
 }
 
+.chip[data-size="medium"] {
+  height: 18px;
+  padding: 0 6px;
+  font-weight: var(--fw-normal);
+}
+
 .chip[data-size="large"] {
   height: 20px;
   padding: 0 var(--space-2);
@@ -29,4 +35,9 @@
 .chip[data-kind="note"] {
   background: var(--active-bg);
   color: var(--text-muted);
+}
+
+/* Regular text needs a darker amber than bold does. */
+.chip[data-size="medium"][data-kind="merge"] {
+  color: var(--git-modified);
 }

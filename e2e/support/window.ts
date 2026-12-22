@@ -12,7 +12,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { AGENTS_APP, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
-import { AGENT, type CrewWorld, createCrewWorld } from "./crew";
+import { AGENT, type CrewWorld, type CrewWorldOptions, createCrewWorld } from "./crew";
 import { APP_PORT } from "./ports";
 
 export type CrewWindow = CrewWorld & {
@@ -33,15 +33,20 @@ export type CrewWindow = CrewWorld & {
    * from then on, as a frame misses what comes in the same moment as a press.
    */
   withDeafFrames(): Promise<{ deafen(): Promise<void> }>;
+  /** Pomade restarts with every tab it had, and its window is loaded anew. */
+  restartWindow(startId: string): Promise<void>;
   /** The project's tab with a card or the settings, once there is one. */
   tab(): FrameLocator;
 };
 
-export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Promise<void>, before?: (world: CrewWorld) => void | Promise<void>): Promise<void> {
-  const world = await createCrewWorld();
-  world.fake.setActiveProject(AGENT.projectId);
+export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Promise<void>, before?: (world: CrewWorld) => void | Promise<void>, options?: CrewWorldOptions): Promise<void> {
+  const world = await createCrewWorld(options);
+  const showWindow = () => {
+    world.fake.setActiveProject(AGENT.projectId);
+    return serveFrameRelay(world.fake, { app: `http://localhost:${APP_PORT}/` });
+  };
   await before?.(world);
-  const relay = await serveFrameRelay(world.fake, { app: `http://localhost:${APP_PORT}/` });
+  let relay = await showWindow();
   const folder = join(world.cards, `project-${AGENT.projectId}`);
   const savedCard = async (cardId: string): Promise<SavedCard> => {
     const path = join(folder, `${cardId}.card.json`);
@@ -63,6 +68,9 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
     await page.goto(relay.url);
     await use({
       ...world,
+      get fake() {
+        return world.fake;
+      },
       page,
       panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
       async put(args) {
@@ -88,6 +96,12 @@ export async function withCrewWindow(page: Page, use: (crew: CrewWindow) => Prom
         });
         await page.reload();
         return { deafen: () => tab().locator("html").evaluate((root) => void (root.dataset.deaf = "")) };
+      },
+      async restartWindow(startId) {
+        await relay.close();
+        await world.restartPomade(startId, { tabs: true });
+        relay = await showWindow();
+        await page.goto(relay.url);
       },
       tab,
     });

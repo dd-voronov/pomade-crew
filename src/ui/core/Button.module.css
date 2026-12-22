@@ -109,3 +109,22 @@
 .icon:active {
   background: var(--active-bg);
 }
+
+.button[data-square] {
+  width: 28px;
+  padding: 0;
+}
+
+.button[data-square][data-look="plain"] {
+  color: var(--text-muted);
+}
+
+.button[data-look="stop"] {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--accent-contrast);
+}
+
+.button[data-look="stop"]:is(:hover, :active) {
+  background: linear-gradient(var(--active-bg), var(--active-bg)), var(--danger);
+}

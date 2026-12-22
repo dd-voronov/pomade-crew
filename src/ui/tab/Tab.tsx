@@ -1,4 +1,4 @@
-// Crew's tab: one card, the settings, or nothing chosen yet, by its route.
+// Crew's tab: one card, the settings, a first mate's screen, or nothing chosen yet, by its route.
 
 import type { HostClient } from "pomade-kit/sdk";
 import type { ReactElement } from "react";
@@ -7,6 +7,7 @@ import { StatePage } from "../core/StatePage";
 import { useAnnounceTab, useGiveWay } from "../core/openTabs";
 import { parseRoute } from "../core/routes";
 import { useRoute } from "../core/useRoute";
+import { MatePage } from "../mate/MatePage";
 import { SkillNotice } from "../SkillNotice";
 import { SettingsPage } from "../settings/SettingsPage";
 import { CardPage } from "./CardPage";
@@ -19,6 +20,7 @@ export function Tab({ host }: { host: HostClient }): ReactElement {
   useGiveWay(host, project.id, route);
   const at = parseRoute(route);
   if (at.page === "settings") return <SettingsPage host={host} />;
+  if (at.page === "mate") return <MatePage key={at.groupId} host={host} groupId={at.groupId} />;
   if (at.page === "card") {
     return (
       <main className={styles.stage}>

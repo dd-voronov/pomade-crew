@@ -1,0 +1,120 @@
+// A group's crew and its cards, read again as they change: the group's tasks that are at work or will start by
+// themselves, each with its history, and the cards those tasks put up.
+
+import type { HostClient } from "pomade-kit/sdk";
+import { useCallback, useEffect } from "react";
+
+import type { CardRow } from "../../cards/api";
+import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
+import { SCREEN_EVENT, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
+import type { TaskTimes } from "../../tasks/times";
+import { listCards, type Loaded, useLoaded } from "../core/backend";
+import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readTask } from "./crewCalls";
+import { type AskingCard, crewState, type CrewState, nowWords, stepsOf, type WaitedTask, waitWords } from "./crewState";
+import { type MateAnswer, readMate } from "./laterCalls";
+
+export type CrewProject = Pick<GroupProject, "id" | "name">;
+export type MateCard = Extract<CardRow, { status: "ok" }> & { project: CrewProject };
+
+export type Crewmate = {
+  project: CrewProject;
+  task: ScreenTask;
+  times: TaskTimes | null;
+  steps: ReturnType<typeof stepsOf>;
+  state: CrewState;
+  now: string;
+  /** Its open card that waits for the Owner's decision. */
+  card: MateCard | undefined;
+  /** Whether its session is open in a tab. */
+  isOpen: boolean;
+};
+
+export type Crew = {
+  name: string;
+  /** The group's projects now, with what the crew may do in each. */
+  projects: readonly (GroupProject & ProjectAccess)[];
+  /** Every project of the workspace: work of the group's may be in one that has left it. */
+  everywhere: readonly CrewProject[];
+  crewmates: readonly Crewmate[];
+  /** Open ones, the newest first. */
+  waiting: readonly MateCard[];
+  /** The last answered or withdrawn first. */
+  answered: readonly MateCard[];
+  document: GroupDocument;
+  mate: MateAnswer | "absent";
+};
+/** GROUP.md as it was read; `text` and `version` are null while there is none. */
+export type GroupDocument = Pick<Extract<DocumentAnswer, { status: "ok" }>, "text" | "version">;
+
+type ReadTask = Extract<ScreenTaskRead, { status: "ok" }>;
+
+const always = () => true;
+/** What tells that the crew changed, beside its cards. */
+const EVENTS = [SCREEN_EVENT, GROUPS_CHANGED] as const;
+
+const decides = (card: MateCard | undefined): AskingCard | undefined => (card && card.kind !== "note" ? { kind: card.kind, title: card.title } : undefined);
+
+/** Why an open task will start by itself, and has not; undefined when it waits for somebody to start it. */
+async function queuedWords(host: HostClient, { task, queued }: ReadTask): Promise<string | undefined> {
+  if (task.status !== "open") return undefined;
+  if (queued !== undefined) return queued;
+  if (task.startPolicy === undefined) return undefined;
+  const waited = await Promise.all((task.waitsOn ?? []).map((id) => readTask(host, { task: id })));
+  return waitWords(waited.flatMap((read): WaitedTask[] => (read.status === "ok" ? [read.task] : [])));
+}
+
+async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject, cards: readonly MateCard[]): Promise<Crewmate> {
+  const { task, times, history, held, crewmate } = read;
+  const card = cards.find(({ taskId, state, kind }) => taskId === task.id && state === "open" && kind !== "note");
+  const facts = { task: task.status, held, queued: await queuedWords(host, read), now: crewmate, card: decides(card), history };
+  const state = crewState(facts);
+  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen: crewmate === "working" || crewmate === "needs-you" || crewmate === "idle" };
+}
+
+async function readCrew(host: HostClient, groupId: string): Promise<Crew | "missing"> {
+  const [{ groups, ungrouped }, access, document, cardList, mate, ...lists] = await Promise.all([
+    listGroups(host),
+    readAccess(host, groupId),
+    readDocument(host, groupId),
+    listGroupCards(host, groupId),
+    readMate(host, groupId),
+    listTasks(host, { groupId, state: "active" }),
+    listTasks(host, { groupId, state: "open" }),
+  ]);
+  const group = groups.find(({ id }) => id === groupId);
+  if (!group || access.status === "missing" || document.status === "missing") return "missing";
+  const everywhere = [...groups.flatMap(({ projects }) => projects), ...ungrouped];
+  const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "A project that is gone" };
+  const cards = cardList.cards.flatMap((row): MateCard[] => (row.status === "ok" && row.taskId !== null && row.owner?.kind === "project" ? [{ ...row, project: projectOf(row.owner.id) }] : []));
+  const rows = lists.flatMap(({ tasks }) => tasks).filter(({ status }) => status === "ok");
+  const reads = await Promise.all(rows.map(({ id }) => readTask(host, { task: id })));
+  const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, projectOf(read.task.projectId), cards)] : [])));
+  return {
+    name: group.name,
+    projects: access.projects,
+    everywhere,
+    // In the order they were filed, so nobody moves when another changes. What waits for somebody to start it is not of the crew.
+    crewmates: crewmates.filter(({ state }) => state !== "open").sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id)),
+    waiting: cards.filter(({ state }) => state === "open").sort((a, b) => b.revisedAt - a.revisedAt),
+    answered: cards.filter(({ state }) => state !== "open").sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
+    document,
+    mate,
+  };
+}
+
+export function useCrew(host: HostClient, groupId: string): { loaded: Loaded<Crew | "missing">; reload: () => void } {
+  const load = useCallback(() => readCrew(host, groupId), [host, groupId]);
+  return useLoaded(host, load, always, undefined, EVENTS);
+}
+
+/** One task, also one that is closed and has left the crew. It is read again as `now` moves on: its times grow. */
+export function useTask(host: HostClient, project: CrewProject, taskId: string, now: number): { loaded: Loaded<Crewmate | "missing">; reload: () => void } {
+  const { id, name } = project;
+  const load = useCallback(async (): Promise<Crewmate | "missing"> => {
+    const [read, { cards }] = await Promise.all([readTask(host, { projectId: id, task: taskId }), listCards(host, id)]);
+    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (row.status === "ok" && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
+  }, [host, id, name, taskId]);
+  const { loaded, reload } = useLoaded(host, load, always, undefined, EVENTS);
+  useEffect(reload, [reload, now]);
+  return { loaded, reload };
+}

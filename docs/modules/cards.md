@@ -152,7 +152,7 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 | a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; every card of a project opens in one tab. A file Crew cannot read shows its path, the reason and "Show in files" |
 | the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: "Models by difficulty" and "Agents for crewmates" (below), the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
 | the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the words of the settings' "Skill for agents" (`src/ui/SkillWords.tsx`), until dismissed |
-| the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route |
+| the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route. The [first mate's screen](first-mate-screen.md) shows the same two, the card in a popup |
 
 - **Fresh data.** Panel and tab read again at `cards.changed`, and a card also when an agent's tab opens, closes
   or takes another session (`agentTab.changed`), so "Open agent" follows the tabs. While the backend is not up they ask each
@@ -172,6 +172,7 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
   up width for it down to 400 px. With less room the thread takes the body's place, under a choice of "Card" and
   "Thread · <count>", and a new line brings it forward. The list follows new lines while the reader is at its
   end. The field and the buttons stay under the card.
+- **Left and opened again,** a card has the answer half given and the place it was scrolled to, until it is answered.
 - **Unread.** An open card's row is unread until its revision has been on the screen.
 - **State in Pomade:** `cardWidth` (560 or 800, for every project), `modelsByLevel` and `crewmateAgents` (the two
   settings on crewmates, read with `modelTableOf` and `crewmateAgentsOf` of `src/tasks/models.ts`), `seen.<project id>` (the revision of each
@@ -405,6 +406,7 @@ is closed are not told: a frame reads when it connects.
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
+| `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
 

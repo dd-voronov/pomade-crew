@@ -1,6 +1,6 @@
 .leftOut {
   flex: none;
-  padding: 8px var(--space-4) 7px 20px;
+  padding: 8px var(--foot-side) 7px var(--side);
   border-top: 1px solid var(--border);
 }
 

@@ -6,9 +6,11 @@ export type ButtonProps = {
   children: ReactNode;
   /** What a press does; without it the button is off. */
   onPress?: (() => void) | undefined;
-  /** The one button a user most likely wants is `primary`; a quiet way out is `ghost`. */
-  look?: "plain" | "primary" | "danger" | "ghost" | undefined;
+  /** The one button a user most likely wants is `primary`; a quiet way out is `ghost`; `stop` confirms what cannot be taken back. */
+  look?: "plain" | "primary" | "danger" | "ghost" | "stop" | undefined;
   size?: "regular" | "small";
+  /** It holds an icon alone; `name` says what it is. */
+  square?: boolean;
   /** It waits for something else first: drawn off, and a press shows what. */
   held?: boolean;
   /** What it does, or why it is off, for the pointer resting on it. */
@@ -19,9 +21,9 @@ export type ButtonProps = {
   expands?: { id: string; open: boolean };
 };
 
-export function Button({ children, onPress, look = "plain", size = "regular", held = false, hint, name, expands }: ButtonProps): ReactElement {
+export function Button({ children, onPress, look = "plain", size = "regular", square, held = false, hint, name, expands }: ButtonProps): ReactElement {
   return (
-    <button type="button" className={styles.button} data-look={look} data-size={size} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
+    <button type="button" className={styles.button} data-look={look} data-size={size} data-square={square || undefined} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
       {children}
     </button>
   );

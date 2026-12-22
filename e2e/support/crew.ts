@@ -119,9 +119,11 @@ export type CrewWorldOptions = {
   apps?: FakeHostOptions["apps"];
   /** Crew's state in Pomade, as its settings saved it. */
   saved?: FakeHostOptions["state"];
+  /** The group both projects are in; without it they are in none. */
+  group?: { id: string; name: string };
 };
 
-export async function createCrewWorld({ roster, apps, saved }: CrewWorldOptions = {}): Promise<CrewWorld> {
+export async function createCrewWorld({ roster, apps, saved, group }: CrewWorldOptions = {}): Promise<CrewWorld> {
   // macOS caps a socket's path at 103 bytes, and its own temp folder takes half of them.
   const tmp = await realpath(await mkdtemp("/tmp/crew-e2e-"));
   const app = join(tmp, "app");
@@ -149,7 +151,8 @@ export async function createCrewWorld({ roster, apps, saved }: CrewWorldOptions 
       manifest,
       startId,
       workspaceRoot: workspace,
-      projects: PROJECTS,
+      projects: group ? PROJECTS.map((project) => ({ ...project, group: group.id })) : PROJECTS,
+      ...(group ? { groups: [group] } : {}),
       files: { "Projects/quizlab/notes.md": "", ...Object.fromEntries(crewmates.map(({ cwd }) => [`${relative(workspace, cwd ?? "")}/.git`, ""])) },
       // A link leaves Crew's own tab in front.
       webLinksOpenIn: "default-browser",

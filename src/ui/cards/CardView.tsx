@@ -36,6 +36,22 @@ export type CardDraft = {
 
 export type GivenAnswer = { button: string; words: string; answers: CardAnswer[]; revision: number; putBack?: { path: string; hash: string }[] };
 
+/** What a card in a popup has more: it fills the popup's height, and its head ends in the popup's own buttons. */
+export type CardPopup = {
+  /** In the head in place of the writer's name. */
+  name: string;
+  /** A press on that name shows the task; without it the name is plain. */
+  onOpenTask?: (() => void) | undefined;
+  /** Shows the agent's terminal beside the card. */
+  onOpenTerminal: () => void;
+  tools: ReactNode;
+  /** As wide as the popup is, whatever the card asks for. */
+  fill: boolean;
+};
+
+/** How far down the body was scrolled; the view keeps it current, and starts there. */
+export type CardPlace = { top: number };
+
 /** Undefined once it is done, else why it is not, in a sentence for the user. */
 type Refusal = string | undefined;
 
@@ -73,6 +89,9 @@ export type CardViewProps = {
   onOpenLink?: (href: string) => void;
   /** The user did something in the body, whose events do not reach the page. */
   onActed?: () => void;
+  place?: CardPlace | undefined;
+  /** Set when the card stands in a popup and not alone on a page. */
+  popup?: CardPopup | undefined;
 };
 
 const NO_PICKS: [] = [];
@@ -109,6 +128,8 @@ export function CardView({
   onOpenPictureInTab,
   onOpenLink,
   onActed,
+  place,
+  popup,
 }: CardViewProps): ReactElement {
   const { card, revision } = saved;
   const open = saved.state === "open";
@@ -127,7 +148,7 @@ export function CardView({
   const pressed = useRef(false);
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
-  const { room, layout } = useCardLayout(wantedWidth(width, card.width), thread.length > 0);
+  const { room, layout } = useCardLayout(popup?.fill ? Infinity : wantedWidth(width, card.width), thread.length > 0);
   /** Which of the two the card shows where its thread has no column of its own. */
   const [showing, setShowing] = useState<"card" | "thread">("card");
   const [lines, setLines] = useState(thread.length);
@@ -194,7 +215,7 @@ export function CardView({
   const charted = card.risk !== undefined && !threadInPlace;
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(card.risk !== undefined);
-  const { more, scroller, content } = useMoreBelow();
+  const { more, scroller, content } = useMoreBelow(place);
   const openMenu = useCallback((src: string, at: Point) => setMenu({ src, at }), []);
   const reveal = useCallback(
     (frame: HTMLElement, { top, height }: { top: number; height: number }) => {
@@ -210,19 +231,39 @@ export function CardView({
 
   return (
     <div ref={room} className={styles.room}>
-      <article className={styles.card} data-response-card="" style={{ width: layout.card + layout.thread }} aria-label={card.title}>
+      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} style={{ width: layout.card + layout.thread }} aria-label={card.title}>
         <div className={styles.main}>
           <header className={styles.head}>
-            <KindChip kind={shownKind(card)} size="large" />
-            <span className={styles.meta} title={`${card.meta} · ${projectName}`}>
-              {card.meta} · {projectName}
-            </span>
-            <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
-              Open agent
-            </Button>
-            <time className={styles.time} title={fullTime(saved.revisedAt)}>
-              {shortTime(saved.revisedAt, now)}
-            </time>
+            <KindChip kind={shownKind(card)} size={popup ? "medium" : "large"} />
+            {popup ? (
+              <>
+                {popup.onOpenTask ? (
+                  <button type="button" className={`${styles.meta} ${styles.task}`} title="Open the task" onClick={popup.onOpenTask}>
+                    {popup.name} · {projectName}
+                  </button>
+                ) : (
+                  <span className={styles.meta}>
+                    {popup.name} · {projectName}
+                  </span>
+                )}
+                <Button size="small" onPress={popup.onOpenTerminal}>
+                  Open terminal
+                </Button>
+                {popup.tools}
+              </>
+            ) : (
+              <>
+                <span className={styles.meta} title={`${card.meta} · ${projectName}`}>
+                  {card.meta} · {projectName}
+                </span>
+                <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
+                  Open agent
+                </Button>
+                <time className={styles.time} title={fullTime(saved.revisedAt)}>
+                  {shortTime(saved.revisedAt, now)}
+                </time>
+              </>
+            )}
           </header>
           {!open && <Outcome saved={saved} delivery={delivery} landing={landing} now={now} />}
           {refusal !== undefined && (
@@ -432,23 +473,36 @@ function useChartInset(charted: boolean) {
   return { title, body, inset: charted ? { width, height } : undefined };
 }
 
-/** Whether the body goes on below what is seen: then its last lines fade out. */
-function useMoreBelow() {
+/** Whether the body goes on below what is seen: then its last lines fade out. The body starts at `place` and keeps it. */
+function useMoreBelow(place: CardPlace | undefined) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   useEffect(() => {
     const box = scroller.current;
     if (!box || !content.current) return;
-    const look = () => setMore(box.scrollHeight - box.scrollTop - box.clientHeight > 1);
+    // The body is as tall as its frame says, some time after it is drawn: until then there is nowhere to scroll to.
+    let wanted = place?.top ?? 0;
+    const settle = () => (wanted = 0);
+    const look = () => {
+      if (wanted > 0 && box.scrollHeight - box.clientHeight >= wanted) {
+        box.scrollTop = wanted;
+        settle();
+      }
+      if (place && wanted === 0 && box.clientHeight > 0) place.top = box.scrollTop;
+      setMore(box.scrollHeight - box.scrollTop - box.clientHeight > 1);
+    };
     const observer = new ResizeObserver(look);
     observer.observe(box);
     observer.observe(content.current);
     box.addEventListener("scroll", look, { passive: true });
+    // The reader goes elsewhere first.
+    box.addEventListener("wheel", settle, { passive: true });
     return () => {
       observer.disconnect();
+      box.removeEventListener("wheel", settle);
       box.removeEventListener("scroll", look);
     };
-  }, []);
+  }, [place]);
   return { more, scroller, content };
 }

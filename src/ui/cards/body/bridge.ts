@@ -27,7 +27,7 @@ export type BodyMessage =
   | { type: "reveal"; top: number; height: number }
   /** The user moved, scrolled, pressed or typed in the body; once a second at most. */
   | { type: "acted" }
-  /** A shortcut pressed while the body has the keyboard. */
+  /** A shortcut, or Esc, pressed while the body has the keyboard. */
   | { type: "key"; key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
 /** From the page to the frame, as `{ crewBody: BodyCommand }`. */
@@ -105,7 +105,7 @@ ${QUESTIONS_SCRIPT}
   addEventListener("keydown", (event) => {
     const { key, code, metaKey, ctrlKey, altKey, shiftKey, defaultPrevented } = event;
     if (defaultPrevented) return;
-    if (metaKey || ctrlKey) send({ type: "key", key, code, metaKey, ctrlKey, altKey, shiftKey });
+    if (metaKey || ctrlKey || key === "Escape") send({ type: "key", key, code, metaKey, ctrlKey, altKey, shiftKey });
     else if (key === "Enter" || key === " ") {
       const src = pictureOf(event);
       if (!src) return;
@@ -116,4 +116,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-KKNBYkpYyjxlI6RnBPlg5kE4718Zjiu2z5oi50JH34o=";
+export const BRIDGE_HASH = "sha256-zWiyEqwfChzJ00o4hqvP/MrhRfIEpVBYjHVNA11QV5w=";

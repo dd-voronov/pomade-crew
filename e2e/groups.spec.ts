@@ -1,23 +1,19 @@
 // Work in a project without git, end to end: refused until the Owner opens the project, then one crewmate at a time in
 // its folder. And a group's shared document, on disk.
 
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test as base } from "@playwright/test";
 
+import { BAKERY, openBakery, startInBakery as start } from "./support/bakery";
 import { AS_CREW, createCrewWorld, type CrewWorld } from "./support/crew";
-
-/** A plain terminal in the project without git. */
-const BAKERY = { POMADE_TAB_ID: "tab-9", POMADE_PROJECT_ID: "bakery" };
 
 const test = base.extend<{ crew: CrewWorld }>({
   crew: async ({}, use) => {
     const crew = await createCrewWorld();
     try {
-      await mkdir(join(crew.workspace, "Projects/bakery"), { recursive: true });
-      await writeFile(join(crew.workspace, "Projects/bakery/menu.md"), "Bread\n");
-      crew.fake.writeFile("Projects/bakery/menu.md", "Bread\n");
+      await openBakery(crew);
       await crew.startBackend();
       await use(crew);
     } finally {
@@ -27,7 +23,6 @@ const test = base.extend<{ crew: CrewWorld }>({
 });
 
 type Task = { key: string; title: string; status: string; crewmate?: { tabId: string } };
-const start = (crew: CrewWorld, title: string): ReturnType<CrewWorld["crew"]> => crew.crew(["start", "--title", title, "--goal", "The menu is ready to print.", "--user-words", "Make it look good!"], BAKERY);
 const tasksOf = async ({ tasks }: CrewWorld): Promise<Task[]> => {
   const owner = join(tasks, "project-bakery");
   const names = await readdir(owner).catch(() => []);

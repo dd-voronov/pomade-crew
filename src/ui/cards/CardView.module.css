@@ -9,6 +9,9 @@
 
 /* The card and its thread are one surface with a line between them. */
 .card {
+  --side: 20px;
+  --foot-side: var(--space-4);
+
   flex: none;
   position: relative;
   display: flex;
@@ -39,7 +42,7 @@
 /* Level with the card's head. */
 .thread h2 {
   flex: none;
-  margin: var(--space-4) 20px var(--space-2);
+  margin: var(--space-4) var(--side) var(--space-2);
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
@@ -56,7 +59,7 @@
 }
 
 .segments {
-  padding: 0 20px;
+  padding: 0 var(--side);
 }
 
 .threadInPlace {
@@ -72,7 +75,7 @@
   align-items: baseline;
   gap: var(--space-2);
   height: 20px;
-  margin: var(--space-4) 20px 0;
+  margin: var(--space-4) var(--side) 0;
 }
 
 .meta {
@@ -97,7 +100,7 @@
 .outcome,
 .refusal {
   flex: none;
-  margin: var(--space-3) 20px 0;
+  margin: var(--space-3) var(--side) 0;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--active-bg);
@@ -136,7 +139,7 @@
 .titleRow {
   position: relative;
   flex: none;
-  padding: var(--space-2) 20px 0;
+  padding: var(--space-2) var(--side) 0;
 }
 
 .title {
@@ -151,7 +154,7 @@
 .chart {
   position: absolute;
   top: var(--space-2);
-  right: 20px;
+  right: var(--side);
   z-index: 1;
 }
 
@@ -176,7 +179,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 20px var(--space-3);
+  padding: 0 var(--side) var(--space-3);
 }
 
 .body:focus-visible {
@@ -211,7 +214,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  padding: 8px var(--space-4) 7px 20px;
+  padding: 8px var(--foot-side) 7px var(--side);
   border-top: 1px solid var(--border);
 }
 
@@ -239,7 +242,7 @@
 
 .comment {
   flex: none;
-  padding: var(--space-3) var(--space-4) 0;
+  padding: var(--space-3) var(--foot-side) 0;
   border-top: 1px solid var(--border);
 }
 
@@ -280,7 +283,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--foot-side) var(--space-4);
 }
 
 /* Between the quiet buttons and the card's own, beside the one it holds. */
@@ -292,4 +295,50 @@
   font-size: var(--fs-sm);
   text-align: end;
   white-space: nowrap;
+}
+
+/* In a popup the card is the popup: as tall as it, with the popup's buttons at its head's end. */
+.card[data-popup] {
+  --side: 18px;
+  --foot-side: 14px;
+
+  height: 100%;
+  border-color: var(--border-strong);
+}
+
+.card[data-popup] .head {
+  align-items: center;
+  height: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px var(--space-2) 6px var(--side);
+}
+
+.card[data-popup] .titleRow {
+  padding-top: 2px;
+}
+
+.card[data-popup] .chart {
+  top: 2px;
+}
+
+.card[data-popup] .actions {
+  padding-block: 10px var(--space-3);
+}
+
+.card[data-popup] .thread h2 {
+  margin-top: 10px;
+}
+
+.task {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task:hover {
+  color: var(--badge-fg);
+  text-decoration: underline;
 }

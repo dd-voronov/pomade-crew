@@ -27,6 +27,8 @@ const SILENT_AFTER = 5;
 /** Resuming a session starts its agent, which takes a while. */
 const OPEN_AGENT_MS = 20_000;
 
+const NO_EVENTS: readonly string[] = [];
+
 /** The backend is not there, or did not answer in time. */
 export const isSilent = (error: unknown): boolean => error instanceof HostError && (error.code === "app-absent" || error.code === "app-not-responding");
 
@@ -49,9 +51,9 @@ export const openAgent = (host: HostClient, projectId: string, cardId: string): 
 
 /**
  * What `load` answers, read again after each change of cards `concerns` picks, each change of an agent's tab
- * `tabConcerns` picks, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
+ * `tabConcerns` picks, each of Crew's events in `also`, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
  */
-export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean, tabConcerns?: (change: AgentTabChangedPayload) => boolean): { loaded: Loaded<T>; reload: () => void } {
+export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean, tabConcerns?: (change: AgentTabChangedPayload) => boolean, also: readonly string[] = NO_EVENTS): { loaded: Loaded<T>; reload: () => void } {
   const [state, setState] = useState<{ load: () => Promise<T>; loaded: Loaded<T> }>();
   const askNow = useRef<() => void>(undefined);
   useEffect(() => {
@@ -101,6 +103,11 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
             }),
           ]
         : []),
+      ...also.map((event) =>
+        host.events.subscribe(`${APP_ID}:${event}`, () => {
+          if (current) ask();
+        }),
+      ),
     ];
     // The first read starts once changes are heard, so none falls between the two.
     Promise.all(subscriptions).then(ask, (error: unknown) => {
@@ -112,7 +119,7 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
       clearTimeout(timer);
       for (const subscription of subscriptions) subscription.then((heard) => heard.close()).catch(() => undefined);
     };
-  }, [host, load, concerns, tabConcerns]);
+  }, [host, load, concerns, tabConcerns, also]);
   const reload = useCallback(() => askNow.current?.(), []);
   return { loaded: state?.load === load ? state.loaded : { status: "loading" }, reload };
 }

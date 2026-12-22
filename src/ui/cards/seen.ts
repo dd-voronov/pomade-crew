@@ -2,7 +2,7 @@
 // that was on the screen. A card revised since is unread again.
 
 import type { HostClient } from "pomade-kit/sdk";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 
 import { listCards } from "../core/backend";
 import { inBackground } from "../core/log";
@@ -18,6 +18,43 @@ export function useSeen(host: HostClient, projectId: string): Seen | undefined {
   return seen === null ? {} : seen;
 }
 
+/** Told in this frame when it marks a card: Pomade tells the other frames alone. */
+const markedHere = new Set<(key: string, seen: Seen) => void>();
+
+/** The same for several projects at once: a project's id → what was seen of it, with no entry until that is read. */
+export function useSeenIn(host: HostClient, projectIds: readonly string[]): ReadonlyMap<string, Seen> {
+  const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map());
+  const joined = projectIds.join("\n");
+  const keys = useMemo(() => new Map(joined.split("\n").map((id) => [seenKey(id), id])), [joined]);
+  useEffect(() => {
+    let current = true;
+    const heard = new Set<string>();
+    const put = (key: string, value: Seen) => {
+      const id = keys.get(key);
+      if (id !== undefined) setSeen((old) => new Map(old).set(id, value));
+    };
+    const change = (key: string, value: unknown) => {
+      heard.add(key);
+      put(key, (value ?? {}) as Seen);
+    };
+    const stop = host.state.onChange(change);
+    markedHere.add(change);
+    for (const key of keys.keys()) {
+      const first = (value: Seen | null) => {
+        // A change heard before the first read answers is newer than that answer.
+        if (current && !heard.has(key)) put(key, value ?? {});
+      };
+      host.state.get<Seen>(key).then(first, () => first(null));
+    }
+    return () => {
+      current = false;
+      stop();
+      markedHere.delete(change);
+    };
+  }, [host, keys]);
+  return seen;
+}
+
 /** Keeps the entries of open cards only: the others are no longer waiting for a look. */
 async function markSeen(host: HostClient, projectId: string, cardId: string, revision: number): Promise<void> {
   const [seen, { cards }] = await Promise.all([host.state.get<Seen>(seenKey(projectId)), listCards(host, projectId)]);
@@ -25,7 +62,9 @@ async function markSeen(host: HostClient, projectId: string, cardId: string, rev
   const open = new Set(cards.flatMap((card) => (card.status === "ok" && card.state === "open" ? [card.cardId] : [])));
   if (!open.has(cardId)) return;
   const kept = Object.entries(seen ?? {}).filter(([id]) => open.has(id));
-  await host.state.set(seenKey(projectId), { ...Object.fromEntries(kept), [cardId]: revision });
+  const next: Seen = { ...Object.fromEntries(kept), [cardId]: revision };
+  await host.state.set(seenKey(projectId), next);
+  for (const tell of markedHere) tell(seenKey(projectId), next);
 }
 
 /** Marks an open card's revision seen once `shown` is on the screen, not when its tab loads behind another. */

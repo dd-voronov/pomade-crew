@@ -1,0 +1,25 @@
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.bars b {
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+
+.bars b:nth-child(2) {
+  height: 9px;
+}
+
+.bars b:nth-child(3) {
+  height: 12px;
+}
+
+.bars b[data-full] {
+  background: var(--badge-fg);
+}

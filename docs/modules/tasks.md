@@ -487,6 +487,7 @@ the machine-local `holds.json`):
   has it ([groups](groups.md)).
 - **Continue all** sends on those that are `cut-off`, and no other: in every project, in a top-level group's work
   wherever its projects are now, or in the projects of a sub-group.
+- The Owner has all four on the task card and on the bar of the [first mate's screen](first-mate-screen.md).
 - **A restart** is a new `startId` of Pomade's: one of Crew alone holds nobody. Nobody goes on unasked after it. What was
   `pausing` is `paused`; a crewmate that was neither on a turn nor waiting for a check-back is as it was.
 
@@ -652,4 +653,5 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - **Stop does not cut a turn short:** Pomade has no call that interrupts an agent. Pause first, or press Esc in its terminal.
 - A hold is kept on one Mac: another shows the crewmate as `closed`, and cannot send it on.
 - A tab closed while Crew does not run leaves its crewmate with no hold: `closed`, and Continue opens it again.
-- No screen lists tasks: the Owner sees a task through its crewmate's cards.
+- The screen of a group's first mate ([first mate's screen](first-mate-screen.md)) shows the tasks at work and those that
+  start by themselves. A task that waits for somebody to start it, and one of a project in no group, are on no screen.

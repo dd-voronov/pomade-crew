@@ -10,7 +10,7 @@ import { basename } from "node:path";
 import type { PullRequestName } from "../cards/api.ts";
 import type { MainChoice } from "../tasks/api.ts";
 import { mainTexts, type MainNames, mayPull } from "../tasks/mainTexts.ts";
-import type { MergeOffer, TaskRecord } from "../tasks/record.ts";
+import type { TaskRecord } from "../tasks/record.ts";
 import type { Git } from "./git.ts";
 import type { GitHub, GitHubProject } from "./github/gitHub.ts";
 import type { Refusal } from "./github/refusals.ts";
@@ -174,8 +174,7 @@ export function pullRequests({ gitHub, git, workspace, say, now = Date.now }: Pu
     return pushed.ok ? { ok: true, commit, base } : pushed;
   };
 
-  const mergeNow = async ({ repo, worktree, branch, task, cardId, version, message }: Parameters<MergeWay>[0]): ReturnType<MergeWay> => {
-    const offer: MergeOffer | undefined = task.offers?.find((each) => each.cardId === cardId);
+  const mergeNow = async ({ repo, worktree, branch, task, offer, version, message }: Parameters<MergeWay>[0]): ReturnType<MergeWay> => {
     if (!task.pullRequest || offer?.pushed === undefined) return { ok: false, waits: false, reason: "This card shows no pull request. The crewmate has to show it again." };
     const { number } = task.pullRequest;
     const found = await gitHub.project(repo);

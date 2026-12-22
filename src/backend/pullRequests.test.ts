@@ -59,7 +59,7 @@ function projectWith(files: Record<string, string> = { "timer.txt": "30\n" }): P
       const offer: MergeOffer = { cardId: "c", head: tip(), after: "close", ...WORDS, pushed: published.pushed };
       return { published, task: taskRecord({ repoDir: "quizlab", delivery: "direct-pr", branch: BRANCH, pullRequest: published.pullRequest, offers: [offer] }) };
     },
-    press: (task, version = tip()) => pulls.merge({ ...place, task, cardId: "c", version, message: `${WORDS.subject}\n\n${WORDS.body}` }),
+    press: (task, version = tip()) => pulls.merge({ ...place, task, offer: task.offers?.[0], version, message: `${WORDS.subject}\n\n${WORDS.body}` }),
   };
 }
 

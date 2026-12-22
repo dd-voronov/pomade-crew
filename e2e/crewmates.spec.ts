@@ -107,7 +107,7 @@ test("two starts give two tasks, two worktrees and two background crewmates, eac
   // Neither the worktrees nor `.crew/` show in the project.
   expect(await crew.git("status", "--porcelain")).toBe("");
   expect(await readFile(join(crew.repo, ".crew/.gitignore"), "utf8")).toBe("*\n");
-  expect(JSON.parse(await readFile(join(crew.repo, ".crew/settings.json"), "utf8"))).toEqual({ delivery: "local-only" });
+  expect(JSON.parse(await readFile(join(crew.repo, ".crew/settings.json"), "utf8"))).toEqual({ delivery: "local-only", rigor: "standard" });
 });
 
 test("a start whose worktree cannot be made leaves nothing and says why", async ({ crew }) => {

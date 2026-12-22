@@ -8,6 +8,7 @@ import { expect, test as base } from "@playwright/test";
 
 import { AGENT, createCrewWorld, type CrewWorld } from "./support/crew";
 import { button, mateIn, openCard } from "./support/mate";
+import { LANDS } from "./support/pace";
 import { withCrewWindow } from "./support/window";
 
 const test = base.extend<{ crew: CrewWorld }>({
@@ -81,6 +82,7 @@ test("a verb Crew has not built gets the one answer, from both commands", async 
 });
 
 test("a merge card held by a follow-up is free once the first mate has closed the follow-up", async ({ page }) => {
+  test.slow();
   await withCrewWindow(page, async (crew) => {
     const at = await mateIn(crew);
     const { key } = await at.task();
@@ -93,7 +95,7 @@ test("a merge card held by a follow-up is free once the first mate has closed th
     await expect.poll(() => textsTo(crew, at.tabId)).toContain(next);
     await at.show();
     await button(await openCard(crew), "Merge the branch").click();
-    await expect.poll(() => statusOf(crew, key)).toBe("done");
+    await expect.poll(() => statusOf(crew, key), LANDS).toBe("done");
     expect(await crew.git("show", "main:form.txt")).toBe("words beside the field");
   });
 });

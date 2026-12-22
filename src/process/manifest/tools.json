@@ -545,7 +545,7 @@
         "leave": [
           {
             "line": 381,
-            "why": "app_change's words read the app's own action catalog (@shared/actions: Infinitary's settings, projects and computers as actions, with their schemas), which Crew has no counterpart of; app_change has no step that delivers it."
+            "why": "app_change's words read the app's own action catalog (@shared/actions: Infinitary's settings, projects and computers as actions, with their schemas), which Crew has no counterpart of; the few actions Crew has are verbs of its own command."
           }
         ]
       }

@@ -2,6 +2,8 @@
 // for a group and `<workspace>/Apps/pomade-crew/DIRECTIONS.md` for every group, in the form of `src/directions/document.ts`.
 // Beside them Crew keeps its own record of what became of each line, a JSON line a change in
 // `<workspace>/Apps/pomade-crew/directions/`: where the Owner's words for a line were heard, and the lines they turned down.
+// Any agent can write the file, so that a line is not marked new there says nothing of who approved it: only the record
+// does, and `heard` is there on a line whose very words it has as approved and not ended since.
 //
 // A change reads the file and writes it with nothing in between, so what a person saved before it is in it.
 
@@ -28,7 +30,7 @@ const recordPathOf = (list: ListOf): string => `${APP_FOLDER}/directions/${list 
 /** A line of a list as the backend works with it. */
 export type ListedLine = Direction & { of: ListOf; heard?: Heard };
 
-type Became = "added" | "replaced" | "removed" | "kept" | "dismissed" | "deleted";
+type Became = "added" | "replaced" | "removed" | "kept" | "dismissed" | "deleted" | "withdrawn";
 export type RecordEvent = {
   at: number;
   kind: Became;
@@ -41,6 +43,18 @@ export type RecordEvent = {
   heard?: Heard;
 };
 
+/** The lines the record has as approved, each with where the Owner's words for it were heard; what became of a line last counts. */
+function approvedIn(events: readonly RecordEvent[]): Map<string, { text: string; heard: Heard }> {
+  const approved = new Map<string, { text: string; heard: Heard }>();
+  for (const { kind, id, text, before, heard } of events) {
+    if (before) approved.delete(before.id);
+    if (heard && (kind === "added" || kind === "replaced" || kind === "kept")) approved.set(id, { text, heard });
+    else approved.delete(id);
+  }
+  return approved;
+}
+
+/** What the first mate takes back itself, `withdrawn`, may be suggested again. */
 const HOW: Partial<Record<Became, TurnedDown["how"]>> = { dismissed: "dismissed", deleted: "deleted", removed: "removed" };
 
 export type DirectionLists = ReturnType<typeof directionLists>;
@@ -78,14 +92,15 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
       .slice(0, 8)}`;
 
   const linesOf = (list: ListOf, projects: readonly GroupProject[]): ListedLine[] => {
-    const heard = new Map(eventsOf(list).flatMap(({ id, heard: where }) => (where ? [[id, where] as const] : [])));
+    const approved = approvedIn(eventsOf(list));
     const lines = new Map<string, ListedLine>();
     for (const item of itemsOf(textOf(list) ?? "")) {
       const id = idOf(item, list);
       // Of a line that is there twice, the approved one counts.
       if (lines.get(id)?.isNew === false) continue;
       const { text, isNew, suggestedBy, why } = item;
-      const where = heard.get(id) ?? { from: "window" as const };
+      const known = approved.get(id);
+      const heard = known?.text === text ? { heard: known.heard } : {};
       lines.set(id, {
         id,
         text,
@@ -93,7 +108,7 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
         list: list === null ? "everywhere" : "group",
         of: list,
         isNew,
-        ...(isNew ? { ...(suggestedBy !== undefined ? { suggestedBy } : {}), ...(why !== undefined ? { why } : {}) } : { heard: where }),
+        ...(isNew ? { ...(suggestedBy !== undefined ? { suggestedBy } : {}), ...(why !== undefined ? { why } : {}) } : heard),
       });
     }
     return [...lines.values()];
@@ -159,6 +174,7 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
         // Into the other list first: a stop in between leaves it twice, and never loses it.
         add(list, listName, line);
         change(of, id, () => null);
+        note(of, { kind: "withdrawn", id, text });
       }
       const made = idOf(entry, list);
       note(list, { kind: "replaced", id: made, text: entry.text, before: { id, text }, ...said(entry), ...(heard ? { heard } : {}) });
@@ -175,8 +191,7 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
     /** Takes a line away. False when it is not there as it was. */
     drop({ id, of, text }: ListedLine, kind: "dismissed" | "deleted" | "removed" | "withdrawn", heard?: Heard): boolean {
       const dropped = change(of, id, () => null);
-      // What the first mate takes back itself may be suggested again.
-      if (dropped && kind !== "withdrawn") note(of, { kind, id, text, ...(heard ? { heard } : {}) });
+      if (dropped) note(of, { kind, id, text, ...(heard ? { heard } : {}) });
       return dropped;
     },
   };

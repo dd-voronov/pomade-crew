@@ -53,7 +53,7 @@ async function world(fields: Partial<TaskRecord> = {}): Promise<World> {
   return {
     ...made,
     report: async (params) => {
-      const answer = crew.crewmateCalls.report({ tabId, projectId: "quizlab" }, { text: DONE, ...params }, await host.agentTabs.list());
+      const answer = await crew.crewmateCalls.report({ tabId, projectId: "quizlab" }, { text: DONE, ...params }, await host.agentTabs.list());
       expect(answer).toMatchObject({ status: "answered" });
     },
     tab: async (state) => {
@@ -117,7 +117,7 @@ describe("a report", () => {
   it("names the follow-up filed in the turn", async () => {
     const { crew, report, tab, toStarter, fake, host } = await world();
     const tabId = fake.agentTabs.at(-1)?.tabId ?? "";
-    crew().crewmateCalls.followup({ tabId, projectId: "quizlab" }, { title: "Mute the tick", goal: "It is quiet.", why: "It is loud." }, await host.agentTabs.list());
+    await crew().crewmateCalls.followup({ tabId, projectId: "quizlab" }, { title: "Mute the tick", goal: "It is quiet.", why: "It is loud." }, await host.agentTabs.list());
     await report({});
     await tab("idle");
     expect(await toStarter()).toEqual([expect.stringContaining('Filed this turn: QUIZ-2 "Mute the tick" (not blocking).')]);

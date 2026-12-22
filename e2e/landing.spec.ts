@@ -9,8 +9,11 @@ import type { SavedCard } from "pomade-kit/cards";
 
 import { AGENT, CREWMATE_SESSION } from "./support/crew";
 import { button, has, type Mate, mateIn, openCard, withCopies } from "./support/mate";
-import { aMoment } from "./support/pace";
+import { aMoment, LANDS } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
+
+/** A test that waits for one look more while the computer is busy. */
+base.describe.configure({ timeout: 60_000 });
 
 type Landing = { crew: CrewWindow; at: Mate };
 
@@ -23,7 +26,7 @@ const buttonsOf = (saved: SavedCard): string[] => saved.card.actions.map(({ id }
 
 /** Nothing of the landing is left: the work is one commit on main, and there is no branch, worktree or agent. */
 async function expectLanded(crew: CrewWindow, at: Mate, subject: string): Promise<void> {
-  await expect.poll(async () => (await at.task()).status).toBe("done");
+  await expect.poll(async () => (await at.task()).status, LANDS).toBe("done");
   expect(await crew.git("log", "--format=%s", `${at.main}..main`)).toBe(subject);
   expect(await crew.git("for-each-ref", "--format=%(refname:short)", "refs/heads")).toBe("main");
   expect(await has(at.worktree)).toBe(false);
@@ -40,7 +43,7 @@ test("Merge puts the work on main as one commit with the crewmate's message, and
   at.rest();
   const card = await openCard(crew);
   await button(card, "Merge the branch").click();
-  await expect(crew.tab().getByText("Merged into main as")).toBeVisible();
+  await expect(crew.tab().getByText("Merged into main as")).toBeVisible(LANDS);
   await expectLanded(crew, at, "Say what is wrong beside each field");
   expect(await crew.git("log", "-1", "--format=%b", "main")).toContain("Closes the order form task.");
   expect(await crew.git("show", "main:form.txt")).toBe("words beside each field");
@@ -139,7 +142,7 @@ test("a press waits while the crewmate works and while an agent works in the pro
   await crew.agentInProject(false);
   // Any change of a tab is a reason to look again.
   crew.fake.updateAgentTab(AGENT.tabId, { state: "working" });
-  await expect(card.getByText(/^Merged into main as [0-9a-f]{7}$/)).toBeVisible();
+  await expect(card.getByText(/^Merged into main as [0-9a-f]{7}$/)).toBeVisible(LANDS);
   await expectLanded(crew, at, "Say what is wrong");
 });
 

@@ -19,11 +19,13 @@ import { DELIVERED_ASK_LIMIT, type WholeAsks } from "../process/ported/core/task
 import { resultRefusal } from "../process/ported/core/tasks/taskResult.ts";
 import { waitCycleWords } from "../process/ported/core/tasks/waitCycles.ts";
 import { savedShortTitle, shortTitleRefusal, taskTitleRefusal } from "../process/ported/shared/taskTitle.ts";
+import type { Ratings } from "../directions/ratings.ts";
+import { RISK_WHY_MAX } from "../process/ported/shared/risk.ts";
 import { cutText } from "../process/ported/shared/textCut.ts";
 import type { CrewmateAnswer, Declared, ReportEvent } from "../tasks/api.ts";
 import { CREWMATE_COMMAND, FOLLOWUP_CALL, PROGRESS_CALL, REPORT_CALL } from "../tasks/crewmateCall.ts";
 import { planCounts, readPlan } from "../tasks/plan.ts";
-import { TASK_FILE, TASK_FORMAT, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { TASK_FILE, TASK_FORMAT, taskFolderOf, type TaskRecord, type TaskRigor } from "../tasks/record.ts";
 import type { CrewmateCards, OpenCard } from "./crewmateCards.ts";
 import type { CrewmateTurns } from "./crewmateTurns.ts";
 import { type OwnTask, taskOfCaller } from "./ownTasks.ts";
@@ -33,7 +35,7 @@ import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 import { nextKey } from "./taskKeys.ts";
 import { allTasks, isOpen, waitCircle } from "./taskWaits.ts";
 
-export type CrewmateCalls = Record<"report" | "progress" | "followup", (caller: Caller, params: unknown, tabs: readonly AgentTabInfo[]) => CrewmateAnswer>;
+export type CrewmateCalls = Record<"report" | "progress" | "followup", (caller: Caller, params: unknown, tabs: readonly AgentTabInfo[]) => CrewmateAnswer | Promise<CrewmateAnswer>>;
 
 export type CrewmateCallsOptions = {
   files: TaskFiles;
@@ -41,6 +43,10 @@ export type CrewmateCallsOptions = {
   cards: CrewmateCards;
   turns: Pick<CrewmateTurns, "reported" | "filed">;
   starts: Pick<Starts, "taskFolders">;
+  /** The rigor of the project of a task, for work that is filed with none named. */
+  rigorOf: (task: TaskRecord) => TaskRigor;
+  /** The commit the branch of a task is at; undefined when it has none. With no answer the report stands, and names none. */
+  headOf: (task: TaskRecord) => Promise<string | undefined>;
   now?: () => number;
 };
 
@@ -63,12 +69,13 @@ type ReportParams = {
   finished?: boolean;
   needs_firstmate?: string;
   result?: Record<string, unknown>;
+  risk?: Ratings;
 };
 type FollowupParams = { title: string; short_title?: string; goal: string; why: string; blocks_me?: boolean; test_failure?: boolean; test_path?: string };
 
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-export function crewmateCalls({ files, index, cards, turns, starts, now = Date.now }: CrewmateCallsOptions): CrewmateCalls {
+export function crewmateCalls({ files, index, cards, turns, starts, rigorOf, headOf, now = Date.now }: CrewmateCallsOptions): CrewmateCalls {
   const ownTask = (caller: Caller, tabs: readonly AgentTabInfo[]): OwnTask => {
     const own = taskOfCaller(files, index, caller, tabs);
     if (!own) return refuse(`Nothing was recorded. This terminal's agent is no task's crewmate, and \`${CREWMATE_COMMAND}\` records what a crewmate says of its own task.`);
@@ -132,9 +139,12 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
 
   /** What the report declares, checked, in the order Infinitary checks it. */
   const declaredIn = (task: TaskRecord, params: ReportParams, open: readonly OpenCard[]): { declared: Declared; waits: TaskRecord[] } => {
-    const { waiting_on_captain: wait, check_back: back, stop, finished, needs_firstmate: needs, result } = params;
+    const { waiting_on_captain: wait, check_back: back, stop, finished, needs_firstmate: needs, result, risk } = params;
     if (wait && finished) refuse(INTAKE.reportWaitAndFinished());
     if (back && (wait || finished)) refuse(INTAKE.reportCheckBackBeside());
+    if (risk && !finished) refuse("Report refused: risk rates finished work, so it goes with finished. Nothing was recorded.");
+    const long = Object.entries(risk ?? {}).find(([, { why }]) => oneLine(why) === "" || oneLine(why).length > RISK_WHY_MAX);
+    if (long) refuse(`Report refused: the why of ${long[0]} in risk is one line of 1 to ${RISK_WHY_MAX} characters. Nothing was recorded.`);
     const needsFirstmate = needs === undefined ? undefined : oneLine(needs);
     if (needsFirstmate === "") refuse(INTAKE.reportRelayNeedsReason());
     checkResult(task, params);
@@ -163,6 +173,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
         ...(finished ? { finished } : {}),
         ...(needsFirstmate !== undefined ? { needsFirstmate } : {}),
         ...(result ? { result } : {}),
+        ...(risk && Object.keys(risk).length > 0 ? { risk } : {}),
       },
     };
   };
@@ -197,7 +208,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     return receipt.join(" ");
   };
 
-  const report = ({ folder, task }: OwnTask, params: ReportParams): string => {
+  const report = ({ folder, task }: OwnTask, params: ReportParams, head: string | undefined): string => {
     const text = params.text.trim();
     if (text === "") refuse(INTAKE.reportTextRequired());
     const implausible = implausibleReport(text);
@@ -208,7 +219,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     const at = now();
     const summary = oneLine(params.summary ?? "");
     const number = files.history(folder).filter(({ kind }) => kind === "report").length + 1;
-    const event: ReportEvent = { at, kind: "report", text, ...(summary !== "" ? { summary } : {}), file: `report-${number}.md`, declared };
+    const event: ReportEvent = { at, kind: "report", text, ...(summary !== "" ? { summary } : {}), file: `report-${number}.md`, ...(head !== undefined ? { head } : {}), declared };
     files.putText(folder, event.file, reportFile(task, number, event));
     files.addEvent(folder, event);
     const linked = waits.map(({ id }) => id).filter((id) => !task.waitsOn?.includes(id));
@@ -255,7 +266,7 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
       title,
       ...(shortTitle !== undefined ? { shortTitle } : {}),
       intent: { goal, userWords: "" },
-      rigor: "standard",
+      rigor: rigorOf(origin),
       delivery: origin.delivery,
       status: "open",
       ...(origin.repoDir !== undefined ? { repoDir: origin.repoDir } : {}),
@@ -296,7 +307,13 @@ export function crewmateCalls({ files, index, cards, turns, starts, now = Date.n
     };
 
   return {
-    report: answering("report", REPORT_CALL, report),
+    // The commit it speaks of is read first: from there on nothing waits, so a refused report leaves nothing.
+    async report(caller, params, tabs) {
+      const own = taskOfCaller(files, index, caller, tabs);
+      const isFinished = (params as Partial<ReportParams> | null)?.finished === true;
+      const head = isFinished && own && "task" in own ? await headOf(own.task).catch(() => undefined) : undefined;
+      return answering("report", REPORT_CALL, (now: OwnTask, given: ReportParams) => report(now, given, head))(caller, params, tabs);
+    },
     progress: answering("progress", PROGRESS_CALL, progress, "plan"),
     followup: answering("followup", FOLLOWUP_CALL, followup),
   };

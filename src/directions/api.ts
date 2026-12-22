@@ -66,9 +66,10 @@ export type DirectionChange =
   | { op: "remove"; id: string; from?: string };
 export type ChangeRequest = { caller: Caller; params: DirectionChange };
 
-/** Where the Owner's own words for a line were heard; `window` is the list itself, or the file. */
+/** Where the Owner's own words for a line were heard, by Crew's record; `window` is Keep in the list on Crew's screen. */
 export type Heard = { from: "card"; card: string } | { from: "message"; message: string } | { from: "window" };
 
 /** A line the Owner turned down, deleted, or had taken away. */
 export type TurnedDown = { text: string; at: number; how: "dismissed" | "deleted" | "removed" };
+/** `heard` is absent on a line nobody approved, and on one that stands as approved in the file alone. */
 export type ServedAnswer = { status: "ok"; lines: (Direction & { heard?: Heard })[]; turnedDown: TurnedDown[] } | { status: "refused"; refusal: string };

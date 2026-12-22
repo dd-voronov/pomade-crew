@@ -32,7 +32,8 @@ groups, with their next turn, where there are any (`groupNews.ts`). A move insid
 | has a git repository of its own | open | a worktree |
 | has none, is a folder inside another repository, or is itself a worktree | read-only | the project's folder itself, once it is open |
 
-The Owner opens a project, once, or sets any project to read-only, on Crew's screen ([first mate's screen](first-mate-screen.md), "The Group popup"). No command does it, and
+The Owner opens a project, once, or sets any project to read-only, on Crew's screen ([first mate's screen](first-mate-screen.md), "The Group popup"), or asks the group's first mate, which
+does it by `pomade-crew settings project` and names where they asked ([first mate](first-mate.md), "Settings"). No other agent's command does it, and
 `groups.setAccess` answers Crew alone. A start in a read-only project is refused, whatever the task is, and the refusal
 says what to ask the Owner. A crewmate at work goes on when its project is set to read-only.
 

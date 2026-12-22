@@ -5,6 +5,7 @@ import { withAppToolWords } from "../process/ported/core/axi/appToolWords.ts";
 import { CARRIED_OUT_WORDS } from "../process/ported/core/prompts/choiceCarried.ts";
 import { discardedText } from "../process/ported/core/orchestrator/settleWords.ts";
 import { renderWake, type WakeFacts } from "../process/ported/core/orchestrator/wakes.ts";
+import { shownId } from "../directions/texts.ts";
 import { CARD_COMMAND } from "../cards/cardCall.ts";
 import type { HeldWhy } from "../cards/heldMerge.ts";
 import { crewmateLine, starterLine } from "./newsTexts.ts";
@@ -74,6 +75,27 @@ export function closedWithWordsText(task: Named, { cardId, closing, words }: { c
   const outcome = `${closingWords(task, closing)} ${CARRIED_OUT_WORDS} The crewmate is ended, so whether the words need anything done is yours to decide.${captainSaid(words)}`;
   return `${starterLine(task.key)} The captain pressed ${chose === "merge" ? "Merge" : "Done"} on the crewmate's card ${cardId}.\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose, outcome })}`;
 }
+
+type Under = { id: string; text: string };
+const underWords = ({ id, text }: Under): string => `the standing direction ${shownId(id)}, "${text}"`;
+
+/** Tells a first mate that its merge under a direction came about, when its call had ended before. */
+export function mergedUnderText(task: Named, { commit, pullRequest, under }: { commit: string | null; pullRequest?: number; under: Under }): string {
+  const outcome = `${closingWords(task, { chose: "merge", commit, ...(pullRequest !== undefined ? { pullRequest } : {}) })} You merged it under ${underWords(under)}. ${MERGED_ON_NOTE}`;
+  return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose: "merge", outcome })}`;
+}
+
+/** What a first mate does with a merge the Owner was not asked about. */
+export const MERGED_ON_NOTE = "Report it on a note: Crew lists there what was merged without asking, and under which direction.";
+
+/** Tells a first mate that its merge under a direction could not be carried out, when its call had ended before. */
+export function unmergedText(task: Named, { why, back, under }: { why: string; back: boolean; under: Under }): string {
+  return `${starterLine(task.key)}\n\n${wake({ kind: "settled", task: { id: task.key, title: task.title }, chose: "merge", outcome: `Nothing was merged under ${underWords(under)}. ${why}${back ? " Crew brought the crewmate back with the reason." : ""}` })}`;
+}
+
+/** Tells a crewmate that its first mate merged under a direction and that this could not be carried out. */
+export const notMergedUnderText = (task: Named, why: string): string =>
+  `${crewmateLine(task.key)}\n\nThe first mate merged your work under a standing direction of the captain's, and Crew could not carry it out: nothing was merged. ${why} Put right what stood in the way on your branch, commit it, and report finished again with the risk of the change as it is then.`;
 
 /** Wakes a crewmate whose task waited on one that has closed. */
 export const dependencyClosedText = (waiter: Named, { key, title }: Named, closed: "done" | "dropped"): string =>

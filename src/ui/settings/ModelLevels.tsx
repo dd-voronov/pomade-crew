@@ -2,9 +2,9 @@ import { type ReactElement, useId } from "react";
 
 import { type Level, LEVEL_NAMES, LEVELS, type ModelPick, type ModelTable } from "../../tasks/models";
 import { effortName } from "../../tasks/modelTexts";
-import type { ProjectRoster } from "../../tasks/projectRoster";
+import { effortFor, modelsToChoose, type ProjectRoster } from "../../tasks/projectRoster";
 import { useNow } from "../core/useNow";
-import { effortFor, modelName, modelsToChoose } from "./choices";
+import { modelName } from "./choices";
 import page from "./SettingsPage.module.css";
 import styles from "./Crewmates.module.css";
 import { startNow } from "./startNow";

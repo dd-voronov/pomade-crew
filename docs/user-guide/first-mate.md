@@ -27,9 +27,18 @@ One request may touch several projects of the group. Each gets a crewmate of its
 - **Alone:** it splits work, starts, briefs, pauses and stops crewmates, answers their questions from what you have said and
   from the group's document, and sends weak work back.
 - **On a card:** a request that can be read two ways, a question it cannot answer, work nobody asked for, and anything that
-  leaves your computer or deletes something. A merge is always your press on the crewmate's card.
+  leaves your computer or deletes something. A merge is your press on the crewmate's card, unless a standing direction of yours allows it (below).
 
 It works on its own group's projects alone.
+
+**Merging without asking.** Tell the first mate, say, "Docs only merges without asking", or press **Keep** on such a line in
+**Directions**. From then on it merges that work without a card, and its next card lists it under **Merged without
+asking**. A line you have not approved, or whose words were changed, allows nothing; deleting the line ends it. You can go by
+the ratings a crewmate gives its change, too: "Merge without asking when low on everything". Write those in English, in that form; if a rating is
+missing or the words are not clear to Crew, you are asked.
+
+**Settings.** Ask it to open a project or make it read-only, to change how careful the work is or how it is delivered, or which
+model a level of difficulty gets. The models hold for all your groups. It changes a setting only when you asked for it.
 
 **The group's document** (GROUP.md) says what the group is for and what is agreed for all its projects. The first mate
 proposes a change on a card that shows the old and the new wording; it is made when you say yes, and exactly as shown.

@@ -42,13 +42,17 @@ export type FirstMateDirectionsOptions = {
   changed: () => void;
 };
 
-/** The line an id, or the start of one, names. */
-function named(lines: readonly ListedLine[], ref: string): ListedLine {
+/** The line an id, or the start of one, names; a string says why there is none. */
+export function lineNamed(lines: readonly ListedLine[], ref: string): ListedLine | string {
   const bare = ref.trim().replace(/^d:/, "");
   const found = lines.filter(({ id }) => id === bare || (bare.length >= DIRECTION_ID_START_MIN && id.startsWith(bare)));
   const [only] = found;
-  if (!only) return refuse(WORDS.missing({ bare }));
-  return found.length > 1 ? refuse(WORDS.startsSeveral({ bare, named: found })) : only;
+  if (!only) return WORDS.missing({ bare });
+  return found.length > 1 ? WORDS.startsSeveral({ bare, named: found }) : only;
+}
+function named(lines: readonly ListedLine[], ref: string): ListedLine {
+  const line = lineNamed(lines, ref);
+  return typeof line === "string" ? refuse(line) : line;
 }
 
 type Place = { list: ListOf } & Pick<Entry, "mateOnly" | "project">;

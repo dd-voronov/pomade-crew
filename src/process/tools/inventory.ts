@@ -86,7 +86,7 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
   { name: "spawn_crewmate", servedTo: FM, does: "Commissions a crewmate for a piece of work.", step: 5 },
   { name: "steer_crewmate", servedTo: FM, does: "Sends guidance to a running crewmate.", step: 5 },
   { name: "interrupt_crewmate", servedTo: FM, does: "Stops a crewmate's current turn.", step: 5, note: "Not built: `pomade-crew stop` ends the turn and the session with it, and `pomade-crew pause` has the crewmate end its turn itself." },
-  { name: "settle_task", servedTo: FM, does: "Settles a task: merges its pull request, or closes it with its outcome.", step: 5, note: "A verb, `settle`, for discard and done. A merge is the captain's press on the merge card, and the verb refuses it with those words." },
+  { name: "settle_task", servedTo: FM, does: "Settles a task: merges its pull request, or closes it with its outcome.", step: 5, note: "A verb, `settle`, for discard and done. A merge is the captain's press on the merge card, and the verb refuses it with those words, unless a first mate names a standing direction the captain approved." },
   { name: "crew_status", servedTo: FM, does: "Reads the crew's tasks, their state and CI.", step: 5, note: "A verb, `status`, over the tasks' files; CI is not read." },
   { name: "create_task", servedTo: FM, does: "Files a task, started now, queued or on request.", step: 5, note: "A verb, `create`, which files it on request or queued; `start` starts one at once." },
   { name: "update_task", servedTo: FM, does: "Changes a task: its words, policy, holds or start.", step: 5, note: "A verb, `update`. Crew has no holds and no priorities, so their fields are left out." },
@@ -137,7 +137,7 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
     step: "none",
     note: "No step delivers it, and step 5 needs it: a first mate reads its group's state through it.",
   },
-  { name: "app_change", servedTo: FM, does: "Applies one of the app's own catalog actions.", step: "none", note: "Of its actions Crew has the one on standing directions, as `pomade-crew direction`." },
+  { name: "app_change", servedTo: FM, does: "Applies one of the app's own catalog actions.", step: 5, note: "Judgment: of its actions Crew has those on standing directions, `pomade-crew direction`, and on a project's rigor, delivery and access and the models by difficulty, `pomade-crew settings`. No step delivers the others." },
 
   // Infinitary's own features, which no step brings to Crew.
   { name: "move_task", servedTo: FM, does: "Moves a task to another computer.", step: "none", note: "Judgment: Crew runs work on one computer." },

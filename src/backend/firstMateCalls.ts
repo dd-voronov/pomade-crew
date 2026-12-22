@@ -30,6 +30,7 @@ import { TASK_COMMAND } from "../tasks/taskCall.ts";
 import { levelOf } from "./chooseModel.ts";
 import { crewSettings } from "./crewFolder.ts";
 import { handleOf, putFiledBrief, saidOf } from "./filedTasks.ts";
+import type { DirectionMerges } from "./directionMerges.ts";
 import type { Git } from "./git.ts";
 import { accessOf } from "./projectAccess.ts";
 import type { QueuedStarts } from "./queuedStarts.ts";
@@ -52,6 +53,7 @@ export type FirstMateCallsOptions = {
   index: TaskIndex;
   edits: TaskEdits;
   settling: SettleTask;
+  underDirections: Pick<DirectionMerges, "merge">;
   starts: Pick<Starts, "startFiled" | "taskFolders" | "queued" | "unqueue">;
   queued: Pick<QueuedStarts, "sweep">;
   /** Whether the caller may make the call, and from which project. */
@@ -71,7 +73,7 @@ type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: Firs
 /** What `update_task` changes only before a crewmate works on the task. */
 const BEFORE_START = ["start_policy", "result_schema", "intelligence", "premium_ask", "rigor", "delivery"] as const;
 
-export function firstMateCalls({ files, index, edits, settling, starts, queued, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
+export function firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
   const intentOf = ({ goal, user_words, constraints, delivery_note }: CreateParams): SpawnIntent => {
     try {
       return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
@@ -112,7 +114,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     // Work in a project without git ships nothing, and nothing is made there before the Owner opened it.
     const inFolder = (await accessOf({ workspace, git }, project)).worksIn === "folder";
     if (inFolder && params.delivery === "direct-pr") refuse(`Nothing was filed. ${folderTexts.noPullRequest}`);
-    const settings = inFolder ? { ok: true as const, settings: { delivery: "local-only" as const } } : crewSettings(join(workspace, project.root));
+    const settings = inFolder ? { ok: true as const, settings: { delivery: "local-only" as const, rigor: "standard" as const } } : crewSettings(join(workspace, project.root));
     if (!settings.ok) return refuse(`Nothing was filed. ${settings.reason}`);
     // Nothing waits between here and the record, so two filings never take the same number.
     const waitsOn = blockersIn(params.blocked_by, projectId).map(({ id }) => id);
@@ -129,7 +131,7 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
       intent,
       ...(ticket ? { ticket } : {}),
       ...(params.result_schema && Object.keys(params.result_schema).length > 0 ? { resultSchema: params.result_schema } : {}),
-      rigor: params.rigor ?? "standard",
+      rigor: params.rigor ?? settings.settings.rigor,
       level,
       delivery: params.delivery ?? settings.settings.delivery,
       status: "open",
@@ -272,7 +274,19 @@ export function firstMateCalls({ files, index, edits, settling, starts, queued, 
     return `${text}${type === "blocks" && to.status === "active" ? notHeard(to) : ""}`;
   };
 
-  const settle = async (params: SettleParams, { caller, projectId, tabs }: Asker): Promise<string> => {
+  const settle = async (params: SettleParams, { caller, agent, projectId, tabs }: Asker): Promise<string> => {
+    const { mode, direction, task_id, ...rest } = params;
+    const merges = mode === "merge-pr" || mode === "land";
+    if (direction !== undefined && !merges) refuse("Nothing was changed. direction goes with merge-pr or land.");
+    if (direction !== undefined) {
+      const groupId = agent.mateOf;
+      if (groupId === undefined) return refuse("Nothing was merged. Only a group's first mate merges under a standing direction. Here the captain merges, on the crewmate's merge card.");
+      const [other] = Object.keys(rest).filter((name) => name !== "closing_sentence");
+      if (other !== undefined) refuse(`Nothing was merged. ${other} does not go with direction.`);
+      const text = await underDirections.merge({ task: edits.named(task_id, "task_id", projectId), direction, groupId, tabs });
+      queued.sweep();
+      return text;
+    }
     const text = await settling.settle(caller, params, projectId, tabs);
     queued.sweep();
     return text;

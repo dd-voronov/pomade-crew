@@ -2,6 +2,7 @@
 // with it. Types and names only, so any side may read it.
 
 import type { Caller } from "../cards/api.ts";
+import type { Ratings } from "../directions/ratings.ts";
 import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { RunsOn } from "./modelTexts.ts";
@@ -143,6 +144,7 @@ export type TaskEvent =
   /** On the follow-up: the task it was found in, and why it is needed. */
   | { at: number; kind: "filed"; origin: string; why: string }
   | CardEvent
+  | DirectionEvent
   | FirstMateEvent
   /** The crewmate's session was ended, by Stop or by hand; the task and its worktree stay. */
   | { at: number; kind: "stopped"; from?: string; by?: "captain" }
@@ -165,6 +167,9 @@ export type FirstMateEvent = { at: number; by?: string } & (
   | { kind: "settled"; outcome: "done" | "dropped"; why?: string; sentence?: string; captainWords?: string; facts?: string[]; branch?: string }
 );
 
+/** The branch of a task is on main as `commit`; `head` is the version that was merged. */
+type Landed = { kind: "landed"; head: string; commit: string | null; subject: string; leftOut?: (LeftOut & { back: boolean })[] };
+
 /**
  * What a press on a card of the task's did, by the card and the revision that was pressed; `words` is what the
  * Owner said with it. `landed`: the branch is on main as `commit`, null when it had landed before. `discarded`:
@@ -173,15 +178,21 @@ export type FirstMateEvent = { at: number; by?: string } & (
  * `pullRequest`, `commit` is on GitHub's main; a drop closed it, unless it is `open`; a task that closed left it to
  * its maintainer.
  */
-export type CardEvent = { at: number; cardId: string; revision: number; words?: string; pullRequest?: number } & (
+export type CardEvent = { at: number; cardId: string; revision: number; words?: string; pullRequest?: number; under?: undefined } & (
   /** `leftOut`: the copies of private files that were kept out of the card's version; `back` for one the Owner let land. */
-  | { kind: "landed"; head: string; commit: string | null; subject: string; leftOut?: (LeftOut & { back: boolean })[] }
+  | Landed
   | { kind: "discarded"; branch: string; tip: string | null; open?: true }
   | { kind: "closed"; branch?: string }
 );
 
-/** A report, whole. `file` is its readable copy, a name in the task's folder. */
-export type ReportEvent = { at: number; kind: "report"; text: string; summary?: string; file: string; declared: Declared };
+/** The group's first mate merged the branch, with no card, under a standing direction the Owner had approved in these words. */
+export type DirectionEvent = Landed & { at: number; under: { id: string; text: string }; cardId?: undefined; revision?: undefined; words?: undefined; pullRequest?: number };
+
+/**
+ * A report, whole. `file` is its readable copy, a name in the task's folder; `head` the commit the task's branch was at
+ * when it said that the work is finished.
+ */
+export type ReportEvent = { at: number; kind: "report"; text: string; summary?: string; file: string; head?: string; declared: Declared };
 
 /** What a report declares beside its text, each as the crewmate wrote it. */
 export type Declared = {
@@ -194,6 +205,8 @@ export type Declared = {
   finished?: true;
   needsFirstmate?: string;
   result?: Record<string, unknown>;
+  /** What the crewmate rated its change; one left out is not known, and never low. */
+  risk?: Ratings;
 };
 
 /** A step of a crewmate's plan. */

@@ -36,8 +36,8 @@ test("a project without git takes no work until the Owner opens it, and then one
   expect(refused.stdout).toContain("Ask the captain whether to open it for work that way");
   expect(await tasksOf(crew)).toEqual([]);
 
-  // No command of an agent's opens it: only Crew's own screen has the method.
-  expect((await crew.crew(["--help"], BAKERY)).stdout).not.toMatch(/access|open a project/i);
+  // An agent in a terminal does not open it, whatever it says of the Owner; nor does another app.
+  expect(await crew.crew(["settings", "project", "--project", "bakery", "--access", "open", "--from", "message:1"], BAKERY)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Only a group's first mate changes or reads settings") });
   await expect(crew.fake.callApi("groups.setAccess", { projectId: "bakery", access: "open" }, { from: "pomade-git" })).rejects.toThrow();
   expect(await crew.fake.callApi("groups.setAccess", { projectId: "bakery", access: "open" }, AS_CREW)).toMatchObject({ status: "ok", projects: [{ id: "bakery", access: "open", worksIn: "folder" }] });
 

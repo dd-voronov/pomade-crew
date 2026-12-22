@@ -72,6 +72,15 @@ function putCard({ crew }: World, params: Partial<EmitCardParams>): void {
 }
 
 describe("create", () => {
+  it("takes the project's rigor unless the call names one", async () => {
+    const { file, task, workspace } = await world();
+    mkdirSync(join(workspace, "quizlab/.crew"), { recursive: true });
+    writeFileSync(join(workspace, "quizlab/.crew/settings.json"), '{ "rigor": "reviewed" }');
+    await file("Add a timer");
+    await file("Add a clock", { rigor: "quick" });
+    expect([task("QUIZ-1").rigor, task("QUIZ-2").rigor]).toEqual(["reviewed", "quick"]);
+  });
+
   it("files a task nobody has started, with its brief and no branch or tab", async () => {
     const { file, task, history, files, branches, fake } = await world();
     expect(await file("Add a quiz timer", { short_title: "Quiz timer", user_words: "Give them a clock!", intelligence: "high", ticket: " T-7 " })).toMatch(/^Planned QUIZ-1 "Add a quiz timer" \(task_id [0-9a-f]{8}\) - nobody works on it until an agent starts it\.$/);

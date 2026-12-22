@@ -33,7 +33,7 @@ import { folderTexts } from "../tasks/folderTexts.ts";
 import { crewmateBrief, crewmateInstructions, launchPrompt } from "../tasks/crewmateTexts.ts";
 import { mainTexts } from "../tasks/mainTexts.ts";
 import { modelTexts, type RunsOn } from "../tasks/modelTexts.ts";
-import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
+import { TASK_FILE, TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord, type TaskRigor } from "../tasks/record.ts";
 import { DEFAULT_LEVEL, type Level } from "../tasks/models.ts";
 import { TASK_COMMAND } from "../tasks/taskCall.ts";
 import { tabOfAgent } from "./cardAgents.ts";
@@ -288,10 +288,10 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   };
 
   /**
-   * The record of what is asked: a filed task's own, or one named as the project's next task. Nothing may wait between
+   * The record of what is asked, with the project's `rigor` when none was: a filed task's own, or one named as the project's next task. Nothing may wait between
    * here and its being kept, so two never take the same number.
    */
-  const recordOf = ({ params, startedBy, filed, projectId, level, intent, project, groupId }: Asked): Omit<TaskRecord, "status" | "delivery"> & Required<Pick<TaskRecord, "repoDir">> => {
+  const recordOf = ({ params, startedBy, filed, projectId, level, intent, project, groupId }: Asked, rigor: TaskRigor): Omit<TaskRecord, "status" | "delivery"> & Required<Pick<TaskRecord, "repoDir">> => {
     if (filed) {
       // What it waits on may have changed since the start was asked for.
       const held = startRefusal(files, index, filed, false);
@@ -313,7 +313,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       intent,
       ...(ticket ? { ticket } : {}),
       ...(params.result_schema ? { resultSchema: params.result_schema } : {}),
-      rigor: params.rigor ?? "standard",
+      rigor: params.rigor ?? rigor,
       level,
       repoDir: project.root,
       ...(startedBy ? { startedBy } : {}),
@@ -349,7 +349,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
       stop(mainTexts.nothingToPull);
     }
     const branches = await git.branches(folder);
-    const record = recordOf(asked);
+    const record = recordOf(asked, read.settings.rigor);
     const { inFolder: _filedFor, ...rest } = record;
     const starting: Starting = { ...rest, delivery, status: "active", branch: branchName(record, branches), ...modelIn(runsOn) };
     note(starting);
@@ -370,7 +370,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
   const noteInFolder = async (pomade: StartHost, asked: Asked): Promise<Prepared> => {
     const { params, projectId, level, project } = asked;
     const runsOn = await choose(pomade, { projectId, level, ...agentNamed(params) });
-    const starting: Starting = { ...recordOf(asked), ...IN_FOLDER, status: "active", ...modelIn(runsOn) };
+    const starting: Starting = { ...recordOf(asked, "standard"), ...IN_FOLDER, status: "active", ...modelIn(runsOn) };
     note(starting);
     return { starting, projectName: project.name, runsOn };
   };
@@ -382,7 +382,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     const last = queue.all().flatMap((each) => (each.projectId === projectId ? (nextOf(each) ?? []) : [])).at(-1);
     const reason = last ? folderTexts.behind(last) : await takenBy(pomade, project, listed);
     if (reason === undefined) return noteInFolder(pomade, asked);
-    const task: TaskRecord = { ...recordOf(asked), ...IN_FOLDER, status: "open" };
+    const task: TaskRecord = { ...recordOf(asked, "standard"), ...IN_FOLDER, status: "open" };
     const folder = taskFolderOf(task);
     // In the queue first: a stop in between leaves an entry without a waiting task, and that one is dropped.
     queue.add({ folder, projectId, ...agentNamed(params) }, reason);

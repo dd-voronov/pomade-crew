@@ -195,7 +195,7 @@ describe("the tool inventory", () => {
 
   it("names the step for each tool, and the steps the task gives", () => {
     const step = (name: string) => inventoried.get(name)?.step;
-    expect(step("app_change")).toBe("none");
+    expect(step("app_change")).toBe(5);
     expect(step("start_program")).toBe("none");
     expect(step("app_state")).toBe("none");
     expect(inventoried.get("app_state")?.note).toContain("step 5 needs it");

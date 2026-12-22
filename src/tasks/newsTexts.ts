@@ -9,6 +9,7 @@ import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.
 import { renderWake, type WakeFacts } from "../process/ported/core/orchestrator/wakes.ts";
 import { PORTED_WORDS as OVERFLOW } from "../process/ported/core/overflow.ts";
 import { deliveredAsk } from "../process/ported/core/tasks/reportEntry.ts";
+import { ratingsLine } from "../directions/ratings.ts";
 import type { Declared, ReportEvent } from "./api.ts";
 import type { TaskRecord } from "./record.ts";
 import { TASK_COMMAND } from "./taskCall.ts";
@@ -53,12 +54,13 @@ function stopLine(stop: NonNullable<Declared["stop"]>, key: string): string {
 export function reportNewsText(news: ReportNews): string {
   const { task, report, file, filed, unstarted, held, card, midTurn } = news;
   const { declared, text } = report;
-  const { needsFirstmate, waitingOnCaptain, finished, result, stop } = declared;
+  const { needsFirstmate, waitingOnCaptain, finished, result, stop, risk } = declared;
   const render = (excerpt: string, withResult: boolean): string =>
     [
       [
         starterLine(task.key),
         ...(stop ? [stopLine(stop, task.key)] : []),
+        ...(risk ? [`It rated its change: ${ratingsLine(risk)}.`] : []),
         ...(held.length > 0 ? [`In Crew \`steer_crewmate\` is \`${TASK_COMMAND} send\`, \`settle_task\` is \`${TASK_COMMAND} settle\` and \`link_tasks\` is \`${TASK_COMMAND} link\`.`] : []),
         ...(result && !withResult ? [`Its result is too long for this text; it is in ${file}.`] : []),
       ].join("\n"),

@@ -80,6 +80,8 @@ describe("report", () => {
     ["a wait on a closed task", { text: DONE, waits_on: ["QUIZ-3"] }, "Report refused: waits_on names QUIZ-3, which is done"],
     ["a wait with a finish", { text: DONE, finished: true, waits_on: ["QUIZ-2"] }, "Report refused: waits_on names work your task still waits on"],
     ["a circle of waits", { text: DONE, waits_on: ["QUIZ-2"] }, "Report refused: Circular wait: QUIZ-1 → QUIZ-2 → QUIZ-1."],
+    ["ratings with no finish", { text: DONE, risk: { undo: { level: "low", why: "One revert." } } }, "Report refused: risk rates finished work"],
+    ["a rating with no reason", { text: DONE, finished: true, risk: { undo: { level: "low", why: " " } } }, "Report refused: the why of undo in risk is one line"],
     ["no result", { text: DONE }, "Report refused: result is missing."],
     ["a result that does not fit", { text: DONE, result: { seconds: "ten" } }, "Report refused: result"],
   ])("refuses %s in Infinitary's words, and changes nothing", async (what, params, refusal) => {
@@ -92,6 +94,15 @@ describe("report", () => {
     expect(made.history()).toEqual([]);
     expect(made.files.text(`${made.folder}/report-1.md`)).toBeUndefined();
     expect(made.fake.sentAgentTexts).toEqual([]);
+  });
+
+  it("keeps the ratings of finished work, and the commit it speaks of", async () => {
+    const made = await world({ repoDir: "quizlab", worktreeDir: "quizlab/.pomade/crew-timer", branch: "crew/timer" });
+    made.commit("crew/timer", "1111111");
+    const risk = { undo: { level: "low", why: "One revert." } };
+    expect(await made.call("report", { text: DONE, finished: true, risk })).toMatchObject({ status: "answered" });
+    expect(made.history()).toMatchObject([{ kind: "report", head: "1111111", declared: { finished: true, risk } }]);
+    expect(await made.call("report", { text: DONE, finished: true, risk: { undo: { level: "none", why: "x" } } })).toMatchObject({ status: "invalid" });
   });
 
   it("takes a report with no result when it hands the turn on, and keeps one that fits", async () => {

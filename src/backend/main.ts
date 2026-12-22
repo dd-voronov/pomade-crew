@@ -184,7 +184,7 @@ function start(root: string, state: string): void {
         steering.pomadeRuns(startId);
         mates.pomadeRuns(startId);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...mateService(mates, () => connected.agentTabs.list()) });
+        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...mateService(mates, () => connected.agentTabs.list()) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);

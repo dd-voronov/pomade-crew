@@ -71,3 +71,7 @@ export function candidatesOf(level: Level, table: ModelTable): Candidate[] {
     return [{ model, effort, from }];
   });
 }
+
+/** The table to save after a pick. What a level keeps after its first model stays. */
+export const withPick = (table: ModelTable, level: Level, pick: ModelPick): Record<string, ModelPick[]> =>
+  Object.fromEntries(LEVELS.map((each) => [each, each === level ? [pick, ...table[each].slice(1)] : [...table[each]]]));

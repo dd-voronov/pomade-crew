@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/directions.md
 audience: engineers, product
-holds: standing directions — the two lists and the form of a line, who may change them and on whose word, the Owner's review, what a crewmate is given and when, the API, tests and known limits
+holds: standing directions — the two lists and the form of a line, who may change them and on whose word, the Owner's review, merging under a line, what a crewmate is given and when, the API, tests and known limits
 kind: reference
 ---
 
@@ -38,8 +38,13 @@ Crew changes the lines of one item and leaves every other character as it is. It
 step, so what was saved by hand before is in it. A line's id, `d-` and eight characters, is made of its list, reach and
 words: one that was changed by hand is another line, and an act on the old one finds it gone.
 
-**Crew's own record** is in `Apps/pomade-crew/directions/`, a JSON line a change (`src/backend/directionLists.ts`): where
-the Owner's words for a line were heard, and the lines they dismissed, deleted or had removed.
+**Crew's own record** is in `Apps/pomade-crew/directions/`, a JSON line a change (`src/backend/directionLists.ts`): how
+the Owner approved a line (Keep in the popup, a message, a card), and the lines they dismissed, deleted or had removed.
+
+**Approved on the record** is more than approved. A line written by hand with no `new` is approved as guidance, but any
+agent can write the file, so Crew counts it as the Owner's word only when its record says so of these very words. A line
+whose words changed is another line, with no approval; a dismissal, a deletion or a removal ends the approval there was. The `list` of the
+first mate shows a line without a record as `approved in the file alone`.
 
 ## The first mate's command
 
@@ -55,6 +60,35 @@ only) or a project of the group.
   shows that they ask for it now. `list` has these lines at its end.
 
 Whether the Owner's words say what the line says is the first mate's to judge.
+
+## Merging under a direction
+
+`pomade-crew settle --task-id <task> --mode land --direction d:<id>` merges a crewmate's finished work with no card and no
+press, when an approved line says that such work merges without asking (`src/backend/directionMerges.ts`; `--mode merge-pr`
+is the same). Only the first mate of the group may, and only work whose crewmate it started. The merge is the one a press on the card sets
+going ([tasks](tasks.md), "Landing"), with all its refusals. Every doubt refuses, and nothing is merged when
+
+- the line is not in the list, is new, is not approved on the record, or is not for the task's project;
+- it names a rating that the crewmate did not give, or that is above what the line allows, or names ratings in words Crew
+  does not read;
+- another line that reaches the project, a new one too, says to ask at these ratings;
+- the crewmate is at work, held, has a text on its way, has not reported `finished`, or worked, was told or was answered
+  something since; its branch is not at the commit it reported; or a card of its waits for the Owner's choice or names a
+  step only they can take;
+- a merge card of this version would be refused or could not be merged.
+
+Right before the merge Crew looks again: a line deleted by then stops it, and so do words of the Owner's on one of the
+crewmate's cards.
+
+**Ratings** are the crewmate's, from its report (`--risk`) and its open merge card; of one rated twice the higher counts.
+`src/directions/ratings.ts` reads a line's words for them, in a few English forms: "low on everything", "low on evidence
+and undo", "at most medium on blast radius", "nothing high", "ask when high on novelty". What it cannot read refuses. The rest of a
+line, such as whether a change is docs only, is the first mate's to judge.
+
+**What is kept of it.** The task's `landed` line has the direction's id and words (`under`), and `show` says them. The
+first mate's next note, a card that asks nothing, lists each merge under "Merged without asking"
+(`src/cards/mergedWithoutAsking.ts`); those not yet listed are in the app's machine-local state, `direction-merges.json`, kept for the group, so they outlast
+Start fresh and a fold.
 
 `src/backend/directionCallers.ts` is the one place that says who may call: the group's [first mate](first-mate.md), and an agent
 in a project of the group that is no crewmate. A crewmate hands its idea back in its report, and `pomade-crew-task` has no such verb.
@@ -97,12 +131,23 @@ The event `directions.changed` says that a list may have changed, by Crew or by 
 ## Tests
 
 - Unit: the form of a line and a list a person wrote (`src/directions/document.test.ts`); sources, the review, a renamed
-  project, and what a crewmate is given and when (`src/backend/directions.test.ts`).
+  project, and what a crewmate is given and when (`src/backend/directions.test.ts`); the ratings a line names
+  (`src/directions/ratings.test.ts`); every refusal of a merge under a line (`src/backend/directionMerges.test.ts`).
 - `e2e/directions-popup.spec.ts`: the Owner's review on the [first mate's screen](first-mate-screen.md).
+- `e2e/merge-by-direction.spec.ts`: a docs change merged under an approved line and on the result card, refused under a
+  new one and under one approved in the file alone; a rating left out.
 - `e2e/directions.spec.ts`: from the first mate's command to the brief, a dismissal, and the next text.
 
 ## Known limits
 
+- The record is a file in the workspace too. It keeps a line written into a list from counting as the Owner's word, not an
+  agent that forges the record itself.
+- A line taken out by hand and later written again in the same words has the approval it had.
+- The popup has no Keep on a line written by hand with no `new`. The Owner approves it by saying it to the first mate,
+  which saves it with `--from`.
+- A line that names ratings in a language other than English is refused when it is Russian, and in others may be taken to name none.
+- Nothing in code checks that a crewmate's ratings are true, and red checks of the project's own stop a merge only through
+  GitHub.
 - A line taken out by hand in the file is not remembered, so the first mate may suggest it again.
 - On a turn the Owner typed, a crewmate that makes no call on its task has the list only with the next text.
 - The list is not given again after an agent folds its own conversation up or clears it.

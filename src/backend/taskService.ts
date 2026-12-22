@@ -188,7 +188,7 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const request = paramsOf(raw);
       const caller = callerOf(request) ?? invalid("caller is missing.");
       const tabs = (await agentTabs()?.list()) ?? [];
-      return answer(await answered(caller, tabs, crewmateCalls[verb](caller, request.params, tabs)));
+      return answer(await answered(caller, tabs, await crewmateCalls[verb](caller, request.params, tabs)));
     };
 
   /** A call on any task, by a first mate or whoever else may make it. */

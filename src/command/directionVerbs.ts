@@ -46,7 +46,7 @@ function listed(answer: ServedAnswer): Record<string, unknown> {
         : lines.map((line) => ({
             id: shownId(line.id),
             ...scopeOf(line),
-            state: line.isNew ? "new" : "approved",
+            state: line.isNew ? "new" : line.heard ? "approved" : "approved in the file alone",
             heard: line.heard ? Object.values(line.heard).join(" ") : "",
             suggested_by: line.suggestedBy ?? "",
             why: line.why ?? "",

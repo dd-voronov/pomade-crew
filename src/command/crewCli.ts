@@ -17,7 +17,9 @@ import { appToolAxi, type AppToolConnection, type AppToolReply } from "../proces
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
 import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
 import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, seatVerbsOf } from "./firstMateVerbs.ts";
+import { shownId } from "../directions/texts.ts";
 import { directionCommand } from "./directionVerbs.ts";
+import { settingsCommand } from "./settingsVerbs.ts";
 import { type Answer, answerLine, type CommandDeps, ownCommandOf, type Reached } from "./line.ts";
 
 /** How many tasks an answer lists unless `--limit` says. */
@@ -79,7 +81,7 @@ function eventLine(event: TaskEvent, inFolder: boolean): Record<string, unknown>
     case "followup":
       return { at: time(event.at), event: "follow-up filed", text: `${event.key} ${event.title}${event.blocks ? " (this task waits on it)" : ""}` };
     case "landed":
-      return { at: time(event.at), event: "landed", text: `${event.commit === null ? "nothing was left to merge" : `${event.pullRequest === undefined ? "on main" : `pull request #${event.pullRequest}, on GitHub`} as ${event.commit.slice(0, 7)}: ${event.subject}`}${saying(event.words)}` };
+      return { at: time(event.at), event: "landed", text: `${event.commit === null ? "nothing was left to merge" : `${event.pullRequest === undefined ? "on main" : `pull request #${event.pullRequest}, on GitHub`} as ${event.commit.slice(0, 7)}: ${event.subject}`}${event.under ? `; the first mate merged it with no card, under ${shownId(event.under.id)}: "${event.under.text}"` : saying(event.words)}` };
     case "discarded":
       return { at: time(event.at), event: "discarded", text: `${event.branch}${event.tip === null ? "" : ` at ${event.tip.slice(0, 7)}`}${event.pullRequest === undefined ? "" : `; pull request #${event.pullRequest} ${event.open ? "is still open" : "is closed"}`}${saying(event.words)}` };
     case "closed":
@@ -255,6 +257,7 @@ const OWN_COMMANDS: Record<string, AxiCommand<Connection>> = {
     throw refusedWords(made);
   }),
   direction: directionCommand(),
+  settings: settingsCommand(),
 };
 
 /** The words of a call that did nothing. */
@@ -266,7 +269,7 @@ const TABLE = appToolTable(
   [
     {
       command: TASK_COMMAND,
-      description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, and keep the standing directions.",
+      description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, keep the standing directions, and change settings the captain asked for.",
       verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
     },
   ],

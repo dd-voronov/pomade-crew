@@ -57,7 +57,7 @@ async function setUp() {
       if (!made.ok) throw new Error(made.reason);
       return (made.leftOut ?? []).map(({ path }) => path);
     },
-    press: (putBack: LeftOut[]) => steps.beforeMerge({ ...at, task: task(), cardId: "card-1", head: head(), offer: undefined, putBack }),
+    press: (putBack: LeftOut[]) => steps.beforeMerge({ ...at, task: task(), head: head(), offer: undefined, putBack }),
   };
 }
 

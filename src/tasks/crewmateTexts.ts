@@ -22,7 +22,7 @@ import type { TaskRecord } from "./record.ts";
 import { without } from "./portedTool.ts";
 import { TASK_COMMAND } from "./taskCall.ts";
 
-type Briefed = Pick<TaskRecord, "key" | "title" | "intent" | "ticket" | "rigor" | "delivery" | "resultSchema" | "createdAt" | "inFolder">;
+type Briefed = Pick<TaskRecord, "key" | "title" | "intent" | "ticket" | "rigor" | "delivery" | "resultSchema" | "createdAt" | "inFolder" | "startedBy">;
 
 /** A crewmate's instructions: Infinitary's crewmate prompt for Claude Code, its app's tools named as commands. */
 export function crewmateInstructions({ intent, delivery, rigor, inFolder }: Briefed, mainBranch?: string): string {
@@ -63,12 +63,16 @@ const PULL_REQUEST_CARD = [
   "- After any later commit the card has no Merge until you show it again under the same id, which adds that version to the pull request. To bring in what is new on GitHub's main branch, run `git fetch` and merge it from the remote into your branch.",
 ].join("\n");
 
+/** For the crewmate of a group's first mate: that one may merge where the Owner has said that no card is needed. */
+const UNDER_DIRECTION = `- When a standing direction the captain approved lets this very change merge without asking, show no merge card: commit, and report with \`--finished\` and \`--risk\`, your honest rating of each dimension you can judge, naming the direction. The first mate then merges it, or asks you for the merge card. A direction with \`heard: false\` lets nothing merge. In doubt, show the card.`;
+
 /** The passage on where a crewmate with a worktree works, and what Crew does with its branch. */
-const worktreeLines = (project: string, { folder, branch }: NonNullable<BriefPlaces["worktree"]>, change: boolean, delivery: Briefed["delivery"]): string[] => [
+const worktreeLines = (project: string, { folder, branch }: NonNullable<BriefPlaces["worktree"]>, change: boolean, { delivery, startedBy }: Briefed): string[] => [
   `- Your worktree is ${folder}, on branch ${branch}. Write there and nowhere else.`,
   `- The project's main folder is ${project}. The files git ignores, such as those in \`private/\`, are there and not in your worktree. Read there what this brief names. When something outside your worktree has to change, do not change it: hand the text back in your report.`,
   `- ${change ? "Commit your work on your branch. " : ""}Never push, open a pull request or merge: Crew does that itself.`,
   ...(change ? [delivery === "direct-pr" ? PULL_REQUEST_CARD : LOCAL_CARD] : []),
+  ...(change && startedBy?.mateOf !== undefined ? [UNDER_DIRECTION] : []),
 ];
 
 /** The passage on where a crewmate without a worktree works, and how its work ends. */
@@ -80,11 +84,12 @@ const folderLines = (project: string, isAnswer: boolean, deliveryNote?: string):
 ];
 
 /** Crew's own passage: where the crewmate works, what of Infinitary's instructions Crew does itself, and what is not there. */
-function crewPassage({ intent, ticket, delivery }: Briefed, { project, worktree, group }: BriefPlaces): string {
+function crewPassage(task: Briefed, { project, worktree, group }: BriefPlaces): string {
+  const { intent, ticket } = task;
   const deliverable = deliverableFor(intent, undefined);
   return [
     "How this task runs in Crew. Where your instructions say otherwise, this holds:",
-    ...(worktree ? worktreeLines(project, worktree, deliverable === "change", delivery) : folderLines(project, deliverable === "answer", intent.deliveryNote)),
+    ...(worktree ? worktreeLines(project, worktree, deliverable === "change", task) : folderLines(project, deliverable === "answer", intent.deliveryNote)),
     ...(group ? [`- What this project's group shares is in ${group.document}. Read it before you start: it holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.`] : []),
     `- Name a file on a card as its path from the workspace's folder, in \`<code>\` in the body and in backticks in a reply, and never as a link: ${CARD_COMMAND} looks the path up, and the captain opens the file from the card. ${worktree ? "Write a file of your worktree with the path it has in the project's main folder." : ""}`.trimEnd(),
     `- You may use sub-agents of your own. Start no crewmates: \`${TASK_COMMAND}\` is the first mate's.`,

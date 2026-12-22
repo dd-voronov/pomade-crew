@@ -9,7 +9,7 @@ import { expect, test as base } from "@playwright/test";
 import { AGENT, CREWMATE_SESSION, GITHUB_PROJECT } from "./support/crew";
 import { gitHubAddress, type StandInGitHub, type StandInPull } from "./support/github";
 import { button, has, type Mate, mateIn, openCard, withCopies } from "./support/mate";
-import { aMoment } from "./support/pace";
+import { aMoment, LANDS } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
 type Hub = StandInGitHub & {
@@ -21,8 +21,6 @@ type Pulls = { isFork: boolean; hub: Hub; crew: CrewWindow; at: Mate };
 
 const WORDS = ["--squash-subject", "Say what is wrong beside each field", "--squash-body", "The form keeps what was typed."];
 const check = (status: string, conclusion: string) => ({ __typename: "CheckRun", name: "unit", workflowName: "CI", status, conclusion, startedAt: "2026-01-05T10:01:15Z", detailsUrl: "" });
-/** A landing that waits asks GitHub again after 10 seconds. */
-const AGAIN = { timeout: 30_000 };
 
 /** The repository a fork is one of. */
 const UPSTREAM = "liam/quizlab";
@@ -78,10 +76,10 @@ test("the card opens a pull request, and Merge waits for its checks and merges i
   const card = await openCard(crew);
   await expect(card.locator("footer").getByRole("button")).toHaveText(["Discard", "Merge the pull request", "Chat"]);
   await button(card, "Merge the pull request").click();
-  await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(AGAIN);
+  await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(LANDS);
   expect(hub.pull()?.state).toBe("OPEN");
   hub.set({ checks: [check("COMPLETED", "SUCCESS")] });
-  await expect(card.getByText(/^Merged on GitHub as [0-9a-f]{7}$/)).toBeVisible(AGAIN);
+  await expect(card.getByText(/^Merged on GitHub as [0-9a-f]{7}$/)).toBeVisible(LANDS);
   await expectGone(crew, at);
   expect(refsIn(await hub.git("for-each-ref", "--format=%(refname)"))).toEqual(["refs/heads/main"]);
   expect(await hub.git("log", "--format=%s", `${at.main}..main`)).toBe("Say what is wrong beside each field");
@@ -127,7 +125,7 @@ test("a backend killed after GitHub merged and before it heard so finishes the l
   await crew.killBackend();
   expect((await at.task()).status).toBe("active");
   await crew.startBackend();
-  await expect.poll(async () => (await at.task()).status, AGAIN).toBe("done");
+  await expect.poll(async () => (await at.task()).status, LANDS).toBe("done");
   expect(await hub.git("rev-list", "--count", `${at.main}..main`)).toBe("1");
   expect((await at.history()).filter(({ kind }) => kind === "landed")).toMatchObject([{ commit: await hub.git("rev-parse", "main"), pullRequest: 1 }]);
   await expectGone(crew, at);
@@ -145,7 +143,7 @@ test("Discard says that it closes the pull request, and does", async ({ crew, at
   expect(hub.pull()?.state).toBe("OPEN");
   await aMoment(crew.page);
   await button(card, "Discard").click();
-  await expect(card.getByText("Closed pull request #1 and discarded the branch and its worktree")).toBeVisible();
+  await expect(card.getByText("Closed pull request #1 and discarded the branch and its worktree")).toBeVisible(LANDS);
   expect(hub.pull()?.state).toBe("CLOSED");
   expect(refsIn(await hub.git("for-each-ref", "--format=%(refname)"))).toEqual(["refs/heads/main"]);
   expect(await hub.git("rev-parse", "main")).toBe(at.main);
@@ -173,7 +171,7 @@ test("copies of private files never reach GitHub, in no commit and no word", asy
   expect(hub.pull()).toMatchObject({ title: "Say what is wrong", body: "" });
   at.rest();
   await button(await openCard(crew), "Merge the pull request").click();
-  await expect.poll(async () => (await at.task()).status).toBe("done");
+  await expect.poll(async () => (await at.task()).status, LANDS).toBe("done");
   expect(await allOn(hub)).not.toMatch(PRIVATE);
   await expectGone(crew, at);
 });
@@ -188,7 +186,7 @@ for (const step of ["prepared", "ended"] as const) {
     await section.getByRole("button", { name: "Show the files left out" }).click();
     await section.getByRole("button", { name: "Put back docs/plan.md" }).click();
     await button(card, "Merge the pull request").click();
-    await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(AGAIN);
+    await expect(card.getByText("Not merged yet. A check on the pull request is still running: CI / unit. It can merge when it passes.")).toBeVisible(LANDS);
     const pushed = await hub.git("rev-parse", at.branch);
     expect(await hub.git("ls-tree", "-r", "--name-only", pushed, "docs/")).toBe("docs/plan.md");
     expect(await hub.git("rev-list", "--count", `main..${pushed}`)).toBe("2");
@@ -204,7 +202,7 @@ for (const step of ["prepared", "ended"] as const) {
     await expect(card.getByText(/^Not merged yet\. A check/)).toBeVisible();
     expect(await hub.git("rev-parse", at.branch)).toBe(pushed);
     hub.set({ checks: [check("COMPLETED", "SUCCESS")] });
-    await expect(card.getByText(/^Merged on GitHub as/)).toBeVisible(AGAIN);
+    await expect(card.getByText(/^Merged on GitHub as/)).toBeVisible(LANDS);
     expect(await hub.git("rev-list", "--count", `${at.main}..main`)).toBe("1");
     expect(await hub.git("show", "main:docs/plan.md")).toBe(edited.trimEnd());
     expect(hub.read().pulls[GITHUB_PROJECT]).toHaveLength(1);

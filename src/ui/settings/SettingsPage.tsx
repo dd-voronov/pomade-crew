@@ -1,12 +1,11 @@
 import type { HostClient, JsonValue, SkillLocation } from "pomade-kit/sdk";
 import { type ReactElement, useEffect, useId, useState } from "react";
 
-import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, MODEL_TABLE_KEY, modelTableOf } from "../../tasks/models";
+import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useSaved } from "../core/useSaved";
 import { SKILL_TITLE, SkillWords } from "../SkillWords";
-import { withPick } from "./choices";
 import { CrewmateAgents } from "./CrewmateAgents";
 import { ModelLevels } from "./ModelLevels";
 import styles from "./SettingsPage.module.css";

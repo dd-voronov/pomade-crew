@@ -2,10 +2,10 @@
 // The start itself asks the Agents app again; this follows the same order from the answer the page has.
 
 import { candidatesOf, type Level, type ModelPick, type ModelTable } from "../../tasks/models";
-import type { ProjectRoster, Refused, RosterAgentOption } from "../../tasks/projectRoster";
+import { type ProjectRoster, type Refused, type RosterAgentOption, tickedAgents } from "../../tasks/projectRoster";
 import { effortName } from "../../tasks/modelTexts";
 import { untilTime } from "../core/time";
-import { modelName, tickedAgents } from "./choices";
+import { modelName } from "./choices";
 
 /** `bad`: nothing would start. */
 export type StartNow = { text: string; why: string; bad: boolean };

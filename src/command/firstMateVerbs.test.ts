@@ -37,6 +37,7 @@ describe.each([
     ["create with no waits", ["create", "--title", "a", "--goal", "b", "--blocked-by", "[]"], "tasks.create", { title: "a", goal: "b", blocked_by: [] }],
     ["update", ["update", "QUIZ-1", "--start-now"], "tasks.update", { task: "QUIZ-1", start_now: true }],
     ["link", ["link", "--from", "QUIZ-1", "--to", "QUIZ-2", "--type", "blocks"], "tasks.link", { from: "QUIZ-1", to: "QUIZ-2", type: "blocks" }],
+    ["settle under a direction", ["settle", "--task-id", "QUIZ-1", "--mode", "land", "--direction", "d:d-1234"], "tasks.settle", { task_id: "QUIZ-1", mode: "land", direction: "d:d-1234" }],
     ["settle", ["settle", "--task-id", "QUIZ-1", "--mode", "discard", "--closing-sentence", "Over."], "tasks.settle", { task_id: "QUIZ-1", mode: "discard", closing_sentence: "Over." }],
   ])("asks the backend with %s", async (_what, argv, method, params) => {
     const made = await run(command, argv, { status: "answered", text: "It is so." });
@@ -57,5 +58,23 @@ describe.each([
     for (const verb of name === "pomade-crew" ? ["interrupt", "log", "flag-missed"] : ["program", "move", "open-work"]) {
       expect(await run(command, [verb, "--task-id", "QUIZ-1"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining(`Crew has not built ${name} ${verb}.`) });
     }
+  });
+});
+
+describe("pomade-crew settings", () => {
+  const FROM = ["--from", "message:1"];
+  it("asks the backend for the change, with where the captain asked for it", async () => {
+    const answer: CrewmateAnswer = { status: "answered", text: "It is so." };
+    expect((await run(answerCrewCommand, ["settings", "project", "--project", "bakery", "--access", "open", ...FROM], answer)).calls).toEqual([["settings.change", { caller: CALLER, params: { what: "project", project: "bakery", access: "open", from: "message:1" } }]]);
+    expect((await run(answerCrewCommand, ["settings", "models", "--level", "high", "--model", "opus", ...FROM], answer)).calls).toEqual([["settings.change", { caller: CALLER, params: { what: "models", level: "high", model: "opus", from: "message:1" } }]]);
+  });
+
+  it.each<[string, string[], string]>([
+    ["no source", ["project", "--project", "bakery", "--access", "open"], "settings project needs --from"],
+    ["nothing to change", ["project", "--project", "bakery", ...FROM], "settings project needs one of --rigor, --delivery, --access"],
+    ["a word there is not", ["project", "--project", "bakery", "--access", "wide", ...FROM], "--access is one of open, read-only"],
+    ["a flag of the other", ["models", "--level", "high", "--access", "open", ...FROM], "settings models does not take --access"],
+  ])("refuses %s, and asks for nothing", async (_what, argv, refusal) => {
+    expect(await run(answerCrewCommand, ["settings", ...argv], { status: "answered", text: "It is so." })).toMatchObject({ exitCode: 2, stdout: expect.stringContaining(refusal), calls: [] });
   });
 });

@@ -71,8 +71,8 @@ export function directionService({ lists, group, firstMate, tabs, changed }: Dir
         const [fresh, rest] = [lines.filter(({ isNew }) => isNew), lines.filter(({ isNew }) => !isNew)];
         return answer({ status: "ok", lines: [...fresh, ...rest], newCount: fresh.length, files: { everywhere: listPathOf(null), group: listPathOf(found.id) } });
       },
-      // A line that is approved already stays so.
-      [DIRECTION_METHODS.keep]: reviewing((line) => !line.isNew || lists.keep(line)),
+      // A line whose approval is on the record stays as it is; one that has it in the file alone gets it there.
+      [DIRECTION_METHODS.keep]: reviewing((line) => (!line.isNew && line.heard !== undefined) || lists.keep(line)),
       [DIRECTION_METHODS.dismiss]: reviewing((line) => (line.isNew ? lists.drop(line, "dismissed") : DIRECTION_REFUSALS.notNew)),
       [DIRECTION_METHODS.delete]: reviewing((line) => lists.drop(line, "deleted")),
       [DIRECTION_METHODS.change]: async (raw) => {

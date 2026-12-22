@@ -1,4 +1,4 @@
-import { cardPaths, type EmitCardParams, type SavedCard } from "pomade-kit/cards";
+import { cardPaths, type EmitCardParams, MAX_CARD_BODY_LENGTH, type SavedCard } from "pomade-kit/cards";
 import { describe, expect, it } from "vitest";
 
 import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
@@ -10,6 +10,7 @@ import { mateCards } from "./mateCards.ts";
 const GROUP = "g-quiz";
 const PLACE = { owner: { kind: "group" as const, id: GROUP }, cardId: "card-1" };
 const CHANGE = '<figure data-inf-wording><blockquote data-inf-before>Ask Nora.</blockquote><blockquote data-inf-after>Ask nobody.</blockquote></figure>';
+const MERGED = [{ taskId: "0a1b2c3d", key: "QUIZ-1", title: "Say how long", direction: "Docs merge without asking." }];
 const PROPOSAL: EmitCardParams = { title: "Ask nobody?", body: CHANGE, actions: [{ id: GROUP_DOCUMENT_BUTTON, label: "Change it", default: true }, { id: "leave", label: "Leave it" }] };
 
 function made() {
@@ -18,11 +19,13 @@ function made() {
   const answers: { groupId: string; path: string; text: string }[] = [];
   let changes = 0;
   let saved: SavedCard;
+  let merged = MERGED;
   const cards = mateCards({
     mates: { groupOf: () => GROUP, answer: (groupId, path, text) => void answers.push({ groupId, path, text }), answerOf: () => null },
     documents,
     store: { files: { read: () => ({ status: "ok", saved }) } } as never,
     documentChanged: () => (changes += 1),
+    merges: { of: () => merged, shown: () => void (merged = []) },
   });
   return {
     documents,
@@ -63,5 +66,22 @@ describe("a first mate's card that changes the group's document", () => {
     expect(cards.refusalOf(GROUP, { ...PROPOSAL, body: CHANGE.replace("Ask Nora.", "Ask Bo.") })).toContain("nowhere");
     expect(cards.refusalOf(GROUP, { title: "x", actions: [{ id: "merge", effect: { kind: "merge", after: "close" } }] })).toContain("the crewmate's own card");
     expect(cards.refusalOf(GROUP, { title: "x", body: "<p>Hello.</p>" })).toBeUndefined();
+  });
+});
+
+describe("what merged without asking", () => {
+  it("goes on a note, and waits for one past a card that asks something or has no room", () => {
+    const { cards } = made();
+    const asks = cards.withMerges(GROUP, "<p>Which?</p>", { isNote: false, before: undefined });
+    asks.listed();
+    expect(asks.body).toBe("<p>Which?</p>");
+    const full = `<p>${"x".repeat(MAX_CARD_BODY_LENGTH - 7)}</p>`;
+    const long = cards.withMerges(GROUP, full, { isNote: true, before: undefined });
+    long.listed();
+    expect(long.body).toBe(full);
+    const note = cards.withMerges(GROUP, "<p>Done.</p>", { isNote: true, before: undefined });
+    expect(note.body).toContain("QUIZ-1");
+    note.listed();
+    expect(cards.withMerges(GROUP, "<p>More.</p>", { isNote: true, before: undefined }).body).toBe("<p>More.</p>");
   });
 });

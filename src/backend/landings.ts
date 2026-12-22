@@ -15,26 +15,35 @@
 //   refused   it cannot be done, and nothing was; `why` says what stood in the way
 //   raised    the card asks again
 //
-// A task has one operation at a time, whichever of its cards is pressed.
+// A task has one operation at a time, whichever of its cards is pressed. A merge under a standing direction has no card:
+// it is noted the same way, takes the same steps, and has nothing to raise.
 
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { CardPlace } from "pomade-kit/cards";
 
+import type { MergeOffer } from "../tasks/record.ts";
 import type { FileVersion } from "./privateCopies/privateCopies.ts";
 import { writeWhole } from "./taskFiles.ts";
 
 export type LandingKind = "merge" | "discard" | "close";
 export type LandingStep = "asked" | "ended" | "prepared" | "merged" | "removed" | "renewed" | "settled" | "refused" | "raised";
 
-export type Landing = {
+/** The standing direction a first mate merges under, and the group it is the first mate of. */
+export type UnderDirection = { id: string; text: string; groupId: string };
+
+/** What set the operation going. */
+type SetGoing =
+  /** The card that was pressed, at the revision the Owner saw. */
+  | { place: CardPlace; revision: number; under?: undefined; offer?: undefined }
+  /** A direction, and what a card of this merge would have offered. */
+  | { place?: undefined; revision?: undefined; under: UnderDirection; offer: Omit<MergeOffer, "cardId"> };
+
+export type Landing = SetGoing & {
   /** The task's folder. */
   task: string;
   kind: LandingKind;
-  /** The card that was pressed, at the revision the Owner saw. */
-  place: CardPlace;
-  revision: number;
   /** What a merge leaves of the task. */
   after: "close" | "continue";
   /** The version the card showed; of a drop, the version that is dropped. */
@@ -62,7 +71,7 @@ type Step<T = object> = Promise<({ ok: true } & T) | Hindrance>;
 
 /** The steps, each its own function, so that one can be swapped: a merge through a pull request for `merge`. */
 export type LandingWork = {
-  /** Whether the card holds the press this operation was noted for. */
+  /** Whether the card holds the press this operation was noted for; one with no card stands by its note alone. */
   pressed(landing: Landing): boolean;
   /** Ends the crewmate's session. */
   end(landing: Landing): Step;
@@ -82,14 +91,17 @@ export type LandingWork = {
 };
 
 /** Where a task's operation is: on its way, or waiting for something, in a sentence for the Owner. */
-export type LandingNow = { kind: LandingKind; place: CardPlace; waits: string | null; putBack?: readonly FileVersion[] };
+export type LandingNow = { kind: LandingKind; place?: CardPlace; waits: string | null; putBack?: readonly FileVersion[] };
+
+/** An operation as it is asked for. */
+export type Asked = SetGoing & Omit<Landing, "step" | "at" | keyof SetGoing>;
 
 export type Landings = {
   /**
    * Notes the operation and has the card take the press. A press while the task has one already, and one the
    * card does not take, start nothing.
    */
-  press<Taken extends { ok: boolean }>(landing: Omit<Landing, "step" | "at">, take: () => Taken): Taken | "under-way";
+  press<Taken extends { ok: boolean }>(landing: Asked, take: () => Taken): Taken | "under-way";
   of(task: string): LandingNow | undefined;
   /** Something changed that an operation may wait for. */
   tryAll(): void;
@@ -115,7 +127,7 @@ const FILE_END = ".json";
 
 type Entry = { landing: Landing; waits: string | null; running: boolean };
 
-export function landings({ state, work, changed, say, now = Date.now, retryMs = RETRY_MS }: LandingsOptions): Landings {
+export function landings({ state, work, changed: cardChanged, say, now = Date.now, retryMs = RETRY_MS }: LandingsOptions): Landings {
   const folder = join(state, "landings");
   const fileOf = (task: string): string => join(folder, `${task}${FILE_END}`);
   const entries = new Map<string, Entry>();
@@ -125,6 +137,9 @@ export function landings({ state, work, changed, say, now = Date.now, retryMs = 
   let timer: NodeJS.Timeout | undefined;
   let heard: (() => void)[] = [];
 
+  const changed = (place: CardPlace | undefined): void => {
+    if (place) cardChanged(place);
+  };
   const keep = (landing: Landing): void => {
     mkdirSync(dirname(fileOf(landing.task)), { recursive: true });
     writeWhole(fileOf(landing.task), `${JSON.stringify(landing)}\n`);
@@ -262,7 +277,7 @@ export function landings({ state, work, changed, say, now = Date.now, retryMs = 
       const entry = entries.get(task);
       if (!entry) return undefined;
       const { kind, place, putBack } = entry.landing;
-      return { kind, place, waits: entry.waits, ...(putBack ? { putBack } : {}) };
+      return { kind, ...(place ? { place } : {}), waits: entry.waits, ...(putBack ? { putBack } : {}) };
     },
     tryAll,
     settled: () => ([...entries.values()].some(({ running }) => running) ? new Promise((done) => heard.push(done)) : Promise.resolve()),

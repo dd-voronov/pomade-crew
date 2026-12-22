@@ -41,6 +41,15 @@ function expectNothing(world: TaskWorld): void {
 }
 
 describe("a start that comes about", () => {
+  it("takes the project's rigor unless the start names one", async () => {
+    for (const [params, rigor] of [[{}, "reviewed"], [{ rigor: "quick" as const }, "quick"]] as const) {
+      const world = await taskWorld();
+      crewFile(world, '{ "rigor": "reviewed" }');
+      await start(startsOf(world), params);
+      expect(only(world).rigor).toBe(rigor);
+    }
+  });
+
   it("records the task, and its first event, once its tab is open", async () => {
     const world = await taskWorld();
     const answer = await start(startsOf(world), { rigor: "reviewed", ticket: " T-7 " });

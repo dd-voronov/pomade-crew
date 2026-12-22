@@ -9,7 +9,7 @@ import { starterLine } from "./newsTexts.ts";
 type Named = Pick<TaskRecord, "key" | "title">;
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`);
-const OPENING = "Only the captain does that, on Crew's screen; there is no command for it. Make the call again once they say it is done.";
+const OPENING = `Only the captain decides that: on Crew's screen, or by telling their group's first mate, who then opens it with \`${TASK_COMMAND} settings project --project <id> --access open --from message:<id>\`. Make the call again once it is open.`;
 
 export const folderTexts = {
   readOnly: (project: string, { noGit, worksIn }: ProjectAccess): string =>

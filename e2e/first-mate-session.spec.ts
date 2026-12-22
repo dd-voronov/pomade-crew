@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { expect, type FrameLocator, test as base } from "@playwright/test";
 
 import { CREWMATE_SESSION, type CrewWorld, FIRST_MATE_SESSION, type Finished, SECOND_SESSION } from "./support/crew";
+import { mateTabOf } from "./support/firstMate";
+import { LANDS } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, MERGE, withCrewWindow } from "./support/window";
 
@@ -62,8 +64,7 @@ async function does(ran: Promise<Finished>): Promise<string> {
 /** The Owner's first message, and the session it starts, at work on it. */
 async function begin(crew: CrewWorld, screen: FrameLocator, text: string): Promise<string> {
   await tell(screen, text);
-  await expect.poll(() => mateTab(crew)).not.toBe("");
-  const tabId = mateTab(crew);
+  const tabId = await mateTabOf(crew, GROUP.id);
   crew.fake.updateAgentTab(tabId, { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
   return tabId;
 }
@@ -148,7 +149,7 @@ test("one request that touches two projects is split, delivered and reported bac
   const merge = screen.getByRole("article", { name: "The price list in bakery" });
   await waiting.getByRole("button", { name: /The price list in bakery/ }).click();
   await merge.getByRole("button", { name: "Merge the branch", exact: true }).click();
-  await expect.poll(async () => (await taskIn(crew, "bakery")).status).toBe("done");
+  await expect.poll(async () => (await taskIn(crew, "bakery")).status, LANDS).toBe("done");
   expect(textsTo(crew, mate)).toHaveLength(2);
 
   // Words of the Owner's close a task only where Crew finds them.
@@ -275,8 +276,7 @@ test("Start fresh goes on from the summary of the conversation before it, which 
   expect(await crew.fold("before", crewmate.tabId, {})).toMatchObject({ exitCode: 0, stdout: "" });
   expect((await crew.fold("after", old, {})).stdout).toContain("GROUP.md");
   await does(crew.fold("done", old, { compact_summary: `<summary>4. The captain's rulings: "${agreed}"</summary>` }));
-  await expect.poll(() => mateTab(crew)).not.toBe(old);
-  const fresh = mateTab(crew);
+  const fresh = await mateTabOf(crew, GROUP.id, old);
   crew.fake.updateAgentTab(old, { state: "idle" });
   const opened = crew.fake.openedAgentTabs.at(-1);
   expect(opened && "prompt" in opened ? opened.prompt : "").toMatch(/^You are the first mate[\s\S]*\[fm-op\] summary\n[\s\S]*We release only on Thursdays\.[\s\S]*project_scopes/);

@@ -43,6 +43,24 @@ async function idleMate(options: Parameters<typeof mateWorld>[0]) {
 }
 
 describe("Start fresh", () => {
+  it("writes nothing more once Crew stops while the old conversation is put away", async () => {
+    const at = await idleMate({ sessions: claudes() });
+    const file = join(at.state, "first-mates", `${GROUP}.json`);
+    let atStop: string | undefined;
+    vi.spyOn(at.host.agentTabs, "close").mockImplementation(() => {
+      at.crew.stop();
+      atStop = readFileSync(file, "utf8");
+      return Promise.resolve({ closed: true });
+    });
+    await at.crew.mates.startFresh(GROUP);
+    await expect.poll(at.sent).toEqual(["/compact"]);
+    await at.fold("done", SUMMARY);
+    await expect.poll(() => atStop).toBeDefined();
+    await quiet(50);
+    expect(JSON.parse(atStop ?? "{}")).toMatchObject({ ended: [{ sessionId: "m-1", tabId: at.old }] });
+    expect(readFileSync(file, "utf8")).toBe(atStop);
+  });
+
   it("has the conversation fold, and opens the next one with that summary and what came meanwhile", async () => {
     const at = await idleMate({ sessions: claudes() });
     expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "done" });

@@ -72,10 +72,10 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 |---|---|
 | 2, cards | 4 |
 | 4, the Crew command | 5 |
-| 5, first mates | 16 |
+| 5, first mates | 17 |
 | 9, strict steps | 4 |
 | 10, other providers through Pi | 7 |
-| none | 25 |
+| none | 24 |
 | **All** | 61 |
 
 ### Step 2, cards
@@ -104,7 +104,7 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 | `spawn_crewmate` | first mate | Commissions a crewmate for a piece of work. |  |
 | `steer_crewmate` | first mate | Sends guidance to a running crewmate. |  |
 | `interrupt_crewmate` | first mate | Stops a crewmate's current turn. | Not built: `pomade-crew stop` ends the turn and the session with it, and `pomade-crew pause` has the crewmate end its turn itself. |
-| `settle_task` | first mate | Settles a task: merges its pull request, or closes it with its outcome. | A verb, `settle`, for discard and done. A merge is the captain's press on the merge card, and the verb refuses it with those words. |
+| `settle_task` | first mate | Settles a task: merges its pull request, or closes it with its outcome. | A verb, `settle`, for discard and done. A merge is the captain's press on the merge card, and the verb refuses it with those words, unless a first mate names a standing direction the captain approved. |
 | `crew_status` | first mate | Reads the crew's tasks, their state and CI. | A verb, `status`, over the tasks' files; CI is not read. |
 | `create_task` | first mate | Files a task, started now, queued or on request. | A verb, `create`, which files it on request or queued; `start` starts one at once. |
 | `update_task` | first mate | Changes a task: its words, policy, holds or start. | A verb, `update`. Crew has no holds and no priorities, so their fields are left out. |
@@ -117,6 +117,7 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 | `read_more` | first mate | Reads on in a long tool answer cut into pages. | Judgment: served with the first mate's paged answers; step 8 may make it every session's. |
 | `read_project_file` | first mate | Reads a file of a project, by lines. | Held only by a first mate on commands, as a verb of its project command. |
 | `search_project` | first mate | Searches a project's files for text. | Held only by a first mate on commands, as a verb of its project command. |
+| `app_change` | first mate | Applies one of the app's own catalog actions. | Judgment: of its actions Crew has those on standing directions, `pomade-crew direction`, and on a project's rigor, delivery and access and the models by difficulty, `pomade-crew settings`. No step delivers the others. |
 
 ### Step 9, strict steps
 
@@ -149,7 +150,6 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 | `github_read` | crewmate | Reads where the project lives: issues, pull requests, files, releases. | Not ported: `gh`, and `pomade-git` for the repository itself. |
 | `github_write` | crewmate | Writes where the project lives, held by the captain's approval. | Not ported: `gh`; nothing holds it, so the ported texts tell the crewmate to ask with a card first. |
 | `app_state` | first mate | Reads the app's actions: their schemas, current values and who may act. | No step delivers it, and step 5 needs it: a first mate reads its group's state through it. |
-| `app_change` | first mate | Applies one of the app's own catalog actions. | Of its actions Crew has the one on standing directions, as `pomade-crew direction`. |
 | `move_task` | first mate | Moves a task to another computer. | Judgment: Crew runs work on one computer. |
 | `schedule_prompt` | first mate | Schedules a prompt for the first mate at a time or on a repeat. | Judgment: no step schedules a first mate's own turns. |
 | `cancel_schedule` | first mate | Cancels a scheduled prompt. | As schedule_prompt. |
@@ -222,6 +222,7 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `read_more` (step 5, first mates): no text names it
 - `read_project_file` (step 5, first mates): no text names it
 - `search_project` (step 5, first mates): no text names it
+- `app_change` (step 5, first mates): 12 texts. prompts: the first mate's prompt, the sequences; tool descriptions: locate_project (first mate), record_knowledge (first mate), integrations (first mate), record_knowledge (crewmate); wakes: correction-review, batch-stalled, batch-no-checks, batch-unmerged, spent-start; runbook files: runbooks/casual-projects/guide.md
 - `prepare_change` (step 9, strict steps): 1 text. tool descriptions: show_merge_card (crewmate)
 - `open_change` (step 9, strict steps): 12 texts. prompts: the crewmate's prompt, a build's brief, the review brief, the plan brief; tool descriptions: show_merge_card (crewmate); wakes: batch-trial-failed; other messages: openLimitWords, refusedOpenWords; runbook files: runbooks/batches/careful.md, runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
 - `check_change` (step 9, strict steps): 16 texts. prompts: the crewmate's prompt; wakes: kept-merge-guidance, kept-merge-stopped, base-moved, batch-sent-back, approval-left-line, batch-repair-refused, batch-rebuild, run-watch, batch-no-checks, request-limit; other messages: GUIDANCE_MARK_WORDS; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md, runbooks/pull-comments/guide.md
@@ -239,7 +240,6 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `github_read` (no step): no text names it
 - `github_write` (no step): no text names it
 - `app_state` (no step): 3 texts. prompts: the first mate's prompt, the task-settings guide; wakes: named-model-wait
-- `app_change` (no step): 12 texts. prompts: the first mate's prompt, the sequences; tool descriptions: locate_project (first mate), record_knowledge (first mate), integrations (first mate), record_knowledge (crewmate); wakes: correction-review, batch-stalled, batch-no-checks, batch-unmerged, spent-start; runbook files: runbooks/casual-projects/guide.md
 - `move_task` (no step): 3 texts. prompts: the task-settings guide; wakes: line-wait, computer-move-unfinished
 - `schedule_prompt` (no step): 3 texts. prompts: the first mate's prompt; tool descriptions: record_knowledge (first mate), record_knowledge (crewmate)
 - `cancel_schedule` (no step): no text names it

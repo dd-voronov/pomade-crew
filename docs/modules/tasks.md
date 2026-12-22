@@ -167,9 +167,9 @@ goal, the constraints, the delivery, the rigor, and the shape of the result when
 In the project's main folder, made at its first start and never written over (`src/backend/crewFolder.ts`):
 
 - `.gitignore` with `*`, so git does not see the folder and the project's own `.gitignore` is not touched;
-- `settings.json`: `{ "delivery": "local-only" }`, which merges into main on this computer; `direct-pr` delivers
-  through a pull request on GitHub ("Pull requests"). It is the project's default: `start --delivery` chooses for one
-  task, and the record keeps what was chosen.
+- `settings.json`: `{ "delivery": "local-only", "rigor": "standard" }`. `local-only` merges into main on this computer;
+  `direct-pr` delivers through a pull request on GitHub ("Pull requests"). Both are the project's defaults: `start
+  --delivery` and `--rigor` choose for one task, and the record keeps what was chosen.
 
 ## Messages to a crewmate
 
@@ -202,7 +202,8 @@ writes nothing.
   crewmate's; when `waits_on` names no task, a closed one, itself or a circle; and when the task has a
   `resultSchema` and `result` does not fit, or is missing from a report with no wait for the Owner, no
   `needs_firstmate` and no `check_back`. The five headings are an instruction, not a check. `finished` closes
-  nothing.
+  nothing. `risk`, with `finished` alone, rates the change in up to seven dimensions, each `low`, `medium` or `high` with a
+  one-line why; the report keeps the branch's commit beside it.
 - **Progress** is a line of up to 500 characters, with a plan when one is given.
 - **A follow-up** is a task with status `open` and no crewmate. `blocks_me` adds it to the `waitsOn` of the task
   it was found in. A second one for the same `test_path` answers with the first.
@@ -235,7 +236,8 @@ links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusa
 - **Done** (`settle --mode done`) needs a `--why`, or the captain's own words. Refused without those words: a task whose
   card asks the captain, that waits on an open task, whose crewmate works or has not reported, or whose work is
   nowhere on main. A branch with work that is not on main stays, and so does an open pull request.
-- **A merge** is refused: it is the captain's press on the merge card.
+- **A merge** (`settle --mode land`) is the captain's press on the merge card, and refused here. The one exception is a first
+  mate that names an approved standing direction ([directions](directions.md), "Merging under a direction").
 - **After any close** the tasks that waited hear of it as after a landing ("Landing"). A settle, a press on the task's
   card and a new version of that card exclude one another; an edit is refused while the task's start is on its way.
 
@@ -325,7 +327,7 @@ Before a push `copiesInHistory` looks through every commit it would send, with t
 
 ## Landing
 
-A press on Merge, Discard, or Done on the answer to a task is one operation of several steps
+A press on Merge, Discard, or Done on the answer to a task, or a merge under a standing direction, is one operation of several steps
 (`src/backend/landings.ts`). It is kept in `<app state>/landings/<owner>/<key>-<id>.json` before the card takes
 the press and after every step, so a stop of the backend loses nothing: at the next start it goes on from the
 step the file names. Every step may be done twice, and does nothing the second time. A task has one operation at
@@ -369,6 +371,10 @@ a time, whichever of its cards is pressed.
   step that is done again after a stop sends no second one.
 - **A task that closes** takes back its other open cards, wakes the crewmates whose tasks wait on it, and raises
   the cards that were put off until then. Nothing more is asked of its crewmate.
+
+**A merge under a direction** takes the same steps with no card. An open merge card of the work is taken back once it is in.
+One that cannot be carried out brings the crewmate back with the reason. The first mate's call waits up to 20 seconds and then says that the
+merge is on its way; how it ended comes with its news.
 
 **What it waits for** is tried again when any agent's tab changes, when Pomade is ready and every 10 seconds, and
 the card says it: the crewmate's turn, the Owner's answer or text in its terminal, a tab to close, an agent at
@@ -573,7 +579,8 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
 | `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
 | `link` | `--from`, `--to`, `--type blocks\|related\|discovered-from\|replaced-by`, `--remove` |
-| `settle --task-id <task>` | `--mode done\|discard`, `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a first mate names with `--from` where the captain said so |
+| `settle --task-id <task>` | `--mode done\|discard`, or for a first mate `--mode land --direction d:<id>`; `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a first mate names with `--from` where the captain said so |
+| `settings [project\|models]` | a first mate's: the settings, or a change the captain asked for ([first mate](first-mate.md), "Settings") |
 | `status [<task>]` | the crew's tasks as the first mate's texts read them, or one |
 
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
@@ -584,7 +591,7 @@ verb it lists its verbs.
 
 | Verb | Does, and its flags |
 |---|---|
-| `report` | `--text` (or the text alone, or `--text-file`), `--summary`, `--finished`, `--needs-firstmate`, `--waits-on`, `--result` (JSON); `--waiting-on-captain`, `--check-back` and `--stop` as JSON or a flag a field (`--check-back-minutes`) |
+| `report` | `--text` (or the text alone, or `--text-file`), `--summary`, `--finished`, `--needs-firstmate`, `--waits-on`, `--result` and `--risk` (JSON); `--waiting-on-captain`, `--check-back` and `--stop` as JSON or a flag a field (`--check-back-minutes`) |
 | `progress` | `--text`, `--plan-json` |
 | `followup` | `--title`, `--short-title`, `--goal`, `--why`, `--blocks-me`, `--test-failure`, `--test-path` |
 | `tasks` | `--key` with `--field` and `--offset`; or a list by `--project`, `--status`, `--text`, `--limit` (100 at most) |

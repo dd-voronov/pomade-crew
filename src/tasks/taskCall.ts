@@ -44,7 +44,7 @@ const parameters: JsonSchema = {
     constraints: fieldOf(SPAWN, "constraints"),
     delivery_note: fieldOf(SPAWN, "delivery_note"),
     result_schema: { ...fieldOf(SPAWN, "result_schema"), description: "A JSON Schema the result of the crewmate's report must fit; its brief prints it" },
-    rigor: { ...fieldOf(SHAPE, "rigor_ask"), description: `${ruleOf("rigor_ask", SHAPE_GROUP_DESCRIPTION)} standard unless given.` },
+    rigor: { ...fieldOf(SHAPE, "rigor_ask"), description: `${ruleOf("rigor_ask", SHAPE_GROUP_DESCRIPTION)} The project's own unless given, which is standard until the captain says otherwise.` },
     // `--help` shows a description up to its first full stop, so the default is said before the ported rule.
     intelligence: { ...fieldOf(SHAPE, "intelligence"), description: `How hard the work is, which chooses the crewmate's model, ${DEFAULT_LEVEL} unless given: ${ruleOf("intelligence", SHAPE_GROUP_DESCRIPTION)}` },
     premium_ask: { ...fieldOf(SHAPE, "premium_ask"), description: `${ruleOf("premium_ask", SHAPE_GROUP_DESCRIPTION)} With it the level is premium, whatever intelligence says.` },

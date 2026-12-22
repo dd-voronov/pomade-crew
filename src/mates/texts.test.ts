@@ -17,6 +17,9 @@ describe("a first mate's instructions", () => {
   it("say what Crew does otherwise at their end, the commands that are not there among it", () => {
     const passage = text.slice(text.indexOf("How this works in Crew."));
     expect(passage).toContain("--from message:<id>");
+    expect(passage).toContain("--mode land --direction d:<id>");
+    expect(passage).toContain("`pomade-crew settings`");
+    expect(passage).not.toContain("Every merge is the captain's press");
     expect(passage).toContain("`pomade-crew-app`");
   });
 

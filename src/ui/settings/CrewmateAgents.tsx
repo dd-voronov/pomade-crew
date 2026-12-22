@@ -1,7 +1,7 @@
 import { type ReactElement, useId } from "react";
 
-import type { ProjectRoster } from "../../tasks/projectRoster";
-import { capital, claudeAgents } from "./choices";
+import { claudeAgents, type ProjectRoster } from "../../tasks/projectRoster";
+import { capital } from "./choices";
 import page from "./SettingsPage.module.css";
 import styles from "./Crewmates.module.css";
 

@@ -45,7 +45,7 @@ async function world(files: string[], { host: over, searchMs }: { host?: (real: 
   onTestFinished(() => host.close());
   const task = taskRecord({ worktreeDir: worktree.slice(tmp.length + 1) });
   const tasks: CardTasks = {
-    mates: { groupOf: () => undefined, writerOf: () => ({ role: "crewmate", scope: "", meta: "" }), refusalOf: () => undefined, answer: () => {}, of: () => null },
+    mates: { groupOf: () => undefined, writerOf: () => ({ role: "crewmate", scope: "", meta: "" }), refusalOf: () => undefined, withMerges: (_group, body) => ({ body, listed: () => {} }), answer: () => {}, of: () => null },
     ownerActed: () => {},
     ownersWords: () => undefined,
     ownTask: () => ({ folder: "quiz-1", task }),

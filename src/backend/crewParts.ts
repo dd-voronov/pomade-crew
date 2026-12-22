@@ -25,6 +25,9 @@ import type { CardStore } from "./emitCard.ts";
 import { afterClose } from "./closeTask.ts";
 import { directionCallers } from "./directionCallers.ts";
 import { type DirectionDelivery, directionDelivery } from "./directionDelivery.ts";
+import { type DirectionMerges, directionMerges } from "./directionMerges.ts";
+import { directionMergesShown } from "./directionMergesShown.ts";
+import { readSettings } from "./crewFolder.ts";
 import { directionLists } from "./directionLists.ts";
 import { directionService } from "./directionService.ts";
 import { directionSources, ownersWordsIn } from "./directionSources.ts";
@@ -33,7 +36,7 @@ import { crewmateEnds } from "./endCrewmate.ts";
 import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
 import type { Git } from "./git.ts";
 import { type KeptTexts, keptTexts, type KeptTextsOptions } from "./keptTexts.ts";
-import { type BeforeMergeCard, mergeAfter, type MergeCards, mergeCards } from "./mergeCards.ts";
+import { type BeforeMergeCard, branchOf, mergeAfter, type MergeCards, mergeCards } from "./mergeCards.ts";
 import { taskOfCaller } from "./ownTasks.ts";
 import type { PullRequests } from "./pullRequests.ts";
 import { type QueuedStarts, queuedStarts } from "./queuedStarts.ts";
@@ -49,6 +52,7 @@ import { crewmateTitle, mateTitle, type TabNames, tabNames } from "./tabNames.ts
 import { tabOfAgent } from "./cardAgents.ts";
 import { groupDocuments } from "./groupDocuments.ts";
 import { mateCards } from "./mates/mateCards.ts";
+import { mateSettings } from "./mateSettings.ts";
 import { mateFacts } from "./mates/mateFacts.ts";
 import { type Mates, mates as groupMates } from "./mates/mates.ts";
 import { accessOf } from "./projectAccess.ts";
@@ -76,6 +80,8 @@ export type CrewPartsOptions = {
   matesChanged?: () => void;
   /** How long news for a first mate waits for more of it. */
   gatherMs?: number;
+  /** How long a merge under a direction is waited for before its call is answered. */
+  landWaitMs?: number;
   /** How long one that was asked for a summary rests without it before Crew takes it that none comes. */
   restMs?: number;
   /** A standing direction was changed by a call. */
@@ -123,6 +129,8 @@ export type CrewParts = {
   directions: DirectionDelivery;
   /** The API of the standing directions. */
   directionMethods: Record<string, ApiHandler>;
+  /** The API of the settings a first mate changes. */
+  settingMethods: Record<string, ApiHandler>;
   /** What the cards' API asks of tasks. */
   cardTasks: CardTasks;
   /** Whether the task of this id has closed, or is gone. */
@@ -131,7 +139,7 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, restMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
@@ -192,6 +200,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     steering.forget(folder);
     directions.forget(folder);
   };
+  const mergesToShow = directionMergesShown({ state, say });
   const landings: TaskLandings = taskLandings({
     files,
     index,
@@ -207,6 +216,10 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     forget,
     messages,
     news: quietNews,
+    mateNews: wakingNews,
+    ...(landWaitMs !== undefined ? { landWaitMs } : {}),
+    underRefusal: (task, under) => underDirections.refusal(task, under),
+    mergedUnder: ({ id, key, title }, { groupId, text }) => mergesToShow.add(groupId, { taskId: id, key, title, direction: text }),
     isSettling: (folder) => isSettling(folder),
     closed: taskClosed,
     changed,
@@ -324,6 +337,24 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   });
   const queued = queuedStarts({ files, index, starts, isSettling, connected: () => host() !== undefined, news: wakingNews, say, now });
   const edits = taskEdits({ files, index, starts, now });
+  const underDirections: DirectionMerges = directionMerges({
+    files,
+    edits,
+    workspace,
+    git,
+    lists,
+    projectsOf: async (groupId) => (await group(groupId))?.projects,
+    cardsOf: (task) =>
+      cards.places(task).flatMap((place) => {
+        const read = store.files.read(place);
+        const wrote = store.files.thread(place).flatMap((entry) => (entry.kind === "message" && entry.message.who === "captain" ? [entry.message.at] : []));
+        return read.status === "ok" ? [{ saved: read.saved, captainWroteAt: Math.max(0, ...wrote) }] : [];
+      }),
+    mergeCards: merge,
+    landings,
+    isHeld: (folder) => holds.of(folder) !== undefined,
+    hasTextWaiting: (folder) => isSteered(folder) || messages.of(folder)?.status === "waiting",
+  });
   const follows = afterClose({ files, index, store, forget, messages, changed, now });
   const settling: SettleTask = settleTask({
     files,
@@ -366,14 +397,43 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     landings,
     steering,
     starts,
-    firstMateCalls: firstMateCalls({ files, index, edits, settling, starts, queued, admit: callers.admit, workspace, git, host, say, now }),
+    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, admit: callers.admit, workspace, git, host, say, now }),
     queued,
     directions,
     directionMethods,
-    crewmateCalls: crewmateCalls({ files, index, cards, turns, starts, now }),
+    settingMethods: mateSettings({
+      workspace,
+      git,
+      who: callers.of,
+      group,
+      ownersWords,
+      host,
+      tabs,
+      accessChanged() {
+        groupsChanged();
+        void starts.startQueued();
+      },
+      say,
+    }),
+    crewmateCalls: crewmateCalls({
+      files,
+      index,
+      cards,
+      turns,
+      starts,
+      rigorOf({ repoDir, inFolder }) {
+        const read = repoDir === undefined || inFolder ? undefined : readSettings(join(workspace, repoDir));
+        return read?.ok ? read.settings.rigor : "standard";
+      },
+      async headOf(task) {
+        const at = branchOf(workspace, task);
+        return at && (await git.version(at.repo, at.branch));
+      },
+      now,
+    }),
     cardTasks: {
       ownTask,
-      mates: mateCards({ mates, documents, store, documentChanged: groupsChanged }),
+      mates: mateCards({ mates, documents, store, documentChanged: groupsChanged, merges: mergesToShow }),
       ownerActed(place) {
         const row = store.index.list({ owner: place.owner }).cards.find(({ path }) => path === cardPaths(place).card);
         ownerActed(row ? cardGroup(row) : null);

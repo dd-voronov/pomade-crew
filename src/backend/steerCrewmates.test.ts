@@ -28,7 +28,7 @@ type World = TaskWorld & {
   call: (method: string, params?: Record<string, JsonValue>) => Promise<JsonValue>;
   read: () => Promise<Read>;
   held: () => Promise<string | undefined>;
-  report: (params?: object) => string;
+  report: (params?: object) => Promise<string>;
   tab: (state: State) => Promise<void>;
   /** The crewmate's process ends, as Pomade tells it, and its tab with it. */
   ends: (reason: AgentExitReason) => Promise<void>;
@@ -99,8 +99,8 @@ async function world({ sessions = true } = {}): Promise<World> {
     call,
     read,
     held: async () => (await read()).held?.state,
-    report(params = {}) {
-      const answer = on.crew.crewmateCalls.report({ tabId: tabNow()?.tabId ?? "", projectId: "quizlab" }, { text: "The timer works now.", ...params }, fake.agentTabs);
+    async report(params = {}) {
+      const answer = await on.crew.crewmateCalls.report({ tabId: tabNow()?.tabId ?? "", projectId: "quizlab" }, { text: "The timer works now.", ...params }, fake.agentTabs);
       return "text" in answer ? answer.text : JSON.stringify(answer);
     },
     async tab(state) {
@@ -151,7 +151,7 @@ describe("a crewmate that is paused", () => {
     const { call, tab, report, later, held, toStarter, toCrewmate, read } = await world();
     expect(await call("tasks.pause")).toEqual({ status: "pausing", key: "QUIZ-1" });
     expect(await toCrewmate()).toEqual([expect.stringContaining(PAUSE)]);
-    expect(report({ needs_firstmate: "Merge the branch." })).toContain("hears of it once the task goes on");
+    expect(await report({ needs_firstmate: "Merge the branch." })).toContain("hears of it once the task goes on");
     expect(await held()).toBe("pausing");
     await tab("idle");
     expect(await held()).toBe("paused");
@@ -164,7 +164,7 @@ describe("a crewmate that is paused", () => {
   it("stays so when the text begins a turn of its own, and has its report told once it went on", async () => {
     const { call, tab, report, later, held, toStarter, toCrewmate } = await world();
     await call("tasks.pause");
-    report({ needs_firstmate: "Merge the branch." });
+    await report({ needs_firstmate: "Merge the branch." });
     await tab("idle");
     await tab("working");
     expect(await held()).toBe("pausing");
@@ -199,7 +199,7 @@ describe("a crewmate that is paused", () => {
 
   it("is told nothing when it has no turn, and its check-back does not come", async () => {
     const { call, tab, report, later, toCrewmate, held } = await world();
-    report({ check_back: { minutes: 30, waiting_for: "the build" } });
+    await report({ check_back: { minutes: 30, waiting_for: "the build" } });
     await tab("idle");
     expect(await call("tasks.pause")).toEqual({ status: "paused", key: "QUIZ-1" });
     await later(60 * MINUTE);
@@ -249,7 +249,7 @@ describe("a crewmate that is paused", () => {
 describe("a restart of Pomade", () => {
   it("cuts off the crewmate at work, which is asked for nothing until it is sent on with the note", async () => {
     const { restart, later, held, toStarter, toCrewmate, report, call, fake, tab } = await world();
-    report({ finished: true });
+    await report({ finished: true });
     await restart("run-2");
     expect(await held()).toBe("cut-off");
     // The project is opened, which brings its session back.
@@ -266,7 +266,7 @@ describe("a restart of Pomade", () => {
 
   it("is told by Pomade's quit too, while Crew still runs", async () => {
     const { ends, restart, held, report, toStarter, read } = await world();
-    report({});
+    await report({});
     await ends("quit");
     expect(await held()).toBe("cut-off");
     await restart("run-2");
@@ -289,7 +289,7 @@ describe("a restart of Pomade", () => {
 
   it("holds the check-back of a crewmate that waited for one", async () => {
     const { report, tab, restart, later, held, toCrewmate, call } = await world();
-    report({ check_back: { minutes: 30, waiting_for: "the build" } });
+    await report({ check_back: { minutes: 30, waiting_for: "the build" } });
     await tab("idle");
     await restart("run-2");
     expect(await held()).toBe("cut-off");

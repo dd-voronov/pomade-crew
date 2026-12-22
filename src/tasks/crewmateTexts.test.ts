@@ -47,6 +47,14 @@ describe("the brief", () => {
     expect(passage("local-only")).not.toContain("pull request's");
   });
 
+  it("lets the crewmate of a first mate leave the merge card out under an approved direction, and no other", () => {
+    const line = "When a standing direction the captain approved lets this very change merge without asking";
+    const startedBy = { tabId: "tab-1", mateOf: "g-quiz" };
+    expect(crewmateBrief({ ...task(), startedBy }, places)).toContain(line);
+    expect(crewmateBrief({ ...task(), startedBy: { tabId: "tab-1" } }, places)).not.toContain(line);
+    expect(crewmateBrief({ ...task([{ kind: "read-only" }]), startedBy }, places)).not.toContain(line);
+  });
+
   it("says the crewmate commits on its branch, and Crew does the rest", () => {
     expect(crewmateBrief(task(), places)).toContain("Commit your work on your branch. Never push, open a pull request or merge: Crew does that itself.");
     // Work that changes nothing commits nothing.

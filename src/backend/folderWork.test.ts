@@ -93,7 +93,7 @@ describe("a start in a project without git", () => {
   it("is refused until the Owner opens the project, with what to ask them", async () => {
     const at = await folder({ opened: false });
     const answer = await at.start("Draw a poster");
-    expect(answer.status === "refused" && answer.refusal).toMatch(/QuizLab is read-only for the crew\..*Ask the captain whether to open it.*on Crew's screen; there is no command for it/s);
+    expect(answer.status === "refused" && answer.refusal).toMatch(/QuizLab is read-only for the crew\..*Ask the captain whether to open it.*by telling their group's first mate.*--access open --from message:<id>/s);
     expect(at.files.folders()).toEqual([]);
     await at.open();
     expect(await at.start("Draw a poster")).toMatchObject({ status: "started" });

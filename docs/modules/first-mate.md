@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/first-mate.md
 audience: engineers, product
-holds: the session of a group's first mate — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the cards it puts up and the change of GROUP.md, the API, tests and known limits
+holds: the session of a group's first mate — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the settings it changes, the cards it puts up and the change of GROUP.md, the API, tests and known limits
 kind: reference
 ---
 
@@ -124,14 +124,31 @@ line stays away, and its terminal has them.
 
 | Caller | May |
 |---|---|
-| a group's first mate | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up |
+| a group's first mate | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up. It alone merges under a [standing direction](directions.md) and changes settings by command |
 | a crewmate | report on its own task and file follow-ups. It starts, changes, closes and steers nothing |
 | the Owner's own agents, and the Owner in a terminal | act on any task, as [tasks](tasks.md) says; change the directions of the group their project is in |
+
+## Settings
+
+`pomade-crew settings` shows the group's projects with their access, rigor and delivery, and the model of each level.
+`settings project` and `settings models` change them, for a first mate alone, in its own group and only with `--from`: the
+message or card where the Owner asked for it, looked up as for `--captain-words` (`src/backend/mateSettings.ts`). An idea of its own goes on a card first.
+
+| Setting | Kept in |
+|---|---|
+| a project's access, also of a folder without git | [groups](groups.md), "What the crew may do in a project" |
+| a git project's rigor and delivery, for work that names none | its `.crew/settings.json` ([tasks](tasks.md)) |
+| the model and effort of a level | Crew's settings, which hold for every group |
+
+A model has to be one that Crew's Settings offer.
 
 ## Its cards
 
 They belong to the group and stay the first mate's own from one session to the next. They stand on its screen beside the
 crew's and count in its row's number. A merge or a discard is chosen on the crewmate's card, never on one of these.
+
+**Merged without asking:** its next note has a list of what it merged under a standing direction since the last
+([directions](directions.md), "Merging under a direction"). Crew writes it.
 
 **GROUP.md** changes by the Owner's yes alone. The first mate shows the wording in force and the proposed one in
 `<figure data-inf-wording>`, with an action `change-group-document`. On that press Crew writes what the card shows
@@ -140,7 +157,8 @@ when the document changed after the card went up, nothing is written and the fir
 
 ## The API
 
-Types in `src/mates/api.ts`; the handlers in `mateService.ts`. They answer Crew alone.
+Types in `src/mates/api.ts`; the handlers in `mateService.ts`. They answer Crew alone, as do `settings.read` and
+`settings.change` (`src/settings/api.ts`), the command `settings`.
 
 | Method | Does |
 |---|---|
@@ -157,7 +175,9 @@ The event `mates.changed` says that something of this may have changed.
 - Unit: the session, its turns, wakes and restart (`src/backend/mates/mates.test.ts`), what a conversation is told
   (`contextView.test.ts`), its cards and GROUP.md (`mateCards.test.ts`), who may call what (`src/backend/whoCalls.test.ts`),
   its instructions (`src/mates/texts.test.ts`); Start fresh and a fold (`startFresh.test.ts`), the hooks (`foldSettings.test.ts`),
-  the past conversations (`conversations.test.ts`), the command (`src/command/foldCli.test.ts`).
+  the past conversations (`conversations.test.ts`), the command (`src/command/foldCli.test.ts`),
+  the settings it changes (`src/backend/mateSettings.test.ts`).
+- `e2e/merge-by-direction.spec.ts`: a folder without git opened because the Owner asked for it in chat.
 - `e2e/first-mate-session.spec.ts`: one request over two projects, split, delivered and reported back as cards; a restart;
   the Owner's words to a crewmate, GROUP.md, a message that waits; Start fresh, with a report that reaches the new session and the old conversation read. A stand-in plays the agent.
 

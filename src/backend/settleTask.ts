@@ -1,6 +1,7 @@
 // Closes a task on an agent's word, `settle_task`: as done, or discarded. The checks and their order are
 // Infinitary's (upstream `src/core/orchestrator/doneClose.ts` and `taskDrop.ts`), and so are the words, but for the
-// few on what Crew does otherwise. A merge is never carried out here: it is the Owner's press on the merge card.
+// few on what Crew does otherwise. A merge is never carried out here: it is the Owner's press on the merge card, or a
+// first mate's under a standing direction the Owner approved (`directionMerges.ts`).
 //
 // The record is written last. A stop on the way leaves the task at work, with its crewmate ended or its branch
 // gone; the same call again goes on from there.
@@ -71,6 +72,12 @@ type Facts = { texts: string[]; merged: string | undefined };
 /** What a close leaves on the task's history. */
 type Said = { why?: string; sentence?: string; captainWords?: string; facts?: string[]; branch?: string };
 
+/** Whether the crewmate is in a turn, or waits for the Owner in the middle of one. */
+export const isWorking = ({ crewmate }: TaskRecord, tabs: readonly AgentTabInfo[]): boolean => {
+  const state = crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, tabs)?.state;
+  return state === "working" || state === "needs-you";
+};
+
 const given = (words: string | undefined): string | undefined => words?.trim() || undefined;
 
 export function settleTask(options: SettleTaskOptions): SettleTask {
@@ -100,14 +107,14 @@ export function settleTask(options: SettleTaskOptions): SettleTask {
     if (!ended.ended) refuse(refusal(`its crewmate was not ended. ${STAYS_WORDS[ended.why](ended.tabTitle, task.key)} Then settle the task again.`));
   };
 
-  /** A merge is never the first mate's. */
+  /** A merge with no direction named is never the first mate's. */
   const refuseMerge = (task: TaskRecord, mode: "merge-pr" | "land"): never => {
     if (task.status === "open") return refuse(`Nothing was merged. ${handleOf(task)} has not started, so there is nothing to merge.`);
     if (task.status !== "active") return refuse(INTAKE.alreadyClosed({ handle: handleOf(task), record: saidOf(task) }));
     const card = openCards(task).find(({ merges }) => merges);
     const why = MERGE.mergeWhy({ hold: undefined, record: {}, asks: undefined, standing: MERGE.mergeStanding({ repo: { name: "Crew" } }) });
     const pointer = MERGE.mergePointer({ open: card && { cardTitle: card.title, label: "Merge" } });
-    return refuse(`${MERGE.mergeVerb({ mode })} ${handleOf(task)} is not yours to do: ${why}. ${pointer}`);
+    return refuse(`${MERGE.mergeVerb({ mode })} ${handleOf(task)} is not yours to do: ${why}. ${pointer} Where a standing direction the captain approved lets this work merge without asking, name it with --direction d:<id>.`);
   };
 
   const discard = async (caller: Caller, task: TaskRecord, { confirm, closing_sentence }: SettleParams, tabs: readonly AgentTabInfo[]): Promise<string> => {
@@ -146,11 +153,6 @@ export function settleTask(options: SettleTaskOptions): SettleTask {
     }
     if (task.inFolder) return discardedText(folderTexts.filesStay);
     return discardedText(number === undefined ? "" : `Pull request #${number} is ${open ? "still open on GitHub: Crew could not close it" : "closed"}.`);
-  };
-
-  const isWorking = ({ crewmate }: TaskRecord, tabs: readonly AgentTabInfo[]): boolean => {
-    const state = crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, tabs)?.state;
-    return state === "working" || state === "needs-you";
   };
 
   /** Why the record holds a close the captain did not ask for; the whole sentence. */

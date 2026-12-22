@@ -43,6 +43,7 @@ export type SettleParams = {
   captain_words?: string;
   confirm?: boolean;
   closing_sentence?: string;
+  direction?: string;
 };
 
 const says = (field: JsonSchema, description: string): JsonSchema => ({ ...field, description });
@@ -100,22 +101,23 @@ export const LINK_CALL = callOf(LINK, ["from", "to", "type", "remove"], without(
 const SETTLE = toolNamed("settle_task", CREW_TOOLS);
 export const SETTLE_CALL = callOf(
   SETTLE,
-  ["task_id", "mode", "why", "carried_by", "delivered_in", "evidence", "captain_words", "confirm", "from", "closing_sentence"],
+  ["task_id", "mode", "why", "carried_by", "delivered_in", "evidence", "captain_words", "confirm", "from", "closing_sentence", "direction"],
   [
-    "Close a task that is not merged: discard or done.",
+    "Close a task: discard, done, or merge its work under a standing direction.",
     "discard removes unwanted work unmerged; never discard results.",
     "done closes it and names why: answered (an answer reported or handed on), finished (verified work with nothing to merge), released (you independently verified its delivery through an external release; evidence names it), carried_on (carried_by) or merged (delivered_in: a commit on main).",
     "Every close ends its crewmate. done keeps a branch with work that is not on main, and leaves its pull request open.",
     "Closing on your own, done holds for open decisions, waits and delivery proof: a report, no pull request of its own, and its work merged or named elsewhere. captain_words passes them all.",
-    "merge-pr and land are refused: the captain merges, on the crewmate's merge card.",
+    "merge-pr and land merge what its crewmate reported finished, for a group's first mate that names with direction the line the captain approved for it: read the change first and judge what the line asks, since code checks only the approval, the project and the ratings. Refused wherever the card's Merge would be. Without direction the captain merges, on the crewmate's merge card.",
   ].join(" "),
   {
-    mode: says({ ...fieldOf(SETTLE, "mode"), enum: ["done", "discard", "merge-pr", "land"] }, "discard or done; a merge is the captain's, on the merge card"),
+    mode: says({ ...fieldOf(SETTLE, "mode"), enum: ["done", "discard", "merge-pr", "land"] }, "discard, done, or merge-pr and land, which merge under direction"),
     why: says(fieldOf(SETTLE, "why"), "For done: why it is done"),
     confirm: says(fieldOf(SETTLE, "confirm"), "Discard work that is not merged, after the captain chose"),
     delivered_in: says(fieldOf(SETTLE, "delivered_in"), "For merged: the commit on the main branch"),
     captain_words: says(fieldOf(SETTLE, "captain_words"), "For done on the captain's own words asking the close or saying the work is over, never thanks or an acknowledgement alone: those words"),
     from: { type: "string", description: "For a group's first mate, with captain_words or confirm: where the captain said or chose it, message:<id> or the id of the card they answered" },
+    direction: { type: "string", description: "For merge-pr and land: the id of the standing direction, d:<id>, that lets this work merge without asking" },
     closing_sentence: says(fieldOf(SETTLE, "closing_sentence"), "Required except done answered or carried_on: one plain sentence for the captain on what became of the work and why"),
   },
 );

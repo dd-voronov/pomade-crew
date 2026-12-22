@@ -1,6 +1,6 @@
 // What the backend answers about groups of projects, a method each of the manifest's `api` (`src/groups/api.ts`).
-// Opening a project for work is the Owner's act on Crew's screen: `groups.setAccess` answers this app alone, and no
-// command has a verb for it.
+// Opening a project for work is the Owner's decision: `groups.setAccess` is their act on Crew's screen and answers this
+// app alone, and a group's first mate opens one where they asked for it (`mateSettings.ts`).
 
 import type { JsonValue } from "pomade-kit/protocol";
 import type { ApiHandler } from "pomade-kit/sdk";

@@ -296,7 +296,15 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       const offered = own && after !== undefined ? await tasks.mergeCards.offer(own.task, { title: params.title, after, ...(squash ? { squash } : {}) }) : undefined;
       if (offered && !offered.ok) return answer({ status: "refused", refusal: offered.refusal });
       const { pullRequest, maintainer } = offered ?? {};
-      const named = (text: string): string => (pullRequest ? withPullRequestLine(text, pullRequest, maintainer) : text);
+      const text = params.body ?? bodyFile;
+      const revised = owner.kind === "group" ? namedCardId(params.id, writer) : undefined;
+      const place = revised === undefined ? undefined : placeOfCard(store, revised, owner);
+      const before = place && store.files.read(place);
+      const withList =
+        owner.kind === "group" && text !== undefined
+          ? tasks.mates.withMerges(owner.id, text, { isNote: (params.actions ?? []).length === 0, before: before?.status === "ok" ? before.saved.card.body : undefined })
+          : undefined;
+      const named = (own: string): string => (pullRequest ? withPullRequestLine(own, pullRequest, maintainer) : (withList?.body ?? own));
       const isAnswer = own !== undefined && params.answering === true && (own.task.inFolder === true || deliverableFor(own.task.intent, undefined) === "answer");
       const found = await finding;
       const made = emitCard(store, {
@@ -326,6 +334,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
         return answer(made.status === "refused" ? made : invalid("A reply alone is the first mate's."));
       }
       const { card, revision } = made.saved;
+      withList?.listed();
       if (own) tasks.mergeCards.keep(own.folder, card.id, maintainer === undefined ? offered?.offer : undefined);
       changed({ cards: [{ cardId: card.id, owner: made.saved.owner }] });
       const { head = "", leftOut = [] } = offered?.offer ?? {};

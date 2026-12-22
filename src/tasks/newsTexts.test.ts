@@ -39,3 +39,8 @@ it("tells of work that waits on the task in Crew's command, not in tools it lack
   expect(text).toContain('Started work waits on this task through your link: QUIZ-3 "Play a sound".');
   expect(text).toContain("In Crew `steer_crewmate` is `pomade-crew send`, `settle_task` is `pomade-crew settle` and `link_tasks` is `pomade-crew link`.");
 });
+
+it("gives the ratings of a finished change, and names those that were left out", () => {
+  const text = news("The timer works.", { finished: true, risk: { undo: { level: "low", why: "One revert." }, evidence: { level: "medium", why: "One test." } } });
+  expect(text).toContain("It rated its change: Undo low (One revert.); Evidence medium (One test.); not given: Blast radius, Behavior, Sensitivity, Novelty, Dependencies.");
+});

@@ -1,0 +1,314 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 9324d9b0f14634eff18254a75e7468f4e81c186e..da26a4f7d1051367ddd05b8d9759811b2bb01bb7 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -994,6 +994,8 @@ export type HostCapabilities = {
+   readonly directions?: import("./knowledge/hostDirections").HostDirections;
+   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
+   readonly folders?: FolderRules;
++  /** The runbooks' switches and the person's own runbooks, kept by the host; absent, by the core's settings and the personal workspace. */
++  readonly runbooks?: import("./runbooks/hostRunbooks").HostRunbooks;
+ };
+ 
+ /**
+diff --git a/src/core/runbooks/homeRunbooks.ts b/src/core/runbooks/homeRunbooks.ts
+index 4854eececb52129d2a8fb8298a3e072a9077803a..01bf65a1fd37a631813a79116123b3c2c0a1b7c5 100644
+--- a/src/core/runbooks/homeRunbooks.ts
++++ b/src/core/runbooks/homeRunbooks.ts
+@@ -13,6 +13,7 @@ import type { AppDatabase } from "../storage/db";
+ import { SettingsStore } from "../storage/settingsStore";
+ import { RepoRegistry } from "../workspace/repoRegistry";
+ import { readProjectSshHosts, readSshHostNames } from "../workspace/sshHostName";
++import { followHost, hostSwitches } from "./hostRunbooks";
+ import { Runbooks } from "./runbooks";
+ 
+ /**
+@@ -31,7 +32,7 @@ export async function startHomeRunbooks({
+   startTimings,
+ }: {
+   db: AppDatabase;
+-  host: Pick<HostCapabilities, "app" | "folders">;
++  host: Pick<HostCapabilities, "app" | "folders" | "runbooks">;
+   paths: Pick<
+     AppPaths,
+     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
+@@ -46,9 +47,9 @@ export async function startHomeRunbooks({
+   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
+   const runbooks = new Runbooks(
+     join(runbookSource, "resources/runbooks"),
+-    settings,
++    host.runbooks ? hostSwitches(host.runbooks) : settings,
+     () => pluginRecords.installedDirs("runbook", paths.pluginsDir),
+-    join(paths.personalWorkspaceDir, "runbooks"),
++    host.runbooks?.folder ?? join(paths.personalWorkspaceDir, "runbooks"),
+     // Batched pull requests stay offered while a project still uses them (docs/runbooks.md, "Built-ins").
+     (offer) =>
+       offer === BATCHED_PULL_REQUESTS_OFFER
+@@ -57,10 +58,11 @@ export async function startHomeRunbooks({
+             .filter((repo) => repo.kind !== "personal" && repo.delivery === "queue-pr")
+             .map((repo) => repo.name)
+         : [],
+-    () => !policy.current().effective.disablePersonalResources,
++    () => Boolean(host.runbooks) || !policy.current().effective.disablePersonalResources,
+     () => policy.current().effective.runbooks,
+     (computer) => pluginRecords.blocked(computer),
+   );
++  if (host.runbooks) followHost(runbooks, host.runbooks);
+   // Runbooks from a project's own folder (docs/runbooks.md, "From a project"); the project files' reader reads them.
+   const projectRunbooks = new ProjectRunbooks({
+     root: join(paths.userData, "project-runbooks"),
+diff --git a/src/core/runbooks/hostRunbooks.test.ts b/src/core/runbooks/hostRunbooks.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1976474fc925535e74a4902b2bb8a80d73e5986
+--- /dev/null
++++ b/src/core/runbooks/hostRunbooks.test.ts
+@@ -0,0 +1,87 @@
++import { existsSync, mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { followHost, type HostRunbooks, hostSwitches } from "./hostRunbooks";
++import { Runbooks } from "./runbooks";
++
++const BUILT_INS = join(__dirname, "../../../resources/runbooks");
++const facts = {
++  kind: "fix",
++  place: "project",
++  delivery: "direct-pr",
++  care: "standard",
++  backend: "claude",
++} as const;
++
++let folder: string;
++beforeEach(() => {
++  folder = join(mkdtempSync(join(tmpdir(), "host-runbooks-")), "runbooks");
++});
++afterEach(() => rmSync(join(folder, ".."), { recursive: true, force: true }));
++
++/** Two cores of one host, as Crew has one for each group. */
++function twoCores() {
++  let kept: Record<string, boolean> = {};
++  const hears: (() => void)[] = [];
++  const core = () => {
++    let mine: (() => void) | undefined;
++    const host: HostRunbooks = {
++      folder,
++      states: () => kept,
++      save: (states) => {
++        if (states.programs) throw new Error("Not here.");
++        kept = states;
++        for (const hear of hears) if (hear !== mine) hear();
++      },
++      onChange: (hear) => {
++        mine = hear;
++        hears.push(hear);
++      },
++    };
++    const books = new Runbooks(
++      BUILT_INS,
++      hostSwitches(host),
++      undefined,
++      folder,
++      undefined,
++      () => true,
++    );
++    followHost(books, host);
++    return books;
++  };
++  return { one: core(), two: core(), kept: () => kept };
++}
++const isOn = (books: Runbooks, id: string) => books.list().find((each) => each.id === id)?.enabled;
++
++it("a switch turned in one core holds in the other, which hears of it", () => {
++  const { one, two, kept } = twoCores();
++  const heard = vi.fn();
++  two.subscribe(heard);
++  one.set("testing", false);
++  expect(isOn(two, "testing")).toBe(false);
++  expect(heard).toHaveBeenCalledTimes(1);
++  expect(kept()).toEqual({ testing: false });
++});
++
++it("what the host refuses to keep changes nothing", () => {
++  const { one, two } = twoCores();
++  const heard = vi.fn();
++  one.subscribe(heard);
++  two.subscribe(heard);
++  expect(() => one.set("programs", true)).toThrow("Not here.");
++  expect(heard).not.toHaveBeenCalled();
++});
++
++it("a copy lies in the host's folder, starts off in both and serves in the built-in's place once on", () => {
++  const { one, two } = twoCores();
++  expect(existsSync(folder)).toBe(false);
++  one.copy("testing", "phone-testing", "Phone testing");
++  expect(existsSync(join(folder, "phone-testing/runbook.json"))).toBe(true);
++  expect(isOn(two, "phone-testing")).toBe(false);
++  two.set("phone-testing", true);
++  expect([isOn(one, "phone-testing"), isOn(one, "testing")]).toEqual([true, false]);
++  // Also to a crewmate whose task's policy keeps out what else a person has in their home.
++  const { served } = one.crew(facts, { personal: false });
++  expect(served.map(({ id }) => id)).toContain("phone-testing");
++});
+diff --git a/src/core/runbooks/hostRunbooks.ts b/src/core/runbooks/hostRunbooks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..298707877368b2d5de4d027fcb5e21f3d511f217
+--- /dev/null
++++ b/src/core/runbooks/hostRunbooks.ts
+@@ -0,0 +1,29 @@
++import type { Runbooks } from "./runbooks";
++
++/**
++ * A host that keeps the runbooks' switches and the person's own runbooks
++ * itself, once for all the cores it runs. The switches in this core's
++ * settings are not read then, and the person's own serve whatever
++ * `disablePersonalResources` says of the other resources of their home.
++ */
++export type HostRunbooks = {
++  /** The folder of the person's own runbooks, each in a folder of its own; made with the first. */
++  folder: string;
++  /** Each switch that was ever turned, by the runbook's id. */
++  states: () => Record<string, boolean>;
++  /** Keeps them. Throws why it does not, a sentence; then nothing changed. */
++  save: (states: Record<string, boolean>) => void;
++  /** Hears that they are others, by another hand than this core's. */
++  onChange: (hear: () => void) => void;
++};
++
++/** What the core's runbooks read in place of its settings. */
++export function hostSwitches({ states, save }: HostRunbooks) {
++  return { getRunbookStates: states, setRunbookStates: save };
++}
++
++/** Takes up what another core turned, or copied into the folder. */
++export function followHost(runbooks: Runbooks, { onChange }: HostRunbooks): void {
++  runbooks.serveOwn();
++  onChange(() => runbooks.changedElsewhere());
++}
+diff --git a/src/core/runbooks/runbooks.ts b/src/core/runbooks/runbooks.ts
+index e7f8e95101c95399eaf83bf530add59a6256ce07..fb10c60111b896f3b81a7c573d4d6fd60f626bc5 100644
+--- a/src/core/runbooks/runbooks.ts
++++ b/src/core/runbooks/runbooks.ts
+@@ -203,6 +203,8 @@ export class Runbooks {
+   private projects: ProjectRunbookSource | undefined;
+   /** Whether the home's policy lets runbooks from a project's own folder serve (`disableRepositorySkills`). */
+   private repositoryAllowed: () => boolean = () => true;
++  /** The person's own runbooks are the host's (`hostRunbooks.ts`), and serve whatever a task's policy says of their home. */
++  private servesOwn = false;
+   constructor(
+     root: string,
+     private readonly settings: Pick<SettingsStore, "getRunbookStates" | "setRunbookStates">,
+@@ -294,6 +296,18 @@ export class Runbooks {
+     this.listeners.add(listener);
+     return () => this.listeners.delete(listener);
+   }
++  serveOwn(): void {
++    this.servesOwn = true;
++  }
++  /** Another core of the host's turned a switch or made a copy. */
++  changedElsewhere(): void {
++    this.reread();
++    this.changed();
++  }
++  /** Whether the person's own runbooks serve a task. */
++  private ownAllowed({ personal }: CrewServing): boolean {
++    return this.servesOwn || (personal !== false && this.personalAllowed());
++  }
+   /** The administrator's policy changed: what serves may have changed with it. */
+   policyChanged(): void {
+     this.changed();
+@@ -699,7 +713,7 @@ export class Runbooks {
+    */
+   private servedStates(entries: Entry[], serving: CrewServing = {}): Record<string, boolean> {
+     const locks = this.servingLocks(serving);
+-    const allowed = serving.personal !== false && this.personalAllowed();
++    const allowed = this.ownAllowed(serving);
+     const blocked = this.blocked(serving.computer);
+     const states = { ...this.settings.getRunbookStates(), ...locks };
+     const kept = this.replacedByLock(entries, allowed, locks, blocked);
+@@ -749,7 +763,7 @@ export class Runbooks {
+    */
+   projectMayReplace(id: string, serving: CrewServing = {}): boolean {
+     const locks = this.servingLocks(serving);
+-    const personal = serving.personal !== false && this.personalAllowed();
++    const personal = this.ownAllowed(serving);
+     return (
+       !Object.hasOwn(locks, id) &&
+       !this.replacedByLock(this.entries, personal, locks, this.blocked(serving.computer)).has(id)
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index db4332f7d531de252504490b95bbef04be7a75a5..ceba4df6f2d5cd4e3f1ffff66b7ccf4ae5ee7916 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -37,6 +37,7 @@ export const startEngine: StartEngine = async ({
+   quietLooks,
+   programs,
+   leftOut,
++  runbooks,
+ }) => {
+   readyProcess(claudeFolder, instructions);
+   const own = new OwnCore();
+@@ -47,6 +48,10 @@ export const startEngine: StartEngine = async ({
+     ...directions,
+     onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
+   };
++  const switches = runbooks && {
++    ...runbooks,
++    onChange: (hear: () => void) => runbooks.onChange(() => own.run(hear)),
++  };
+   const core: Core = await own.run(async () => {
+     hostPrograms.set(programs);
+     firstStart(dataDir, claudeFolder);
+@@ -65,6 +70,7 @@ export const startEngine: StartEngine = async ({
+       ...(choice ? { routing: choice.routing } : {}),
+       ...(quietLooks ? { quietLooks } : {}),
+       ...(leftOut ? { leftOut } : {}),
++      ...(switches ? { runbooks: switches } : {}),
+     });
+     return startCore(
+       { ...host, agentTexts: texts },
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index 75598fbf2d4315e8e09233e678f2c9494839575e..1164c716177ab0e19039c525dcb7295dbe57b9b4 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -25,6 +25,7 @@ export function crewHost({
+   routing,
+   quietLooks,
+   leftOut,
++  runbooks,
+ }: {
+   dataDir: string;
+   copiesDir?: string | undefined;
+@@ -40,6 +41,7 @@ export function crewHost({
+   routing?: HostCapabilities["routing"];
+   quietLooks?: HostCapabilities["quietLooks"];
+   leftOut?: HostCapabilities["leftOut"];
++  runbooks?: HostCapabilities["runbooks"];
+ }): HostCapabilities {
+   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
+   return {
+@@ -63,6 +65,7 @@ export function crewHost({
+     ...(routing ? { routing } : {}),
+     ...(quietLooks ? { quietLooks } : {}),
+     ...(leftOut ? { leftOut } : {}),
++    ...(runbooks ? { runbooks } : {}),
+     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
+     notifications: { supported: () => false, focused: () => true, show: () => {} },
+     presence: {
+diff --git a/src/shared/actions.ts b/src/shared/actions.ts
+index f7a8502a14558c77e89a8c003bfd823cdd9c109a..968d95bbb9dd655723726558a683e46f52eb8a30 100644
+--- a/src/shared/actions.ts
++++ b/src/shared/actions.ts
+@@ -1457,11 +1457,11 @@ const actionLines = {
+     change: "inf:settings:runbooks:copy",
+     current: "inf:settings:runbooks:get",
+     value: z.strictObject({ id: z.string(), copyId: z.string(), name: z.string().min(1) }),
+-    line: "Copy a built-in runbook into the personal workspace when asked. Choose an unused copyId and a name. The copy starts off and its path is returned in the runbooks list. Edit its files there; turning it on with runbook turns the named built-in off. To restore ours, turn the copy off and ours on.",
++    line: "Copy a built-in runbook into the folder of the captain's own when asked. Choose an unused copyId and a name. The copy starts off and its path is returned in the runbooks list. A crewmate edits its files there; turning it on with runbook turns the named built-in off. To restore ours, turn the copy off and ours on.",
+     toRequest: (v) => [v.id, v.copyId, v.name],
+     readValue: (current) => ({ runbooks: runbooksForFirstmate(current as RunbookView[]) }),
+     done: (v) =>
+-      `copied ${v.source} as ${v.name} in your personal workspace; off until you turn it on`,
++      `copied ${v.source} as ${v.name} into your own runbooks; off until you turn it on`,
+   },
+   "personal-resources": {
+     area: "intelligence",

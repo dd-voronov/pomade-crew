@@ -2,6 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
+import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
 import { type CrewSettings, GOOD_CODE, NORA, REFUSAL, SIGN_IN_PAGE, withCrewSettings } from "./support/crewSettings";
 import { aMoment } from "./support/pace";
 
@@ -51,6 +52,7 @@ test("a refused code stays with the reason until a new one is asked for, whose p
     await section.getByLabel("The code").fill("old-code");
     await section.getByRole("button", { name: "Sign in" }).click();
     await expect(section.getByRole("button", { name: "Signing in…" })).toBeVisible();
+    await expect(section.getByLabel("The code")).toHaveValue("old-code");
     window.goOn();
     await expect(section.getByRole("alert")).toContainText(`Claude did not take this code. A code works once, for a few minutes.Claude Code says: ${REFUSAL}`);
     await expect(section.getByLabel("The code")).toHaveValue("old-code");
@@ -127,4 +129,101 @@ test("when Claude Code does not say who is signed in, the page says so and asks 
     },
     { who: NORA },
   );
+});
+
+test("the first mates have a row of their own beside the levels, which follows Hard until it is set", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async ({ fake, settings }) => {
+      const models = settings.getByRole("region", { name: "Models" });
+      const mate = models.getByRole("group", { name: "First mate" });
+      await expect(models.getByRole("group")).toHaveCount(5);
+      await expect(mate).toContainText("Talks with you and leads the crew");
+      await expect(mate.getByLabel("Model for First mate")).toHaveValue("fable");
+      await expect(mate).toContainText("38% left");
+      await expect(models).not.toContainText(" on claude");
+      await models.getByLabel("Model for Hard").selectOption("opus");
+      await expect(mate.getByLabel("Model for First mate")).toHaveValue("opus");
+      await mate.getByLabel("Model for First mate").selectOption("sonnet");
+      await mate.getByLabel("Reasoning for First mate").selectOption("high");
+      await expect.poll(() => fake.state[FIRST_MATE_MODEL_KEY]).toEqual({ model: "sonnet", effort: "high" });
+      expect(fake.state[MODEL_TABLE_KEY]).toMatchObject({ high: [{ model: "opus" }] });
+      await expect(models.getByLabel("Model for Hard")).toHaveValue("opus");
+    },
+    { who: NORA },
+  );
+});
+
+test("without a login nothing starts, and the models can still be chosen", async ({ page }) => {
+  await withCrewSettings(page, async ({ settings }) => {
+    const row = settings.getByRole("group", { name: "First mate" });
+    await expect(row).toContainText("No start");
+    await expect(row).toContainText("not signed in");
+    await expect(row.getByLabel("Model for First mate")).toBeEnabled();
+  });
+});
+
+const openRunbooks = async ({ settings }: CrewSettings) => {
+  await settings.getByRole("button", { name: "Runbooks" }).click();
+};
+
+test("the page of runbooks turns one for all groups, and follows a first mate that turns one", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine } = window;
+    await openRunbooks(window);
+    const builtIn = settings.getByRole("region", { name: "Built in" });
+    await expect(builtIn).toContainText("7 of 11 on");
+    await builtIn.getByRole("switch", { name: "Heartbeat" }).click();
+    await expect(builtIn.getByRole("switch", { name: "Heartbeat" })).toBeChecked();
+    await expect(builtIn).toContainText("8 of 11 on");
+    engine.set("testing", false);
+    await expect(builtIn.getByRole("switch", { name: "Testing rules" })).not.toBeChecked();
+  });
+});
+
+test("a runbook that is not in Crew yet stays off and says why; one with a text shows it", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, fake } = window;
+    await openRunbooks(window);
+    const notYet = settings.getByRole("region", { name: "Not in Crew yet" });
+    const batches = notYet.getByRole("switch", { name: "Batched pull requests" });
+    await expect(notYet.getByRole("switch")).toHaveCount(7);
+    await expect(notYet.getByRole("button", { name: /^View / })).toHaveCount(3);
+    await batches.hover();
+    await expect(settings.getByRole("tooltip")).toHaveText("Left for a later version.");
+    await batches.dispatchEvent("click");
+    await expect(batches).not.toBeChecked();
+    await expect(batches).toHaveAccessibleDescription("Left for a later version.");
+    await settings.getByRole("button", { name: "View Testing rules" }).click();
+    await expect.poll(() => fake.openedTabs).toMatchObject([{ path: "Apps/pomade-crew/engine/.pomade/runbooks/testing/Testing rules.md" }]);
+  });
+});
+
+test("the Owner's own runbooks have switches too, and one that cannot be read says why", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine, fake } = window;
+    engine.own.push({ id: "phone", name: "Testing on a phone", description: "Tests on a phone as well.", source: "personal" }, { id: "unreadable:x", name: "broken", description: "", source: "personal", error: "Check runbook.json: its fields could not be read." });
+    await openRunbooks(window);
+    const yours = settings.getByRole("region", { name: "Yours" });
+    await expect(yours).toContainText("1 of 2 on");
+    await yours.getByRole("switch", { name: "Testing on a phone" }).click();
+    await expect(yours).toContainText("0 of 2 on");
+    await expect(yours).toContainText("Check runbook.json: its fields could not be read.");
+    await yours.getByRole("button", { name: "Open folder" }).click();
+    await expect.poll(() => fake.reveals).toMatchObject([{ path: "Agents/Crew-agent/runbooks" }]);
+  });
+});
+
+test("the runbooks wait for the crew to start, and a switch that did not turn says why", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine } = window;
+    engine.runs = false;
+    await openRunbooks(window);
+    await expect(settings.getByText("The runbooks show here once the crew has started.")).toBeVisible();
+    engine.runs = true;
+    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("No runbooks of your own");
+    engine.runs = false;
+    await settings.getByRole("switch", { name: "Heartbeat" }).click();
+    await expect(settings.getByRole("alert")).toContainText("Heartbeat was not turned on: No group's engine runs now.");
+  });
 });

@@ -994,6 +994,8 @@ export type HostCapabilities = {
   readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
   readonly folders?: FolderRules;
+  /** The runbooks' switches and the person's own runbooks, kept by the host; absent, by the core's settings and the personal workspace. */
+  readonly runbooks?: import("./runbooks/hostRunbooks").HostRunbooks;
 };
 
 /**

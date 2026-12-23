@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
@@ -57,6 +57,8 @@ export type EnginesOptions = {
   };
   /** What all engines take from the crew's own agent. */
   agent?: Pick<EngineStart, "instructions" | "models">;
+  /** The runbooks' switches and the Owner's own runbooks. */
+  runbooks?: () => EngineRunbooks;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   /** Hears who works in a group, and `undefined` once its engine ended. */
@@ -72,6 +74,8 @@ export type Engines = {
   goOn: (groupId?: string, lane?: string) => boolean;
   /** Their Pause and Stop, the same way. False also when the group has no such lane. */
   halt: (as: LaneHeld, groupId?: string, lane?: string) => boolean;
+  /** Asks one engine that runs what all of them answer alike; undefined when none does. */
+  ask: (request: string, args: readonly unknown[]) => Promise<unknown> | undefined;
   /** Another login is in the crew's folder, or none. */
   loginReplaced: () => void;
   stop: () => Promise<void>;
@@ -79,7 +83,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, account, atWork, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -169,7 +173,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       each.hold = hold;
@@ -236,6 +240,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
       return groupId === undefined || done.includes(true);
     },
+    ask: (request, args) => [...kept.values()].find(({ engine }) => engine)?.engine?.ask(request, args),
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
     },

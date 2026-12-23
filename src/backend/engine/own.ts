@@ -2,6 +2,7 @@
 // their state. The engine's code is a file of the build beside this one, loaded only here.
 
 import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { stayConnected } from "pomade-kit/node";
@@ -10,19 +11,25 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 import { APP_VERSION } from "../../app.ts";
 import { ENGINE_METHODS, type EngineStates, type LanesParams } from "../../engine/api.ts";
 import type { EngineCode, LaneHeld } from "../../engine/contract.ts";
+import { RUNBOOKS_CHANGED } from "../../engine/runbooks.ts";
 import type { Group, GroupList } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
+import { AGENT_FOLDER } from "./agentFolder.ts";
 import { atWork } from "./atWork.ts";
 import { crewAgent } from "./crewAgent.ts";
 import { enginesOf } from "./engines.ts";
 import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
+import { crewRunbooks } from "./runbooks.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
+
+/** Beside it, where the build puts them. */
+const BUILT_IN_RUNBOOKS = fileURLToPath(new URL("../engine/resources/self-source/resources/runbooks", import.meta.url));
 
 /** Less than the manifest's `stopGraceMs`, after which Pomade ends the backend. */
 const STOP_WITHIN_MS = 9500;
@@ -47,7 +54,8 @@ export function startOwn(root: string, say: (words: string) => void): void {
     return groupList(await connected.project.list());
   };
   const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, account: agent.account, atWork: working.heard, say });
+  const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -78,7 +86,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
           if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers }, []));
+        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers }, []));
         await agent.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
         follow();

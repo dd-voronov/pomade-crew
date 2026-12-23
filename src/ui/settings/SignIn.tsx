@@ -38,7 +38,8 @@ function State({ account: { act, look, open }, state }: { account: Account; stat
     return (
       <Steps
         link={signingIn?.link ?? undefined}
-        refused={failed ? { code: sent, why: problem } : undefined}
+        sent={sent}
+        refused={failed ? problem : undefined}
         isSigningIn={signingIn?.codeSent ?? false}
         onOpen={open}
         onCode={(code) => {
@@ -140,8 +141,10 @@ const Line = ({ words, below, children }: { words: ReactNode; below?: ReactNode;
 type StepsProps = {
   /** Undefined until Claude Code gave it. */
   link: string | undefined;
-  /** The sign-in is over without a login: the code it had, and Claude Code's own words. */
-  refused: { code: string; why: string | null } | undefined;
+  /** The code this screen sent last, or none. */
+  sent: string;
+  /** The sign-in is over without a login: Claude Code's own words. */
+  refused: string | undefined;
   isSigningIn: boolean;
   onOpen: (url: string) => void;
   onCode: (code: string) => void;
@@ -150,11 +153,11 @@ type StepsProps = {
 };
 
 /** The way in: Claude's page, then the code it ends with. */
-function Steps({ link, refused, isSigningIn, onOpen, onCode, onNewCode, onCancel }: StepsProps): ReactElement {
+function Steps({ link, sent, refused, isSigningIn, onOpen, onCode, onNewCode, onCancel }: StepsProps): ReactElement {
   const [code, setCode] = useState("");
   const alert = useId();
   const typed = code.trim();
-  const isReady = typed !== "" && link !== undefined && !isSigningIn && !refused;
+  const isReady = typed !== "" && link !== undefined && !isSigningIn && refused === undefined;
   const send = () => {
     if (!isReady) return;
     setCode("");
@@ -165,7 +168,7 @@ function Steps({ link, refused, isSigningIn, onOpen, onCode, onNewCode, onCancel
       <div className={styles.step}>
         <i aria-hidden="true">1</i>
         <span>Sign in on Claude’s page. It ends with a code.</span>
-        {refused ? (
+        {refused !== undefined ? (
           <Button look="primary" onPress={onNewCode}>
             Get a new code
           </Button>
@@ -190,9 +193,9 @@ function Steps({ link, refused, isSigningIn, onOpen, onCode, onNewCode, onCancel
             placeholder="Code"
             autoComplete="off"
             spellCheck={false}
-            aria-invalid={refused ? true : undefined}
-            aria-describedby={refused ? alert : undefined}
-            value={refused?.code ?? code}
+            aria-invalid={refused === undefined ? undefined : true}
+            aria-describedby={refused === undefined ? undefined : alert}
+            value={isSigningIn || refused !== undefined ? sent : code}
             readOnly={isSigningIn || refused !== undefined}
             onChange={(event) => setCode(event.target.value)}
           />
@@ -200,10 +203,10 @@ function Steps({ link, refused, isSigningIn, onOpen, onCode, onNewCode, onCancel
             {isSigningIn ? "Signing in…" : "Sign in"}
           </Button>
         </form>
-        {refused && (
+        {refused !== undefined && (
           <p role="alert" id={alert}>
             Claude did not take this code. A code works once, for a few minutes.
-            {refused.why !== null && <small>Claude Code says: {refused.why}</small>}
+            <small>Claude Code says: {refused}</small>
           </p>
         )}
       </div>

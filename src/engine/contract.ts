@@ -198,6 +198,18 @@ export type EngineLooks = {
 /** Hears of each `claude` the engine starts, by its process id, from its start to its exit. */
 export type EnginePrograms = { began: (pid: number) => void; ended: (pid: number) => void };
 
+/** The runbooks' switches and the Owner's own runbooks, one choice for all groups. */
+export type EngineRunbooks = {
+  /** The Owner's own, each in a folder of its own; the engine makes it with the first. */
+  folder: string;
+  /** Each switch that was ever turned, by the runbook's id; the others stand as the runbook starts. */
+  states: () => Record<string, boolean>;
+  /** Throws why a switch stays, a sentence for the first mate. */
+  save: (states: Record<string, boolean>) => void;
+  /** Hears that another group's engine changed them. */
+  onChange: (hear: () => void) => void;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -233,6 +245,8 @@ export type EngineStart = {
   programs?: EnginePrograms;
   /** What of the engine Crew's agents are not offered; absent, all of it is. */
   leftOut?: import("./leftOut.ts").EngineLeftOut;
+  /** Without them the engine keeps the switches itself, and serves no runbook of the Owner's own. */
+  runbooks?: EngineRunbooks;
 };
 
 /** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */

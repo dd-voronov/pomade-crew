@@ -13,6 +13,7 @@ import type { AppDatabase } from "../storage/db";
 import { SettingsStore } from "../storage/settingsStore";
 import { RepoRegistry } from "../workspace/repoRegistry";
 import { readProjectSshHosts, readSshHostNames } from "../workspace/sshHostName";
+import { followHost, hostSwitches } from "./hostRunbooks";
 import { Runbooks } from "./runbooks";
 
 /**
@@ -31,7 +32,7 @@ export async function startHomeRunbooks({
   startTimings,
 }: {
   db: AppDatabase;
-  host: Pick<HostCapabilities, "app" | "folders">;
+  host: Pick<HostCapabilities, "app" | "folders" | "runbooks">;
   paths: Pick<
     AppPaths,
     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
@@ -46,9 +47,9 @@ export async function startHomeRunbooks({
   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
   const runbooks = new Runbooks(
     join(runbookSource, "resources/runbooks"),
-    settings,
+    host.runbooks ? hostSwitches(host.runbooks) : settings,
     () => pluginRecords.installedDirs("runbook", paths.pluginsDir),
-    join(paths.personalWorkspaceDir, "runbooks"),
+    host.runbooks?.folder ?? join(paths.personalWorkspaceDir, "runbooks"),
     // Batched pull requests stay offered while a project still uses them (docs/runbooks.md, "Built-ins").
     (offer) =>
       offer === BATCHED_PULL_REQUESTS_OFFER
@@ -57,10 +58,11 @@ export async function startHomeRunbooks({
             .filter((repo) => repo.kind !== "personal" && repo.delivery === "queue-pr")
             .map((repo) => repo.name)
         : [],
-    () => !policy.current().effective.disablePersonalResources,
+    () => Boolean(host.runbooks) || !policy.current().effective.disablePersonalResources,
     () => policy.current().effective.runbooks,
     (computer) => pluginRecords.blocked(computer),
   );
+  if (host.runbooks) followHost(runbooks, host.runbooks);
   // Runbooks from a project's own folder (docs/runbooks.md, "From a project"); the project files' reader reads them.
   const projectRunbooks = new ProjectRunbooks({
     root: join(paths.userData, "project-runbooks"),

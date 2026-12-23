@@ -37,6 +37,7 @@ export const startEngine: StartEngine = async ({
   quietLooks,
   programs,
   leftOut,
+  runbooks,
 }) => {
   readyProcess(claudeFolder, instructions);
   const own = new OwnCore();
@@ -46,6 +47,10 @@ export const startEngine: StartEngine = async ({
   const heard = directions && {
     ...directions,
     onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
+  };
+  const switches = runbooks && {
+    ...runbooks,
+    onChange: (hear: () => void) => runbooks.onChange(() => own.run(hear)),
   };
   const core: Core = await own.run(async () => {
     hostPrograms.set(programs);
@@ -65,6 +70,7 @@ export const startEngine: StartEngine = async ({
       ...(choice ? { routing: choice.routing } : {}),
       ...(quietLooks ? { quietLooks } : {}),
       ...(leftOut ? { leftOut } : {}),
+      ...(switches ? { runbooks: switches } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },

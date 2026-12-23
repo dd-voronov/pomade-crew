@@ -1,6 +1,11 @@
 // Crew's settings while the crew works in its own sessions: the real tab against the backend's own handlers, on a
 // stand-in for Claude Code's sign-in. No engine and no Claude Code runs.
 
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import type { FrameLocator, Page } from "@playwright/test";
 import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { serveFrameRelay } from "pomade-kit/fake-host/node";
@@ -10,11 +15,17 @@ import { connect } from "pomade-kit/sdk";
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { closedToOthers } from "../../src/backend/closedToOthers";
 import { type CrewAccount, crewAccount } from "../../src/backend/engine/account";
+import { crewRunbooks } from "../../src/backend/engine/runbooks";
 import { ACCOUNT_CHANGED, ENGINE_METHODS } from "../../src/engine/api";
 import type { EngineSignedIn } from "../../src/engine/contract";
+import { LEFT_OUT } from "../../src/engine/leftOut";
+import { RUNBOOKS_CHANGED } from "../../src/engine/runbooks";
+import { RUNBOOK_CATALOG } from "../../src/process/runbooks/catalog";
 import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
 import { APP_PORT } from "./ports";
 import { projectRoster } from "./window";
+
+const BUILT_IN = fileURLToPath(new URL("../../engine/resources/runbooks", import.meta.url));
 
 export const NORA: EngineSignedIn = { email: "nora@example.com", plan: "Max" };
 export const SIGN_IN_PAGE = "https://claude.example/sign-in";
@@ -22,10 +33,14 @@ export const SIGN_IN_PAGE = "https://claude.example/sign-in";
 export const GOOD_CODE = "good-code";
 export const REFUSAL = "OAuth error: Invalid code.";
 
+type OwnListed = { id: string; name: string; description: string; source: "personal"; path?: string; error?: string };
+
 export type CrewSettings = {
   fake: FakeHost;
   settings: FrameLocator;
   account: CrewAccount;
+  /** What a group's engine does with the switches, and the Owner's own runbooks it finds; `runs` is false until one started. */
+  engine: { runs: boolean; own: OwnListed[]; set: (id: string, on: boolean) => void };
   /** What Claude Code is like; `crewmates` are in mid-turn. */
   claude: { who: EngineSignedIn | undefined; silent: boolean; stuck: boolean; crewmates: number };
   /** Lets the stand-in go on: the link comes, or the code is looked at. */
@@ -38,8 +53,11 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
   const claude: CrewSettings["claude"] = { who, silent: false, stuck: false, crewmates: 0 };
   let goOn = (): void => {};
   const step = (): Promise<void> => new Promise((resolve) => (goOn = resolve));
+  const workspace = await mkdtemp(join(tmpdir(), "crew-settings-"));
   const fake = createFakeHost({
     manifest,
+    // Pomade finds what the backend wrote; the stand-in has files of its own.
+    files: { "Agents/Crew-agent/runbooks/.keep": "", "Apps/pomade-crew/engine/.pomade/runbooks/testing/Testing rules.md": "" },
     projects: [{ id: "quizlab", name: "QuizLab", root: "Projects/quizlab" }],
     activeProject: "quizlab",
     state,
@@ -72,14 +90,31 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     loginReplaced: () => undefined,
     crewmates: () => claude.crewmates,
   });
-  await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => ({ engines: [] }), "cards.list": () => ({ count: 0, cards: [] }), ...account.handlers }, []));
+  const engine: CrewSettings["engine"] = { runs: true, own: [], set: (id, on) => switches.save({ ...switches.states(), [id]: on }) };
+  const runbooks = crewRunbooks({
+    workspace,
+    ownFolder: "Agents/Crew-agent/runbooks",
+    builtIn: BUILT_IN,
+    changed: () => void host.events.publish(RUNBOOKS_CHANGED, {}),
+    say: (words) => console.error(words),
+    ask: (request, args) => {
+      if (!engine.runs) return undefined;
+      if (request === "inf:settings:runbooks:set") engine.set(args[0] as string, args[1] as boolean);
+      const states = switches.states();
+      const builtIn = RUNBOOK_CATALOG.filter(({ id }) => !LEFT_OUT.runbooks.includes(id)).map(({ id, name, description, state }) => ({ id, name, description, source: "builtin", enabled: states[id] ?? state !== "off" }));
+      return Promise.resolve([...builtIn, ...engine.own.map((own) => ({ ...own, enabled: own.error === undefined && (states[own.id] ?? true) }))]);
+    },
+  });
+  const switches = runbooks.forEngine();
+  await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => ({ engines: [] }), "cards.list": () => ({ count: 0, cards: [] }), ...account.handlers, ...runbooks.handlers }, []));
   const { tabId } = fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
   try {
     await page.goto(relay.url);
-    await use({ fake, settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`), account, claude, goOn: () => goOn() });
+    await use({ fake, settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`), account, engine, claude, goOn: () => goOn() });
   } finally {
     await relay.close();
     host.close();
+    await rm(workspace, { recursive: true, force: true });
   }
 }

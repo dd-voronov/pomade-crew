@@ -25,16 +25,17 @@ type Back = {
 /** The one button of a kept piece of work: it brings the work back, and then copies the name of its branch. */
 function useBack({ host, groupId, project, work, about, onBack }: { host: HostClient; groupId: string; project: CrewProject; work: KeptWork; about?: string; onBack: () => void }): Back {
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string>();
+  /** Said of the work as it was then: once it is on a branch, by whatever hand, it does not hold. */
+  const [refused, setRefused] = useState<{ words: string; branch: string | null }>();
   /** The branch as the press answered it, over the reading it was pressed on. */
   const [answered, setAnswered] = useState<{ over: KeptWork; branch: string }>();
   const branch = work.branch ?? (answered?.over === work ? answered.branch : null);
   const press = () => {
     setBusy(true);
-    setRefusal(undefined);
+    setRefused(undefined);
     void bringBack(host, { groupId, projectId: project.id, task: work.task }, project.name).then((said) => {
       setBusy(false);
-      if ("refusal" in said) return setRefusal(said.refusal);
+      if ("refusal" in said) return setRefused({ words: said.refusal, branch });
       setAnswered({ over: work, branch: said.branch });
       onBack();
     });
@@ -48,12 +49,12 @@ function useBack({ host, groupId, project, work, about, onBack }: { host: HostCl
           Bring it back
         </Button>
       ) : (
-        <CopyName branch={branch} {...named("Copy its name")} onRefused={setRefusal} />
+        <CopyName branch={branch} {...named("Copy its name")} onRefused={(words) => setRefused(words === undefined ? undefined : { words, branch })} />
       ),
     refusal:
-      refusal === undefined ? undefined : (
+      refused?.branch !== branch ? undefined : (
         <p className={styles.refusal} role="alert">
-          {refusal}
+          {refused.words}
         </p>
       ),
   };

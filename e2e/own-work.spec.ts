@@ -4,7 +4,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, type FrameLocator, test } from "@playwright/test";
+import { expect, type FrameLocator, type Locator, type Page, test, type TestInfo } from "@playwright/test";
+import type { FakeHost } from "pomade-kit/fake-host";
 import { HostError } from "pomade-kit/sdk";
 
 import { type FakeEngine, MERGE, SHIPPING } from "../src/backend/engine/engineCards.fixture";
@@ -133,6 +134,9 @@ test("a project set to read-only is locked by the time the choice is on the scre
 
 const DAY = 24 * 60 * 60_000;
 const NARROW = 374;
+/** On the screen a popup has this much less than the window. */
+const AROUND = 48;
+const WINDOW = { width: 1280, height: 880 };
 const TITLE = "Shipping is counted once an order";
 const DISCARDED = [
   { root: "Projects/shop", id: SHIPPING.id, key: "SHOP-9", title: TITLE, project: "r-shop", daysAgo: 2 },
@@ -172,11 +176,24 @@ async function discardedTask({ fake, screen: open }: OwnCrew) {
   await expect(task.getByRole("heading", { name: TITLE })).toBeVisible();
   return task;
 }
+/** A picture of a popup in a wide window, at 374 px, and in a window of 374 px, where nothing in it is cut off at its side. */
+async function atEachWidth(page: Page, fake: FakeHost, popup: Locator, info: TestInfo, name: string): Promise<void> {
+  await page.mouse.move(2, 2);
+  for (const [width, as] of [[WINDOW.width, ""], [NARROW + AROUND, "-374"], [NARROW, "-window-374"]] as const) {
+    await resize(page, fake, { ...WINDOW, width });
+    const over = await popup.evaluate((box) => Math.max(...[...box.querySelectorAll("*")].map((each) => each.getBoundingClientRect().right)) - box.getBoundingClientRect().right);
+    expect(over, `${name} in a window of ${width} px`).toBeLessThanOrEqual(0);
+    await popup.screenshot({ path: info.outputPath(`${name}${as}.png`) });
+  }
+  await resize(page, fake, WINDOW);
+}
 const callsOf = ({ work }: OwnCrew, method: string): unknown[] => work.asked.filter(([asked]) => asked === method).map(([, params]) => params);
 /** Holds a method's answer back until it is refused. */
 function heldBack({ work }: OwnCrew, method: string): { refuse: (error: Error) => void } {
   let refuse = (_error: Error): void => {};
   const answer = new Promise<never>((_, reject) => (refuse = reject));
+  // It may be refused before the call has come.
+  answer.catch(() => {});
   work.instead[method] = () => answer;
   return { refuse };
 }
@@ -194,23 +211,15 @@ test.describe("discarded work", () => {
         const task = await discardedTask(crew);
         const kept = task.getByRole("group", { name: "Its discarded work" });
         await expect(kept).toContainText("Its work is kept.Nothing of it is on main. You can have it on a branch of its own.");
-        const size = page.viewportSize() ?? { width: 1280, height: 880 };
-        const both = async (name: string): Promise<void> => {
-          await task.screenshot({ path: info.outputPath(`${name}.png`) });
-          await resize(page, fake, { ...size, width: NARROW });
-          expect(await kept.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
-          await task.screenshot({ path: info.outputPath(`${name}-374.png`) });
-          await resize(page, fake, size);
-        };
         await crew.screen().then((screen) => screen.getByRole("button", { name: "Waiting on you" }).click());
-        await both("task-kept");
+        await atEachWidth(page, fake, task, info, "task-kept");
         await aMoment(page);
         await kept.getByRole("button", { name: "Bring it back" }).dblclick();
         await expect(kept).toContainText("Its work is back on the branch crew-kept/SHOP-9 in Shop.The branch you are on and your files are as they were.");
         expect(callsOf(crew, "work.bringBack")).toEqual([{ groupId: GROUP, projectId: "p-shop", task: SHIPPING.id }]);
         expect(repos.branches("Projects/shop")).toEqual(["crew-kept/SHOP-9", "main"]);
         expect(repos.run("Projects/shop", ["branch", "--show-current"])).toBe("main");
-        await both("task-back");
+        await atEachWidth(page, fake, task, info, "task-back");
         await aMoment(page);
         await kept.getByRole("button", { name: "Copy its name" }).click();
         await expect(kept.getByRole("button", { name: "Copied" })).toBeVisible();
@@ -316,12 +325,11 @@ test.describe("discarded work", () => {
         // Another screen brings one back, and one more is discarded.
         await work.ask("work.bringBack", { groupId: GROUP, projectId: "p-quiz", task: "4b0d7e21" });
         await expect(quiz).toContainText("Back on the branch crew-kept/QUIZ-4 in QuizLab");
+        // What was refused before that does not hold any more.
+        await expect(card.getByRole("alert")).toHaveCount(0);
 
         await screen.getByRole("button", { name: "Waiting on you" }).click();
-        await card.screenshot({ path: info.outputPath("group-kept.png") });
-        await resize(page, fake, { width: NARROW, height: 880 });
-        expect(await card.evaluate((box) => Math.max(...[...box.querySelectorAll("*")].map((each) => each.getBoundingClientRect().right)) - box.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
-        await card.screenshot({ path: info.outputPath("group-kept-374.png") });
+        await atEachWidth(page, fake, card, info, "group-kept");
       },
       threeDiscarded,
     );
@@ -348,7 +356,7 @@ test.describe("discarded work", () => {
 
 test.describe("checks that start a browser", () => {
   test.use({ deviceScaleFactor: 2 });
-  const tick = (card: ReturnType<FrameLocator["getByRole"]>, project: string) => card.getByRole("checkbox", { name: new RegExp(`^${project}: Its checks start a browser or an app`) });
+  const tick = (card: Locator, project: string) => card.getByRole("checkbox", { name: new RegExp(`^${project}: Its checks start a browser or an app`) });
 
   test("a tick under each open project holds at once, and the note names the read-only one", async ({ page }, info) => {
     await withOwnCrew(
@@ -379,12 +387,7 @@ test.describe("checks that start a browser", () => {
         await expect.poll(() => lock.isUnlockedIn(join(workspace, "Projects/quizlab"))).toBe(false);
 
         await screen.getByRole("button", { name: "Waiting on you" }).click();
-        await page.mouse.move(2, 2);
-        await card.screenshot({ path: info.outputPath("tick.png") });
-        await resize(page, fake, { width: NARROW, height: 880 });
-        expect(await card.evaluate((box) => Math.max(...[...box.querySelectorAll("*")].map((each) => each.getBoundingClientRect().right)) - box.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
-        await card.screenshot({ path: info.outputPath("tick-374.png") });
-        await resize(page, fake, { width: 1280, height: 880 });
+        await atEachWidth(page, fake, card, info, "tick");
 
         // Without a read-only project there is no guard, and nothing to choose.
         await card.getByRole("combobox", { name: "Notes" }).selectOption("open");

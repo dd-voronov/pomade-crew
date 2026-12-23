@@ -163,6 +163,11 @@ export type HostKeychain = {
   unlockKeychain?: (query: HostKeychainQuery) => Promise<HostKeychainUnlockOutcome>;
 };
 
+/** The fetch of a reader under `asksNobody`: every reader takes it as no connection. */
+// i18n-exempt: a log line, never words shown to a person
+export const noRequest: typeof fetch = () =>
+  Promise.reject(new Error("the host asks nobody for this"));
+
 /** A host with no Keychain: Linux, tests, or a shell that cannot reach one. */
 export const absentKeychain: HostKeychain = {
   findGenericPassword: async () => ({ kind: "absent" }),
@@ -735,6 +740,12 @@ export type ProcessGone = {
 
 export type HostCapabilities = {
   readonly app: HostAppInfo;
+  /**
+   * This host updates the core itself and wants nothing asked of the
+   * internet for it: neither the published starting levels nor the releases
+   * are read (`noRequest`), at the start or later.
+   */
+  readonly asksNobody?: true;
   /**
    * Hands the listener each process of the app's own that ends: every
    * window's and task browser's renderer and every utility or GPU process

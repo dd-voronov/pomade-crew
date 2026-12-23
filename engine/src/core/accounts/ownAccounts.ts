@@ -87,6 +87,7 @@ export type OwnAccountsOptions = {
     store: () => ServedStartersStore;
     url: string | undefined;
     starters: boolean;
+    fetchImpl?: typeof fetch;
   };
 };
 
@@ -258,6 +259,7 @@ export function createOwnAccounts(options: OwnAccountsOptions): OwnAccounts {
       setServedStarters: (saved) => options.servedStarters.store().setServedStarters(saved),
     },
     ...(options.servedStarters.url ? { url: options.servedStarters.url } : {}),
+    ...(options.servedStarters.fetchImpl ? { fetchImpl: options.servedStarters.fetchImpl } : {}),
     now,
     starters: options.servedStarters.starters,
   });

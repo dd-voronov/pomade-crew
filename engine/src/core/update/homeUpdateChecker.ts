@@ -1,4 +1,4 @@
-import type { HostCapabilities } from "../host";
+import { type HostCapabilities, noRequest } from "../host";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
 import type { ManagedPolicyOwner } from "../policy/managedPolicy";
 import { channelPolicyOf } from "./channelLock";
@@ -17,13 +17,14 @@ export function startHomeUpdateChecker({
 }: {
   host: Pick<
     HostCapabilities,
-    "app" | "macUpdates" | "openExternal" | "relaunch" | "endForInstaller"
+    "app" | "asksNobody" | "macUpdates" | "openExternal" | "relaunch" | "endForInstaller"
   >;
   supervisor: Pick<CrewSupervisor, "updates">;
   policy: ManagedPolicyOwner;
 }) {
   return createInstalledUpdateChecker({
     app: host.app,
+    ...(host.asksNobody ? { fetchImpl: noRequest } : {}),
     ...(host.macUpdates ? { macDriver: host.macUpdates } : {}),
     openExternal: (url) => host.openExternal(url),
     ...(host.relaunch ? { relaunch: host.relaunch } : {}),

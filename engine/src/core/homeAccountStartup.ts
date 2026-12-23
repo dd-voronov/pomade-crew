@@ -3,7 +3,7 @@ import { ClaudeAuthBackend } from "./claude/claudeAuth";
 import { primeClaudeExecutable } from "./claude/claudeCli";
 import { defaultClaudeConfigDir } from "./claude/claudeQuota";
 import { signOutCodexHome } from "./codex/savedResets";
-import type { HostCapabilities } from "./host";
+import { type HostCapabilities, noRequest } from "./host";
 import type { AppPaths } from "./paths";
 import { appPiAccountBackend } from "./pi/appPiAccountBackend";
 import type { ModelSlots } from "./routing/modelSlots";
@@ -19,7 +19,7 @@ export function startHomeAccounts({
   holdSeat,
   onCatalogSettled,
 }: {
-  host: Pick<HostCapabilities, "app" | "keychain">;
+  host: Pick<HostCapabilities, "app" | "asksNobody" | "keychain">;
   paths: AppPaths;
   standIns: StandIns;
   loginPath: Promise<unknown>;
@@ -50,7 +50,12 @@ export function startHomeAccounts({
     // The settings store opens later; the reader first reads it at the
     // routing's start refresh. A development or end-to-end run may name its
     // own file; a packaged app never reads that setting.
-    servedStarters: { store: settings, url: standIns.startersUrl, starters: true },
+    servedStarters: {
+      store: settings,
+      url: standIns.startersUrl,
+      starters: true,
+      ...(host.asksNobody ? { fetchImpl: noRequest } : {}),
+    },
     store: {
       pi: piBackend,
       backends: [claudeBackend],

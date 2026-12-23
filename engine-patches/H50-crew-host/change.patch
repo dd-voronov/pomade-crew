@@ -20,6 +20,60 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
          stdio: ["ignore", "inherit", "inherit", "ipc"],
        });
        let stopped = false;
+diff --git a/src/crewHost/atWork.ts b/src/crewHost/atWork.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..02e646614b48cd3c28cea131e12c55609bb39937
+--- /dev/null
++++ b/src/crewHost/atWork.ts
+@@ -0,0 +1,48 @@
++import type { Core } from "@core/index";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import type { EngineAtWork } from "../../../src/engine/contract";
++
++/** News comes with every streamed word; who works is read this long after the first of it. */
++const READ_AFTER_MS = 200;
++
++function atWorkNow({ services }: Core): EngineAtWork {
++  const { tasks, repos, firstmate, supervisor, jobs } = services;
++  const crew = tasks
++    .listActive()
++    .filter(({ activity }) => activity === "starting" || activity === "running")
++    .map(({ id, repoId }) => {
++      const project = repoId ? repos.get(repoId)?.path : undefined;
++      return { lane: id, ...(project ? { project } : {}) };
++    });
++  return {
++    turns: [...(firstmate.isBusy() ? [{ lane: "firstmate" }] : []), ...crew],
++    background:
++      supervisor.facts.clientWorkDevices().length > 0 ||
++      [...jobs.runningByOwner().keys()].some((owner) => owner !== FIRSTMATE_SESSION_ID),
++  };
++}
++
++/** Tells the host who works, once now and after each change. Gives the end of it. */
++export function tellAtWork(core: Core, tell: (now: EngineAtWork) => void): () => void {
++  let told = "";
++  let due: ReturnType<typeof setTimeout> | undefined;
++  const read = (): void => {
++    due = undefined;
++    const now = atWorkNow(core);
++    const words = JSON.stringify(now);
++    if (words === told) return;
++    told = words;
++    tell(now);
++  };
++  const soon = (): void => {
++    if (due) return;
++    due = setTimeout(read, READ_AFTER_MS);
++    due.unref();
++  };
++  const ends = [core.services.tasks.onChange(soon), core.events.subscribe(soon)];
++  read();
++  return () => {
++    clearTimeout(due);
++    for (const end of ends) end();
++  };
++}
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef692c668ab1
@@ -130,15 +184,17 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce16409c79
+index 0000000000000000000000000000000000000000..45e961b652a52a3e97f0c3b657baf66460eb422b
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,100 @@
 +import { fileURLToPath } from "node:url";
++import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
 +import { onStage } from "@shared/cards";
 +import type { StartEngine } from "../../../src/engine/contract";
++import { tellAtWork } from "./atWork";
 +import { firstStart } from "./firstStart";
 +import { crewHost } from "./host";
 +import { crewLimits, loginReplaced } from "./limits";
@@ -167,6 +223,9 @@ index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce
 +  instructions,
 +  models,
 +  account,
++  atWork,
++  quietLooks,
++  programs,
 +}) => {
 +  readyProcess(claudeFolder, instructions);
 +  const own = new OwnCore();
@@ -178,6 +237,7 @@ index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce
 +    onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
 +  };
 +  const core: Core = await own.run(async () => {
++    hostPrograms.set(programs);
 +    firstStart(dataDir, claudeFolder);
 +    const host = crewHost({
 +      dataDir,
@@ -192,6 +252,7 @@ index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce
 +      ...(projects ? { projects } : {}),
 +      ...(account || choice ? { account: limits.host } : {}),
 +      ...(choice ? { routing: choice.routing } : {}),
++      ...(quietLooks ? { quietLooks } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -203,6 +264,7 @@ index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce
 +  const unlook = events.subscribe((channel) => {
 +    if (channel === "inf:models:changed") own.run(() => choice?.look());
 +  });
++  const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
 +  return {
 +    facts: () =>
 +      own.run(() => ({
@@ -221,6 +283,7 @@ index 0000000000000000000000000000000000000000..ad649528922e01b295f41ddf72e016ce
 +    stop: () => {
 +      unlook();
 +      choice?.stop();
++      noMoreWork?.();
 +      return own.run(() => core.dispose());
 +    },
 +  };
@@ -281,10 +344,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec2d837780feab1a67d771e7c8594635e564911d
+index 0000000000000000000000000000000000000000..71dd2a08f281d07befd7570b9115883ae0705cf2
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,77 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -295,7 +358,7 @@ index 0000000000000000000000000000000000000000..ec2d837780feab1a67d771e7c8594635
 +/**
 + * Crew's side of the seam. What is absent here is off in the core: windows,
 + * updates, voice, screen pictures, secrets, crewmates'
-+ * browsers, side panels and staying awake.
++ * browsers and side panels; the Mac is kept awake by Crew itself (`atWork.ts`).
 + */
 +export function crewHost({
 +  dataDir,
@@ -310,6 +373,7 @@ index 0000000000000000000000000000000000000000..ec2d837780feab1a67d771e7c8594635
 +  projects,
 +  account,
 +  routing,
++  quietLooks,
 +}: {
 +  dataDir: string;
 +  copiesDir?: string | undefined;
@@ -323,6 +387,7 @@ index 0000000000000000000000000000000000000000..ec2d837780feab1a67d771e7c8594635
 +  projects?: HostCapabilities["projects"] | undefined;
 +  account?: HostCapabilities["account"];
 +  routing?: HostCapabilities["routing"];
++  quietLooks?: HostCapabilities["quietLooks"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -344,6 +409,7 @@ index 0000000000000000000000000000000000000000..ec2d837780feab1a67d771e7c8594635
 +    ...(projects ? { projects } : {}),
 +    ...(account ? { account } : {}),
 +    ...(routing ? { routing } : {}),
++    ...(quietLooks ? { quietLooks } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

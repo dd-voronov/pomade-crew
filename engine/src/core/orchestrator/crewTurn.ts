@@ -3,6 +3,8 @@ export type TurnPause = {
   row?: number;
   unstarted?: true;
   cost?: true;
+  /** The captain paused or stopped it (`CaptainHalts`). */
+  halted?: true;
   /** The computer must be updated before it takes the turn (`waitForUpdateThere`). */
   behind?: true;
   /** The computer's update is a restart (`Computers.restartingOf`): its words say restarted. */

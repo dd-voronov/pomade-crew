@@ -160,7 +160,7 @@ export class CrewRenewals {
     if (!record) return { ok: false, text: `Unknown task "${taskId}".` };
     const handle = `${record.key || record.id} "${record.title}"`;
     const waits = this.core.facts.ownerHold(taskId);
-    if (waits) return { ok: false, text: ownerHoldWords(taskId, waits.crashed) };
+    if (waits) return { ok: false, text: ownerHoldWords(taskId, waits) };
     const words = refusal?.trim();
     if (words && how === "restart")
       return {

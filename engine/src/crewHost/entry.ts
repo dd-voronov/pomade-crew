@@ -1,8 +1,10 @@
 import { fileURLToPath } from "node:url";
+import { hostPrograms } from "@core/hostPrograms";
 import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
+import { tellAtWork } from "./atWork";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
@@ -31,6 +33,9 @@ export const startEngine: StartEngine = async ({
   instructions,
   models,
   account,
+  atWork,
+  quietLooks,
+  programs,
 }) => {
   readyProcess(claudeFolder, instructions);
   const own = new OwnCore();
@@ -42,6 +47,7 @@ export const startEngine: StartEngine = async ({
     onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
   };
   const core: Core = await own.run(async () => {
+    hostPrograms.set(programs);
     firstStart(dataDir, claudeFolder);
     const host = crewHost({
       dataDir,
@@ -56,6 +62,7 @@ export const startEngine: StartEngine = async ({
       ...(projects ? { projects } : {}),
       ...(account || choice ? { account: limits.host } : {}),
       ...(choice ? { routing: choice.routing } : {}),
+      ...(quietLooks ? { quietLooks } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },
@@ -67,6 +74,7 @@ export const startEngine: StartEngine = async ({
   const unlook = events.subscribe((channel) => {
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
+  const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>
       own.run(() => ({
@@ -85,6 +93,7 @@ export const startEngine: StartEngine = async ({
     stop: () => {
       unlook();
       choice?.stop();
+      noMoreWork?.();
       return own.run(() => core.dispose());
     },
   };

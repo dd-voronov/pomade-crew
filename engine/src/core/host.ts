@@ -771,6 +771,8 @@ export type HostCapabilities = {
   temporaryDir?: () => string;
   /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
   readonly restartHold?: import("./restartHold").RestartHold;
+  /** What the host adds to the quiet looks; absent, only a wait the app times has them. */
+  readonly quietLooks?: import("./orchestrator/quietLook").HostQuietLooks;
   /**
    * Opens a sign-in's already-vetted page whose provider sends the browser
    * back to this computer's loopback address, at the port `to` names

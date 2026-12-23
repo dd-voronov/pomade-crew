@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineFolders, EngineLimit, EngineStart, EngineTexts, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
@@ -14,6 +14,7 @@ import { AGENT_FOLDER } from "./agentFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { engineLanding } from "./landing.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
+import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { groupProjects, type GroupProjects } from "./projects.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
@@ -27,8 +28,15 @@ const APP_FOLDER_FILE = ".app-folder";
 const HOLD_FILE = "crew-restart.json";
 const PROJECTS_FILE = "crew-projects.json";
 const PRESSES_FILE = "crew-new-projects.json";
+const PROGRAMS_FILE = "crew-programs.json";
 
-type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; engine?: Engine; failed?: string };
+/** The looks that keep a waiting crewmate's cache warm, about four hours: none once the account is this near a limit. */
+const LOOKS: EngineLooks = { forCaptain: true, restAtUse: 0.9 };
+/** An engine has this long to stop by itself, and its `claude` programs as long again to go. Pomade gives a backend ten seconds in all. */
+const STOP_WITHIN_MS = 4000;
+const GONE_WITHIN_MS = 2000;
+
+type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -50,6 +58,8 @@ export type EnginesOptions = {
   agent?: Pick<EngineStart, "instructions" | "models">;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
+  /** Hears who works in a group, and `undefined` once its engine ended. */
+  atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
   say: (words: string) => void;
 };
 
@@ -57,8 +67,10 @@ export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
-  /** The Owner's Continue after a restart: one lane of a group, a group, or all. False when no such engine runs. */
+  /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
+  /** Their Pause and Stop, the same way. False also when the group has no such lane. */
+  halt: (as: LaneHeld, groupId?: string, lane?: string) => boolean;
   /** Another login is in the crew's folder, or none. */
   loginReplaced: () => void;
   stop: () => Promise<void>;
@@ -66,7 +78,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, account, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, account, atWork, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -125,11 +137,15 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     each.directions.close();
     each.projects?.list.stop();
     each.projects?.added.stop();
+    let late: ReturnType<typeof setTimeout> | undefined;
     try {
-      await each.engine?.stop();
+      await Promise.race([each.engine?.stop(), new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`not within ${STOP_WITHIN_MS} ms`)), STOP_WITHIN_MS)))]);
     } catch (error) {
       say(`${each.group.name}: the engine did not stop cleanly: ${reasonOf(error)}`);
     }
+    clearTimeout(late);
+    await each.programs?.end(GONE_WITHIN_MS);
+    atWork?.(() => each.group, undefined);
   };
 
   /** What one group's session was told holds for the others: they work on the same account. */
@@ -148,9 +164,11 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
+      const programs = (each.programs = groupPrograms({ file: join(dataDir, PROGRAMS_FILE), say: told }));
+      await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       each.hold = hold;
@@ -159,6 +177,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
+      await each.programs?.end(0);
       each.directions.close();
       say(`${name}: the engine did not start: ${each.failed}`);
     }
@@ -210,6 +229,11 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
       for (const { hold } of chosen) hold?.goOn(lane);
       return groupId === undefined || chosen.length > 0;
+    },
+    halt(as, groupId, lane) {
+      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+      const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
+      return groupId === undefined || done.includes(true);
     },
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));

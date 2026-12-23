@@ -8,7 +8,7 @@ import { asNode } from "./process";
 /**
  * Crew's side of the seam. What is absent here is off in the core: windows,
  * updates, voice, screen pictures, secrets, crewmates'
- * browsers, side panels and staying awake.
+ * browsers and side panels; the Mac is kept awake by Crew itself (`atWork.ts`).
  */
 export function crewHost({
   dataDir,
@@ -23,6 +23,7 @@ export function crewHost({
   projects,
   account,
   routing,
+  quietLooks,
 }: {
   dataDir: string;
   copiesDir?: string | undefined;
@@ -36,6 +37,7 @@ export function crewHost({
   projects?: HostCapabilities["projects"] | undefined;
   account?: HostCapabilities["account"];
   routing?: HostCapabilities["routing"];
+  quietLooks?: HostCapabilities["quietLooks"];
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -57,6 +59,7 @@ export function crewHost({
     ...(projects ? { projects } : {}),
     ...(account ? { account } : {}),
     ...(routing ? { routing } : {}),
+    ...(quietLooks ? { quietLooks } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

@@ -6,8 +6,15 @@ import type { EngineFacts, EngineLimit, WaitingLane } from "./contract.ts";
 export const ENGINE_METHODS = {
   /** No parameters → `EngineStates`: the engine of each top-level group, in Pomade's order of the groups. */
   state: "engine.state",
-  /** `ContinueParams` → null: sets going what waits after a restart; one, a group, or all. */
+  /**
+   * `LanesParams` → null: sets going what waits. For a group or all it leaves out who the Owner paused or stopped by
+   * itself, and who Crew stopped under twice; each of those has its own.
+   */
   continue: "engine.continue",
+  /** `LanesParams` → null: each crewmate ends its present step, and no turn starts until Continue or the Owner's own words. */
+  pause: "engine.pause",
+  /** `LanesParams` → null: the same, but turns are cut at once, with what they had running. */
+  stop: "engine.stop",
   /** No parameters → `AccountState`. */
   account: "account.read",
   /** No parameters → `AccountState`, once there is a link to open or the sign-in ended without one. Also over a login that is there. */
@@ -46,4 +53,4 @@ export type EngineState = { groupId: string; name: string } & (
 );
 export type EngineStates = { engines: EngineState[] };
 /** No group: every group. A lane, a task's id or `firstmate`, needs its group. */
-export type ContinueParams = { groupId?: string; lane?: string };
+export type LanesParams = { groupId?: string; lane?: string };

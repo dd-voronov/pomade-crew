@@ -42,6 +42,7 @@ import { taskPolicy } from "../policy/computerPolicies";
 import type { ProgramQuestions } from "../program/programQuestions";
 import { timeZoneFact } from "../prompts/timeZone";
 import type { HomeQuota } from "../quota/homeQuota";
+import { limitUsed } from "../quota/pushedQuota";
 import type { QuotaService } from "../quota/quotaService";
 import type { RecordReader } from "../recordReads/recordReader";
 import type { DecisionKindClassifier } from "../routing/decisionKindClassifier";
@@ -127,6 +128,7 @@ export function startHomeCrew({
   selectors,
   recordReader,
   noteCutOff,
+  pushed,
   costLimitStore,
   recordUsage,
   usageStore,
@@ -206,6 +208,7 @@ export function startHomeCrew({
   selectors: HomeRouting["selectors"];
   recordReader: Pick<RecordReader, "tasks">;
   noteCutOff: HomeQuota["noteCutOff"];
+  pushed: Pick<HomeQuota["pushed"], "windowsFor">;
   costLimitStore: CostLimitStore;
   recordUsage: HomeUsage["recordUsage"];
   usageStore: Pick<UsageStore, "latestForTask" | "cacheReadings">;
@@ -464,6 +467,8 @@ export function startHomeCrew({
     recordUsage,
     latestUsage: (taskId) => usageStore.latestForTask(taskId),
     cacheReadings: (taskId, limit) => usageStore.cacheReadings(taskId, limit),
+    ...(host.quietLooks ? { quietLooks: host.quietLooks } : {}),
+    limitUsed: (accountId) => limitUsed(pushed.windowsFor(accountId), ticker.now()),
     paths,
     now: ticker.now,
     onWatchdogTick: (now) => {

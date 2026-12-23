@@ -74,8 +74,11 @@ export type LaneHold =
   | { kind: "local-yes"; computer: string }
   /** The standing directions keep it off its computer now and none they allow can take it (`WorkShape.hours_watch`). */
   | { kind: "hours"; computer: string }
-  /** Only the captain sets it going again (`RestartHold`); `crashed` after the app stopped under its turn twice. */
-  | { kind: "owner"; crashed: boolean };
+  /**
+   * Only the captain sets it going again (`RestartHold`); `crashed` after the app stopped under
+   * its turn twice, `as` when they paused or stopped it.
+   */
+  | { kind: "owner"; crashed: boolean; as?: import("../restartHold").CaptainHeld };
 
 /** Who issued a steer, how it arrived, and the decision behind it (R2 capture). */
 export type SteerSource = {

@@ -301,6 +301,8 @@ export type SetupExtras = {
    * (`CrewSupervisorOptions.cacheReadings`). `at` stamps each row.
    */
   usageLedger?: { at: () => number };
+  /** What a host adds to the quiet looks, and how far the account's nearest limit is used. */
+  looks?: Pick<CrewSupervisorOptions, "quietLooks" | "limitUsed">;
   /** The cost limits, read off the harness's own database (docs/usage.md, "The cost limit"). */
   costLimits?: (
     db: ReturnType<typeof openInMemoryDatabase>,
@@ -746,6 +748,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),
     ...(extras.recordUsage ? { recordUsage: extras.recordUsage } : {}),
     ...(extras.usageLedger ? usageLedgerOptions(db, extras.usageLedger.at) : {}),
+    ...extras.looks,
     ...(extras.costLimits ? { costLimits: extras.costLimits(db) } : {}),
     ...(extras.noteCutOff ? { noteCutOff: extras.noteCutOff } : {}),
     ...(extras.modelName ? { modelName: extras.modelName } : {}),

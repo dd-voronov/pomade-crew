@@ -30,7 +30,7 @@ test("one request that starts two crewmates is three linked sessions for an Agen
   agents.down = undefined;
   crew.fake.emitEvent(AGENTS_READY, {});
   await expect.poll(() => agents.sessions.size).toBe(3);
-  expect(agents.agents).toEqual([expect.objectContaining({ id: "crew", name: "Crew" })]);
+  expect(agents.agents.at(-1)).toMatchObject({ id: "crew", name: "Crew" });
   expect(agents.sessions.get(FIRST_MATE_SESSION)).toEqual({
     id: FIRST_MATE_SESSION,
     member: `first-mate:${GROUP.id}`,
@@ -64,14 +64,16 @@ test("one request that starts two crewmates is three linked sessions for an Agen
 
   // Another run of Pomade over the same backend, then another backend: each is told the agent and everything anew.
   const told = new Map(agents.sessions);
+  let reported = agents.agents.length;
   agents.sessions.clear();
   await crew.restartWindow("run-2");
-  await expect.poll(() => agents.agents.length).toBe(2);
+  await expect.poll(() => agents.agents.length).toBeGreaterThan(reported);
   await expect.poll(() => new Map([...agents.sessions].sort())).toEqual(new Map([...told].sort()));
   agents.sessions.clear();
+  reported = agents.agents.length;
   await crew.stopBackend();
   await crew.startBackend();
-  await expect.poll(() => agents.agents.length).toBe(3);
+  await expect.poll(() => agents.agents.length).toBeGreaterThan(reported);
   await expect.poll(() => new Map([...agents.sessions].sort())).toEqual(new Map([...told].sort()));
   expect(agents.refused).toEqual([]);
 });

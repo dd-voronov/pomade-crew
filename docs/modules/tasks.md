@@ -180,7 +180,8 @@ was delivered, or why it waits. Several texts go in order.
 
 `src/backend/crewmateTabs.ts` keeps the record on the crewmate's tab and session, and on those of the agent that
 started it: its first session, one after
-`/clear` or a fork, and its session resumed in another tab. Another conversation resumed in its tab is not it.
+`/clear` or a fork, and its session resumed in another tab. Another conversation resumed in its tab is not it. The sessions the record names no more are kept for the Agents app
+([agents reports](agents-reports.md)).
 
 **The tab's title.** The Agents app takes a session's name for its tab's title and marks the tab of a session without a name
 unnamed: a new session, and the one after `/clear`. When a tab of a crewmate or of a first mate is marked so,

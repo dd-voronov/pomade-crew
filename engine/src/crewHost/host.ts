@@ -11,6 +11,7 @@ import { asNode } from "./process";
  */
 export function crewHost({
   dataDir,
+  copiesDir,
   version,
   built,
   landing,
@@ -20,6 +21,7 @@ export function crewHost({
   folders,
 }: {
   dataDir: string;
+  copiesDir?: string | undefined;
   version: string;
   built: string;
   landing?: HostCapabilities["landing"];
@@ -36,6 +38,7 @@ export function crewHost({
       // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
       packaged: true,
       userDataDir: dataDir,
+      ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
       appDir: built,
       resourcesDir: join(built, "resources"),
     },

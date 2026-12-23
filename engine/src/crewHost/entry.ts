@@ -14,6 +14,7 @@ const BUILT = fileURLToPath(new URL(".", import.meta.url));
 /** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
 export const startEngine: StartEngine = async ({
   dataDir,
+  copiesDir,
   claudeFolder,
   version,
   texts,
@@ -34,6 +35,7 @@ export const startEngine: StartEngine = async ({
     firstStart(dataDir, claudeFolder);
     const host = crewHost({
       dataDir,
+      copiesDir,
       version,
       built: BUILT,
       say,

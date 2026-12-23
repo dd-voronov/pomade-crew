@@ -75,6 +75,12 @@ describe("Crew as the core's host", () => {
     expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
   });
 
+  it("names the core the folder of its working copies, when Crew gives one", () => {
+    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+    expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");
+    expect(crewHost(given).app).not.toHaveProperty("workingCopiesDir");
+  });
+
   it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
     const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
     const folders = {

@@ -2,7 +2,7 @@
 // memory and processor time are one group's. A group that is gone has its engine stopped; its data stays. Each engine reads
 // its group's standing directions from Crew's files, and hears when they changed.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
@@ -15,8 +15,13 @@ import { engineLanding } from "./landing.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
+/** In a group's folder there. Pomade neither searches nor watches a `.pomade` folder, wherever it lies. */
+const DATA = ".pomade/data";
+const COPIES = ".pomade/worktrees";
 const AGENT_FOLDER = "Agents/Crew-agent";
-/** In the engine's own folder, which goes with the group's work. */
+/** Its presence tells Pomade that the folder belongs to an app, which keeps it off the list of agents. */
+const APP_FOLDER_FILE = ".app-folder";
+/** In the engine's data, which goes with the group's work. */
 const HOLD_FILE = "crew-restart.json";
 
 type Kept = { group: Group; directions: GroupDirections; hold?: GroupHold; engine?: Engine; failed?: string };
@@ -61,6 +66,15 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     return join(all, groupId);
   };
 
+  /** The crew's Claude Code folder, one for all groups. */
+  const agentFolder = (): string => {
+    const folder = join(workspace, AGENT_FOLDER);
+    mkdirSync(folder, { recursive: true });
+    const mark = join(folder, APP_FOLDER_FILE);
+    if (!existsSync(mark)) writeFileSync(mark, "");
+    return folder;
+  };
+
   const directionsChanged = (): void => {
     for (const { directions } of kept.values()) directions.changed();
   };
@@ -87,11 +101,12 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     const since = Date.now();
     try {
       const startEngine = await (loaded ??= load());
-      const dataDir = folderOf(id);
+      const folder = folderOf(id);
+      const dataDir = join(folder, DATA);
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
       each.engine = engine;
       each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);

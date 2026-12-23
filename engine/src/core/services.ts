@@ -169,7 +169,7 @@ export async function createServices(
   } = {},
 ): Promise<CoreServices> {
   const startTimings = new StartTimings();
-  const paths = appPathsFor(host.app.userDataDir);
+  const paths = appPathsFor(host.app.userDataDir, host.app.workingCopiesDir);
   // Refuse before account warming, shell probes, counters or any service writes.
   assertSavedDataCompatible(paths.userData);
   startTimings.mark("saved-data-check");

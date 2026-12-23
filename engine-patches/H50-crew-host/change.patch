@@ -22,10 +22,10 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38a6c892be
+index 0000000000000000000000000000000000000000..5d4c3d908600acac5ae6545c81ca8e31165f8280
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,94 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
@@ -103,6 +103,12 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +    expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
 +  });
 +
++  it("names the core the folder of its working copies, when Crew gives one", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");
++    expect(crewHost(given).app).not.toHaveProperty("workingCopiesDir");
++  });
++
 +  it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
 +    const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
 +    const folders = {
@@ -116,10 +122,10 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe618f410877
+index 0000000000000000000000000000000000000000..1ec8111f113959b5e8663f60d523099d1260c66e
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,66 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -136,6 +142,7 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
 +export const startEngine: StartEngine = async ({
 +  dataDir,
++  copiesDir,
 +  claudeFolder,
 +  version,
 +  texts,
@@ -156,6 +163,7 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +    firstStart(dataDir, claudeFolder);
 +    const host = crewHost({
 +      dataDir,
++      copiesDir,
 +      version,
 +      built: BUILT,
 +      say,
@@ -239,10 +247,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2ed29eef59
+index 0000000000000000000000000000000000000000..4494e2448a7bf7dd413519fb63db676fa9848cb5
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,64 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -256,6 +264,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 + */
 +export function crewHost({
 +  dataDir,
++  copiesDir,
 +  version,
 +  built,
 +  landing,
@@ -265,6 +274,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +  folders,
 +}: {
 +  dataDir: string;
++  copiesDir?: string | undefined;
 +  version: string;
 +  built: string;
 +  landing?: HostCapabilities["landing"];
@@ -281,6 +291,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +      // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
 +      packaged: true,
 +      userDataDir: dataDir,
++      ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
 +      appDir: built,
 +      resourcesDir: join(built, "resources"),
 +    },

@@ -103,6 +103,8 @@ export type EngineLanding = {
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
   dataDir: string;
+  /** The folder of its working copies, on the same volume; without it they lie in `dataDir`. */
+  copiesDir?: string;
   /** The Claude Code folder its agents run and sign in with. Never deleted, whatever happens to the sign-in. */
   claudeFolder: string;
   /** Crew's version. */

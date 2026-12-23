@@ -77,7 +77,8 @@ describe("the engines of the groups", () => {
     const { engines, starts, load } = standIn();
     await engines.follow([QUIZ, SHOP]);
     const data = join(workspace, "Apps/pomade-crew/engine");
-    expect(starts.map(({ dataDir }) => dataDir)).toEqual([join(data, "g-quiz"), join(data, "g-shop")]);
+    expect(starts.map(({ dataDir }) => dataDir)).toEqual([join(data, "g-quiz/.pomade/data"), join(data, "g-shop/.pomade/data")]);
+    expect(starts.map(({ copiesDir }) => copiesDir)).toEqual([join(data, "g-quiz/.pomade/worktrees"), join(data, "g-shop/.pomade/worktrees")]);
     expect(new Set(starts.map(({ claudeFolder }) => claudeFolder))).toEqual(new Set([join(workspace, "Agents/Crew-agent")]));
     expect(starts.map(({ texts }) => texts.crewmate())).toEqual(["g-quiz", "g-shop"]);
     expect(load).toHaveBeenCalledTimes(1);
@@ -86,6 +87,15 @@ describe("the engines of the groups", () => {
       { groupId: "g-quiz", name: "Quiz", status: "running", waiting: [], ...FACTS },
       { groupId: "g-shop", name: "Shop", status: "running", waiting: [], ...FACTS },
     ]);
+  });
+
+  it("marks the crew's agent folder as an app's, and adds the mark when it is gone", async () => {
+    const mark = join(workspace, "Agents/Crew-agent/.app-folder");
+    await standIn().engines.follow([QUIZ]);
+    expect(readFileSync(mark, "utf8")).toBe("");
+    rmSync(mark);
+    await standIn().engines.follow([QUIZ]);
+    expect(readFileSync(mark, "utf8")).toBe("");
   });
 
   it("starts them one after the other, and tells which has not started yet", async () => {
@@ -108,7 +118,7 @@ describe("the engines of the groups", () => {
     expect(engines.states().map(({ name }) => name)).toEqual(["Quizzes", "Shop"]);
     await engines.follow([SHOP]);
     expect(starts).toHaveLength(2);
-    expect(running).toEqual(new Set([join(workspace, "Apps/pomade-crew/engine/g-shop")]));
+    expect(running).toEqual(new Set([join(workspace, "Apps/pomade-crew/engine/g-shop/.pomade/data")]));
   });
 
   it("goes on with one lane, a group or all, and says when no such engine runs", async () => {
@@ -127,7 +137,7 @@ describe("the engines of the groups", () => {
   });
 
   it("keeps the others when one does not start, and tells why", async () => {
-    const { engines } = standIn(({ dataDir }) => (dataDir.endsWith("g-quiz") ? Promise.reject(new Error("the disk is full")) : Promise.resolve()));
+    const { engines } = standIn(({ dataDir }) => (dataDir.includes("g-quiz") ? Promise.reject(new Error("the disk is full")) : Promise.resolve()));
     await engines.follow([QUIZ, SHOP]);
     expect(engines.states()).toMatchObject([{ status: "failed", reason: "the disk is full" }, { status: "running" }]);
     expect(said.join("\n")).toContain("Quiz: the engine did not start: the disk is full");
@@ -135,7 +145,7 @@ describe("the engines of the groups", () => {
 
   it("stops them all, one that was still starting too, and starts no more", async () => {
     let go = (): void => {};
-    const { engines, starts, running } = standIn(({ dataDir }) => (dataDir.endsWith("g-shop") ? new Promise((resolve) => (go = resolve)) : Promise.resolve()));
+    const { engines, starts, running } = standIn(({ dataDir }) => (dataDir.includes("g-shop") ? new Promise((resolve) => (go = resolve)) : Promise.resolve()));
     void engines.follow([QUIZ, SHOP, { id: "g-ios", name: "iOS", projects: [] }]);
     await vi.waitFor(() => expect(starts).toHaveLength(2));
     const stopped = engines.stop();

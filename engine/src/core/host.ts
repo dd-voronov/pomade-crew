@@ -41,6 +41,12 @@ export type HostAppInfo = {
   readonly packaged: boolean;
   /** Root the core stores everything under (see paths.ts). */
   readonly userDataDir: string;
+  /**
+   * The one folder for every working copy, on the volume of `userDataDir`:
+   * `tasks`, `pool`, `seeds` and `trash` in it (`appPathsFor`). Absent, they
+   * are folders of `userDataDir`.
+   */
+  readonly workingCopiesDir?: string;
   /** The app bundle root, for resolving the packaged self-source tree. */
   readonly appDir: string;
   /** The packaged resources root the self-source bundle sits under. */

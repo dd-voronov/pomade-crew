@@ -64,6 +64,7 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `files.findByName`, `project.list` | the files a card or a reply names, looked for once when it is sent; in a Pomade without the call, and when it does not answer in 3 seconds, the names stay plain text | `files.read`, `project.read` |
 | backend | `state.get` | the model of each level and the agents that may be crewmates, as the settings keep them | none |
 | backend | `apps.call` of `pomade-agents`: `roster.options`, `models.choose` | what the project's agents can run, and the one with room for a crewmate's model ([modules/tasks](modules/tasks.md), "What a crewmate runs on") | none; the manifest's `calls` |
+| backend, `sessions` is `own` | `apps.call` of `pomade-agents`: `limits.list`, `models.choose` | which account is the crew's, by its e-mail, and which models of the table have room on it ("The crew's own agent") | none; the manifest's `calls` |
 | backend | `agentTabs.sendText` | an answer or a message, typed into the agent's session; a crewmate's report, typed into the session that started it | `agentTabs.write` |
 | backend | `agentTabs.launch` | a crewmate's tab, in the background, on its model and effort, marked `crewmate` | `tabs.open` |
 | backend | `agentTabs.launch`, `agentTabs.resume` with `groupId` | the session of a group's first mate ([modules/first-mate](modules/first-mate.md)) | `tabs.open` |
@@ -113,7 +114,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -136,12 +137,13 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves two methods, `engine.state` and `engine.continue`. Crew's screens and commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue` and the `account.*` methods. Crew's screens and commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/`, which git leaves out. When its group is gone it is
 stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`, which
-the engine never deletes: signing out clears the login alone (patch `H03`).
+the engine never deletes: signing out clears the login alone (patch `H03`). What the engines share of it is
+"The crew's own agent" below.
 
 When Pomade was closed, all of a group's work waits for the Owner: no turn, no wake, no timer, nothing delivered to its
 first mate, until `engine.continue` (all groups, one group, or one crewmate or first mate) or the Owner's own message to
@@ -182,8 +184,8 @@ goes. Change the words or the taken files only with every edit saved in a patch.
 `src/engine/contract.ts` types the engine's one entry, `engine/src/crewHost/entry.ts`, for both sides. Crew's type check and lint
 leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infinitary's host seam:
 
-- What `engine/src/crewHost/host.ts` does not give is off: windows, the built-in browser, voice, screen capture, the
-  Keychain, updates.
+- What `engine/src/crewHost/host.ts` does not give is off: windows, the built-in browser, voice, screen capture,
+  updates.
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
@@ -199,6 +201,31 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
   opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
   answers are `src/backend/engine/folders.ts`).
+
+### The crew's own agent
+
+`src/backend/engine/crewAgent.ts` holds what every engine takes from `Agents/Crew-agent/`: one login, one set of instructions,
+one table of models. The types are in `src/engine/contract.ts` and `src/engine/api.ts`.
+
+- **The folder:** Crew reports it to the Agents app as its own (`provider.reportAgent` with `folder`) at each connection and
+  each `provider.ready`, and writes a first `CLAUDE.md` there only after that app took the report and only where there is
+  none (`agentFolder.ts`).
+- **Sign-in:** `account.signIn` answers with a link, `account.code` takes the code its page shows, `account.cancel` gives up,
+  `account.signOut` takes out the login alone, and `account.read` tells the state (`account.ts`). Claude Code does it by its own
+  commands and keeps the login; no code of Crew's reads it. After a change every engine drops what stood on the old login. The
+  event `account.changed` carries nothing. The e-mail is in memory and in the answer, never in a file or a log.
+- **Instructions** (`instructions.ts`; patch `H04`): the `CLAUDE.md` of the crew's folder, of the workspace, of the folders on
+  the way and of the project, in this order, with their `@imports` to four hops and none from code; `AGENTS.md` where a
+  folder has only that. A crewmate has them in its session, the first mate has the first two as `crew_instructions` in
+  its context. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
+  those of `Agents/Crew-agent/settings.json` (patch `H05`).
+- **Models** (`models.ts`; patch `H07`): the table of Settings, and a row for the first mates (`firstMateModel` in Crew's state)
+  that follows Hard until it is saved. Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
+  Crew finds the account by its e-mail in `limits.list` and calls `models.choose` with the agents on it. A used-up model
+  counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself at the
+  reset or when the limit is lifted. When that app is off, silent or does not know the account, the table alone holds.
+- **Limits** (patch `H08`): what a session is told of the account goes to the engines of all groups, also to one that
+  starts later, and stands once in `account.read` until its reset or another login.
 
 ### Landing
 

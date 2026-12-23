@@ -1,6 +1,30 @@
 // All that Crew knows of the engine: what it gives one to start, and what it may ask of one that runs. The engine's
 // entry (`engine/src/crewHost/entry.ts`) is typed by this file, and nothing else of either side crosses.
 
+/** A task's approved work: the branch `branch` of the repository `repoDir`, which stands at `head`. */
+export type EngineWork = {
+  repoDir: string;
+  branch: string;
+  /** The branch it lands on, by name. */
+  into: string;
+  head: string;
+  /** The task's title. */
+  title?: string;
+  /** The whole commit message; without one Crew writes it. */
+  message?: string;
+};
+
+/** The version `head` is on main as the commit `sha`, whose one parent is `from`. */
+export type EngineLanded = { head: string; sha: string; from: string };
+
+/** Crew's hand in landing local work. */
+export type EngineLanding = {
+  /** Puts it on main as one commit, once however often it is asked. Rejects with the reason; then nothing changed. */
+  land: (work: EngineWork) => Promise<{ sha: string; from: string }>;
+  /** What landed so and is on main now. */
+  landed: (repoDir: string) => Promise<EngineLanded[]>;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -9,6 +33,8 @@ export type EngineStart = {
   claudeFolder: string;
   /** Crew's version. */
   version: string;
+  /** Lands local work; without it the engine merges as Infinitary does. */
+  landing?: EngineLanding;
   say: (words: string) => void;
 };
 

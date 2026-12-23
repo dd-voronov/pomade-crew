@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
 import type { Engine, StartEngine } from "../../engine/contract.ts";
+import { engineLanding } from "./landing.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 const AGENT_FOLDER = "Agents/Crew-agent";
@@ -58,7 +59,10 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
     const since = Date.now();
     try {
       const startEngine = await (loaded ??= load());
-      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, say: (words) => say(`${name}: ${words}`) });
+      const dataDir = folderOf(id);
+      const tell = (words: string): void => say(`${name}: ${words}`);
+      const landing = engineLanding({ state: join(dataDir, "landings"), say: tell });
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, landing, say: tell });
       each.engine = engine;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {

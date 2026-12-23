@@ -177,6 +177,8 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     screens.stop();
     files.stop();
     lock.stop();
+    // What it is writing now is in the folder that goes.
+    await lock.refresh();
     host.close();
     await rm(tmp, { recursive: true, force: true });
   }

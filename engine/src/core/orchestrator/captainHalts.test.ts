@@ -12,6 +12,7 @@ import {
   intentOf,
   reboot,
 } from "../../../tests/helpers/crewHarness";
+import { deferred } from "../../../tests/helpers/deferred";
 import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 import { heldSteerText } from "../pi/crewTools";
 import { attachRestartHold, type CaptainHeld, type RestartHold } from "../restartHold";
@@ -49,9 +50,13 @@ function mate(): FakeCrewmate & { stops: SafeStop[] } {
   return Object.assign(crewmate, { stops });
 }
 
-/** Two crewmates in the middle of their first turn, under a host that holds what it is told to. */
-async function atWork() {
+/**
+ * Two crewmates in the middle of their first turn, under a host that holds
+ * what it is told to; still preparing it while `install` is not done.
+ */
+async function atWork(install?: Promise<{ outcome: "skipped" }>) {
   const over = clockedSetup(fakeCrewmate());
+  if (install) vi.mocked(over.workspace.installDependencies).mockReturnValue(install);
   const inbox = new InboxStore(over.db, { now: hostClock });
   const tasks = new TaskService({ db: over.db, strict: true, now: hostClock });
   const held = new Map<string, CaptainHeld>();
@@ -271,6 +276,24 @@ it("a turn that begins by itself on a held lane is ended too", async () => {
   at.first.emit({ type: "continuation_started" });
   expect(at.busy(at.publish)).toBe(true);
   expect(at.first.stops).toHaveLength(2);
+  await at.supervisor.disposeAll();
+});
+
+it.each([
+  "paused",
+  "stopped",
+] as const)("a turn still being prepared does not begin once %s, and goes whole on Continue", async (as) => {
+  const install = deferred<{ outcome: "skipped" }>();
+  const at = await atWork(install.promise);
+  const prompts = () => at.mates.flatMap(({ promptCalls }) => promptCalls).join("\n");
+  at.halt(as, at.publish);
+  install.resolve({ outcome: "skipped" });
+  await settle();
+  await at.hour();
+  expect(prompts()).toContain("Start Measure");
+  expect(prompts()).not.toContain("Start Publish");
+  at.goOn(at.publish);
+  await vi.waitFor(() => expect(prompts()).toContain("Start Publish"));
   await at.supervisor.disposeAll();
 });
 

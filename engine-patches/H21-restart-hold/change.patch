@@ -27,10 +27,10 @@ index b1faffdb7865de8062ffc69faf495df00275bf45..e4586506e2a17ff9d7d72020cf94bf31
     * back to this computer's loopback address, at the port `to` names
 diff --git a/src/core/orchestrator/captainHalts.test.ts b/src/core/orchestrator/captainHalts.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a0d85a4d18f4dc6f5cebdd8d696e7a3a2b9be4e
+index 0000000000000000000000000000000000000000..b4196290516d529c8d5ff4e2840dd10b08b27a54
 --- /dev/null
 +++ b/src/core/orchestrator/captainHalts.test.ts
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,304 @@
 +/**
 + * The captain's Pause and Stop (`CaptainHalts`): the host holds a lane that
 + * is at work, and each case reads what became of its turn and its client.
@@ -45,6 +45,7 @@ index 0000000000000000000000000000000000000000..7a0d85a4d18f4dc6f5cebdd8d696e7a3
 +  intentOf,
 +  reboot,
 +} from "../../../tests/helpers/crewHarness";
++import { deferred } from "../../../tests/helpers/deferred";
 +import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 +import { heldSteerText } from "../pi/crewTools";
 +import { attachRestartHold, type CaptainHeld, type RestartHold } from "../restartHold";
@@ -82,9 +83,13 @@ index 0000000000000000000000000000000000000000..7a0d85a4d18f4dc6f5cebdd8d696e7a3
 +  return Object.assign(crewmate, { stops });
 +}
 +
-+/** Two crewmates in the middle of their first turn, under a host that holds what it is told to. */
-+async function atWork() {
++/**
++ * Two crewmates in the middle of their first turn, under a host that holds
++ * what it is told to; still preparing it while `install` is not done.
++ */
++async function atWork(install?: Promise<{ outcome: "skipped" }>) {
 +  const over = clockedSetup(fakeCrewmate());
++  if (install) vi.mocked(over.workspace.installDependencies).mockReturnValue(install);
 +  const inbox = new InboxStore(over.db, { now: hostClock });
 +  const tasks = new TaskService({ db: over.db, strict: true, now: hostClock });
 +  const held = new Map<string, CaptainHeld>();
@@ -304,6 +309,24 @@ index 0000000000000000000000000000000000000000..7a0d85a4d18f4dc6f5cebdd8d696e7a3
 +  at.first.emit({ type: "continuation_started" });
 +  expect(at.busy(at.publish)).toBe(true);
 +  expect(at.first.stops).toHaveLength(2);
++  await at.supervisor.disposeAll();
++});
++
++it.each([
++  "paused",
++  "stopped",
++] as const)("a turn still being prepared does not begin once %s, and goes whole on Continue", async (as) => {
++  const install = deferred<{ outcome: "skipped" }>();
++  const at = await atWork(install.promise);
++  const prompts = () => at.mates.flatMap(({ promptCalls }) => promptCalls).join("\n");
++  at.halt(as, at.publish);
++  install.resolve({ outcome: "skipped" });
++  await settle();
++  await at.hour();
++  expect(prompts()).toContain("Start Measure");
++  expect(prompts()).not.toContain("Start Publish");
++  at.goOn(at.publish);
++  await vi.waitFor(() => expect(prompts()).toContain("Start Publish"));
 +  await at.supervisor.disposeAll();
 +});
 +

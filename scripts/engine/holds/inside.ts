@@ -203,12 +203,13 @@ async function killedInMidTurn(): Promise<void> {
   await until("Pomade holds the Mac no longer", 5, () => world.fake.powerHold === null && world.fake.workingAgents.length === 0);
   await wait(1500);
   say(`   1.5 s after the kill: ${claudes().length} claude, ${commands().length} commands, ${helpers().length} helpers of the backend's`);
+  const left = new Set([...claudes(), ...commands()].map(({ pid }) => pid));
 
   await world.pomade("run-2");
   Object.assign(asked, { crewmate: 0, firstMate: 0 });
   await world.start();
-  expect("what the killed backend left is ended at the next start", claudes().length + commands().length === 0);
-  if (NOT_GONE()) say(`   ${NOT_GONE()}`);
+  // By process id: the engine that starts has a `claude` of its own list the models.
+  expect("what the killed backend left is ended at the next start", left.size > 0 && !processes().some(({ pid }) => left.has(pid)));
   await wait(STILL_MS);
   expect(`Pomade was closed: nothing moved in ${STILL_MS / 1000} s (${JSON.stringify(asked)})`, asked.crewmate + asked.firstMate === 0 && claudes().length === 0);
   const waiting = (await world.state()).waiting ?? [];

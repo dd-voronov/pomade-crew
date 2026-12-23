@@ -1,4 +1,8 @@
-// How the work of the crew's own sessions lands, on the screen: the copies of private files that a merge leaves out.
+// How the work of the crew's own sessions lands, on the screen: the copies of private files that a merge leaves out, and
+// what the crew may do in a project.
+
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -92,5 +96,29 @@ test("the part fits a narrow tab", async ({ page }, info) => {
       expect(await part.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
     },
     withMerge,
+  );
+});
+
+test("a project set to read-only is locked by the time the choice is on the screen, and open again the same way", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async ({ lock, screen: open, engine }) => {
+      const root = lock.folders().find(({ path }) => path.endsWith("quizlab"))?.path ?? "";
+      expect(root).not.toBe("");
+      const screen = await open();
+      await screen.getByRole("button", { name: "Group", exact: true }).click();
+      const choice = screen.getByRole("region", { name: /^Group:/ }).getByRole("combobox", { name: "QuizLab" });
+      // A folder without git is closed until it is opened.
+      await expect(choice).toHaveValue("read-only");
+      await choice.selectOption("open");
+      await expect(choice).toHaveValue("open");
+      expect(lock.lockOf(join(root, "new.md"))).toBeUndefined();
+      await choice.selectOption("read-only");
+      await expect(choice).toBeEnabled();
+      await expect(choice).toHaveValue("read-only");
+      expect(lock.lockOf(join(root, "new.md"))).toBe(root);
+      expect(engine.asked.filter(([request]) => request === "inf:task:steer")).toEqual([]);
+    },
+    (_engine, workspace) => void mkdir(join(workspace, "Projects/quizlab"), { recursive: true }),
   );
 });

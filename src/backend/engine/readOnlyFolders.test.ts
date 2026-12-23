@@ -141,6 +141,22 @@ test("a group with nothing to lock has no sandbox, so browsers start there", asy
   expect(lock.isUnlockedIn(worktree)).toBe(false);
 });
 
+test("a project that is opened is told, once, and none at the start or when one is locked", async () => {
+  const { root, git, group, quiz, notes, state } = await world();
+  let opened = 0;
+  const lock = readOnlyLock({ workspace: root, engineFolder: join(root, "engine-data"), state, projects: () => group.projects, git, opened: () => void (opened += 1), say: () => {} });
+  const choose = async (project: typeof quiz, access: "open" | "read-only"): Promise<number> => {
+    await setAccess({ workspace: root, git }, project, access);
+    await lock.refresh();
+    return opened;
+  };
+  await lock.refresh();
+  expect(await choose(quiz, "read-only")).toBe(0);
+  expect(await choose(notes, "open")).toBe(1);
+  await lock.refresh();
+  expect(await choose(quiz, "open")).toBe(2);
+});
+
 test("a path with a quote or a bracket is one path in the profile", () => {
   const text = sandboxProfile([{ path: '/w/a "b") (allow', open: [] }], []);
   expect(text).toContain('(subpath "/w/a \\"b\\") (allow")');

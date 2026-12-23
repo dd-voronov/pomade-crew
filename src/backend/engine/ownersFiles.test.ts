@@ -11,17 +11,18 @@ import { groupDocuments } from "../groupDocuments.ts";
 import { ownersFiles } from "./ownersFiles.ts";
 
 const CALLER = { from: APP_ID };
-const GROUP = { id: "g-quiz", name: "Quiz", projects: [] };
+const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "p-notes", name: "Notes", root: "notes" }] };
 let workspace = "";
 let files: ReturnType<typeof ownersFiles> | undefined;
 const reread = vi.fn();
+const accessChanged = vi.fn(() => Promise.resolve());
 const publish = vi.fn(() => Promise.resolve());
 beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), "crew-owners-files-"));
   mkdirSync(join(workspace, "Apps/pomade-crew/groups/g-quiz"), { recursive: true });
   reread.mockClear();
   publish.mockClear();
-  files = ownersFiles({ workspace, git: gitOf(), documents: groupDocuments(workspace), groups: () => Promise.resolve({ groups: [GROUP], ungrouped: [] }), reread, say: () => {} });
+  files = ownersFiles({ workspace, git: gitOf(), documents: groupDocuments(workspace), groups: () => Promise.resolve({ groups: [GROUP], ungrouped: [] }), reread, accessChanged, say: () => {} });
   files.connected({ events: { publish } } as never);
 });
 afterEach(() => {
@@ -75,5 +76,18 @@ describe("the Owner's hand on what the agents read", () => {
     expect(cards?.chosen("change-group-document", body("Ship on Fridays."))).toContain("Crew put the wording");
     expect(readFileSync(at("GROUP.md"), "utf8")).toBe("# Quiz\n\nShip on Mondays.\n");
     expect(cards?.chosen("change-group-document", body("Ship on Fridays."))).toContain("Crew did not change");
+  });
+});
+
+describe("the Owner's choice of what the crew may do in a project", () => {
+  it("is answered once the crew works by it", async () => {
+    let hold = (): void => {};
+    accessChanged.mockImplementationOnce(() => new Promise<void>((done) => (hold = done)));
+    let answered = false;
+    const choosing = call("groups.setAccess", { projectId: "p-notes", access: "open" }).finally(() => (answered = true));
+    await vi.waitFor(() => expect(accessChanged).toHaveBeenCalledTimes(1));
+    expect(answered).toBe(false);
+    hold();
+    expect(await choosing).toMatchObject({ status: "ok", projects: [{ id: "p-notes", access: "open", worksIn: "folder" }] });
   });
 });

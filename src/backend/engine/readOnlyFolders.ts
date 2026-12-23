@@ -45,6 +45,8 @@ export type ReadOnlyLockOptions = {
   state: string;
   projects: () => readonly GroupProject[];
   git: Pick<Git, "repoProblem">;
+  /** A project that was locked is open for work: tasks may wait for it. */
+  opened?: () => void;
   say: (words: string) => void;
   platform?: NodeJS.Platform;
 };
@@ -104,7 +106,7 @@ export function sandboxProfile(folders: readonly LockedFolder[], own: readonly s
   ].join("\n");
 }
 
-export function readOnlyLock({ workspace, engineFolder, state, projects, git, say, platform = process.platform }: ReadOnlyLockOptions): ReadOnlyLock {
+export function readOnlyLock({ workspace, engineFolder, state, projects, git, opened, say, platform = process.platform }: ReadOnlyLockOptions): ReadOnlyLock {
   let locked: LockedFolder[] = [];
   let browsers = new Set<string>();
   let retry: NodeJS.Timeout | undefined;
@@ -143,6 +145,7 @@ export function readOnlyLock({ workspace, engineFolder, state, projects, git, sa
       }),
     );
     const open = [...all.filter((_, at) => !closed[at]).map(({ path }) => path), realOf(engineFolder)];
+    const before = locked;
     locked = all.filter((_, at) => closed[at]).map(({ path }) => ({ path, open: open.filter((each) => each !== path && isInside(path, each)) }));
     browsers = new Set(projects().flatMap((project) => (runsBrowsers(workspace, project) ? [project.id] : [])));
     try {
@@ -152,6 +155,7 @@ export function readOnlyLock({ workspace, engineFolder, state, projects, git, sa
       say(`the lock of the read-only projects was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (failed) retry = setTimeout(() => void refresh(), RETRY_MS).unref();
+    if (before.some(({ path }) => open.includes(path))) opened?.();
   };
 
   /** The project whose folder, or whose worktree, `cwd` is in. */

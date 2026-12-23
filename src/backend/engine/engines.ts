@@ -138,6 +138,8 @@ export type Engines = {
   ask: (request: string, args: readonly unknown[]) => Promise<unknown> | undefined;
   /** The standing directions were changed by the Owner's hand. */
   rereadDirections: () => void;
+  /** The Owner chose what the crew may do in a project. The locks are what they chose when it ends. */
+  accessChanged: () => Promise<void>;
   /** Another login is in the crew's folder, or none. */
   loginReplaced: () => void;
   stop: () => Promise<void>;
@@ -248,7 +250,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const clearing = (each.clearing = engineClearing({ state: join(dataDir, "left-out"), workspace, git }));
-      const lock = (each.lock = readOnlyLock({ workspace, engineFolder: folder, state: join(dataDir, "read-only"), projects: () => each.group.projects, git, say: told }));
+      const lock = (each.lock = readOnlyLock({ workspace, engineFolder: folder, state: join(dataDir, "read-only"), projects: () => each.group.projects, git, opened: () => places.look(id), say: told }));
       // Before anybody works.
       await lock.refresh();
       const nameOf = (path: string): string => each.group.projects.find(({ root }) => realOf(join(workspace, root)) === realOf(path))?.name ?? basename(path);
@@ -354,6 +356,9 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     },
     ask: (request, args) => [...kept.values()].find(({ engine }) => engine)?.engine?.ask(request, args),
     rereadDirections: directionsChanged,
+    async accessChanged() {
+      await Promise.all([...kept.values()].flatMap(({ lock }) => lock?.refresh() ?? []));
+    },
     running: () =>
       (order ?? []).flatMap((id): RunningGroup[] => {
         const { group, engine, hold, projects: known, programs, clearing } = kept.get(id) ?? {};

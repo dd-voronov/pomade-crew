@@ -27,6 +27,8 @@ export type CrewPlaces = {
   of: (groupId: string) => EngineCrewPlaces;
   /** Who works in a group now; `undefined` once its engine ended. */
   heard: (groupId: string, now: EngineAtWork | undefined) => void;
+  /** Has the group's engine look again at what waits to start. */
+  look: (groupId: string) => void;
 };
 
 export function crewPlaces(limit: () => number): CrewPlaces {
@@ -79,5 +81,6 @@ export function crewPlaces(limit: () => number): CrewPlaces {
       for (const [key, place] of [...given]) if (place.groupId === groupId && (!now || working.get(groupId)?.has(place.taskId))) giveBack(key);
       free();
     },
+    look: (groupId) => hearing.get(groupId)?.(),
   };
 }

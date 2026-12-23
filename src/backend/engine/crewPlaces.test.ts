@@ -46,6 +46,15 @@ describe("the limit of crewmates over all groups", () => {
     expect(heard).toEqual(["shops", "apps"]);
   });
 
+  it("has one group look again, whatever it waits for", () => {
+    const places = crewPlaces(() => 1);
+    const heard: string[] = [];
+    for (const group of ["apps", "shops"]) places.of(group).onFree(() => void heard.push(group));
+    places.look("shops");
+    places.look("gone");
+    expect(heard).toEqual(["shops"]);
+  });
+
   it("takes back a place whose crewmate never began, and those of an engine that ended", () => {
     const places = crewPlaces(() => 1);
     places.of("apps").take("a-1", false);

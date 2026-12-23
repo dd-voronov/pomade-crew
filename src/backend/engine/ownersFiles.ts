@@ -8,7 +8,7 @@ import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
 import { DIRECTIONS_CHANGED } from "../../directions/api.ts";
 import type { EngineCardChoices } from "../../engine/contract.ts";
-import { GROUPS_CHANGED, type GroupList } from "../../groups/api.ts";
+import { GROUP_METHODS, GROUPS_CHANGED, type GroupList } from "../../groups/api.ts";
 import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import { DIRECTIONS_FILE, directionLists } from "../directionLists.ts";
 import { ownersDirections } from "../directionService.ts";
@@ -27,6 +27,8 @@ export type OwnersFilesOptions = {
   groups: () => Promise<GroupList>;
   /** The Owner kept, dismissed or deleted a direction: the engines read them again. */
   reread: () => void;
+  /** The Owner chose what the crew may do in a project; the crew works by it when this ends. */
+  accessChanged: () => Promise<void>;
   say: (words: string) => void;
 };
 
@@ -39,16 +41,23 @@ export type OwnersFiles = {
   stop: () => void;
 };
 
-export function ownersFiles({ workspace, git, documents, groups, reread, say }: OwnersFilesOptions): OwnersFiles {
+export function ownersFiles({ workspace, git, documents, groups, reread, accessChanged, say }: OwnersFilesOptions): OwnersFiles {
   let pomade: Pick<HostClient, "events"> | undefined;
   const tell = (event: string) => (): void => void pomade?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   const [groupsChanged, directionsChanged] = [tell(GROUPS_CHANGED), tell(DIRECTIONS_CHANGED)];
   const card = groupDocumentCard({ documents, changed: groupsChanged });
   const watching = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: (path) => path === null || basename(path) !== DIRECTIONS_FILE, read: groupsChanged }));
+  const service = groupService({ workspace, git, groups: { list: groups }, documents, changed: groupsChanged });
 
   return {
     handlers: {
-      ...groupService({ workspace, git, groups: { list: groups }, documents, changed: groupsChanged }),
+      ...service,
+      // The Owner is answered once it holds.
+      [GROUP_METHODS.setAccess]: async (params, context) => {
+        const answer = await (service[GROUP_METHODS.setAccess] as ApiHandler)(params, context);
+        await accessChanged();
+        return answer;
+      },
       ...ownersDirections({ lists: directionLists({ workspace }), group: async (groupId) => (await groups()).groups.find(({ id }) => id === groupId), changed: reread }),
     },
     cardsOf: (groupId) => ({

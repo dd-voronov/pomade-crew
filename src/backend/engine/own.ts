@@ -70,7 +70,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   };
   const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), say });
   const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
-  const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), say });
+  const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), accessChanged: () => engines.accessChanged(), say });
   const saidOnce = new Set<string>();
   const sayOnce = (words: string): void => {
     if (!saidOnce.has(words)) say(words);

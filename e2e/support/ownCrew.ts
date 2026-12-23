@@ -18,6 +18,7 @@ import { type FakeEngine, fakeEngine } from "../../src/backend/engine/engineCard
 import type * as Engines from "../../src/backend/engine/engines";
 import type * as LeftOutWork from "../../src/backend/engine/leftOutWork";
 import type * as OwnersFiles from "../../src/backend/engine/ownersFiles";
+import type * as ReadOnlyFolders from "../../src/backend/engine/readOnlyFolders";
 import type * as Screens from "../../src/backend/engine/screens";
 import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
@@ -39,6 +40,8 @@ export const GROUP = "g-shop";
 export type OwnCrew = {
   fake: FakeHost;
   engine: FakeEngine;
+  /** What the crew may not write to now. */
+  lock: ReadOnlyFolders.ReadOnlyLock;
   page: Page;
   panel: FrameLocator;
   /** The tab in front, once there is one. */
@@ -59,15 +62,18 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
-  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }] = await Promise.all([
+  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }] = await Promise.all([
     load<typeof Screens>("src/backend/engine/screens.ts"),
     load<typeof OwnersFiles>("src/backend/engine/ownersFiles.ts"),
     load<typeof Engines>("src/backend/engine/engines.ts"),
     load<typeof Terminals>("src/backend/engine/terminalsCrew.ts"),
     load<typeof LeftOutWork>("src/backend/engine/leftOutWork.ts"),
+    load<typeof ReadOnlyFolders>("src/backend/engine/readOnlyFolders.ts"),
   ]);
   const state = join(tmp, "app-state", manifest.id);
   const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, state, say: () => {} }), git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const lock = readOnlyLock({ workspace: tmp, engineFolder: join(tmp, engine.running.data), state: join(state, "read-only"), projects: () => projects, git: gitOf(), say: () => {} });
+  await lock.refresh();
   /** The choice as `clearing.ts` keeps it, for a branch that has none of these files yet. */
   const choose = (back: boolean) => (_task: string, chosen: readonly { path: string; hash: string }[]) => {
     const isChosen = (file: (typeof engine.leftOut)[number]): boolean => file.back !== back && chosen.some(({ path, hash }) => path === file.path && hash === file.hash);
@@ -76,7 +82,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     return found;
   };
   const leftOut = leftOutWork({ engineOf: () => ({ engine: engine.running.engine, clearing: { leftOut: () => engine.leftOut, putBack: choose(true), leaveOut: choose(false) } }), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
-  const files = ownersFiles({ workspace: tmp, git: gitOf(), documents: groupDocuments(tmp), groups: list, reread: () => {}, say: () => {} });
+  const files = ownersFiles({ workspace: tmp, git: gitOf(), documents: groupDocuments(tmp), groups: list, reread: () => {}, accessChanged: lock.refresh, say: () => {} });
   files.connected(host);
   const { goOn: sendOn, halt } = engine.running;
   // An engine's holds tell of every change.
@@ -105,6 +111,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     await use({
       fake,
       engine,
+      lock,
       page,
       panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
       tab: page.frameLocator('[data-testid^="tab-frame-"]:visible'),
@@ -115,6 +122,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     await relay.close();
     screens.stop();
     files.stop();
+    lock.stop();
     host.close();
     await rm(tmp, { recursive: true, force: true });
   }

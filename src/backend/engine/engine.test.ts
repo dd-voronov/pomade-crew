@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineBrowsers } from "../../engine/browsers.ts";
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
+import { gitOf } from "../git.ts";
+import { setAccess } from "../projectAccess.ts";
 import { NO_CARDS, NO_RECORDS } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions, runsOf } from "./sessions.ts";
@@ -141,6 +143,26 @@ describe("the engines of the groups", () => {
     await engines.follow([SHOP]);
     expect(starts).toHaveLength(2);
     expect(running).toEqual(new Set([join(workspace, "Apps/pomade-crew/engine/g-shop/.pomade/data")]));
+  });
+
+  it("has a choice of the Owner's about a project hold at once, and lets what waited for it look again", async () => {
+    mkdirSync(join(workspace, "notes"));
+    const notes = { id: "p-notes", name: "Notes", root: "notes" };
+    const { engines, starts } = standIn();
+    await engines.follow([{ ...QUIZ, projects: [notes] }, SHOP]);
+    const looked: string[] = [];
+    starts.forEach(({ crewPlaces }, at) => crewPlaces?.onFree(() => void looked.push(at === 0 ? "quiz" : "shop")));
+    const lockOf = (): string | undefined => starts[0]?.readOnly?.lockOf(join(realpathSync(workspace), "notes/new.md"));
+    expect(lockOf()).toBeDefined();
+    const place = { workspace, git: gitOf() };
+    await setAccess(place, notes, "open");
+    await engines.accessChanged();
+    expect([lockOf(), looked]).toEqual([undefined, ["quiz"]]);
+    await setAccess(place, notes, "read-only");
+    await engines.accessChanged();
+    expect(lockOf()).toBeDefined();
+    expect(looked).toEqual(["quiz"]);
+    await engines.stop();
   });
 
   it("goes on with one lane, a group or all, and says when no such engine runs", async () => {

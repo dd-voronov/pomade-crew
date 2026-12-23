@@ -559,8 +559,10 @@ project is in one group, so the choice holds for that group. `src/backend/engine
 - **File tools** are refused there, for the first mate, crewmates and their helpers.
 - **Shell commands** of every session of the group run in a macOS sandbox that lets them write nothing there, nor in Crew's record of
   the choices. The profile is a file for each project the session may work in, in `read-only/` of the engine's data, read at each command:
-  a choice holds from the next one on. When the file is missing, no command runs. A group with nothing read-only has no sandbox.
-- **Tasks** there may only answer, and nothing lands there.
+  a choice holds from the next one on: `groups.setAccess` and `work.choose` answer once the profiles are written. When the file is
+  missing, no command runs. A group with nothing read-only has no sandbox.
+- **Tasks** there may only answer, and nothing lands there. Once the project is opened, the engine looks at once at the tasks that waited
+  for it (`look` of `crewPlaces.ts`).
 
 A program with a sandbox of its own, such as a browser, Electron or a Swift build, does not start inside another. For a project whose
 checks need one the Owner sets `runsBrowsers`: its commands run without the sandbox, and `folderChanges.ts` compares the read-only

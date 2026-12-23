@@ -455,6 +455,10 @@ export type CrewSupervisorOptions = {
   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
   /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
   mergeRules?: import("./hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews (`HostCapabilities.outsideWaits`). */
+  outsideWaits?: import("./outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
+  crewPlaces?: import("./crewPlaces").HostCrewPlaces;
   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
   actionGate?: (
     taskId: string,

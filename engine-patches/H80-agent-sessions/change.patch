@@ -387,7 +387,7 @@ index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index 050bafe5de23d9fbef341bd3cf7ce02adb2c47da..4be02a3373916e0c66a0a014779c7ac086fa1b56 100644
+index 96ce40dacd7a498306745437679208739e5bb19d..446f5132cf25d169da23e6215096d98dd462389e 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
 @@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
@@ -398,7 +398,7 @@ index 050bafe5de23d9fbef341bd3cf7ce02adb2c47da..4be02a3373916e0c66a0a014779c7ac0
  import { tellAtWork } from "./atWork";
  import { firstStart } from "./firstStart";
  import { crewHost } from "./host";
-@@ -84,6 +85,7 @@ export const startEngine: StartEngine = async ({
+@@ -90,6 +91,7 @@ export const startEngine: StartEngine = async ({
    const unlook = events.subscribe((channel) => {
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
@@ -406,7 +406,7 @@ index 050bafe5de23d9fbef341bd3cf7ce02adb2c47da..4be02a3373916e0c66a0a014779c7ac0
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
      facts: () =>
-@@ -93,6 +95,16 @@ export const startEngine: StartEngine = async ({
+@@ -99,6 +101,17 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),
@@ -418,6 +418,7 @@ index 050bafe5de23d9fbef341bd3cf7ce02adb2c47da..4be02a3373916e0c66a0a014779c7ac0
 +        live: () => own.run(() => sessions.mate.live()),
 +        result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
 +        picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
++        fresh: () => own.run(() => sessions.mate.fresh()),
 +      },
 +    },
      ask: (request, args) =>

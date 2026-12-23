@@ -73,6 +73,39 @@ export type EngineMergeRules = {
 /** The same reason twice: for the Owner's card, and for an agent. */
 export type EngineMergeRefused = { card: string; agent: string };
 
+/** What Crew does itself when the Owner presses an action on a card of the first mate's. */
+export type EngineCardChoices = {
+  /** Why a card with these actions cannot be shown, a sentence for the first mate. */
+  refusal: (actionIds: readonly string[], body: string) => string | undefined;
+  /** The Owner pressed it on the card with this body: what came of it, for the first mate; undefined when it is not Crew's. Never throws. */
+  chosen: (actionId: string, body: string) => string | undefined;
+};
+
+/** A task of another group. `name` says whose, such as `QUIZ-12 of Apps`. */
+export type EngineOutsideTask = { id: string; name: string };
+
+/** Which tasks wait for tasks of other groups. Crew keeps it, since no engine knows another's tasks. */
+export type EngineOutsideWaits = {
+  /** Undefined: these words name no task of another group. */
+  find: (ref: string) => EngineOutsideTask | { refusal: string } | undefined;
+  /** Why it cannot wait for it, a sentence for the first mate; undefined once it does. */
+  add: (taskId: string, task: EngineOutsideTask) => string | undefined;
+  /** False: there was no such wait. */
+  remove: (taskId: string, id: string) => boolean;
+  /** What a task still waits for. `gone`: why it will never be done; such a wait stands until it is removed. */
+  of: (taskId: string) => readonly (EngineOutsideTask & { gone?: string })[];
+  /** Hears each wait that is over or never will be, once, after a restart too. */
+  onEnd: (hear: (end: { taskId: string; task: EngineOutsideTask; gone?: string }) => void) => void;
+};
+
+/** The one limit of crewmates over all groups. */
+export type EngineCrewPlaces = {
+  /** Gives the task a place, or says why it waits. A start the Owner pressed always gets one. */
+  take: (taskId: string, byOwner: boolean) => string | undefined;
+  /** Hears that a place may be free which this group was refused. */
+  onFree: (hear: () => void) => void;
+};
+
 /** How the Owner keeps a lane still: its turn ended after the present step, or at once with all it had running. */
 export type LaneHeld = "paused" | "stopped";
 
@@ -250,6 +283,12 @@ export type EngineStart = {
   directions?: EngineDirections;
   /** Without them a small model reads the directions at each merge. */
   mergeRules?: EngineMergeRules;
+  /** Without them each choice on a card goes back to its author alone. */
+  cardChoices?: EngineCardChoices;
+  /** Without them a task waits only for tasks of its own group. */
+  outsideWaits?: EngineOutsideWaits;
+  /** Without it as many crewmates start as there is work. */
+  crewPlaces?: EngineCrewPlaces;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
@@ -357,8 +396,13 @@ export type EngineSessions = {
   };
 };
 
+/** A task as another group's waits see it. */
+export type EngineTask = { id: string; key: string; status: "open" | "active" | "done" | "dropped"; /** The ids of its group's tasks it waits for. */ waitsFor: string[] };
+
 export type Engine = {
   facts: () => EngineFacts;
+  /** The group's task of this id or key. */
+  task: (ref: string) => EngineTask | undefined;
   sessions: EngineSessions;
   /** One of the engine's own requests, `inf:…`, with its arguments; the engine checks them. */
   ask: (request: string, args: readonly unknown[]) => Promise<unknown>;

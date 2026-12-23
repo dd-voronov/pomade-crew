@@ -196,7 +196,7 @@ describe("the engines", () => {
     const heard: string[] = [];
     const startEngine: StartEngine = ({ dataDir, directions }) => {
       directions?.onChange(() => heard.push(`${/g-\w+/.exec(dataDir)?.[0]}: ${directions.read().map(({ text }) => text).join(" ")}`));
-      return Promise.resolve({ facts: () => ({ models: 0, openTasks: 0, openCards: 0 }), sessions: NO_SESSIONS, ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve() });
+      return Promise.resolve({ facts: () => ({ models: 0, openTasks: 0, openCards: 0 }), sessions: NO_SESSIONS, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), load: () => Promise.resolve(startEngine), say: () => {} });
     await engines.follow([GROUP, { id: "g-shop", name: "Shop", projects: [] }]);

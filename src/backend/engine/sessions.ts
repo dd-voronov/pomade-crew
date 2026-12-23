@@ -8,21 +8,26 @@ import { whenThere } from "../taskFiles.ts";
 
 export type Sessions = "terminals" | "own";
 
-const FILE = "Apps/pomade-crew/settings.json";
+export const APP_SETTINGS = "Apps/pomade-crew/settings.json";
+
+/** The file's settings, none when it is missing; or why it cannot be used. */
+export function readAppSettings(workspace: string): { raw: Record<string, unknown> } | { problem: string } {
+  try {
+    const raw: unknown = JSON.parse(whenThere(() => readFileSync(join(workspace, APP_SETTINGS), "utf8")) ?? "{}");
+    return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { raw: raw as Record<string, unknown> } : { problem: "it is not a JSON object" };
+  } catch (error) {
+    return { problem: `it cannot be read: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
 
 /** Reads the setting. What it can't make sense of is terminals, and is said. */
 export function readSessions(workspace: string, say: (words: string) => void): Sessions {
   const instead = (why: string): Sessions => {
-    say(`${FILE}: ${why}; the crew works in terminals`);
+    say(`${APP_SETTINGS}: ${why}; the crew works in terminals`);
     return "terminals";
   };
-  let read: unknown;
-  try {
-    read = JSON.parse(whenThere(() => readFileSync(join(workspace, FILE), "utf8")) ?? "{}");
-  } catch (error) {
-    return instead(`it cannot be read: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  if (typeof read !== "object" || read === null || Array.isArray(read)) return instead("it is not a JSON object");
-  const { sessions = "terminals" } = read as { sessions?: unknown };
+  const read = readAppSettings(workspace);
+  if ("problem" in read) return instead(read.problem);
+  const { sessions = "terminals" } = read.raw;
   return sessions === "terminals" || sessions === "own" ? sessions : instead(`"sessions" is ${JSON.stringify(sessions)}, not "terminals" or "own"`);
 }

@@ -354,6 +354,9 @@ export type SetupExtras = {
   ) => CrewSupervisorOptions["mergeDecision"];
   /** The host's rules in place of the merge question. */
   mergeRules?: CrewSupervisorOptions["mergeRules"];
+  /** The host's waits on tasks of other crews, and its limit of crewmates over all of them. */
+  outsideWaits?: CrewSupervisorOptions["outsideWaits"];
+  crewPlaces?: CrewSupervisorOptions["crewPlaces"];
   /** Each computer's copies of task work, as the merge question reads committed file counts there. */
   copiesOf?: CrewSupervisorOptions["copiesOf"];
   reviewGate?: CrewSupervisorOptions["reviewGate"];
@@ -775,6 +778,8 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.mergeReview ? { mergeReview: extras.mergeReview } : {}),
     ...(extras.mergeDecision ? { mergeDecision: extras.mergeDecision(db) } : {}),
     ...(extras.mergeRules ? { mergeRules: extras.mergeRules } : {}),
+    ...(extras.outsideWaits ? { outsideWaits: extras.outsideWaits } : {}),
+    ...(extras.crewPlaces ? { crewPlaces: extras.crewPlaces } : {}),
     ...(extras.copiesOf ? { copiesOf: extras.copiesOf } : {}),
     ...(extras.reviewGate ? { reviewGate: extras.reviewGate } : {}),
     ...(extras.closePullRequest ? { closePullRequest: extras.closePullRequest } : {}),

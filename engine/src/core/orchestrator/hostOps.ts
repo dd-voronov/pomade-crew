@@ -50,6 +50,7 @@ import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
 import { stallCardId } from "./idleLadder";
+import { outsideStartRefusal } from "./outsideWaits";
 import { awaitsGo } from "./readyGo";
 import { crewRefusedOf } from "./refusedAccounts";
 import { REQUIRED_ACTION_TERMINAL } from "./requiredActionCard";
@@ -899,7 +900,7 @@ export class HostOps {
       .filter((blocker) => !TaskService.blockerCleared(blocker));
     return blockers.length > 0
       ? startWaitRefusal(record, handle, blockers, "tool", true)
-      : undefined;
+      : outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
   }
 
   startRefusal(
@@ -934,6 +935,8 @@ export class HostOps {
     // start it, and the turn's end started it without the captain's directions (INF-16076).
     if (blockers.length > 0 && !this.core.options.tasks.graph.approvedBase(record))
       return startWaitRefusal(record, handle, blockers, audience);
+    const elsewhere = outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
+    if (elsewhere) return elsewhere;
     if (!this.core.options.tasks.graph.tagStartable(record))
       return tagWaitRefusal(handle, audience);
     return undefined;

@@ -184,10 +184,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..40972e86bc7b100e01799c891947d363c57648db
+index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f980b5bbd09
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,123 @@
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -217,6 +217,9 @@ index 0000000000000000000000000000000000000000..40972e86bc7b100e01799c891947d363
 +  say,
 +  directions,
 +  mergeRules,
++  cardChoices,
++  outsideWaits,
++  crewPlaces,
 +  restartHold,
 +  landing,
 +  folders,
@@ -249,6 +252,9 @@ index 0000000000000000000000000000000000000000..40972e86bc7b100e01799c891947d363
 +      say,
 +      ...(heard ? { directions: heard } : {}),
 +      ...(mergeRules ? { mergeRules } : {}),
++      ...(cardChoices ? { cardChoices } : {}),
++      ...(outsideWaits ? { outsideWaits } : {}),
++      ...(crewPlaces ? { crewPlaces } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
 +      ...(folders ? { folders } : {}),
@@ -280,6 +286,19 @@ index 0000000000000000000000000000000000000000..40972e86bc7b100e01799c891947d363
 +    ask: (request, args) =>
 +      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
 +    onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
++    task: (ref) =>
++      own.run(() => {
++        const { tasks } = services;
++        const record = tasks.resolve(ref);
++        return (
++          record && {
++            id: record.id,
++            key: record.key || record.id,
++            status: record.status,
++            waitsFor: tasks.graph.waitingOn(record.id).map(({ id }) => id),
++          }
++        );
++      }),
 +    account: {
 +      hear: (limit) => own.run(() => limits.take(limit)),
 +      loginReplaced: () => own.run(() => loginReplaced(services)),
@@ -348,10 +367,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..53fbbc83c110b144e3a3bb7e0ff15314b714fe19
+index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae7aa64acc
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,92 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -373,6 +392,9 @@ index 0000000000000000000000000000000000000000..53fbbc83c110b144e3a3bb7e0ff15314
 +  say,
 +  directions,
 +  mergeRules,
++  cardChoices,
++  outsideWaits,
++  crewPlaces,
 +  restartHold,
 +  folders,
 +  projects,
@@ -389,6 +411,9 @@ index 0000000000000000000000000000000000000000..53fbbc83c110b144e3a3bb7e0ff15314
 +  say: (words: string) => void;
 +  directions?: HostDirections;
 +  mergeRules?: HostCapabilities["mergeRules"];
++  cardChoices?: HostCapabilities["cardChoices"];
++  outsideWaits?: HostCapabilities["outsideWaits"];
++  crewPlaces?: HostCapabilities["crewPlaces"];
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
 +  projects?: HostCapabilities["projects"] | undefined;
@@ -412,6 +437,9 @@ index 0000000000000000000000000000000000000000..53fbbc83c110b144e3a3bb7e0ff15314
 +    asksNobody: true,
 +    ...(directions ? { directions } : {}),
 +    ...(mergeRules ? { mergeRules } : {}),
++    ...(cardChoices ? { cardChoices } : {}),
++    ...(outsideWaits ? { outsideWaits } : {}),
++    ...(crewPlaces ? { crewPlaces } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
 +    ...(folders ? { folders } : {}),

@@ -879,6 +879,10 @@ export type HostCapabilities = {
   };
   /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
   readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
+  readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over the person's crews; absent, there is none. */
+  readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
   /**
    * The frame realm's library this build made (docs/ui-plugins.md, "The
    * frame realm"): where its files are and the pins they must match. The

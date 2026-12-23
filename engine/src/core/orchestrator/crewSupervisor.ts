@@ -69,6 +69,7 @@ import { MergeDirections } from "./mergeDirections";
 import { NamedMerges } from "./namedMerges";
 import { approvalOwner } from "./mergeIssuerWords";
 import { momentsUnsaid } from "./momentsUnsaid";
+import type { HostOutsideWaits } from "./outsideWaits";
 import {
   checkPlanDeclaration,
   type PlanStartHost,
@@ -194,6 +195,8 @@ export class CrewSupervisor {
   readonly mergeDirections?: MergeDirections;
   /** Merges under a direction the first mate names, where the host has the rules. */
   readonly namedMerges?: NamedMerges;
+  /** The host's waits on tasks of the person's other crews. */
+  readonly outsideWaits?: HostOutsideWaits;
   /** Whether a standing direction can decide a merge: asked of a model, or named by the first mate. */
   readonly directionsMerge: () => boolean;
   /** What a crewmate's session calls back into: its tools' hooks and its session events. */
@@ -239,6 +242,7 @@ export class CrewSupervisor {
           },
         })
       : undefined;
+    this.outsideWaits = options.outsideWaits;
     this.namedMerges =
       options.mergeDecision && options.mergeRules
         ? new NamedMerges(options, options.mergeDecision.ledger, options.mergeRules)

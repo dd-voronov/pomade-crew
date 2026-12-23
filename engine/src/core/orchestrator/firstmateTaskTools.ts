@@ -22,6 +22,13 @@ import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
 import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
 import { cardMutationText } from "./cardMutationText";
 import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
+import {
+  addWaits,
+  linkOutside,
+  moveWaits,
+  outsideStartedWords,
+  splitWaits,
+} from "./outsideWaits";
 import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
 import { startedReply } from "./replyLine";
 import { RepositoryMoves } from "./repositoryMoves";
@@ -72,6 +79,7 @@ const STOP_OWNER_WORDS: Record<Exclude<CrewStopOwner, "captain" | "firstmate">, 
 export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDelegate {
   const supervisor = host.options.supervisor;
   const tasks = host.options.tasks;
+  const waits = supervisor.outsideWaits;
   /** What the card-question hold reads (./cardHeldStart). */
   const cardHold = (taskId: string) => ({
     open: supervisor.cards,
@@ -299,12 +307,15 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           // Resolve before any write. An unknown prerequisite is a tool error,
           // and two references to one task count once. INF-416 piece I: add
           // what is not linked yet; never compare the list or remove a link.
+          const { own, outside } = splitWaits(waits, input.declaredBlockers, tasks);
+          if (outside.length > 0 && record.status !== "open")
+            throw new TaskGraphRefusal(outsideStartedWords(record.key || record.id));
           const declared =
             input.declaredBlockers === undefined && combining.length === 0
               ? undefined
               : [
                   ...new Set([
-                    ...(input.declaredBlockers ?? []).map((ref) => resolve(ref).id),
+                    ...own.map((ref) => resolve(ref).id),
                     ...combining,
                   ]),
                 ];
@@ -537,7 +548,9 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 });
                 if (held) throw new TaskGraphRefusal(held);
               }
-              return changed;
+              // Last: these are in the host's record, which no rollback here reaches.
+              addWaits(waits, record.id, outside);
+              return [...changed, ...outside.map(({ name }) => `waits for ${name}`)];
             },
             () => {},
           );
@@ -932,6 +945,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
       return text;
     },
     link: (input) => {
+      const elsewhere = linkOutside(waits, tasks, input);
+      if (elsewhere) {
+        const { changed, text } = elsewhere;
+        if (!changed) return text;
+        host.asks.attach(changed.id, "link_tasks");
+        host.turn.replyFacts.app = text;
+        host.noteDelivery({
+          outcome: "action",
+          kind: "record",
+          tool: "link_tasks",
+          ref: changed.id,
+        });
+        supervisor.intake.graphChanged();
+        return text;
+      }
       const from = resolve(input.from);
       const to = resolve(input.to);
       // About both tasks even when refused; their work once the edge changes.
@@ -971,6 +999,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         : supervisor.intake.linkTasks(from.id, to.id, input.type);
       // A refusal comes back as text; only an edge that now differs took effect.
       if (linked() !== before) {
+        if (input.type === "replaced-by" && !input.remove) moveWaits(waits, from.id, to);
         host.asks.attach(to.id, "link_tasks");
         host.asks.attach(from.id, "link_tasks");
         host.turn.replyFacts.app = `${input.remove ? "Unlinked" : "Linked"} ${from.key} and ${to.key}`;

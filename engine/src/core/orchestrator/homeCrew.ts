@@ -312,6 +312,8 @@ export function startHomeCrew({
       );
     },
     ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
+    ...(host.outsideWaits ? { outsideWaits: host.outsideWaits } : {}),
+    ...(host.crewPlaces ? { crewPlaces: host.crewPlaces } : {}),
     mergeDecision: {
       models: decisions,
       ledger,

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { EngineBrowsers } from "../../engine/browsers.ts";
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions } from "./sessions.ts";
@@ -135,6 +136,20 @@ describe("the engines of the groups", () => {
     expect(engines.goOn("g-gone")).toBe(false);
     expect(engines.goOn()).toBe(true);
     expect(held()).toEqual([false, false, false, false]);
+  });
+
+  it("stops the pages of those the Owner stopped and of a group that is gone, and none when Crew itself stops", async () => {
+    const browsers = { ofGroup: vi.fn(() => ({}) as EngineBrowsers), stopped: vi.fn(), gone: vi.fn() };
+    const { engines, starts } = standIn(undefined, { browsers });
+    await engines.follow([QUIZ, SHOP]);
+    expect(starts.map((start) => start.browsers)).toEqual([{}, {}]);
+    engines.halt("paused", "g-quiz");
+    expect(browsers.stopped).not.toHaveBeenCalled();
+    engines.halt("stopped", "g-quiz");
+    expect(browsers.stopped.mock.calls).toEqual([["g-quiz", undefined]]);
+    await engines.follow([SHOP]);
+    await engines.stop();
+    expect(browsers.gone.mock.calls).toEqual([["g-quiz"]]);
   });
 
   it("gives each engine Pomade's list of its group's projects, and tells the old one where a project went", async () => {

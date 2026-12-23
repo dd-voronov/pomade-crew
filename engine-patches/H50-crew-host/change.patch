@@ -105,10 +105,10 @@ index 0000000000000000000000000000000000000000..adbee07cb2d3532db6f2f0d3cf9fefcc
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..575874f2794bc4b1473ebf4b6a2a0e421f964f9f
+index 0000000000000000000000000000000000000000..95246adf9b16b6e44eb8ccdc385a4063967ef105
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,62 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -131,6 +131,7 @@ index 0000000000000000000000000000000000000000..575874f2794bc4b1473ebf4b6a2a0e42
 +  say,
 +  directions,
 +  restartHold,
++  landing,
 +}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
@@ -148,6 +149,7 @@ index 0000000000000000000000000000000000000000..575874f2794bc4b1473ebf4b6a2a0e42
 +      say,
 +      ...(heard ? { directions: heard } : {}),
 +      ...(restartHold ? { restartHold } : {}),
++      ...(landing ? { landing } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -224,10 +226,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ad8bc6b75453795e50def8aaab444494f1317063
+index 0000000000000000000000000000000000000000..cb620d9c17f67ad9178b427b48c84713b00c8cdc
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,58 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -243,6 +245,7 @@ index 0000000000000000000000000000000000000000..ad8bc6b75453795e50def8aaab444494
 +  dataDir,
 +  version,
 +  built,
++  landing,
 +  say,
 +  directions,
 +  restartHold,
@@ -250,6 +253,7 @@ index 0000000000000000000000000000000000000000..ad8bc6b75453795e50def8aaab444494
 +  dataDir: string;
 +  version: string;
 +  built: string;
++  landing?: HostCapabilities["landing"];
 +  say: (words: string) => void;
 +  directions?: HostDirections;
 +  restartHold?: HostCapabilities["restartHold"];
@@ -268,6 +272,7 @@ index 0000000000000000000000000000000000000000..ad8bc6b75453795e50def8aaab444494
 +    asksNobody: true,
 +    ...(directions ? { directions } : {}),
 +    ...(restartHold ? { restartHold } : {}),
++    ...(landing ? { landing } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

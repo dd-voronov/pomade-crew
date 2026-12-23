@@ -75,6 +75,30 @@ export type RestartHold = {
   }) => void;
 };
 
+/** A task's approved work: the branch `branch` of the repository `repoDir`, which stands at `head`. */
+export type EngineWork = {
+  repoDir: string;
+  branch: string;
+  /** The branch it lands on, by name. */
+  into: string;
+  head: string;
+  /** The task's title. */
+  title?: string;
+  /** The whole commit message; without one Crew writes it. */
+  message?: string;
+};
+
+/** The version `head` is on main as the commit `sha`, whose one parent is `from`. */
+export type EngineLanded = { head: string; sha: string; from: string };
+
+/** Crew's hand in landing local work. */
+export type EngineLanding = {
+  /** Puts it on main as one commit, once however often it is asked. Rejects with the reason; then nothing changed. */
+  land: (work: EngineWork) => Promise<{ sha: string; from: string }>;
+  /** What landed so and is on main now. */
+  landed: (repoDir: string) => Promise<EngineLanded[]>;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -86,6 +110,8 @@ export type EngineStart = {
   texts: EngineTexts;
   /** Without it all work goes on by itself after a restart. */
   restartHold?: RestartHold;
+  /** Lands local work; without it the engine merges as Infinitary does. */
+  landing?: EngineLanding;
   say: (words: string) => void;
   /** Without them the engine keeps directions of its own. */
   directions?: EngineDirections;

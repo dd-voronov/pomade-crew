@@ -272,6 +272,7 @@ export async function createServices(
     knownHosts,
     () => tasks,
     () => repos,
+    host.landing,
   );
   const {
     settings,

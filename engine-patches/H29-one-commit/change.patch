@@ -1,0 +1,778 @@
+diff --git a/src/core/computers/computers.ts b/src/core/computers/computers.ts
+index ed766b0149c46cfeafa6b6f2331737e50a7fc775..a408cfb56ac02b62275d4673fc02ea0a6e68ddfd 100644
+--- a/src/core/computers/computers.ts
++++ b/src/core/computers/computers.ts
+@@ -30,6 +30,7 @@ import { LOCAL_MACHINE_ID } from "../session/session";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { copyKeeper } from "../workspace/copyKeeper";
++import type { HostLanding } from "../workspace/hostLanding";
+ import { REMOTE_TIMEOUT_MS } from "../workspace/git";
+ import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
+ import type { ComputerCopiesSide } from "./copies";
+@@ -279,12 +280,14 @@ export function homeCopyKeeper(
+   paths: WorkspacePaths,
+   knownHosts: () => readonly KnownForgeHost[],
+   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
++  landing?: HostLanding,
+ ): WorkspaceService {
+   return copyKeeper(paths, {
+     knownHosts,
+     pool: {},
+     fetchTimeoutMs: REMOTE_TIMEOUT_MS,
+     ...(workingBranch ? { workingBranch } : {}),
++    ...(landing ? { landing } : {}),
+   });
+ }
+ 
+diff --git a/src/core/homeProjectGit.ts b/src/core/homeProjectGit.ts
+index 22913e0d0439a20c917cbe36fb7b4b8ea8c6d870..1b7773592f938e53d5d7570325446a80c76dce84 100644
+--- a/src/core/homeProjectGit.ts
++++ b/src/core/homeProjectGit.ts
+@@ -7,6 +7,7 @@ import type { ForgeSignIns } from "./forge/signIns";
+ import type { HostAppInfo } from "./host";
+ import type { AppPaths } from "./paths";
+ import type { TaskService } from "./tasks/taskService";
++import type { HostLanding } from "./workspace/hostLanding";
+ import type { RepoRegistry } from "./workspace/repoRegistry";
+ 
+ export function homeProjectWorkspace(
+@@ -14,14 +15,19 @@ export function homeProjectWorkspace(
+   knownHosts: () => KnownForgeHost[],
+   tasks: () => TaskService,
+   repos: () => RepoRegistry,
++  landing?: HostLanding,
+ ) {
+-  return homeCopyKeeper(paths, knownHosts, (repoDir, taskId) =>
+-    branchWorkGoesInto(
+-      taskId ? tasks().get(taskId) : undefined,
+-      repos()
+-        .list()
+-        .find((repo) => resolve(repo.path) === resolve(repoDir)),
+-    ),
++  return homeCopyKeeper(
++    paths,
++    knownHosts,
++    (repoDir, taskId) =>
++      branchWorkGoesInto(
++        taskId ? tasks().get(taskId) : undefined,
++        repos()
++          .list()
++          .find((repo) => resolve(repo.path) === resolve(repoDir)),
++      ),
++    landing,
+   );
+ }
+ 
+diff --git a/src/core/host.ts b/src/core/host.ts
+index e4586506e2a17ff9d7d72020cf94bf312f36ef41..e6adc7ef5ad2ede3bd6590f69e2032f7d2935be3 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -743,6 +743,8 @@ export type HostCapabilities = {
+   processesGone?: (hear: (gone: ProcessGone) => void) => void;
+   /** Opens an already-vetted url in the user's default browser. */
+   openExternal: (url: string) => Promise<void>;
++  /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
++  readonly landing?: import("./workspace/hostLanding").HostLanding;
+   /**
+    * The folder the host keeps temporary files in, read when it is asked:
+    * the app's own, which can differ from the system's. Absent, the system's.
+diff --git a/src/core/orchestrator/crewBrief.ts b/src/core/orchestrator/crewBrief.ts
+index f27c1f1807360cc3a079bb9900e95927995c2da0..4fdb6ecac53fe99f07b0d24aa8aebfe023ef995c 100644
+--- a/src/core/orchestrator/crewBrief.ts
++++ b/src/core/orchestrator/crewBrief.ts
+@@ -348,7 +348,11 @@ export class CrewBrief {
+         // A part closed here whose copy is still being retired names its
+         // branch; one with no commit past where this task starts saves
+         // nothing when it retires, so it is left out as it will be then.
+-        if (record.worktreeDir && (await isAncestor(record.worktreeDir, sha, "HEAD"))) {
++        if (
++          record.worktreeDir &&
++          ((await isAncestor(record.worktreeDir, sha, "HEAD")) ||
++            (await this.options.workspace.holdsWork?.(record.worktreeDir, sha, "HEAD")))
++        ) {
+           leftOut.push({ task: source.task, why: "nothing-saved" });
+           continue;
+         }
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 5dbb5764734d85516a790aa94e2e1b19441c256c..3320a619313036a8fbb833b134ec0ea9b5196373 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -562,6 +562,7 @@ export class CrewSupervisor {
+         return !turn ? undefined : !turn.busy ? "idle" : turn.running ? "streaming" : "starting";
+       },
+       stopRuntime: (taskId) => this.sessions.stopRuntime(taskId),
++      restConversation: (taskId) => this.sessions.releaseConversation(taskId),
+       hasRunningJobs: (taskId) =>
+         options.hasRunningJobs?.(taskId) === true ||
+         this.starts.clientJobStart(taskId) !== undefined,
+diff --git a/src/core/orchestrator/hostLanding.git.test.ts b/src/core/orchestrator/hostLanding.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f7fba861a7100562f1006fc81a2a507dfa34039
+--- /dev/null
++++ b/src/core/orchestrator/hostLanding.git.test.ts
+@@ -0,0 +1,352 @@
++/**
++ * Local work a host lands itself, as one commit (`HostCapabilities.landing`):
++ * the branch's commits are never in the main line's history, so every
++ * question of what merged has to hold without them, a crash on the way ends
++ * landed once or not landed, and the task ends as after the core's own merge.
++ *
++ * Real git, the real workspace, task record and settle owners. The host is a
++ * stand-in that squashes with git and answers as Crew's does.
++ */
++import { existsSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { freshDatabase } from "../../../tests/helpers/database";
++import { service } from "../../../tests/helpers/workspaceServices";
++import { CardStore } from "../storage/cardStore";
++import { InboxStore } from "../storage/inboxStore";
++import type { PendingSettleIntent } from "../storage/taskRecords";
++import { seedTask } from "../tasks/seedTask";
++import { TaskService } from "../tasks/taskService";
++import { git } from "../workspace/git";
++import type { HostLanded, HostLanding } from "../workspace/hostLanding";
++import { keptRefFor, type TaskWorkspace, WorkspaceService } from "../workspace/workspaceService";
++import { askEndingOf } from "./askEnding";
++import { CardService } from "./cardService";
++import type { SettleServiceHost } from "./settleHost";
++import { createSettleOwners } from "./settleOwners";
++
++vi.setConfig({ testTimeout: 20_000 });
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++const cleanups: (() => void)[] = [];
++afterEach(() => {
++  for (const cleanup of cleanups.splice(0)) cleanup();
++});
++
++/** Squashes a branch onto main once, and remembers it as the host's own refs would. */
++function squashingHost() {
++  const known: HostLanded[] = [];
++  const asked: Parameters<HostLanding["land"]>[0][] = [];
++  const landing: HostLanding = {
++    land: async (work) => {
++      asked.push(work);
++      const { repoDir, branch, head, title, message } = work;
++      const before = known.find((each) => each.head === head);
++      if (before) return { sha: before.sha, from: before.from };
++      const from = await git(repoDir, ["rev-parse", "main"]);
++      await git(repoDir, ["merge", "--squash", branch]);
++      await git(repoDir, ["commit", "-m", message ?? title ?? branch]);
++      const landed = { sha: await git(repoDir, ["rev-parse", "main"]), from };
++      known.push({ head, ...landed });
++      return landed;
++    },
++    landed: async () => known,
++  };
++  return { landing, asked, known };
++}
++
++async function commit(cwd: string, file: string, text: string): Promise<string> {
++  writeFileSync(join(cwd, file), text);
++  await git(cwd, ["add", "-A"]);
++  await git(cwd, ["commit", "-m", `feat: ${file}`]);
++  return git(cwd, ["rev-parse", "HEAD"]);
++}
++
++async function world(id: string) {
++  const { paths } = await service();
++  const host = squashingHost();
++  const workspace = new WorkspaceService(paths, { pool: false, landing: host.landing });
++  const task = await workspace.createTaskWorktree(id);
++  const first = await commit(task.cwd, "timer.txt", "tick\n");
++  const head = await commit(task.cwd, "sound.txt", "tock\n");
++  const main = () => git(task.repoDir, ["rev-parse", "main"]);
++  const commits = async () =>
++    Number(await git(task.repoDir, ["rev-list", "--count", `${from}..main`]));
++  const from = await main();
++  return { ...host, paths, workspace, task, first, head, from, main, commits };
++}
++
++describe("what merged, once a host landed it as one commit", () => {
++  it("lands the branch as one commit and names it", async () => {
++    const w = await world("hlnd1111");
++    const result = await w.workspace.landTaskWork({
++      ...w.task,
++      title: "Add a timer",
++      authored: { head: w.head, subject: "feat: add a timer", body: "It ticks." },
++    });
++    expect(result).toEqual({
++      mode: "merge",
++      into: "main",
++      landed: { sha: await w.main(), from: w.from },
++    });
++    expect(await w.commits()).toBe(1);
++    expect(w.asked).toEqual([
++      {
++        repoDir: w.task.repoDir,
++        branch: w.task.branch,
++        into: "main",
++        head: w.head,
++        title: "Add a timer",
++        message: "feat: add a timer\n\nIt ticks.",
++      },
++    ]);
++  });
++
++  it("asks the last look before the host, and lands nothing it refuses", async () => {
++    const w = await world("hlnd2222");
++    await expect(w.workspace.landTaskWork(w.task, () => "it asks first now")).rejects.toThrow(
++      "it asks first now",
++    );
++    expect(w.asked).toEqual([]);
++    expect(await w.main()).toBe(w.from);
++  });
++
++  it("counts its commits as merged everywhere, and one after them as not", async () => {
++    const w = await world("hlnd3333");
++    const { workspace, task } = w;
++    expect(await workspace.landedHead(task)).toBeUndefined();
++    expect(await workspace.commitOnMain(task.repoDir, w.first)).toBe(false);
++    expect((await workspace.taskWorkStatus(task)).unlandedCommits).toBe(2);
++
++    await workspace.landTaskWork(task);
++    expect(await workspace.landedHead(task)).toBe(w.head);
++    for (const sha of [w.first, w.head])
++      expect(await workspace.commitOnMain(task.repoDir, sha)).toBe(true);
++    expect(await workspace.taskWorkStatus(task, { strict: true })).toEqual({
++      dirty: false,
++      unlandedCommits: 0,
++    });
++    expect(await workspace.keepUnlandedWork(task)).toBeNull();
++    // Another task's copy started from main holds the work, one from before does not.
++    const next = await workspace.createTaskWorktree("hlnd3334");
++    expect(await workspace.holdsWork(next.cwd, w.head, "HEAD")).toBe(true);
++    expect(await workspace.holdsWork(task.repoDir, w.head, w.from)).toBe(false);
++
++    const later = await commit(task.cwd, "later.txt", "later\n");
++    expect(await workspace.landedHead(task)).toBeUndefined();
++    expect(await workspace.commitOnMain(task.repoDir, later)).toBe(false);
++    expect((await workspace.taskWorkStatus(task)).unlandedCommits).toBe(1);
++  });
++
++  it("removes a landed copy and saves nothing of it", async () => {
++    const w = await world("hlnd4444");
++    await w.workspace.landTaskWork(w.task);
++    expect(await w.workspace.retireTaskWorktree(w.task)).toMatchObject({ outcome: "removed" });
++    expect(existsSync(w.task.cwd)).toBe(false);
++    expect(await w.workspace.branchHead(w.task.repoDir, w.task.branch)).toBeNull();
++    expect(await w.workspace.branchHead(w.task.repoDir, keptRefFor("hlnd4444"))).toBeNull();
++    // A commit of it named later is still known to be in.
++    expect(await w.workspace.commitOnMain(w.task.repoDir, w.head)).toBe(true);
++  });
++
++  it("goes on from the landed commit, so the next land brings only what is new", async () => {
++    const w = await world("hlnd5555");
++    const { landed } = await w.workspace.landTaskWork(w.task);
++    writeFileSync(join(w.task.cwd, "timer.txt"), "an edit\n");
++    expect(await w.workspace.goOnFrom(w.task, landed!.sha)).toBe(false);
++    await git(w.task.cwd, ["checkout", "--", "timer.txt"]);
++    expect(await w.workspace.goOnFrom(w.task, landed!.sha)).toBe(true);
++    expect(await git(w.task.cwd, ["symbolic-ref", "--short", "HEAD"])).toBe(w.task.branch);
++    expect(await git(w.task.cwd, ["rev-parse", "HEAD"])).toBe(landed!.sha);
++
++    // The same line once more: over its own old commits this would conflict.
++    await commit(w.task.cwd, "timer.txt", "tick tock\n");
++    await w.workspace.landTaskWork(w.task);
++    expect(await w.commits()).toBe(2);
++    expect(await git(w.task.repoDir, ["show", "main:timer.txt"])).toBe("tick tock");
++  });
++});
++
++/** The settle owners over one task record, as a start of the app makes them; more than one start may follow. */
++async function crew(id: string, mergeAfter?: "continue") {
++  const w = await world(id);
++  const db = freshDatabase();
++  cleanups.push(() => db.close());
++  const tasks = new TaskService({ db, strict: true, now: () => 1000 });
++  seedTask(tasks, {
++    id,
++    title: "Add a timer",
++    status: "idle",
++    repoDir: w.task.repoDir,
++    worktreeDir: w.task.cwd,
++    branch: w.task.branch,
++    shape: { kind: "fix", kind_source: "test", rigor_ask: "quick", delivery_ask: "local-only" },
++  });
++  const start = (
++    options: { landing?: HostLanding; workspace?: WorkspaceService; asksFirst?: boolean } = {},
++  ) => {
++    const inbox = new InboxStore(db);
++    const cards = new CardService({
++      now: () => 1000,
++      tasks,
++      cardStore: new CardStore(db),
++      syncCaptainGate: () => {},
++      closeAnsweredTask: () => false,
++      settleFacts: () => undefined,
++      followupNotice: () => undefined,
++      broadcastCrewCounts: () => {},
++      broadcastEvent: () => {},
++      broadcastCards: () => {},
++      broadcastThread: () => {},
++    });
++    cleanups.push(() => cards.dispose());
++    const restConversation = vi.fn(async () => true);
++    const host = {
++      now: () => 1000,
++      tasks,
++      inbox,
++      cards,
++      repos: { get: () => undefined, list: () => [] },
++      askEnding: askEndingOf(tasks, cards),
++      workspace:
++        options.workspace ??
++        new WorkspaceService(w.paths, { pool: false, landing: options.landing ?? w.landing }),
++      runtimeState: () => undefined,
++      stopRuntime: () => undefined,
++      restConversation,
++      hasRunningJobs: () => false,
++      endLiveTask: () => {},
++      isPersonalTask: () => false,
++      deliverableOf: () => "change",
++      taskDelivery: () => "local-only",
++      taskAutonomy: () => options.asksFirst !== true,
++      resolveTaskRef: () => tasks.get(id),
++      notifyOp: vi.fn(),
++      pokeInbox: () => {},
++      sweepGates: async () => {},
++      broadcastCrewCounts: () => {},
++      broadcastEvent: () => {},
++    } as unknown as SettleServiceHost;
++    return { ...createSettleOwners(host), restConversation };
++  };
++  const press = (owners: ReturnType<typeof start>) =>
++    owners.settle.reportCardSettle(id, "land", undefined, false, mergeAfter);
++  const record = () => tasks.get(id)!;
++  return { ...w, tasks, start, press, record };
++}
++
++const never = new Promise<never>(() => {});
++
++describe("a task whose work the host lands", () => {
++  it("closes as landed with its receipt, and its working copy goes", async () => {
++    const c = await crew("hset1111");
++    const owners = c.start();
++    expect((await c.press(owners)).text).toBe('Merged "Add a timer" into main.');
++    expect(owners.restConversation).toHaveBeenCalledOnce();
++    expect(await c.commits()).toBe(1);
++    expect(c.record()).toMatchObject({
++      status: "done",
++      closedReason: "landed",
++      workspaceState: "removed",
++      delivery: { landedMode: "merge", mergedSha: await c.main(), landedFrom: c.from },
++    });
++    expect(c.record().pendingSettle ?? null).toBeNull();
++    expect(existsSync(c.task.cwd)).toBe(false);
++    expect(await c.workspace.branchHead(c.task.repoDir, c.task.branch)).toBeNull();
++  });
++
++  it("goes on after a merge that leaves it open, from the landed commit", async () => {
++    const c = await crew("hset2222", "continue");
++    expect(await c.press(c.start())).toMatchObject({ ok: true, continued: true });
++    expect(c.record().status).not.toBe("done");
++    expect(await git(c.task.cwd, ["rev-parse", "HEAD"])).toBe(await c.main());
++    expect(c.record().pendingSettle ?? null).toBeNull();
++  });
++
++  it.each([
++    ["before the host did anything", false],
++    ["after the host landed it", true],
++  ])("cut off %s, lands once at the next start and closes", async (_when, landedBefore) => {
++    const c = await crew(landedBefore ? "hset3333" : "hset3334");
++    let reached = () => {};
++    const there = new Promise<void>((resolve) => {
++      reached = resolve;
++    });
++    const first = c.start({
++      landing: {
++        ...c.landing,
++        land: async (work) => {
++          if (landedBefore) await c.landing.land(work);
++          reached();
++          return never;
++        },
++      },
++    });
++    void c.press(first);
++    // Noted in the same step as the press, before anything is waited for.
++    expect(c.record().pendingSettle).toMatchObject({ mode: "land", actor: "captain" });
++    await there;
++    expect(await c.commits()).toBe(landedBefore ? 1 : 0);
++    expect(c.record().status).not.toBe("done");
++
++    const { settle } = c.start();
++    const resumed = vi.spyOn(settle, "reportCardSettle");
++    settle.resumePendingSettles();
++    expect(await resumed.mock.results[0]?.value).toMatchObject({ ok: true });
++    expect(await c.commits()).toBe(1);
++    expect(c.record()).toMatchObject({ status: "done", closedReason: "landed" });
++    expect(c.record().pendingSettle ?? null).toBeNull();
++    expect(existsSync(c.task.cwd)).toBe(false);
++  });
++
++  it("cut off as it closed: the copy still there holds nothing unmerged", async () => {
++    const c = await crew("hset4444");
++    const workspace = new WorkspaceService(c.paths, { pool: false, landing: c.landing });
++    const retiring = vi.spyOn(workspace, "retireTaskWorktree").mockReturnValue(never);
++    void c.press(c.start({ workspace }));
++    await expect.poll(() => retiring.mock.calls.length, { timeout: 10_000 }).toBe(1);
++    expect(c.record()).toMatchObject({ status: "done", pendingSettle: null });
++    // What the next start's pass over left copies does.
++    expect(await c.workspace.retireTaskWorktree(c.task as TaskWorkspace)).toMatchObject({
++      outcome: "removed",
++      kept: null,
++    });
++    expect(await c.commits()).toBe(1);
++  });
++
++  it("keeps a first mate's merge on the record only once its last look let it through", async () => {
++    const c = await crew("hset5555");
++    const noted: (PendingSettleIntent | null | undefined)[] = [];
++    const landing: HostLanding = {
++      ...c.landing,
++      land: async (work) => {
++        noted.push(c.record().pendingSettle);
++        return c.landing.land(work);
++      },
++    };
++    const refused = c.start({ landing, asksFirst: true });
++    const answer = refused.settle.settleTask("hset5555", "land");
++    expect(c.record().pendingSettle ?? null).toBeNull();
++    expect(await answer).toContain("is not yours to do");
++    expect(noted).toEqual([]);
++    expect(await c.commits()).toBe(0);
++
++    await c.start({ landing }).settle.settleTask("hset5555", "land");
++    expect(noted).toMatchObject([{ mode: "land", actor: "firstmate" }]);
++    expect(await c.commits()).toBe(1);
++  });
++
++  it("a refusal of the host leaves the task open with its reason", async () => {
++    const c = await crew("hset6666");
++    const land = async () => {
++      throw new Error("An agent is at work in a folder Git would change.");
++    };
++    const said = await c.press(c.start({ landing: { ...c.landing, land } }));
++    expect(said).toMatchObject({ ok: false, problem: expect.stringContaining("An agent") });
++    expect(c.record().status).not.toBe("done");
++    expect(c.record().pendingSettle ?? null).toBeNull();
++    expect(existsSync(c.task.cwd)).toBe(true);
++  });
++});
+diff --git a/src/core/orchestrator/settleHost.ts b/src/core/orchestrator/settleHost.ts
+index efeadd0d01e994026154595c28893647c7714f4c..b7269589d2ca96c59b237ee6f5621ccab774b435 100644
+--- a/src/core/orchestrator/settleHost.ts
++++ b/src/core/orchestrator/settleHost.ts
+@@ -163,6 +163,8 @@ export type SettleServiceHost = {
+    * undefined when there is none.
+    */
+   stopRuntime(taskId: string): Promise<void> | undefined;
++  /** Lets an idle crewmate's program go; its next message reopens the conversation (`releaseConversation`). */
++  restConversation?: (taskId: string) => Promise<boolean>;
+   /** Something reached the task's crewmate: the center's spark flies to it (INF-759). */
+   announceReach?: (taskId: string) => void;
+   killJobs?: (taskId: string) => void;
+diff --git a/src/core/orchestrator/settleLocks.ts b/src/core/orchestrator/settleLocks.ts
+index 365b0022d5c1c6229d87e7235b1eecd8b2c45847..b3b4d765eee42586515adc32f4fa4245e687ebef 100644
+--- a/src/core/orchestrator/settleLocks.ts
++++ b/src/core/orchestrator/settleLocks.ts
+@@ -87,6 +87,7 @@ export class SettleLease {
+   /** A kept merge approval to run once this settle ends. */
+   retryKept = false;
+   private waiter?: (outcome: TurnEndWait) => void;
++  private kept?: PendingSettleIntent;
+ 
+   constructor(
+     private readonly taskId: string,
+@@ -118,8 +119,19 @@ export class SettleLease {
+     return true;
+   }
+ 
++  /**
++   * Keep a land the host carries out in steps on the record until the settle
++   * ends, so one a crash cuts off is asked again at the next start: a click's
++   * and the app's `now`, the first mate's once its last look let it through.
++   */
++  keep(intent: PendingSettleIntent, now: boolean): void {
++    this.kept = intent;
++    if (now) this.host.tasks.delivery.setPendingSettle(this.taskId, intent);
++  }
++
+   sent(): void {
+     this.phase = "sent";
++    if (this.kept) this.host.tasks.delivery.setPendingSettle(this.taskId, this.kept);
+   }
+ }
+ 
+diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
+index bf1096221e7ddabfd9c8bca83292ed209962447d..e1280d8876ffa13ba7b613f74d86b4af238264d5 100644
+--- a/src/core/orchestrator/settleService.ts
++++ b/src/core/orchestrator/settleService.ts
+@@ -337,12 +337,16 @@ export class SettleService {
+         story?.squash && story.head === storyHead
+           ? { ...story.squash, head: story.head }
+           : undefined;
++      const { landsByHost } = this.host.workspace;
++      // The host's git leaves a working copy alone while an agent's program runs in it.
++      if (landsByHost) await this.host.restConversation?.(taskId);
+       const { mode, into, landed } = await this.host.workspace.landTaskWork(
+         {
+           taskId,
+           cwd: record.worktreeDir,
+           branch: record.branch,
+           repoDir,
++          title: record.title,
+           ...(authored ? { authored } : {}),
+         },
+         beforeDispatch,
+@@ -368,6 +372,15 @@ export class SettleService {
+           ...receipt,
+           ciAt: this.host.now(),
+         });
++        if (landsByHost && landed)
++          await this.host.workspace
++            .goOnFrom(
++              { taskId, cwd: record.worktreeDir, branch: record.branch, repoDir },
++              landed.sha,
++            )
++            .catch((caught: unknown) => {
++              console.warn(`[settle] ${taskId} goes on from its own commits:`, caught);
++            });
+         const continued = {
+           ok: true,
+           text: `Merged "${record.title}" into ${into}.`,
+@@ -1194,18 +1207,19 @@ export class SettleService {
+           destination && !hostedPresentation(destination)
+             ? readyPresentation(presentation)
+             : undefined;
+-        const waited = await lease.waitForTurnEnd(
+-          existing ?? {
+-            mode,
+-            actor,
+-            requestedAt: this.host.now(),
+-            proceedWithOpen,
+-            ...(direction ? { direction } : {}),
+-            ...(questionHead ? { questionHead } : {}),
+-            ...(after === "continue" ? { continues: true as const } : {}),
+-            ...(story ? { story } : {}),
+-          },
+-        );
++        const intent = existing ?? {
++          mode,
++          actor,
++          requestedAt: this.host.now(),
++          proceedWithOpen,
++          ...(direction ? { direction } : {}),
++          ...(questionHead ? { questionHead } : {}),
++          ...(after === "continue" ? { continues: true as const } : {}),
++          ...(story ? { story } : {}),
++        };
++        if (mode === "land" && this.host.workspace.landsByHost)
++          lease.keep(intent, Boolean(existing) || actor !== "firstmate");
++        const waited = await lease.waitForTurnEnd(intent);
+         if (!waited.ended)
+           return {
+             ok: false,
+diff --git a/src/core/services.ts b/src/core/services.ts
+index d3081b7c50f5ab2149bf2d99c0063c61f6737205..1fc5423080d8e20625083409a8bab9bd85908824 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -272,6 +272,7 @@ export async function createServices(
+     knownHosts,
+     () => tasks,
+     () => repos,
++    host.landing,
+   );
+   const {
+     settings,
+diff --git a/src/core/workspace/hostLanding.ts b/src/core/workspace/hostLanding.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6508968a1cdd26ec388befdd50a0a13bf800bc3
+--- /dev/null
++++ b/src/core/workspace/hostLanding.ts
+@@ -0,0 +1,36 @@
++import type { LocalLanding } from "./localLand";
++
++/** One task's approved work, as a host that lands it itself is given it. */
++export type HostLand = {
++  repoDir: string;
++  branch: string;
++  /** The branch it goes into, by name. */
++  into: string;
++  /** The approved version: the commit `branch` stands at. */
++  head: string;
++  /** The task's title. */
++  title?: string;
++  /** The commit's message as the checked story gives it; without a story the host writes one. */
++  message?: string;
++};
++
++/** Work the host landed as a commit of its own: `head` with its history is in `sha`, and in no parent of it. */
++export type HostLanded = LocalLanding & { head: string };
++
++/**
++ * Lands local work by the host's own hand (`HostCapabilities.landing`), as
++ * one commit that does not have the branch's commits as parents. So git's
++ * ancestry can't tell that the branch is in, and the host says it: each
++ * reading of what merged (`WorkspaceService`) asks `landed` beside git.
++ */
++export type HostLanding = {
++  /**
++   * Lands it once, however often it is asked: work that is in already, by
++   * an earlier try a crash cut off too, answers with the commit it is in as.
++   * Throws the reason when it did not land; nothing in the repository
++   * changed then.
++   */
++  land: (work: HostLand) => Promise<LocalLanding>;
++  /** What the host landed that is on the main line now; each `head` is a commit the repository holds. */
++  landed: (repoDir: string) => Promise<HostLanded[]>;
++};
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index c2b26d84f0dea6dd9a06edf319a2be635c47c022..154d78eed865b7c2a65bb3891e486886d3cb6a31 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -40,6 +40,7 @@ import {
+   releaseTaskRemote,
+   taskRemoteName,
+ } from "./git";
++import type { HostLanding } from "./hostLanding";
+ import { countChangeLines, type LineTotals } from "./lineCount";
+ import {
+   headLandedIn,
+@@ -181,6 +182,8 @@ export type WorkspaceServiceOptions = {
+    * as one refused by github.com does.
+    */
+   knownHosts?: () => readonly KnownForgeHost[];
++  /** The host lands local work itself, and says what of it is in (`hostLanding.ts`). */
++  landing?: HostLanding;
+ };
+ 
+ /** A fetch overtaken by another fetch of the same ref runs again, this many times in all. */
+@@ -1150,7 +1153,10 @@ export class WorkspaceService {
+    * and leaves the project exactly as found.
+    */
+   async landTaskWork(
+-    workspace: TaskWorkspace & { authored?: { head: string; subject: string; body: string } },
++    workspace: TaskWorkspace & {
++      authored?: { head: string; subject: string; body: string };
++      title?: string;
++    },
+     beforeDispatch?: (head?: string) => string | undefined,
+   ): Promise<{ mode: "fast-forward" | "merge"; into: string; landed?: LocalLanding }> {
+     const { repoDir, branch, authored } = workspace;
+@@ -1179,6 +1185,20 @@ export class WorkspaceService {
+       check();
+       return { mode: "fast-forward", into };
+     }
++    if (this.options.landing) {
++      check();
++      const landed = await this.options.landing.land({
++        repoDir,
++        branch,
++        into,
++        head,
++        ...(workspace.title ? { title: workspace.title } : {}),
++        ...(authored
++          ? { message: [authored.subject, authored.body].filter(Boolean).join("\n\n") }
++          : {}),
++      });
++      return { mode: "merge", into, landed };
++    }
+     const message = authored
+       ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
+       : "integrate task work";
+@@ -1233,7 +1253,60 @@ export class WorkspaceService {
+     const { repoDir, taskId } = workspace;
+     const working = this.options.workingBranch?.(repoDir, taskId || undefined);
+     const into = await landingBranch(repoDir, working).catch(() => "");
+-    return headLandedIn(repoDir, workspace.branch, into);
++    const head = await headLandedIn(repoDir, workspace.branch, into);
++    if (head || !this.landsByHost) return head;
++    const tip = await resolveCommit(repoDir, `refs/heads/${workspace.branch}`);
++    return tip && (await this.landedByHost(repoDir, tip, `refs/heads/${into}`)) ? tip : undefined;
++  }
++
++  /** Whether the host lands local work itself, each as one commit. */
++  get landsByHost(): boolean {
++    return this.options.landing !== undefined;
++  }
++
++  /** Whether `commit` is in `ref` by a commit the host landed it as. */
++  private async landedByHost(repoDir: string, commit: string, ref: string): Promise<boolean> {
++    for (const { head, sha } of (await this.options.landing?.landed(repoDir)) ?? [])
++      if ((await isAncestor(repoDir, commit, head)) && (await isAncestor(repoDir, sha, ref)))
++        return true;
++    return false;
++  }
++
++  /** Whether `ref` holds the work of `commit`: its history does, or the commit the host landed it as. */
++  async holdsWork(repoDir: string, commit: string, ref: string): Promise<boolean> {
++    return (
++      (await isAncestor(repoDir, commit, ref)) || (await this.landedByHost(repoDir, commit, ref))
++    );
++  }
++
++  /** What counts as merged when a task's commits are counted: the main line, and what the host landed on it. */
++  private async mergedRefs(
++    workspace: TaskWorkspace,
++    workingBranch?: string | null,
++  ): Promise<string[]> {
++    const landed = (await this.options.landing?.landed(workspace.repoDir)) ?? [];
++    return [
++      ...(await trackedIntegrationRefs(workspace, workingBranch)),
++      ...new Set(landed.map(({ head }) => head)),
++    ];
++  }
++
++  /**
++   * A task that goes on after the host landed its branch stands on `landed`
++   * from here: the branch's own commits are not in the main line's history,
++   * so its next merge would bring them a second time and conflict with them.
++   * Its branch or its files left the landed version: nothing moves.
++   */
++  async goOnFrom(workspace: TaskWorkspace, landed: string): Promise<boolean> {
++    const { cwd, repoDir, branch } = workspace;
++    if (!cwd || !existsSync(cwd)) return false;
++    await assertCheckoutRoot(cwd);
++    if ((await git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"])) !== branch) return false;
++    const head = await git(cwd, ["rev-parse", "HEAD"]);
++    if (!(await this.landedByHost(repoDir, head, landed))) return false;
++    if (await git(cwd, ["status", "--porcelain"])) return false;
++    await git(cwd, ["reset", "--quiet", "--keep", landed]);
++    return true;
+   }
+ 
+   /**
+@@ -1254,6 +1327,9 @@ export class WorkspaceService {
+       this.options.workingBranch?.(repoDir, taskId),
+     );
+     for (const ref of ["HEAD", ...refs]) if (await isAncestor(repoDir, sha, ref)) return true;
++    // Without a place to look: what the host names as landed is on the main line.
++    for (const { head } of (await this.options.landing?.landed(repoDir)) ?? [])
++      if (await isAncestor(repoDir, sha, head)) return true;
+     return false;
+   }
+ 
+@@ -1272,7 +1348,7 @@ export class WorkspaceService {
+   ): Promise<UnmergedWork> {
+     let mainLine: string[];
+     try {
+-      mainLine = await trackedIntegrationRefs(
++      mainLine = await this.mergedRefs(
+         workspace,
+         this.options.workingBranch?.(workspace.repoDir, workspace.taskId || undefined),
+       );
+@@ -1345,7 +1421,7 @@ export class WorkspaceService {
+     const dirty =
+       cwd && existsSync(cwd) ? (await git(cwd, ["status", "--porcelain"])) !== "" : false;
+     if (!tip) return null;
+-    const integrationRefs = await trackedIntegrationRefs(
++    const integrationRefs = await this.mergedRefs(
+       workspace,
+       this.options.workingBranch?.(repoDir, taskId),
+     );

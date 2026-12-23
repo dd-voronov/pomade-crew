@@ -11,6 +11,7 @@ import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
+import { engineLanding } from "./landing.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
@@ -87,7 +88,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, say }:
       const dataDir = folderOf(id);
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
-      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, say: told });
+      const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, say: told });
       each.engine = engine;
       each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);

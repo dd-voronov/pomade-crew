@@ -163,6 +163,8 @@ export type SettleServiceHost = {
    * undefined when there is none.
    */
   stopRuntime(taskId: string): Promise<void> | undefined;
+  /** Lets an idle crewmate's program go; its next message reopens the conversation (`releaseConversation`). */
+  restConversation?: (taskId: string) => Promise<boolean>;
   /** Something reached the task's crewmate: the center's spark flies to it (INF-759). */
   announceReach?: (taskId: string) => void;
   killJobs?: (taskId: string) => void;

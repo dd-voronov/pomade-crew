@@ -66,8 +66,10 @@ export function attachRestartHold(
       inbox.unstick(lane);
       supervisor.watch.deliverLane(lane);
     }
-    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }])
-      if (standingAuthorization(tasks.get(id)?.delivery)) supervisor.settling.kept.goOn(id);
+    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }]) {
+      const task = tasks.get(id);
+      if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
+    }
     // Work that waited to start, and timed waits that ended meanwhile.
     void supervisor.watch.sweepGates(now());
   };

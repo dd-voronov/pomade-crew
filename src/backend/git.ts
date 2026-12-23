@@ -16,9 +16,9 @@ import { type GitBranchResult, HOME_FILES, isGitBranchOutput } from "pomade-kit/
 const POMADE_GIT_MS = 120_000;
 const GIT_MS = 10_000;
 
-type Ran = { code: number | null; stdout: string; stderr: string };
+export type Ran = { code: number | null; stdout: string; stderr: string };
 
-function run(command: string, args: string[], { timeout, env }: { timeout: number; env: NodeJS.ProcessEnv }): Promise<Ran> {
+export function run(command: string, args: string[], { timeout, env }: { timeout: number; env: NodeJS.ProcessEnv }): Promise<Ran> {
   return new Promise((done) => {
     execFile(command, args, { timeout, env, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       // `code` is a word when the command could not be run at all.

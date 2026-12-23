@@ -348,7 +348,11 @@ export class CrewBrief {
         // A part closed here whose copy is still being retired names its
         // branch; one with no commit past where this task starts saves
         // nothing when it retires, so it is left out as it will be then.
-        if (record.worktreeDir && (await isAncestor(record.worktreeDir, sha, "HEAD"))) {
+        if (
+          record.worktreeDir &&
+          ((await isAncestor(record.worktreeDir, sha, "HEAD")) ||
+            (await this.options.workspace.holdsWork?.(record.worktreeDir, sha, "HEAD")))
+        ) {
           leftOut.push({ task: source.task, why: "nothing-saved" });
           continue;
         }

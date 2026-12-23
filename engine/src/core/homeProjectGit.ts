@@ -7,6 +7,7 @@ import type { ForgeSignIns } from "./forge/signIns";
 import type { HostAppInfo } from "./host";
 import type { AppPaths } from "./paths";
 import type { TaskService } from "./tasks/taskService";
+import type { HostLanding } from "./workspace/hostLanding";
 import type { RepoRegistry } from "./workspace/repoRegistry";
 
 export function homeProjectWorkspace(
@@ -14,14 +15,19 @@ export function homeProjectWorkspace(
   knownHosts: () => KnownForgeHost[],
   tasks: () => TaskService,
   repos: () => RepoRegistry,
+  landing?: HostLanding,
 ) {
-  return homeCopyKeeper(paths, knownHosts, (repoDir, taskId) =>
-    branchWorkGoesInto(
-      taskId ? tasks().get(taskId) : undefined,
-      repos()
-        .list()
-        .find((repo) => resolve(repo.path) === resolve(repoDir)),
-    ),
+  return homeCopyKeeper(
+    paths,
+    knownHosts,
+    (repoDir, taskId) =>
+      branchWorkGoesInto(
+        taskId ? tasks().get(taskId) : undefined,
+        repos()
+          .list()
+          .find((repo) => resolve(repo.path) === resolve(repoDir)),
+      ),
+    landing,
   );
 }
 

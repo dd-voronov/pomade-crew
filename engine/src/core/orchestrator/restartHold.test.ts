@@ -21,6 +21,7 @@ import { attachRestartHold, type RestartHold, type WaitingLane } from "../restar
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { TaskService } from "../tasks/taskService";
 import { createChangeDelivery } from "./changeDelivery";
+import { SettleService } from "./settleService";
 
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
@@ -256,6 +257,36 @@ it("under a host that gives no word, the first mate's message ends the hold afte
   await pass(at.supervisor);
   expect(at.served()).toContain("carry on please");
   await at.supervisor.disposeAll();
+});
+
+it("takes up a landing the quit cut off only once the captain goes on with its task", async () => {
+  const asked = vi
+    .spyOn(SettleService.prototype, "reportCardSettle")
+    .mockResolvedValue({ ok: true, text: "Merged." });
+  const landing = (tasks: TaskService) => {
+    for (const { id } of tasks.listLive())
+      tasks.delivery.setPendingSettle(id, {
+        mode: "land",
+        actor: "captain",
+        requestedAt: clock.now,
+        proceedWithOpen: false,
+      });
+  };
+  try {
+    const at = await restarted({ keeps: "all", before: landing });
+    expect(asked).not.toHaveBeenCalled();
+    at.host.goOn(at.publish);
+    expect(asked.mock.calls.map(([taskId, mode]) => [taskId, mode])).toEqual([[at.publish, "land"]]);
+    await at.supervisor.steer.steerCrewmate(at.measure, "go on", "captain");
+    expect(asked.mock.calls.map(([taskId]) => taskId)).toEqual([at.publish, at.measure]);
+    await at.supervisor.disposeAll();
+    asked.mockClear();
+    const free = await restarted({ keeps: "none", before: landing });
+    expect(asked).toHaveBeenCalledTimes(2);
+    await free.supervisor.disposeAll();
+  } finally {
+    asked.mockRestore();
+  }
 });
 
 it("sends no kept merge while its task waits, and sends it once the captain goes on", async () => {

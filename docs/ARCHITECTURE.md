@@ -113,7 +113,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -196,6 +196,18 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   lists, afresh at every read, and takes its agents' changes by the rules a first mate's command keeps too
   (`src/backend/directionChanges.ts`). A line keeps its id through the changes Crew's record has (`directionNames.ts`), since
   a consent in the engine rests on an id and a revision. A list that cannot be read holds up nobody.
+
+### Landing
+
+The engine's approved local work gets on main as one commit, made by `pomade-git` (`src/backend/engine/landing.ts`, given to
+the engine as `landing`; patch `H29`).
+
+- **On main:** a squashed branch is not in main's history. Each landing leaves the ref
+  `refs/pomade-crew/landed/<commit on main>/<version>`, which counts while its commit is on main. The engine asks Crew for them
+  wherever it asks what merged. What Pomade's Git panel squashed counts too, from `pomade-landings.json`.
+- **Once:** a note in the engine's folder `landings/` stands from before `pomade-git` starts until the outcome is known. At the
+  next try or start Crew looks for a commit on main with exactly the files the landing gives, and puts main's files back when
+  they are combined and not committed. Files that somebody changed since are left alone.
 
 ### Packages and build
 

@@ -13,6 +13,7 @@ export function crewHost({
   dataDir,
   version,
   built,
+  landing,
   say,
   directions,
   restartHold,
@@ -20,6 +21,7 @@ export function crewHost({
   dataDir: string;
   version: string;
   built: string;
+  landing?: HostCapabilities["landing"];
   say: (words: string) => void;
   directions?: HostDirections;
   restartHold?: HostCapabilities["restartHold"];
@@ -38,6 +40,7 @@ export function crewHost({
     asksNobody: true,
     ...(directions ? { directions } : {}),
     ...(restartHold ? { restartHold } : {}),
+    ...(landing ? { landing } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

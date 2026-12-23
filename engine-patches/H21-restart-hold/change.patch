@@ -447,7 +447,7 @@ index c79d16d318a6c298f3ab073f6967649a82b5b849..7c84ded2ee870e608bfdb228b409c8b2
      const runtime = this.host.runtime(taskId);
      if (runtime ? runtime.turn.busy : !TaskService.isResumable(record)) return;
 diff --git a/src/core/orchestrator/keptMerge.ts b/src/core/orchestrator/keptMerge.ts
-index faa22f4c4ceba87023c18e2679456f5f24a1a91a..2dd87e046b64a3f8038078f5886f8bc05f104733 100644
+index faa22f4c4ceba87023c18e2679456f5f24a1a91a..e5177e1256f0b855243ab4ee6eb88fa2f865f537 100644
 --- a/src/core/orchestrator/keptMerge.ts
 +++ b/src/core/orchestrator/keptMerge.ts
 @@ -143,6 +143,7 @@ export class KeptMerge {
@@ -458,12 +458,13 @@ index faa22f4c4ceba87023c18e2679456f5f24a1a91a..2dd87e046b64a3f8038078f5886f8bc0
      await this.approvals.queueMarksSettled(taskId);
      // Each approved pull request on the task goes ahead on its own
      // (INF-2746): the one in front runs, and when it did not merge or end
-@@ -778,6 +779,13 @@ export class KeptMerge {
+@@ -778,6 +779,14 @@ export class KeptMerge {
      }
    }
  
-+  /** A task a restart held goes on: its approval, which waited with it, runs. */
++  /** A task a restart held goes on: a settle the quit cut off, and its approval, which waited with it. */
 +  goOn(taskId: string): void {
++    this.settle.resumePendingSettles(taskId);
 +    void this.runMergeAuthorization(taskId).catch((caught: unknown) => {
 +      console.warn("[settle] a kept merge approval could not go on:", caught);
 +    });
@@ -496,10 +497,10 @@ index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..9401c5d181b952e79a7bd94d412dfc09
          audience === "captain" ? undefined : this.core.hostOps.backlogStartRefusal(record, handle);
 diff --git a/src/core/orchestrator/restartHold.test.ts b/src/core/orchestrator/restartHold.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f3df6f1798bf6e2549ff91aeba3029be4dbc9adc
+index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146252fccd2
 --- /dev/null
 +++ b/src/core/orchestrator/restartHold.test.ts
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,334 @@
 +/**
 + * What a restart holds until the captain goes on with it
 + * (`HostCapabilities.restartHold`, src/core/restartHold.ts): each case leaves
@@ -523,6 +524,7 @@ index 0000000000000000000000000000000000000000..f3df6f1798bf6e2549ff91aeba3029be
 +import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 +import { TaskService } from "../tasks/taskService";
 +import { createChangeDelivery } from "./changeDelivery";
++import { SettleService } from "./settleService";
 +
 +vi.mock("../utilityQos", async (importOriginal) =>
 +  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
@@ -760,6 +762,36 @@ index 0000000000000000000000000000000000000000..f3df6f1798bf6e2549ff91aeba3029be
 +  await at.supervisor.disposeAll();
 +});
 +
++it("takes up a landing the quit cut off only once the captain goes on with its task", async () => {
++  const asked = vi
++    .spyOn(SettleService.prototype, "reportCardSettle")
++    .mockResolvedValue({ ok: true, text: "Merged." });
++  const landing = (tasks: TaskService) => {
++    for (const { id } of tasks.listLive())
++      tasks.delivery.setPendingSettle(id, {
++        mode: "land",
++        actor: "captain",
++        requestedAt: clock.now,
++        proceedWithOpen: false,
++      });
++  };
++  try {
++    const at = await restarted({ keeps: "all", before: landing });
++    expect(asked).not.toHaveBeenCalled();
++    at.host.goOn(at.publish);
++    expect(asked.mock.calls.map(([taskId, mode]) => [taskId, mode])).toEqual([[at.publish, "land"]]);
++    await at.supervisor.steer.steerCrewmate(at.measure, "go on", "captain");
++    expect(asked.mock.calls.map(([taskId]) => taskId)).toEqual([at.publish, at.measure]);
++    await at.supervisor.disposeAll();
++    asked.mockClear();
++    const free = await restarted({ keeps: "none", before: landing });
++    expect(asked).toHaveBeenCalledTimes(2);
++    await free.supervisor.disposeAll();
++  } finally {
++    asked.mockRestore();
++  }
++});
++
 +it("sends no kept merge while its task waits, and sends it once the captain goes on", async () => {
 +  const host = hostHold("none");
 +  const h = await approved({ referenced: true });
@@ -868,6 +900,24 @@ index d35ba3b43a49621e06d69106e8b397e5450e2128..efeadd0d01e994026154595c28893647
    /** The task's live crewmate turn state, when a runtime holds it. */
    runtimeState(taskId: string): "starting" | "streaming" | "idle" | undefined;
    /**
+diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
+index bf1096221e7ddabfd9c8bca83292ed209962447d..adc6d22c813d67cf9da5df0f27bcf99b7e56b96e 100644
+--- a/src/core/orchestrator/settleService.ts
++++ b/src/core/orchestrator/settleService.ts
+@@ -264,9 +264,11 @@ export class SettleService {
+    * A merge or land the captain asked for that a quit interrupted: resumed
+    * once the Firstmate's wake path is attached, so its outcome is not lost.
+    */
+-  resumePendingSettles(): void {
++  resumePendingSettles(only?: string): void {
+     for (const record of this.host.tasks.listLive()) {
+-      if (!record.pendingSettle) continue;
++      if (!record.pendingSettle || (only !== undefined && record.id !== only)) continue;
++      // One a restart holds waits with its task (`KeptMerge.goOn`); one that runs is not asked twice.
++      if (this.host.waitsForCaptain?.(record.id) || this.locks.holder(record.id)) continue;
+       // The quit came after the merge left: the click is not sent again,
+       // whether its approval still stands or ended since. A standing one's
+       // kept run reads that merge back at boot; an ended one keeps it for
 diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
 index a72542afa22735bc642d3566a49ab1455c713589..9910b54659ff5fc96042d4f96aa28c536a90a5c3 100644
 --- a/src/core/orchestrator/starts.ts
@@ -995,10 +1045,10 @@ index 0000000000000000000000000000000000000000..21010535c970452cbc5a8b10154a9317
 +});
 diff --git a/src/core/restartHold.ts b/src/core/restartHold.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f4de71df29c0c976a5039565e9b0faabd639afa3
+index 0000000000000000000000000000000000000000..691e139a60d59ff5ce2c2947294801d61f690d55
 --- /dev/null
 +++ b/src/core/restartHold.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,90 @@
 +import { AsyncResource } from "node:async_hooks";
 +import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 +import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
@@ -1067,8 +1117,10 @@ index 0000000000000000000000000000000000000000..f4de71df29c0c976a5039565e9b0faab
 +      inbox.unstick(lane);
 +      supervisor.watch.deliverLane(lane);
 +    }
-+    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }])
-+      if (standingAuthorization(tasks.get(id)?.delivery)) supervisor.settling.kept.goOn(id);
++    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }]) {
++      const task = tasks.get(id);
++      if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
++    }
 +    // Work that waited to start, and timed waits that ended meanwhile.
 +    void supervisor.watch.sweepGates(now());
 +  };

@@ -2,11 +2,13 @@
 // agents put up in Crew's card files. A call that names a card goes to the side that has it, and neither side ever
 // writes into the other.
 
+import { relative, sep } from "node:path";
+
 import type { CardAnswered, CardOwner } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardList, type CommentAnswer, type OpenAgentAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer } from "../../cards/api.ts";
+import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardList, type CommentAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer } from "../../cards/api.ts";
 import { type CardNote, COMMENT_MAX, notesText } from "../../cards/notes.ts";
 import { groupOfScope } from "../../cards/ofCrew.ts";
 import { answersOf, notesOf, revisionOf as revisionAsked } from "../cardService.ts";
@@ -25,6 +27,8 @@ export type CardMethodsOptions = {
   presses: Pick<CardPresses, "press">;
   /** The cards about the account of every group. */
   account: Pick<AccountCards, "shown" | "press">;
+  /** The workspace's folder, with no symlink in it. */
+  workspace: string;
   now?: () => number;
 };
 
@@ -33,7 +37,7 @@ const SENT_AGAIN_MS = 60_000;
 /** How long a quote may be, until the whole fits in a message. */
 const QUOTES = [2000, 600, 200, 60, 0];
 
-const answer = (value: CardList | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | ReviewAnswer): JsonValue => asJson(value);
+const answer = (value: CardList | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | OpenPageAnswer | ReviewAnswer): JsonValue => asJson(value);
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** The Owner's words and notes as one message; undefined when it is longer than the engine takes. */
@@ -60,7 +64,7 @@ function changedWords({ own: { news } }: OwnShown): string {
 const landingOf = ({ saved }: OwnShown, closed: { merge?: { is: string; sha?: string } } | undefined): CardLanding | null =>
   saved.state === "answered" && closed?.merge?.is === "merged" ? { status: "done", kind: "merge", at: saved.answered.at, commit: closed.merge.sha ?? null } : null;
 
-export function cardMethods({ ordinary, cards, presses, account, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
+export function cardMethods({ ordinary, cards, presses, account, workspace, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
   const pass = (method: string): ApiHandler => ordinary[method] as ApiHandler;
 
   const listed = async (params: Params, method: string, raw: JsonValue, context: Parameters<ApiHandler>[1], has: (shown: OwnShown) => boolean): Promise<CardList> => {
@@ -226,6 +230,24 @@ export function cardMethods({ ordinary, cards, presses, account, now = Date.now 
     }),
 
     [CARD_METHODS.file]: either(CARD_METHODS.file, () => Promise.resolve(asJson({ status: "missing" }))),
+
+    // Only an engine's card has such a button.
+    [CARD_METHODS.openPage]: async (raw) => {
+      const found = await cards.one(neededText(paramsOf(raw), "cardId"));
+      if (!found) return answer({ status: "missing" });
+      const { group, shown } = found;
+      try {
+        const { refusal, file, browser } = (await group.engine.ask("inf:cards:open-page", [shown.row.cardId])) as { refusal?: string; file?: string; browser?: object };
+        if (refusal !== undefined) return answer({ status: "refused", reason: refusal });
+        if (file === undefined) return answer(browser ? { status: "page" } : { status: "refused", reason: "This card has no page to open." });
+        const path = relative(workspace, file);
+        if (path === ".." || path.startsWith(`..${sep}`)) return answer({ status: "refused", reason: "The page is outside the workspace, so Pomade cannot show it." });
+        const owner = shown.row.owner;
+        return answer(owner?.kind === "project" ? { status: "file", path, projectId: owner.id } : { status: "refused", reason: "The page’s project is not here any more." });
+      } catch (error) {
+        return answer({ status: "refused", reason: reasonOf(error) });
+      }
+    },
 
     // A session of Crew's own is a view of Crew's, which the page opens itself.
     [CARD_METHODS.openAgent]: either(CARD_METHODS.openAgent, () => Promise.resolve(answer({ status: "unavailable", reason: "The crew works in its own sessions, not in a tab." }))),

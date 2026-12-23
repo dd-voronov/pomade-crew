@@ -17,6 +17,7 @@ import {
   type CommentRequest,
   CARDS_CHANGED,
   type OpenAgentAnswer,
+  type OpenPageAnswer,
   type PictureAnswer,
   type ReadAnswer,
   type ReviewRequest,
@@ -53,6 +54,8 @@ export const readPicture = (host: HostClient, projectId: string, cardId: string,
 
 export const findFile = (host: HostClient, projectId: string, cardId: string, link: number, at: number): Promise<FileAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.file, { projectId, cardId, link, at }) as Promise<FileAnswer>;
+
+export const openCardPage = (host: HostClient, projectId: string, cardId: string): Promise<OpenPageAnswer> => host.apps.call(APP_ID, CARD_METHODS.openPage, { projectId, cardId }) as Promise<OpenPageAnswer>;
 
 export const tellReview = (host: HostClient, { projectId, cardId, view, from, to, over }: ReviewRequest & { projectId: string }): Promise<unknown> =>
   host.apps.call(APP_ID, CARD_METHODS.review, { projectId, cardId, view, from, to, over });

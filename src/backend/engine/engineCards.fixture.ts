@@ -40,6 +40,33 @@ export const FEE = {
 /** Its later version, after the Owner had seen the first. */
 export const FEE_CHANGED = { ...FEE, body: '<p>Shipping costs <strong>two ways</strong>.</p><p>Flat rate is simpler.</p>', pictures: undefined, offerId: OFFERS[1], changes: { at: AT + 60_000, added: 1, removed: 0, rewritten: false, marks: [48] } } as unknown as EngineCard;
 
+/** It asks the Owner to take its page, the first one of its task's in `session`. */
+export const signInCard = (session: string, more: { generation?: number; kept?: string } = {}): EngineCard =>
+  ({
+    ...base,
+    id: "card-9f2c1a7b-sign-in",
+    taskId: "9f2c1a7b",
+    author: "crewmate",
+    title: "Sign in to the shop to go on",
+    meta: "crewmate",
+    body: "<p>The shop needs your account, so I stopped at its sign-in page. Then I check the fee in the basket.</p>",
+    attachment: { kind: "browser", label: "Open browser", taskId: "9f2c1a7b", session, generation: more.generation ?? 1, handoff: true },
+    actions: [
+      { id: "leave", label: "Leave waiting" },
+      { id: "sign-in", label: more.kept === undefined ? "Open browser and sign in" : "Sign in myself", ...(more.kept === undefined ? { default: true } : {}), effect: { kind: "open", target: "browser" } },
+      ...(more.kept === undefined ? [] : [{ id: "use-saved-sign-in", label: `Use my ${more.kept} sign-in`, default: true, effect: { kind: "open", target: "browser", savedSignIn: true } }]),
+    ],
+    createdAt: AT,
+    offerId: OFFERS[0],
+  }) as unknown as EngineCard;
+
+/** It tells, with a button for its task's page. */
+export const basketCard = (session: string): EngineCard =>
+  ({ ...PLAN, id: "card-9f2c1a7b-basket", taskId: "9f2c1a7b", author: "crewmate", title: "The fee is in the basket", body: "<p>Add something and look at the sum.</p>", attachment: { kind: "browser", label: "View basket", taskId: "9f2c1a7b", session, generation: 1 } }) as unknown as EngineCard;
+
+/** It tells, with a button for a page of its project. */
+export const GAME = { ...FEE, id: "card-9f2c1a7b-game", title: "The game is ready to play", body: "<p>It keeps the score now.</p>", pictures: undefined, attachment: { kind: "page", label: "Play", taskId: "9f2c1a7b", path: "game/index.html" }, actions: [], noteDone: { label: "Got it", restWords: "Got it", closesTask: false } } as unknown as EngineCard;
+
 /** The first mate tells. */
 export const PLAN = { ...base, id: "card-fm-plan", author: "firstmate", priority: 15, title: "The week’s plan", meta: "first mate", body: "<p>Three tasks.</p>", actions: [], noteDone: { label: "Got it", restWords: "Got it", closesTask: false }, createdAt: AT - 1000, offerId: OFFERS[2] } as unknown as EngineCard;
 

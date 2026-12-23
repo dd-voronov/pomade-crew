@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { FrameLocator, Page } from "@playwright/test";
-import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
+import { createFakeHost, type FakeBrowserOptions, type FakeHost } from "pomade-kit/fake-host";
 import { serveFrameRelay } from "pomade-kit/fake-host/node";
-import type { JsonValue, ProjectIcon } from "pomade-kit/protocol";
+import type { BrowserHandle, JsonValue, ProjectIcon } from "pomade-kit/protocol";
 import { connect } from "pomade-kit/sdk";
 import { runnerImport } from "vite";
 
@@ -22,6 +22,7 @@ import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
 import { groupDocuments } from "../../src/backend/groupDocuments";
 import { ENGINE_METHODS } from "../../src/engine/api";
+import { browserKey } from "../../src/engine/browserKeys";
 import { MATE_METHODS } from "../../src/mates/api";
 import { APP_PORT } from "./ports";
 import { screenPlace } from "./screenPlace";
@@ -44,16 +45,18 @@ export type OwnCrew = {
   tab: FrameLocator;
   /** The screen of the group's first mate, brought to the front. */
   screen(): Promise<FrameLocator>;
+  /** A crewmate opens a page in Pomade; with `ask` it stops there and asks the Owner for help. */
+  opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;
   /** The engine tells that this changed. */
   news(channel?: string, payload?: unknown): void;
 };
 
-export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void): Promise<void> {
+export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void, browsers: FakeBrowserOptions | false = {}): Promise<void> {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), "crew-own-")));
   const engine = fakeEngine(GROUP, "Side projects");
   before(engine, tmp);
   const { id, name, projects } = engine.running.group;
-  const fake = createFakeHost({ manifest, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
+  const fake = createFakeHost({ manifest, browsers, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
   const connected = await connect({ transport: fake.transport });
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
@@ -99,6 +102,14 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
       panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
       tab: page.frameLocator('[data-testid^="tab-frame-"]:visible'),
       screen: async () => (await screenPlace(page, fake)).open(GROUP),
+      async opensPage(task, url, ask) {
+        const key = browserKey(GROUP, task);
+        await host.browsers.run({ key, op: "navigate", input: { url }, title: engine.tasks[task]?.title ?? task, projectId: "p-shop", saveTo: join(tmp, "Apps/pomade-crew/pages", task) });
+        if (ask) await host.browsers.request({ key, site: new URL(url).host, ...ask, signIn: true });
+        const fact = await host.browsers.get(key);
+        if (!fact) throw new Error(`no page of ${task}`);
+        return fact.handle;
+      },
       news: (channel = "inf:cards", payload = null) => screens.heard(GROUP, channel, payload),
     });
   } finally {

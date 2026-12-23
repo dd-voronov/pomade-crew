@@ -223,8 +223,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             cardId={item.cardId}
             covered={expanded === "beside"}
             cameByItself={cameByItself === item.cardId}
-            onOpenBeside={async ({ path }) => {
-              const refused = await openBeside({ kind: "file", path });
+            onOpenBeside={async (item) => {
+              const refused = await openBeside(item);
               if (refused) throw new Error(refused);
             }}
             onAnswered={(comments) => {
@@ -253,6 +253,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             key={item.taskId}
             host={host}
             project={projectOf(item.projectId)}
+            groupId={groupId}
             taskId={item.taskId}
             known={crewmateOf(item.taskId)}
             now={now}
@@ -263,6 +264,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             onOpenCard={({ card }) => card && open(mainOf(card))}
             onOpenTerminal={() => goToSession(item.taskId)}
             onOpenInProject={openInProject}
+            onOpenPage={(page) => void openBeside(page).then((refused) => refused && tell("Pomade could not open the page."))}
             onChanged={reload}
           />
         );

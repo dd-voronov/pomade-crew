@@ -60,6 +60,24 @@ export type CardPlace = { top: number; folded?: boolean };
 /** Undefined once it is done, else why it is not, in a sentence for the user. */
 type Refusal = string | undefined;
 
+/** What a press became that is neither the card's plain answer nor refused. */
+export type Pressed = {
+  /** The card waits on, and its buttons take the next press. */
+  stays: boolean;
+  /** For the user, on the card. */
+  words?: string;
+  /** The words and comments that were given with it are in the conversation now. */
+  sent?: boolean;
+};
+
+/** A web page the card points at. */
+export type CardPageRow = {
+  /** The page, and how it is now. */
+  line: string;
+  /** Its button; without one, the card's own buttons open the page. */
+  button?: { label: string; onPress: () => Promise<Refusal> };
+};
+
 export type CardViewProps = {
   saved: SavedCard;
   projectName: string;
@@ -82,6 +100,7 @@ export type CardViewProps = {
   pullRequest?: number | null;
   /** What a card of the crew's own sessions has more. */
   own?: OwnCard | undefined;
+  page?: CardPageRow | undefined;
   /** Sends the session on that has not read the answer. */
   onContinue?: () => Promise<Refusal>;
   /** What was given before, when the card was last on the screen. */
@@ -89,7 +108,7 @@ export type CardViewProps = {
   /** After each change; undefined once there is nothing left to send. */
   onDraft?: (draft: CardDraft | undefined) => void;
   /** A button of an open card. The buttons take no other press until the card has changed. */
-  onAnswer: (answer: GivenAnswer) => Promise<Refusal | typeof STAYS>;
+  onAnswer: (answer: GivenAnswer) => Promise<Refusal | Pressed>;
   /** Words under an open card and notes on its parts, which press no button. */
   onComment: (comment: GivenComment) => Promise<Refusal>;
   agent: AgentReach;
@@ -120,8 +139,6 @@ const NO_NOTES: [] = [];
 /** The thread numbers its messages from 1. */
 const ANSWER_LINE = 0;
 const NO_MARKS: [] = [];
-/** What a press answers that did its work and leaves the card up. */
-export const STAYS = Symbol("stays");
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
@@ -149,6 +166,7 @@ export function CardView({
   leftOut = NONE_LEFT_OUT,
   pullRequest = null,
   own,
+  page,
   onContinue,
   draft,
   onDraft,
@@ -260,11 +278,16 @@ export function CardView({
     }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
-    const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
+    const said = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
-    if (refused === STAYS) return;
-    if (refused === undefined) setTaken(revision);
-    else setRefusal(refused);
+    const { stays, words: told, sent }: Pressed = typeof said === "string" ? { stays: true, words: said } : (said ?? { stays: false });
+    if (sent) forgetWords();
+    if (!stays) setTaken(revision);
+    setRefusal(told);
+  };
+  const forgetWords = (): void => {
+    setWords("");
+    notes.clear();
   };
   const sendComment = async (): Promise<void> => {
     const { all } = notes;
@@ -274,8 +297,7 @@ export function CardView({
     const refused = await onComment({ words: words.trim(), notes: all.map(sentNote), revision });
     setSending(false);
     if (refused !== undefined) return setRefusal(refused);
-    setWords("");
-    notes.clear();
+    forgetWords();
     fold(false);
   };
   const once = (act: () => Promise<void>) => {
@@ -289,6 +311,11 @@ export function CardView({
     once(async () => {
       setRefusal(undefined);
       setRefusal(await onContinue?.());
+    });
+  const openPage = () =>
+    once(async () => {
+      setRefusal(undefined);
+      setRefusal(await page?.button?.onPress());
     });
   const openAgent = async () => {
     setRefusal(undefined);
@@ -466,6 +493,19 @@ export function CardView({
                 </div>
                 <div className={styles.fade} data-more={more || undefined} />
               </div>
+              {page && (
+                <div className={styles.file}>
+                  <span className={styles.fileTag}>PAGE</span>
+                  <span className={styles.pageLine} title={page.line}>
+                    {page.line}
+                  </span>
+                  {page.button && (
+                    <Button size="small" onPress={openPage}>
+                      {page.button.label}
+                    </Button>
+                  )}
+                </div>
+              )}
               {card.files?.map((file) => (
                 <div key={file.id} className={styles.file}>
                   <span className={styles.fileTag}>FILE</span>

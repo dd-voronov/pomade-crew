@@ -18,6 +18,7 @@ import { continueCrewmate, pauseCrewmate, stopCrewmate } from "./crewCalls";
 import type { CrewState } from "./crewState";
 import { Difficulty } from "./Difficulty";
 import { Face, StateWords } from "./Face";
+import { KeptOfTask } from "./KeptWork";
 import { PopupFrame } from "./PopupFrame";
 import styles from "./TaskCard.module.css";
 import { type Crewmate, type CrewProject, useTask } from "./useCrew";
@@ -137,6 +138,7 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
             </Button>
           )}
         </div>
+        {own && state === "dropped" && <KeptOfTask host={host} groupId={groupId} project={project} task={task.id} />}
         <h2>Steps</h2>
         {steps.length === 0 ? (
           <p className={styles.faint}>It has not said its steps yet.</p>

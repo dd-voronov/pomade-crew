@@ -269,7 +269,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           />
         );
       case "group":
-        return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
+        return <GroupCard host={host} groupId={groupId} crew={crew} now={now} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
       case "conversations":
         return (
           <PastCard

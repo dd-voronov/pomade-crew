@@ -136,19 +136,48 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves two methods, `engine.state` and `engine.continue`. Crew's screens and commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause` and `engine.stop`. Crew's screens and commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/`, which git leaves out. When its group is gone it is
 stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`, which
 the engine never deletes: signing out clears the login alone (patch `H03`).
 
-When Pomade was closed, all of a group's work waits for the Owner: no turn, no wake, no timer, nothing delivered to its
-first mate, until `engine.continue` (all groups, one group, or one crewmate or first mate) or the Owner's own message to
-that one. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate
-whose turn Crew stopped under unexpectedly twice in a row waits also then, and only its own Continue or the Owner's
-message ends that. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in the group's
-`crew-restart.json`; the engine asks it before it starts anything (patch `H21`). `engine.state` lists what waits.
+### Holds
+
+Work waits for the Owner for one of two reasons. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in
+the group's `crew-restart.json`; the engine asks it before it starts anything (patch `H21`).
+
+- **A restart.** When Pomade was closed, all of a group's work waits: no turn, no wake, no timer, nothing delivered to its first
+  mate. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate whose
+  turn Crew stopped under unexpectedly twice in a row waits also then.
+- **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;
+  `engine.stop` cuts the turn at once and ends its `claude` with what that had running. The first mate's own turn is short and
+  ends by itself. With a whole group held, what its first mate still files is held too.
+
+Each of the three methods is for all groups, one group (`groupId`), or one crewmate or first mate (`lane`, a task's id or
+`firstmate`):
+
+| | sets going |
+|---|---|
+| `engine.continue` for one | that one, whatever held it |
+| `engine.continue` for a group or all | all but those paused or stopped by themselves, and those Crew stopped under twice |
+| the Owner's own message, card answer or start | that one |
+
+A first mate that asks about a held crewmate, or writes to it, is told why it is still; its message waits. `engine.state` lists
+what waits: `held` says `paused` or `stopped` and is absent after a restart, and `ending` is there until the turn has ended.
+
+### While the crew works
+
+- **Awake.** An engine tells who is in mid-turn and whether a crewmate's command goes on between turns (`atWork`, patch `H50`).
+  `src/backend/engine/atWork.ts` names those in mid-turn to Pomade (`work.report`), each in its project and the first mate in its
+  group, and holds the Mac awake (`power.hold`) until nobody works in any group. Each connection hears both anew.
+- **A warm cache.** While a crewmate waits for the Owner's answer the engine asks it for one line shortly before its cache would
+  go, four times in a row at most, about four hours (patch `H51`). None goes to a held crewmate, or while a limit of the
+  account is used to 90 % or more.
+- **The end.** The backend has 9.5 s: an engine gets 4 s to stop, and its `claude` programs 2 s more to go, then they are ended
+  with all below them. `programs.ts` keeps them in the group's `crew-programs.json` (patch `H52`), so the next start
+  ends what a killed backend left. A process counts as ours only when it also began when ours did.
 
 ### How the tree is made
 
@@ -223,8 +252,8 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 
 ### Runs and their limits
 
-The type check, the tests, the bundling and the round trip are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
-the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in use or macOS calls memory critical. The tests and the round trip also
+The type check, the tests, the bundling, the round trip and `engine:holds` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
+the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
 
@@ -235,6 +264,10 @@ started and ended, and what it held.
 
 The round trip starts three groups on the built engine with a stand-in for Anthropic's API, takes one change from the
 Owner's words to a merge, and fails when any connection beyond the Mac was tried.
+
+`npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills
+the backend in mid-turn and sees that nothing moves until it may, pauses and stops a crewmate, and measures how long an
+orderly end takes with 1, 4 and 8 crewmates in mid-turn (`--crewmates`).
 
 ### Names the word map leaves
 

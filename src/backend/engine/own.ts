@@ -87,11 +87,15 @@ export function startOwn(root: string, say: (words: string) => void): void {
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
   );
+  let stopping = false;
   const stop = (): void => {
+    if (stopping) return;
+    stopping = true;
     pomade.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };
-  process.once("SIGTERM", stop);
-  process.once("SIGINT", stop);
+  // Not `once`: a package in the engine (signal-exit) ends the process by the signal when it finds no listener but its own.
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
 }

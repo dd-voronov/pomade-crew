@@ -2,7 +2,7 @@ import { AsyncResource } from "node:async_hooks";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import { standingAuthorization } from "./orchestrator/mergeAuthorization";
-import { FIRSTMATE_RECIPIENT, type InboxStore } from "./storage/inboxStore";
+import { FIRSTMATE_RECIPIENT, INBOX_GRACE_MS, type InboxStore } from "./storage/inboxStore";
 import type { TaskService } from "./tasks/taskService";
 
 /** A lane that waits for the captain, and what would go on with it. */
@@ -64,15 +64,16 @@ export function attachRestartHold(
   },
 ): void {
   const { supervisor, firstmate, inbox, tasks, now } = core;
+  // The captain's word does not wait out the grace a cut turn's rows have from their last attempt.
+  const deliver = async (lanes: readonly string[]): Promise<void> => {
+    for (const lane of lanes) await supervisor.watch.sweepTaskLane(lane, now() + INBOX_GRACE_MS);
+  };
   const goOn = (lane?: string): void => {
     supervisor.halts.letGo();
     if (lane === undefined || lane === FIRSTMATE_RECIPIENT) firstmate.pokeInbox();
     if (lane === FIRSTMATE_RECIPIENT) return;
-    if (lane === undefined) void supervisor.watch.sweepInbox(now());
-    else {
-      inbox.unstick(lane);
-      supervisor.watch.deliverLane(lane);
-    }
+    if (lane !== undefined) inbox.unstick(lane);
+    void deliver(lane === undefined ? inbox.recipientsWithRows() : [lane]);
     for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }]) {
       const task = tasks.get(id);
       if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);

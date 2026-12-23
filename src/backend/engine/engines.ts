@@ -115,6 +115,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
+      await each.programs?.end(0);
       each.directions.close();
       say(`${name}: the engine did not start: ${each.failed}`);
     }

@@ -116,6 +116,82 @@ index 5b2650cbbf7c0ccfc176a930fd78a57a8489c5ac..7bd63216540bf3872721422b2a6032d8
    /**
     * A delivery child still has a turn to run. An idle reviewer has handed
     * work back to its builder, including proof after a code pass: keeping
+diff --git a/src/core/orchestrator/quietLook.crew.test.ts b/src/core/orchestrator/quietLook.crew.test.ts
+index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e446d90c1 100644
+--- a/src/core/orchestrator/quietLook.crew.test.ts
++++ b/src/core/orchestrator/quietLook.crew.test.ts
+@@ -88,11 +88,21 @@ describe("the quiet look (docs/report-sort.md)", () => {
+    * last request begun at `start`; `reviewed`, that request follows a shell
+    * call the action reviewer read first.
+    */
+-  async function waiting(captainWait?: { reason: string }, reviewed = false) {
++  async function waiting(
++    captainWait?: { reason: string },
++    reviewed = false,
++    /** It waits for the captain alone, under a host that adds this to the looks. */
++    alone?: Pick<NonNullable<Parameters<typeof clockedSetup>[1]>, "looks">,
++  ) {
+     const crewmate = fakeCrewmate({
+       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
+     });
+-    const h = wakesThroughInbox(clockedSetup(crewmate, { usageLedger: { at: hostClock } }));
++    const h = wakesThroughInbox(
++      clockedSetup(crewmate, {
++        usageLedger: { at: hostClock },
++        ...alone,
++      }),
++    );
+     const { taskId } = await h.supervisor.intake.commission({
+       title: "Release",
+       intent: intentOf("Publish the release once its run passes"),
+@@ -116,7 +126,7 @@ describe("the quiet look (docs/report-sort.md)", () => {
+     ended();
+     await endTurn(crewmate, taskId);
+     // Waiting on the captain, it waits for its change's checks too, which the check watch times.
+-    if (captainWait)
++    if (captainWait && !alone)
+       seedDelivery(h.tasks, taskId, {
+         headSha: HEAD,
+         ciWatch: { head: HEAD, since: start, nextAt: start + minutes(240), tries: 0 },
+@@ -298,6 +308,38 @@ describe("the quiet look (docs/report-sort.md)", () => {
+     expect(h.events.slice(events).filter((event) => event.type === "firstmate_note")).toEqual([]);
+   });
+ 
++  it("where the host asks for it, goes to one that waits for the captain, four times in a row at most", async () => {
++    const h = await waiting({ reason: "Which price?" }, false, {
++      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => 0 },
++    });
++    for (let look = 1; look <= 6; look += 1) {
++      await h.tick(minutes(54 * look));
++      if (h.looks().length < look) break;
++      request(h.crewmate, h.taskId, { cacheRead: 41_200, cacheWrite: 30 })();
++      await endTurn(h.crewmate, h.taskId, "Waiting.");
++    }
++    expect(h.looks()).toHaveLength(4);
++    expect(h.looks()[0]).toContain("You still wait for the captain's answer");
++    expect(h.looks()[0]).toContain("when it comes");
++    expect(h.kept().captainWait).toBeDefined();
++  });
++
++  it("does not go there without the host's word, nor while a limit is nearly used", async () => {
++    const alone = await waiting({ reason: "Which price?" }, false, {});
++    await alone.tick(minutes(54));
++    expect(alone.looks()).toHaveLength(0);
++
++    let used = 0.9;
++    const near = await waiting({ reason: "Which price?" }, false, {
++      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => used },
++    });
++    await near.tick(minutes(54));
++    expect(near.looks()).toHaveLength(0);
++    used = 0.89;
++    await near.tick(minutes(55));
++    expect(near.looks()).toHaveLength(1);
++  });
++
+   it("goes from the home to a crewmate on a computer that runs work, read from the rows its events record", async () => {
+     const crewmate = fakeCrewmate({
+       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
 diff --git a/src/core/orchestrator/quietLook.ts b/src/core/orchestrator/quietLook.ts
 index 4f34dd64dd5675548c269bfe0b70f0f9e99a396b..d43258e12f6864effa2d18d84e902de1836d7a3d 100644
 --- a/src/core/orchestrator/quietLook.ts
@@ -179,6 +255,47 @@ index 4f34dd64dd5675548c269bfe0b70f0f9e99a396b..d43258e12f6864effa2d18d84e902de1
      host.rests(record.id);
    let readings: readonly CacheReading[] | undefined;
    return {
+diff --git a/src/core/quota/pushedQuota.test.ts b/src/core/quota/pushedQuota.test.ts
+index 634b88e481a926d1b3008ff544ebb6f3975da290..60d97ef409a1bc3fdc4211abb3d3efabff5c071f 100644
+--- a/src/core/quota/pushedQuota.test.ts
++++ b/src/core/quota/pushedQuota.test.ts
+@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
+ import { openInMemoryDatabase } from "../storage/db";
+ import { effectiveFromProvider } from "./catalog";
+ import {
++  limitUsed,
+   PUSHED_STALE_AFTER_MS,
+   PushedQuotaStore,
+   pushedCredits,
+@@ -338,3 +339,28 @@ describe("extra usage a session pushed (INF-4104 piece 1)", () => {
+     expect(withPushedCredits(unread, [onExtra], NOW)).toBe(unread);
+   });
+ });
++
++describe("how far the nearest limit is used", () => {
++  const reading = { windowId: "five_hour", at: NOW };
++
++  it("is the most used window's share, and all of one the provider refused", () => {
++    const later = { resetsAt: NOW + 1 };
++    expect(limitUsed([], NOW)).toBe(0);
++    expect(
++      limitUsed(
++        [
++          { ...reading, ...later, utilization: 0.4 },
++          { ...reading, ...later, windowId: "seven_day", utilization: 0.92 },
++        ],
++        NOW,
++      ),
++    ).toBe(0.92);
++    expect(limitUsed([{ ...reading, ...later, status: "rejected" }], NOW)).toBe(1);
++  });
++
++  it("counts no window that has reset, and one without a reset only while it is current", () => {
++    expect(limitUsed([{ ...reading, utilization: 1, resetsAt: NOW }], NOW)).toBe(0);
++    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS - 1)).toBe(0.9);
++    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS)).toBe(0);
++  });
++});
 diff --git a/src/core/quota/pushedQuota.ts b/src/core/quota/pushedQuota.ts
 index 8eb5e84d4b5395a0e9142d393060679737c77d90..ce8a2f3987f3209dbd68903c2dd8163b290578bb 100644
 --- a/src/core/quota/pushedQuota.ts
@@ -213,3 +330,24 @@ index 0a2193f9b82807132e704ef39a99b8171f9b4718..48a707adb44f061985de29c0ee995065
      costLimitStore,
      recordUsage,
      usageStore,
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index da32e9a1ea478e3ce5b34d382c1c1e063987cb7e..06f4c2c897e91c7d6c7f19babbbf0f09add5b16b 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -301,6 +301,8 @@ export type SetupExtras = {
+    * (`CrewSupervisorOptions.cacheReadings`). `at` stamps each row.
+    */
+   usageLedger?: { at: () => number };
++  /** What a host adds to the quiet looks, and how far the account's nearest limit is used. */
++  looks?: Pick<CrewSupervisorOptions, "quietLooks" | "limitUsed">;
+   /** The cost limits, read off the harness's own database (docs/usage.md, "The cost limit"). */
+   costLimits?: (
+     db: ReturnType<typeof openInMemoryDatabase>,
+@@ -746,6 +748,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),
+     ...(extras.recordUsage ? { recordUsage: extras.recordUsage } : {}),
+     ...(extras.usageLedger ? usageLedgerOptions(db, extras.usageLedger.at) : {}),
++    ...extras.looks,
+     ...(extras.costLimits ? { costLimits: extras.costLimits(db) } : {}),
+     ...(extras.noteCutOff ? { noteCutOff: extras.noteCutOff } : {}),
+     ...(extras.modelName ? { modelName: extras.modelName } : {}),

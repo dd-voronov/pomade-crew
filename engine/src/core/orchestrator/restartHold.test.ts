@@ -61,6 +61,8 @@ async function restarted(options: {
   keeps: "all" | "none" | "no host's word";
   crashes?: number;
   before?: (tasks: TaskService) => void;
+  /** Nothing passes after the start: the cut turns' rows are still in the grace of their last attempt. */
+  soon?: true;
 }) {
   const first = clockedSetup(fakeCrewmate(), { crewmates: [fakeCrewmate(), fakeCrewmate()] });
   const ids: string[] = [];
@@ -112,7 +114,7 @@ async function restarted(options: {
     });
     running.watch.announceCarryOn();
     running.turns.tellCrashHolds();
-    await pass(running);
+    if (!options.soon) await pass(running);
   }
   const [publish, measure] = ids as [string, string];
   return {
@@ -192,6 +194,18 @@ it("goes on with one crewmate alone, then with all", async () => {
   await vi.waitFor(() => expect(at.served()).toContain("Start Measure"));
   expect(at.pokeInbox).toHaveBeenCalled();
   expect(at.host.waiting()).toEqual([]);
+  await at.supervisor.disposeAll();
+});
+
+it("goes on at once, also right after the restart", async () => {
+  const at = await restarted({ keeps: "all", soon: true });
+  at.host.goOn(at.publish);
+  await settle();
+  expect(at.served()).toContain("Start Publish");
+  expect(at.served()).not.toContain("Start Measure");
+  at.host.goOn();
+  await settle();
+  expect(at.served()).toContain("Start Measure");
   await at.supervisor.disposeAll();
 });
 

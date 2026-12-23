@@ -18,8 +18,8 @@ const NEVER_READ: Record<string, RegExp> = {
   "Records of how the texts came to be, for developers.": /^src\/core\/prompts\/contract-revisions\/|^src\/shared\/contract-changes\/|\/\.architecture\.json$/,
   "Parts that never run in Crew: nothing starts them, or the host doesn't give them.":
     /^src\/core\/(integrations|secrets|personal|devices|update|releaseNotes|call|antigravity|homeMove|standby|placed|helper|feedback|connection|batches|tailscale|usageReport|decisions|secretHelper)\//,
-  "The tools and commands left out themselves.":
-    /^src\/core\/(axi\/(integrationCommands|secretCommands|fileCommands|feedbackCommands|captainCommands|commandDoor|axiProcess)|pi\/(personalizeTool|pluginTools|integrationTools|secretTools|callTool|panelTools|scheduleTools)|orchestrator\/(integrationApprovalCard|ruleUseOn|feedbackFromApp|teamQueueLeft))\.ts$/,
+  "The tools and commands left out themselves, and how much knowledge is saved.":
+    /^src\/core\/(knowledge\/(knowledgeTools|context)|axi\/(integrationCommands|secretCommands|fileCommands|feedbackCommands|captainCommands|commandDoor|axiProcess)|pi\/(personalizeTool|pluginTools|integrationTools|secretTools|callTool|panelTools|scheduleTools)|orchestrator\/(integrationApprovalCard|ruleUseOn|feedbackFromApp|teamQueueLeft))\.ts$/,
   "The list of actions, each read by the engine's own test when Crew offers it.": /^src\/shared\/(actions|automationActions)\.ts$/,
   "What the windows of Infinitary's own app say, and its actions left out, which Crew's list takes away one by one.":
     /^src\/shared\/(actionCoverage|panelChanges|panelActions|settingsActs|settingsPlaces|showActions|savedResetActions|ambient\w*|appearanceActions|themeActions|deviceAbilityActions|deviceInvite|deviceSetup|handoverActions|integrationActions|crewActionsActions|allowanceReaderOfferActions|joinByAddress|nearbyMacs|remoteLogin|secretBring|secrets|sharing|updateWords|windowAsks|workComputer|integrations|panelSettings|deviceNames|feedback|files|plugins\/.*)\.ts$/,
@@ -75,7 +75,7 @@ function textsOf(file: string): string[] {
 const isText = (text: string): boolean => /\s/.test(text.trim());
 
 it("names nothing in a text that Crew leaves out", () => {
-  const names = [...LEFT_OUT.tools.filter((name) => name.includes("_") || name === "personalize"), ...LEFT_OUT.commands, "pomade-crew-captain", "pomade-crew-inbox"];
+  const names = [...LEFT_OUT.tools.filter((name) => name.includes("_") || name === "personalize"), "saved knowledge", "self-source", ...LEFT_OUT.commands, "pomade-crew-captain", "pomade-crew-inbox"];
   const actions = LEFT_OUT.actions.filter((name) => name.includes("-"));
   const looked = new RegExp(`\\b(${names.join("|")})\\b|(?:app_change|app_change"\\)\\})('s)? (${actions.join("|")})\\b|\\bSettings (→|->|>)|\\b(in|from|under|of|app's|Open|Reopen) Settings\\b|<emote>`);
   const leftOut = new RegExp(`^resources/runbooks/(${LEFT_OUT.runbooks.join("|")})/`);

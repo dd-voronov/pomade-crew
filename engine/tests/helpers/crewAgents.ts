@@ -65,6 +65,21 @@ async function commandHelp(tools: readonly BoundTool[]): Promise<string> {
 export async function servedFirstmate(commands: boolean): Promise<Served> {
   const { paths, db, repos, supervisor, tasks } = toolsCrew();
   const settings = new SettingsStore(db);
+  settings.setFirstRun({ ...settings.getFirstRun(), greetingState: "stage" });
+  const knowledge = new KnowledgeService({
+    projects: { get: (id) => repos.get(id), list: () => repos.list() },
+  });
+  await knowledge.record(
+    { kind: "crewmate", taskId: "t1", repoId: "" },
+    {
+      action: "publish",
+      requestId: "home",
+      kind: "concept",
+      lane: "personal",
+      title: "Where Nora lives",
+      explanation: "Nora lives in Lisbon.",
+    },
+  );
   const session = fakeSession();
   const specs: SessionSpec[] = [];
   const agent = createTrackedAgent({
@@ -79,9 +94,7 @@ export async function servedFirstmate(commands: boolean): Promise<Served> {
     repos,
     supervisor,
     tasks,
-    knowledge: new KnowledgeService({
-      projects: { get: (id) => repos.get(id), list: () => repos.list() },
-    }),
+    knowledge,
     runbooks: bundledRunbooks(),
     scheduler: { list: () => [PUT_OFF], rules: () => [PUT_OFF] } as unknown as Scheduler,
     supervisionLog: () => [],
@@ -115,7 +128,7 @@ export async function servedFirstmate(commands: boolean): Promise<Served> {
       }),
     },
   });
-  void agent.converse("How is the import going?");
+  void agent.converse({ text: "How is the import going?", projectFilter: "all" });
   await vi.waitFor(() => {
     if (session.prompts.length === 0) throw new Error("not asked yet");
   });

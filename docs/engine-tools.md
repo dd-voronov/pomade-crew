@@ -12,8 +12,6 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `emit_card` | everyone | puts up a card or changes it |
 | `close_card` | everyone | takes its own card down |
 | `tasks` | everyone but a reader | reads the group's tasks |
-| `knowledge` | everyone but a reader | searches what the group knows |
-| `record_knowledge` | everyone but a reader | records a finding |
 | `spawn_crewmate` | first mate | starts a crewmate |
 | `steer_crewmate` | first mate | sends a crewmate a message |
 | `interrupt_crewmate` | first mate | stops a crewmate's turn |
@@ -28,7 +26,7 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
 | `flag_duplicate` | first mate | notes a card that asked again |
 | `correction_case` | first mate | handles an answer that was flagged as corrected |
-| `app_state` | first mate | reads the group's settings, runbooks and usage |
+| `app_state` | first mate | reads the group's settings, runbooks and usage, and a direction's history |
 | `app_change` | first mate | changes a project, a direction, a runbook, a model |
 | `read_more` | first mate | reads the rest of a long answer |
 | `report` | crewmate | hands over its work |
@@ -60,7 +58,6 @@ A reader is a crewmate whose task reads what strangers wrote. It has no shell: i
 | `pomade-crew-card` | crewmate | its cards |
 | `pomade-crew-change` | crewmate with a change | its merge card and its pull request |
 | `pomade-crew-forge` | crewmate | where its project lives |
-| `pomade-crew-knowledge` | crewmate | what the group knows |
 | `pomade-crew-load` | crewmate, when this Mac's load is measured | takes its turn for a heavy run |
 | `pomade-crew-stops` | crewmate | says how to stop what it leaves running |
 

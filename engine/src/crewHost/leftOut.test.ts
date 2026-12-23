@@ -70,7 +70,7 @@ const CREW_STATES: CrewState[] = [
 ];
 
 const SCREENS =
-  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b/;
+  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b|\b[Ss]aved (?:knowledge|sources?)\b|\bknowledge (?:tool|search|record)\b|\bself-source\b|\bself-map\b|github\.com\/infinitary-labs/;
 
 const TOOL_NAMES = [
   ...FIRSTMATE_TOOLS.map(({ name }) => name),
@@ -121,6 +121,10 @@ function wrongIn({ who, texts, tools, commands }: Served): string[] {
   });
 }
 
+/** The left-out parts of its context that a first mate is sent all the same. */
+const partsOf = ({ texts }: Served) =>
+  LEFT_OUT.context.filter((name) => new RegExp(`^\\s*${name}\\b.*:`, "m").test(texts.turn ?? ""));
+
 const DUMP = join(__dirname, "../../test-results/served");
 /** Each agent's texts as files, to read what it is told. */
 const dump = (served: Served) => {
@@ -137,7 +141,7 @@ describe.each([false, true])("with commands: %s", (commands) => {
   it("the first mate reads of nothing it doesn't have", async () => {
     const served = await servedFirstmate(commands);
     dump(served);
-    expect(served.texts.turn).not.toContain(PUT_OFF.prompt);
+    expect(partsOf(served)).toEqual([]);
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
     expect(wrongIn(served)).toEqual([]);
   });
@@ -148,6 +152,14 @@ describe.each([false, true])("with commands: %s", (commands) => {
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
     expect(wrongIn(served)).toEqual([]);
   });
+});
+
+it("the first mate here has something of each left-out part to be sent", async () => {
+  nameLeftOut(undefined);
+  const served = await servedFirstmate(false);
+  // Nothing is connected here.
+  expect(partsOf(served)).toEqual(LEFT_OUT.context.filter((name) => name !== "integrations"));
+  expect(served.texts.turn).toContain(PUT_OFF.prompt);
 });
 
 it("the runbooks name nothing that is left out", () => {

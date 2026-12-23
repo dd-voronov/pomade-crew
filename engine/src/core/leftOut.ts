@@ -4,7 +4,9 @@ import { OwnCoreValue } from "./ownCore";
  * What the host doesn't offer its agents, by the app's own names. A tool left
  * out is served to nobody, a command to no crewmate's shell, an action or a
  * read of the app is neither listed nor run, a built-in runbook is as if it
- * weren't there, and a field of a tool that stays is not in its schema.
+ * weren't there, and a field of a tool that stays is not in its schema. A part
+ * of the first mate's context is not sent, and a project's own files in a
+ * folder of `.crew` are as if they weren't committed.
  */
 export type LeftOut = {
   readonly tools?: readonly string[];
@@ -12,6 +14,10 @@ export type LeftOut = {
   readonly actions?: readonly string[];
   readonly reads?: readonly string[];
   readonly runbooks?: readonly string[];
+  /** Parts of the first mate's context, and of the turn's own. */
+  readonly context?: readonly string[];
+  /** Folders and files right under a project's `.crew`. */
+  readonly projectFiles?: readonly string[];
   /** By tool. */
   readonly fields?: Readonly<Record<string, readonly string[]>>;
 };
@@ -35,6 +41,12 @@ export function offeredNames<N extends string>(
 /** Whether the host offers this one. */
 export function isOffered(part: Exclude<keyof LeftOut, "fields">, name: string): boolean {
   return offeredNames(part, [name]).length > 0;
+}
+
+/** The parts of a context the host sends. */
+export function offeredContext<P extends Record<string, unknown>>(parts: P): P {
+  const names = new Set(offeredNames("context", Object.keys(parts)));
+  return Object.fromEntries(Object.entries(parts).filter(([name]) => names.has(name))) as P;
 }
 
 /** What a task's command reaches, or nothing when the host leaves the command out. */

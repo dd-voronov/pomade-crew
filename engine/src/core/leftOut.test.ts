@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { bundledRunbooks } from "../../tests/helpers/crewHarness";
 import { firstmateTools } from "../../tests/helpers/firstmateTools";
-import { nameLeftOut, offeredCommand, offeredNames, offeredTools } from "./leftOut";
+import { nameLeftOut, offeredCommand, offeredContext, offeredNames, offeredTools } from "./leftOut";
 import { OwnCore } from "./ownCore";
 import { appReadList, runAppRead } from "./pi/appReads";
 
@@ -32,6 +32,11 @@ describe("what the host leaves out", () => {
     ]);
   });
 
+  it("takes a part of a context away", () => {
+    nameLeftOut({ context: ["b"] });
+    expect(offeredContext({ a: 1, b: 2 })).toEqual({ a: 1 });
+  });
+
   it("reaches the first mate's tools, whose app_change lists no action left out", async () => {
     const all = await firstmateTools();
     nameLeftOut({ tools: ["use_integration"], actions: ["theme"] });
@@ -43,6 +48,18 @@ describe("what the host leaves out", () => {
       JSON.stringify(tools.find(({ name }) => name === "app_change")?.parameters);
     expect(actions(all)).toContain('"theme"');
     expect(actions(offered)).not.toContain('"theme"');
+  });
+
+  it("leaves a standing direction's history to read without the knowledge tools", async () => {
+    nameLeftOut({ tools: ["knowledge", "record_knowledge"] });
+    const asked: unknown[] = [];
+    const dispatch = async (...request: unknown[]) => {
+      asked.push(request);
+      return { state: "missing" };
+    };
+    expect(appReadList()).toContain('"knowledge.direction"');
+    await runAppRead(dispatch as never, "knowledge.direction", { id: "d:d-abc123" });
+    expect(asked).toEqual([["inf:knowledge:direction", [{ id: "d-abc123" }]]]);
   });
 
   it("neither lists nor runs a read, and has no such runbook", async () => {

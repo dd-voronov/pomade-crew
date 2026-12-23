@@ -421,5 +421,13 @@
     "upstream": "toContain(\"Settings, Runbooks\")",
     "crew": "toContain(\"turn the runbook off\")",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "    // The self-source path rides the context block, referenced abstractly.\n    expect(core).toContain(\"the self-source path in the context block\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

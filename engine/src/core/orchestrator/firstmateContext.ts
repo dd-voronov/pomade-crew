@@ -26,7 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
-import { isOffered } from "../leftOut";
+import { offeredContext } from "../leftOut";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -685,9 +685,7 @@ export class FirstmateContext {
   } {
     const repos = this.options.repos.list();
     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
-    const schedules = isOffered("reads", "schedules")
-      ? (this.options.scheduler?.list() ?? [])
-      : [];
+    const schedules = this.options.scheduler?.list() ?? [];
     const outcomes = this.options.supervisionLog?.(5) ?? [];
     // The stack once per build, as the author wrote each card: the lines
     // below read a card's id, task, author, title, body and actions, which
@@ -964,7 +962,7 @@ export class FirstmateContext {
       ...(filterLine ? { project_filter: filterLine } : {}),
       ...(captainAt ? { captain_at: captainAt } : {}),
     };
-    return { saved, turn, told };
+    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
   }
 
   /**
@@ -1011,7 +1009,7 @@ export class FirstmateContext {
    */
   private renderSurfaces(): Record<string, unknown> | undefined {
     const personalize = this.options.personalize;
-    if (!personalize || !isOffered("tools", "personalize")) return undefined;
+    if (!personalize) return undefined;
     const preferences = personalize.preferences.get();
     const personal = personalize.personal();
     const all = listSurfaces(preferences.layout, personal, personalize.gates());

@@ -11,7 +11,14 @@ import {
   runbookFolderOf,
   settingsOf,
 } from "@shared/projectFiles";
+import { isOffered } from "../leftOut";
 import { git } from "../workspace/git";
+
+/** Whether the host takes in this file of a project's `.crew` folder. */
+function takesIn(path: string): boolean {
+  const [name = ""] = path.slice(PROJECT_FOLDER.length + 1).split("/");
+  return isOffered("projectFiles", name);
+}
 
 /**
  * A repository's `.crew` folder as committed at one version
@@ -36,6 +43,7 @@ export async function readProjectFolder(
     const tab = entry.indexOf("\t");
     const [, type, object, size] = entry.slice(0, tab).trim().split(/\s+/);
     const path = entry.slice(tab + 1);
+    if (!takesIn(path)) continue;
     // A runbook's or panel's folder is read whole as its own (`runbookFolders.ts`), within the installer's bounds.
     if (runbookFolderOf(path) !== undefined || panelFolderOf(path) !== undefined) continue;
     if (type !== "blob" || !object) {
@@ -118,7 +126,7 @@ export async function projectFileChanges(
   for (let at = 0; at + 1 < parts.length && changes.length < PROJECT_FILE_CHANGES_KEPT; at += 2) {
     const status = parts[at];
     const path = parts[at + 1];
-    if (!status || !path) continue;
+    if (!status || !path || !takesIn(path)) continue;
     changes.push({ path, change: status === "A" ? "add" : status === "D" ? "remove" : "edit" });
   }
   return changes;

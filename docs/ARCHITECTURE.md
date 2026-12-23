@@ -197,7 +197,8 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
-- `leftOut` is Crew's list of the tools, commands, actions of the app, reads and built-in runbooks the engine doesn't offer
+- `leftOut` is Crew's list of the tools, commands, actions of the app, reads, built-in runbooks, parts of the first
+  mate's context and folders of a project's `.crew` (`rules`) the engine doesn't offer
   (`src/engine/leftOut.ts`, with the reason for each part; patch `H42`). The engine takes them away at the one place where an
   agent's tools are put together. What stays, and who has it: [engine-tools.md](engine-tools.md). Two tests keep the texts to it:
   `engine/src/crewHost/leftOut.test.ts` reads each kind of agent's texts as it is given them, `src/engine/leftOut.test.ts` every string of

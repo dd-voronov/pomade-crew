@@ -18,6 +18,7 @@ import {
   type SavedKeymap,
   type SavedKeymapRead,
 } from "@shared/keymap";
+import { type KnowledgeDirectionArgs, knowledgeDirectionArgsSchema } from "@shared/knowledge";
 import { offModelsOf } from "@shared/modelSlots";
 import { findOwnTheme, noOwnTheme } from "@shared/ownColorThemes";
 import type { KeySystem } from "@shared/platform";
@@ -213,6 +214,13 @@ export const APP_READS = {
       throw new Error(`No automation rule has the id "${id}": it may have been deleted.`);
     },
   },
+  "knowledge.direction": overChannel(
+    // i18n-exempt: served to the first mate, a model, never shown
+    "One standing direction whole by its d: id, with its history: each revision's words, reason and where it was heard.",
+    "inf:knowledge:direction",
+    knowledgeDirectionArgsSchema,
+    ({ id, ...page }: KnowledgeDirectionArgs) => [{ ...page, id: id.replace(/^d:/, "") }],
+  ),
   "models.offered": {
     // i18n-exempt: served to the first mate, a model, never shown
     about:

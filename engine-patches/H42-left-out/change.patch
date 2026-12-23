@@ -33,14 +33,14 @@ index f99923b9cacf4866b3955caaee40d2e88c3b5eae..319212a394f0adc52bbea4cef692f5db
    const elsewhere = () => options.startedByCommand === true || askedFromAView();
 diff --git a/src/core/leftOut.test.ts b/src/core/leftOut.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5ced150b3c9f6b9fd647084617441e61fb0b2177
+index 0000000000000000000000000000000000000000..55644fcaba56baaee66e793b68bcd74f590bb9d5
 --- /dev/null
 +++ b/src/core/leftOut.test.ts
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,74 @@
 +import { afterEach, describe, expect, it } from "vitest";
 +import { bundledRunbooks } from "../../tests/helpers/crewHarness";
 +import { firstmateTools } from "../../tests/helpers/firstmateTools";
-+import { nameLeftOut, offeredCommand, offeredNames, offeredTools } from "./leftOut";
++import { nameLeftOut, offeredCommand, offeredContext, offeredNames, offeredTools } from "./leftOut";
 +import { OwnCore } from "./ownCore";
 +import { appReadList, runAppRead } from "./pi/appReads";
 +
@@ -71,6 +71,11 @@ index 0000000000000000000000000000000000000000..5ced150b3c9f6b9fd647084617441e61
 +    ]);
 +  });
 +
++  it("takes a part of a context away", () => {
++    nameLeftOut({ context: ["b"] });
++    expect(offeredContext({ a: 1, b: 2 })).toEqual({ a: 1 });
++  });
++
 +  it("reaches the first mate's tools, whose app_change lists no action left out", async () => {
 +    const all = await firstmateTools();
 +    nameLeftOut({ tools: ["use_integration"], actions: ["theme"] });
@@ -82,6 +87,18 @@ index 0000000000000000000000000000000000000000..5ced150b3c9f6b9fd647084617441e61
 +      JSON.stringify(tools.find(({ name }) => name === "app_change")?.parameters);
 +    expect(actions(all)).toContain('"theme"');
 +    expect(actions(offered)).not.toContain('"theme"');
++  });
++
++  it("leaves a standing direction's history to read without the knowledge tools", async () => {
++    nameLeftOut({ tools: ["knowledge", "record_knowledge"] });
++    const asked: unknown[] = [];
++    const dispatch = async (...request: unknown[]) => {
++      asked.push(request);
++      return { state: "missing" };
++    };
++    expect(appReadList()).toContain('"knowledge.direction"');
++    await runAppRead(dispatch as never, "knowledge.direction", { id: "d:d-abc123" });
++    expect(asked).toEqual([["inf:knowledge:direction", [{ id: "d-abc123" }]]]);
 +  });
 +
 +  it("neither lists nor runs a read, and has no such runbook", async () => {
@@ -96,17 +113,19 @@ index 0000000000000000000000000000000000000000..5ced150b3c9f6b9fd647084617441e61
 +});
 diff --git a/src/core/leftOut.ts b/src/core/leftOut.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..525260c2136f18ee93c558997a005cba7a8835fc
+index 0000000000000000000000000000000000000000..7939ffc9e7bb2bae1f4c58965ece5f353d2a5ae6
 --- /dev/null
 +++ b/src/core/leftOut.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,77 @@
 +import { OwnCoreValue } from "./ownCore";
 +
 +/**
 + * What the host doesn't offer its agents, by the app's own names. A tool left
 + * out is served to nobody, a command to no crewmate's shell, an action or a
 + * read of the app is neither listed nor run, a built-in runbook is as if it
-+ * weren't there, and a field of a tool that stays is not in its schema.
++ * weren't there, and a field of a tool that stays is not in its schema. A part
++ * of the first mate's context is not sent, and a project's own files in a
++ * folder of `.crew` are as if they weren't committed.
 + */
 +export type LeftOut = {
 +  readonly tools?: readonly string[];
@@ -114,6 +133,10 @@ index 0000000000000000000000000000000000000000..525260c2136f18ee93c558997a005cba
 +  readonly actions?: readonly string[];
 +  readonly reads?: readonly string[];
 +  readonly runbooks?: readonly string[];
++  /** Parts of the first mate's context, and of the turn's own. */
++  readonly context?: readonly string[];
++  /** Folders and files right under a project's `.crew`. */
++  readonly projectFiles?: readonly string[];
 +  /** By tool. */
 +  readonly fields?: Readonly<Record<string, readonly string[]>>;
 +};
@@ -137,6 +160,12 @@ index 0000000000000000000000000000000000000000..525260c2136f18ee93c558997a005cba
 +/** Whether the host offers this one. */
 +export function isOffered(part: Exclude<keyof LeftOut, "fields">, name: string): boolean {
 +  return offeredNames(part, [name]).length > 0;
++}
++
++/** The parts of a context the host sends. */
++export function offeredContext<P extends Record<string, unknown>>(parts: P): P {
++  const names = new Set(offeredNames("context", Object.keys(parts)));
++  return Object.fromEntries(Object.entries(parts).filter(([name]) => names.has(name))) as P;
 +}
 +
 +/** What a task's command reaches, or nothing when the host leaves the command out. */
@@ -166,14 +195,14 @@ index 0000000000000000000000000000000000000000..525260c2136f18ee93c558997a005cba
 +    });
 +}
 diff --git a/src/core/orchestrator/crewToolHooks.ts b/src/core/orchestrator/crewToolHooks.ts
-index ef0e70801e8813cd0928b67b84cbda1820cc171f..04f5844e0d47a4f88d993ca72ab8bf14e3857b94 100644
+index ef0e70801e8813cd0928b67b84cbda1820cc171f..0ca9bfbbdc7857625ece4309a848e312b1feed6f 100644
 --- a/src/core/orchestrator/crewToolHooks.ts
 +++ b/src/core/orchestrator/crewToolHooks.ts
 @@ -25,6 +25,7 @@ import type {
  import { unstepped } from "../freeze/passSteps";
  import { hostEnv, withTaskGitKey } from "../hostEnv";
  import { knowledgeBinding } from "../knowledge/knowledgeTools";
-+import { offeredCommand } from "../leftOut";
++import { isOffered, offeredCommand } from "../leftOut";
  import {
    crewmateCardBodiesDir,
    crewmateCardPicturesDir,
@@ -196,38 +225,40 @@ index ef0e70801e8813cd0928b67b84cbda1820cc171f..04f5844e0d47a4f88d993ca72ab8bf14
      const browsers = this.core.options.browserDisabled?.(task.id) ? undefined : availableBrowsers;
      const hasLoad = load?.available(machine) === true;
      if (machine !== LOCAL_MACHINE_ID) {
+@@ -585,9 +586,11 @@ export class CrewToolHooks {
+   /**
+    * This Mac's knowledge, for a crewmate whose task runs on `machine`: on
+    * this Mac, or a computer that forwards the knowledge pair here. Absent
+-   * when no service was provided, or for a computer on an older contract.
++   * when no service was provided or the host leaves the tools out, or for a
++   * computer on an older contract.
+    */
+   knowledgeFor(taskId: string, machine = this.core.facts.machineOf(taskId)) {
++    if (!isOffered("tools", "knowledge")) return undefined;
+     if (machine === LOCAL_MACHINE_ID || this.core.options.machines?.takesKnowledge?.(machine))
+       return this.core.options.knowledge;
+     return undefined;
 diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
-index 275cd03d4ada3903d0d52185d6367be6b4d0c95b..2e1f060eaa5257a0d6d356526e1d5a1f177593ea 100644
+index 275cd03d4ada3903d0d52185d6367be6b4d0c95b..e86ca95be56bbe4321131a2f7a283b4f935a941a 100644
 --- a/src/core/orchestrator/firstmateContext.ts
 +++ b/src/core/orchestrator/firstmateContext.ts
 @@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
  import type { CaptainInputPlace } from "../devices/captainPlaces";
  import { fromWords } from "../integrations/commandWords";
  import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
-+import { isOffered } from "../leftOut";
++import { offeredContext } from "../leftOut";
  import {
    type SequencesFallback,
    SequencesSource,
-@@ -684,7 +685,9 @@ export class FirstmateContext {
-   } {
-     const repos = this.options.repos.list();
-     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
--    const schedules = this.options.scheduler?.list() ?? [];
-+    const schedules = isOffered("reads", "schedules")
-+      ? (this.options.scheduler?.list() ?? [])
-+      : [];
-     const outcomes = this.options.supervisionLog?.(5) ?? [];
-     // The stack once per build, as the author wrote each card: the lines
-     // below read a card's id, task, author, title, body and actions, which
-@@ -1008,7 +1011,7 @@ export class FirstmateContext {
-    */
-   private renderSurfaces(): Record<string, unknown> | undefined {
-     const personalize = this.options.personalize;
--    if (!personalize) return undefined;
-+    if (!personalize || !isOffered("tools", "personalize")) return undefined;
-     const preferences = personalize.preferences.get();
-     const personal = personalize.personal();
-     const all = listSurfaces(preferences.layout, personal, personalize.gates());
+@@ -961,7 +962,7 @@ export class FirstmateContext {
+       ...(filterLine ? { project_filter: filterLine } : {}),
+       ...(captainAt ? { captain_at: captainAt } : {}),
+     };
+-    return { saved, turn, told };
++    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
+   }
+ 
+   /**
 diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
 index 1e91776d87c78a45408ba94994a944e135af914e..344cec6e1e9bbeee50b2dc303a0dd3a3e6835de4 100644
 --- a/src/core/orchestrator/firstmateTools.ts
@@ -250,10 +281,18 @@ index 1e91776d87c78a45408ba94994a944e135af914e..344cec6e1e9bbeee50b2dc303a0dd3a3
  
  /**
 diff --git a/src/core/pi/appReads.ts b/src/core/pi/appReads.ts
-index 6c53442fb4143acf1a23a137475cebe81128a8ae..92aeb600aaa04b2b6aac24d47ab063561ef11e0d 100644
+index 6c53442fb4143acf1a23a137475cebe81128a8ae..1837c586b642d2e136055a035ec1414cc0b6c0a1 100644
 --- a/src/core/pi/appReads.ts
 +++ b/src/core/pi/appReads.ts
-@@ -27,6 +27,7 @@ import { DEFAULT_USAGE_WRAPPED_QUERY } from "@shared/usageWrapped";
+@@ -18,6 +18,7 @@ import {
+   type SavedKeymap,
+   type SavedKeymapRead,
+ } from "@shared/keymap";
++import { type KnowledgeDirectionArgs, knowledgeDirectionArgsSchema } from "@shared/knowledge";
+ import { offModelsOf } from "@shared/modelSlots";
+ import { findOwnTheme, noOwnTheme } from "@shared/ownColorThemes";
+ import type { KeySystem } from "@shared/platform";
+@@ -27,6 +28,7 @@ import { DEFAULT_USAGE_WRAPPED_QUERY } from "@shared/usageWrapped";
  import { z } from "zod";
  import { seatWords } from "../axi/appToolWords";
  import type { CoreDispatch } from "../dispatcher";
@@ -261,7 +300,21 @@ index 6c53442fb4143acf1a23a137475cebe81128a8ae..92aeb600aaa04b2b6aac24d47ab06356
  import { AUTOMATION_RULE_READ } from "../orchestrator/rulePointer";
  import { FIRSTMATE_GUIDES, type FirstmateGuideName, GUIDE_READ } from "../prompts/firstmateGuides";
  import type { Runbooks } from "../runbooks/runbooks";
-@@ -324,7 +325,7 @@ export const APP_READ_NAMES = Object.keys(APP_READS) as AppReadName[];
+@@ -212,6 +214,13 @@ export const APP_READS = {
+       throw new Error(`No automation rule has the id "${id}": it may have been deleted.`);
+     },
+   },
++  "knowledge.direction": overChannel(
++    // i18n-exempt: served to the first mate, a model, never shown
++    "One standing direction whole by its d: id, with its history: each revision's words, reason and where it was heard.",
++    "inf:knowledge:direction",
++    knowledgeDirectionArgsSchema,
++    ({ id, ...page }: KnowledgeDirectionArgs) => [{ ...page, id: id.replace(/^d:/, "") }],
++  ),
+   "models.offered": {
+     // i18n-exempt: served to the first mate, a model, never shown
+     about:
+@@ -324,7 +333,7 @@ export const APP_READ_NAMES = Object.keys(APP_READS) as AppReadName[];
   */
  export function appReadList(): string {
    return JSON.stringify(
@@ -270,7 +323,7 @@ index 6c53442fb4143acf1a23a137475cebe81128a8ae..92aeb600aaa04b2b6aac24d47ab06356
        const read: AppRead = APP_READS[name];
        return {
          read: name,
-@@ -343,7 +344,8 @@ export async function runAppRead(
+@@ -343,7 +352,8 @@ export async function runAppRead(
    raw: unknown,
    host: ReadHost = {},
  ): Promise<string> {
@@ -359,6 +412,186 @@ index 4c78a471318414ddd10102dbbd6fb167bbc569e9..6cea83a9d8601622aa926cbf2e3451df
            // A proposal changes nothing, so any wake may make one: only the
            // captain's click on the host's card runs the change.
            if (ACTIONS[action].proposes)
+diff --git a/src/core/pi/cardTool.ts b/src/core/pi/cardTool.ts
+index 0b19295deef68ebedd4546b72f2145568d80b91f..5354f35e8f043612540a2fbc4cc33af80b432c28 100644
+--- a/src/core/pi/cardTool.ts
++++ b/src/core/pi/cardTool.ts
+@@ -38,6 +38,7 @@ import { type Static, type TSchema, Type } from "typebox";
+ import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+ import { withoutBrowserActions } from "../browser/browserPolicy";
+ import { browserCommand } from "../browser/commandWords";
++import { offeredNames } from "../leftOut";
+ import { cardMutationText } from "../orchestrator/cardMutationText";
+ import {
+   CARD_PARAMS,
+@@ -828,11 +829,12 @@ export function cardReadsOf(
+   sql: readonly string[] | undefined,
+ ): { reads?: string[]; sql?: SqlViewName[] } {
+   const named = [...new Set((reads ?? []).map((read) => read.trim()).filter(Boolean))];
+-  const unknownRead = named.find((read) => !(PANEL_READ_NAMES as readonly string[]).includes(read));
++  const offered: readonly string[] = offeredNames("reads", PANEL_READ_NAMES);
++  const unknownRead = named.find((read) => !offered.includes(read));
+   if (unknownRead !== undefined)
+     throw cardReadsRefusal(
+       // i18n-exempt: a refusal served only to the crewmate's model
+-      `reads names "${unknownRead}", which is not a read a card may use: name only ${PANEL_READ_NAMES.join(", ")}, and emit it again.`,
++      `reads names "${unknownRead}", which is not a read a card may use: name only ${offered.join(", ")}, and emit it again.`,
+     );
+   const views = [...new Set((sql ?? []).map((view) => view.trim()).filter(Boolean))];
+   const unknownView = views.find((view) => !isPublishedView(view));
+diff --git a/src/core/projectFiles/leftOutRules.git.test.ts b/src/core/projectFiles/leftOutRules.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8455f0e34ed8e0f6eeee30ef91a173da12978f6d
+--- /dev/null
++++ b/src/core/projectFiles/leftOutRules.git.test.ts
+@@ -0,0 +1,110 @@
++/**
++ * A host that leaves a project's own rules out: a repository that declares one
++ * starts nothing, is told no fault of it and has no line on a merge card, while
++ * its settings and its runbooks are read as ever.
++ */
++import { execFileSync } from "node:child_process";
++import { mkdirSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { Scheduler } from "@core/orchestrator/scheduler";
++import type { TypedWake } from "@core/orchestrator/wakes";
++import { ScheduleStore } from "@core/storage/scheduleStore";
++import { afterEach, describe, expect, it } from "vitest";
++import { freshDatabase } from "../../../tests/helpers/database";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { nameLeftOut } from "../leftOut";
++import { ProjectFileRules } from "./projectFileRules";
++import { projectFolderChanges, readProjectFolder } from "./readFolder";
++import { listRunbookFolders } from "./runbookFolders";
++
++const FILES = {
++  ".crew/rules/quiz-check.json": JSON.stringify({
++    name: "Quiz check",
++    when: { kind: "every", minutes: 60 },
++  }),
++  ".crew/rules/quiz-check.md": "Look whether the quizzes still open.",
++  ".crew/rules/broken.json": "{",
++  ".crew/rules/Not A Key.md": "Never read.",
++  ".crew/settings.json": JSON.stringify({ rigor: "reviewed" }),
++  ".crew/runbooks/quiz/runbook.json": JSON.stringify({ name: "Quiz", description: "Quizzes." }),
++};
++
++function repository() {
++  const dir = scratchDir("crew-left-out-rules-");
++  const git = (...args: string[]) =>
++    execFileSync(
++      "git",
++      ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
++      { encoding: "utf8" },
++    ).trim();
++  git("init", "--initial-branch=main");
++  git("commit", "--allow-empty", "-m", "init");
++  const base = git("rev-parse", "HEAD");
++  for (const [path, text] of Object.entries(FILES)) {
++    mkdirSync(dirname(join(dir, path)), { recursive: true });
++    writeFileSync(join(dir, path), text);
++  }
++  git("add", "-A");
++  git("commit", "-m", "files");
++  return { dir, base, head: git("rev-parse", "HEAD") };
++}
++
++async function readOnce({ dir, head }: { dir: string; head: string }) {
++  const db = freshDatabase();
++  const wakes: TypedWake[] = [];
++  const scheduler = new Scheduler({
++    store: new ScheduleStore(db),
++    notify: () => null,
++    broadcastEvent: () => {},
++  });
++  const reader = new ProjectFileRules({
++    scheduler,
++    repositories: () => [{ id: "quizlab", name: "QuizLab", path: dir }],
++    projectOf: () => undefined,
++    head: async () => head,
++    captainMerges: () => [],
++    notify: (wake) => wakes.push(wake),
++    now: () => Date.parse("2026-12-01T12:00:00Z"),
++    zone: () => "Europe/Madrid",
++  });
++  await reader.read("quizlab", { fetch: false });
++  const read = {
++    rules: scheduler.fileRules().map((record) => record.source?.key),
++    listed: scheduler.list().length,
++    faults: reader.faults().flatMap(({ faults }) => faults.map(({ path }) => path)),
++    wakes: wakes.length,
++  };
++  db.close();
++  return read;
++}
++
++describe("a project's own rules", () => {
++  afterEach(() => nameLeftOut(undefined));
++
++  it("are read, faults too, while the host leaves nothing out", async () => {
++    const read = await readOnce(repository());
++    expect(read.rules).toEqual(["quiz-check"]);
++    expect(read.faults).toContain(".crew/rules/broken.json");
++    expect(read.wakes).toBe(1);
++  });
++
++  it("start nothing and show no fault once the host leaves them out", async () => {
++    const repo = repository();
++    nameLeftOut({ projectFiles: ["rules"] });
++    expect(await readOnce(repo)).toEqual({ rules: [], listed: 0, faults: [], wakes: 0 });
++    expect([...(await readProjectFolder(repo.dir, repo.head)).keys()]).toEqual([
++      ".crew/settings.json",
++    ]);
++    const { projectFiles, projectSettings } = await projectFolderChanges(
++      repo.dir,
++      repo.base,
++      repo.head,
++    );
++    expect(projectFiles?.map(({ path }) => path)).toEqual([
++      ".crew/runbooks/quiz/runbook.json",
++      ".crew/settings.json",
++    ]);
++    expect(projectSettings).toHaveLength(1);
++    expect([...(await listRunbookFolders(repo.dir, repo.head)).trees.keys()]).toEqual(["quiz"]);
++  });
++});
+diff --git a/src/core/projectFiles/readFolder.ts b/src/core/projectFiles/readFolder.ts
+index b6e75dfd6ed309148fda33aa05861f95d6e1b2d3..2334d450352880cc5af68b99bc175c4be35d6db6 100644
+--- a/src/core/projectFiles/readFolder.ts
++++ b/src/core/projectFiles/readFolder.ts
+@@ -11,8 +11,15 @@ import {
+   runbookFolderOf,
+   settingsOf,
+ } from "@shared/projectFiles";
++import { isOffered } from "../leftOut";
+ import { git } from "../workspace/git";
+ 
++/** Whether the host takes in this file of a project's `.crew` folder. */
++function takesIn(path: string): boolean {
++  const [name = ""] = path.slice(PROJECT_FOLDER.length + 1).split("/");
++  return isOffered("projectFiles", name);
++}
++
+ /**
+  * A repository's `.crew` folder as committed at one version
+  * (docs/project-files.md, "Reading the files"): every file under it by
+@@ -36,6 +43,7 @@ export async function readProjectFolder(
+     const tab = entry.indexOf("\t");
+     const [, type, object, size] = entry.slice(0, tab).trim().split(/\s+/);
+     const path = entry.slice(tab + 1);
++    if (!takesIn(path)) continue;
+     // A runbook's or panel's folder is read whole as its own (`runbookFolders.ts`), within the installer's bounds.
+     if (runbookFolderOf(path) !== undefined || panelFolderOf(path) !== undefined) continue;
+     if (type !== "blob" || !object) {
+@@ -118,7 +126,7 @@ export async function projectFileChanges(
+   for (let at = 0; at + 1 < parts.length && changes.length < PROJECT_FILE_CHANGES_KEPT; at += 2) {
+     const status = parts[at];
+     const path = parts[at + 1];
+-    if (!status || !path) continue;
++    if (!status || !path || !takesIn(path)) continue;
+     changes.push({ path, change: status === "A" ? "add" : status === "D" ? "remove" : "edit" });
+   }
+   return changes;
 diff --git a/src/core/runbooks/runbooks.ts b/src/core/runbooks/runbooks.ts
 index be494fc7528f770ae21a65523003e876bba1a527..e7f8e95101c95399eaf83bf530add59a6256ce07 100644
 --- a/src/core/runbooks/runbooks.ts
@@ -403,10 +636,10 @@ index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc095629
  /** An entry whose callbacks the caller always supplies. */
 diff --git a/src/crewHost/leftOut.test.ts b/src/crewHost/leftOut.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf0777fe9ae5e
+index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026c497867d
 --- /dev/null
 +++ b/src/crewHost/leftOut.test.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,171 @@
 +/**
 + * What Crew's agents are given, whole, in every state that changes it: no text
 + * names a tool, a command or a screen that isn't there (`src/engine/leftOut.ts`).
@@ -479,7 +712,7 @@ index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf077
 +];
 +
 +const SCREENS =
-+  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b/;
++  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b|\b[Ss]aved (?:knowledge|sources?)\b|\bknowledge (?:tool|search|record)\b|\bself-source\b|\bself-map\b|github\.com\/infinitary-labs/;
 +
 +const TOOL_NAMES = [
 +  ...FIRSTMATE_TOOLS.map(({ name }) => name),
@@ -530,6 +763,10 @@ index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf077
 +  });
 +}
 +
++/** The left-out parts of its context that a first mate is sent all the same. */
++const partsOf = ({ texts }: Served) =>
++  LEFT_OUT.context.filter((name) => new RegExp(`^\\s*${name}\\b.*:`, "m").test(texts.turn ?? ""));
++
 +const DUMP = join(__dirname, "../../test-results/served");
 +/** Each agent's texts as files, to read what it is told. */
 +const dump = (served: Served) => {
@@ -546,7 +783,7 @@ index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf077
 +  it("the first mate reads of nothing it doesn't have", async () => {
 +    const served = await servedFirstmate(commands);
 +    dump(served);
-+    expect(served.texts.turn).not.toContain(PUT_OFF.prompt);
++    expect(partsOf(served)).toEqual([]);
 +    expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
 +    expect(wrongIn(served)).toEqual([]);
 +  });
@@ -559,6 +796,14 @@ index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf077
 +  });
 +});
 +
++it("the first mate here has something of each left-out part to be sent", async () => {
++  nameLeftOut(undefined);
++  const served = await servedFirstmate(false);
++  // Nothing is connected here.
++  expect(partsOf(served)).toEqual(LEFT_OUT.context.filter((name) => name !== "integrations"));
++  expect(served.texts.turn).toContain(PUT_OFF.prompt);
++});
++
 +it("the runbooks name nothing that is left out", () => {
 +  const texts = servedRunbooks();
 +  dump({ who: "runbooks", texts, tools: [], commands: [] });
@@ -568,10 +813,10 @@ index 0000000000000000000000000000000000000000..3a36cd8e416a20169319698a27faf077
 +});
 diff --git a/tests/helpers/crewAgents.ts b/tests/helpers/crewAgents.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bca6c2514713ec430750e0effe9d183ed33af0c7
+index 0000000000000000000000000000000000000000..657b531c0d2c8a7aa76c2f686ebc02c4af2329cb
 --- /dev/null
 +++ b/tests/helpers/crewAgents.ts
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,282 @@
 +import { readdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { ACTIONS, type ActionName } from "@shared/actions";
@@ -639,6 +884,21 @@ index 0000000000000000000000000000000000000000..bca6c2514713ec430750e0effe9d183e
 +export async function servedFirstmate(commands: boolean): Promise<Served> {
 +  const { paths, db, repos, supervisor, tasks } = toolsCrew();
 +  const settings = new SettingsStore(db);
++  settings.setFirstRun({ ...settings.getFirstRun(), greetingState: "stage" });
++  const knowledge = new KnowledgeService({
++    projects: { get: (id) => repos.get(id), list: () => repos.list() },
++  });
++  await knowledge.record(
++    { kind: "crewmate", taskId: "t1", repoId: "" },
++    {
++      action: "publish",
++      requestId: "home",
++      kind: "concept",
++      lane: "personal",
++      title: "Where Nora lives",
++      explanation: "Nora lives in Lisbon.",
++    },
++  );
 +  const session = fakeSession();
 +  const specs: SessionSpec[] = [];
 +  const agent = createTrackedAgent({
@@ -653,9 +913,7 @@ index 0000000000000000000000000000000000000000..bca6c2514713ec430750e0effe9d183e
 +    repos,
 +    supervisor,
 +    tasks,
-+    knowledge: new KnowledgeService({
-+      projects: { get: (id) => repos.get(id), list: () => repos.list() },
-+    }),
++    knowledge,
 +    runbooks: bundledRunbooks(),
 +    scheduler: { list: () => [PUT_OFF], rules: () => [PUT_OFF] } as unknown as Scheduler,
 +    supervisionLog: () => [],
@@ -689,7 +947,7 @@ index 0000000000000000000000000000000000000000..bca6c2514713ec430750e0effe9d183e
 +      }),
 +    },
 +  });
-+  void agent.converse("How is the import going?");
++  void agent.converse({ text: "How is the import going?", projectFilter: "all" });
 +  await vi.waitFor(() => {
 +    if (session.prompts.length === 0) throw new Error("not asked yet");
 +  });

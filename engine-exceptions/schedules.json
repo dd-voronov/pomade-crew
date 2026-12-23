@@ -33,14 +33,6 @@
   },
   {
     "files": [
-      "src/core/knowledge/knowledgeTools.ts"
-    ],
-    "upstream": "Intentions belong in schedule_prompt or a queued task.",
-    "crew": "Intentions belong in a queued task.",
-    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
-  },
-  {
-    "files": [
       "src/core/prompts/cardContract.ts"
     ],
     "upstream": "a standing direction, an automation rule's prompt, a runbook,",
@@ -60,8 +52,8 @@
       "src/core/prompts/cardContract.ts"
     ],
     "upstream": "${PANEL_READ_NAMES.join(\", \")}",
-    "crew": "${PANEL_READ_NAMES.filter((name) => name !== \"automation.list\" && name !== \"batches.list\").join(\", \")}",
-    "reason": "Crew has no automations and no batches to draw."
+    "crew": "${PANEL_READ_NAMES.filter((name) => !/^(?:automation|batches)\\.list$|^knowledge\\.(?!direction)/.test(name)).join(\", \")}",
+    "reason": "Crew has no automations, no batches and no saved knowledge to draw."
   },
   {
     "files": [

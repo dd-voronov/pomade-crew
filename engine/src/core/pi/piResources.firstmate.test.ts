@@ -34,8 +34,6 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     expect(core).not.toContain("${");
     expect(core).not.toContain("/Users/");
     expect(core).not.toContain("/tmp/");
-    // The self-source path rides the context block, referenced abstractly.
-    expect(core).toContain("the self-source path in the context block");
   });
 
   it("carries the six-way classify-first contract in order", () => {

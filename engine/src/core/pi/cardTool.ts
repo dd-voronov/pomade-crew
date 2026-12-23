@@ -38,6 +38,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
 import { withoutBrowserActions } from "../browser/browserPolicy";
 import { browserCommand } from "../browser/commandWords";
+import { offeredNames } from "../leftOut";
 import { cardMutationText } from "../orchestrator/cardMutationText";
 import {
   CARD_PARAMS,
@@ -828,11 +829,12 @@ export function cardReadsOf(
   sql: readonly string[] | undefined,
 ): { reads?: string[]; sql?: SqlViewName[] } {
   const named = [...new Set((reads ?? []).map((read) => read.trim()).filter(Boolean))];
-  const unknownRead = named.find((read) => !(PANEL_READ_NAMES as readonly string[]).includes(read));
+  const offered: readonly string[] = offeredNames("reads", PANEL_READ_NAMES);
+  const unknownRead = named.find((read) => !offered.includes(read));
   if (unknownRead !== undefined)
     throw cardReadsRefusal(
       // i18n-exempt: a refusal served only to the crewmate's model
-      `reads names "${unknownRead}", which is not a read a card may use: name only ${PANEL_READ_NAMES.join(", ")}, and emit it again.`,
+      `reads names "${unknownRead}", which is not a read a card may use: name only ${offered.join(", ")}, and emit it again.`,
     );
   const views = [...new Set((sql ?? []).map((view) => view.trim()).filter(Boolean))];
   const unknownView = views.find((view) => !isPublishedView(view));

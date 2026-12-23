@@ -13,6 +13,10 @@ export type EngineLeftOut = {
   reads: readonly string[];
   /** Built-in ones, by folder. */
   runbooks: readonly string[];
+  /** Parts of what the first mate is sent about its group with a message. */
+  context: readonly string[];
+  /** Right under a project's `.crew`. */
+  projectFiles: readonly string[];
   /** Of a tool that stays, by its name. */
   fields: Readonly<Record<string, readonly string[]>>;
 };
@@ -25,6 +29,7 @@ export const LEFT_OUT_PARTS = {
     tools: ["integrations", "use_integration"],
     commands: ["pomade-crew-integrations"],
     actions: ["integration-add", "integration-add-mcp", "integration-remove", "integration-settings", "integration-action-rule", "integration-group-rule", "integration-key", "integration-check", "private-site-allow", "delete-outside", "forge-sign-out", "forge-commit-identity", "inbox-link", "private-site-remove"],
+    context: ["integrations"],
   },
   secrets: { why: "Crew keeps no secrets.", tools: ["ask_secret"], commands: ["pomade-crew-secrets"], actions: ["secrets-page", "secret-end-read"], runbooks: ["bring-secrets"] },
   voice: { why: "Crew has no calls and no dictation.", tools: ["say_on_call"], actions: ["voice-model", "dictation"] },
@@ -43,6 +48,7 @@ export const LEFT_OUT_PARTS = {
     fields: { spawn_crewmate: ["personal_ui"] },
     runbooks: ["lessons"],
     actions: ["panel", "panel-remove", "panel-collapse", "plugin-consent", "panels-switch", "panel-retry", "panel-ask-again"],
+    context: ["surfaces"],
   },
   look: {
     why: "Pomade draws Crew's screens and has the settings of their look, sound, keys and start.",
@@ -55,16 +61,31 @@ export const LEFT_OUT_PARTS = {
     why: "Pomade Runner has the family's schedules.",
     tools: ["schedule_prompt", "cancel_schedule"],
     actions: ["automation-edit", "automation-state", "automation-pause-all", "automation-delete", "automation-notes", "automation-apply"],
-    // `schedules` is a part of the first mate's context.
-    reads: ["schedules", "automation.history", "automation.rule", "automation.preview"],
+    reads: ["automation.history", "automation.rule", "automation.preview", "automation.list"],
+    context: ["schedules"],
+    // A rule that a project's repository declares.
+    projectFiles: ["rules"],
   },
+  knowledge: {
+    // The standing directions are kept in the same place of the engine and stay, `knowledge.directions` too.
+    why: "Knowledge is kept outside Crew.",
+    tools: ["knowledge", "record_knowledge"],
+    commands: ["pomade-crew-knowledge"],
+    reads: ["knowledge.collections", "knowledge.graph", "knowledge.concepts", "knowledge.findings", "knowledge.entry"],
+    context: ["saved_knowledge"],
+  },
+  itself: {
+    why: "Infinitary's own first start, its window's project filter and its source: a group is Crew's filter, and Crew packs no source for its agents.",
+    context: ["introduction", "project_filter", "self_source", "self_source_facts"],
+  },
+  cleanup: { why: "Crew doesn't clean up the Mac.", runbooks: ["computer-cleanup"] },
   updates: { why: "Pomade updates Crew.", actions: ["show-whats-new", "release-page", "update-channel", "update-check"], reads: ["update.status"] },
   accounts: {
     why: "Crew runs on the one account of its own folder, and asks no provider about it.",
     actions: ["custom-connection", "custom-connection-file", "decision-key", "decision-model", "firstmate-account", "refresh-usage", "account-rename", "account-pause", "account-prefer", "account-use-on", "account-keep-going", "account-disconnect", "account-budget", "account-use-reset", "account-use-saved-resets", "allowance-reader-offer", "account-sign-in", "models-check", "decision-use-off"],
   },
   tags: { why: "Crew has no decision model to judge a task's tags.", fields: { create_task: ["tags"], update_task: ["tags"] }, actions: ["project-tags", "project-tag-check"] },
-  batches: { why: "Crew merges each change by itself.", actions: ["project-batch-answer", "project-batch-control"], runbooks: ["batches"] },
+  batches: { why: "Crew merges each change by itself.", actions: ["project-batch-answer", "project-batch-control"], reads: ["batches.list"], runbooks: ["batches"] },
   settings: {
     why: "Crew has no page of its settings where this is done.",
     actions: ["project-file-apply", "kept-job-forget", "purge", "crew-actions", "hooks", "diagnostics", "contribution", "sharing-ask"],
@@ -82,6 +103,8 @@ export const LEFT_OUT: EngineLeftOut = {
   actions: all((part) => part.actions),
   reads: all((part) => part.reads),
   runbooks: all((part) => part.runbooks),
+  context: all((part) => part.context),
+  projectFiles: all((part) => part.projectFiles),
   // Two parts may take fields from one tool.
   fields: parts.reduce<Record<string, readonly string[]>>((all, { fields = {} }) => ({ ...all, ...Object.fromEntries(Object.entries(fields).map(([tool, names]) => [tool, [...(all[tool] ?? []), ...names]])) }), {}),
 };

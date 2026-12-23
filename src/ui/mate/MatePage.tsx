@@ -5,6 +5,7 @@ import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { MATE_LANE } from "../../engine/sessionApi";
 import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
@@ -12,6 +13,8 @@ import { Button } from "../core/Button";
 import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
+import { sessionOpener } from "../session/openSession";
+import { SessionPopups } from "../session/SessionPopups";
 import { CardPage } from "../tab/CardPage";
 import { continueAll, readTask, startFresh, tellMate } from "./crewCalls";
 import { useDirections } from "./directionCalls";
@@ -116,6 +119,16 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     const refused = await openBeside(terminal);
     if (refused) tell(refused === "not-found" ? NO_TAB : "Pomade could not show its terminal.");
   };
+  /** What a crewmate or the first mate of Crew's own sessions does, in full. */
+  const openSession = sessionOpener({ host, group: crew.name, now: popupsNow, ask, openBeside, tell });
+  /** A card named in a session: the card is in front, and the session goes beside it. */
+  const showCardBeside = (cardId: string, key: string) => {
+    const { main: now, beside } = popupsNow();
+    const session = [now, ...beside].find((each) => each?.kind === "view" && each.key === key);
+    setCameByItself(undefined);
+    setList(false);
+    void ask((to) => to.open({ main: popupOf({ kind: "card", cardId }), ...(session?.kind === "view" ? { beside: session } : {}) })).then((refused) => refused && tell("Pomade could not open it."));
+  };
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -184,7 +197,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     <PopupTools whole={expanded === "main"} onWhole={() => void ask((to) => to.arrange({ expanded: expanded === "main" ? null : "main" }))} close={close} onClose={clearAll} />
   );
   const alone = popups.beside.length === 0 && expanded === null;
-  const drawMain = (item: Exclude<MainItem, { kind: "terminal" }>) => {
+  const drawMain = (item: Exclude<MainItem, { kind: "terminal" | "view" }>) => {
     switch (item.kind) {
       case "card": {
         const card = shownCard;
@@ -252,6 +265,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             now={now}
             tools={toolsFor("Close")}
             width={alone ? PAST_WIDTH : undefined}
+            onOpenSession={(past) => void openSession({ groupId, lane: MATE_LANE, past })}
             onOpen={(path) => void openBeside({ kind: "file", path }).then((refused) => refused && tell(refused === "not-found" ? "Its file is not there any more." : "Pomade could not open it."))}
           />
         );
@@ -295,8 +309,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             <div ref={area} className={styles.area} />
             {main && (
               <PopupPlace
-                mainKey={main.kind === "terminal" ? undefined : JSON.stringify(main)}
-                main={main.kind === "terminal" ? null : drawMain(main)}
+                mainKey={main.kind === "terminal" || main.kind === "view" ? undefined : JSON.stringify(main)}
+                main={main.kind === "terminal" || main.kind === "view" ? null : drawMain(main)}
                 at={alone ? null : cardAt}
                 covered={expanded === "beside"}
                 two={two}
@@ -322,6 +336,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
                 onClear={clearAll}
               />
             )}
+            <SessionPopups host={host} views={popups.views} onShowCard={showCardBeside} />
           </div>
           {cutOff && !main && (
             <CutOff

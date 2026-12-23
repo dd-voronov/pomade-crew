@@ -314,8 +314,28 @@ export type EngineFacts = {
   openCards: number;
 };
 
+/** A conversation of the first mate's that ended. `about`: the Owner's first words, or empty. */
+export type EngineConversation = { id: string; startedAt: number; endedAt: number; about: string };
+
+/** The agents' own sessions, where no request of the engine's answers. A transcript and its parts are in the engine's form. */
+export type EngineSessions = {
+  /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the first mate's, with `past` when it ended. */
+  ownerOf: (session: string) => { lane: string; past?: string } | undefined;
+  /** `past`: the id of a conversation that ended; undefined: the present one. */
+  mate: {
+    /** The newest first. */
+    past: () => EngineConversation[];
+    /** As `inf:tasks:crewmate` answers; undefined when there is no such conversation. */
+    read: (past: string | undefined, held: string | undefined) => unknown;
+    live: () => { busy: boolean; text: string; since: number | null };
+    result: (past: string | undefined, ref: string) => { text: string; cut: number } | null;
+    picture: (past: string | undefined, ref: string) => { mimeType: string; data: string } | null;
+  };
+};
+
 export type Engine = {
   facts: () => EngineFacts;
+  sessions: EngineSessions;
   /** One of the engine's own requests, `inf:…`, with its arguments; the engine checks them. */
   ask: (request: string, args: readonly unknown[]) => Promise<unknown>;
   /** Hears what the engine tells its views; gives the end of it. */

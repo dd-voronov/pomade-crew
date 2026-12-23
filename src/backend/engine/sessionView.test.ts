@@ -1,0 +1,149 @@
+import type { JsonValue } from "pomade-kit/protocol";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
+import type { EngineSessions } from "../../engine/contract.ts";
+import { NO_SESSIONS } from "./sessions.fixture.ts";
+import { sessionView } from "./sessionView.ts";
+
+const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "quizlab", name: "QuizLab", root: "Projects/QuizLab" }] };
+const KEY = { groupId: "g-quiz", lane: "t-1" };
+const TASK = { title: "Theme toggle", projectId: "r-1", status: "active", activity: "idle", waitingCardId: null, flags: { needsYou: false }, cards: [], delivery: null };
+
+type Ask = (request: string, args: readonly unknown[]) => unknown;
+/** An engine that answers what `over` does not. */
+function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIONS, starting = false) {
+  const asked: [string, readonly unknown[]][] = [];
+  const answers: Record<string, unknown> = {
+    "inf:tasks:detail": TASK,
+    "inf:repos:list": [{ id: "r-1", path: "/ws/Projects/QuizLab" }],
+    "inf:tasks:crewmate:live": { text: "", since: null },
+    "inf:tasks:crewmate": { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Hello." }], revision: "r1" },
+    "inf:task:steer": { ok: true },
+    "inf:task:interrupt": { ok: true },
+  };
+  const said: string[] = [];
+  const ask = (request: string, args: readonly unknown[]): Promise<unknown> => {
+    asked.push([request, args]);
+    return Promise.resolve().then(() => over(request, args) ?? answers[request]);
+  };
+  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions } } : undefined), engines: () => ({ running: [GROUP.id], starting }), say: (words) => void said.push(words) });
+  const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
+  const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
+  return { view, asked, said, call, read };
+}
+
+describe("a crewmate's session", () => {
+  it("is read with the name of its task, its project in Pomade and its lines", async () => {
+    expect(await stand().read()).toMatchObject({ status: "ok", title: "Theme toggle", project: { id: "quizlab", name: "QuizLab" }, standing: "idle", lines: { from: 0, revision: "r1", lines: [{ text: "Hello." }] } });
+  });
+
+  it.each([
+    ["working", { activity: "running" }],
+    ["waiting", { waitingCardId: "card-1" }],
+    ["paused", { activity: "running", browser: { state: "open", control: "captain" } }],
+    ["closed", { status: "done", waitingCardId: "card-1" }],
+  ])("stands %s", async (standing, change) => {
+    const { read } = stand((request) => (request === "inf:tasks:detail" ? { ...TASK, ...change } : undefined));
+    expect(await read()).toMatchObject({ standing });
+  });
+
+  it("names what the caller holds, and says that nothing moved", async () => {
+    const { read, asked } = stand((request) => (request === "inf:tasks:crewmate" ? { unchanged: true, revision: "r1" } : undefined));
+    expect(await read({ ...KEY, held: "r1" })).toMatchObject({ lines: null });
+    expect(asked).toContainEqual(["inf:tasks:crewmate", ["t-1", "r1"]]);
+  });
+
+  it("tells one that is not there from one whose lines cannot be read", async () => {
+    expect(await stand().read({ groupId: "g-gone", lane: "t-1" })).toEqual({ status: "missing" });
+    const fails = (which: string, words: string) => stand((request) => (request === which ? Promise.reject(new Error(words)) : undefined));
+    expect(await fails("inf:tasks:detail", "Unknown task t-1").read()).toEqual({ status: "missing" });
+    const unread = fails("inf:tasks:crewmate", "EACCES");
+    expect(await unread.read()).toMatchObject({ status: "ok", lines: "unread" });
+    expect(unread.said).toHaveLength(1);
+  });
+
+  it("takes words and files, gives the engine's reason for a refusal, and keeps the files for another try", async () => {
+    let ok = false;
+    const { call, asked } = stand((request) => (request === "inf:task:steer" && !ok ? { ok: false, text: "This task is closed." } : undefined));
+    expect(await call(SESSION_METHODS.send, { ...KEY, text: "Go on" })).toEqual({ status: "refused", reason: "This task is closed." });
+    expect(asked.at(-1)).toEqual(["inf:task:steer", ["t-1", "Go on"]]);
+    await call(SESSION_METHODS.file, { ...KEY, id: "f", at: 0, data: "YQ==" });
+    const words = { ...KEY, text: "", files: [{ id: "f", name: "a.txt" }] };
+    await call(SESSION_METHODS.send, words);
+    ok = true;
+    expect(await call(SESSION_METHODS.send, words)).toEqual({ status: "done" });
+    expect(asked.at(-1)).toEqual(["inf:task:steer", ["t-1", "", { attachedFiles: [{ name: "a.txt", data: "YQ==" }] }]]);
+    await expect(call(SESSION_METHODS.send, words)).rejects.toThrow("did not arrive");
+    await expect(call(SESSION_METHODS.send, { ...KEY, text: "" })).rejects.toThrow();
+  });
+
+  it("ends its turn", async () => {
+    const { call, asked } = stand();
+    expect(await call(SESSION_METHODS.interrupt, KEY)).toEqual({ status: "done" });
+    expect(asked).toEqual([["inf:task:interrupt", ["t-1"]]]);
+  });
+});
+
+describe("a first mate's session", () => {
+  const LINES = { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Planned." }], revision: "r1" };
+  const sessions: EngineSessions = {
+    ownerOf: (session) => ({ "s-crew": { lane: "t-1" }, "s-old": { lane: "firstmate", past: "s-old" } })[session],
+    mate: { ...NO_SESSIONS.mate, live: () => ({ busy: true, text: "Now", since: 5 }), read: (past) => (past === "s-none" ? undefined : LINES), past: () => [{ id: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] },
+  };
+  const MATE = { groupId: "g-quiz", lane: "firstmate" };
+
+  it("is read as it goes, and one that ended as closed", async () => {
+    const { read } = stand(undefined, sessions);
+    expect(await read(MATE)).toMatchObject({ standing: "working", live: "Now", lines: { lines: [{ text: "Planned." }] } });
+    expect(await read({ ...MATE, past: "s-old" })).toMatchObject({ standing: "closed", live: "" });
+    expect(await read({ ...MATE, past: "s-none" })).toEqual({ status: "missing" });
+  });
+
+  it("takes the Owner's words as the conversation does, none once it ended, and is not stopped", async () => {
+    const { call, asked } = stand(undefined, sessions);
+    expect(await call(SESSION_METHODS.send, { ...MATE, text: "Go on" })).toEqual({ status: "done" });
+    expect(asked).toEqual([["inf:converse", [{ text: "Go on" }]]]);
+    expect(await call(SESSION_METHODS.send, { ...MATE, past: "s-old", text: "Go on" })).toMatchObject({ status: "refused" });
+    await expect(call(SESSION_METHODS.interrupt, MATE)).rejects.toThrow();
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is among the past conversations by its id", async () => {
+    expect(await stand(undefined, sessions).call("mates.past", { groupId: "g-quiz" })).toEqual({ conversations: [{ path: "", session: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] });
+  });
+
+  it("is found by its Claude id, as a crewmate's is; an unknown one is missing once every engine runs", async () => {
+    const { call } = stand(undefined, sessions);
+    expect(await call(SESSION_METHODS.find, { session: "s-crew" })).toEqual({ status: "ok", key: KEY, title: "Theme toggle", project: { id: "quizlab", name: "QuizLab" } });
+    expect(await call(SESSION_METHODS.find, { session: "s-old" })).toEqual({ status: "ok", key: { ...MATE, past: "s-old" }, title: "Quiz", project: null });
+    expect(await call(SESSION_METHODS.find, { session: "s-else" })).toEqual({ status: "missing" });
+    expect(await stand(undefined, sessions, true).call(SESSION_METHODS.find, { session: "s-else" })).toEqual({ status: "starting" });
+  });
+});
+
+describe("the word of a change", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("comes four times a second at most, and only of a session that is read", async () => {
+    const { view, read } = stand();
+    const publish = vi.fn(() => Promise.resolve());
+    view.connected({ events: { publish } } as never);
+    const works = (taskId: string): void => {
+      for (let word = 0; word < 50; word++) view.heard("g-quiz", "inf:event", { taskId });
+    };
+    works("t-1");
+    vi.advanceTimersByTime(1000);
+    expect(publish).not.toHaveBeenCalled();
+    await read();
+    works("t-1");
+    works("t-2");
+    vi.advanceTimersByTime(1000);
+    expect(publish.mock.calls).toEqual([["session.changed", KEY]]);
+    vi.advanceTimersByTime(60_000);
+    works("t-1");
+    vi.advanceTimersByTime(1000);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+});

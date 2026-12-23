@@ -1,10 +1,10 @@
 // The popups of a first mate's screen, as Pomade holds them (`popups.*`): which one is Crew's own, and what the Owner's
 // next step in them is. Pomade keeps which are open, what is beside each and how the two share the room. No screen here.
 
-import { type PopupItem, type PopupMain, type PopupsState, samePopup } from "pomade-kit/protocol";
+import { type PopupItem, type PopupMain, type PopupsState, type PopupView, samePopup } from "pomade-kit/protocol";
 
-/** What the main popup holds: one Crew draws, or a terminal, which Pomade does. */
-export type MainItem = { kind: "card"; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" } | { kind: "conversations" } | { kind: "terminal"; tabId: string };
+/** What the main popup holds: one Crew draws, or one Pomade does, a terminal or the frame of a session. */
+export type MainItem = { kind: "card"; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" } | { kind: "conversations" } | { kind: "terminal"; tabId: string } | PopupView;
 
 export const NO_POPUPS: PopupsState = { main: null, beside: [], open: -1, swapped: false, expanded: null, card: null, views: [] };
 
@@ -15,6 +15,7 @@ const TASK = "task:";
 export function popupOf(item: MainItem): PopupMain {
   switch (item.kind) {
     case "terminal":
+    case "view":
       return item;
     case "card":
       return { kind: "card", key: item.cardId };
@@ -29,7 +30,7 @@ export function popupOf(item: MainItem): PopupMain {
 
 /** Undefined for none, and for one Crew never opens. */
 export function itemOf(main: PopupMain | null): MainItem | undefined {
-  if (main?.kind === "terminal") return main;
+  if (main?.kind === "terminal" || main?.kind === "view") return main;
   if (main?.kind !== "card") return undefined;
   const { key } = main;
   if (key === "group" || key === "directions" || key === "conversations") return { kind: key };

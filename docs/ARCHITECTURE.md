@@ -40,15 +40,17 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `apps.call` of Crew's own API | cards, answers, comments on a card, pictures, "Open agent" | none |
 | UI | `apps.call` of `cards.review`, every 5 seconds while a card is in front | how long the Owner has the card in front of them ([modules/cards](modules/cards.md), "The times of a card") | none |
 | UI | `pomade-crew:cards.changed` | read the cards again | none |
+| UI | `pomade-crew:session.changed` | read the session again ("The session view") | none |
 | UI | `pomade-crew:directions.changed` | read a group's directions again | none |
 | UI | `pomade-crew:mates.changed` | read the first mate's exchange again | none |
 | UI, a screen frame | `project.list`, `project.updated` | the projects' icons on the first mate's screen; read there alone, and in none of Crew's files or events | `project.read`; without an icon the project's letters |
 | UI | `agentTabs.focus` | "Open in project": a crewmate's tab comes to the front | `tabs.open` |
-| UI, a screen frame | `popups.get`, `open`, `close`, `arrange`, `forget`, `popups.changed` | a card, its terminal and files on the first mate's screen | `tabs.open` |
+| UI, a screen frame | `popups.get`, `open`, `close`, `arrange`, `forget`, `popups.changed` | a card, its terminal, sessions and files on the first mate's screen | `tabs.open` |
 | UI | `apps.call` of `pomade-agents`: `sessions.get` | the context and the cost of a crewmate's session on its task card | none; the card says it is not told |
 | UI | `project.changed` | the panel follows the active project | `project.read` |
 | UI | `strip.setBadge` | the count on the icon | none |
-| UI | `tabs.openApp`, `tabs.close` | a card or the settings in the tab; the empty tab gives way | none |
+| UI | `tabs.openApp`, `tabs.close` | a card, a session or the settings in the tab; the empty tab gives way | none |
+| UI | `tabs.update` | the name and the state of a session's tab | none |
 | UI | `pictures.show`, `tabs.openFile` | a card's picture large, or in a tab | `tabs.open` |
 | UI | `tabs.openFile` | a file named on a card, in the project that owns it; a runbook's text | `tabs.open` |
 | UI | `tabs.openLink` | a link in a card's body; Claude's page of the crew's sign-in | `tabs.open` |
@@ -113,8 +115,8 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
-| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), and the backend that runs them (`own.ts`) |
+| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`; `sessionApi.ts` for the session view) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -137,7 +139,7 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop` and the `account.*` methods. Crew's screens and commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*` and `sessions.*` methods and `mates.past`. Crew's other screens and its commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
@@ -183,6 +185,28 @@ what waits: `held` says `paused` or `stopped` and is absent after a restart, and
 - **The end.** The backend has 9.5 s: an engine gets 4 s to stop, and its `claude` programs 2 s more to go, then they are ended
   with all below them. `programs.ts` keeps them in the group's `crew-programs.json` (patch `H52`), so the next start
   ends what a killed backend left. A process counts as ours only when it also began when ours did.
+
+### The session view
+
+`src/ui/session/` draws a session of a crewmate's or a first mate's: in a popup of the first mate's screen, whose frame Pomade
+draws (`popups.*`, an item of the kind `view`), and in a tab of the kind `session`. `SessionView.tsx` is the same in both.
+`openSession` (`sessionOpener` in `openSession.ts`) opens the popup.
+
+| Route of Crew's tab | Shows |
+|---|---|
+| `session/<group>/<lane>[/<conversation>]`, encoded as one part | that session. A lane is a task's id, or `firstmate`; `<conversation>` is one of the first mate's that ended. The tab's key is `session:<group>:<lane>[:<conversation>]` |
+| `session-of/<id of a Claude session>` | nothing of its own: it finds whose the session is (`sessions.find`), opens that session's tab in its project, or in the workspace's own tabs when it has none, and closes itself. So a crewmate has one tab, whichever of its sessions was named. An id no engine knows is one sentence |
+
+The backend keeps no lines. It asks the group's engine at each read and names a line by its place from the session's first one;
+a reader names the revision it holds and gets what moved since. An answer takes a megabyte of lines, and `sessions.earlier` gives
+those before. A change is told as `session.changed`, four times a second at most, for a session somebody read in the last half
+minute; the page also reads each second while a turn runs. The first mate's sessions, and whose a Claude session is, come from
+`src/crewHost/agentSessions.ts` in the engine (patch `H80`), since no request of the engine's gives them.
+
+The Owner's words go straight to the agent. Files go before them in parts of 3 MB (`sessions.file`), since a connection takes no
+message of 25 MB; the backend holds them in memory until their words come, ten minutes at most.
+
+`windowedRows.ts` and parts of `heldLines.ts` and `SessionLine.tsx` are Infinitary's, under the licence beside them.
 
 ### Its projects
 

@@ -63,6 +63,8 @@ export type EnginesOptions = {
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
+  /** Hears what a group's engine tells its views. */
+  news?: (groupId: string, channel: string, payload: unknown) => void;
   say: (words: string) => void;
 };
 
@@ -70,6 +72,8 @@ export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
+  /** The engine that runs for a group. */
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions"> } | undefined;
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
   /** Their Pause and Stop, the same way. False also when the group has no such lane. */
@@ -83,7 +87,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -176,6 +180,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
+      if (news) engine.onNews((channel, payload) => news(id, channel, payload));
       each.hold = hold;
       list?.attach(engine);
       void list?.settle();
@@ -230,6 +235,10 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
         if (failed !== undefined) return [{ ...named, status: "failed", reason: failed }];
         return [engine ? { ...named, status: "running", waiting: hold?.waiting() ?? [], ...engine.facts() } : { ...named, status: "starting" }];
       }),
+    engineOf(groupId) {
+      const { group, engine } = kept.get(groupId) ?? {};
+      return group && engine && { group, engine };
+    },
     goOn(groupId, lane) {
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
       for (const { hold } of chosen) hold?.goOn(lane);

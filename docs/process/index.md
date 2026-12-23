@@ -11,7 +11,7 @@ What Crew's agents are told, assembled from the text Crew ports from Infinitary,
 
 | Page | What it holds | Words |
 |---|---|---|
-| [firstmate.md](firstmate.md) | What a first mate is told: its system prompt. Start here. | 4,115 |
+| [firstmate.md](firstmate.md) | What a first mate is told: its system prompt. Start here. | 4,002 |
 | [firstmate-guides.md](firstmate-guides.md) | What a first mate reads beside its prompt: its guides, its sequences and its summary words. | 6,393 |
 | [crewmate-quick-fix.md](crewmate-quick-fix.md) | What a crewmate on a Quick fix is told: its system prompt and its brief. | 7,589 |
 | [crewmate-careful-build.md](crewmate-careful-build.md) | What a crewmate on a Careful build is told: its system prompt and its brief. | 8,250 |
@@ -20,4 +20,4 @@ What Crew's agents are told, assembled from the text Crew ports from Infinitary,
 | [decision-questions.md](decision-questions.md) | The questions the app puts to decision models, each with its answers. | 6,538 |
 | [inventory.md](inventory.md) | What of Infinitary's process Crew holds, what waits and why, in counts. | 5,190 |
 | [side-by-side.md](side-by-side.md) | Every upstream file the manifest names, with its place in Crew or the reason it has none. | 6,524 |
-| [exceptions.md](exceptions.md) | Each place Crew holds text differently from Infinitary, with its reason. | 4,204 |
+| [exceptions.md](exceptions.md) | Each place Crew holds text differently from Infinitary, with its reason. | 4,529 |

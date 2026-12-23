@@ -1,7 +1,10 @@
-// Stands in the place of the engine's entry in the copy that `engine:holds` runs: the same engine, and a door by which
+// Stands in the place of the engine's entry in the copy that `engine:holds` and `engine:pages` run: the same engine, and a door by which
 // the script that started the backend asks it what the Owner would.
 
 import { startEngine as start } from "./builtEntry.mjs";
+
+// The engine's other files take what they share from the entry.
+export * from "./builtEntry.mjs";
 
 export const startEngine = async (given) => {
   const engine = await start(given);

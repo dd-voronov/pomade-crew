@@ -364,5 +364,13 @@
     "upstream": "sign_in naming the host whose sign-in the projects section starts",
     "crew": "sign_in naming the host whose sign-in it starts",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "  \"actions[].effect<open>.section\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n  \"actions[].effect<open>.item\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

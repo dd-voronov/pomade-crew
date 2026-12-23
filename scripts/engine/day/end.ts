@@ -15,6 +15,8 @@ export const copiesOf = (group: GroupId): string[] => {
   const folder = join(workspace, "Apps/pomade-crew/engine", group, ".pomade/worktrees/tasks");
   return existsSync(folder) ? readdirSync(folder) : [];
 };
+/** What the app says of the used-up limit, and takes back itself, depends on who met it first. */
+const isOfTheDay = ({ title, state }: { title: string; state: string }): boolean => !(state === "withdrawn" && /allowance/.test(title));
 /** A task's branch ends with four signs of its id. */
 const nameless = (branch: string): string => branch.replace(/^(crew\/.*)-[0-9a-f]{4}$/, "$1");
 const sorted = (lines: string[]): string[] => [...lines].sort((one, other) => one.localeCompare(other));
@@ -35,7 +37,7 @@ async function tasksOf(): Promise<string[]> {
 async function cardsOf(): Promise<string[]> {
   const lines: string[] = [];
   for (const { id, name } of GROUPS)
-    for (const state of ["open", "answered", "withdrawn"] as const) for (const card of await cardsIn(id, state)) lines.push(`${name}: “${card.title}”, a ${card.kind}, ${state}${card.answerLabel ? `: ${card.answerLabel}` : ""}`);
+    for (const state of ["open", "answered", "withdrawn"] as const) for (const card of (await cardsIn(id, state)).filter(isOfTheDay)) lines.push(`${name}: “${card.title}”, a ${card.kind}, ${state}${card.answerLabel ? `: ${card.answerLabel}` : ""}`);
   return sorted(lines);
 }
 

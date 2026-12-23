@@ -1,7 +1,7 @@
 // The scripted day, in the box: what the Owner does from the morning to the next one, and at its end the state of all
 // things in words. With a number, Crew is killed with all it started right after that step, and goes on.
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -57,6 +57,7 @@ const isUp = (group: GroupId, title: string, button: RegExp) => until(`the card 
 const closed = (group: GroupId, work: Work, minutes?: number) => until(`“${work.title}” is closed`, async () => (await taskOf(group, work))?.status === "done", minutes);
 const NOTE = /Got it|Done/;
 const MERGE = /^merge/;
+const isBreadMended = (): boolean => gitOr(bakeryOnGitHub, "log", "--all", "--format=%s").includes("Mend the bread page");
 
 const DAY: DayStep[] = [
   ["the Owner asks for a timer, and for a list in the project without git", async () => {
@@ -81,8 +82,8 @@ const DAY: DayStep[] = [
 
   ["the Owner reads it, and asks for the score and for the bread page on GitHub", async () => {
     await press("g-apps", SHELF_CARD, NOTE);
-    // GitHub's checks of every pull request fail at first.
-    github.setChecks([{ name: "links", status: "completed", conclusion: "failure" }]);
+    // GitHub's check of the pull request fails until its second version is there.
+    github.setChecks([{ name: "links", status: "completed", get conclusion() { return isBreadMended() ? "success" as const : "failure" as const; } }]);
     await tell("g-apps", SCORE.words);
     await tell("g-apps", BREAD.words);
   }],
@@ -93,8 +94,7 @@ const DAY: DayStep[] = [
   ["the Owner has the score reviewed carefully", () => press("g-apps", SCORE.title, /review-carefully/)],
   ["the review found something, it is mended and up again; the bread page's red check is mended too", async () => {
     await isUp("g-apps", SCORE.title, MERGE);
-    await until("the second version of the bread page is on GitHub", () => gitOr(bakeryOnGitHub, "log", "--all", "--format=%s").includes("Mend the bread page"));
-    github.setChecks([{ name: "links", status: "completed", conclusion: "success" }]);
+    await until("the second version of the bread page is on GitHub", isBreadMended);
     await isUp("g-apps", "bread page", MERGE);
   }],
   ["the Owner merges both, and asks for a greeting and a guide", async () => {
@@ -208,6 +208,8 @@ try {
       say("   started again");
     }
   }
+  const beyond = readFileSync(process.env.CREW_TRIP_NETWORK ?? "", "utf8").split("\n").filter((line) => line !== "" && !/^\{"how":"(listen|program)"/.test(line));
+  expect(`no connection beyond this Mac was tried${beyond.map((line) => `\n${line}`).join("")}`, beyond.length === 0);
   const end = await endOfDay();
   writeFileSync(join(box, "end.txt"), end);
   writeFileSync(join(box, "steps.txt"), String(DAY.length));

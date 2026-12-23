@@ -1,4 +1,4 @@
-// npm run engine:suite -- [--sum] [--only src/core/tasks,src/shared] [--on] [--untouched] [--from <tree> --but <file,file>]
+// npm run engine:suite -- [--sum] [--only src/core/tasks,src/shared] [--on] [--workers 1] [--untouched] [--from <tree> --but <file,file>]
 // The engine's whole suite, in runs of a few dozen files and never two at once. Each run is an `engine:test` of
 // about two and a half minutes, with a pause after it in which another worktree's run gets its turn. Every file's
 // result is written down as its run ends, in `engine/node_modules/.cache/crew-suite/<tree>/`, so a suite that was
@@ -8,6 +8,7 @@
 //   --sum        runs nothing: the numbers by folder, and every test that failed
 //   --only       the files whose path starts with one of these
 //   --on         without the folders of the parts Crew has switched off
+//   --workers    how many files run at once in a run: 3 when omitted
 //   --untouched  runs the files with failures once more on Infinitary's own files, without Crew's words and patches
 //   --from       takes over the results of another tree, but for the files --but names, which run again: for a change
 //                that can reach no other file
@@ -36,7 +37,7 @@ const FIRST = ["orchestrator", "tasks", "storage", "knowledge", "workspace", "se
 /** Parts Crew has switched off, by its policy or by what its host does not give. */
 const OFF = ["devices", "connection", "placed", "homeMove", "call", "tailscale", "standby", "integrations", "secrets", "antigravity", "cardLinks", "usageReport"].map((name) => `src/core/${name}`);
 
-const { sum, on, only = "", untouched, from, but = "" } = readArgs(process.argv, ["sum", "on", "untouched"]);
+const { sum, on, workers = "3", only = "", untouched, from, but = "" } = readArgs(process.argv, ["sum", "on", "untouched"]);
 if (git(root, "status", "--porcelain", "--", "engine").trim()) throw new Error("engine/ has changes that are not committed: the results are kept by its tree");
 const cache = join(ENGINE, "node_modules/.cache/crew-suite");
 const results = join(cache, git(root, "rev-parse", "HEAD:engine").trim().slice(0, 12));
@@ -86,7 +87,7 @@ function resultsOf(report, asked) {
 async function run(asked, tree) {
   const [report, log] = [join(results, "last.json"), join(results, "last.log")];
   rmSync(report, { force: true });
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, ...asked], { stdio: ["ignore", "inherit", "pipe"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, "--workers", workers, ...asked], { stdio: ["ignore", "inherit", "pipe"] });
   let said = "";
   child.stderr.on("data", (chunk) => (said += chunk));
   const code = await new Promise((resolve) => child.once("close", resolve));

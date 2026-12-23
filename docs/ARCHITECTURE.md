@@ -224,7 +224,7 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 ### Runs and their limits
 
 The type check, the tests, the bundling and the round trip are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
-the whole Mac, ended when it holds over 4 GB or the Mac has under 1 GB of swap free. The tests and the round trip also
+the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in use or macOS calls memory critical. The tests and the round trip also
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
 

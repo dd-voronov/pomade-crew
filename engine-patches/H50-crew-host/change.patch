@@ -22,10 +22,10 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b9adac0c4
+index 0000000000000000000000000000000000000000..626e4490427d5d185c7abafd16f4be030e370631
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,76 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
@@ -89,6 +89,17 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +    ] as const)
 +      expect(host[absent]).toBeUndefined();
 +    expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
++  });
++
++  it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
++    const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const folders = {
++      withoutGit: async () => undefined,
++      closed: async () => undefined,
++      takenBy: async () => undefined,
++    };
++    expect(crewHost({ ...started, folders }).folders).toBe(folders);
++    expect(crewHost(started)).not.toHaveProperty("folders");
 +  });
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts

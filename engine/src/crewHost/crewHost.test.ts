@@ -62,4 +62,15 @@ describe("Crew as the core's host", () => {
       expect(host[absent]).toBeUndefined();
     expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
   });
+
+  it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
+    const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+    const folders = {
+      withoutGit: async () => undefined,
+      closed: async () => undefined,
+      takenBy: async () => undefined,
+    };
+    expect(crewHost({ ...started, folders }).folders).toBe(folders);
+    expect(crewHost(started)).not.toHaveProperty("folders");
+  });
 });

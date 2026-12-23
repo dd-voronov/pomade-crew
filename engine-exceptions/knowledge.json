@@ -1,0 +1,26 @@
+[
+  {
+    "files": [
+      "src/core/prompts/fleetWork.ts"
+    ],
+    "upstream": "search their saved knowledge and their projects for it.",
+    "crew": "look in the group's documents, directions and tasks first, and in their projects.",
+    "reason": "Crew keeps no knowledge of its own; what a group knows is in its documents, directions and tasks."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/intentBrief.ts"
+    ],
+    "upstream": "You cannot search the captain's saved knowledge or projects.",
+    "crew": "You cannot search the group's documents, directions and tasks, or the captain's projects.",
+    "reason": "Crew keeps no knowledge of its own; what a group knows is in its documents, directions and tasks."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/reportWakes.ts"
+    ],
+    "upstream": "cannot search the captain's saved knowledge or projects. When it asks for the captain's facts, search saved knowledge for each one it names, and start",
+    "crew": "cannot search the group's documents, directions and tasks, or the captain's projects. When it asks for the captain's facts, look there for each one it names, and start",
+    "reason": "Crew keeps no knowledge of its own; what a group knows is in its documents, directions and tasks."
+  }
+]

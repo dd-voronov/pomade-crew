@@ -184,10 +184,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..45e961b652a52a3e97f0c3b657baf66460eb422b
+index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04be7a75a5
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,102 @@
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -226,6 +226,7 @@ index 0000000000000000000000000000000000000000..45e961b652a52a3e97f0c3b657baf664
 +  atWork,
 +  quietLooks,
 +  programs,
++  leftOut,
 +}) => {
 +  readyProcess(claudeFolder, instructions);
 +  const own = new OwnCore();
@@ -253,6 +254,7 @@ index 0000000000000000000000000000000000000000..45e961b652a52a3e97f0c3b657baf664
 +      ...(account || choice ? { account: limits.host } : {}),
 +      ...(choice ? { routing: choice.routing } : {}),
 +      ...(quietLooks ? { quietLooks } : {}),
++      ...(leftOut ? { leftOut } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -344,10 +346,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..71dd2a08f281d07befd7570b9115883ae0705cf2
+index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c9494839575e
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,80 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -374,6 +376,7 @@ index 0000000000000000000000000000000000000000..71dd2a08f281d07befd7570b9115883a
 +  account,
 +  routing,
 +  quietLooks,
++  leftOut,
 +}: {
 +  dataDir: string;
 +  copiesDir?: string | undefined;
@@ -388,6 +391,7 @@ index 0000000000000000000000000000000000000000..71dd2a08f281d07befd7570b9115883a
 +  account?: HostCapabilities["account"];
 +  routing?: HostCapabilities["routing"];
 +  quietLooks?: HostCapabilities["quietLooks"];
++  leftOut?: HostCapabilities["leftOut"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -410,6 +414,7 @@ index 0000000000000000000000000000000000000000..71dd2a08f281d07befd7570b9115883a
 +    ...(account ? { account } : {}),
 +    ...(routing ? { routing } : {}),
 +    ...(quietLooks ? { quietLooks } : {}),
++    ...(leftOut ? { leftOut } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

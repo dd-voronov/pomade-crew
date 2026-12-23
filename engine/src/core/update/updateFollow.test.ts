@@ -31,7 +31,7 @@ function appImageCopy(published: { sha256: string } | null) {
   const url = buildDownloadUrl(HOME_VERSION, `infinitary-${HOME_VERSION}-linux-x86_64.AppImage`);
   const release = buildUpdateTarget({
     version: HOME_VERSION,
-    assetName: `Crew-${HOME_VERSION}-universal.zip`,
+    assetName: `Infinitary-${HOME_VERSION}-universal.zip`,
     sha256: "a".repeat(64),
     sourceCommit: "c".repeat(40),
   });

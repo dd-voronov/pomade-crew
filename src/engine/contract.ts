@@ -231,6 +231,8 @@ export type EngineStart = {
   /** Without it a crewmate has looks only while it waits for a time. */
   quietLooks?: EngineLooks;
   programs?: EnginePrograms;
+  /** What of the engine Crew's agents are not offered; absent, all of it is. */
+  leftOut?: import("./leftOut.ts").EngineLeftOut;
 };
 
 /** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */

@@ -686,7 +686,7 @@ export class CrewStarts {
         this.core.options.accountlessServes?.(routedModel) !== true
       ) {
         throw new Error(
-          "No eligible account can serve the selected model now. Check your accounts and their allowance in Settings → Intelligence.",
+          "No eligible account can serve the selected model now. Check the account of Crew and its allowance.",
         );
       }
       if (accountId) task.accountId = accountId;

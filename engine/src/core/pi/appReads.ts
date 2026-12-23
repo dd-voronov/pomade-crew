@@ -18,6 +18,7 @@ import {
   type SavedKeymap,
   type SavedKeymapRead,
 } from "@shared/keymap";
+import { type KnowledgeDirectionArgs, knowledgeDirectionArgsSchema } from "@shared/knowledge";
 import { offModelsOf } from "@shared/modelSlots";
 import { findOwnTheme, noOwnTheme } from "@shared/ownColorThemes";
 import type { KeySystem } from "@shared/platform";
@@ -27,6 +28,7 @@ import { DEFAULT_USAGE_WRAPPED_QUERY } from "@shared/usageWrapped";
 import { z } from "zod";
 import { seatWords } from "../axi/appToolWords";
 import type { CoreDispatch } from "../dispatcher";
+import { offeredNames } from "../leftOut";
 import { AUTOMATION_RULE_READ } from "../orchestrator/rulePointer";
 import { FIRSTMATE_GUIDES, type FirstmateGuideName, GUIDE_READ } from "../prompts/firstmateGuides";
 import type { Runbooks } from "../runbooks/runbooks";
@@ -212,6 +214,13 @@ export const APP_READS = {
       throw new Error(`No automation rule has the id "${id}": it may have been deleted.`);
     },
   },
+  "knowledge.direction": overChannel(
+    // i18n-exempt: served to the first mate, a model, never shown
+    "One standing direction whole by its d: id, with its history: each revision's words, reason and where it was heard.",
+    "inf:knowledge:direction",
+    knowledgeDirectionArgsSchema,
+    ({ id, ...page }: KnowledgeDirectionArgs) => [{ ...page, id: id.replace(/^d:/, "") }],
+  ),
   "models.offered": {
     // i18n-exempt: served to the first mate, a model, never shown
     about:
@@ -324,7 +333,7 @@ export const APP_READ_NAMES = Object.keys(APP_READS) as AppReadName[];
  */
 export function appReadList(): string {
   return JSON.stringify(
-    APP_READ_NAMES.map((name) => {
+    offeredNames("reads", APP_READ_NAMES).map((name) => {
       const read: AppRead = APP_READS[name];
       return {
         read: name,
@@ -343,7 +352,8 @@ export async function runAppRead(
   raw: unknown,
   host: ReadHost = {},
 ): Promise<string> {
-  if (!Object.hasOwn(APP_READS, name)) return `No read "${name}". Reads: ${appReadList()}`;
+  if (!offeredNames("reads", APP_READ_NAMES).includes(name as AppReadName))
+    return `No read "${name}". Reads: ${appReadList()}`;
   const read: AppRead = APP_READS[name as AppReadName];
   // Only args left out read as Settings opens them; args that are not one
   // object are refused before any default is merged, never read as none.

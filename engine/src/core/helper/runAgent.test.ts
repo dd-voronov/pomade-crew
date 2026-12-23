@@ -647,7 +647,7 @@ describe("the command the window starts, on Linux", () => {
     const { context, unit } = linux();
     const settings = "/home/kai/run 100%.json";
     mkdirSync(dirname(unit), { recursive: true });
-    const moved = { executable: "/home/kai/Crew-1.2.AppImage", args: [] };
+    const moved = { executable: "/home/kai/Infinitary-1.2.AppImage", args: [] };
     writeFileSync(unit, bootUnit({ launcher: moved, settings, env: {} }));
     await startRunAgent(context);
     const current = bootUnit({

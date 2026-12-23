@@ -24,11 +24,11 @@ const sha256Of = (text: string) => createHash("sha256").update(text).digest("hex
 function windowsWindow(keepsOwnCopy: () => boolean) {
   const userDataDir = join(scratchDir("inf-windows-follow-"), "data");
   mkdirSync(userDataDir);
-  const name = `Crew-${HOME_VERSION}-windows-x64-setup.exe`;
+  const name = `Infinitary-${HOME_VERSION}-windows-x64-setup.exe`;
   const url = buildDownloadUrl(HOME_VERSION, name);
   const release = buildUpdateTarget({
     version: HOME_VERSION,
-    assetName: `Crew-${HOME_VERSION}-universal.zip`,
+    assetName: `Infinitary-${HOME_VERSION}-universal.zip`,
     sha256: "a".repeat(64),
     sourceCommit: "c".repeat(40),
   });

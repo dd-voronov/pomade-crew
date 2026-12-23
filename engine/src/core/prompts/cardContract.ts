@@ -174,7 +174,7 @@ const CARD_AUTHORING_PARTS: readonly InstructionPart[] = [
   ),
   // INF-11387's plan, part any-card-wording (outside request #406): every author,
   // the first mate included, confirms reworded guidance in one element the app marks.
-  "A card that asks to confirm a change to wording already in force - a standing direction, an automation rule's prompt, a runbook, a project's instructions file - shows it in <figure data-inf-wording>, the wording in force in <blockquote data-inf-before> and the proposed wording in <blockquote data-inf-after>, plain text, whole when short and otherwise one figure per changed paragraph; the app marks what changed.",
+  "A card that asks to confirm a change to wording already in force - a standing direction, a runbook, a project's instructions file - shows it in <figure data-inf-wording>, the wording in force in <blockquote data-inf-before> and the proposed wording in <blockquote data-inf-after>, plain text, whole when short and otherwise one figure per changed paragraph; the app marks what changed.",
   readBy(
     ["answer"],
     "A preview or drawing of a project's screens takes that project's own look from its source (colors, type, spacing, controls; for Crew, the design system above). It may bring its own <style>, classes, CSS lengths and colors, and data-* hooks for its script, and restyles every element it draws. The card's own answer, explanation and questions keep the app's look. A preview loads a font file only by path: an @font-face src url() naming a WOFF2, WOFF, TTF or OTF file by its working-copy path or absolute evidence-folder path, which the host checks, keeps and serves like a picture; nothing else loads.",
@@ -522,21 +522,21 @@ function actionsEffects(mode?: AppToolWordsMode): string {
 }
 const ACTIONS_EFFECTS = actionsEffects("tools");
 const ACTIONS_OPEN_TARGETS =
-  " or kind open with target settings|subscriptions|projects and sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it; section and item with target settings open one Settings row with its control ringed, such as integrations and inbox for the Crew command switch";
+  " or kind open with target projects and sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it";
 /** A crewmate's reader for an account's allowance reader sheet (docs/quota.md, "Offering a reader"). */
-const ACTIONS_OPEN_READER = `${ACTIONS_OPEN_TARGETS}; reader_account (an account id) and reader_command with target subscriptions open that account's allowance reader sheet filled in, which only the captain's Save sets.`;
+const ACTIONS_OPEN_READER = `${ACTIONS_OPEN_TARGETS}.`;
 /**
  * The Firstmate's open effect also makes a Choose folder button (docs/fleet.md,
  * "A folder that is not there") and opens Wrapped (docs/usage.md, "The December door").
  */
-const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project; target wrapped opens the captain's Wrapped picture; an ask to see it gets a decision defaulting to Open Wrapped.`;
+const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project.`;
 
 /**
  * A put-off choice ("Not until…", INF-3846 piece 3): the app keeps the card
  * and raises the same card again, so its author sets no reminder of its own.
  */
 const ACTIONS_UNTIL =
-  " until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not), date with at (an ISO time), event with integration, event and filter (any event an automation rule can wait for) or word (back when the captain asks). A rule raises the same card then; set no reminder.";
+  " until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not), date with at (an ISO time), event with integration, event and filter (any event a hold can wait for) or word (back when the captain asks). A rule raises the same card then; set no reminder.";
 
 export function crewCardActionsDescription(mode?: AppToolWordsMode): string {
   return `${actionsEffects(mode)} or kind request_write with ask naming the id a ${appTool("github_write", mode)} answer said it kept;${ACTIONS_OPEN_READER}${ACTIONS_UNTIL}`;
@@ -593,7 +593,7 @@ export const CARD_PARAMS = {
    * same reads a custom panel's manifest names, through the same bridge.
    * Top-level parameters, so a Claude crewmate reads them whole.
    */
-  reads: `Optional: live app data this card's own script may read while the card is open, as a custom panel's manifest names it. inf.subscribe(read, args, onValue, onError?) answers only a read listed here, one of ${PANEL_READ_NAMES.join(", ")}. Write each value the script fills as static markup too, so a view that mounts the card without reads still shows it. Name only what the body draws. A revision passes the list again; a closed card keeps what it last drew.`,
+  reads: `Optional: live app data this card's own script may read while the card is open. inf.subscribe(read, args, onValue, onError?) answers only a read listed here, one of ${PANEL_READ_NAMES.filter((name) => !/^(?:automation|batches)\.list$|^knowledge\.(?!direction)/.test(name)).join(", ")}. Write each value the script fills as static markup too, so a view that mounts the card without reads still shows it. Name only what the body draws. A revision passes the list again; a closed card keeps what it last drew.`,
   sql: `Optional: views of the app's record this card's script may query, from ${SQL_VIEWS.join(", ")}, through inf.subscribe("sql", { sql, params }, onValue). Passed again on each revision, as reads.`,
 } as const;
 

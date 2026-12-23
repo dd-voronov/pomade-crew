@@ -114,7 +114,7 @@ index 8874db926d70fde36367b0241e2b79eaad051852..f0e3848fe59d1c49644f5fb67a168768
    const hash = (text: string) => createHash("sha256").update(text).digest("hex");
    expect(hash(CARD_AUTHORING)).toBe(
 -    "3d195c64375ea505a671c76a9a7fa2734f49390c9fafcbee84628a79e672c03c",
-+    "37c91c56ee4470f9b774b438940cffa0e53e950d3628efed6448bcd35c7169f9",
++    "e8685c64cc2e86bab91a6bdf105cebcf9e47fbf9ae0027593ce60be230ed4724",
    );
    // INF-416 piece H drops HANDOFF's restatement of reading the saved plan by key; the core still says it.
    // INF-976 widens the first mate's check before a start to filing, read off the built-on work.

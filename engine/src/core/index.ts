@@ -19,6 +19,7 @@ import type { HomeHandOver } from "./homeMove/outgoing";
 import { movePending } from "./homeMove/pendingMove";
 import { askSignInsAgainAt, homeMoveStaging, outgoingHomeMove } from "./homeMove/wiring";
 import type { HostCapabilities, HostSecretsRecovery } from "./host";
+import { nameLeftOut } from "./leftOut";
 import { OwnWindow } from "./ownWindow";
 import type { AppPaths } from "./paths";
 import { appPanelGatesOf, appPanelsFor, watchAppPanels } from "./personal/appPanelsServed";
@@ -118,6 +119,7 @@ function besideRecovery(
 }
 
 export async function startCore(given: HostCapabilities, options: CoreOptions = {}): Promise<Core> {
+  nameLeftOut(given.leftOut);
   const events = new CoreEventBus();
   const signInReturns = new SignInReturns();
   const elsewhere = () => options.startedByCommand === true || askedFromAView();

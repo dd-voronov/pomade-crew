@@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
+import { offeredContext } from "../leftOut";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -527,7 +528,7 @@ export class FirstmateContext {
     }
     const off = this.offModelsLine();
     if (byBucket.size === 0)
-      return ["- none placed; settings > models assigns a bucket", ...(off ? [off] : [])];
+      return ["- none placed; app_change crew-slots assigns one", ...(off ? [off] : [])];
     const lines: string[] = [];
     for (const bucket of SLOTS) {
       const rows = byBucket.get(bucket);
@@ -961,7 +962,7 @@ export class FirstmateContext {
       ...(filterLine ? { project_filter: filterLine } : {}),
       ...(captainAt ? { captain_at: captainAt } : {}),
     };
-    return { saved, turn, told };
+    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
   }
 
   /**

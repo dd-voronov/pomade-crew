@@ -216,7 +216,7 @@ describe("the heartbeat rule", () => {
       BROUGHT_RULE_REFUSAL,
     );
     expect(() => f.scheduler.cancel(HEARTBEAT_RULE_ID)).toThrow(BROUGHT_RULE_REFUSAL);
-    expect(BROUGHT_RULE_REFUSAL).toContain("Settings, Runbooks");
+    expect(BROUGHT_RULE_REFUSAL).toContain("turn the runbook off");
     expect(f.scheduler.rule(HEARTBEAT_RULE_ID)).toEqual(before);
   });
 

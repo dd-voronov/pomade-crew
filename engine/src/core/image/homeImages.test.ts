@@ -354,7 +354,7 @@ describe("a picture on a computer that runs work", () => {
 
   it("sends nothing when the home says the switch is off or cannot be asked", async () => {
     for (const [answer, words] of [
-      [{ choice: { codex: false } }, "Image generation is off in Settings > Intelligence"],
+      [{ choice: { codex: false } }, "Making pictures is off"],
       [
         new Error("the home is out of reach"),
         "the computer that holds the Image generation switches could not be asked, so nothing was sent",
@@ -397,7 +397,7 @@ describe("a picture on a computer that runs work", () => {
     const made = await generate?.({ prompt: "A fox", path: "fox.jpg" });
     expect(bound).toEqual([]);
     expect(made?.text).toBe(
-      "generate_image made nothing: Grok is off under Image generation in Settings > Intelligence.",
+      "generate_image made nothing: Grok is off for pictures.",
     );
   });
 

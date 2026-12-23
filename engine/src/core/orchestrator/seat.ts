@@ -178,7 +178,7 @@ export function keptMessageWords(
     client: `Your first mate answers it once ${provider} can run on ${HERE.this}`,
     unavailable: "Your first mate answers it once an account can run it",
   };
-  return `Your message is saved. ${sentence} ${wayBack[pause]}, or choose another model for your first mate in Settings, under Intelligence.`;
+  return `Your message is saved. ${sentence} ${wayBack[pause]}, or once another model is chosen for your first mate.`;
 }
 
 /** A lost sign-in, in `Flagship.pauseSentence`'s words: the account by its label. */

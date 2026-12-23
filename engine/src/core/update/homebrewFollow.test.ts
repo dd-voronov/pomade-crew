@@ -79,7 +79,7 @@ function homebrewCopy(
   const target = () =>
     buildUpdateTarget({
       version: offered(),
-      assetName: `Crew-${offered()}-universal.zip`,
+      assetName: `Infinitary-${offered()}-universal.zip`,
       sha256: "a".repeat(64),
       sourceCommit: "c".repeat(40),
     });
@@ -87,7 +87,7 @@ function homebrewCopy(
   // so only the channel tells a copy locked to it apart.
   const stableTarget = buildUpdateTarget({
     version: "0.8.19",
-    assetName: "Crew-0.8.19-universal.zip",
+    assetName: "Infinitary-0.8.19-universal.zip",
     sha256: "b".repeat(64),
     sourceCommit: "d".repeat(40),
   });

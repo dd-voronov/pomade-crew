@@ -76,7 +76,7 @@ export function releaseFeedFiles(options: {
 }): { files: Record<string, string>; notes: string[] } {
   const manifest = releaseManifestSchema.parse(options.manifest);
   const publication = options.publication;
-  const windowsZipName = `Crew-${manifest.version}-windows-x64.zip`;
+  const windowsZipName = `Infinitary-${manifest.version}-windows-x64.zip`;
   if (
     manifest.version !== publication.version ||
     manifest.sourceCommit !== publication.sourceCommit ||
@@ -85,7 +85,7 @@ export function releaseFeedFiles(options: {
     !manifest.zip.asset.endsWith(".zip") ||
     !manifest.dmg.asset.endsWith(".dmg") ||
     (manifest.windows &&
-      manifest.windows.asset !== `Crew-${manifest.version}-windows-x64-setup.exe`) ||
+      manifest.windows.asset !== `Infinitary-${manifest.version}-windows-x64-setup.exe`) ||
     Boolean(manifest.windows) !== Boolean(options.windowsZip) ||
     (options.windowsZip && options.windowsZip.asset !== windowsZipName)
   ) {

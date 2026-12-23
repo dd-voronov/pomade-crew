@@ -231,7 +231,7 @@ const actionLines = {
     change: "inf:repos:setup",
     current: "inf:repos:list",
     value: projectSetupProposalSchema,
-    line: "Propose a project at any time - on the captain's message, a crewmate's report, or your own judgment: app_change checks it, changes nothing, and puts up the captain's setup card, where only their Start or Add project click adds it. clone needs origin (remote URL), init needs name (new local project), adopt needs path (an existing folder, read from the home folder unless absolute; a plain one gets git). clone and init go in the projects folder; adopt links in place, and the card also offers a fresh clone when the folder has a remote. Pass key (2-4 letters or digits, INF for INF-1) only when the captain chose the task key; otherwise the app derives one from the name, and it refuses a key another project has. To add a repository to an existing project instead, pass project (that project's task key) and no key; its tasks then take that key, and Scratch and the personal workspace take none. Suggest delivery, autonomy, rigor and runsOn (work computer name/id, or null) only when you know them; the card otherwise shows today's defaults. Pass work whenever the captain's ask names work: a few words for what you start once they add it, which the setup card leads with. To propose 2 to 24 projects on one card, pass kind batch with projects (each a single proposal plus an optional one-line note shown beside its row) and one shared work: every row arrives ticked and opens to its five settings, and Add projects sets up each ticked row independently. You hear once how they answered. A project already on the list gets no card and is named instead; project-move puts it in another project. Settings adds its own projects at once.",
+    line: "Propose a project at any time - on the captain's message, a crewmate's report, or your own judgment: app_change checks it, changes nothing, and puts up the captain's setup card, where only their Start or Add project click adds it. clone needs origin (remote URL), init needs name (new local project), adopt needs path (an existing folder, read from the home folder unless absolute; a plain one gets git). clone and init go in the projects folder; adopt links in place, and the card also offers a fresh clone when the folder has a remote. Pass key (2-4 letters or digits, INF for INF-1) only when the captain chose the task key; otherwise the app derives one from the name, and it refuses a key another project has. To add a repository to an existing project instead, pass project (that project's task key) and no key; its tasks then take that key, and Scratch takes none. Suggest delivery, autonomy, rigor and runsOn (work computer name/id, or null) only when you know them; the card otherwise shows today's defaults. Pass work whenever the captain's ask names work: a few words for what you start once they add it, which the setup card leads with. To propose 2 to 24 projects on one card, pass kind batch with projects (each a single proposal plus an optional one-line note shown beside its row) and one shared work: every row arrives ticked and opens to its five settings, and Add projects sets up each ticked row independently. You hear once how they answered. A project already on the list gets no card and is named instead; project-move puts it in another project.",
     toRequest: (v, _c, expandHome) => {
       if (v.kind === "batch") {
         throw new Error("Batch project-setup runs only through the captain's setup card.");
@@ -264,7 +264,7 @@ const actionLines = {
       repoId: z.string().min(1),
       changes: repoPolicyPatchSchema,
     }),
-    line: "Change costLimit (estimated dollars as {usd}, {none:true} for no limit, null to follow the app), scope (what work belongs here; null clears it), delivery, autonomy, decisionCards (who answers a crewmate's decision card there: ask, the default, waits for the captain; recommend waits with the card's recommended answers already picked; choose takes the card's default action and recommended answers at once and shows a note; set it only on the captain's exact words, never as your own suggestion; a consent or an effect always waits), rigor, requireChecks (false records that the project runs no pull request checks; true ends that record), reviewGate (true when the project's merges need a person's review: the crew's pull requests open as drafts that the captain's merge click sends for review; false opens them ready, and a reading never turns it on again), batchGap (a batched project's least minutes from one batch's start to the next; null starts one as soon as a change is approved; for one early batch, use project-batch-control's start-now instead; a held batch's repair never waits), contributorDisclosure (the line opening what the crew posts to an outside contributor; an empty string posts none; null restores the default), workingBranch (the branch new work starts from, is brought up to date with, and is offered onto; null uses the project's default branch), declared computer requirements (placementRequirements: systems, chips, tools, profile; null restores defaults), name, path (an already moved folder, with no planned or working tasks), or origin (the folder’s current git address, never a git configuration write). Exact captain words apply; otherwise the app asks on its exact-change card. Origin always asks. Personal workspace settings stay fixed; keys and history stay. A repository's own .crew/settings.json may set its scope, rigor, requireChecks and workingBranch: a value its fileSettings.settings names is refused here, so propose a change to that file instead, and fileSettings.pending is a change to it that applies only after the captain's Apply in Settings.",
+    line: "Change costLimit (estimated dollars as {usd}, {none:true} for no limit, null to follow the app), scope (what work belongs here; null clears it), delivery, autonomy, decisionCards (who answers a crewmate's decision card there: ask, the default, waits for the captain; recommend waits with the card's recommended answers already picked; choose takes the card's default action and recommended answers at once and shows a note; set it only on the captain's exact words, never as your own suggestion; a consent or an effect always waits), rigor, requireChecks (false records that the project runs no pull request checks; true ends that record), reviewGate (true when the project's merges need a person's review: the crew's pull requests open as drafts that the captain's merge click sends for review; false opens them ready, and a reading never turns it on again), batchGap (a batched project's least minutes from one batch's start to the next; null starts one as soon as a change is approved; a held batch's repair never waits), contributorDisclosure (the line opening what the crew posts to an outside contributor; an empty string posts none; null restores the default), workingBranch (the branch new work starts from, is brought up to date with, and is offered onto; null uses the project's default branch), declared computer requirements (placementRequirements: systems, chips, tools, profile; null restores defaults), name, path (an already moved folder, with no planned or working tasks), or origin (the folder’s current git address, never a git configuration write). Exact captain words apply; otherwise the app asks on its exact-change card. Origin always asks. Keys and history stay. A repository's own .crew/settings.json may set its scope, rigor, requireChecks and workingBranch: a value its fileSettings.settings names is refused here, so propose a change to that file instead.",
     toRequest: (v) => [v.repoId, v.changes],
     readValue: (c) => ({ projects: projectSettingsRead(c as RepoView[]) }),
     done: (v) => (v.description as string | undefined) ?? repoPolicyOutcome(v.repo as RepoView),
@@ -304,7 +304,7 @@ const actionLines = {
       repoIds: z.array(z.string().min(1)).min(1),
       project: repoMoveTargetSchema,
     }),
-    line: "Move repositories (repoIds from the current projects) into another project: project is its task key, or {own:true} for a project of their own (one repository; key only when the captain chose one). Each keeps its name, folder and settings, and its tasks join with their keys; an emptied project leaves the list with its automations moving along. Combine projects this way, never by removing and adding back. Exact captain words apply; otherwise the app asks on its move card.",
+    line: "Move repositories (repoIds from the current projects) into another project: project is its task key, or {own:true} for a project of their own (one repository; key only when the captain chose one). Each keeps its name, folder and settings, and its tasks join with their keys; an emptied project leaves the list. Combine projects this way, never by removing and adding back. Exact captain words apply; otherwise the app asks on its move card.",
     toRequest: (v) => [v.repoIds, v.project],
     readValue: (c) => ({
       projects: (c as ProjectView[])
@@ -891,7 +891,7 @@ const actionLines = {
   "task-actions": guidance(
     "general",
     "asked",
-    "Use update_task, interrupt_crewmate or steer_crewmate for task start, stop, continue and drop, and move_task to move started work to another computer.",
+    "Use update_task, interrupt_crewmate or steer_crewmate for task start, stop, continue and drop.",
     ["inf:task:abort", "inf:task:delete", "inf:task:run", "inf:task:move"],
   ),
   settle: guidance(
@@ -1233,7 +1233,7 @@ const actionLines = {
       .refine((v) => (v.pins === undefined) !== (v.restore === undefined), {
         message: "model-pins takes pins, or restore alone",
       }),
-    line: "Replace the ordered model pins that Crew tries first. restore true puts back the saved pins (dormant) after the current ones, as Settings → Intelligence's Restore does.",
+    line: "Replace the ordered model pins that Crew tries first. restore true puts back the saved pins (dormant) after the current ones.",
     toRequest: (v, c) => {
       const routing = c as RoutingSettings;
       if (v.restore !== true) return [{ ...routing, pins: v.pins }];
@@ -1420,7 +1420,7 @@ const actionLines = {
     change: "inf:settings:cost-limit:set",
     current: "inf:settings:cost-limit:get",
     value: z.strictObject({ limit: costLimitSchema }),
-    line: "Set the app's per-task cost limit when asked: {usd} in estimated US dollars, or {none:true} for no limit. It counts each task and everything under it, parts included. Project and task choices take precedence. The default lives in Settings → Intelligence.",
+    line: "Set the app's per-task cost limit when asked: {usd} in estimated US dollars, or {none:true} for no limit. It counts each task and everything under it, parts included. Project and task choices take precedence.",
     toRequest: (v) => [v.limit],
     readValue: costLimitValue,
     done: (v) => {
@@ -1608,7 +1608,7 @@ export function actionRefusal(line: ActionLine, actor: ActionActor): string | nu
   if (line.tier === "judgment")
     return actor.evidence?.trim() ? null : "Give the reason for this change.";
   if (line.tier === "hands" || line.tier === "yours")
-    return "This action stays with the captain in Settings.";
+    return "This action stays with the captain.";
   // Whatever began the turn: his choice relayed in a crewmate's report, or a
   // message he sent while the turn ran, reaches the first mate there too.
   if (!actor.evidence?.trim())

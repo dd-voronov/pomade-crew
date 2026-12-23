@@ -492,7 +492,7 @@ export function route(input: RoutingInput): RoutingDecision {
       reasons.push(`pinned ${pin.provider}/${pin.id}`);
       const outranked =
         input.prefer && servedModelKey(input.prefer) !== servedModelKey(pin)
-          ? { preferPassed: `a model pinned in Settings, ${piProvider}/${pin.id}, comes first` }
+          ? { preferPassed: `a pinned model, ${piProvider}/${pin.id}, comes first` }
           : {};
       return {
         bucket,

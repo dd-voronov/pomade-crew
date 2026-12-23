@@ -49,7 +49,7 @@ const RELEASES_URL =
 function target(version: string): UpdateTarget {
   return buildUpdateTarget({
     version,
-    assetName: `Crew-${version}-universal.zip`,
+    assetName: `Infinitary-${version}-universal.zip`,
     sha256: "a".repeat(64),
     sourceCommit: "c".repeat(40),
   });
@@ -212,15 +212,15 @@ describe("before the targets file exists", () => {
         tag_name: "other-tool-v9.0.0",
         html_url: "https://github.com/infinitary-labs/homebrew-tap/releases/tag/other",
       },
-      { tag_name: "crew-alpha-v0.3.0-alpha.1", prerelease: true },
-      { tag_name: "crew-v0.2.1", prerelease: true },
-      { tag_name: "crew-v0.3.0", draft: true },
-      { tag_name: "crew-v0.2.5-rc.1" },
+      { tag_name: "infinitary-alpha-v0.3.0-alpha.1", prerelease: true },
+      { tag_name: "infinitary-v0.2.1", prerelease: true },
+      { tag_name: "infinitary-v0.3.0", draft: true },
+      { tag_name: "infinitary-v0.2.5-rc.1" },
       {
-        tag_name: "crew-v0.2.0",
+        tag_name: "infinitary-v0.2.0",
         html_url: "https://github.com/infinitary-labs/homebrew-tap/releases/tag/infinitary-v0.2.0",
       },
-      { tag_name: "crew-v0.1.0" },
+      { tag_name: "infinitary-v0.1.0" },
     ],
   };
 
@@ -257,7 +257,7 @@ describe("before the targets file exists", () => {
     expect(requests).toEqual([TARGETS_URL]);
     await updates.openReleasePage();
     expect(opened).toEqual([
-      "https://github.com/infinitary-labs/homebrew-tap/releases?q=crew-alpha-v",
+      "https://github.com/infinitary-labs/homebrew-tap/releases?q=infinitary-alpha-v",
     ]);
   });
 
@@ -269,11 +269,11 @@ describe("before the targets file exists", () => {
     // A release page off the tap is not opened.
     expect(
       pickNewestStableRelease([
-        { tag_name: "crew-v1.4.0", html_url: "https://example.com/x" },
+        { tag_name: "infinitary-v1.4.0", html_url: "https://example.com/x" },
       ]),
     ).toEqual({ version: "1.4.0", url: null });
     expect(pickNewestStableRelease([{ tag_name: "other-tool-v1.0.0" }])).toBeNull();
-    expect(pickNewestStableRelease({ tag_name: "crew-v1.0.0" })).toBeNull();
+    expect(pickNewestStableRelease({ tag_name: "infinitary-v1.0.0" })).toBeNull();
     expect(pickNewestStableRelease(null)).toBeNull();
   });
 });
@@ -301,7 +301,7 @@ describe("failures never invent an update", () => {
       expect(requests.every((url) => url === TARGETS_URL)).toBe(true);
       await updates.openReleasePage();
       expect(opened).toEqual([
-        "https://github.com/infinitary-labs/homebrew-tap/releases?q=crew-v",
+        "https://github.com/infinitary-labs/homebrew-tap/releases?q=infinitary-v",
       ]);
     }
   });
@@ -490,7 +490,7 @@ describe("the installed app's checker", () => {
                 windows: {
                   [chip]: {
                     exe: {
-                      url: buildDownloadUrl(version, `Crew-${version}-windows-x64-setup.exe`),
+                      url: buildDownloadUrl(version, `Infinitary-${version}-windows-x64-setup.exe`),
                       sha256: "b".repeat(64),
                     },
                   },
@@ -530,7 +530,7 @@ describe("the installed app's checker", () => {
     const switched = buildUpdateTarget(
       {
         version: "0.4.2-alpha.3",
-        assetName: "Crew-0.4.2-alpha.3-universal.zip",
+        assetName: "Infinitary-0.4.2-alpha.3-universal.zip",
         sha256: "a".repeat(64),
         sourceCommit: "c".repeat(40),
       },
@@ -996,7 +996,7 @@ describe("the update check's active mark", () => {
 describe("updates on Windows", () => {
   const BUILDS = "https://builds.example.invalid/infinitary-builds.json";
   const setupOf = (version: string) => ({
-    url: buildDownloadUrl(version, `Crew-${version}-windows-x64-setup.exe`),
+    url: buildDownloadUrl(version, `Infinitary-${version}-windows-x64-setup.exe`),
     sha256: "d".repeat(64),
   });
   function entry(version: string, withWindows = true) {
@@ -1009,7 +1009,7 @@ describe("updates on Windows", () => {
         macos: {
           arm64: {
             zip: {
-              url: buildDownloadUrl(version, `Crew-${version}-universal.zip`),
+              url: buildDownloadUrl(version, `Infinitary-${version}-universal.zip`),
               sha256: "a".repeat(64),
             },
           },
@@ -1178,7 +1178,7 @@ describe("a Windows copy opened on a data folder of its own", () => {
 // window now offers Stable or Alpha too; a package manager's copy does not.
 describe("choosing Stable or Alpha outside a Mac", () => {
   const exeOf = (version: string) => ({
-    url: buildDownloadUrl(version, `Crew-${version}-windows-x64-setup.exe`),
+    url: buildDownloadUrl(version, `Infinitary-${version}-windows-x64-setup.exe`),
     sha256: "d".repeat(64),
   });
   const debOf = (version: string) => ({

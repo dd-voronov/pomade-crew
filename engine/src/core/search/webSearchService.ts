@@ -101,7 +101,7 @@ export class WebSearchService {
     if (order.length === 0)
       return {
         // i18n-exempt: served to a crewmate model
-        text: `web_search ${asked} sent nothing: every source in Settings > Intelligence > Web search is off or not connected. Use addresses you know, and say in your report what you could not find.`,
+        text: `web_search ${asked} sent nothing: every source of web search is off or not connected. Use addresses you know, and say in your report what you could not find.`,
         isError: true,
       };
     const misses: string[] = [];
@@ -136,7 +136,7 @@ export class WebSearchService {
       // i18n-exempt: served to a crewmate model
       if (outcome.limited) misses.push(`${name} is limited for now`);
       // i18n-exempt: served to a crewmate model
-      else if (outcome.refused) misses.push(`${name} refused the key in Settings`);
+      else if (outcome.refused) misses.push(`${name} refused the key`);
       else if (outcome.failure) misses.push(`${name} failed (${oneLine(outcome.failure)})`);
       else if (outcome.searched) empty ??= row;
       // i18n-exempt: served to a crewmate model
@@ -220,7 +220,7 @@ export class HomeWebSearch extends WebSearchService {
     const search = this.home.rows[service];
     if (!search || !choice.added?.includes(service) || choice[service] === false)
       // i18n-exempt: served to a crewmate model
-      return { searched: false, sources: [], failure: "it is off in Settings" };
+      return { searched: false, sources: [], failure: "it is off" };
     return search({ taskId }, query, signal);
   }
 

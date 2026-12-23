@@ -986,6 +986,8 @@ export type HostCapabilities = {
    * Node. Absent, a file is set aside in the core's own process.
    */
   readonly setAsideProcess?: HostChildSpawner;
+  /** What of the app its agents are not offered; absent, everything is. */
+  readonly leftOut?: import("./leftOut").LeftOut;
   /** Absent, the agents are served the app's words alone. */
   readonly agentTexts?: HostAgentTexts;
   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */

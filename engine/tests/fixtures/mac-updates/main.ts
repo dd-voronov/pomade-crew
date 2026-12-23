@@ -67,7 +67,7 @@ export function install(
                       buildUpdateTarget(
                         {
                           version,
-                          assetName: `Crew-${version}-universal.zip`,
+                          assetName: `Infinitary-${version}-universal.zip`,
                           sha256: "a".repeat(64),
                           sourceCommit: "b".repeat(40),
                         },

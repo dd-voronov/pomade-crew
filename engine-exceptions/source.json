@@ -1,0 +1,10 @@
+[
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "- Your source is at the self-source path in the context block. A read-only crewmate inspects it from self-map.json; it must not modify that packaged copy. The same source is public at https://github.com/infinitary-labs/infinitary-apps; touch that project only when the captain asks.\n",
+    "crew": "",
+    "reason": "Crew packs no source of its own for its agents."
+  }
+]

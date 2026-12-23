@@ -112,8 +112,8 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/backend/privateCopies/`, `src/backend/privateFiles.ts` | keeps copies of private files out of what lands: which files of a branch, or of its whole history, are copies of files in given folders (`privateCopies.ts`), by content or by git's own measure of likeness (`similarity.ts`); which folders those are for a task (`folders.ts`); Crew's commits that take copies out and put back what the Owner chose (`takeOut.ts`); and `privateFiles.ts`, which does so before a merge card goes up and after its press ([modules/tasks](modules/tasks.md), "Private files"). Text pasted into another file is not seen |
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
-| `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
-| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
+| `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
+| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`) |
 | `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
@@ -206,13 +206,16 @@ the first mate knows what came of it, so a stop in between loses nothing; while 
 
 ### How the tree is made
 
-Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always the same, in three steps.
+Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always the same, in four steps.
 
 1. **Files** from a checkout of Infinitary beside Crew's, at the pin: `scripts/engine/taken.mjs`, and for single files its tests
    read, `taken-for-tests.txt`.
-2. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
+2. **Exceptions**: `engine-exceptions/<topic>.json`, sentences that name what Crew leaves out or that Crew says otherwise.
+   Each is Infinitary's text (`upstream`), Crew's (`crew`), the `files` that hold it (once each, or `times` as often) and a
+   `reason`.
+3. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
    (`src/process/wordMap.ts`) and a few of the engine's own (`scripts/engine/engineWords.ts`). Tests are included.
-3. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
+4. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
    that says what, why, and which of Infinitary's files. There is no list of them, so branches that add patches merge.
 
 Some words stay Infinitary's because another program holds them too, such as what a phone's letters are sealed with; a changed
@@ -226,6 +229,13 @@ npm run engine:patch -- H14-directions   # writes the edit into that patch, new 
 # fill in engine-patches/H14-directions/README.md
 npm run engine:check
 ```
+
+A sentence is an exception and not a patch, because an exception is found by its own words: it survives a newer Infinitary
+that moves it or changes the lines around it, where a patch would no longer apply. When the sentence itself changed,
+`engine:take` stops and names the exception with its reason. The word map runs over an exception's text too, so it says
+Infinitary where Crew's name should stand. The tests of Infinitary's that quote such a sentence have exceptions of their own,
+in `tests.json`. To change one: save every edit of `engine/` in a patch, edit the JSON, then `npm run engine:take --
+--force`. If a patch no longer applies because the sentence stands in its lines, write Crew's sentence there too.
 
 One patch at a time: what is edited and in no patch goes into the one named. After a merge, `npm run engine:take -- --force`
 makes the tree again from all patches. If one does not apply, `npm run engine:refit -- <patch>` lays it over the others as far as it
@@ -243,6 +253,12 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - What is left out holds nothing and asks nobody: `npm run engine:roundtrip -- alone` puts an engine's clocks eight days forward,
   past every periodic check, and lists each connection it tried. A project's own remote is the one place it may ask.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
+- `leftOut` is Crew's list of the tools, commands, actions of the app, reads, built-in runbooks, parts of the first
+  mate's context and folders of a project's `.crew` (`rules`) the engine doesn't offer
+  (`src/engine/leftOut.ts`, with the reason for each part; patch `H42`). The engine takes them away at the one place where an
+  agent's tools are put together. What stays, and who has it: [engine-tools.md](engine-tools.md). Two tests keep the texts to it:
+  `engine/src/crewHost/leftOut.test.ts` reads each kind of agent's texts as it is given them, `src/engine/leftOut.test.ts` every string of
+  the engine, refusals and wakes too.
 - Several cores share one process, each with its own values (patch `H49`).
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
   gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and

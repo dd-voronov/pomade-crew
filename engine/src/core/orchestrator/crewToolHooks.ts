@@ -25,6 +25,7 @@ import type {
 import { unstepped } from "../freeze/passSteps";
 import { hostEnv, withTaskGitKey } from "../hostEnv";
 import { knowledgeBinding } from "../knowledge/knowledgeTools";
+import { isOffered, offeredCommand } from "../leftOut";
 import {
   crewmateCardBodiesDir,
   crewmateCardPicturesDir,
@@ -392,14 +393,14 @@ export class CrewToolHooks {
     const {
       browsers: availableBrowsers,
       taskCommands,
-      integrations,
       machines,
       load,
-      files,
-      secrets,
       stops,
-      feedback,
     } = this.core.options;
+    const integrations = offeredCommand("pomade-crew-integrations", this.core.options.integrations);
+    const files = offeredCommand("pomade-crew-files", this.core.options.files);
+    const secrets = offeredCommand("pomade-crew-secrets", this.core.options.secrets);
+    const feedback = offeredCommand("pomade-crew-feedback", this.core.options.feedback);
     const browsers = this.core.options.browserDisabled?.(task.id) ? undefined : availableBrowsers;
     const hasLoad = load?.available(machine) === true;
     if (machine !== LOCAL_MACHINE_ID) {
@@ -585,9 +586,11 @@ export class CrewToolHooks {
   /**
    * This Mac's knowledge, for a crewmate whose task runs on `machine`: on
    * this Mac, or a computer that forwards the knowledge pair here. Absent
-   * when no service was provided, or for a computer on an older contract.
+   * when no service was provided or the host leaves the tools out, or for a
+   * computer on an older contract.
    */
   knowledgeFor(taskId: string, machine = this.core.facts.machineOf(taskId)) {
+    if (!isOffered("tools", "knowledge")) return undefined;
     if (machine === LOCAL_MACHINE_ID || this.core.options.machines?.takesKnowledge?.(machine))
       return this.core.options.knowledge;
     return undefined;

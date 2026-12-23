@@ -749,5 +749,5 @@ export function placeWords(forge: Forge): string {
 }
 
 export function crewSignInText(fact: SignInFact): string {
-  return `${notSignedInText(fact.name, fact.host)}. Report this as a blocker: the captain signs in to ${fact.name} in the app's Settings. Do not sign in yourself, and do not look for another way in.`;
+  return `${notSignedInText(fact.name, fact.host)}. Report this as a blocker: the captain signs in to ${fact.name} on this Mac. Do not sign in yourself, and do not look for another way in.`;
 }

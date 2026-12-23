@@ -65,7 +65,7 @@ describe("modelReasonLine", () => {
       "You asked for this model",
     );
     expect(modelReasonLine(reason("R4", "medium", { basis: "FI3-419", pinned: true }))).toBe(
-      "You pinned this model in Settings",
+      "You pinned this model",
     );
     expect(modelReasonLine(reason("R1a", "premium"))).toBe("You asked for an on demand model");
   });

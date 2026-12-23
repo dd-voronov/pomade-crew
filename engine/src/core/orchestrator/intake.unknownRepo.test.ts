@@ -6,7 +6,7 @@ import { seedProject } from "../workspace/seedProject";
 // name, then its project id, as repo_id; the refusal named no id that
 // passes and advised leaving repo_id out, which filed ten tasks in Scratch.
 const SCRATCH_LINE =
-  "Leaving repo_id out files the task in Scratch, the personal workspace, not in any project.";
+  "Leaving repo_id out files the task in Scratch, not in any project.";
 
 function withProjects() {
   const h = setup(fakeCrewmate());

@@ -31,7 +31,7 @@ export function unknownRepoRefusal(
         ? ` It names ${passing}: pass ${named.length === 1 ? "that repo_id" : "one of those repo_ids"}.`
         : ` The repo_ids that pass: ${passing}.`;
   // i18n-exempt: a tool refusal the first mate reads, served in English
-  return `Unknown repo_id "${asked}".${pass} Leaving repo_id out files the task in ${SCRATCH_PROJECT_NAME}, the personal workspace, not in any project.`;
+  return `Unknown repo_id "${asked}".${pass} Leaving repo_id out files the task in ${SCRATCH_PROJECT_NAME}, not in any project.`;
 }
 
 function names(

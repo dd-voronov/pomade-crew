@@ -174,7 +174,7 @@ describe("the core, driven with no Electron in the process", () => {
           action: "project-setup",
           evidence: "start not-requested",
         }),
-      ).rejects.toThrow("This action stays with the captain in Settings.");
+      ).rejects.toThrow("This action stays with the captain.");
       expect(core.services.repos.list().some((r) => r.name === "not-requested")).toBe(false);
       expect(setups()).toBe(before + 2);
     } finally {

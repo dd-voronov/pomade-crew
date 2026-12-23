@@ -140,7 +140,7 @@ describe("modelReasonOf", () => {
     router.decide("task-1", "tidy", shape, { placed: { work: [], samples: [], charges: {} } });
     const reason = reasonOf("task-1", shape);
     expect(reason).toMatchObject({ rule: kind === "retrieval" ? "R10" : "R7", pinned: true });
-    expect(reason && modelReasonLine(reason)).toBe("You pinned this model in Settings");
+    expect(reason && modelReasonLine(reason)).toBe("You pinned this model");
   });
 
   it("names an escalation's rejected attempt and a review's builder", () => {

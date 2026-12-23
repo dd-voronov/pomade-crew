@@ -36,6 +36,7 @@ export const startEngine: StartEngine = async ({
   atWork,
   quietLooks,
   programs,
+  leftOut,
 }) => {
   readyProcess(claudeFolder, instructions);
   const own = new OwnCore();
@@ -63,6 +64,7 @@ export const startEngine: StartEngine = async ({
       ...(account || choice ? { account: limits.host } : {}),
       ...(choice ? { routing: choice.routing } : {}),
       ...(quietLooks ? { quietLooks } : {}),
+      ...(leftOut ? { leftOut } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },

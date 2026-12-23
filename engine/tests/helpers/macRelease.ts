@@ -67,7 +67,7 @@ if (fs.readFileSync(${JSON.stringify(signature)}, 'utf8') === 'hold') {
   execFileSync("/usr/bin/ditto", ["-c", "-k", "--keepParent", bundle, zip]);
   const bytes = readFileSync(zip);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const asset = `Crew-${version}-universal.zip`;
+  const asset = `Infinitary-${version}-universal.zip`;
   const publicUrl = buildDownloadUrl(version, asset);
   const tag = publicTagFor(version);
   if (!tag) throw new Error("The fixture version is not publishable.");

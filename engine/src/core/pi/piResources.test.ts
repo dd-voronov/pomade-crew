@@ -689,7 +689,6 @@ describe("the card contract is re-homed by kind (contract v3.6, captain lock 1)"
     expect(prompt).toContain(
       "the card is the deliverable and the captain's choice on it closes the task",
     );
-    expect(prompt).toContain("completion is a note showing what you built, then your report");
     // The descriptor assertions above hold each outcome shape; the persona points there.
     expect(prompt).toContain("Follow emit_card's contract for the outcome card");
   });
@@ -833,7 +832,7 @@ it("keeps the full authoring and handoff sources word for word", () => {
   // INF-11793's approved plan (part block-copy) puts text the captain takes out whole in one block marked data-inf-copy.
   const hash = (text: string) => createHash("sha256").update(text).digest("hex");
   expect(hash(CARD_AUTHORING)).toBe(
-    "37c91c56ee4470f9b774b438940cffa0e53e950d3628efed6448bcd35c7169f9",
+    "e8685c64cc2e86bab91a6bdf105cebcf9e47fbf9ae0027593ce60be230ed4724",
   );
   // INF-416 piece H drops HANDOFF's restatement of reading the saved plan by key; the core still says it.
   // INF-976 widens the first mate's check before a start to filing, read off the built-on work.

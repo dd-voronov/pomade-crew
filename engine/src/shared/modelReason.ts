@@ -105,7 +105,7 @@ function workOf(reason: ModelReason): string | null {
  */
 export function modelReasonLine(reason: ModelReason): string | null {
   if (reason.rule === "R0" && reason.named) return "You asked for this model";
-  if (reason.pinned) return "You pinned this model in Settings";
+  if (reason.pinned) return "You pinned this model";
   if (reason.rule === "R0") return "The model you named was not available";
   if (reason.served !== reason.asked)
     return `None of your ${levelModels(reason.asked)} could take it`;

@@ -142,8 +142,8 @@ describe("CrewSupervisor", () => {
           handle.taskId,
           "Read the project",
           scenario === "empty-pool"
-            ? "No signed-in model can take this task now. Check your accounts and their allowance in Settings → Intelligence."
-            : "No eligible account can serve the selected model now. Check your accounts and their allowance in Settings → Intelligence.",
+            ? "No signed-in model can take this task now. Check the account of Crew and its allowance."
+            : "No eligible account can serve the selected model now. Check the account of Crew and its allowance.",
         ),
       ]);
       expect(sessionSpecs).toHaveLength(0);
@@ -193,7 +193,7 @@ describe("CrewSupervisor", () => {
       startFailed(
         handle.taskId,
         "Read the project",
-        "No signed-in model can take this task now. Check your accounts and their allowance in Settings → Intelligence.",
+        "No signed-in model can take this task now. Check the account of Crew and its allowance.",
       ),
     ]);
     expect(sessionSpecs).toHaveLength(0);

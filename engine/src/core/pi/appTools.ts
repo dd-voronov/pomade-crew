@@ -31,6 +31,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import { LOCAL_CLIENT } from "../connection/connection";
 import type { CoreDispatch } from "../dispatcher";
 import { renderSignInRefusal, SignInRequiredError } from "../forge";
+import { offeredNames } from "../leftOut";
 import { DIRECTION_HEARD_FIELD_REFUSAL } from "../orchestrator/captainOverrides";
 import { boundTool, stringEnum } from "../session/tools";
 import { type HostProjects, hostedLine, hostedRefusal } from "../workspace/hostProjects";
@@ -299,6 +300,18 @@ async function stateOf(
 }
 
 export function createAppTools(delegate: AppToolsDelegate) {
+  const offered = offeredNames("actions", ACTION_NAMES);
+  const areas = (
+    [
+      "projects",
+      "appearance",
+      "general",
+      "panels",
+      "intelligence",
+      "integrations",
+      "automation",
+    ] as const
+  ).filter((area) => offered.some((name) => ACTIONS[name].area === area));
   return [
     boundTool({
       name: "app_state",
@@ -307,16 +320,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
         "App actions: schemas, current values, who may act (captainAllowed, firstmateAllowed); asked: the captain asked in any form, own-words: their typed words, judgment: your own reason, each at any wake. area reads lists reads, a runbook's crew part among them, which your runbook text leaves out. No changes.",
       parameters: Type.Object({
         area: Type.Optional(
-          stringEnum([
-            "projects",
-            "appearance",
-            "general",
-            "panels",
-            "intelligence",
-            "integrations",
-            "automation",
-            "reads",
-          ]),
+          stringEnum([...areas, "reads"]),
         ),
         read: Type.Optional(Type.String()),
         args: Type.Optional(Type.Unsafe<Record<string, unknown>>({ type: "object" })),
@@ -346,7 +350,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
               : undefined;
           const windowReads = namedWindow ? new Map<string, Promise<unknown>>() : undefined;
           const lines = await Promise.all(
-            ACTION_NAMES.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
+            offered.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
               async (name) => {
                 const line = ACTIONS[name];
                 return {
@@ -390,9 +394,9 @@ export function createAppTools(delegate: AppToolsDelegate) {
     boundTool({
       name: "app_change",
       label: "Change app setting",
-      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${OWN_WORDS_ACTIONS.join(", ")} need their typed words. For project-settings, project-runs-on and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
+      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message or card choice), never your own, except a judgment action's reason; ${offered.filter((name) => OWN_WORDS_ACTIONS.includes(name)).join(", ")} need their typed words. For project-settings and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
       parameters: Type.Object({
-        action: stringEnum(ACTION_NAMES),
+        action: stringEnum(offered),
         value: Type.Object({}, { additionalProperties: true }),
         evidence: Type.String({ minLength: 1 }),
         on_words: Type.Optional(Type.Boolean()),
@@ -407,7 +411,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
       run: async (params) => {
         try {
           const action = params.action as ActionName;
-          if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
+          if (!offered.includes(action)) return { text: "No such app action." };
           const hosted = hostedRefusal(delegate.hostProjects, action, params.value);
           if (hosted) return { text: hosted };
           // A proposal changes nothing, so any wake may make one: only the

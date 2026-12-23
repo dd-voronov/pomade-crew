@@ -34,8 +34,6 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     expect(core).not.toContain("${");
     expect(core).not.toContain("/Users/");
     expect(core).not.toContain("/tmp/");
-    // The self-source path rides the context block, referenced abstractly.
-    expect(core).toContain("the self-source path in the context block");
   });
 
   it("carries the six-way classify-first contract in order", () => {
@@ -69,8 +67,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     expect(core).toContain("It is not a card action; never end with close_card.");
     expect(core).toContain("Never withdraw this turn's answer card.");
     expect(core).toContain("Zero cards is correct when nothing needs the captain");
-    expect(core).toContain("write one emote mark such as <emote>greet</emote>");
-    expect(core).toContain("never instead of a required card or action");
+    expect(core).not.toContain("<emote>");
     // Revises crew-firstmate-empty-turn-instruction option B: no magic token,
     // and do not revert to "write nothing" (the 21-minute silence loop).
     expect(core).not.toContain("the single word done");
@@ -309,20 +306,6 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1.1, interaction P1 WI-9 and WI-12)",
     expect(core).not.toMatch(/recommendation/i);
   });
 
-  it("makes personalization the operate case for the app itself, one call and no card (v2.8)", () => {
-    // Talk-to-personalize Step 1, captain decision Q5: Tier A is a
-    // `personalize` call and a feed line; a new panel stays crewmate work.
-    expect(core).toContain(
-      "Personalization is the operate case for the app itself: the theme or a panel's rail, position or visibility is one app_change call (theme or panel); removing a surface is one personalize call, a lasting instruction for the panels built for the captain is one app_change direction scoped to the personal workspace, and the feed line is the whole answer - no card.",
-    );
-    expect(core).toContain(
-      "A new panel, or a change to how one draws, is crewmate work on the personal project, never personalize.",
-    );
-    // The machinery stays out of the persona: no plugin, no extension.
-    expect(core).not.toMatch(/\bplugin\b/i);
-    expect(core).not.toMatch(/\bextension\b/i);
-  });
-
   it("makes investigations an explicit crewmate responsibility", () => {
     expect(core).toContain("Work needing code, files, logs, git history");
     const spawn = (
@@ -352,7 +335,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1.5 and v1.6, cards/tasks/agents P0 a
 
   it("declares the card's actions as exactly the author's, with no automatic Later", () => {
     expect(core).toContain("A card carries exactly the declared actions");
-    expect(core).toContain("Offer deferral as an action; its reminder is schedule_prompt.");
+    expect(core).toContain("Offer deferral as an action; its until brings the card back.");
     expect(core).not.toMatch(/\bLater\b/);
     expect(core).not.toMatch(/parked/);
     expect(core).not.toContain("recall_decision");
@@ -465,12 +448,6 @@ describe("FIRSTMATE_PROMPT_CORE (contract v3.3, delivery rigor phase 2: the revi
     // owns the words), so the core does not.
     expect(core).not.toContain("With autonomy off the host refuses a merge of yours");
     expect(core).not.toContain("free constraint (rigor: quick)");
-    // Contract v3.7: the personal workspace is a workspace KIND, so the
-    // prompt names no `live` posture anywhere - not as a delivery, not as a
-    // rigor rule.
-    expect(DELIVERY_GUIDE).toContain(
-      "The personal workspace builds in place without delivery or rigor.",
-    );
     expect(core).not.toMatch(/\blive\b/);
   });
 
@@ -522,7 +499,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v3.3, delivery rigor phase 2: the revi
     // A repository's standing rigor is set by talking (phase 3): the tool,
     // named once, on the user's words alone - the Firstmate judges none.
     expect(core).toContain(
-      "A repository's standing rigor uses app_change project-settings, on a captain message or captain-set schedule.",
+      "A repository's standing rigor uses app_change project-settings, on a captain message.",
     );
     // The rule sits with the escalation trigger it extends: the stronger
     // model is still only the captain's say-so (v3.1).
@@ -557,7 +534,7 @@ describe("buildFirstmateSystemPrompt (contract v3.6, v4.2, v4.41)", () => {
     // The handoff follows them for the same reason (v4.41): both ends of a
     // plan-to-build handoff act on it.
     expect(buildFirstmateSystemPrompt()).toBe(
-      `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`,
+      `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}\n\nThe captain is the person this workspace's documents call the Owner.`,
     );
     expect(buildFirstmateSystemPrompt()).not.toContain("STYLE (");
   });

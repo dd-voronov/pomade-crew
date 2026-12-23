@@ -161,7 +161,7 @@ describe("a crewmate's generate_image on a computer that runs work", () => {
 
   it("sends nothing when the home has the switch off", async () => {
     const { text, backend, home, asked } = await pictureThere(false);
-    expect(text).toContain("Image generation is off in Settings > Intelligence");
+    expect(text).toContain("Making pictures is off");
     expect(backend.requests).toEqual([]);
     expect(home.booked).toEqual([]);
     expect(asked()).toEqual(["inf:work:image-choice"]);

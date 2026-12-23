@@ -964,7 +964,6 @@ describe("spawn_crewmate's groups (contract v4.12, primitives P7)", () => {
       "escalate_from",
       "rigor_ask",
       "autonomy_ask",
-      "runs_on_ask",
       "internal_step",
       "unsafe_data_reader",
       "in_folder",

@@ -130,7 +130,7 @@ describe("the delivery enum says only where a change lands", () => {
   it("has no personal posture: the workspace kind carries that", () => {
     expect(repoDeliverySchema.options).toEqual(["direct-pr", "queue-pr", "local-only"]);
     expect(repoDeliverySchema.safeParse("live").success).toBe(false);
-    expect(repoKindSchema.options).toEqual(["project", "personal"]);
+    expect(repoKindSchema.options).toEqual(["project", "personal", "folder"]);
   });
 
   it("refuses a policy patch that names a posture the enum no longer has", () => {

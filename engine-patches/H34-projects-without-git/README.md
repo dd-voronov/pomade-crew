@@ -6,4 +6,4 @@
 
 **Infinitary's files it changes:** in `src/core/`: `host.ts`, `runbooks/homeRunbooks.ts`, `storage/projectStore.ts`; `workspace/`: `git.ts`, `projectChanges.ts`, `repoRegistry.ts`; `orchestrator/`: `crewFacts.ts`, `crewToolHooks.ts`, `crewTurns.ts`, `crewmatePrograms.ts`, `firstmateContext.ts`, `homeAutomation.ts`, `inPlaceWork.ts`, `intake.ts`, `intentBrief.ts`, `leftoverBranches.ts`, `starts.ts`, `workShape.ts`. In `src/shared/`: `placement.ts`, `repos.ts`, `routingPolicy.ts`. In `tests/helpers/`: `crewHarness.ts`, `statementWalks.ts`. New: `src/core/workspace/folderProjects.ts`, `src/core/orchestrator/folderProjectWork.ts`. It uses `ownCore.ts` of `H49`; Crew's answers come in through `H50`.
 
-**Its test:** `src/core/orchestrator/folderProjectWork.test.ts`.
+**Its test:** `src/core/orchestrator/folderProjectWork.test.ts`. One of Infinitary's tests names the new kind: `src/shared/repos.test.ts`, "has no personal posture".

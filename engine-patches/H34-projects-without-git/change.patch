@@ -998,6 +998,19 @@ index 461f5b98a7339f2cd34f784d58aa971dc6e492de..c49dba76af9091f89f3ee496a8792e28
  /**
   * What a wait waits for, as Activity tells waits apart: a model, room on a
   * computer, or each computer's other reasons. Room covers spare processing
+diff --git a/src/shared/repos.test.ts b/src/shared/repos.test.ts
+index bd3793f7552d2a4bb66c4e3409533e8a3e54899c..afbf647d2ce28968873875567374e2d3b9ae2840 100644
+--- a/src/shared/repos.test.ts
++++ b/src/shared/repos.test.ts
+@@ -130,7 +130,7 @@ describe("the delivery enum says only where a change lands", () => {
+   it("has no personal posture: the workspace kind carries that", () => {
+     expect(repoDeliverySchema.options).toEqual(["direct-pr", "queue-pr", "local-only"]);
+     expect(repoDeliverySchema.safeParse("live").success).toBe(false);
+-    expect(repoKindSchema.options).toEqual(["project", "personal"]);
++    expect(repoKindSchema.options).toEqual(["project", "personal", "folder"]);
+   });
+ 
+   it("refuses a policy patch that names a posture the enum no longer has", () => {
 diff --git a/src/shared/repos.ts b/src/shared/repos.ts
 index 7c1b82f033450d8d074526a36c04c5b17db2b2bb..e0250b902a699505054302c9c8c4b48ae5eab86c 100644
 --- a/src/shared/repos.ts

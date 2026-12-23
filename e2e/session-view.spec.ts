@@ -188,7 +188,9 @@ test("a closed session is read, and not written to; and stays when its file is n
   await expect(log).toContainText("Which place should the toggle have?");
   await open.stage.page.screenshot({ path: info.outputPath("closed.png") });
   session.answer = { ...session.answer, lines: "unread" };
-  session.lines = [];
+  const asked = session.asked.length;
+  await open.told();
+  await expect.poll(() => session.asked.length).toBeGreaterThan(asked);
   await expect(log).toContainText("Which place should the toggle have?");
 });
 

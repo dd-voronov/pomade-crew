@@ -1,6 +1,7 @@
-// Makes the engine's tree from Infinitary at the pinned commit: the files `taken.mjs` names, with the
-// texts of `engine-exceptions/`, in Crew's words, with the patches of `engine-patches/` over them in the order of their folders' names. The other commands of this folder
-// work on what `makeTree` gives: a git repository of its own with a commit for the taken files and one per patch.
+// Makes the engine's tree from Infinitary at the pinned commit: the files `taken.mjs` names, with the texts of
+// `engine-exceptions/`, in Crew's words, with the patches of `engine-patches/` over them in the order of their folders'
+// names. The other commands of this folder work on what `makeTree` gives: a git repository of its own with a commit for
+// the taken files and one per patch.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";

@@ -2,9 +2,9 @@
 // all worktrees, and an end to a run whose processes together, or the machine, pass a limit.
 
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const MB = 1024 ** 2;
@@ -17,6 +17,16 @@ const CRITICAL = 4;
 const LOOK_EVERY_MS = 1000;
 
 const LOCK = join(tmpdir(), "crew-engine-run.lock");
+/** One line for each run, of every session that takes the lock: how long it waited, ran and what it held. */
+const LOG = join(tmpdir(), "heavy-runs.jsonl");
+
+function writeDown(run) {
+  try {
+    appendFileSync(LOG, `${JSON.stringify(run)}\n`);
+  } catch (error) {
+    console.error(`the run was not written down: ${error.message}`);
+  }
+}
 
 const alive = (pid) => {
   try {
@@ -35,11 +45,27 @@ function holder() {
   }
 }
 
-/** Waits until no other run is under way, then holds the turn until `done`. */
+/** How long the turn must have been free before a run that lets others go first takes it: longer than others take to see it. */
+const LET_GO_FIRST_MS = 5000;
+
+/**
+ * Waits until no other run is under way, then holds the turn until `done`. With CREW_RUN_LETS_GO_FIRST set, as by the
+ * suite for each of its parts, every run that waits goes before this one.
+ */
 async function takeTurn() {
+  const letsGoFirst = Boolean(process.env.CREW_RUN_LETS_GO_FIRST);
+  let freeSince = Date.now();
   let told = false;
   let nameless = 0;
   for (;;) {
+    if (letsGoFirst) {
+      if (existsSync(LOCK) && alive(holder() ?? process.pid)) freeSince = Infinity;
+      else if (freeSince === Infinity) freeSince = Date.now();
+      if (!(Date.now() - freeSince >= LET_GO_FIRST_MS)) {
+        await sleep(LOOK_EVERY_MS / 2);
+        continue;
+      }
+    }
     try {
       mkdirSync(LOCK);
       writeFileSync(join(LOCK, "pid"), String(process.pid));
@@ -131,6 +157,7 @@ function guard(root, { limitMb = RUN_LIMIT_MB, swapMb = USED_SWAP_MB } = {}) {
   look();
   return {
     ended: () => ended,
+    held: () => ({ peakMb: Math.round(peak), swapMb: Math.round(swapped) }),
     stop: () => {
       clearInterval(timer);
       for (const signal of signals) process.off(signal, interrupted);
@@ -141,20 +168,61 @@ function guard(root, { limitMb = RUN_LIMIT_MB, swapMb = USED_SWAP_MB } = {}) {
   };
 }
 
+/** What runs, without the box around it (box.mjs) and the way to the program. */
+function nameOf(program, args) {
+  const [what, ...rest] = basename(program) === "sandbox-exec" ? args.slice(2) : [program, ...args];
+  return [basename(what), ...rest].join(" ").slice(0, 120);
+}
+
 /** Runs a heavy program when its turn comes, under the limits, and gives its exit code; 1 when it was ended. */
 export async function runGuarded(program, args, options, limits) {
-  const turn = await takeTurn();
+  const run = {
+    asked: new Date().toISOString(),
+    started: null,
+    ended: null,
+    session: "crew",
+    cwd: String(options?.cwd ?? process.cwd()),
+    command: nameOf(program, args),
+    exit: null,
+    peakMb: null,
+    swapMb: null,
+  };
+  // Also for a process that is told to go while it waits; one that is killed outright leaves no line.
+  let written = false;
+  const finish = () => {
+    if (written) return;
+    written = true;
+    writeDown({ ...run, ended: new Date().toISOString() });
+  };
+  const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+  const gone = Object.entries(signals).map(([signal, code]) => [signal, () => process.exit(code)]);
+  for (const [signal, go] of gone) process.on(signal, go);
+  const stopWaiting = () => {
+    for (const [signal, go] of gone) process.off(signal, go);
+  };
+  process.on("exit", finish);
   try {
-    const child = spawn(program, args, options);
-    const exit = new Promise((resolve, reject) => {
-      child.once("error", reject);
-      child.once("exit", (code) => resolve(code ?? 1));
-    });
-    if (child.pid === undefined) return await exit;
-    const watch = guard(child.pid, limits);
-    const code = await exit.finally(watch.stop);
-    return watch.ended() ? 1 : code;
+    const turn = await takeTurn();
+    stopWaiting();
+    try {
+      run.started = new Date().toISOString();
+      const child = spawn(program, args, options);
+      const exit = new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("exit", (code) => resolve(code ?? 1));
+      });
+      if (child.pid === undefined) return await exit;
+      const watch = guard(child.pid, limits);
+      const code = await exit.finally(watch.stop);
+      Object.assign(run, watch.held());
+      run.exit = watch.ended() ? 1 : code;
+      return run.exit;
+    } finally {
+      turn.done();
+    }
   } finally {
-    turn.done();
+    stopWaiting();
+    process.off("exit", finish);
+    finish();
   }
 }

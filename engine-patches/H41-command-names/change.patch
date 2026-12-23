@@ -79,3 +79,16 @@ index 81c49627e423feb500d3fa8f1c46c690fa9e58a5..832c61daace9fa355f9ef4e52062410a
      );
      expect(refusal).not.toContain("apostrophe");
    });
+diff --git a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts b/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
+index dff00128cde76495b50a025c3c731668d9c4b91b..d07b8696d577114a13c859a468741afe8daa61e8 100644
+--- a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
++++ b/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
+@@ -157,7 +157,7 @@ describe("a first mate whose runtime's switch is on", () => {
+     // The instructions' list gives each command beside its tool's name, as "tool: `command`".
+     for (const text of [spec.instructions.base, help, ...refusals])
+       expect(text).not.toMatch(
+-        /(?<!-axi )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
++        /(?<!pomade-crew(?:-[a-z]+)? )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
+       );
+   });
+ 

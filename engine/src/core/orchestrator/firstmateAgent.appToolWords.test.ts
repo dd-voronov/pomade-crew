@@ -157,7 +157,7 @@ describe("a first mate whose runtime's switch is on", () => {
     // The instructions' list gives each command beside its tool's name, as "tool: `command`".
     for (const text of [spec.instructions.base, help, ...refusals])
       expect(text).not.toMatch(
-        /(?<!-axi )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
+        /(?<!pomade-crew(?:-[a-z]+)? )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
       );
   });
 

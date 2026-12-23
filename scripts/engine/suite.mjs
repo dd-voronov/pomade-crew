@@ -3,8 +3,9 @@
 // about two and a half minutes, with a pause after it in which another worktree's run gets its turn. Every file's
 // result is written down as its run ends, in `engine/node_modules/.cache/crew-suite/<tree>/`, so a suite that was
 // stopped goes on where it was. The folders that tell most about Crew's crew come first, those of parts Crew has
-// switched off last. A run the guard ended (guard.mjs) is tried again in halves. A changed `engine/` is
-// another tree, with results of its own; the folder must be committed.
+// switched off last. A run that held too much memory (guard.mjs) is tried again with one file at a time, as is the
+// rest of its folder, whose tests start the whole engine; then in halves. A changed `engine/` is another tree, with
+// results of its own; the folder must be committed.
 //   --sum        runs nothing: the numbers by folder, and every test that failed
 //   --only       the files whose path starts with one of these
 //   --on         without the folders of the parts Crew has switched off
@@ -29,6 +30,8 @@ const MOST_FILES = 60;
 const PAUSE_MS = 3000;
 /** How often a single file is tried when the machine, not the file, ended its run. */
 const TRIES = 5;
+/** How guard.mjs begins its word on a run that held more memory than one may. */
+const TOO_MUCH = "it holds";
 /** Of Crew's own making, which an untouched copy needs to be installed and run: H00. */
 const OWN_BUILD = ["package.json", "package-lock.json", "vitest.config.ts", "tsconfig.json", "types", "node_modules"];
 
@@ -84,16 +87,16 @@ function resultsOf(report, asked) {
 }
 
 /** One run. Gives its report, or what ended it. */
-async function run(asked, tree) {
+async function run(asked, tree, atOnce = workers) {
   const [report, log] = [join(results, "last.json"), join(results, "last.log")];
   rmSync(report, { force: true });
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, "--workers", workers, ...asked], { stdio: ["ignore", "inherit", "pipe"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, "--workers", atOnce, ...asked], { stdio: ["ignore", "inherit", "pipe"] });
   let said = "";
   child.stderr.on("data", (chunk) => (said += chunk));
   const code = await new Promise((resolve) => child.once("close", resolve));
   if (existsSync(report)) return { report: JSON.parse(readFileSync(report, "utf8")), seconds: seconds(log) };
   const ended = /run ended: (.*)/.exec(said)?.[1];
-  return { ended: ended ?? `it ended with ${code} and no report: ${readFileSync(log, "utf8").slice(-600)}`, byMachine: ended !== undefined && !ended.startsWith("it holds") };
+  return { ended: ended ?? `it ended with ${code} and no report: ${readFileSync(log, "utf8").slice(-600)}`, byMachine: ended !== undefined && !ended.startsWith(TOO_MUCH), tooMuch: ended?.startsWith(TOO_MUCH) };
 }
 
 /** How long the tests themselves took, without the wait for a turn. */
@@ -107,10 +110,12 @@ async function runAll(asked, ledger, tree, nameIn = (file) => file) {
   const waiting = [...asked];
   let count = FIRST_FILES;
   let tries = 0;
+  /** The folder whose files run one at a time. */
+  let heavy;
   while (waiting.length > 0) {
     const some = waiting.slice(0, count);
     const where = [...new Set(some.map(folderOf))].join(", ");
-    const { report, seconds: took, ended, byMachine } = await run(some.map(nameIn), tree);
+    const { report, seconds: took, ended, byMachine, tooMuch } = await run(some.map(nameIn), tree, folderOf(some[0]) === heavy ? "1" : workers);
     if (report) {
       const rows = resultsOf(report, some.map(nameIn)).map((row, at) => ({ ...row, file: some[at] }));
       write(ledger, rows);
@@ -119,6 +124,9 @@ async function runAll(asked, ledger, tree, nameIn = (file) => file) {
       console.log(`${where}: ${some.length} files in ${Math.round(took)} s, ${all("passed")} passed, ${all("failed")} failed, ${all("skipped")} skipped, ${rows.filter(({ notLoaded }) => notLoaded).length} not loaded; ${waiting.length} files to go`);
       count = Math.max(1, Math.min(MOST_FILES, count * 2, Math.round((some.length * RUN_SECONDS) / Math.max(took, 1))));
       tries = 0;
+    } else if (tooMuch && workers !== "1" && folderOf(some[0]) !== heavy) {
+      heavy = folderOf(some[0]);
+      console.log(`${where}: ${some.length} files gave no result, now one at a time: ${ended.split("\n")[0]}`);
     } else if (some.length > 1) {
       console.log(`${where}: ${some.length} files gave no result, now in halves: ${ended.split("\n")[0]}`);
       count = Math.ceil(some.length / 2);

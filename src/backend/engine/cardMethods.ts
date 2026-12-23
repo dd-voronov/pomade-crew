@@ -163,7 +163,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
       const closed = saved.state === "open" ? undefined : group.engine.cards.closed(200).find(({ id }) => id === row.cardId);
       let delivery: CardDelivery | null = null;
       if (saved.state === "open" && last?.who === "captain") delivery = { status: "delivered", at: last.at };
-      else if (closed?.unheard && own.news?.is !== "waits") delivery = { status: "waiting", why: "sending", reason: "It goes with the next turn." };
+      else if (shown.unheard && own.news?.is !== "waits") delivery = { status: "waiting", why: "sending", reason: "It goes with the next turn." };
       return answer({
         status: "ok",
         saved,

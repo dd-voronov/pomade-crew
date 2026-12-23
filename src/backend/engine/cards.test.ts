@@ -347,6 +347,15 @@ describe("what is told", () => {
     expect(told.at(-1)?.cards.map(({ cardId }) => cardId)).toEqual([PLAN.id]);
   });
 
+  it("is that an answer has reached the one who asked", async () => {
+    answerFee(shop, { unheard: true });
+    await cards.look();
+    shop.closed = shop.closed.map((each) => ({ ...each, unheard: false }));
+    cards.heard("g-shop", "inf:tasks", null);
+    await vi.waitFor(() => expect(told).toHaveLength(2));
+    expect(told[1]?.cards.map(({ cardId }) => cardId)).toEqual([FEE.id]);
+  });
+
   it("keeps the rows of a group that could not be read", async () => {
     const words: string[] = [];
     const careful = groupCards({ running: () => [shop.running], changed: () => {}, say: (said) => void words.push(said) });

@@ -97,9 +97,9 @@ export function groupCards({ running, changed, say, settlesMs = SETTLES_MS }: Gr
     const now = await all();
     const change: CardsChanged["cards"] = [];
     const paths = new Set<string>();
-    for (const { row, own, leftOut } of now) {
+    for (const { row, own, leftOut, unheard } of now) {
       paths.add(row.path);
-      const words = JSON.stringify([row, own, leftOut]);
+      const words = JSON.stringify([row, own, leftOut, unheard]);
       const before = told.get(row.path);
       if (before?.words === words) continue;
       told.set(row.path, { words, cardId: row.cardId, owner: row.owner });

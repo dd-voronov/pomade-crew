@@ -46,6 +46,8 @@ export type OwnShown = {
   own: OwnCard;
   /** On a card with a Merge that waits for the Owner. */
   leftOut: CardLeftOut[];
+  /** The Owner's answer has not reached the one who asked. */
+  unheard?: true;
   /** For a press on it; undefined once it is closed. */
   offer?: { offerId?: string; lifecycleId?: string; ended: boolean };
 };
@@ -256,7 +258,7 @@ export function openShown(of: Of, card: EngineCard): OwnShown {
 export function closedShown(of: Of, closed: EngineClosedCard, { card, past }: { card: EngineCard; past: EnginePast }): OwnShown {
   const seen = { ...card, title: past.title, body: past.body };
   const revision = revisionOf(card.offerId);
-  return shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting));
+  return { ...shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting)), ...(closed.unheard ? { unheard: true } : {}) };
 }
 
 export const linesOf = (messages: readonly EngineMessage[]): CardLine[] => messages.map(({ id, who, text, at }) => ({ number: id, who, text, at }));

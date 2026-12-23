@@ -372,5 +372,13 @@
     "upstream": "  \"actions[].effect<open>.section\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n  \"actions[].effect<open>.item\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n",
     "crew": "",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/placed/placedCallbacks.webSearch.test.ts"
+    ],
+    "upstream": "\"it is off in Settings\"",
+    "crew": "\"it is off\"",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

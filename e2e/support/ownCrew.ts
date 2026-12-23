@@ -105,7 +105,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     engine.running.goOn((params as { lane?: string }).lane);
     return Promise.resolve(null);
   };
-  await host.api.serve({ ...screens.handlers, ...files.handlers, ...leftOut.handlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }) });
+  await host.api.serve({ ...screens.handlers, ...files.handlers, ...leftOut.handlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }), [MATE_METHODS.fresh]: () => Promise.resolve({ status: "done" }) });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();

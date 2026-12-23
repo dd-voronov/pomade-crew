@@ -314,7 +314,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               onOpenPast={() => open({ kind: "conversations" })}
               onStartFresh={() =>
                 void startFresh(host, groupId).then((said) => {
-                  if (said !== undefined) tell(said);
+                  // In the terminals' way the line under the first mate tells how it goes on.
+                  const words = said ?? (isOwn ? "Your next message begins a new conversation." : undefined);
+                  if (words !== undefined) tell(words);
                   reload();
                 })
               }

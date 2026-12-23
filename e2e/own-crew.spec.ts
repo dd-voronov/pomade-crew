@@ -45,6 +45,19 @@ test("after a restart the crew goes on one by one, or all at once", async ({ pag
   );
 });
 
+test("Start fresh says when the new conversation begins", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async (crew) => {
+      const screen = await crew.screen();
+      await screen.getByRole("button", { name: "First mate actions" }).click();
+      await screen.getByRole("menuitem", { name: /^Start fresh/ }).click();
+      await expect(screen.getByText("Your next message begins a new conversation.")).toBeVisible();
+    },
+    threeAtWork,
+  );
+});
+
 test("a project's panel sends on that project's crewmates alone", async ({ page }, info) => {
   await withOwnCrew(
     page,

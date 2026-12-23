@@ -19,6 +19,8 @@ const LOOK_EVERY_MS = 1000;
 const LOCK = join(tmpdir(), "crew-engine-run.lock");
 /** A file for each run of a few seconds that waits, named by its process: the others let it go first. */
 const QUICK = join(tmpdir(), "crew-engine-run.quick");
+/** The same for every other run that waits, with the time it asked: the first to ask goes first. */
+const WAITING = join(tmpdir(), "crew-engine-run.waiting");
 /** One line for each run, of every session that takes the lock: how long it waited, ran and what it held. */
 const LOG = join(tmpdir(), "heavy-runs.jsonl");
 
@@ -47,11 +49,15 @@ function holder() {
   }
 }
 
-function quickOnesWait() {
+/** When each of the runs named in `folder` asked, but for this one and those that are gone. */
+function othersIn(folder) {
   try {
-    return readdirSync(QUICK).some((pid) => Number(pid) !== process.pid && alive(Number(pid)));
+    return readdirSync(folder)
+      .filter((pid) => Number(pid) !== process.pid && alive(Number(pid)))
+      .map((pid) => Number(readFileSync(join(folder, pid), "utf8")));
   } catch {
-    return false;
+    // No folder yet, or a run that got its turn while we looked: the next look tells.
+    return [];
   }
 }
 
@@ -63,26 +69,27 @@ const LET_GO_FIRST_FOR_MS = 15 * 60_000;
 /**
  * Waits until no other run is under way, then holds the turn until `done`. With CREW_RUN_LETS_GO_FIRST set, as by the
  * suite for each of its parts, every run that waits goes before this one, for a quarter of an hour. A `quick` run goes
- * before all that are not.
+ * before all that are not; those go in the order they asked.
  */
 async function takeTurn(quick) {
-  const mark = join(QUICK, String(process.pid));
-  if (!quick) return waitForTurn(quick);
-  mkdirSync(QUICK, { recursive: true });
-  writeFileSync(mark, "");
+  const folder = quick ? QUICK : WAITING;
+  const mark = join(folder, String(process.pid));
+  const asked = Date.now();
+  mkdirSync(folder, { recursive: true });
+  // A run that lets others go first is in nobody's way.
+  if (!process.env.CREW_RUN_LETS_GO_FIRST) writeFileSync(mark, String(asked));
   const forget = () => rmSync(mark, { force: true });
   process.on("exit", forget);
   try {
-    return await waitForTurn(quick);
+    return await waitForTurn(quick, asked);
   } finally {
     process.off("exit", forget);
     forget();
   }
 }
 
-async function waitForTurn(quick) {
+async function waitForTurn(quick, asked) {
   const letsGoFirst = Boolean(process.env.CREW_RUN_LETS_GO_FIRST);
-  const asked = Date.now();
   let freeSince = asked;
   let told = false;
   let nameless = 0;
@@ -95,7 +102,7 @@ async function waitForTurn(quick) {
         continue;
       }
     }
-    if (!quick && quickOnesWait()) {
+    if (!quick && (othersIn(QUICK).length > 0 || othersIn(WAITING).some((others) => others < asked))) {
       await sleep(LOOK_EVERY_MS / 2);
       continue;
     }

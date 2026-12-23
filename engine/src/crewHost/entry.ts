@@ -5,8 +5,12 @@ import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
+import { crewLimits, loginReplaced } from "./limits";
+import { crewModels } from "./models";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
+
+export { openLogin } from "./login";
 
 /** The folder the build put this file in, with the helpers' files and `resources/` beside it. */
 const BUILT = fileURLToPath(new URL(".", import.meta.url));
@@ -22,9 +26,14 @@ export const startEngine: StartEngine = async ({
   restartHold,
   landing,
   folders,
+  instructions,
+  models,
+  account,
 }) => {
-  readyProcess(claudeFolder);
+  readyProcess(claudeFolder, instructions);
   const own = new OwnCore();
+  const limits = crewLimits(account);
+  const choice = models && crewModels(models, say);
   // A change of a file comes from outside the core, and is heard inside it.
   const heard = directions && {
     ...directions,
@@ -41,6 +50,8 @@ export const startEngine: StartEngine = async ({
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(folders ? { folders } : {}),
+      ...(account || choice ? { account: limits.host } : {}),
+      ...(choice ? { routing: choice.routing } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },
@@ -48,6 +59,10 @@ export const startEngine: StartEngine = async ({
     );
   });
   const { services, events, dispatch } = core;
+  own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
+  const unlook = events.subscribe((channel) => {
+    if (channel === "inf:models:changed") own.run(() => choice?.look());
+  });
   return {
     facts: () =>
       own.run(() => ({
@@ -59,6 +74,14 @@ export const startEngine: StartEngine = async ({
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
-    stop: () => own.run(() => core.dispose()),
+    account: {
+      hear: (limit) => own.run(() => limits.take(limit)),
+      loginReplaced: () => own.run(() => loginReplaced(services)),
+    },
+    stop: () => {
+      unlook();
+      choice?.stop();
+      return own.run(() => core.dispose());
+    },
   };
 };

@@ -63,7 +63,7 @@ describe("an account the host shares among cores", () => {
       join(paths.accountsDir, "registry.json"),
       JSON.stringify({ version: 1, accounts: [record], pins: {} }),
     );
-    const vault = new AccountVault(paths, {
+    const vault = AccountVault.create(paths, {
       backends: [
         new ClaudeAuthBackend({
           run: fakeClient().run,

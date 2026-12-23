@@ -16,7 +16,7 @@ fakeCrewTimersEachTest();
 const OPUS = { provider: CLAUDE, id: "claude-opus-5-5" };
 const FABLE = { provider: CLAUDE, id: "claude-fable-5-2" };
 const HAIKU = { provider: CLAUDE, id: "claude-haiku-5-5" };
-const WORK: WorkShape = { kind: "unclear", kind_source: "none" };
+const WORK: WorkShape = { kind: "implement", intelligence: "medium" };
 
 /** Opus at medium, Fable at high, Haiku at low, each with what is left of it. */
 function routerWith(left: { opus: number; fable: number; haiku: number }, host?: HostRouting) {
@@ -92,7 +92,7 @@ describe("the host's hand in which model work runs on", () => {
       { opus: 80, fable: 80, haiku: 80 },
       { ...HOST, refuses: () => refusal },
     );
-    const { supervisor } = setup(fakeCrewmate(), { router });
+    const { supervisor } = setup(fakeCrewmate(), { realRouter: () => router });
     const place = () => supervisor.placement.routeTask("task-1", "add a row", WORK, null);
     await expect(place()).rejects.toThrow("Automatic starts are off.");
     refusal = undefined;

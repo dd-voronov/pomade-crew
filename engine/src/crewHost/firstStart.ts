@@ -5,7 +5,8 @@ import { openCheckedDatabase } from "@core/storage/db";
 import { SettingsStore } from "@core/storage/settingsStore";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 
-const ACCOUNT = "acct_crew";
+/** The one account of every core, by the same id in each. */
+export const ACCOUNT = "acct_crew";
 const OWNER_ONLY = { mode: 0o600 } as const;
 
 /**

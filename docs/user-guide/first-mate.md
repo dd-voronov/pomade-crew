@@ -43,7 +43,7 @@ model a level of difficulty gets. The models hold for all your groups. It change
 **New projects.** Ask it for one, or for a folder you have to become one: "make a project for the shop". It prepares the project, and Crew asks you
 on a card with the name, the folder, the group, whether it gets a git repository, and the first mate's reason. **Create project** (or
 **Add project**) creates exactly that; **Not now** creates nothing. If it does not work out, the card comes back and says why. In a
-project without git the crew only reads until you open it for work. The first mate creates no groups, and moves, renames and removes no project.
+project without git the first mate can read the files, and no crewmate works there until you open it. The first mate creates no groups, and moves, renames and removes no project.
 
 **The group's document** (GROUP.md) says what the group is for and what is agreed for all its projects. The first mate
 proposes a change on a card that shows the old and the new wording; it is made when you say yes, and exactly as shown.
@@ -69,3 +69,6 @@ dates. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so i
 
 The first mate does nothing until you act in the group: write to it or to a crewmate, answer its card,
 or press **Continue all**. Your next message brings back the same conversation.
+
+If it was at work when Pomade quit, the line under its name says **cut off when Pomade quit**. **Continue all** sends it on
+together with its crewmates, and so does your next message. It first checks what it had already done.

@@ -102,6 +102,12 @@ describe("a model that is used up", () => {
     });
   });
 
+  it("is said to be back by the whole minute after its reset, never before it", async () => {
+    const app = agentsApp();
+    app.answers.fable = [refusal("used-up", new Date(2026, 0, 7, 18, 46, 30).toISOString())];
+    expect(why(await choose({ app }))).toContain("until 18:47");
+  });
+
   it("at On demand gives way to none", async () => {
     const app = agentsApp();
     app.answers.fable = [refusal("used-up", at(9, 7))];
@@ -121,6 +127,25 @@ describe("a model that is used up", () => {
     );
     for (const model of ["sonnet", "opus", "fable"]) app.answers[model] = [refusal("used-up", "soon")];
     expect(refused(await choose({ app }, { level: "low" }))).toContain("When one is back is not known.");
+  });
+});
+
+describe("with every model used up, an agent whose automatic starts are off", () => {
+  const off = (agent: string) => rosterAgent(agent, { blocked: { code: "none-automatic", resetsAt: null, reason: "It is off." } });
+  const spent = async (app: AgentsApp, ...ids: string[]): Promise<string> => {
+    app.answers = { fable: [refusal("used-up", at(7, 18))], opus: [refusal("used-up")] };
+    return refused(await choose({ app, saved: ticked(...ids) }));
+  };
+
+  it("is named when it is ticked, with where it is switched on", async () => {
+    expect(await spent(agentsApp([rosterAgent("claude"), off("nora")]), "claude", "nora")).toContain(
+      "`nora` may have room, but Crew starts no crewmate on it: “Allow automatic starts” is off for its account. The captain can switch that on in the Agents app's settings.",
+    );
+    expect(await spent(agentsApp([rosterAgent("claude"), off("nora"), off("liam")]), "claude", "nora", "liam")).toContain("`nora`, `liam` may have room, but Crew starts no crewmate on them");
+  });
+
+  it("is not named when it is not ticked", async () => {
+    expect(await spent(agentsApp([rosterAgent("claude"), off("nora")]), "claude")).not.toContain("nora");
   });
 });
 

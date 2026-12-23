@@ -25,6 +25,8 @@ export type Doing = {
   known: boolean;
   state: AgentTabState | undefined;
   opening: boolean;
+  /** Pomade quit in the middle of its turn. */
+  cutOff: boolean;
   /** Its crew has news that only the Owner's next act takes to it. */
   newsWaits: boolean;
   /** A new conversation is on its way: the one there is writes its summary, the new one opens, or both wait for the Owner's next act. */
@@ -33,15 +35,18 @@ export type Doing = {
   notFresh?: string | undefined;
 };
 
-export function doingWords({ known, state, opening, newsWaits, fresh, notFresh }: Doing): string {
+export function doingWords({ known, state, opening, cutOff, newsWaits, fresh, notFresh }: Doing): string {
   if (fresh === "opens") return "starting a new conversation";
   if (fresh === "summary") return "writing a summary for a new conversation";
   if (opening) return "starting";
-  const doing = state !== undefined ? DOING[state] : known ? "not running" : "starts with your first message";
+  const doing = cutOff ? "cut off when Pomade quit" : state !== undefined ? DOING[state] : known ? "not running" : "starts with your first message";
   if (fresh === "held") return `${doing} · starts fresh with your next message`;
   const words = newsWaits ? `${doing} · reads the news of its crew with your next message` : doing;
   return notFresh === undefined ? words : `${words} · did not start fresh: ${notFresh}`;
 }
+
+/** Before why it has not got what sends it on, for the Owner. */
+export const NOT_SENT_ON = "The first mate was not sent on yet.";
 
 /** Why what comes meanwhile has not gone. */
 export const FRESH_WAITS = "It goes to the new conversation, once the first mate has written its summary.";

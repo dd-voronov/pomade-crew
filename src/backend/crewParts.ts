@@ -454,6 +454,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       mergeCards: merge,
       groupOf: cardGroup,
       landings,
+      bringBack: (task) => (landings.isLanding(taskFolderOf(task)) ? Promise.resolve({ ok: false, gone: false, reason: "Crew is carrying out your choice on a card of this task." }) : back(task)),
       ownersWords(id) {
         const task = taskOfId(files, index, id);
         return task && steering.ownersWords(taskFolderOf(task));

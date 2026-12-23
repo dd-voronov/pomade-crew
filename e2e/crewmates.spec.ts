@@ -336,3 +336,54 @@ test("after a restart of Pomade a paused crewmate is still paused, and Continue 
   expect(await crew.crew(["continue", timer.key, "--all"])).toMatchObject({ exitCode: 2 });
   expect(await crew.crew(["continue", "--all", "--group", "Nowhere"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("There is no group Nowhere.") });
 });
+
+test("after /clear the Owner's words on an older card reach the crewmate in its new session, once, which may revise the card; Open agent goes to it", async ({ crew }) => {
+  await crew.crew(TIMER);
+  const tabId = crew.fake.agentTabs.at(-1)?.tabId ?? "";
+  crew.fake.updateAgentTab(tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+  const [name = ""] = await taskFolders(crew);
+  const record = async (): Promise<Task> => JSON.parse(await readFile(join(crew.tasks, `project-${AGENT.projectId}`, name, "task.json"), "utf8")) as Task;
+  await expect.poll(async () => (await record()).crewmate.sessionId).toBe(CREWMATE_SESSION);
+  const inTab = { POMADE_TAB_ID: tabId };
+  const shown = await crew.card(["emit", "--id", "colour", "--title", "Which colour?", "--body", "<p>Red or blue.</p>", "--actions-json", '[{ "id": "red", "label": "Red", "default": true }, { "id": "blue", "label": "Blue" }]'], inTab);
+  expect(shown, shown.stdout).toMatchObject({ exitCode: 0, stderr: "" });
+  const cardId = /\((card-[a-z0-9-]+)\)/.exec(shown.stdout)?.[1] ?? "";
+  const ask = { projectId: AGENT.projectId, cardId };
+  const openAgent = () => crew.fake.callApi("cards.openAgent", ask, AS_CREW);
+  const words = (): string[] => sentTo(crew, tabId);
+
+  // Words from before the /clear wait for it.
+  crew.fake.setAgentDraft(tabId, true);
+  expect(await crew.fake.callApi("cards.comment", { ...ask, revision: 1, words: "Before the clear." }, AS_CREW)).toMatchObject({ status: "sent" });
+  await expect.poll(() => crew.fake.callApi("cards.read", ask, AS_CREW)).toMatchObject({ delivery: { status: "waiting", why: "draft" } });
+  crew.fake.setAgentDraft(tabId, false);
+  crew.fake.updateAgentTab(tabId, { sessionId: SECOND_SESSION, state: "idle" }, "clear");
+  await expect.poll(words).toEqual([expect.stringContaining("Before the clear.")]);
+
+  expect(await crew.fake.callApi("cards.comment", { ...ask, revision: 1, words: "After the clear." }, AS_CREW)).toMatchObject({ status: "sent" });
+  await expect.poll(words).toEqual([expect.stringContaining("Before the clear."), expect.stringContaining("After the clear.")]);
+  expect(await crew.fake.callApi("cards.read", ask, AS_CREW)).toMatchObject({ delivery: { status: "delivered" }, openAgent: { possible: true } });
+  expect(await openAgent()).toEqual({ status: "opened", tabId });
+  expect(crew.fake.openedAgentTabs).toHaveLength(1);
+
+  const { number } = (await crew.fake.callApi("cards.comment", { ...ask, revision: 1, words: "Green, then." }, AS_CREW)) as { number: number };
+  const revise = (env: Record<string, string>) =>
+    crew.card(["emit", "--id", cardId, "--title", "Is green right?", "--body", "<p>Green.</p>", "--reply", "Green it is.", "--answers-message", String(number), "--actions-json", '[{ "id": "yes", "label": "Yes", "default": true }, { "id": "no", "label": "No" }]'], env);
+  // Another agent's session gains nothing.
+  expect(await revise({})).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("another agent put it up") });
+  expect(await revise(inTab)).toMatchObject({ exitCode: 0 });
+  await expect.poll(words).toHaveLength(3);
+
+  // The words it gets after a restart go to the new session too, and with its tab gone it is opened as Continue opens it.
+  await crew.restartPomade("run-2", { tabs: true });
+  await expect.poll(async () => /^crewmate: (.*)$/m.exec((await crew.crew(["show", (await record()).key])).stdout)?.[1]).toBe("exited");
+  const [back] = crew.fake.agentTabs.filter(({ sessionId }) => sessionId === SECOND_SESSION);
+  crew.fake.closeAgentTab(back?.tabId ?? "");
+  const { crewmate } = await record();
+  const [one, two] = await Promise.all([openAgent(), openAgent()]);
+  expect(one).toMatchObject({ status: "opened" });
+  expect(two).toEqual(one);
+  expect(crew.fake.openedAgentTabs).toEqual([expect.objectContaining({ agentId: crewmate.agentId, sessionId: SECOND_SESSION, mode: "full-autonomy", model: "opus", effort: "medium", crewmate: true })]);
+  expect(await crew.fake.callApi("cards.comment", { ...ask, revision: 2, words: "Good." }, AS_CREW)).toMatchObject({ status: "sent" });
+  await expect.poll(() => crew.fake.sentAgentTexts).toEqual([{ tabId: (one as { tabId: string }).tabId, text: expect.stringContaining("Good.") }]);
+});

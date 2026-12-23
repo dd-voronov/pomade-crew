@@ -1,5 +1,6 @@
 // The texts that pause a crewmate and send it on, and what the agent that asked is answered. Each text to a crewmate
-// opens with Crew's line; the note on a turn that a restart cut short is Infinitary's.
+// opens with Crew's line; the note on a turn that a restart cut short is Infinitary's, but for its first words: there the
+// message it was on is sent again.
 
 import { RESTART_REPLAY_NOTE } from "../process/ported/core/orchestrator/wakes.ts";
 import type { HeldState } from "./held.ts";
@@ -33,7 +34,9 @@ function wordsFor(held: { state: HeldState; cut?: boolean } | undefined, work: s
   }
 }
 
-const AFTER_RESTART = `${RESTART_REPLAY_NOTE}\n\nThe message you were on is above in this conversation and is not repeated. Carry on with your task from where you stopped.`;
+const SENT_AGAIN = "Delivered again after a restart: the app closed - a quit or a crash - while your turn on the message below was running, so that turn may";
+if (!RESTART_REPLAY_NOTE.startsWith(SENT_AGAIN)) throw new Error("the ported note on a restart begins otherwise");
+const AFTER_RESTART = `The app closed - a quit or a crash - in the middle of your last turn, which may${RESTART_REPLAY_NOTE.slice(SENT_AGAIN.length)}\n\nThe message you were on is above in this conversation and is not repeated. Carry on with your task from where you stopped.`;
 
 /** Why a call to pause a crewmate or send it on did nothing; each begins with what did not happen. */
 export const STEER_REFUSALS = {

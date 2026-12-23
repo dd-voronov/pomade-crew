@@ -16,9 +16,12 @@ export type PassedOver = Candidate & ({ why: "used-up"; resetsAt: number | null 
 const MINUTE = 60_000;
 const time = (at: Date, options: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat("en-GB", options).format(at);
 
+/** The whole minute a limit is back by, never one before it. */
+export const backBy = (resetsAt: number): number => Math.ceil(resetsAt / MINUTE) * MINUTE;
+
 /** A time on this computer's clock, never earlier than it is: the hour alone today, with the weekday after it, and the date from a week on. */
 export function whenWords(at: number, now: number): string {
-  const then = new Date(Math.ceil(at / MINUTE) * MINUTE);
+  const then = new Date(backBy(at));
   const hour = time(then, { hour: "2-digit", minute: "2-digit" });
   if (then.toDateString() === new Date(now).toDateString()) return hour;
   const nextWeek = new Date(now);
@@ -58,13 +61,15 @@ export const modelTexts = {
 
   premiumNotAsked:
     "The level premium (On demand) is only for when the captain asked in words for an on demand model or the best one. If they did, make the call again with `--premium-ask`; if not, with `--intelligence high`, `medium` or `low`.",
-  noneLeft(level: Level, passed: readonly PassedOver[], now: number): string {
+  /** `off`: the agents that were not asked about, as their accounts allow no automatic starts. */
+  noneLeft(level: Level, passed: readonly PassedOver[], now: number, off: readonly string[] = []): string {
     const resets = passed.flatMap((each) => (each.why === "used-up" && each.resetsAt !== null ? [each.resetsAt] : []));
     const back = resets.length > 0 ? `The first is back ${whenWords(Math.min(...resets), now)}.` : passed.some(({ why }) => why === "used-up") ? "When one is back is not known." : undefined;
     return [
       `No model is left for a task of the level ${LEVEL_NAMES[level]}: ${passed.map((each) => passedWords(each, now)).join("; ")}.`,
       ...(level === "premium" ? ["This level takes no other model in its place."] : []),
       ...(back === undefined ? [] : [`${back} Crew does not start the crewmate by itself then: make the call again.`]),
+      ...(off.length > 0 ? [`${listed(off)} may have room, but Crew starts no crewmate on ${off.length === 1 ? "it: “Allow automatic starts” is off for its account" : "them: “Allow automatic starts” is off for their accounts"}. The captain can switch that on in the Agents app's settings.`] : []),
       ...(passed.some(({ why }) => why !== "used-up") ? ["The captain chooses the model of each level in Crew's settings."] : []),
     ].join(" ");
   },

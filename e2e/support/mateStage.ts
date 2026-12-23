@@ -277,15 +277,17 @@ export type StageOptions = {
   queue?: boolean;
   /** As after a start of Pomade that cut the crew off. */
   restarted?: boolean;
+  /** That restart cut the first mate off too, or it alone. */
+  mateCutOff?: "too" | "alone";
   empty?: boolean;
   /** By the project's id. */
   icons?: Readonly<Record<string, ProjectIcon>>;
 };
 
 /** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
-export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, empty = false, icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, mateCutOff, empty = false, icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
-  if (restarted) for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
+  if (restarted && mateCutOff !== "alone") for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : CARDS().map(cardOf);
   const asked: MateStage["asked"] = [];
   const access = new Map<string, ProjectAccess>(PROJECTS.map(({ id }) => [id, id === "planner" ? { access: "read-only", worksIn: "folder", noGit: "It is in no git repository." } : { access: "open", worksIn: "worktree" }]));
@@ -293,8 +295,9 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   let versions = 1;
   const write = (text: string): void => void (document = { text, version: `v${(versions += 1)}` });
   const mate: MateAnswer = {
+    ...(mateCutOff ? { cutOff: true } : {}),
     tabId: "tab-mate",
-    doing: prompted ? "waits for you in its terminal" : empty ? "ready, nothing started" : restarted ? "idle" : "watching the crew",
+    doing: mateCutOff ? "cut off when Pomade quit" : prompted ? "waits for you in its terminal" : empty ? "ready, nothing started" : restarted ? "idle" : "watching the crew",
     exchange: empty
       ? []
       : [
@@ -405,6 +408,8 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
       does("tasks.continueAll", (): ContinueAllAnswer => {
         const cut = tasks.filter(({ held }) => held === "cut-off");
         cut.forEach(goOn);
+        delete mate.cutOff;
+        if (mateCutOff) mate.doing = "working";
         return { status: "done", sentOn: cut.map(({ task }) => task.key), left: [] };
       }),
     ]),

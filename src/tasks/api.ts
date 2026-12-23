@@ -278,7 +278,7 @@ export type ContinueAnswer =
 /** `group`: a group's id or name, for the projects in it and in its sub-groups; every project's without it. */
 export type ContinueAllRequest = { group?: string; caller?: Caller };
 export type ContinueAllAnswer =
-  /** The keys of those that were sent on, and why the others were not. */
+  /** The keys of those that were sent on, and why the others were not; the screen's own call sends the first mates on too, `first mate` in `left`. */
   | { status: "done"; sentOn: string[]; left: { key: string; reason: string }[] }
   | { status: "refused"; refusal: string };
 

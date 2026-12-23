@@ -177,7 +177,7 @@ An answer too long for one message arrives shortened, and tells the agent where 
 ## The agent, pictures and files
 
 - **Open agent**, at the top of the card, brings up the agent's terminal. If its tab is closed, Crew opens a new
-  one and resumes the session. When Crew cannot do that, the button is grey: point at it to read why. It follows the
+  one and resumes the session. The card of a crewmate leads to that crewmate, also after `/clear` in its terminal. When Crew cannot do that, the button is grey: point at it to read why. It follows the
   agent's tab as that opens and closes.
 - Click a picture to see it large, and step through the card's other pictures. Right-click it for **Open in a
   new tab**.

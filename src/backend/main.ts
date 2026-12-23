@@ -93,7 +93,7 @@ function start(root: string, state: string): void {
   };
   const delivery = answerDelivery({
     state,
-    agentOf: (place) => writerOfCard(store, place),
+    agentOf: (place) => writerOfCard(store, (id) => taskOfId(tasks, taskIndex, id), place),
     agentTabs: () => host?.agentTabs,
     carry(place, text) {
       const read = files.read(place);
@@ -144,7 +144,7 @@ function start(root: string, state: string): void {
     say,
   });
   const { crewmates, steers, messages, news, mates, turns, states, steering, starts, landings, groups } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, answered: crew.directions.answered, firstMateCalls: crew.firstMateCalls, callers: crew.callers, ownerActed: crew.ownerActed, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, answered: crew.directions.answered, firstMateCalls: crew.firstMateCalls, callers: crew.callers, ownerActed: crew.ownerActed, matesSentOn: mates.sendOn, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex, (paths) => paths.map(folderOfPath).forEach(tasksChanged.note));
   /** An access that was given may be what a task in the queue waits for. */
   const accessChanged = (): void => {
@@ -187,8 +187,9 @@ function start(root: string, state: string): void {
         host = connected;
         await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) });
         await connected.events.subscribe("agentTab.changed", (change) => {
-          delivery.tabChanged(change.tab);
           crewmates.tabChanged(change);
+          // Once the crewmate is known by the session the tab has now.
+          delivery.tabChanged(change.tab);
           if (change.changes.includes("opened")) steering.tabOpened(change.tab);
           states.tabChanged(change);
           turns.tabChanged(change);
@@ -203,7 +204,10 @@ function start(root: string, state: string): void {
           void starts.startQueued();
         });
         await connected.events.subscribe("agentTab.promptDropped", ({ tabId }) => mates.promptDropped(tabId));
-        await connected.events.subscribe("agentTab.exited", steering.tabExited);
+        await connected.events.subscribe("agentTab.exited", (exit) => {
+          steering.tabExited(exit);
+          mates.tabExited(exit);
+        });
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed"] as const) await connected.events.subscribe(event, () => void groups.follow());
         await connected.events.subscribe("pomade.ready", ({ startId }) => {
           notices.ready(startId);

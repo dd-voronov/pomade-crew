@@ -18,7 +18,7 @@ import { continueAll, readTask, startFresh, tellMate } from "./crewCalls";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
-import { CutOff, MateBox } from "./MateBox";
+import { CutOff, cutOffWords, MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
 import { PastCard } from "./PastCard";
 import { PopupTools } from "./PopupFrame";
@@ -259,7 +259,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     }
   };
   const working = crewmates.filter(({ state }) => state === "working" || state === "pausing").length;
-  const cutOff = crewmates.filter(({ state }) => state === "cut-off").length;
+  const cutOff = cutOffWords(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
   const { doing, tabId: mateTab } = crew.mate;
   return (
     <div ref={screen} className={styles.screen}>
@@ -322,9 +322,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               />
             )}
           </div>
-          {cutOff > 0 && !main && (
+          {cutOff && !main && (
             <CutOff
-              count={cutOff}
+              words={cutOff}
               onContinue={async () => {
                 const said = await continueAll(host, groupId);
                 reload();

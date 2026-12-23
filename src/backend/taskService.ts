@@ -60,6 +60,8 @@ export type TaskServiceOptions = {
   callers: WhoCalls;
   /** The Owner did something in a group, by its id, or in all of them. */
   ownerActed: (groupId: string | null | undefined) => void;
+  /** Sends on the first mate of a group, or every one, that was cut off; why one has not gone on yet, a sentence each. */
+  matesSentOn?: (groupId: string | undefined) => Promise<string[]>;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
   /** Pauses, stops and sends on the crewmate of a task. */
@@ -79,7 +81,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, callers, ownerActed, messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, callers, ownerActed, matesSentOn = () => Promise.resolve([]), messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -280,8 +282,13 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const group = textOf(params, "group");
       if (who.is === "crewmate") return answer({ status: "refused", refusal: CALLER_REFUSALS.crewmate });
       if (who.is === "mate" && group !== undefined && group !== who.groupId) return answer({ status: "refused", refusal: CALLER_REFUSALS.otherGroupsCrew });
-      const made = await steering.sendAllOn(who.is === "mate" ? who.groupId : group, isAgent ? caller?.tabId : undefined);
+      const [made, matesLeft] = await Promise.all([
+        steering.sendAllOn(who.is === "mate" ? who.groupId : group, isAgent ? caller?.tabId : undefined),
+        // The button is on the first mate's screen; the command speaks of crewmates.
+        caller ? [] : matesSentOn(group),
+      ]);
       if (!isAgent) ownerActed(group);
+      if (made.status === "done") made.left.push(...matesLeft.map((reason) => ({ key: "first mate", reason })));
       return answer(made);
     },
   };

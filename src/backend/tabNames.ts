@@ -44,7 +44,7 @@ export async function nameSession(pomade: SessionHost, { tabId, sessionId }: { t
 }
 
 export type TabNames = {
-  /** A tab as it is now: one of the crew's that was marked unnamed gets its name. */
+  /** A tab as it is now: one of the crew's that was marked unnamed gets its name, unless its title before was not Crew's. */
   seen(tab: AgentTabInfo): void;
 };
 
@@ -52,18 +52,32 @@ export type TabNames = {
 export function tabNames({ host, titleOf, say }: { host: () => SessionHost | undefined; titleOf: (tab: AgentTabInfo) => string | undefined | Promise<string | undefined>; say: (words: string) => void }): TabNames {
   /** The sessions that were named. Each is once: a name that was taken away again stays so. */
   const named = new Set<string>();
+  /** The last title given to a tab, by whomever; Pomade's own for an agent is none. */
+  const titles = new Map<string, string>();
+  /** The titles that were Crew's when they were seen: a task and a group may be renamed since. */
+  const crews = new Set<string>();
   const name = async (tab: AgentTabInfo, sessionId: string): Promise<void> => {
     const title = await titleOf(tab);
     const pomade = host();
     if (title === undefined || !pomade || named.has(sessionId)) return;
     named.add(sessionId);
+    const before = titles.get(tab.tabId);
+    // The Owner had named the tab: `/clear` is no word that Crew's name is wanted again.
+    if (before !== undefined && before !== title && !crews.has(before)) return;
     await nameSession(pomade, tab, title, say);
   };
   return {
     seen(tab) {
-      const { unnamed, sessionId } = tab;
+      const { tabId, title: shown, titleSource, unnamed, sessionId } = tab;
+      if (!unnamed && titleSource !== "default" && titles.get(tabId) !== shown) {
+        titles.set(tabId, shown);
+        Promise.resolve(titleOf(tab)).then(
+          (title) => void (title === shown && crews.add(shown)),
+          (error: unknown) => say(`the title of the tab ${tabId} was not told: ${wordsOf(error)}`),
+        );
+      }
       if (!unnamed || sessionId === null || named.has(sessionId)) return;
-      name(tab, sessionId).catch((error: unknown) => say(`the tab ${tab.tabId} was not named again: ${wordsOf(error)}`));
+      name(tab, sessionId).catch((error: unknown) => say(`the tab ${tabId} was not named again: ${wordsOf(error)}`));
     },
   };
 }

@@ -6,7 +6,6 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import { APP_ID } from "../app.ts";
-import { RESTART_REPLAY_NOTE } from "../process/ported/core/orchestrator/wakes.ts";
 import type { TaskReadAnswer } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import { answerDelivery } from "./answerDelivery.ts";
@@ -17,6 +16,8 @@ import { taskService } from "./taskService.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 
 const MINUTE = 60_000;
+/** Nothing is sent again after a restart: the text says of no message that it is below. */
+const AFTER_RESTART = "The app closed - a quit or a crash - in the middle of your last turn, which may already have done part of it. Before you repeat a step, check what already took effect";
 const PAUSE = "This is Crew's message on your task QUIZ-1.\n\nThis task is paused.";
 const TASK = "0a1b2c3d";
 type State = "working" | "needs-you" | "idle" | "exited";
@@ -174,7 +175,7 @@ describe("a crewmate that is paused", () => {
     expect(await call("tasks.continue")).toEqual({ status: "sent-on", key: "QUIZ-1" });
     expect(await held()).toBeUndefined();
     expect((await toCrewmate()).at(-1)).toContain("The pause is over.");
-    expect((await toCrewmate()).at(-1)).not.toContain(RESTART_REPLAY_NOTE);
+    expect((await toCrewmate()).at(-1)).not.toContain(AFTER_RESTART);
     await tab("working");
     expect(await toStarter()).toEqual([]);
     await tab("idle");
@@ -259,7 +260,7 @@ describe("a restart of Pomade", () => {
     expect(await toStarter()).toEqual([]);
     expect(await toCrewmate()).toEqual([]);
     expect(await call("tasks.continueAll", {})).toEqual({ status: "done", sentOn: ["QUIZ-1"], left: [] });
-    expect(await toCrewmate()).toEqual([expect.stringContaining(RESTART_REPLAY_NOTE)]);
+    expect(await toCrewmate()).toEqual([expect.stringContaining(AFTER_RESTART)]);
     expect(fake.openedAgentTabs).toHaveLength(1);
     expect(await held()).toBeUndefined();
   });
@@ -284,7 +285,7 @@ describe("a restart of Pomade", () => {
     await tab("idle");
     await call("tasks.continue");
     // Its turn did not come to its end.
-    expect((await toCrewmate()).at(-1)).toContain(RESTART_REPLAY_NOTE);
+    expect((await toCrewmate()).at(-1)).toContain(AFTER_RESTART);
   });
 
   it("holds the check-back of a crewmate that waited for one", async () => {
@@ -314,7 +315,7 @@ describe("a restart of Pomade", () => {
     await restart("run-2");
     await call("tasks.send", { task: "QUIZ-1", text: "Use 20 seconds." });
     expect(fake.openedAgentTabs.at(-1)).toMatchObject({ sessionId: "c-1", mode: "full-autonomy", background: true, crewmate: true });
-    await expect.poll(toCrewmate).toEqual([expect.stringContaining(RESTART_REPLAY_NOTE), expect.stringContaining("Use 20 seconds.")]);
+    await expect.poll(toCrewmate).toEqual([expect.stringContaining(AFTER_RESTART), expect.stringContaining("Use 20 seconds.")]);
     expect(await held()).toBeUndefined();
   });
 });

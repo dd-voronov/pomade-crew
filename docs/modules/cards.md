@@ -349,7 +349,9 @@ returns, and sends it with `agentTabs.sendText`. It throws for a text Pomade can
 more than 16384 characters, one that starts with "/" (`answerTextProblem`). A text that cannot be kept leaves
 the card answered; the backend's log says why.
 
-- **To which tab:** the one the card's session is in, wherever it was resumed. While no session is known, the
+- **To which tab:** for a card of a task that has a crewmate, the crewmate's tab, whichever session it is on by now, one
+  after `/clear` too (`writerOfCard` in `src/backend/cardService.ts`); for a first mate's card, its group's first mate. For any
+  other, the one the card's session is in, wherever it was resumed; its `/clear` begins another agent. While no session is known, the
   tab that wrote the card, and the call then names no session.
 - **Until it is sent** it is tried again when that agent's tab changes, when the backend connects, when Pomade
   is ready, and 10 seconds after the last try. Several texts for one card go in order.
@@ -382,8 +384,9 @@ meanwhile.
 ## Open agent
 
 `cards.openAgent` (`src/backend/openAgent.ts`) focuses the tab the agent is in, found as for an answer. With no
-such tab it resumes the session in a new one, in the folder the agent ran in, and marks it for Pomade as a crewmate when it is
-the one the card's task is worked on in. `cards.read`'s `openAgent` says
+such tab a crewmate at work on its task is brought back as Continue does it, on its model, effort and mode
+(`src/backend/bringBack.ts`), once however many ask; any other agent's session is resumed in a new tab, in the folder it ran in, in
+its agent's normal mode. `cards.read`'s `openAgent` says
 beforehand whether that can be done, `{ possible: true }` or `{ possible: false, reason }`, and the card's
 "Open agent" is off with the reason as its hint. It cannot be done when the tab is closed and no session is
 known, when this Mac does not know which agent to resume (the card was written on another Mac and its session
@@ -421,7 +424,8 @@ matches stays plain text.
 
 - **Looked for once,** when the card or a reply is sent (`src/backend/fileLinks.ts`): first in the crewmate's
   worktree through git, then by one `files.findByName` of Pomade, whose nearest level with a match counts:
-  the project, the group, the workspace. The name must be the file's whole name. The search has 3 seconds;
+  the project, the group, the workspace. On a first mate's own card all projects of its group are the first level, then
+  the workspace. The name must be the file's whole name. The search has 3 seconds;
   after that, and in a Pomade without the call, the card goes up without links.
 - **One name, several files:** up to ten are offered in a menu, each with its folder; more than ten make no link.
 - **Kept** in `<card>.links.json` beside the card, as project id and path in it, so a link outlives a moved

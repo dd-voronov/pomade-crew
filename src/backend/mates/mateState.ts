@@ -53,6 +53,10 @@ export type MateState = {
   answered: Record<string, number>;
   /** The run of Pomade in which the Owner acted last: nothing goes to the first mate in a later one before they do again. */
   actedIn?: string;
+  /** The run of Pomade in which it was last seen at work, until its turn has ended. */
+  atWork?: string | undefined;
+  /** Pomade quit in the middle of its turn, and it has got nothing since; `goesOn` once the Owner pressed Continue all. */
+  cutOff?: { goesOn?: true } | undefined;
   /** What the conversation has read of the facts, and when. */
   view?: View | undefined;
   readAt?: number | undefined;

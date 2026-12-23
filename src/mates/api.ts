@@ -27,6 +27,8 @@ export type MateLine = { who: "you" | "mate"; text: string; waits?: string };
 export type MateAnswer = {
   /** In a few words. */
   doing: string;
+  /** Pomade quit in the middle of its turn, and it waits to be sent on. */
+  cutOff?: true;
   /** The tab its session is open in, if any. */
   tabId?: string;
   /** The last lines with the Owner, the oldest first. */

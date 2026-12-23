@@ -60,6 +60,17 @@ News is gathered for 3 seconds, so what comes together is one turn. It opens no 
 
 A text that cannot be typed yet is kept and tried again; its line on the screen says why.
 
+## Cut off when Pomade quits
+
+Whether it is on a turn is kept in its state, as Pomade's events last told it. One that was on a turn when Pomade quit is cut
+off, and its line on the screen says so; a restart of Crew alone cuts nobody off. After the restart nothing goes to it unasked.
+
+- **Continue all** (`mates.sendOn`) brings its session back if need be and sends it `cutOffText` (`src/mates/texts.ts`) once: it checks what
+  took effect before it repeats a step. When that cannot be typed yet, the answer says why, and it goes once it can.
+- **The Owner's message** sends it on as well: the same text stands before their words, and Continue all has nothing more to send it.
+- **It is cut off no more** once it has got either, or works again by the Owner's words in its terminal.
+- **In the middle of Start fresh** the rules below hold instead.
+
 ## Its conversation folds
 
 A conversation lasts for months: when it is full, the agent folds it into a summary by itself. Claude Code runs three hooks
@@ -202,7 +213,7 @@ The event `mates.changed` says that something of this may have changed.
 
 - Unit: the session, its turns, wakes and restart (`src/backend/mates/mates.test.ts`), what a conversation is told
   (`contextView.test.ts`), its cards and GROUP.md (`mateCards.test.ts`), who may call what (`src/backend/whoCalls.test.ts`),
-  its instructions (`src/mates/texts.test.ts`); Start fresh and a fold (`startFresh.test.ts`), the hooks (`foldSettings.test.ts`),
+  its instructions (`src/mates/texts.test.ts`); a quit in the middle of its turn (`cutOff.test.ts`); Start fresh and a fold (`startFresh.test.ts`), the hooks (`foldSettings.test.ts`),
   the past conversations (`conversations.test.ts`), the command (`src/command/foldCli.test.ts`),
   the settings it changes (`src/backend/mateSettings.test.ts`), the projects it prepares with every stop on the way (`src/backend/newProjects.test.ts`).
 - `e2e/new-projects.spec.ts`: a new project and a folder that was there, from the command over the card to a crewmate; Not now, a name that

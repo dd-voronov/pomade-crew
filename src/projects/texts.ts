@@ -34,7 +34,7 @@ export function newProjectCard(project: NewProject, { group, why, folderGit }: {
     ["Folder", `<code>${escapeCardText(path)}</code>${isNew ? ", a new one" : ", which is there already"}`],
     ["Group", escapeCardText(group)],
     ["Git", escapeCardText(gitWords(project, folderGit))],
-    ["The crew", folderGit.own || git ? "May work there" : "Only reads there, until you open the project for work"],
+    ["The crew", folderGit.own || git ? "May work there" : "The first mate can read its files. No crewmate works there until you open it"],
   ];
   return {
     title: `${isNew ? "Create" : "Add"} the project “${name}”?`,
@@ -122,7 +122,7 @@ export const outcomeTexts = {
       gitProblem !== undefined
         ? `Its git repository is not ready: ${sentence(gitProblem)} Tell the captain, and start nobody there until it is put right.`
         : access.worksIn === "folder"
-          ? `It has no git repository of its own, so it is ${access.access === "open" ? "open, and one crewmate at a time works in the folder itself" : "read-only for the crew: no crewmate starts there until the captain opens it for work"}.`
+          ? `It has no git repository of its own, so it is ${access.access === "open" ? "open, and one crewmate at a time works in the folder itself" : "read-only for the crew: you can read its files, and no crewmate works there until the captain opens it for work"}.`
           : `It has a git repository and is ${access.access === "open" ? `open for work: start a crewmate there with \`${TASK_COMMAND} start --project ${id}\`` : "read-only for the crew"}.`;
     return `Crew created the project "${name}" in your group, in the folder ${path}. Its id is ${id}. ${may}`;
   },

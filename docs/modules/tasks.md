@@ -117,7 +117,7 @@ how hard the work is. The levels, the starting table and the order are in `src/t
 | `--intelligence` | A person reads | Starts on | When that is used up |
 |---|---|---|---|
 | `low` | Simple | Sonnet, Medium | the model of Normal, then of Hard |
-| `medium`, or none given | Normal | Opus, Medium | the model of Hard, then of Simple |
+| `medium`, or none given | Normal | Opus, Medium | the model of Simple |
 | `high` | Hard | Fable, Medium | the model of Normal |
 | `premium` | On demand | Fable, Extra high | none |
 
@@ -186,7 +186,8 @@ started it: its first session, one after
 unnamed: a new session, and the one after `/clear`. When a tab of a crewmate or of a first mate is marked so,
 `src/backend/tabNames.ts` names the session through `sessions.rename`, `<key> <title>` or `First mate · <group>`, and the Agents
 app titles the tab. When that fails, Crew titles the tab itself. Each session is named once: a name the Owner gives it or
-takes away stays. A new title of a task names its crewmate's session anew.
+takes away stays, and the session after `/clear` is named only when the tab's title before was Crew's own or none. A new title
+of a task names its crewmate's session anew.
 
 ## A crewmate's calls
 
@@ -503,7 +504,8 @@ the machine-local `holds.json`):
 - **In the project's folder itself** a session is opened again only while nobody else has the folder; the refusal says who
   has it ([groups](groups.md)).
 - **Continue all** sends on those that are `cut-off`, and no other: in every project, in a top-level group's work
-  wherever its projects are now, or in the projects of a sub-group.
+  wherever its projects are now, or in the projects of a sub-group. Pressed on the screen it sends on the first mate that was cut
+  off too ([first mate](first-mate.md)); the command does not.
 - The Owner has all four on the task card and on the bar of the [first mate's screen](first-mate-screen.md).
 - **A restart** is a new `startId` of Pomade's: one of Crew alone holds nobody. Nobody goes on unasked after it. What was
   `pausing` is `paused`; a crewmate that was neither on a turn nor waiting for a check-back is as it was.
@@ -656,8 +658,9 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - `list` shows a crewmate on another computer as `closed`: Pomade tells of its own tabs alone.
 - Pomade gives no text of a turn, so an agent that ends one with words alone counts as one with no report; nor
   why a turn ended, nor what still runs in the background of an idle agent.
-- A crewmate whose session "Open agent" resumes, its tab being closed, runs in its agent's normal mode, on the
+- The crewmate of a closed task, its tab being closed, is resumed by "Open agent" in its agent's normal mode, on the
   agent's own model and effort.
+- A `/clear` made while Crew's backend is not running is not followed: Pomade tells the cause of a new session once.
 - With `local-only`, a commit made between the last look at the branch and the merge lands with it. The crewmate is
   ended by then, so only another hand makes one.
 - An open task that one at work waits on keeps it from a merge card that would close it, until it is closed or the link

@@ -99,7 +99,7 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
 cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
 
 **Pause** is for a crewmate at work, **Continue** for one that is held or whose session has ended. **Continue all**, in the
-bar over the message box, sends on the group's crewmates that a restart of Pomade cut off, and says who was left and why.
+bar over the message box, sends on the group's crewmates and the first mate that a restart of Pomade cut off, and says who was left and why.
 
 ## The Group popup
 

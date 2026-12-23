@@ -94,7 +94,7 @@ test("a folder that is there without git is added as it is, and is read-only", a
   crew.fake.writeFile("Projects/recipes/bread.md", "Flour\n");
   await prepares(crew, mate, ["project", "add", "--name", "Recipes", "--folder", "Projects/recipes", "--why", "The quiz asks about them."]);
   const card = await open(crew, mate, "Add the project “Recipes”?");
-  await expect(card.frameLocator("iframe").getByRole("row", { name: /^The crew / })).toContainText("Only reads there");
+  await expect(card.frameLocator("iframe").getByRole("row", { name: /^The crew / })).toContainText("The first mate can read its files. No crewmate works there until you open it");
   await card.getByRole("button", { name: "Add project" }).click();
   await expect.poll(mate.texts, { timeout: 15_000 }).toContainEqual(expect.stringMatching(/Its id is created-1\. It has no git repository of its own, so it is read-only/));
   expect(await added(crew)).toEqual([{ name: "Recipes", root: "Projects/recipes", group: GROUP.id }]);

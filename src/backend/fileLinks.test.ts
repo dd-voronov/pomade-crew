@@ -28,7 +28,7 @@ const PROJECTS = [
 type Host = NonNullable<ReturnType<FileLinksOptions["host"]>>;
 
 /** `files` are there from the start; the crewmate of `quizlab` works in a worktree. */
-async function world(files: string[], { host: over, searchMs }: { host?: (real: HostClient) => Host; searchMs?: number } = {}) {
+async function world(files: string[], { host: over, searchMs, mateOf }: { host?: (real: HostClient) => Host; searchMs?: number; mateOf?: string } = {}) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "crew-links-")));
   onTestFinished(() => rmSync(tmp, { recursive: true, force: true }));
   const { git, branch, run, repo } = gitWorld(tmp);
@@ -45,11 +45,12 @@ async function world(files: string[], { host: over, searchMs }: { host?: (real: 
   onTestFinished(() => host.close());
   const task = taskRecord({ worktreeDir: worktree.slice(tmp.length + 1) });
   const tasks: CardTasks = {
-    mates: { groupOf: () => undefined, writerOf: () => ({ role: "crewmate", scope: "", meta: "" }), refusalOf: () => undefined, withMerges: (_group, body) => ({ body, listed: () => {} }), answer: () => {}, of: () => null },
+    mates: { groupOf: () => mateOf, writerOf: () => ({ role: "crewmate", scope: "mate-shop", meta: "" }), refusalOf: () => undefined, withMerges: (_group, body) => ({ body, listed: () => {} }), answer: () => {}, of: () => null },
     newProjects: { isPress: () => false, press: () => "", emitRefusal: () => undefined },
     ownerActed: () => {},
     ownersWords: () => undefined,
-    ownTask: () => ({ folder: "quiz-1", task }),
+    bringBack: () => Promise.reject(new Error("bringBack")),
+    ownTask: () => (mateOf === undefined ? { folder: "quiz-1", task } : undefined),
     named: () => task,
     groupOf: () => null,
     mergeCards: { offer: () => Promise.reject(new Error("offer")), shapeRefusal: () => undefined, keep: () => {} },
@@ -88,6 +89,20 @@ it("stops at the nearest level with a match, and leaves a name with more than te
     { name: "beds.md", paths: ["garden/beds.md"] },
     { name: "notes.md", paths: ["notes.md"] },
     { name: "README.md", paths: ["bakery/a/README.md", "bakery/b/README.md"] },
+  ]);
+});
+
+it("looks for a first mate's names in all of its group's projects alike, then in the workspace", async () => {
+  const { emit, links, said } = await world(["quizlab/docs/plan.md", "bakery/docs/plan.md", "bakery/oven.md", "garden/oven.md", "garden/beds.md", "notes.md", ...Array.from({ length: 11 }, (_, at) => `${at % 2 ? "quizlab" : "bakery"}/${at}/index.ts`)], { mateOf: "shop" });
+  const made = await emit("<p>plan.md, oven.md, beds.md, notes.md, index.ts, docs/plan.md, docs/gone.md</p>");
+  expect(said).toEqual([]);
+  expect(made).toMatchObject({ status: "shown", notThere: ["docs/gone.md"] });
+  expect(await links()).toEqual([
+    { name: "plan.md", paths: ["quizlab/docs/plan.md", "bakery/docs/plan.md"] },
+    { name: "oven.md", paths: ["bakery/oven.md"] },
+    { name: "beds.md", paths: ["garden/beds.md"] },
+    { name: "notes.md", paths: ["notes.md"] },
+    { name: "docs/plan.md", paths: ["quizlab/docs/plan.md", "bakery/docs/plan.md"] },
   ]);
 });
 

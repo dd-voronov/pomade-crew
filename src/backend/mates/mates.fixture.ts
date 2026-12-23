@@ -49,6 +49,7 @@ export async function mateWorld({ restMs, sessions = {} }: { restMs?: number; se
   };
   await world.host.events.subscribe("agentTab.changed", (change) => crew.mates.tabChanged(change));
   await world.host.events.subscribe("agentTab.promptDropped", ({ tabId }) => crew.mates.promptDropped(tabId));
+  await world.host.events.subscribe("agentTab.exited", (exit) => crew.mates.tabExited(exit));
   await open("run-1");
   const mateTab = () => fake.agentTabs.filter(({ groupId }) => groupId === GROUP).at(-1)?.tabId ?? "";
   return {

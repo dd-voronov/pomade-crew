@@ -3,7 +3,7 @@
 
 import { candidatesOf, type Level, type ModelPick, type ModelTable } from "../../tasks/models";
 import { type ProjectRoster, type Refused, type RosterAgentOption, tickedAgents } from "../../tasks/projectRoster";
-import { effortName } from "../../tasks/modelTexts";
+import { backBy, effortName } from "../../tasks/modelTexts";
 import { untilTime } from "../core/time";
 import { modelName } from "./choices";
 
@@ -28,7 +28,7 @@ function onAgent({ name, models, blocked }: RosterAgentOption, { model, effort }
   if (!by) return { is: "open", room: { agent: name, leftPercent: found?.leftPercent ?? null } };
   if (by.code !== "used-up") return { is: "refused", by };
   const resetsAt = by.resetsAt === null ? NaN : Date.parse(by.resetsAt);
-  return { is: "spent", why: "used-up", resetsAt: Number.isNaN(resetsAt) ? null : resetsAt };
+  return { is: "spent", why: "used-up", resetsAt: Number.isNaN(resetsAt) ? null : backBy(resetsAt) };
 }
 
 const earliest = (times: readonly (number | null)[]): number | null => times.reduce((first, each) => (first === null || (each !== null && each < first) ? each : first), null);

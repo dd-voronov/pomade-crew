@@ -124,5 +124,7 @@ export async function chooseModel({ host, say, now = Date.now, pause = pauseFor 
     const bare = takesNoEffort(offered.find(({ agent }) => agent === agentId), candidate);
     return { ok: true, runsOn: { agentId, level, model, ...(bare ? {} : { effort }), ...(why.length > 0 ? { why: why.join(" ") } : {}) } };
   }
-  return refuse(modelTexts.noneLeft(level, passed, now()));
+  /** Off for every model alike: the switch is the account's. */
+  const off = offered.filter(({ blocked }) => blocked?.code === "none-automatic").map(({ agent }) => agent);
+  return refuse(modelTexts.noneLeft(level, passed, now(), off));
 }

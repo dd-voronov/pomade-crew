@@ -91,6 +91,8 @@ describe("a group's first mate", () => {
     const at = await mateWorld();
     await at.begin();
     at.idle();
+    await expect.poll(async () => (await at.crew.mates.read(GROUP)).doing).toBe("idle");
+    await quiet(50);
     at.crew.stop();
     at.fake.closeAgentTab(at.mateTab());
     const crew = await at.open("run-2");

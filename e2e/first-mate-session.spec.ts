@@ -193,6 +193,38 @@ test("after a restart nothing goes to the first mate until the Owner writes, and
   expect(crew.fake.openedAgentTabs).toEqual([]);
 });
 
+test("a first mate that Pomade's quit cut off is said to be, and Continue all sends it on with its crew, once", async ({ crew }) => {
+  test.slow();
+  const first = await begin(crew, await screenOf(crew), "Hello");
+  await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(first)));
+  const { crewmate } = await taskIn(crew, "quizlab");
+  crew.fake.updateAgentTab(crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+  await expect.poll(async () => (await taskIn(crew, "quizlab")).crewmate).toMatchObject({ sessionId: CREWMATE_SESSION });
+  crew.fake.updateAgentTab(first, { state: "working" });
+  await expect((await screenOf(crew)).getByText("working", { exact: true })).toBeVisible();
+
+  await crew.restartWindow("run-2");
+  const tabId = mateTab(crew);
+  // Pomade brings a group's session back by itself.
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  const screen = await screenOf(crew);
+  await expect(screen.getByText("cut off when Pomade quit", { exact: true })).toBeVisible();
+  const bar = screen.getByRole("region", { name: "Cut off" });
+  await expect(bar).toContainText("1 crewmate and the first mate were cut off when Pomade quit.");
+  // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing must come, and nothing shows that it did not
+  await crew.page.waitForTimeout(1500);
+  expect(crew.fake.sentAgentTexts).toEqual([]);
+
+  await bar.getByRole("button", { name: "Continue all" }).dblclick();
+  await expect(bar).toBeHidden({ timeout: 15_000 });
+  expect(textsTo(crew, tabId)).toEqual([expect.stringMatching(/in the middle of your last turn[\s\S]*Carry on from where you stopped\.$/)]);
+  crew.fake.updateAgentTab(tabId, { state: "working" });
+  await expect(screen.getByText("working", { exact: true })).toBeVisible();
+  crew.fake.updateAgentTab(tabId, { state: "idle" });
+  await expect(screen.getByText("idle", { exact: true })).toBeVisible();
+  expect(textsTo(crew, tabId)).toHaveLength(1);
+});
+
 test("the Owner's words to a crewmate wait for the first mate's next turn, and its card changes GROUP.md on their yes alone", async ({ crew }) => {
   test.slow();
   const screen = await screenOf(crew);

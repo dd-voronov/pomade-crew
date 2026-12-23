@@ -124,11 +124,14 @@ test("the first mate's waiting session comes back in its own tab with the Owner'
     await screen.getByRole("textbox", { name: "Message the first mate" }).fill(text);
     await screen.getByRole("button", { name: "Send" }).click();
   };
-  await tell(await screenOf(crew), "Hello");
+  const before = await screenOf(crew);
+  await tell(before, "Hello");
   const mates = () => crew.fake.agentTabs.filter(({ groupId }) => groupId === GROUP.id);
   await expect.poll(mates).toHaveLength(1);
   crew.fake.updateAgentTab(mates()[0]?.tabId ?? "", { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
   crew.fake.updateAgentTab(mates()[0]?.tabId ?? "", { state: "idle" });
+  // Crew has heard that its turn is over: nothing of it is cut off.
+  await expect(before.getByText("idle", { exact: true })).toBeVisible();
 
   await crew.restartWindow("run-2");
   const [{ tabId } = { tabId: "" }] = mates();

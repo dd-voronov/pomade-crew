@@ -37,6 +37,7 @@ import { deliverableFor } from "../process/ported/core/orchestrator/intentBrief.
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { AnswerDelivery } from "./answerDelivery.ts";
 import { keptName, picturesOf } from "./bodyPictures.ts";
+import type { BringBack } from "./bringBack.ts";
 import { ownerOfProject, projectOf, writerOf } from "./caller.ts";
 import { agentInFile } from "./cardAgents.ts";
 import { CARDS_FOLDER, picturePath } from "./cardFiles.ts";
@@ -73,6 +74,8 @@ export type CardTasks = {
   newProjects: Pick<NewProjects, "isPress" | "press" | "emitRefusal">;
   /** The Owner did something with the card. */
   ownerActed(place: CardPlace): void;
+  /** Opens the ended session of a crewmate at work again. */
+  bringBack: BringBack;
   /** The Owner's answer is about to go to the crewmate of the task with this id, which may be held: the text to give it first. */
   ownersWords(taskId: string): string | undefined;
 };
@@ -131,12 +134,20 @@ export const changeOf = (paths: readonly string[]): CardsChanged => ({
 
 const PICTURE_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" } as const;
 
-/** Who wrote the card, as far as this Mac or the card's file tells. */
-export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agents">, place: CardPlace): KnownAgent | undefined {
+/**
+ * Who the card's words are for, as far as this Mac or the card's file tells: on a card of a task, its crewmate, in
+ * whichever session that is by now; on any other, the session that wrote it.
+ */
+export function writerOfCard({ files, agents }: Pick<CardStore, "files" | "agents">, taskOf: (id: string, projectId: string) => TaskRecord | undefined, place: CardPlace): KnownAgent | undefined {
   const kept = agents.of(place);
-  if (kept) return kept;
   const read = files.read(place);
-  return read.status === "ok" ? agentInFile(read.saved) : undefined;
+  if (read.status !== "ok") return kept ?? undefined;
+  const { taskId } = read.saved.card;
+  const task = taskId === undefined ? undefined : taskOf(taskId, place.owner.id);
+  if (!task?.crewmate) return kept ?? agentInFile(read.saved);
+  const { tabId, sessionId = null, agentId } = task.crewmate;
+  // The record travels with the workspace: only the Mac the card was written on can resume the session.
+  return { tabId, sessionId, agentId: kept && agentId, cwd: kept?.cwd ?? null, task };
 }
 
 export function cardService({ store, workspace, agentTabs, delivery, tasks, links, changed, say, now = Date.now }: CardServiceOptions): Record<string, ApiHandler> {
@@ -177,7 +188,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return { own, writer: { ...writer, scope: id, taskId: id, meta: `${key} ${title}` } };
   };
 
-  /** A crewmate's names are looked for from its task's project and in its worktree, any other agent's from its tab's project. */
+  /** A crewmate's names are looked for from its task's project and in its worktree, a first mate's from its group, any other agent's from its tab's project. */
   const searchFrom = (owner: CardOwner, own: OwnTask | undefined, cwd: string | null | undefined): SearchFrom => ({ projectId: own?.task.projectId ?? owner.id, task: own?.task, cwd: cwd ?? undefined });
 
   const calls = cardCalls({
@@ -238,16 +249,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return own === undefined ? undefined : placeOfCard(store, own, owner);
   };
 
-  /** Whether the card is a crewmate's: its session is the one its task is worked on in. */
-  const isCrewmate = (place: CardPlace, { sessionId }: KnownAgent): boolean => {
-    const read = store.files.read(place);
-    const taskId = read.status === "ok" ? read.saved.card.taskId : undefined;
-    return sessionId !== null && taskId !== undefined && tasks.named(taskId, place.owner.id)?.crewmate?.sessionId === sessionId;
-  };
-  const wayTo = async (place: CardPlace, pomade: AgentTabsCalls): Promise<AgentWay> => {
-    const agent = writerOfCard(store, place);
-    return wayToAgent(agent && { ...agent, crewmate: isCrewmate(place, agent) }, await pomade.list(), { workspace, owner: place.owner });
-  };
+  const wayTo = async (place: CardPlace, pomade: AgentTabsCalls): Promise<AgentWay> => wayToAgent(writerOfCard(store, tasks.named, place), await pomade.list(), { workspace, owner: place.owner });
 
   /** A card is read whether or not Pomade can say which tabs are open. */
   const agentNow = async (place: CardPlace): Promise<{ openAgent: AgentReach; agentWorks: boolean }> => {
@@ -495,7 +497,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       if (!place) return answer({ status: "unavailable", reason: "There is no such card." });
       const pomade = agentTabs();
       if (!pomade) return answer({ status: "unavailable", reason: "Crew is not connected to Pomade." });
-      return answer(await goToAgent(await wayTo(place, pomade), pomade));
+      return answer(await goToAgent(await wayTo(place, pomade), pomade, tasks.bringBack));
     },
   };
   return closedToOthers(handlers, READS);

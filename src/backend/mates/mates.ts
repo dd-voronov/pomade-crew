@@ -7,6 +7,8 @@
 // what comes together is one turn; news that does not wake it goes with the next one there is. In a new run of Pomade
 // nothing is sent before the Owner has acted in the group.
 //
+// One that was at work when Pomade quit is cut off: Continue all sends it on, and whichever turn is its next says so.
+//
 // On Start fresh the conversation writes a summary and another one begins with it (`T-033`). An agent of Claude Code's
 // folds, on Crew's words for the summary, and says so by `pomade-crew-fold`; another agent, or one whose fold gave none,
 // is asked in words. What comes meanwhile waits for the new conversation, and only once that is open does the old one's
@@ -17,14 +19,14 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { AGENT_PROMPT_MAX, type AgentTabChangedPayload, type AgentTabInfo, type AgentTabsLaunchParams } from "pomade-kit/protocol";
+import { AGENT_PROMPT_MAX, type AgentTabChangedPayload, type AgentTabExitedPayload, type AgentTabInfo, type AgentTabsLaunchParams } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Caller, CardDelivery, DeliveryWait } from "../../cards/api.ts";
 import type { FoldMoment, MateAnswer, MateLine, MateSend, PastConversation } from "../../mates/api.ts";
 import { afterFold, askSummary, beforeFold } from "../../mates/foldTexts.ts";
-import { beginLine, mateGuides, mateInstructions, partTexts } from "../../mates/texts.ts";
-import { type Doing, doingWords, FRESH_WAITS, MATE_REFUSALS, MATE_WAIT_WORDS } from "../../mates/words.ts";
+import { beginLine, cutOffText, mateGuides, mateInstructions, partTexts } from "../../mates/texts.ts";
+import { type Doing, doingWords, FRESH_WAITS, MATE_REFUSALS, MATE_WAIT_WORDS, NOT_SENT_ON } from "../../mates/words.ts";
 import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import { DEFAULT_LEVEL } from "../../tasks/models.ts";
 import { AGENTS_APP } from "../../tasks/projectRoster.ts";
@@ -70,6 +72,8 @@ export type MatesOptions = {
   restMs?: number;
   /** The pauses before each look for the last words of a turn that ended. */
   replyMs?: readonly number[];
+  /** How long Continue all waits for the first try to send one on. */
+  firstTryMs?: number;
 };
 
 export type Mates = {
@@ -89,6 +93,8 @@ export type Mates = {
   answerOf(id: string): CardDelivery | null;
   /** Crew's news for the first mate; `once` names what it tells of, which is then told once. */
   news(groupId: string, text: string, told: { wakes: boolean; once?: string }): void;
+  /** The Owner's Continue all, for the first mate of a group or for all: those that were cut off go on. Why one has not yet, a sentence each. */
+  sendOn(groupId?: string): Promise<string[]>;
   /** The Owner did something in the group: what waits for its first mate may go. */
   ownerActed(groupId: string): void;
   messages: OwnersMessages;
@@ -102,6 +108,8 @@ export type Mates = {
   /** Finds the sessions again among Pomade's tabs, and sends what may go. */
   follow(tabs: readonly AgentTabInfo[]): void;
   tabChanged(change: Pick<AgentTabChangedPayload, "tab" | "session">): void;
+  /** An agent's process ended. */
+  tabExited(exit: AgentTabExitedPayload): void;
   /** Pomade did not hand a launch's prompt over. */
   promptDropped(tabId: string): void;
   stop(): void;
@@ -121,7 +129,8 @@ const NO_SUMMARY = "it wrote no summary.";
 type Wait = { why: DeliveryWait; words: string };
 /** What this process knows of a group beside what it keeps. */
 type Live = {
-  running: boolean;
+  /** What waits is being sent. */
+  going?: Promise<void>;
   again: boolean;
   opening?: boolean;
   wait?: Wait;
@@ -145,7 +154,7 @@ const wanted = ({ tabId, sessionId }: MateSession): WantedAgent => ({ tabId, ses
 const isOwners = ({ kind }: Item): boolean => kind !== "news";
 const wakes = (item: Item): boolean => item.kind === "news" && item.wakes;
 
-export function mates({ state, workspace, host, nameOf, factsOf, changed, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000] }: MatesOptions): Mates {
+export function mates({ state, workspace, host, nameOf, factsOf, changed, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000 }: MatesOptions): Mates {
   const states = mateStates(state, say);
   const messages = ownersMessages(workspace);
   const past = conversations(workspace);
@@ -156,7 +165,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
   const hasStopped = (): boolean => stopped;
 
   const liveOf = (groupId: string): Live => {
-    const known = live.get(groupId) ?? { running: false, again: false };
+    const known = live.get(groupId) ?? { again: false };
     live.set(groupId, known);
     return known;
   };
@@ -203,12 +212,14 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
 
   /** The items as one turn of the conversation, behind its facts; `view` is what it has read then. */
   const turnOf = async (groupId: string, name: string, items: readonly Item[]): Promise<{ text: string; view: View; at: number }> => {
-    const { session, view: before, readAt, fresh, summary } = states.read(groupId);
+    const { session, view: before, readAt, fresh, summary, cutOff } = states.read(groupId);
     const begun = session?.begun === true && !fresh?.ready;
     const at = now();
     const { saved, turn } = await factsOf(groupId, begun ? readAt : undefined);
     const { told, view } = changesSince(begun ? before : undefined, saved);
-    const news = items.flatMap((item) => (item.kind === "news" ? [item.text] : []));
+    // One that begins has nothing to go on with.
+    const cut = begun && cutOff ? [cutOffText(items.some(isOwners))] : [];
+    const news = [...cut, ...items.flatMap((item) => (item.kind === "news" ? [item.text] : []))];
     const parts = {
       begin: begun ? "" : beginLine(name, putInstructions()),
       summary: begun || summary === undefined ? "" : partTexts.summary(summary),
@@ -241,7 +252,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
   const reached = (groupId: string, items: readonly Item[], fields: Partial<MateState>): void => {
     const { waiting, answered } = states.read(groupId);
     const answers = items.filter(({ kind }) => kind === "answer").map((item) => (item as Extract<Item, { kind: "answer" }>).id);
-    edit(groupId, { waiting: waiting.filter((item) => !items.includes(item)), answered: { ...answered, ...Object.fromEntries(answers.map((id) => [id, now()])) }, ...fields });
+    edit(groupId, { waiting: waiting.filter((item) => !items.includes(item)), answered: { ...answered, ...Object.fromEntries(answers.map((id) => [id, now()])) }, cutOff: undefined, ...fields });
     waits(groupId, undefined);
     for (const id of answers) answerChanged(id);
     changed();
@@ -455,8 +466,8 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     const known = liveOf(groupId);
     const pomade = host();
     if (pomade && run !== undefined && states.read(groupId).launching) adopt(groupId, await pomade.agentTabs.list());
-    const { waiting, actedIn, fresh } = states.read(groupId);
-    const owners = waiting.some(isOwners);
+    const { waiting, actedIn, fresh, cutOff } = states.read(groupId);
+    const owners = waiting.some(isOwners) || cutOff?.goesOn === true;
     if (!owners && !fresh && !waiting.some(wakes)) return;
     if (!pomade || run === undefined) return waits(groupId, waitFor("no-pomade"));
     if (actedIn !== run) return waits(groupId, waitFor("held"));
@@ -514,8 +525,10 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
   const go = async (groupId: string): Promise<void> => {
     const known = liveOf(groupId);
     known.again = true;
-    if (known.running) return;
-    known.running = true;
+    known.going ??= goAll(groupId, known);
+    await known.going;
+  };
+  const goAll = async (groupId: string, known: Live): Promise<void> => {
     while (known.again && !stopped) {
       known.again = false;
       await step(groupId).catch((error: unknown) => {
@@ -524,7 +537,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
         later(groupId, retryMs);
       });
     }
-    known.running = false;
+    delete known.going;
   };
 
   const ownerActed = (groupId: string): void => {
@@ -564,6 +577,23 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     }, pause);
   };
 
+  /** Keeps whether it is on a turn. One that ends with its session is told by `tabExited`, or by the next run of Pomade. */
+  const noteWork = (groupId: string, state: AgentTabInfo["state"]): void => {
+    if (state === "exited") return;
+    const { atWork, cutOff } = states.read(groupId);
+    const works = state === "idle" ? undefined : run;
+    // It goes on by itself, as after the Owner's words in its terminal.
+    const goesOn = cutOff !== undefined && state === "working";
+    if (atWork === works && !goesOn) return;
+    edit(groupId, { atWork: works, ...(goesOn ? { cutOff: undefined } : {}) });
+    if (goesOn) changed();
+  };
+  /** Pomade quit, or did since. A Start fresh on its way goes on by its own rules. */
+  const cutShort = (groupId: string): void => {
+    edit(groupId, { atWork: undefined, ...(states.read(groupId).fresh ? {} : { cutOff: {} }) });
+    changed();
+  };
+
   /** What a change of a tab, or a first look at it, says of a group's session. */
   const seen = (groupId: string, change: Pick<AgentTabChangedPayload, "tab" | "session">): void => {
     const { session, handed, fresh, ended = [] } = states.read(groupId);
@@ -575,13 +605,14 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       edit(groupId, { session: isNew ? { ...moved, begun: false } : moved, ...(isNew ? { view: undefined, readAt: undefined } : {}) });
       if (isNew && session.sessionId !== undefined) {
         // The conversation is another one already.
-        edit(groupId, { ended: [...ended, { sessionId: session.sessionId, at: now() }], fresh: undefined, summary: undefined });
+        edit(groupId, { ended: [...ended, { sessionId: session.sessionId, at: now() }], fresh: undefined, summary: undefined, cutOff: undefined });
         void putAway(groupId);
       }
     }
     const { session: current = session } = states.read(groupId);
     if (!tabOfAgent(wanted(current), [change.tab])) return;
     if (handed && change.tab.sessionId !== null) edit(groupId, { handed: undefined, ...(fresh ? {} : { summary: undefined }) });
+    noteWork(groupId, change.tab.state);
     const known = liveOf(groupId);
     const before = known.tab;
     known.tab = change.tab.state;
@@ -623,11 +654,13 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       const { session } = states.read(groupId);
       const tabs = session && (await host()?.agentTabs.list().catch(() => undefined));
       const tab = session && tabs && tabOfAgent(wanted(session), tabs);
-      const { waiting, actedIn } = states.read(groupId);
+      const { waiting, actedIn, cutOff, fresh } = states.read(groupId);
       const held = run !== undefined && actedIn !== run;
+      // The Owner's own words, on their way, send it on too.
+      const isCut = cutOff !== undefined && !fresh && (held || !waiting.some(isOwners));
       const newsWaits = waiting.some(wakes) && (tab === undefined || tab.state === "exited" || held);
       const { opening = false, notFresh } = liveOf(groupId);
-      return { doing: doingWords({ known: session !== undefined, state: tab?.state, opening, newsWaits, fresh: doingFresh(groupId, held), notFresh }), ...(tab ? { tabId: tab.tabId } : {}), exchange: exchangeOf(groupId) };
+      return { doing: doingWords({ known: session !== undefined, state: tab?.state, opening, cutOff: isCut, newsWaits, fresh: doingFresh(groupId, held), notFresh }), ...(isCut ? { cutOff: true } : {}), ...(tab ? { tabId: tab.tabId } : {}), exchange: exchangeOf(groupId) };
     },
     async send(groupId, given) {
       const text = given.trim();
@@ -704,6 +737,21 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
         void go(groupId);
       }, gatherMs);
     },
+    async sendOn(only) {
+      const cut = states.groups().filter((groupId) => (only === undefined || groupId === only) && states.read(groupId).cutOff);
+      const left = await Promise.all(
+        cut.map(async (groupId) => {
+          edit(groupId, { cutOff: { goesOn: true } });
+          ownerActed(groupId);
+          let timer: NodeJS.Timeout | undefined;
+          await Promise.race([liveOf(groupId).going, new Promise((done) => (timer = setTimeout(done, firstTryMs)))]);
+          clearTimeout(timer);
+          const { wait } = liveOf(groupId);
+          return states.read(groupId).cutOff && wait ? [`${NOT_SENT_ON} ${wait.words}`] : [];
+        }),
+      );
+      return left.flat();
+    },
     ownerActed,
     agentOf(groupId) {
       const { session } = states.read(groupId);
@@ -712,10 +760,20 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     groupOf,
     pomadeRuns(startId) {
       run = startId;
+      for (const groupId of states.groups()) {
+        const { atWork, cutOff, actedIn } = states.read(groupId);
+        if (atWork !== undefined && atWork !== startId) cutShort(groupId);
+        // A press of the last run does not count in this one.
+        else if (cutOff?.goesOn && actedIn !== startId) edit(groupId, { cutOff: {} });
+      }
     },
     follow(tabs) {
       for (const groupId of states.groups()) {
         for (const tab of tabs) seen(groupId, { tab });
+        const { session, atWork } = states.read(groupId);
+        const tab = session && tabOfAgent(wanted(session), tabs);
+        // Its session ended in this run while Crew was away, and no quit did that.
+        if (atWork !== undefined && (tab === undefined || tab.state === "exited")) edit(groupId, { atWork: undefined });
         void go(groupId);
         if ((states.read(groupId).ended ?? []).length > 0) void putAway(groupId);
       }
@@ -725,6 +783,15 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
         seen(groupId, change);
         // One that was still at its last turn can be closed now.
         if (change.tab.state === "idle" && states.read(groupId).ended?.some(({ tabId }) => tabId === change.tab.tabId)) void putAway(groupId);
+      }
+    },
+    tabExited({ tabId, sessionId, reason }) {
+      for (const groupId of states.groups()) {
+        const { session, atWork } = states.read(groupId);
+        // Another conversation in its tab is not the first mate.
+        if (atWork === undefined || session?.tabId !== tabId || (sessionId !== null && session.sessionId !== undefined && session.sessionId !== sessionId)) continue;
+        if (reason === "quit") cutShort(groupId);
+        else edit(groupId, { atWork: undefined });
       }
     },
     promptDropped(tabId) {

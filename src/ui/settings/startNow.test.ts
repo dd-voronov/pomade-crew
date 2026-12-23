@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { whenWords } from "../../tasks/modelTexts";
 import { type ModelTable, STARTING_TABLE } from "../../tasks/models";
 import type { ProjectRoster, Refused, RosterAgentOption } from "../../tasks/projectRoster";
 import { startNow } from "./startNow";
@@ -44,6 +45,12 @@ describe("a start right now", () => {
     expect(now("medium", roster)).toEqual({ text: "Sonnet on claude", why: "Opus is used up until 18:40", bad: false });
     expect(now("high", roster)).toEqual({ text: "No start until 18:40", why: "Fable and Opus are used up", bad: true });
     expect(now("premium", roster)).toEqual({ text: "No start until Thu 09:00", why: "Fable is used up", bad: true });
+  });
+
+  it("names the minute the answer to a start names, never one before the reset", () => {
+    const reset = new Date(2026, 11, 22, 18, 46, 30);
+    expect(now("premium", rosterOf(agent("claude", { fable: usedUp(reset) }))).text).toBe("No start until 18:47");
+    expect(whenWords(reset.getTime(), NOW)).toBe("18:47");
   });
 
   it("says no time where none is known, and takes the earliest of several agents", () => {

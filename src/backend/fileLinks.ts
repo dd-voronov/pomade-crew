@@ -12,6 +12,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import type { CardFileLink, FileAnswer } from "../cards/api.ts";
 import { type CardProse, namesInProse, wordsInProse, writtenPaths } from "../cards/fileNames.ts";
+import { groupList } from "../groups/tree.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import type { FilePlace, FoundName } from "./cardFiles.ts";
 import type { Git } from "./git.ts";
@@ -28,6 +29,7 @@ type OwnCopy = Pick<TaskRecord, "projectId" | "worktreeDir">;
 type Project = { id: string; root: string };
 
 export type SearchFrom = {
+  /** The project to look from, or the group: its projects together are the nearest level then. */
   projectId: string;
   /** The task whose crewmate writes: its worktree is looked in first. */
   task?: OwnCopy | undefined;
@@ -88,7 +90,11 @@ export function fileLinks({ workspace, git, host, say, searchMs = SEARCH_MS }: F
   const search = async (words: readonly string[], prose: CardProse, { projectId, task, cwd }: SearchFrom): Promise<FoundNames | undefined> => {
     const pomade = host();
     if (!pomade) return undefined;
-    const all = await projects();
+    const listed = await pomade.project.list();
+    const all = listed.projects;
+    const group = groupList(listed).groups.find(({ id }) => id === projectId);
+    // Pomade looks from a project. From any of the group's, its own files and the others' are the group's.
+    const from = group ? (group.projects[0]?.id ?? WORKSPACE_OWNER_ID) : projectId;
     const rootOf = (id: string): string => all.find((project) => project.id === id)?.root ?? "";
     // A task that has landed names a worktree that is gone.
     const copy = task?.worktreeDir !== undefined && existsSync(join(workspace, task.worktreeDir)) ? task.worktreeDir : undefined;
@@ -108,7 +114,7 @@ export function fileLinks({ workspace, git, host, say, searchMs = SEARCH_MS }: F
     });
 
     const [answers, own] = await Promise.all([
-      pomade.files.findByName({ words: asked.map(({ path }) => path), projectId }),
+      pomade.files.findByName({ words: asked.map(({ path }) => path), projectId: from }),
       copy === undefined ? [] : git.files(join(workspace, copy)).then((files) => files.map((file) => ({ file, path: joinPath(copyRoot, file) }))),
     ]);
 
@@ -125,7 +131,7 @@ export function fileLinks({ workspace, git, host, say, searchMs = SEARCH_MS }: F
       const answer = answers[at];
       const mine = inCopy(path);
       if (mine.length > 0 || (answer && answer.matches.length > 0)) matched.add(word);
-      const files = mine.length > 0 ? mine : nearestFiles(path, answer);
+      const files = mine.length > 0 ? mine : nearestFiles(path, answer, group !== undefined);
       const exact = files.filter((file) => file === path);
       const chosen = exact.length > 0 ? exact : files;
       if (chosen.length > PLACES_MAX) places.set(word, []);
@@ -133,7 +139,7 @@ export function fileLinks({ workspace, git, host, say, searchMs = SEARCH_MS }: F
     });
 
     // Pomade's search passes by what the workspace ignores, so the disk is asked before an agent is told.
-    const folders = [workspace, join(workspace, rootOf(projectId)), ...(copy === undefined ? [] : [join(workspace, copy)]), ...(cwd === undefined ? [] : [cwd])];
+    const folders = [workspace, ...(group?.projects ?? [{ root: rootOf(projectId) }]).map(({ root }) => join(workspace, root)), ...(copy === undefined ? [] : [join(workspace, copy)]), ...(cwd === undefined ? [] : [cwd])];
     const pathOf = new Map(asked.map(({ word, path }) => [word, path]));
     const isThere = (word: string): boolean => {
       const path = pathOf.get(word);
@@ -187,13 +193,16 @@ const lastOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 /** Pomade also finds `main.ts` for `main`. On a card such a word is most often no file. */
 const hasName = (word: string, path: string): boolean => foldName(lastOf(word)) === foldName(lastOf(path));
 
-/** The files at the nearest level that has one: more than a menu takes where Pomade's answer was cut short within it. */
-function nearestFiles(word: string, answer: WordMatches | undefined): string[] {
+/** The files at the nearest level that has one, a group's projects being one level for its first mate: more than a menu takes where Pomade's answer was cut short within it. */
+function nearestFiles(word: string, answer: WordMatches | undefined, ofGroup: boolean): string[] {
   if (!answer) return [];
+  const levelOf = ({ level }: NameMatch): NameMatch["level"] => (ofGroup && level === "project" ? "group" : level);
   const files = answer.matches.filter(({ kind, path }: NameMatch) => kind === "file" && hasName(word, path));
-  const level = files[0]?.level;
-  if (level === undefined) return [];
+  const [nearest] = files;
+  if (!nearest) return [];
+  const level = levelOf(nearest);
   // The rest of a cut answer may be folders; so many matches are no name of one file either way.
-  const isCut = answer.more && answer.matches.at(-1)?.level === level;
-  return (isCut ? answer.matches : files).filter((file) => file.level === level).map(({ path }) => path);
+  const last = answer.matches.at(-1);
+  const isCut = answer.more && last !== undefined && levelOf(last) === level;
+  return (isCut ? answer.matches : files).filter((file) => levelOf(file) === level).map(({ path }) => path);
 }

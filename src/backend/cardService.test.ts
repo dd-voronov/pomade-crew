@@ -14,6 +14,7 @@ import { APP_ID } from "../app.ts";
 import { CARD_METHODS, type CardsChanged } from "../cards/api.ts";
 import { answerText } from "../cards/answerText.ts";
 import { taskRecord } from "../tasks/record.fixture.ts";
+import type { TaskRecord } from "../tasks/record.ts";
 import { AGENT, BAKERY, CHOICES, NO_LINKS, NOW, png, QUIZLAB, savedCard, testPomade, testStore, type TestStore, WORKSPACE } from "./cards.fixture.ts";
 import { type AgentTabsCalls, cardService, type CardTasks } from "./cardService.ts";
 
@@ -26,6 +27,7 @@ const NO_TASKS: CardTasks = {
   newProjects: { isPress: () => false, press: () => "", emitRefusal: () => undefined },
   ownerActed: () => {},
   ownersWords: () => undefined,
+  bringBack: () => Promise.reject(new Error("bringBack")),
   ownTask: () => undefined,
   named: () => undefined,
   groupOf: () => null,
@@ -399,22 +401,46 @@ describe("Open agent", () => {
     expect(given.fake.openedAgentTabs).toMatchObject([{ agentId: "claude", sessionId: "s-1", projectId: "quizlab", cwd: "quizlab" }]);
   });
 
-  it("marks the session as a crewmate's when it is the one its card's task is worked on in, and no other", async () => {
-    const ofTask = (sessionId: string): CardTasks => ({ ...NO_TASKS, named: () => ({ ...taskRecord(), crewmate: { agentId: "claude", tabId: "tab-9", sessionId } }) });
-    const marks = async (tasks: CardTasks | undefined, taskId: string | undefined): Promise<unknown> => {
-      const given = await service(undefined, undefined, tasks);
-      given.fake.closeAgentTab("tab-1");
-      const saved = savedCard("flour");
-      if (taskId !== undefined) saved.card.taskId = taskId;
-      given.store.files.put(saved);
-      given.store.index.followAll();
-      given.store.agents.keep({ owner: saved.owner, cardId: saved.card.id }, AGENT);
-      await given.call("cards.openAgent", { cardId: saved.card.id });
-      return given.fake.openedAgentTabs.map(({ crewmate }) => crewmate);
-    };
-    expect(await marks(ofTask("s-1"), "t-1")).toEqual([true]);
-    expect(await marks(ofTask("s-7"), "t-1")).toEqual([undefined]);
-    expect(await marks(undefined, undefined)).toEqual([undefined]);
+  /** A card written in `s-1` by the crewmate of a task that is in the session `c-2` now, after `/clear`. */
+  const ofCrewmate = async (task: Partial<TaskRecord>, kept: typeof AGENT | null = AGENT) => {
+    const back: string[] = [];
+    const record = { ...taskRecord({ crewmate: { agentId: "claude", tabId: "tab-9", sessionId: "c-2" } }), ...task };
+    const tasks: CardTasks = { ...NO_TASKS, named: (ref) => (ref === record.id ? record : undefined), bringBack: ({ key }) => (back.push(key), Promise.resolve({ ok: true, tabId: "tab-1" })) };
+    const given = await service(undefined, undefined, tasks);
+    const saved = savedCard("flour");
+    saved.card.taskId = record.id;
+    given.store.files.put(saved);
+    given.store.index.followAll();
+    if (kept) given.store.agents.keep({ owner: saved.owner, cardId: saved.card.id }, kept);
+    return { ...given, back, open: () => given.call("cards.openAgent", { cardId: saved.card.id }) };
+  };
+
+  it("goes to the crewmate of the card's task in the session it is in now, not to the one that wrote the card", async () => {
+    const { fake, back, open } = await ofCrewmate({});
+    fake.updateAgentTab("tab-1", { sessionId: "c-2" }, "clear");
+    expect(await open()).toEqual({ status: "opened", tabId: "tab-1" });
+    expect([fake.focusedAgentTabs, fake.openedAgentTabs, back]).toEqual([["tab-1"], [], []]);
+  });
+
+  it("brings a crewmate at work back as Continue does when its session is in no tab, and shows it", async () => {
+    // `tab-1` is on the session that wrote the card.
+    const { fake, back, open } = await ofCrewmate({});
+    expect(await open()).toEqual({ status: "opened", tabId: "tab-1" });
+    expect([back, fake.focusedAgentTabs, fake.openedAgentTabs]).toEqual([["QUIZ-1"], ["tab-1"], []]);
+  });
+
+  it("resumes the last session of a crewmate whose task has closed, marked as a crewmate's, to be read", async () => {
+    const { fake, back, open } = await ofCrewmate({ status: "done", crewmate: { agentId: "claude", tabId: "tab-9", sessionId: "s-1" } });
+    fake.closeAgentTab("tab-1");
+    expect(await open()).toMatchObject({ status: "opened" });
+    expect(fake.openedAgentTabs).toMatchObject([{ sessionId: "s-1", crewmate: true }]);
+    expect(back).toEqual([]);
+  });
+
+  it("does not resume a crewmate of another Mac, which its task's record names", async () => {
+    const { back, open } = await ofCrewmate({}, null);
+    expect(await open()).toEqual({ status: "unavailable", reason: expect.stringContaining("does not know which agent") });
+    expect(back).toEqual([]);
   });
 
   it("goes by the tab while no session is known", async () => {

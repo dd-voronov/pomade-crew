@@ -71,6 +71,10 @@ const BEGIN = "You are the first mate of the group ";
 /** The line a conversation begins with. An agent runs a text that begins with "/", so none does. */
 export const beginLine = (group: string, instructions: string): string => `${BEGIN}"${group}" in Crew. Before anything else read your instructions whole and follow them: ${instructions}.`;
 
+/** Among the news of the first turn after one that Pomade's quit cut short; `hasWords`: the captain's words are in it too. */
+export const cutOffText = (hasWords: boolean): string =>
+  `The app closed - a quit or a crash - in the middle of your last turn, which may already have done part of its work. Before you repeat a step, check what already took effect - a crewmate you started or wrote to, a task you filed or closed, a card you showed, a merge - and carry on from there rather than doing it twice. The message you were on is above in this conversation and is not repeated. ${hasWords ? "Go by the captain's words below, and finish what they leave of it." : "Carry on from where you stopped."}`;
+
 /** A part's head within another part's text would pass for one of Crew's. */
 const quoted = (text: string): string => text.replace(/^(?=\[(?:fm-op|captain)\])/gm, "> ");
 

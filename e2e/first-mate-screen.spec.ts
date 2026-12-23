@@ -513,6 +513,25 @@ test.describe(() => {
   });
 });
 
+for (const [mateCutOff, words] of [
+  ["too", "2 crewmates and the first mate were cut off when Pomade quit."],
+  ["alone", "The first mate was cut off when Pomade quit."],
+] as const) {
+  test.describe(() => {
+    test.use({ options: { restarted: true, mateCutOff } });
+
+    test(`the bar counts the first mate that was cut off, ${mateCutOff}, and one press sends all on`, async ({ stage: { screen, page, asked } }, info) => {
+      const bar = screen.getByRole("region", { name: "Cut off" });
+      await expect(bar).toContainText(words);
+      await expect(screen.getByText("cut off when Pomade quit", { exact: true })).toBeVisible();
+      await page.screenshot({ path: info.outputPath("bar.png") });
+      await bar.getByRole("button", { name: "Continue all" }).click();
+      await expect(bar).toBeHidden();
+      expect(asked).toEqual([{ method: "tasks.continueAll", params: { group: "g-pomade" } }]);
+    });
+  });
+}
+
 test("the Group popup sets a project's access and changes GROUP.md, and keeps what was typed", async ({ stage: { screen, asked } }) => {
   await screen.getByRole("button", { name: "Group" }).click();
   const group = popup(screen, /^Group: /);

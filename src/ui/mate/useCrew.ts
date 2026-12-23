@@ -85,6 +85,9 @@ async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject
   return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session };
 }
 
+/** The project of a task. A crewmate of Crew's own sessions may work in none: its project's id is empty. */
+export const projectIn = (projects: readonly CrewProject[], id: string): CrewProject => projects.find((project) => project.id === id) ?? { id, name: id === "" ? "No project" : "A project that is gone" };
+
 async function readCrew(host: HostClient, groupId: string): Promise<Crew | "missing"> {
   const [{ groups, ungrouped }, access, document, cardList, mate, ...lists] = await Promise.all([
     listGroups(host),
@@ -98,7 +101,7 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
   const group = groups.find(({ id }) => id === groupId);
   if (!group || access.status === "missing" || document.status === "missing") return "missing";
   const everywhere = [...groups.flatMap(({ projects }) => projects), ...ungrouped];
-  const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "A project that is gone" };
+  const projectOf = (id: string): CrewProject => projectIn(everywhere, id);
   const cards = cardList.cards.flatMap((row): MateCard[] => (isOfCrew(row) ? [{ ...row, project: row.owner.kind === "group" ? { id: groupScope(groupId), name: group.name } : projectOf(row.owner.id) }] : []));
   const rows = lists.flatMap(({ tasks }) => tasks).filter(({ status }) => status === "ok");
   const reads = await Promise.all(rows.map(({ id }) => readTask(host, { task: id })));

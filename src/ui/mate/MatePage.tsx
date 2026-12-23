@@ -30,7 +30,7 @@ import { ProjectIcons, useProjectIcons } from "./projectIcons";
 import { isMain, itemOf, type MainItem, nextAfter, popupOf, stepBack, stepFrom } from "./popups";
 import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
-import { type Crew, type Crewmate, type CrewProject, type MateCard, useCrew } from "./useCrew";
+import { type Crew, type Crewmate, type MateCard, projectIn, useCrew } from "./useCrew";
 import { usePopups } from "./usePopups";
 import { tabOfTask, useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
@@ -143,7 +143,6 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     return () => window.removeEventListener("keydown", press);
   }, [confirming, popupsNow, ask]);
 
-  const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "" };
   const crewmateOf = (taskId: string): Crewmate | undefined => crewmates.find(({ task }) => task.id === taskId);
   /** Also of a task that has left the crew. */
   const openTerminalOf = async (taskId: string): Promise<void> => {
@@ -252,7 +251,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           <TaskCard
             key={item.taskId}
             host={host}
-            project={projectOf(item.projectId)}
+            project={projectIn(everywhere, item.projectId)}
             groupId={groupId}
             taskId={item.taskId}
             known={crewmateOf(item.taskId)}

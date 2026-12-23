@@ -66,6 +66,14 @@ it("lists no record the engine keeps for a card of its own, which is nobody's wo
   expect(await ask("tasks.list", { groupId: "g-shop" })).toEqual({ tasks: [{ id: TASK, status: "ok" }] });
 });
 
+it("tells work that belongs to no project from work whose project is gone", async () => {
+  const { engine, read } = crew();
+  engine.tasks[TASK] = { key: "SCR-3", title: "Compare", closed: false, works: false };
+  expect((await read()).task.projectId).toBe("");
+  engine.tasks[TASK] = { key: "GONE-1", title: "Compare", project: "r-gone", closed: false, works: false };
+  expect((await read()).task.projectId).toBe("r-gone");
+});
+
 it("pauses, stops and sends on the one that is named, by its key too", async () => {
   const { engine, ask } = crew();
   expect(await ask("tasks.pause", { task: "shop-9", projectId: "p-shop" })).toEqual({ status: "paused" });

@@ -27,9 +27,10 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
   /** The board has a closed task for a week. */
   const boardOf = async (group: RunningGroup): Promise<Found[]> =>
     ((await group.engine.ask("inf:tasks:board", [])) as { tasks: EngineTask[] }).tasks.map((task) => ({ group, task, projectId: projectIdOf(group, task.id) }));
+  /** Empty for work that belongs to no project; a project that is gone keeps the engine's own id, which is nobody's. */
   const projectIdOf = ({ engine, projectOf }: RunningGroup, taskId: string): string => {
     const project = engine.cards.taskOf(taskId)?.project;
-    return (project === undefined ? undefined : projectOf(project)) ?? "";
+    return project === undefined ? "" : (projectOf(project) ?? project);
   };
   const wholeOf = async ({ engine }: RunningGroup, id: string): Promise<EngineTaskWhole | null> => (await engine.ask("inf:tasks:detail", [id])) as EngineTaskWhole | null;
 

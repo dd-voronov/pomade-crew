@@ -1,5 +1,5 @@
 // npm run engine:suite -- [--sum] [--only src/core/tasks,src/shared] [--on] [--untouched] [--from <tree> --but <file,file>]
-// The engine's whole suite, in runs of one folder's files and never two at once. Each run is an `engine:test` of
+// The engine's whole suite, in runs of a few dozen files and never two at once. Each run is an `engine:test` of
 // about two and a half minutes, with a pause after it in which another worktree's run gets its turn. Every file's
 // result is written down as its run ends, in `engine/node_modules/.cache/crew-suite/<tree>/`, so a suite that was
 // stopped goes on where it was. The folders that tell most about Crew's crew come first, those of parts Crew has
@@ -101,42 +101,37 @@ function seconds(log) {
   return Number(minutes) * 60 + Number(rest);
 }
 
-/** Runs the files, a folder at a time, in as many as fit the time. */
+/** Runs the files in their order, in as many runs as fit the time. */
 async function runAll(asked, ledger, tree, nameIn = (file) => file) {
-  const folders = Map.groupBy(asked, folderOf);
-  let left = asked.length;
-  for (const [folder, all] of folders) {
-    const waiting = [...all];
-    let count = FIRST_FILES;
-    let tries = 0;
-    while (waiting.length > 0) {
-      const some = waiting.slice(0, count);
-      const { report, seconds: took, ended, byMachine } = await run(some.map(nameIn), tree);
-      if (report) {
-        const rows = resultsOf(report, some.map(nameIn)).map((row, at) => ({ ...row, file: some[at] }));
-        write(ledger, rows);
-        waiting.splice(0, some.length);
-        left -= some.length;
-        const all = (key) => rows.reduce((total, row) => total + row[key], 0);
-        console.log(`${folder}: ${some.length} files in ${Math.round(took)} s, ${all("passed")} passed, ${all("failed")} failed, ${all("skipped")} skipped, ${rows.filter(({ notLoaded }) => notLoaded).length} not loaded; ${left} files to go`);
-        count = Math.max(1, Math.min(MOST_FILES, count * 2, Math.round((some.length * RUN_SECONDS) / Math.max(took, 1))));
-        tries = 0;
-      } else if (some.length > 1) {
-        console.log(`${folder}: ${some.length} files gave no result, now in halves: ${ended.split("\n")[0]}`);
-        count = Math.ceil(some.length / 2);
-      } else if (byMachine && (tries += 1) < TRIES) {
-        console.log(`${folder}: ${some[0]} waits a minute: ${ended}`);
-        await sleep(60_000);
-      } else {
-        if (byMachine) throw new Error(`stopped at ${some[0]}: ${ended}. Start again to go on from it.`);
-        write(ledger, [{ file: some[0], passed: 0, failed: 0, skipped: 0, failures: [], unrun: ended }]);
-        waiting.shift();
-        left -= 1;
-        tries = 0;
-        console.log(`${folder}: ${some[0]} gives no result alone: ${ended.split("\n")[0]}`);
-      }
-      await sleep(PAUSE_MS);
+  const waiting = [...asked];
+  let count = FIRST_FILES;
+  let tries = 0;
+  while (waiting.length > 0) {
+    const some = waiting.slice(0, count);
+    const where = [...new Set(some.map(folderOf))].join(", ");
+    const { report, seconds: took, ended, byMachine } = await run(some.map(nameIn), tree);
+    if (report) {
+      const rows = resultsOf(report, some.map(nameIn)).map((row, at) => ({ ...row, file: some[at] }));
+      write(ledger, rows);
+      waiting.splice(0, some.length);
+      const all = (key) => rows.reduce((total, row) => total + row[key], 0);
+      console.log(`${where}: ${some.length} files in ${Math.round(took)} s, ${all("passed")} passed, ${all("failed")} failed, ${all("skipped")} skipped, ${rows.filter(({ notLoaded }) => notLoaded).length} not loaded; ${waiting.length} files to go`);
+      count = Math.max(1, Math.min(MOST_FILES, count * 2, Math.round((some.length * RUN_SECONDS) / Math.max(took, 1))));
+      tries = 0;
+    } else if (some.length > 1) {
+      console.log(`${where}: ${some.length} files gave no result, now in halves: ${ended.split("\n")[0]}`);
+      count = Math.ceil(some.length / 2);
+    } else if (byMachine && (tries += 1) < TRIES) {
+      console.log(`${some[0]} waits a minute: ${ended}`);
+      await sleep(60_000);
+    } else {
+      if (byMachine) throw new Error(`stopped at ${some[0]}: ${ended}. Start again to go on from it.`);
+      write(ledger, [{ file: some[0], passed: 0, failed: 0, skipped: 0, failures: [], unrun: ended }]);
+      waiting.shift();
+      tries = 0;
+      console.log(`${some[0]} gives no result alone: ${ended.split("\n")[0]}`);
     }
+    await sleep(PAUSE_MS);
   }
 }
 

@@ -105,7 +105,7 @@ const READS: readonly string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_M
 /** The kit's schema of the answers to a body's questions, as a card file holds them. */
 const ANSWERS = savedCardSchema.options[1].shape.answered.shape.answers;
 
-function answersOf({ answers }: Params): CardAnswered["answers"] {
+export function answersOf({ answers }: Params): CardAnswered["answers"] {
   const read = ANSWERS.safeParse(answers);
   return read.success ? read.data : invalid("answers are not the answers of a card.");
 }
@@ -118,12 +118,12 @@ function putBackOf({ putBack = [] }: Params): FileVersion[] {
   });
 }
 
-function notesOf({ notes = [] }: Params): CardNote[] {
+export function notesOf({ notes = [] }: Params): CardNote[] {
   if (!Array.isArray(notes) || notes.length > NOTES_MAX) return invalid(`notes is not a list of at most ${NOTES_MAX}.`);
   return notes.map((each) => readNote(each) ?? invalid("notes has one that is not a note on a card."));
 }
 
-const revisionOf = ({ revision }: Params): number => (Number.isInteger(revision) ? (revision as number) : invalid("revision is not a whole number."));
+export const revisionOf = ({ revision }: Params): number => (Number.isInteger(revision) ? (revision as number) : invalid("revision is not a whole number."));
 
 const answer = (value: CardList | EmitAnswer | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | ReviewAnswer | FileAnswer): JsonValue => asJson(value);
 

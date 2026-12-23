@@ -5,6 +5,7 @@ import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
 import { tellAtWork } from "./atWork";
+import { closedCards } from "./closedCards";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
@@ -76,6 +77,7 @@ export const startEngine: StartEngine = async ({
   const unlook = events.subscribe((channel) => {
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
+  const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>
@@ -85,6 +87,11 @@ export const startEngine: StartEngine = async ({
           .length,
         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
       })),
+    cards: {
+      taskOf: (id) => own.run(() => closed.taskOf(id)),
+      closed: (limit) => own.run(() => closed.closed(limit)),
+      whole: (id) => own.run(() => closed.whole(id)),
+    },
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),

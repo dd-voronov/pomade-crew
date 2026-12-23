@@ -41,7 +41,7 @@ export type Crew = {
   /** Every project of the workspace: work of the group's may be in one that has left it. */
   everywhere: readonly CrewProject[];
   crewmates: readonly Crewmate[];
-  /** Open ones, the newest first. */
+  /** Open ones: the newest first, or in the order the crew's own sessions give them. */
   waiting: readonly MateCard[];
   /** The last answered or withdrawn first. */
   answered: readonly MateCard[];
@@ -101,7 +101,7 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
     everywhere,
     // In the order they were filed, so nobody moves when another changes. What waits for somebody to start it is not of the crew.
     crewmates: crewmates.filter(({ state }) => state !== "open").sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id)),
-    waiting: cards.filter(isWaiting).sort((a, b) => b.revisedAt - a.revisedAt),
+    waiting: cards.filter(isWaiting).sort((a, b) => (a.own?.order ?? 0) - (b.own?.order ?? 0) || b.revisedAt - a.revisedAt),
     answered: cards.filter((card) => !isWaiting(card)).sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
     document,
     mate,

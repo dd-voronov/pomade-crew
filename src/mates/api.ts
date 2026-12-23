@@ -29,6 +29,8 @@ export type MateAnswer = {
   doing: string;
   /** Pomade quit in the middle of its turn, and it waits to be sent on. */
   cutOff?: true;
+  /** It works in a session of Crew's own, which no tab has. */
+  own?: true;
   /** The tab its session is open in, if any. */
   tabId?: string;
   /** The last lines with the Owner, the oldest first. */

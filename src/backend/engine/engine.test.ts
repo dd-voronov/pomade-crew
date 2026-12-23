@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
+import { NO_CARDS } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions } from "./sessions.ts";
 
@@ -60,7 +61,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       await over(start);
       running.add(start.dataDir);
-      return { facts: () => FACTS, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
+      return { facts: () => FACTS, ask: (request) => Promise.resolve(ask(start.dataDir, request)), cards: NO_CARDS, onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
     return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say, ...more }) };
@@ -190,9 +191,9 @@ describe("the engines of the groups", () => {
     const starts: EngineStart[] = [];
     const startEngine: StartEngine = (start) => {
       starts.push(start);
-      const name = start.dataDir.slice(-6);
+      const name = start.dataDir.split("/").at(-3) ?? "";
       const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
-      return Promise.resolve({ facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
+      return Promise.resolve({ facts: () => FACTS, ask: () => Promise.resolve(null), cards: NO_CARDS, onNews: () => () => {}, account, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", load: () => Promise.resolve(startEngine), pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), account: { heard: (each) => void kept.push(each), standing: () => kept }, say });
     await engines.follow([QUIZ, SHOP]);

@@ -9,6 +9,7 @@ import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
 import { Button } from "../core/Button";
+import { openSession } from "../core/openSession";
 import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
@@ -139,6 +140,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       ));
     await openTerminal(task && (await tabOfTask(host, task).catch(() => task.crewmate?.tabId)));
   };
+  /** A crewmate's by its task, else the first mate's. */
+  const goToSession = (taskId: string | undefined): void =>
+    openSession({ groupId, lane: taskId ?? "firstmate" }, { own: crew.mate.own === true, terminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)) });
   const openInProject = async ({ task }: Crewmate): Promise<string | undefined> => {
     try {
       const tabId = await tabOfTask(host, task);
@@ -160,10 +164,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       status: "ok",
       kind: card.kind,
       title: card.title,
-      by: [card.taskId === null ? "First mate" : project.name, ...(card.answerLabel === null ? [] : [card.answerLabel])].join(" · "),
+      by: fromWords(card),
       at: card.closedAt ?? card.revisedAt,
       unread: state === "open" && !answeredNow.has(revisionOf(card)) && seenOf !== undefined && seenOf[card.cardId] !== card.revision,
       withdrawn: state === "withdrawn",
+      byCrew: card.own?.byCrew,
+      news: card.own?.news,
     };
   };
   /** The next one opens in the place of a card that was answered, unless the Owner went to another popup meanwhile; what was beside the card goes. */
@@ -213,7 +219,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             popup={{
               name: card && taskId === undefined ? "First mate" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
-              onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
+              onOpenTerminal: () => goToSession(taskId),
               onConversation: () => alone && (area.current?.clientWidth ?? Infinity) < CONVERSATION_FITS && setList(false),
               terminalOff: card && agent && noTerminal(agent),
               tools: toolsFor("Put aside"),
@@ -368,6 +374,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       </div>
     </div>
   );
+}
+
+/** Whose card it is, then the answer it got; one whose answer waits says that in its place. */
+function fromWords({ taskId, project, answerLabel, own }: MateCard): string {
+  const from = own?.byCrew ? ["Crew", ...(taskId === null ? [] : [project.name])] : [taskId === null ? "First mate" : project.name];
+  return [...from, ...(answerLabel === null || own?.news ? [] : [answerLabel])].join(" · ");
 }
 
 const revisionOf = ({ project, cardId, revision }: MateCard): string => `${project.id}/${cardId}@${revision}`;

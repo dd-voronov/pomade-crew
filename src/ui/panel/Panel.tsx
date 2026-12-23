@@ -37,6 +37,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
   const { open, answered } = useMemo(() => {
     const ok = cards.filter(isOk);
     return {
+      // In the backend's order: by importance while the crew works in its own sessions, else the newest first.
       open: [...ok.filter(({ state }) => state === "open"), ...cards.filter((row) => !isOk(row))],
       answered: ok.filter(({ state }) => state !== "open").sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
     };
@@ -59,6 +60,8 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
           at: row.closedAt ?? row.revisedAt,
           unread: row.state === "open" && seen !== undefined && seen[row.cardId] !== row.revision,
           withdrawn: row.state === "withdrawn",
+          byCrew: row.own?.byCrew,
+          news: row.own?.news,
         }
       : { path: row.path, cardId: row.cardId, status: row.status };
 

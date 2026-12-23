@@ -44,7 +44,7 @@ Do not start a stopped runtime, machine, simulator or container merely to list i
 If a command might start a service, omit it and report the visibility gap.
 Match a candidate’s working folder, parent tree, recorded stop, identifier or named scratch disk against task records and evidence.
 A program whose working folder or files are in the app’s `kept/` folder, or that `kept/jobs.json` lists, is a job the captain asked to keep running after its task closed: its folder name names the task that set it up, but it is never that task’s leftover, and it is never offered to stop.
-Include the app’s named `work/worktree-trash/` folder when a candidate’s working folder points there; do not sweep other folders to find it.
+Include the app’s named `work/worktree-trash/` folder, or the `trash/` folder beside your own working copy’s `tasks/` folder, when a candidate’s working folder points there; do not sweep other folders to find it.
 A retired folder keeps its original basename with a random suffix; task temporary folders can include `<task-id>-temp-<suffix>`, and older folders can include a timestamp before the original basename.
 Treat the original task id as a lookup lead, not the random suffix; confirm it with {{tool:tasks}} and the task’s recorded paths or timeline.
 A folder name that resolves to no task has no established owner, uncertain: do not infer finished ownership or offer it just because it is in the trash.

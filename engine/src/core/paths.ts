@@ -198,7 +198,19 @@ export type AppPaths = {
   knowledgeDir: string;
 };
 
-export function appPathsFor(userData: string): AppPaths {
+/** The four folders of working copies: in the app's own data, or as a host's one folder for them holds them. */
+function copiesFolders(userData: string, copies: string | undefined) {
+  const at = (own: string, inCopies: string) =>
+    copies === undefined ? join(userData, own) : join(copies, inCopies);
+  return {
+    worktreesDir: at("worktrees", "tasks"),
+    worktreePoolDir: at("worktree-pool", "pool"),
+    worktreeSeedsDir: at("worktree-seeds", "seeds"),
+    worktreeTrashDir: at("worktree-trash", "trash"),
+  };
+}
+
+export function appPathsFor(userData: string, copies?: string): AppPaths {
   return {
     userData,
     authDir: join(userData, "auth"),
@@ -224,11 +236,8 @@ export function appPathsFor(userData: string): AppPaths {
     localDoorDir: join(userData, LOCAL_DOOR_FOLDER),
     piAgentDir: join(userData, "pi-agent"),
     crewmatesDir: join(userData, "crewmates"),
-    worktreesDir: join(userData, "worktrees"),
-    worktreeTrashDir: join(userData, "worktree-trash"),
+    ...copiesFolders(userData, copies),
     keptFilesDir: join(userData, "kept-files"),
-    worktreePoolDir: join(userData, "worktree-pool"),
-    worktreeSeedsDir: join(userData, "worktree-seeds"),
     fleetDir: join(userData, "fleet"),
     personalWorkspaceDir: join(userData, "fleet", PERSONAL_WORKSPACE_NAME),
     personalCacheDir: join(userData, "cache", "personal"),

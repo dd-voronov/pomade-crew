@@ -4,6 +4,7 @@ import { readOwnFolder } from "@core/claude/claudeAuth";
 import { nameHostClaudeFolder } from "@core/claude/hostFolder";
 import { openCheckedDatabase } from "@core/storage/db";
 import { SettingsStore } from "@core/storage/settingsStore";
+import type { HostProjects } from "@core/workspace/hostProjects";
 import { MANAGED_POLICY_KEYS } from "@shared/managedPolicy";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { afterEach, describe, expect, it } from "vitest";
@@ -75,6 +76,12 @@ describe("Crew as the core's host", () => {
     expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
   });
 
+  it("names the core the folder of its working copies, when Crew gives one", () => {
+    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+    expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");
+    expect(crewHost(given).app).not.toHaveProperty("workingCopiesDir");
+  });
+
   it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
     const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
     const folders = {
@@ -84,5 +91,12 @@ describe("Crew as the core's host", () => {
     };
     expect(crewHost({ ...started, folders }).folders).toBe(folders);
     expect(crewHost(started)).not.toHaveProperty("folders");
+  });
+
+  it("hands the core Crew's hand in the list of projects, which is Pomade's", () => {
+    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+    const projects = { closed: () => undefined } as unknown as HostProjects;
+    expect(crewHost({ ...given, projects }).projects).toBe(projects);
+    expect(crewHost(given)).not.toHaveProperty("projects");
   });
 });

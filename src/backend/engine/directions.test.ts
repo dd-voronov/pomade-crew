@@ -194,7 +194,7 @@ describe("the engines", () => {
   it("each hear a change of a list made by hand", async () => {
     const heard: string[] = [];
     const startEngine: StartEngine = ({ dataDir, directions }) => {
-      directions?.onChange(() => heard.push(`${dataDir.slice(-6)}: ${directions.read().map(({ text }) => text).join(" ")}`));
+      directions?.onChange(() => heard.push(`${/g-\w+/.exec(dataDir)?.[0]}: ${directions.read().map(({ text }) => text).join(" ")}`));
       return Promise.resolve({ facts: () => ({ models: 0, openTasks: 0, openCards: 0 }), ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), load: () => Promise.resolve(startEngine), say: () => {} });

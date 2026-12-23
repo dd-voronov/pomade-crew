@@ -1,0 +1,201 @@
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 2b9949e3382633bc70dccd1c659095f855942ed3..7079ae02855b236561829da43bf48a90c4013f69 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -51,6 +51,7 @@ import {
+   renderIntentBrief,
+   type SpawnIntent,
+ } from "./intentBrief";
++import { leavingWords } from "./leavingProjects";
+ import type { Reviews } from "./reviews";
+ import type { SettleOwners } from "./settleOwners";
+ import { describeStatus } from "./settleService";
+@@ -821,6 +822,10 @@ export class TaskIntake {
+         ...mergeFromWaits(this.options.tasks, input.shape?.merge_from),
+       ]),
+     ];
++    const leaving = leavingWords(this.options.repos, repo);
++    // The review of a task at work there, or a part of it, is that task's own.
++    if (leaving && parent?.status !== "active" && !input.shape?.review_of?.trim())
++      throw new Error(`${NOTHING_SPAWNED} ${leaving}`);
+     return {
+       repoId,
+       delivery,
+diff --git a/src/core/orchestrator/leavingProjects.test.ts b/src/core/orchestrator/leavingProjects.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b59bd7b38fa8aae9f1dfbf6b0d33ae71d6d947c
+--- /dev/null
++++ b/src/core/orchestrator/leavingProjects.test.ts
+@@ -0,0 +1,65 @@
++/**
++ * A project the host took from this crew (`HostProjects.closed`): what is at
++ * work there goes on, a review of it included, and nothing new is filed or started.
++ */
++
++import { beforeEach, expect, it, vi } from "vitest";
++import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
++import type { HostProjects } from "../workspace/hostProjects";
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++beforeEach(() => {
++  vi.useRealTimers();
++});
++
++const WAIT = { timeout: 8_000, interval: 25 };
++const MOVED = "The captain moved it to the group Shops.";
++
++it("lets no new work into a project that left, and the work there go on", async () => {
++  const crewmate = fakeCrewmate();
++  const h = setup(crewmate, { realWorkspace: true });
++  let closed: string | undefined;
++  vi.spyOn(h.repos, "hostProjects", "get").mockReturnValue({
++    closed: () => closed,
++  } as unknown as HostProjects);
++  const { repo } = await h.repos.setup({ kind: "init", name: "quizlab" });
++  const spawn = async (title: string, more: { parent?: string } = {}) => {
++    const task = await h.supervisor.intake.commission({
++      title,
++      intent: { goal: title, userWords: title, constraints: [] },
++      repoId: repo.id,
++      ...more,
++    });
++    await task.started;
++    return task.taskId;
++  };
++  const first = await spawn("Draw the quiz page");
++  await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1), WAIT);
++  const planned = h.supervisor.intake.plan({
++    title: "Sort the questions",
++    intent: { goal: "Sort the questions", userWords: "Sort them", constraints: [] },
++    repoId: repo.id,
++  });
++
++  closed = MOVED;
++  await expect(spawn("Add a score")).rejects.toThrow(`quizlab takes no new work. ${MOVED}`);
++  await h.supervisor.starts.dispatchQueuedTask(planned.id);
++  expect(h.tasks.get(planned.id)?.status).toBe("open");
++  expect(h.tasks.get(planned.id)?.shape?.placement_wait?.words).toContain(MOVED);
++  expect(crewmate.promptCalls).toHaveLength(1);
++  expect(h.tasks.get(first)?.status).toBe("active");
++
++  const part = await spawn("Check the quiz page", { parent: first });
++  await vi.waitFor(() => expect(h.tasks.get(part)?.status).toBe("active"), WAIT);
++
++  closed = undefined;
++  await h.supervisor.starts.dispatchQueuedTask(planned.id);
++  await vi.waitFor(() => expect(h.tasks.get(planned.id)?.status).toBe("active"), WAIT);
++  await h.supervisor.disposeAll();
++}, 60_000);
+diff --git a/src/core/orchestrator/leavingProjects.ts b/src/core/orchestrator/leavingProjects.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..909165bf7bd525e542a15e8041bdeb9115a4a795
+--- /dev/null
++++ b/src/core/orchestrator/leavingProjects.ts
+@@ -0,0 +1,38 @@
++import type { RepoView } from "@shared/repos";
++import type { TaskRecord } from "../storage/taskRecords";
++import type { RepoRegistry } from "../workspace/repoRegistry";
++import type { CrewCore } from "./crewCore";
++import { waitFor } from "./folderProjectWork";
++
++/**
++ * A project the host's list no longer gives this crew (`HostProjects.closed`),
++ * which stays here while tasks are planned or at work in it: those at work end
++ * with the first mate they have, their reviews and parts included, and nothing
++ * new starts.
++ */
++
++/** Why no new work starts there, a sentence with the project's name. */
++export function leavingWords(
++  repos: Pick<RepoRegistry, "hostProjects">,
++  repo: RepoView | undefined,
++): string | undefined {
++  if (!repo || repo.kind === "personal") return undefined;
++  const why = repos.hostProjects?.closed(repo.path);
++  return why === undefined ? undefined : `${repo.name} takes no new work. ${why}`;
++}
++
++/** Whether a start waits there. One somebody asked for is refused with the reason. */
++export function heldForLeaving(
++  core: CrewCore,
++  before: TaskRecord,
++  asked: boolean,
++  ignoreAsk: boolean,
++): boolean {
++  const repo = before.repoId ? core.options.repos.get(before.repoId) : undefined;
++  const words = leavingWords(core.options.repos, repo);
++  if (words === undefined) return false;
++  const parent = before.parentId ? core.options.tasks.get(before.parentId) : undefined;
++  if (parent?.status === "active") return false;
++  if (asked) throw new Error(words);
++  return waitFor(core, before, ignoreAsk, words);
++}
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index a72542afa22735bc642d3566a49ab1455c713589..45e5328cd6a013df9d5025974dc4d18ed783fd51 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -53,6 +53,7 @@ import {
+ } from "./intentBrief";
+ import { unnamedBackgroundWork } from "./jobWakes";
+ import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
++import { heldForLeaving } from "./leavingProjects";
+ import { namedModelDiffers, namedModelServed } from "./namedModel";
+ import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
+ import { heldForGo, keepAskedGo } from "./readyGo";
+@@ -1281,6 +1282,8 @@ export class CrewStarts {
+         options.ignoreAsk ||
+         lost?.ignoreAsk === true ||
+         record.shape?.placement_fallback_accepted === true;
++      // Nothing new starts in a project the host took from this crew.
++      if (heldForLeaving(this.core, record, options.requested !== undefined, ignoreAsk)) return;
+       // Before Automatic reserves a computer for a part that cannot start.
+       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
+       // Nor for one whose source's work is still on its way home.
+diff --git a/src/core/workspace/hostProjects.test.ts b/src/core/workspace/hostProjects.test.ts
+index 3996455777f7aa83f09d794cab1165dc903f8134..16163455187f95a072b766450eabcb5bfe5482e2 100644
+--- a/src/core/workspace/hostProjects.test.ts
++++ b/src/core/workspace/hostProjects.test.ts
+@@ -8,7 +8,7 @@ import { existsSync, mkdirSync } from "node:fs";
+ import { basename, join, resolve } from "node:path";
+ import type { Card } from "@shared/cards";
+ import type { RepoPolicyPatch, RepoSetupSpec } from "@shared/repos";
+-import { beforeEach, describe, expect, it, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
+ import type { CoreDispatch } from "../dispatcher";
+ import { openInMemoryDatabase } from "../storage/db";
+@@ -36,6 +36,7 @@ beforeEach(() => {
+   vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+   vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+ });
++afterEach(() => vi.unstubAllEnvs());
+ 
+ /** A host over a folder of projects. What it makes is on the core's list before it answers. */
+ function world() {
+@@ -73,6 +74,7 @@ function world() {
+       return () => presses.delete(press);
+     },
+     unfinished: () => [...presses],
++    closed: () => undefined,
+     words: { setup: SETUP, fixed: FIXED },
+   };
+   const registry = new RepoRegistry(openInMemoryDatabase(), join(root, "fleet"), {
+diff --git a/src/core/workspace/hostProjects.ts b/src/core/workspace/hostProjects.ts
+index 096aad333e0feaa11b3ca32eeb933c62750fb10c..b1e7500d3daf5a88d740183c577bb42114635ae8 100644
+--- a/src/core/workspace/hostProjects.ts
++++ b/src/core/workspace/hostProjects.ts
+@@ -44,6 +44,8 @@ export type HostProjects = {
+   pressed: (press: SetupPress) => () => void;
+   /** The presses a stop cut short. */
+   unfinished: () => readonly SetupPress[];
++  /** Why no new work starts in the project at `path`, a sentence: it is not this crew's any more. */
++  closed: (path: string) => string | undefined;
+   /** For the first mate: how to propose a project, and why none is removed, renamed or moved here. */
+   words: { setup: string; fixed: string };
+ };

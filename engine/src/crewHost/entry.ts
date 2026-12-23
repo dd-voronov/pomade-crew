@@ -14,6 +14,7 @@ const BUILT = fileURLToPath(new URL(".", import.meta.url));
 /** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
 export const startEngine: StartEngine = async ({
   dataDir,
+  copiesDir,
   claudeFolder,
   version,
   texts,
@@ -22,6 +23,7 @@ export const startEngine: StartEngine = async ({
   restartHold,
   landing,
   folders,
+  projects,
 }) => {
   readyProcess(claudeFolder);
   const own = new OwnCore();
@@ -34,6 +36,7 @@ export const startEngine: StartEngine = async ({
     firstStart(dataDir, claudeFolder);
     const host = crewHost({
       dataDir,
+      copiesDir,
       version,
       built: BUILT,
       say,
@@ -41,6 +44,7 @@ export const startEngine: StartEngine = async ({
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(folders ? { folders } : {}),
+      ...(projects ? { projects } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },

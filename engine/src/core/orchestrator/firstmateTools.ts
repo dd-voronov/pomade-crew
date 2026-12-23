@@ -988,6 +988,7 @@ export function buildFirstmateTools(
         : { status: "unavailable", message: "Correction cases are not connected." },
     ),
     ...createAppTools({
+      hostProjects: host.options.repos.hostProjects,
       ...(host.options.platform ? { platform: host.options.platform } : {}),
       ...(host.options.installedKeys ? { installedKeys: host.options.installedKeys } : {}),
       ...(host.options.runbooks ? { runbooks: host.options.runbooks } : {}),

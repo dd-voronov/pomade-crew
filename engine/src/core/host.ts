@@ -41,6 +41,12 @@ export type HostAppInfo = {
   readonly packaged: boolean;
   /** Root the core stores everything under (see paths.ts). */
   readonly userDataDir: string;
+  /**
+   * The one folder for every working copy, on the volume of `userDataDir`:
+   * `tasks`, `pool`, `seeds` and `trash` in it (`appPathsFor`). Absent, they
+   * are folders of `userDataDir`.
+   */
+  readonly workingCopiesDir?: string;
   /** The app bundle root, for resolving the packaged self-source tree. */
   readonly appDir: string;
   /** The packaged resources root the self-source bundle sits under. */
@@ -963,6 +969,8 @@ export type HostCapabilities = {
    * same entry with Node. Absent, no panel's background work runs.
    */
   readonly panelProcess?: HostChildSpawner;
+  /** Its own list of projects, which this core's follows; absent, the core's list is the list. */
+  readonly projects?: import("./workspace/hostProjects").HostProjects;
   /**
    * Starts the process one file the files command copies is set aside in
    * (src/core/files/setAsideProcess.ts, docs/files.md "How a copy

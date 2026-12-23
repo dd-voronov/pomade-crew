@@ -169,7 +169,7 @@ export async function createServices(
   } = {},
 ): Promise<CoreServices> {
   const startTimings = new StartTimings();
-  const paths = appPathsFor(host.app.userDataDir);
+  const paths = appPathsFor(host.app.userDataDir, host.app.workingCopiesDir);
   // Refuse before account warming, shell probes, counters or any service writes.
   assertSavedDataCompatible(paths.userData);
   startTimings.mark("saved-data-check");
@@ -290,6 +290,7 @@ export async function createServices(
     policy,
     knownHosts,
     startTimings,
+    ...(host.projects ? { hostProjects: host.projects } : {}),
   });
   // The app's own sign-ins and forges where projects live (docs/forge.md).
   // The wait before an act that cannot be taken back, which the copies on

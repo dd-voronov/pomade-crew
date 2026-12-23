@@ -1,0 +1,803 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index b1faffdb7865de8062ffc69faf495df00275bf45..512cfb35250f16a35ceae12f3047085d195aa90e 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -946,6 +946,8 @@ export type HostCapabilities = {
+    * same entry with Node. Absent, no panel's background work runs.
+    */
+   readonly panelProcess?: HostChildSpawner;
++  /** Its own list of projects, which this core's follows; absent, the core's list is the list. */
++  readonly projects?: import("./workspace/hostProjects").HostProjects;
+   /**
+    * Starts the process one file the files command copies is set aside in
+    * (src/core/files/setAsideProcess.ts, docs/files.md "How a copy
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 1e91776d87c78a45408ba94994a944e135af914e..c0166b594d85e2f0b3f7e91d6f3badadd1ae622a 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -988,6 +988,7 @@ export function buildFirstmateTools(
+         : { status: "unavailable", message: "Correction cases are not connected." },
+     ),
+     ...createAppTools({
++      hostProjects: host.options.repos.hostProjects,
+       ...(host.options.platform ? { platform: host.options.platform } : {}),
+       ...(host.options.installedKeys ? { installedKeys: host.options.installedKeys } : {}),
+       ...(host.options.runbooks ? { runbooks: host.options.runbooks } : {}),
+diff --git a/src/core/pi/appTools.ts b/src/core/pi/appTools.ts
+index 70bdc2a1c1a4db3af2822ea6c4d6da125c44c91d..c6a0f74fe96c81398aff513219f8a4d8b6154e82 100644
+--- a/src/core/pi/appTools.ts
++++ b/src/core/pi/appTools.ts
+@@ -33,6 +33,7 @@ import type { CoreDispatch } from "../dispatcher";
+ import { renderSignInRefusal, SignInRequiredError } from "../forge";
+ import { DIRECTION_HEARD_FIELD_REFUSAL } from "../orchestrator/captainOverrides";
+ import { boundTool, stringEnum } from "../session/tools";
++import { type HostProjects, hostedLine, hostedRefusal } from "../workspace/hostProjects";
+ import { appReadList, type ReadHost, runAppRead, windowComputer } from "./appReads";
+ import { listSurfaces } from "./personalizeTool";
+ 
+@@ -45,6 +46,8 @@ export type AppToolsDelegate = {
+    * at any wake; answers what the Firstmate is told, or throws a refusal.
+    */
+   propose?: (action: ActionName, value: unknown) => Promise<string>;
++  /** The host's own list of projects, whose words stand for the lines that would change this one. */
++  hostProjects?: HostProjects | undefined;
+   changeProject?: (action: ActionName, value: unknown, actor: ActionActor) => Promise<string>;
+   actor: () => Extract<ActionActor, { kind: "firstmate" }>;
+   /**
+@@ -358,7 +361,13 @@ export function createAppTools(delegate: AppToolsDelegate) {
+                       ...delegate.actor(),
+                       evidence: "permission preview",
+                     }),
+-                  line: seatWords(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
++                  line: seatWords(
++                    hostedLine(
++                      delegate.hostProjects,
++                      name,
++                      line.lineOn?.(delegate.platform ?? "darwin") ?? line.line,
++                    ),
++                  ),
+                   valueSchema: line.value.toJSONSchema(),
+                   // A window's own setting: app_change's computer names which window.
+                   ...(line.change && isWindowChannel(line.change) ? { window: true } : {}),
+@@ -399,6 +408,8 @@ export function createAppTools(delegate: AppToolsDelegate) {
+         try {
+           const action = params.action as ActionName;
+           if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
++          const hosted = hostedRefusal(delegate.hostProjects, action, params.value);
++          if (hosted) return { text: hosted };
+           // A proposal changes nothing, so any wake may make one: only the
+           // captain's click on the host's card runs the change.
+           if (ACTIONS[action].proposes)
+diff --git a/src/core/runbooks/homeRunbooks.ts b/src/core/runbooks/homeRunbooks.ts
+index 5bcff39df83a9fe0680c6b71ef2934afe76354df..898256c6d5feb10af3258abf55f97de45d311d85 100644
+--- a/src/core/runbooks/homeRunbooks.ts
++++ b/src/core/runbooks/homeRunbooks.ts
+@@ -21,6 +21,7 @@ import { Runbooks } from "./runbooks";
+  * and active batch offers are ready before forges stamp the projects.
+  */
+ export async function startHomeRunbooks({
++  hostProjects,
+   db,
+   host,
+   paths,
+@@ -39,6 +40,7 @@ export async function startHomeRunbooks({
+   policy: Pick<ManagedPolicyOwner, "current" | "subscribe">;
+   knownHosts: () => KnownForgeHost[];
+   startTimings: Pick<StartTimings, "mark">;
++  hostProjects?: HostCapabilities["projects"];
+ }) {
+   const settings = new SettingsStore(db, desktopConventions(host.app.platform).dictationKey);
+   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
+@@ -99,6 +101,7 @@ export async function startHomeRunbooks({
+   policy.subscribe(() => runbooks.policyChanged());
+   startTimings.mark("settings-runbooks");
+   const repos = new RepoRegistry(db, paths.fleetDir, {
++    ...(hostProjects ? { hostProjects } : {}),
+     settings,
+     appDataDir: paths.userData,
+     knownHosts,
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 35a93593ca0380cb89c181f8fc173f01446574e5..419267ddfe7266e1f651c4e433e221386c83d8b0 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -288,6 +288,7 @@ export async function createServices(
+     policy,
+     knownHosts,
+     startTimings,
++    ...(host.projects ? { hostProjects: host.projects } : {}),
+   });
+   // The app's own sign-ins and forges where projects live (docs/forge.md).
+   // The wait before an act that cannot be taken back, which the copies on
+diff --git a/src/core/workspace/hostProjects.test.ts b/src/core/workspace/hostProjects.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a37cb279f86325568aded274ca3a1f63a077133
+--- /dev/null
++++ b/src/core/workspace/hostProjects.test.ts
+@@ -0,0 +1,251 @@
++/**
++ * Projects where the host keeps the list (`HostProjects`): the first mate's
++ * card asks for a project of the host's, the press makes it there once, over a
++ * stop of the app too, and no action of the first mate's changes the list here.
++ */
++
++import { existsSync, mkdirSync } from "node:fs";
++import { basename, join, resolve } from "node:path";
++import type { Card } from "@shared/cards";
++import type { RepoPolicyPatch, RepoSetupSpec } from "@shared/repos";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { CoreDispatch } from "../dispatcher";
++import { openInMemoryDatabase } from "../storage/db";
++import { git } from "./git";
++import {
++  type HostProjectAsk,
++  type HostProjects,
++  hostedLine,
++  hostedRefusal,
++  type SetupPress,
++} from "./hostProjects";
++import { type ProjectSetupFacts, ProjectSetups } from "./projectSetups";
++import { RepoRegistry } from "./repoRegistry";
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++const SETUP = "Propose a folder of the workspace.";
++const FIXED = "Projects are changed in the host.";
++
++beforeEach(() => {
++  vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
++  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
++});
++
++/** A host over a folder of projects. What it makes is on the core's list before it answers. */
++function world() {
++  const root = scratchDir("crew-host-projects-");
++  const presses = new Set<SetupPress>();
++  const created: HostProjectAsk[] = [];
++  let refusal: string | undefined;
++  let notReady: string | undefined;
++  const host: HostProjects = {
++    check: async (ask) => {
++      const path = resolve(root, ask.path);
++      if (basename(path) === "taken") throw new Error("Another project has that folder.");
++      const isNew = !existsSync(path);
++      const hasGit = ask.git ?? isNew;
++      return {
++        path,
++        name: ask.name ?? basename(path),
++        isNew,
++        git: hasGit,
++        hasGit,
++        proposed: { delivery: "local-only", rigor: "reviewed" },
++        facts: { folder: ask.path, git: hasGit ? "A new repository" : "None" },
++      };
++    },
++    create: async (ask) => {
++      created.push(ask);
++      if (refusal) throw new Error(refusal);
++      mkdirSync(ask.path, { recursive: true });
++      if (ask.git !== false) await git(ask.path, ["init", "-q", "-b", "main"]);
++      await registry.setup({ kind: "adopt", path: ask.path, name: ask.name });
++      return notReady;
++    },
++    pressed: (press) => {
++      presses.add(press);
++      return () => presses.delete(press);
++    },
++    unfinished: () => [...presses],
++    words: { setup: SETUP, fixed: FIXED },
++  };
++  const registry = new RepoRegistry(openInMemoryDatabase(), join(root, "fleet"), {
++    hostProjects: host,
++  });
++  const cards: Omit<Card, "author" | "priority" | "status" | "createdAt">[] = [];
++  const told: ProjectSetupFacts[] = [];
++  const requests: string[] = [];
++  const dispatch = (async (request: string, args: unknown[]) => {
++    requests.push(request);
++    if (request === "inf:repos:setup") return registry.setup(args[0] as RepoSetupSpec);
++    return registry.configure(args[0] as string, args[1] as RepoPolicyPatch);
++  }) as unknown as CoreDispatch;
++  const start = () => {
++    const setups = new ProjectSetups({
++      repos: registry,
++      devices: () => [],
++      raiseCard: (card) => cards.push(card),
++      tell: (facts) => told.push(facts),
++      broadcast: () => undefined,
++    });
++    setups.bindDispatch(dispatch);
++    return setups;
++  };
++  const addArg = () => {
++    const effect = cards.at(-1)?.actions.find(({ id }) => id === "add")?.effect;
++    return effect?.kind === "host" ? effect.arg : undefined;
++  };
++  return {
++    root,
++    registry,
++    cards,
++    told,
++    requests,
++    created,
++    presses,
++    start,
++    addArg,
++    refuse: (words: string | undefined) => {
++      refusal = words;
++    },
++    leaveUnready: (words: string) => {
++      notReady = words;
++    },
++  };
++}
++
++describe("a project where the host keeps the list", () => {
++  it("is asked for on a card with the host's words, and made there at the press", async () => {
++    const at = world();
++    const setups = at.start();
++    await setups.propose({ kind: "adopt", path: "quizlab", name: "Quiz Lab", work: "a quiz page" });
++    const body = at.cards[0]?.body ?? "";
++    expect(body).toContain("quizlab");
++    expect(body).toContain("A new repository");
++    expect(body).not.toContain("runs_on");
++    expect(at.created).toEqual([]);
++    expect(existsSync(join(at.root, "quizlab"))).toBe(false);
++
++    await setups.add(at.addArg());
++    expect(at.created).toMatchObject([
++      { path: join(at.root, "quizlab"), name: "Quiz Lab", git: true, isNew: true },
++    ]);
++    const [repo] = at.registry.list();
++    expect(repo).toMatchObject({
++      name: "Quiz-Lab",
++      path: join(at.root, "quizlab"),
++      delivery: "local-only",
++      rigor: "reviewed",
++    });
++    expect(at.told).toMatchObject([{ outcome: "added", repoId: repo?.id, work: "a quiz page" }]);
++    expect(at.presses.size).toBe(0);
++  });
++
++  it("runs a project with an address on this computer, also when it gets one later", async () => {
++    const { registry, root } = world();
++    const setUp = async (name: string, address: string | undefined) => {
++      const path = join(root, name);
++      mkdirSync(path, { recursive: true });
++      await git(path, ["init", "-q", "-b", "main"]);
++      if (address) await git(path, ["remote", "add", "origin", address]);
++      return { path, repo: (await registry.setup({ kind: "adopt", path, name })).repo };
++    };
++    const one = await setUp("one", "https://example.com/one.git");
++    expect(one.repo.origin).toBe("https://example.com/one.git");
++    expect(one.repo.runsOn).toBeNull();
++    const two = await setUp("two", undefined);
++    const later = await registry.configure(two.repo.id, { origin: "https://example.com/two.git" });
++    expect(later.origin).toBe("https://example.com/two.git");
++    expect(later.runsOn).toBeNull();
++  });
++
++  it("offers no settings for a folder that stays without git", async () => {
++    const at = world();
++    mkdirSync(join(at.root, "recipes"));
++    await at.start().propose({ kind: "adopt", path: "recipes", git: false });
++    expect(at.cards[0]?.body).toContain("None");
++    expect(at.cards[0]?.body).not.toContain('type="radio"');
++  });
++
++  it("refuses what the host refuses, and a clone or a bare name in the host's words", async () => {
++    const at = world();
++    const setups = at.start();
++    await expect(setups.propose({ kind: "adopt", path: "taken" })).rejects.toThrow(
++      "Another project has that folder.",
++    );
++    await expect(setups.propose({ kind: "init", name: "quizlab" })).rejects.toThrow(SETUP);
++    await expect(
++      setups.propose({
++        kind: "batch",
++        projects: [
++          { kind: "adopt", path: "one" },
++          { kind: "clone", origin: "https://example.com/two.git" },
++        ],
++      }),
++    ).rejects.toThrow(SETUP);
++    expect(at.cards).toEqual([]);
++  });
++
++  it("makes each ticked project of a batch", async () => {
++    const at = world();
++    const setups = at.start();
++    await setups.propose({
++      kind: "batch",
++      projects: [
++        { kind: "adopt", path: "one" },
++        { kind: "adopt", path: "two" },
++      ],
++    });
++    await setups.add(at.addArg());
++    expect(at.registry.list().map(({ name }) => name)).toEqual(["one", "two"]);
++    expect(at.told).toMatchObject([{ rows: [{ outcome: "added" }, { outcome: "added" }] }]);
++  });
++
++  it("tells the first mate why the host made none", async () => {
++    const at = world();
++    const setups = at.start();
++    await setups.propose({ kind: "adopt", path: "quizlab" });
++    at.refuse("The disk is full.");
++    await setups.add(at.addArg());
++    expect(at.told).toMatchObject([{ outcome: "failed", reason: "The disk is full." }]);
++    expect(at.presses.size).toBe(0);
++  });
++
++  it("tells the first mate what of the project is not ready", async () => {
++    const at = world();
++    const setups = at.start();
++    await setups.propose({ kind: "adopt", path: "quizlab" });
++    at.leaveUnready("It has no first commit.");
++    await setups.add(at.addArg());
++    expect(at.told).toMatchObject([{ outcome: "added", reason: "It has no first commit." }]);
++  });
++
++  it("goes on at the next start with a press a stop cut short", async () => {
++    const at = world();
++    await at.start().propose({ kind: "adopt", path: "quizlab" });
++    at.presses.add({ arg: at.addArg() ?? "", answers: [{ name: "care", values: ["quick"], changed: true }] });
++    at.start();
++    await vi.waitFor(() => expect(at.told).toMatchObject([{ outcome: "added" }]));
++    expect(at.registry.list()).toMatchObject([{ name: "quizlab", rigor: "quick" }]);
++  });
++
++  it("has the host's words for the actions that would change the list", () => {
++    const host = { words: { setup: SETUP, fixed: FIXED } } as HostProjects;
++    expect(hostedLine(host, "project-setup", "own")).toBe(SETUP);
++    expect(hostedLine(host, "project-remove", "own")).toBe(FIXED);
++    expect(hostedLine(host, "project-settings", "own")).toBe(`own ${FIXED}`);
++    expect(hostedLine(undefined, "project-setup", "own")).toBe("own");
++    expect(hostedRefusal(host, "project-remove", { repoId: "r" })).toBe(FIXED);
++    expect(hostedRefusal(host, "project-settings", { changes: { name: "x" } })).toBe(FIXED);
++    expect(hostedRefusal(host, "project-settings", { changes: { rigor: "quick" } })).toBe(
++      undefined,
++    );
++    expect(hostedRefusal(undefined, "project-remove", { repoId: "r" })).toBe(undefined);
++  });
++});
+diff --git a/src/core/workspace/hostProjects.ts b/src/core/workspace/hostProjects.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..096aad333e0feaa11b3ca32eeb933c62750fb10c
+--- /dev/null
++++ b/src/core/workspace/hostProjects.ts
+@@ -0,0 +1,90 @@
++import type { ActionName } from "@shared/actions";
++import type { CardAnswer } from "@shared/cards";
++import type { RepoDelivery, RepoSetupCheck, RepoSetupSpec, RepoView } from "@shared/repos";
++import type { Rigor } from "@shared/rigor";
++import type { RepoRegistry } from "./repoRegistry";
++
++/** A folder that is asked for as a project; `path` as it was said until the host has looked at it. */
++export type HostProjectAsk = Extract<RepoSetupSpec, { kind: "adopt" }>;
++
++/** What the host would make of it. */
++export type HostProjectFound = {
++  /** Whole, as the host will name it to the core. */
++  path: string;
++  /** The project's name in the host. */
++  name: string;
++  /** The folder is not there yet, and is made with the project. */
++  isNew: boolean;
++  /** A repository is started there. */
++  git: boolean;
++  /** The project gets a repository, or has one: its work is delivered. */
++  hasGit: boolean;
++  /** What the card starts with when the first mate suggests nothing. */
++  proposed: { delivery: RepoDelivery; rigor: Rigor };
++  /** The card's words on the folder and on git there. */
++  facts: { folder: string; git: string };
++};
++
++/** The captain's press on a setup card. */
++export type SetupPress = { arg: string; answers?: readonly CardAnswer[] };
++
++/**
++ * A host that keeps the list of projects itself, for all its apps. It adds
++ * its projects here and takes them away, through the requests Settings has;
++ * the first mate's setup card then asks for a project of the host's, and
++ * nothing here removes, renames or moves one. Without it the core's own list
++ * is the list.
++ */
++export type HostProjects = {
++  /** Looks and changes nothing; throws why it cannot be, a sentence. */
++  check: (ask: HostProjectAsk) => Promise<HostProjectFound>;
++  /** Makes it after the captain's press, once however often it is asked, and has it on the core's list before it answers. Gives what of it is not ready yet, a sentence. */
++  create: (ask: HostProjectAsk) => Promise<string | undefined>;
++  /** Keeps a press over a stop of the app, until what it gives is called. */
++  pressed: (press: SetupPress) => () => void;
++  /** The presses a stop cut short. */
++  unfinished: () => readonly SetupPress[];
++  /** For the first mate: how to propose a project, and why none is removed, renamed or moved here. */
++  words: { setup: string; fixed: string };
++};
++
++/** A setup check of a host's project, with what its card says in place of the core's own facts. */
++export type HostedCheck = Exclude<RepoSetupCheck, { existing: RepoView }> & {
++  hosted?: Pick<HostProjectFound, "hasGit" | "proposed" | "facts">;
++};
++
++/** The host's look at a proposed project, as the setup card takes it. */
++export async function hostedSetup(
++  host: HostProjects,
++  repos: Pick<RepoRegistry, "check" | "chosenPlace">,
++  asked: RepoSetupSpec,
++): Promise<{ spec: HostProjectAsk; checked: { existing: RepoView } | HostedCheck }> {
++  if (asked.kind !== "adopt") throw new Error(host.words.setup);
++  const { path, name, isNew, git, ...hosted } = await host.check(asked);
++  const spec: HostProjectAsk = { ...asked, path, name, git, isNew };
++  const checked = isNew
++    ? { origin: null, host: null, ...repos.chosenPlace(spec) }
++    : await repos.check(spec);
++  if ("existing" in checked) return { spec, checked };
++  return { spec, checked: { ...checked, name, startsGit: false, hosted } };
++}
++
++/** An action's line for the first mate, where the host has the projects. */
++export function hostedLine(host: HostProjects | undefined, action: ActionName, line: string) {
++  if (!host) return line;
++  if (action === "project-setup") return host.words.setup;
++  if (action === "project-remove") return host.words.fixed;
++  return action === "project-settings" ? `${line} ${host.words.fixed}` : line;
++}
++
++/** Why the first mate's change of a project is not made here. */
++export function hostedRefusal(
++  host: HostProjects | undefined,
++  action: ActionName,
++  value: unknown,
++): string | undefined {
++  if (action === "project-remove") return host?.words.fixed;
++  if (action !== "project-settings") return undefined;
++  const changes = (value as { changes?: { name?: unknown; path?: unknown } } | undefined)?.changes;
++  return changes?.name === undefined && changes?.path === undefined ? undefined : host?.words.fixed;
++}
+diff --git a/src/core/workspace/projectSetups.ts b/src/core/workspace/projectSetups.ts
+index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..b6223e516945716dad68275f9b57c09680febf28 100644
+--- a/src/core/workspace/projectSetups.ts
++++ b/src/core/workspace/projectSetups.ts
+@@ -25,7 +25,6 @@ import {
+   SETUP_CARD_WORDS as WORDS,
+   workTitleText,
+ } from "@shared/projectSetup";
+-import type { RepoSetupCheck } from "@shared/repos";
+ import {
+   BATCH_HOST_REFUSAL,
+   BATCHES_OFF_REFUSAL,
+@@ -48,6 +47,7 @@ import type { CoreDispatch } from "../dispatcher";
+ import { renderSignInRefusal, SignInRequiredError } from "../forge";
+ import { escapeCardText } from "../orchestrator/cardText";
+ import type { WakeFacts } from "../orchestrator/wakes";
++import { type HostedCheck, hostedSetup } from "./hostProjects";
+ import { type LocatedProject, locateProject } from "./projectLocator";
+ import type { RepoRegistry } from "./repoRegistry";
+ 
+@@ -68,7 +68,8 @@ import type { RepoRegistry } from "./repoRegistry";
+ export type ProjectSetupFacts = Extract<WakeFacts, { kind: "project-setup" }>;
+ 
+ export type ProjectSetupsOptions = {
+-  repos: Pick<RepoRegistry, "check" | "batchesOffered" | "list">;
++  repos: Pick<RepoRegistry, "check" | "batchesOffered" | "list"> &
++    Partial<Pick<RepoRegistry, "hostProjects" | "chosenPlace">>;
+   /** Every device on the list; the card offers the computers that run work. */
+   devices: () => readonly DeviceView[];
+   raiseCard: (card: Omit<Card, "author" | "priority" | "status" | "createdAt">) => void;
+@@ -148,6 +149,10 @@ export class ProjectSetups {
+   /** The core's dispatcher, which the setup runs through as Settings' does. */
+   bindDispatch(dispatch: CoreDispatch): void {
+     this.dispatch = dispatch;
++    for (const { arg, answers } of this.options.repos.hostProjects?.unfinished() ?? [])
++      this.add(arg, answers).catch((error: unknown) =>
++        console.warn("[crew] a project's setup was not finished:", error),
++      );
+   }
+ 
+   /**
+@@ -164,13 +169,15 @@ export class ProjectSetups {
+     const { delivery, autonomy, rigor, runsOn: runsOnAsk, work, ...asked } = parsed;
+     // A relative path reads from the home folder, as the captain would say it
+     // (docs/fleet.md, "A folder that is not there").
++    const hosted = await this.hosted(asked);
+     const spec: RepoSetupSpec =
+-      asked.kind === "adopt"
++      hosted?.spec ??
++      (asked.kind === "adopt"
+         ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
+-        : asked;
+-    if (spec.kind === "adopt" && !isFolder(spec.path))
++        : asked);
++    if (!hosted && spec.kind === "adopt" && !isFolder(spec.path))
+       throw new Error(this.missingFolder(spec.path, home));
+-    const checked = await this.options.repos.check(spec);
++    const checked = hosted?.checked ?? (await this.options.repos.check(spec));
+     if ("existing" in checked) {
+       if (checked.existing.kind === "personal")
+         throw new Error("Your personal workspace is already managed and cannot be added here.");
+@@ -181,6 +188,13 @@ export class ProjectSetups {
+     return await this.raise(spec, checked, { delivery, autonomy, rigor, runsOn: runsOnAsk, work });
+   }
+ 
++  /** Where the host has the projects, its look at one; nothing where the core has them. */
++  private async hosted(asked: RepoSetupSpec) {
++    const { hostProjects, chosenPlace } = this.options.repos;
++    if (!hostProjects || !chosenPlace) return undefined;
++    return hostedSetup(hostProjects, this.options.repos as RepoRegistry, asked);
++  }
++
+   private async proposeBatch(
+     proposal: BatchProjectSetupProposal,
+     home: string,
+@@ -196,17 +210,25 @@ export class ProjectSetups {
+     for (const entry of proposal.projects) {
+       const { delivery, autonomy, rigor, runsOn: runsOnAsk, note, ...asked } = entry;
+       const label = entryLabel(asked);
++      let hosted: Awaited<ReturnType<ProjectSetups["hosted"]>>;
++      try {
++        hosted = await this.hosted(asked);
++      } catch (error) {
++        refusals.push(`${label}: ${errorText(error)}`);
++        continue;
++      }
+       const spec: RepoSetupSpec =
+-        asked.kind === "adopt"
++        hosted?.spec ??
++        (asked.kind === "adopt"
+           ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
+-          : asked;
+-      if (spec.kind === "adopt" && !isFolder(spec.path)) {
++          : asked);
++      if (!hosted && spec.kind === "adopt" && !isFolder(spec.path)) {
+         refusals.push(`${label}: ${this.missingFolder(spec.path, home)}`);
+         continue;
+       }
+-      let checked: Awaited<ReturnType<ProjectSetupsOptions["repos"]["check"]>>;
++      let checked: { existing: RepoView } | CheckedProjectSetup;
+       try {
+-        checked = await this.options.repos.check(spec);
++        checked = hosted?.checked ?? (await this.options.repos.check(spec));
+       } catch (error) {
+         refusals.push(`${label}: ${errorText(error)}`);
+         continue;
+@@ -317,8 +339,10 @@ export class ProjectSetups {
+    * is. The first mate never asked, so it hears nothing of the answer.
+    */
+   async offerFolder(path: string): Promise<FolderOffer> {
+-    const spec: RepoSetupSpec = { kind: "adopt", path: resolve(path) };
+-    const checked = await this.options.repos.check(spec);
++    const asked: RepoSetupSpec = { kind: "adopt", path: resolve(path) };
++    const hosted = await this.hosted(asked);
++    const spec = hosted?.spec ?? asked;
++    const checked = hosted?.checked ?? (await this.options.repos.check(spec));
+     if ("existing" in checked) {
+       if (checked.existing.kind === "personal")
+         throw new Error("Your personal workspace is already managed and cannot be added here.");
+@@ -359,7 +383,7 @@ export class ProjectSetups {
+       // A folder a removed project left is linked whichever way it comes,
+       // so it offers no fresh clone beside it (docs/fleet.md, "Adding a
+       // removed project back").
+-      ...(spec.kind === "adopt" && checked.origin && !checked.leftFolder
++      ...(spec.kind === "adopt" && checked.origin && !checked.leftFolder && !checked.hosted
+         ? // A clone picked instead keeps the name and task key the card shows.
+           {
+             clone: {
+@@ -372,10 +396,19 @@ export class ProjectSetups {
+           }
+         : {}),
+       proposed: {
+-        delivery: delivery ?? (checked.origin ? "direct-pr" : "local-only"),
++        delivery:
++          delivery ??
++          checked.hosted?.proposed.delivery ??
++          (checked.origin ? "direct-pr" : "local-only"),
+         autonomy: autonomy ?? false,
+-        rigor: rigor ?? "standard",
+-        runsOn: runsOn === undefined ? (checked.origin ? AUTOMATIC_COMPUTER : null) : runsOn,
++        rigor: rigor ?? checked.hosted?.proposed.rigor ?? "standard",
++        runsOn: checked.hosted
++          ? null
++          : runsOn === undefined
++            ? checked.origin
++              ? AUTOMATIC_COMPUTER
++              : null
++            : runsOn,
+       },
+     };
+     return { item, computers };
+@@ -424,7 +457,13 @@ export class ProjectSetups {
+   /** The captain's Start / Add project / Add projects: sets up each ticked row, then the Firstmate hears once. */
+   async add(arg: string | undefined, answers?: readonly CardAnswer[]): Promise<void> {
+     const parsed = readOffer(arg);
+-    if (!parsed) return;
++    if (!parsed || arg === undefined) return;
++    const heard = this.options.repos.hostProjects?.pressed({ arg, ...(answers ? { answers } : {}) });
++    await this.addParsed(parsed, answers);
++    heard?.();
++  }
++
++  private async addParsed(parsed: ParsedOffer, answers?: readonly CardAnswer[]): Promise<void> {
+     if (parsed.kind === "batch") {
+       await this.addBatch(parsed.offer, answers);
+       return;
+@@ -622,9 +661,13 @@ export class ProjectSetups {
+     const key = specKey(choice.spec);
+     this.waitingForSignIn.delete(key);
+     let repo: RepoView;
++    const { hostProjects } = this.options.repos;
++    let notReady: string | undefined;
+     try {
++      if (hostProjects && choice.spec.kind === "adopt")
++        notReady = await hostProjects.create(choice.spec);
+       const result = await dispatch("inf:repos:setup", [choice.spec]);
+-      if (!result.created) {
++      if (!result.created && !hostProjects) {
+         return { outcome: "already", name: result.repo.name, repoId: result.repo.id };
+       }
+       repo = result.repo;
+@@ -672,8 +715,12 @@ export class ProjectSetups {
+       repoId: repo.id,
+       settings: setupSettingsWords(repo, this.options.devices()),
+       ...(unsaved.length > 0
+-        ? { reason: `These settings could not be saved: ${unsaved.join(" ")}` }
+-        : {}),
++        ? {
++            reason: `${notReady ? `${notReady} ` : ""}These settings could not be saved: ${unsaved.join(" ")}`,
++          }
++        : notReady
++          ? { reason: notReady }
++          : {}),
+     };
+   }
+ 
+@@ -816,7 +863,7 @@ function errorText(error: unknown): string {
+   return error instanceof Error ? error.message : String(error);
+ }
+ 
+-export type CheckedProjectSetup = Exclude<RepoSetupCheck, { existing: RepoView }>;
++export type CheckedProjectSetup = HostedCheck;
+ 
+ export type BatchSetupRow = {
+   item: ProjectSetupBatchItemOffer;
+@@ -868,10 +915,11 @@ function setupFacts(
+ ): string[] {
+   const { setup } = offer;
+   const left = checked.leftFolder;
++  const { hosted } = checked;
+   // A clone that finds the folder a removed project left links that folder,
+   // so its card reads as a folder linked where it is.
+   const folder = setup.kind === "adopt" ? setup.path : left;
+-  const where =
++  const own =
+     folder !== undefined
+       ? [
+           fact("Folder", folder, true),
+@@ -887,6 +935,9 @@ function setupFacts(
+             fact("From", NEW_PROJECT_LABEL),
+             fact(`On ${HERE.this}`, "Started in your projects folder"),
+           ];
++  const where = hosted
++    ? [fact("Folder", hosted.facts.folder, true), fact("Git", hosted.facts.git)]
++    : own;
+   // The project it joins (INF-4220), or the key Firstmate asked for, as the
+   // check normalized it; neither, and the app derives a key.
+   const into = checked.project;
+@@ -905,6 +956,8 @@ function settingRows(
+   fieldName: (field: SettingField) => string,
+ ): string[] {
+   const { proposed } = offer;
++  // Work in a folder without git is delivered nowhere and has no settings.
++  if (checked.hosted && !checked.hosted.hasGit) return [];
+   // The deliveries Settings would offer this project, which are exactly the
+   // suggestions `buildItemOffer` accepts, so a suggestion always arrives
+   // selected and stays pickable after the captain changes it.
+@@ -934,7 +987,7 @@ function settingRows(
+   // The approved sketch's order: where it runs first, then its row's settings.
+   return [
+     landing,
+-    runsOn,
++    checked.hosted ? "" : runsOn,
+     radios(
+       WORDS.delivery,
+       fieldName(FIELDS.delivery),
+diff --git a/src/core/workspace/repoRegistry.ts b/src/core/workspace/repoRegistry.ts
+index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..bb41f4a9211a64aaf36156367d60735e3cb6cdd5 100644
+--- a/src/core/workspace/repoRegistry.ts
++++ b/src/core/workspace/repoRegistry.ts
+@@ -114,6 +114,8 @@ export type RepoRegistryOptions = {
+    * it: its working copies, sessions and fleet entries are the app's.
+    */
+   appDataDir?: string;
++  /** The host's own list of projects, which it keeps this one in step with. */
++  hostProjects?: import("./hostProjects").HostProjects;
+   /**
+    * The hosts on the person's own server the app knows, with each one's
+    * kind (`ForgeSignIns.knownHosts`): a new project there is stamped that
+@@ -473,6 +475,11 @@ export class RepoRegistry {
+     return this.projectsFolder();
+   }
+ 
++  /** The host's own list of projects, when it keeps one. */
++  get hostProjects(): RepoRegistryOptions["hostProjects"] {
++    return this.options.hostProjects;
++  }
++
+   /**
+    * Whether the captain added a project: any repo but the personal
+    * workspace, read as one row, never building a view of each.
+@@ -795,7 +802,7 @@ export class RepoRegistry {
+    * Where a new repository goes, as a check reads it: the existing project
+    * it joins (INF-4220), or the task key chosen for its own; refused in words.
+    */
+-  private chosenPlace(spec: { key?: string | undefined; project?: string | undefined }): {
++  chosenPlace(spec: { key?: string | undefined; project?: string | undefined }): {
+     key?: string;
+     project?: { key: string; name: string };
+   } {
+@@ -935,7 +942,9 @@ export class RepoRegistry {
+             origin && repo.kind === "project"
+               ? repo.origin
+                 ? repo.runsOn
+-                : AUTOMATIC_COMPUTER
++                : this.options.hostProjects
++                  ? null
++                  : AUTOMATIC_COMPUTER
+               : null,
+             JSON.stringify(
+               changes.placementRequirements === undefined
+@@ -1608,7 +1617,12 @@ export class RepoRegistry {
+   }): RepoView {
+     const repo = saveNewRepo(
+       this.db,
+-      { ...spec, id: randomUUID().slice(0, 8) },
++      {
++        ...spec,
++        id: randomUUID().slice(0, 8),
++        // A host's projects run where the host does.
++        ...(this.options.hostProjects ? { runsOn: null } : {}),
++      },
+       this.options.knownHosts?.() ?? [],
+     );
+     this.projection?.delete(repo.id);
+diff --git a/src/shared/projectSetup.ts b/src/shared/projectSetup.ts
+index 317948c995c1ab3aad493f6ebb5ede0e9104ec06..188682750e31d15ad2607cca648ec2fccf2b9773 100644
+--- a/src/shared/projectSetup.ts
++++ b/src/shared/projectSetup.ts
+@@ -76,6 +76,7 @@ export const batchProjectSetupItemSchema = z.discriminatedUnion("kind", [
+     name: z.string().optional(),
+     key: projectKeyChoiceSchema.optional(),
+     project: projectJoinSchema.optional(),
++    git: z.boolean().optional(),
+     ...batchRowSuggestions,
+   }),
+ ]);
+@@ -107,6 +108,7 @@ export const projectSetupProposalSchema = z.discriminatedUnion("kind", [
+     name: z.string().optional(),
+     key: projectKeyChoiceSchema.optional(),
+     project: projectJoinSchema.optional(),
++    git: z.boolean().optional(),
+     ...suggestions,
+   }),
+   z.strictObject({
+diff --git a/src/shared/repos.ts b/src/shared/repos.ts
+index 7c1b82f033450d8d074526a36c04c5b17db2b2bb..0417e72546f4e1066558efbaee73050aedc4079e 100644
+--- a/src/shared/repos.ts
++++ b/src/shared/repos.ts
+@@ -63,6 +63,10 @@ export const repoSetupSpecSchema = z.discriminatedUnion("kind", [
+     name: z.string().optional(),
+     key: projectKeyChoiceSchema.optional(),
+     project: projectJoinSchema.optional(),
++    /** Whether a folder without a repository gets one, on a host that keeps the projects itself (`HostProjects`). */
++    git: z.boolean().optional(),
++    /** The folder is made with the project, as that host's look at it said on the card. */
++    isNew: z.boolean().optional(),
+   }),
+ ]);
+ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;

@@ -103,6 +103,8 @@ export type EngineLanding = {
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
   dataDir: string;
+  /** The folder of its working copies, on the same volume; without it they lie in `dataDir`. */
+  copiesDir?: string;
   /** The Claude Code folder its agents run and sign in with. Never deleted, whatever happens to the sign-in. */
   claudeFolder: string;
   /** Crew's version. */
@@ -117,6 +119,55 @@ export type EngineStart = {
   directions?: EngineDirections;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
+  /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
+  projects?: EngineProjects;
+};
+
+/** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */
+export type EngineProjectAsk = {
+  path: string;
+  name?: string | undefined;
+  /** Whether a folder without a repository gets one. */
+  git?: boolean | undefined;
+  /** What the Owner's card said of the folder: it is made with the project. Set by the engine from what `check` gave. */
+  isNew?: boolean | undefined;
+  /** The task key the Owner chose for it, or that of the engine's project it joins. */
+  key?: string | undefined;
+  project?: string | undefined;
+};
+
+/** The Owner's press on the card that asks for projects, as the engine will want it back. */
+export type EngineProjectPress = { arg: string; answers?: readonly { name: string; values: string[]; changed: boolean }[] };
+
+/** Crew's hand in the list of a group's projects, which is Pomade's. */
+export type EngineProjects = {
+  /** Looks and changes nothing. Rejects with the reason it cannot be a project, a sentence for the first mate. */
+  check: (ask: EngineProjectAsk) => Promise<{
+    path: string;
+    name: string;
+    /** The folder is made with the project. */
+    isNew: boolean;
+    /** A repository is started there. */
+    git: boolean;
+    /** It has a repository, or gets one. */
+    hasGit: boolean;
+    proposed: { delivery: "local-only" | "direct-pr"; rigor: "quick" | "standard" | "reviewed" };
+    /** The card's words. */
+    facts: { folder: string; git: string };
+  }>;
+  /**
+   * Has Pomade make it, once however often it is asked, and the engine's list take it in. Waits while Pomade is away.
+   * Gives what of it is not ready yet, a sentence.
+   */
+  create: (ask: EngineProjectAsk) => Promise<string | undefined>;
+  /** Keeps a press over a stop of Crew, until what it gives is called. */
+  pressed: (press: EngineProjectPress) => () => void;
+  /** The presses a stop cut short. */
+  unfinished: () => readonly EngineProjectPress[];
+  /** Why no new work starts in the project at `path`: it is not the group's any more. */
+  closed: (path: string) => string | undefined;
+  /** For the first mate: how it proposes a project, and why it removes, renames and moves none. */
+  words: { setup: string; fixed: string };
 };
 
 /** What the engine asks of a project's folder, by its path. Each answer is a sentence an agent reads, or undefined. */

@@ -63,6 +63,10 @@ export const repoSetupSpecSchema = z.discriminatedUnion("kind", [
     name: z.string().optional(),
     key: projectKeyChoiceSchema.optional(),
     project: projectJoinSchema.optional(),
+    /** Whether a folder without a repository gets one, on a host that keeps the projects itself (`HostProjects`). */
+    git: z.boolean().optional(),
+    /** The folder is made with the project, as that host's look at it said on the card. */
+    isNew: z.boolean().optional(),
   }),
 ]);
 export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;

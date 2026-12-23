@@ -51,6 +51,7 @@ import {
   renderIntentBrief,
   type SpawnIntent,
 } from "./intentBrief";
+import { leavingWords } from "./leavingProjects";
 import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
@@ -834,6 +835,10 @@ export class TaskIntake {
         ...mergeFromWaits(this.options.tasks, input.shape?.merge_from),
       ]),
     ];
+    const leaving = leavingWords(this.options.repos, repo);
+    // The review of a task at work there, or a part of it, is that task's own.
+    if (leaving && parent?.status !== "active" && !input.shape?.review_of?.trim())
+      throw new Error(`${NOTHING_SPAWNED} ${leaving}`);
     return {
       repoId,
       delivery,

@@ -11,6 +11,7 @@ import { asNode } from "./process";
  */
 export function crewHost({
   dataDir,
+  copiesDir,
   version,
   built,
   landing,
@@ -18,8 +19,10 @@ export function crewHost({
   directions,
   restartHold,
   folders,
+  projects,
 }: {
   dataDir: string;
+  copiesDir?: string | undefined;
   version: string;
   built: string;
   landing?: HostCapabilities["landing"];
@@ -27,6 +30,7 @@ export function crewHost({
   directions?: HostDirections;
   restartHold?: HostCapabilities["restartHold"];
   folders?: HostCapabilities["folders"] | undefined;
+  projects?: HostCapabilities["projects"] | undefined;
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -36,6 +40,7 @@ export function crewHost({
       // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
       packaged: true,
       userDataDir: dataDir,
+      ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
       appDir: built,
       resourcesDir: join(built, "resources"),
     },
@@ -44,6 +49,7 @@ export function crewHost({
     ...(restartHold ? { restartHold } : {}),
     ...(landing ? { landing } : {}),
     ...(folders ? { folders } : {}),
+    ...(projects ? { projects } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

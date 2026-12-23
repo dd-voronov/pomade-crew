@@ -99,6 +99,70 @@ export type EngineLanding = {
   landed: (repoDir: string) => Promise<EngineLanded[]>;
 };
 
+export type EngineLevel = "low" | "medium" | "high" | "premium";
+/** A model as `claude --model` takes it, and an effort as `claude --effort` does. */
+export type EnginePick = { model: string; effort: string };
+
+/** What may not be started on the crew's account now. */
+export type EngineRoom = {
+  /** The models with nothing left, as the table names them; `resetsAt` in ms, null when it is not known. */
+  used: { model: string; resetsAt: number | null }[];
+  /** Why no crewmate may start on any model, in words the first mate reads. */
+  closed?: string;
+};
+
+/** Crew's choice of models. */
+export type EngineModels = {
+  /** Read afresh at each use, so a change holds from the next turn or start. */
+  table: () => {
+    levels: Readonly<Record<EngineLevel, EnginePick>>;
+    firstmate: EnginePick;
+    /** The levels whose models are tried after a level's own, in this order. */
+    fallback: Readonly<Record<EngineLevel, readonly EngineLevel[]>>;
+  };
+  /** Asked before each start; undefined when nobody can tell now. Never rejects, and answers within seconds. */
+  room: () => Promise<EngineRoom | undefined>;
+  /** Hears that the table is another one, or that `room` may answer differently now. */
+  onChange: (hear: () => void) => void;
+};
+
+/** A word a session was told of its account's limits, passed on as it is to the engines of the other groups. */
+export type EngineLimit = {
+  /** `reading`: how one limit stands; `cut-off`: the account does not serve. */
+  kind: "reading" | "cut-off";
+  /** Which limit, such as `five_hour`, or the model or the kind of a cut-off. */
+  about: string;
+  /** Nothing is served by it now. */
+  refused: boolean;
+  /** ms */
+  resetsAt?: number;
+  /** 0 to 1 */
+  used?: number;
+  /** The engine's own form of it. */
+  whole: unknown;
+};
+
+/** The one account every group's engine works on. */
+export type EngineAccount = {
+  heard: (limit: EngineLimit) => void;
+};
+
+/** Who is signed in. */
+export type EngineSignedIn = { email?: string; organization?: string; plan?: string };
+
+/** The login in the crew's Claude Code folder, through Claude Code's own commands. */
+export type EngineLogin = {
+  /** Undefined: nobody is signed in. Rejects when Claude Code gave no answer. */
+  read: () => Promise<EngineSignedIn | undefined>;
+  /**
+   * Signs in, over the login that is there. `link` hears the page to open; the code it shows is `code`'s. Settles once
+   * the login is there; rejects with a sentence for the Owner, also when `signal` stopped it.
+   */
+  signIn: (on: { link: (url: string) => void; code: Promise<string>; signal: AbortSignal }) => Promise<void>;
+  /** Takes the login out and leaves the folder and all else in it. Rejects when Claude Code did not do it. */
+  signOut: () => Promise<void>;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -121,6 +185,12 @@ export type EngineStart = {
   folders?: EngineFolders;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
   projects?: EngineProjects;
+  /** What a crewmate reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
+  instructions?: (cwd: string) => string | undefined;
+  /** Without it the engine keeps a table of its own. */
+  models?: EngineModels;
+  /** Without it the engine shows the account's state in cards of its own. */
+  account?: EngineAccount;
 };
 
 /** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */
@@ -194,9 +264,19 @@ export type Engine = {
   ask: (request: string, args: readonly unknown[]) => Promise<unknown>;
   /** Hears what the engine tells its views; gives the end of it. */
   onNews: (hear: (channel: string, payload: unknown) => void) => () => void;
+  /** With `account` given. */
+  account?: {
+    /** Takes what another group's session heard. */
+    hear: (limit: EngineLimit) => void;
+    /** Another login is in the folder, or none: what stood on the old one ends. */
+    loginReplaced: () => Promise<void>;
+  };
   /** Ends its agents' turns and every program it started. */
   stop: () => Promise<void>;
 };
 
-/** The entry's one function. */
+/** The entry's two functions. */
 export type StartEngine = (start: EngineStart) => Promise<Engine>;
+/** `dataDir` is a folder of its own for its records; made when missing. */
+export type OpenLogin = (options: { claudeFolder: string; dataDir: string }) => EngineLogin;
+export type EngineCode = { startEngine: StartEngine; openLogin: OpenLogin };

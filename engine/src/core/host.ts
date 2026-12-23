@@ -806,6 +806,10 @@ export type HostCapabilities = {
   resetForController?: () => Promise<void>;
   /** Signed Mac update effects; absent outside an installed release. */
   macUpdates?: MacUpdateDriver;
+  /** The host's hand in an account it shares among several cores; absent, the account is this core's alone. */
+  readonly account?: import("./accounts/hostAccount").HostAccount;
+  /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
+  readonly routing?: import("./routing/hostRouting").HostRouting;
   readonly notifications: HostNotifications;
   readonly presence: HostPresence;
   /** Desktop-served voice model; absent on hosts without voice capture. */

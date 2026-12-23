@@ -13,9 +13,9 @@ import type { HostClient } from "pomade-kit/sdk";
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
 import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, type StubRequest, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
-import { enginesOf } from "../../../src/backend/engine/engines.ts";
+import { type EnginesOptions, enginesOf } from "../../../src/backend/engine/engines.ts";
 import { gitOf } from "../../../src/backend/git.ts";
-import type { Engine, EngineTexts, StartEngine } from "../../../src/engine/contract.ts";
+import type { Engine, EngineCode, EngineTexts } from "../../../src/engine/contract.ts";
 import type { GroupList, GroupProject } from "../../../src/groups/api.ts";
 
 const [built = "", client = ""] = process.argv.slice(2);
@@ -136,9 +136,11 @@ const host = {
 
 export const running = new Map<string, Engine>();
 
+export const engineCode = async (): Promise<EngineCode> => (await import(pathToFileURL(join(built, "entry.mjs")).href)) as EngineCode;
+
 /** Starts Crew's engines for these groups, each with its projects of `projects`, and lets all that waits go on. */
-export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts) {
-  const { startEngine } = (await import(pathToFileURL(join(built, "entry.mjs")).href)) as { startEngine: StartEngine };
+export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts, crew: Pick<EnginesOptions, "agent" | "account"> = {}) {
+  const { startEngine } = await engineCode();
   say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
   const list = (): GroupList => ({ groups: groups.map((id) => ({ id, name: id, projects: projects.filter(({ groupId }) => groupId === id).map(({ id: projectId, name, root }) => ({ id: projectId, name, root })) })), ungrouped: [] });
   const engines = enginesOf({
@@ -153,6 +155,7 @@ export async function startEngines(groups: readonly string[], textsOf: (group: s
         return engine;
       }),
     textsOf,
+    ...crew,
     pomadeRun: () => "run-1",
     projects: { git: gitOf(), host: () => host, list: () => Promise.resolve(list()), follow: () => engines.follow(list().groups) },
     say,

@@ -31,8 +31,10 @@ import {
   UNMANAGED,
 } from "@shared/managedPolicy";
 import type { ResolveClaudeSettings } from "../claude/claudeAccess";
+import { hostClaudeFolder } from "../claude/hostFolder";
 import { keptCopyPath } from "./hookCommand";
 import { type FoundHookFiles, findHooks, type HookProject } from "./hookSources";
+import { hostHookRuns } from "./hostHooks";
 import { organizationRows, organizationRuns } from "./organizationHooks";
 
 /**
@@ -111,6 +113,8 @@ export class HomeHooks {
    */
   runsFor(projectId: string | null, policy: EffectivePolicy = NO_POLICY): HookRun[] {
     const organization = organizationRuns(policy.hooks);
+    const host = hostClaudeFolder();
+    if (host !== undefined) return [...organization, ...hostHookRuns(host, this.options.home)];
     const saved = this.options.saved.get();
     if (!saved.enabled || policy.allowManagedHooksOnly) return organization;
     return [

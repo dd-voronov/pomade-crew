@@ -17,6 +17,7 @@ import {
   type ModelCapabilityLookup,
   PROMPT_CONTEXT_HEADROOM_TOKENS,
 } from "./capability";
+import type { HostRouting } from "./hostRouting";
 import type { ModelSlots } from "./modelSlots";
 import type { PlacedWorkData, PlacedWorkScores, RankedModel } from "./placedWork";
 import { tierFor } from "./policy";
@@ -197,7 +198,11 @@ export type RouteOptions = {
   taskId?: string;
 };
 
-export type PreparedRouteOptions = RouteOptions & { placed: PlacedWorkData };
+export type PreparedRouteOptions = RouteOptions & {
+  placed: PlacedWorkData;
+  /** Why the host lets no work start now (`HostRouting.refuses`). */
+  refusal?: string;
+};
 
 /**
  * Binds the pure routing engine to live inputs (quota catalog, Pi
@@ -264,16 +269,24 @@ export class Router {
        * past its spent allowance (`RoutePreview.creditsAt`).
        */
       onCreditsAt?: (piProviders: string[], deviceId?: string) => void;
+      /** The host's hand in the choice (`hostRouting.ts`). */
+      host?: HostRouting;
     },
   ) {}
 
   /** Read and score history apart from the window before the synchronous policy runs. */
   async prepare(options: RouteOptions = {}): Promise<PreparedRouteOptions> {
+    await this.options.host?.ready();
     const rows = options.pool
       ? (options.pool.readings ?? [])
       : (this.options.quota.latest()?.providers ?? []);
     const placed = await this.options.placedWork?.prepare(rows, Date.now(), options.pool?.deviceId);
-    return { ...options, placed: placed ?? { work: [], samples: [], charges: {}, readings: rows } };
+    const refusal = this.options.host?.refuses();
+    return {
+      ...options,
+      placed: placed ?? { work: [], samples: [], charges: {}, readings: rows },
+      ...(refusal !== undefined ? { refusal } : {}),
+    };
   }
 
   reasoningChoice(ref: PiModelRef, slot: Slot) {
@@ -503,6 +516,7 @@ export class Router {
       ...(askPin && kept([askPin]).length > 0 ? { named: askPin } : {}),
       pins: kept(pins),
       ...(bucket ? { bucket } : {}),
+      ...(this.options.host ? { levels: this.options.host.levels(bucket ?? "medium") } : {}),
       ...(this.options.capabilityFor ? { capabilityFor: this.options.capabilityFor } : {}),
       ...(options.avoidProvider ? { avoidProvider: options.avoidProvider } : {}),
       ...(turnTakers.length >= 2

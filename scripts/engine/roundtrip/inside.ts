@@ -1,13 +1,14 @@
 // The round trip itself, in the box: Crew's own manager runs three groups' engines side by side from the built files.
 // In each the Owner asks for a change, which a crewmate commits and pushes; one is merged, and one group gets a new
-// project of Pomade's. Talks to the engines as Crew's backend does, through their contract.
+// project of Pomade's. The crewmates' model is used up at first, and each agent's instructions and model are looked at. Talks to the engines as Crew's backend does, through their contract.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Engine } from "../../../src/engine/contract.ts";
-import { answerBy, api, claudeFolder, connectionsTried, expect, finish, home, megabytes, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
+import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
+import type { Engine, EngineLimit, EngineModels, EngineRoom } from "../../../src/engine/contract.ts";
+import { answerBy, api, cardsOf, claudeFolder, connectionsTried, engineCode, expect, finish, home, megabytes, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { asked, crewScript, documentOf, LINE, PUSHED, WANTS_PROJECT } from "./script.ts";
 
 const GROUPS = { "g-one": "QuizLab", "g-two": "Bakery", "g-three": "Garden" } as const;
@@ -20,6 +21,9 @@ const inRemote = (group: string, ...args: string[]): string => execFileSync("git
 for (const group of groups) {
   const name = GROUPS[group];
   const git = projectFolder(`Projects/${name}`);
+  writeFileSync(join(workspace, `Projects/${name}/CLAUDE.md`), "The project's instructions.\n");
+  git("add", "-A");
+  git("commit", "--quiet", "--amend", "--no-edit");
   execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remoteOf(group)]);
   git("remote", "add", "origin", remoteOf(group));
   git("push", "--quiet", "-u", "origin", "main");
@@ -30,6 +34,13 @@ const DIRECTION = "Keep every question short.";
 mkdirSync(join(workspace, "Apps/pomade-crew/groups/g-one"), { recursive: true });
 writeFileSync(join(workspace, "Apps/pomade-crew/groups/g-one/DIRECTIONS.md"), `- ${DIRECTION}\n`);
 
+writeFileSync(join(workspace, "CLAUDE.md"), "The workspace's instructions.\n@more.md\n");
+writeFileSync(join(workspace, "more.md"), "What the workspace's instructions import.\n");
+const INSTRUCTIONS = ["The crew's own instructions.", "The workspace's instructions.", "What the workspace's instructions import.", "The project's instructions."];
+/** Who read which instructions, and on which model each worked. */
+const read = new Set<string>();
+const ranOn = new Set<string>();
+
 const answerOf = crewScript(GROUPS);
 /** Who was given what: a group's document in which wording, or the direction. */
 const told = new Set<string>();
@@ -38,11 +49,28 @@ answerBy((request) => {
   const answer = answerOf(request);
   const said = JSON.stringify(request.body);
   for (const group of groups) for (const about of ["first", "second"]) if (said.includes(documentOf(group, about))) told.add(`${answer.role}: ${about} of ${group}`);
+  for (const text of INSTRUCTIONS) if (said.includes(text)) read.add(`${answer.role}: ${text}`);
+  ranOn.add(`${answer.role}: ${String((request.body as { model?: unknown }).model)}`);
   if (said.includes(DIRECTION)) told.add(`${answer.role}: direction`);
   return answer;
 });
 
-const engines = await startEngines(groups, (group) => ({ firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }));
+const login = (await engineCode()).openLogin({ claudeFolder, dataDir: join(workspace, "Apps/pomade-crew/engine/.login") });
+expect("Claude Code says who is signed in to the crew's folder", (await login.read())?.email === "user@example.com");
+// Crew's choice: a crewmate's model is used up at first, and nothing stands in for it.
+const opus = { model: "opus", effort: "medium" };
+let room: EngineRoom = { used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] };
+const roomHeard: (() => void)[] = [];
+const models: EngineModels = {
+  table: () => ({ levels: { low: opus, medium: opus, high: opus, premium: opus }, firstmate: { model: "haiku", effort: "low" }, fallback: { low: [], medium: [], high: [], premium: [] } }),
+  room: () => Promise.resolve(room),
+  onChange: (hear) => void roomHeard.push(hear),
+};
+const limits: EngineLimit[] = [];
+const engines = await startEngines(groups, (group) => ({ firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }), {
+  agent: { instructions: crewInstructions({ workspace, agentFolder: claudeFolder, say, home }).forFolder, models },
+  account: { heard: (limit) => void limits.push(limit), standing: () => [] },
+});
 const engineOf = (group: string): Engine => {
   const engine = running.get(group);
   if (!engine) throw new Error(`${group} does not run`);
@@ -53,7 +81,12 @@ await until("each engine has its group's project and no other's", 20, async () =
 
 await Promise.all(groups.map((group) => engineOf(group).ask("inf:converse", [asked(GROUPS[group])])));
 say("the Owner asked for a line in the README of each project");
-await until("each crewmate pushed its line to its own project's remote", 60, () =>
+await until("a card in each says that the task waits for its model", 25, async () => (await Promise.all(groups.map((group) => cardsOf(engineOf(group))))).every((cards) => cards.some(({ id }) => id.startsWith("card-spent-start"))));
+expect("no crewmate works while the model is used up", ![...ranOn].some((each) => each.includes(" crewmate: ")));
+room = { used: [] };
+for (const hear of roomHeard) hear();
+// The engine starts work that found room again in its look at the queue, once a minute.
+await until("once there is room, each crewmate pushed its line to its own project's remote", 120, () =>
   groups.every((group) => {
     try {
       return inRemote(group, "show", `${PUSHED}:README.md`) === `# ${GROUPS[group]}\n${LINE}` && inRemote(group, "show", "main:README.md") === `# ${GROUPS[group]}`;
@@ -85,9 +118,13 @@ expect("nothing landed in the other groups' projects", ["g-two", "g-three"].ever
 expect("every first mate and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
 const directed = [...told].flatMap((each) => (each.endsWith(": direction") ? [each.replace(": direction", "")] : []));
 expect(`the direction in g-one's file reached its first mate and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));
+expect(`every crewmate read all instructions, imports too: ${[...read].join(" ")}`, groups.every((group) => INSTRUCTIONS.every((text) => read.has(`${group} crewmate: ${text}`))));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("g-one first mate: second of g-one"));
+
+// A first mate's first turn may come before the account's own list of models is read, and runs on the engine's list.
+expect(`each works on the model of Crew's table: ${[...ranOn].join(", ")}`, ranOn.has("g-one first mate: claude-haiku-4-5") && groups.every((group) => ranOn.has(`${group} crewmate: claude-opus-4-8`)));
 
 const three = engineOf("g-three");
 await three.ask("inf:converse", [WANTS_PROJECT]);
@@ -101,6 +138,12 @@ if (add) {
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
 const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));
 for (const found of programs) say(`   beside it: ${megabytes(Number(found?.[2]) * 1024)} MB  ${found?.[3]?.slice(0, 120)}`);
+
+for (const group of groups) engineOf(group).account?.hear({ kind: "cut-off", about: "signed_out", refused: true, whole: { accountId: "acct_crew", cutOff: { class: "signed_out" } } });
+await until("engines told of a lost login serve no model", 10, () => groups.every((group) => engineOf(group).facts().models === 0));
+engines.loginReplaced();
+await until("and serve them again after a sign-in", 25, () => groups.every((group) => engineOf(group).facts().models > 0));
+say(`${limits.length} words on the account's limits were heard`);
 
 await engines.stop();
 say("all three are stopped");

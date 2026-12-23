@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EngineStart, StartEngine } from "../../engine/contract.ts";
+import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions } from "./sessions.ts";
 
@@ -162,6 +162,30 @@ describe("the engines of the groups", () => {
     await engines.follow([QUIZ, SHOP]);
     expect(engines.states()).toMatchObject([{ status: "failed", reason: "the disk is full" }, { status: "running" }]);
     expect(said.join("\n")).toContain("Quiz: the engine did not start: the disk is full");
+  });
+
+  it("tells every other group's engine what one was told of the account, a later one too", async () => {
+    const limit = { kind: "reading", about: "five_hour", refused: true, whole: {} } as const;
+    const kept: EngineLimit[] = [];
+    const heard: string[] = [];
+    const replaced: string[] = [];
+    const starts: EngineStart[] = [];
+    const startEngine: StartEngine = (start) => {
+      starts.push(start);
+      const name = start.dataDir.slice(-6);
+      const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
+      return Promise.resolve({ facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
+    };
+    const engines = enginesOf({ workspace, version: "1.0.0", load: () => Promise.resolve(startEngine), pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), account: { heard: (each) => void kept.push(each), standing: () => kept }, say });
+    await engines.follow([QUIZ, SHOP]);
+    starts[0]?.account?.heard(limit);
+    expect(heard).toEqual(["g-shop five_hour"]);
+    expect(kept).toEqual([limit]);
+    await engines.follow([QUIZ, SHOP, { id: "g-ios1", name: "iOS", projects: [] }]);
+    expect(heard).toEqual(["g-shop five_hour", "g-ios1 five_hour"]);
+    engines.loginReplaced();
+    expect(replaced).toEqual(["g-quiz", "g-shop", "g-ios1"]);
+    await vi.waitFor(() => expect(said.join()).toContain("Quiz: the new login was not taken: gone"));
   });
 
   it("stops them all, one that was still starting too, and starts no more", async () => {

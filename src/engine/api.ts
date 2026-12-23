@@ -1,14 +1,43 @@
 // What Crew's backend answers about its own sessions (the manifest's `api`), while the setting `sessions` is `own`.
 // Types and names only, so any side may read it.
 
-import type { EngineFacts, WaitingLane } from "./contract.ts";
+import type { EngineFacts, EngineLimit, WaitingLane } from "./contract.ts";
 
 export const ENGINE_METHODS = {
   /** No parameters → `EngineStates`: the engine of each top-level group, in Pomade's order of the groups. */
   state: "engine.state",
   /** `ContinueParams` → null: sets going what waits after a restart; one, a group, or all. */
   continue: "engine.continue",
+  /** No parameters → `AccountState`. */
+  account: "account.read",
+  /** No parameters → `AccountState`, once there is a link to open or the sign-in ended without one. Also over a login that is there. */
+  signIn: "account.signIn",
+  /** `AccountCodeParams` → `AccountState`: the code the link's page showed. What came of it is told by the event. */
+  code: "account.code",
+  /** No parameters → `AccountState`: gives up the sign-in under way; the login there was stays. */
+  cancel: "account.cancel",
+  /** No parameters → `AccountState`. Takes the login out of `Agents/Crew-agent` and nothing else. */
+  signOut: "account.signOut",
 } as const;
+
+/** The event that `account.read` answers differently. Says nothing of the account. */
+export const ACCOUNT_CHANGED = "account.changed";
+
+/** The one account of every group's crew. Holds an e-mail: no caller writes it to a file, a log or an event. */
+export type AccountState = {
+  /** `unknown`: Claude Code gave no answer, `problem` says why. */
+  login: { status: "signed-out" | "unknown" } | { status: "signed-in"; email?: string; organization?: string; plan?: string };
+  /** A sign-in is under way; `link` null until Claude Code gave it, `codeSent` once it has the code. */
+  signingIn: { link: string | null; codeSent: boolean } | null;
+  /** The login is there and Anthropic does not take it: only signing in again helps. */
+  signInAgain: boolean;
+  /** What the sessions of all groups were told, each limit once. Those whose reset has passed are gone. */
+  limits: AccountLimitState[];
+  /** What went wrong last, a sentence for the Owner. */
+  problem: string | null;
+};
+export type AccountLimitState = Pick<EngineLimit, "kind" | "about" | "refused" | "resetsAt" | "used">;
+export type AccountCodeParams = { code: string };
 
 export type EngineState = { groupId: string; name: string } & (
   | { status: "starting" }

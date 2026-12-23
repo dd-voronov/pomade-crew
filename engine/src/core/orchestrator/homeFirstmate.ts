@@ -180,9 +180,12 @@ export function startHomeFirstmate({
   /** The freeze recorder's step runner (docs/freeze-recorder.md, "Work outside the pass"). */
   step: StepRunner;
 }): FirstmateAgent {
+  const captainThinking = readFirstmateEffort(paths.userData);
   const firstmate = new FirstmateAgent({
     step,
-    captainThinking: readFirstmateEffort(paths.userData),
+    get captainThinking() {
+      return host.routing?.firstmateEffort() ?? captainThinking;
+    },
     correctionCase: (request) => corrections.cases.handle(request),
     computerVersions: () =>
       runningComputerVersions({

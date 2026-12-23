@@ -270,7 +270,7 @@ index 6c53442fb4143acf1a23a137475cebe81128a8ae..92aeb600aaa04b2b6aac24d47ab06356
    // Only args left out read as Settings opens them; args that are not one
    // object are refused before any default is merged, never read as none.
 diff --git a/src/core/pi/appTools.ts b/src/core/pi/appTools.ts
-index 70bdc2a1c1a4db3af2822ea6c4d6da125c44c91d..40c7cbdf715c35ed59f22e198fac5c9414139178 100644
+index 364d5e2a7099d96c546d0424278c80cd93ca1219..c3f879b2d4105a741a4a8af0e50f294f8f92a213 100644
 --- a/src/core/pi/appTools.ts
 +++ b/src/core/pi/appTools.ts
 @@ -31,6 +31,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
@@ -392,10 +392,10 @@ index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc095629
  /** An entry whose callbacks the caller always supplies. */
 diff --git a/src/crewHost/leftOut.test.ts b/src/crewHost/leftOut.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f6c4aa10ba50dff181977d1f2b84616b6c193b5b
+index 0000000000000000000000000000000000000000..16ddebcc3268fae51f2b6798a751321ad54fda9b
 --- /dev/null
 +++ b/src/crewHost/leftOut.test.ts
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +/**
 + * What Crew's agents are given, whole, in every state that changes it: no text
 + * names a tool, a command or a screen that isn't there (`src/engine/leftOut.ts`).
@@ -462,6 +462,8 @@ index 0000000000000000000000000000000000000000..f6c4aa10ba50dff181977d1f2b84616b
 +  { name: "a reproduction", shape: { kind: "reproduce" }, readOnly: true },
 +  { name: "research", shape: { kind: "research" }, readOnly: true },
 +  { name: "a reader of strangers' words", shape: { unsafe_data_reader: true }, readOnly: true },
++  { name: "a project without git", shape: { in_folder: true }, plain: true },
++  { name: "a review", reviewer: true, delivery: "direct-pr" },
 +  { name: "without a project", alone: true },
 +];
 +
@@ -518,6 +520,7 @@ index 0000000000000000000000000000000000000000..f6c4aa10ba50dff181977d1f2b84616b
 +}
 +
 +const DUMP = join(__dirname, "../../test-results/served");
++/** Each agent's texts as files, to read what it is told. */
 +const dump = (served: Served) => {
 +  mkdirSync(DUMP, { recursive: true });
 +  writeFileSync(
@@ -553,10 +556,10 @@ index 0000000000000000000000000000000000000000..f6c4aa10ba50dff181977d1f2b84616b
 +});
 diff --git a/tests/helpers/crewAgents.ts b/tests/helpers/crewAgents.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8038edd5300c831dc1b05a198530525ffdbd81e9
+index 0000000000000000000000000000000000000000..fcc45c03b12b0d048b00d62610d9a61a8e940a27
 --- /dev/null
 +++ b/tests/helpers/crewAgents.ts
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,258 @@
 +import { readdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { ACTIONS, type ActionName } from "@shared/actions";
@@ -716,6 +719,10 @@ index 0000000000000000000000000000000000000000..8038edd5300c831dc1b05a198530525f
 +  /** Without a project of its own. */
 +  alone?: true;
 +  readOnly?: true;
++  /** The project's folder has no git. */
++  plain?: true;
++  /** The reviewer of the task, not its builder. */
++  reviewer?: true;
 +  commands?: boolean;
 +  extras?: Partial<SetupExtras>;
 +};
@@ -728,9 +735,11 @@ index 0000000000000000000000000000000000000000..8038edd5300c831dc1b05a198530525f
 +
 +/** One crewmate, from its commission to its first turn. */
 +export async function servedCrewmate(state: CrewState): Promise<Served> {
-+  const crewmate = fakeCrewmate();
++  const builder = fakeCrewmate();
++  const crewmate = state.reviewer ? fakeCrewmate() : builder;
 +  const shell = { env: {}, path: [] };
-+  const h = crewSetup(crewmate, {
++  const h = crewSetup(builder, {
++    crewmates: [crewmate],
 +    alsoServes: ["claude"],
 +    bind: async (accountId: string | null): Promise<SessionBinding> => ({
 +      backend: "claude",
@@ -759,6 +768,15 @@ index 0000000000000000000000000000000000000000..8038edd5300c831dc1b05a198530525f
 +    },
 +    // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
 +    integrations: { forTask: () => unreached, forReader: () => unreached },
++    ...(state.plain
++      ? {
++          folders: {
++            withoutGit: async () => "This folder has no git.",
++            closed: async () => undefined,
++            takenBy: async () => undefined,
++          },
++        }
++      : {}),
 +    ...state.extras,
 +  } as unknown as SetupExtras);
 +  if (!state.alone)
@@ -769,15 +787,26 @@ index 0000000000000000000000000000000000000000..8038edd5300c831dc1b05a198530525f
 +      origin: "https://github.com/nora/quizlab.git",
 +      delivery: state.delivery ?? "local-only",
 +    });
-+  await h.supervisor.intake.commission({
++  const built = await h.supervisor.intake.commission({
 +    title: "Keep the answers",
 +    intent: { ...intentOf("a saved quiz loses its answers"), ...(state.readOnly ? { constraints: [{ kind: "read-only" as const }] } : {}) },
 +    ...(state.alone ? {} : { repoId: "quizlab" }),
 +    ...(state.shape ? { shape: state.shape } : {}),
 +  } as Parameters<typeof h.supervisor.intake.commission>[0]);
 +  await vi.waitFor(() => {
-+    if (crewmate.promptCalls.length === 0) throw new Error("not asked yet");
++    if (builder.promptCalls.length === 0) throw new Error("not asked yet");
 +  });
++  if (state.reviewer) {
++    vi.mocked(h.workspace.branchHead).mockResolvedValue("0123456789abcdef0123456789abcdef01234567");
++    await h.supervisor.intake.commission({
++      title: "Review it",
++      intent: intentOf("read the change before it merges"),
++      shape: { review_of: built.taskId },
++    } as Parameters<typeof h.supervisor.intake.commission>[0]);
++    await vi.waitFor(() => {
++      if (crewmate.promptCalls.length === 0) throw new Error("the reviewer is not asked yet");
++    });
++  }
 +  const spec = h.sessionSpecs.at(-1) as SessionSpec;
 +  const appTools = spec.appCommands ?? [];
 +  const texts: Record<string, string> = { prompt: spec.instructions.base, brief: crewmate.promptCalls.join("\n"), help: await commandHelp(appTools) };

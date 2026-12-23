@@ -64,6 +64,8 @@ const CREW_STATES: CrewState[] = [
   { name: "a reproduction", shape: { kind: "reproduce" }, readOnly: true },
   { name: "research", shape: { kind: "research" }, readOnly: true },
   { name: "a reader of strangers' words", shape: { unsafe_data_reader: true }, readOnly: true },
+  { name: "a project without git", shape: { in_folder: true }, plain: true },
+  { name: "a review", reviewer: true, delivery: "direct-pr" },
   { name: "without a project", alone: true },
 ];
 
@@ -120,6 +122,7 @@ function wrongIn({ who, texts, tools, commands }: Served): string[] {
 }
 
 const DUMP = join(__dirname, "../../test-results/served");
+/** Each agent's texts as files, to read what it is told. */
 const dump = (served: Served) => {
   mkdirSync(DUMP, { recursive: true });
   writeFileSync(

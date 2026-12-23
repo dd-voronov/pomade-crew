@@ -157,6 +157,10 @@ export type CrewState = {
   /** Without a project of its own. */
   alone?: true;
   readOnly?: true;
+  /** The project's folder has no git. */
+  plain?: true;
+  /** The reviewer of the task, not its builder. */
+  reviewer?: true;
   commands?: boolean;
   extras?: Partial<SetupExtras>;
 };
@@ -169,9 +173,11 @@ const unreached = {
 
 /** One crewmate, from its commission to its first turn. */
 export async function servedCrewmate(state: CrewState): Promise<Served> {
-  const crewmate = fakeCrewmate();
+  const builder = fakeCrewmate();
+  const crewmate = state.reviewer ? fakeCrewmate() : builder;
   const shell = { env: {}, path: [] };
-  const h = crewSetup(crewmate, {
+  const h = crewSetup(builder, {
+    crewmates: [crewmate],
     alsoServes: ["claude"],
     bind: async (accountId: string | null): Promise<SessionBinding> => ({
       backend: "claude",
@@ -200,6 +206,15 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
     },
     // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
     integrations: { forTask: () => unreached, forReader: () => unreached },
+    ...(state.plain
+      ? {
+          folders: {
+            withoutGit: async () => "This folder has no git.",
+            closed: async () => undefined,
+            takenBy: async () => undefined,
+          },
+        }
+      : {}),
     ...state.extras,
   } as unknown as SetupExtras);
   if (!state.alone)
@@ -210,15 +225,26 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
       origin: "https://github.com/nora/quizlab.git",
       delivery: state.delivery ?? "local-only",
     });
-  await h.supervisor.intake.commission({
+  const built = await h.supervisor.intake.commission({
     title: "Keep the answers",
     intent: { ...intentOf("a saved quiz loses its answers"), ...(state.readOnly ? { constraints: [{ kind: "read-only" as const }] } : {}) },
     ...(state.alone ? {} : { repoId: "quizlab" }),
     ...(state.shape ? { shape: state.shape } : {}),
   } as Parameters<typeof h.supervisor.intake.commission>[0]);
   await vi.waitFor(() => {
-    if (crewmate.promptCalls.length === 0) throw new Error("not asked yet");
+    if (builder.promptCalls.length === 0) throw new Error("not asked yet");
   });
+  if (state.reviewer) {
+    vi.mocked(h.workspace.branchHead).mockResolvedValue("0123456789abcdef0123456789abcdef01234567");
+    await h.supervisor.intake.commission({
+      title: "Review it",
+      intent: intentOf("read the change before it merges"),
+      shape: { review_of: built.taskId },
+    } as Parameters<typeof h.supervisor.intake.commission>[0]);
+    await vi.waitFor(() => {
+      if (crewmate.promptCalls.length === 0) throw new Error("the reviewer is not asked yet");
+    });
+  }
   const spec = h.sessionSpecs.at(-1) as SessionSpec;
   const appTools = spec.appCommands ?? [];
   const texts: Record<string, string> = { prompt: spec.instructions.base, brief: crewmate.promptCalls.join("\n"), help: await commandHelp(appTools) };

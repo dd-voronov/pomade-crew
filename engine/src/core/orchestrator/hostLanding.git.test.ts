@@ -182,7 +182,6 @@ async function crew(id: string, mergeAfter?: "continue") {
     repoDir: w.task.repoDir,
     worktreeDir: w.task.cwd,
     branch: w.task.branch,
-    workspaceState: "present",
     shape: { kind: "fix", kind_source: "test", rigor_ask: "quick", delivery_ask: "local-only" },
   });
   const start = (

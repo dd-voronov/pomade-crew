@@ -108,10 +108,10 @@ index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..4e2b047e19898151b2a0f89281d5a0cc
          this.starts.clientJobStart(taskId) !== undefined,
 diff --git a/src/core/orchestrator/hostLanding.git.test.ts b/src/core/orchestrator/hostLanding.git.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..de6b46f6c7265a6a19e4e4e6f562d64b0d5a8cb4
+index 0000000000000000000000000000000000000000..8f7fba861a7100562f1006fc81a2a507dfa34039
 --- /dev/null
 +++ b/src/core/orchestrator/hostLanding.git.test.ts
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,352 @@
 +/**
 + * Local work a host lands itself, as one commit (`HostCapabilities.landing`):
 + * the branch's commits are never in the main line's history, so every
@@ -296,7 +296,6 @@ index 0000000000000000000000000000000000000000..de6b46f6c7265a6a19e4e4e6f562d64b
 +    repoDir: w.task.repoDir,
 +    worktreeDir: w.task.cwd,
 +    branch: w.task.branch,
-+    workspaceState: "present",
 +    shape: { kind: "fix", kind_source: "test", rigor_ask: "quick", delivery_ask: "local-only" },
 +  });
 +  const start = (

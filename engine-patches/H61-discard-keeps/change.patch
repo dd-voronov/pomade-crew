@@ -1,0 +1,26 @@
+diff --git a/src/core/orchestrator/idleLadder.test.ts b/src/core/orchestrator/idleLadder.test.ts
+index a64159f79546512693fd9ae41bc59fbd987eddbc..b2289aabdb30d20e7b04b209890a81b4ef13cf9b 100644
+--- a/src/core/orchestrator/idleLadder.test.ts
++++ b/src/core/orchestrator/idleLadder.test.ts
+@@ -705,7 +705,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
+     expect(card?.body).toBe(
+       "<p>It stopped with nothing running and no question for you. It was nudged once, and your first mate was told twice, and nothing has moved since.</p>" +
+         "<p>What it last said: Done with step one.</p>" +
+-        "<p>Nudge tells it to finish or say what is in its way. Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it and throws its work away. For anything else, reply here.</p>",
++        "<p>Nudge tells it to finish or say what is in its way. Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it; its work is kept. For anything else, reply here.</p>",
+     );
+     expect(sorts.at(-1)).toEqual({ taskId, verdict: "captain", rule: "idle-card" });
+     // The card's row records what went up, a line with no wake to type.
+diff --git a/src/core/orchestrator/idleStallCard.ts b/src/core/orchestrator/idleStallCard.ts
+index 639450d92380ea35b70ebefb715b8b20612855d3..be1873fab7a0ec5219686b0ed1930585f9a0aa54 100644
+--- a/src/core/orchestrator/idleStallCard.ts
++++ b/src/core/orchestrator/idleStallCard.ts
+@@ -146,7 +146,7 @@ export function raiseStallCard(
+       pullRequestLine(record),
+       recovery,
+       lastLine,
+-      `<p>${nudges} Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it and throws its work away. For anything else, reply here.</p>`,
++      `<p>${nudges} Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it; its work is kept. For anything else, reply here.</p>`,
+     ].join(""),
+     // The captain's choice on INF-1670: a reply here goes to the first
+     // mate, which can always answer, and nuanced operations ride it.

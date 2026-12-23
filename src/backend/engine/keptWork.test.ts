@@ -35,13 +35,15 @@ function world() {
     run(["branch", "-qD", "crewmate"]);
     return kept;
   };
+  /** What the engine says of the task beside its name. */
+  const facts: { closedReason?: string; reviewOf?: string } = {};
   const env = { PATH: process.env.PATH ?? "", HOME: at.home, POMADE_HOME: at.home, POMADE_USER_DATA: join(root, "ud"), GIT_CONFIG_GLOBAL: join(at.home, "gitconfig") };
-  const ask = (_: string, [task]: readonly unknown[]): Promise<unknown> => (task === TASK ? Promise.resolve({ key: "QUIZ-3", title: "Add a timer" }) : Promise.reject(new Error("Unknown task")));
+  const ask = (_: string, [task]: readonly unknown[]): Promise<unknown> => (task === TASK ? Promise.resolve({ key: "QUIZ-3", title: "Add a timer", ...facts }) : Promise.reject(new Error("Unknown task")));
   const { handlers } = keptWorks({ workspace: root, engineOf: (id) => (id === group.id ? { group, engine: { ask } } : undefined), git: at.git, env });
   const call = async <T>(method: string, params: object): Promise<T> => (await (handlers[method] as ApiHandler)(params as never, { from: "pomade-crew" } as never)) as T;
   const kept = (params: object = {}) => call<KeptWorkAnswer>("work.kept", { groupId: group.id, ...params });
   const bringBack = (task = TASK, projectId = "p-quiz") => call<BringBackAnswer>("work.bringBack", { groupId: group.id, projectId, task });
-  return { ...at, root, env, group, keep, kept, bringBack };
+  return { ...at, root, env, group, facts, keep, kept, bringBack };
 }
 
 test("Crew says where kept work is, and brings back what was committed, not committed and untracked", async () => {
@@ -57,6 +59,17 @@ test("Crew says where kept work is, and brings back what was committed, not comm
   expect(run(["branch", "--show-current"])).toBe("main");
   expect(run(["status", "--porcelain"])).toBe("");
   expect((await kept()).kept[0]?.branch).toBe("crew-kept/QUIZ-3");
+});
+
+test.each([{ closedReason: "merged" }, { closedReason: "landed" }, { closedReason: "finished", reviewOf: "cd34ab12" }])("what landed, and what a review read, is not among it, unless files were never committed: %o", async (how) => {
+  const { keep, kept, facts, run } = world();
+  Object.assign(facts, how);
+  const commit = keep();
+  expect((await kept()).kept).toMatchObject([{ commit }]);
+  run(["update-ref", REF, run(["commit-tree", `${commit}^^{tree}`, "-p", `${commit}^`, "-m", "keep work"])]);
+  expect((await kept()).kept).toEqual([]);
+  Object.assign(facts, { closedReason: "discarded", reviewOf: null });
+  expect((await kept()).kept).toHaveLength(1);
 });
 
 test("asked again, also after more was committed there, it is the same branch; other work of the task gets another", async () => {

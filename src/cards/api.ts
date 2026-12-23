@@ -109,6 +109,8 @@ export type OwnRow = {
   /** Crew itself put it up, not an agent. */
   byCrew: boolean;
   news: CardNews | null;
+  /** It is about every group's crew, so each list has it. */
+  everyGroup?: true;
 };
 
 export type OwnCard = Omit<OwnRow, "order"> & {
@@ -118,6 +120,8 @@ export type OwnCard = Omit<OwnRow, "order"> & {
   replies: boolean;
   /** Where the tag of each part that is new starts in the body; empty for a card that was rewritten. */
   marks: number[];
+  /** What a button does, for the pointer resting on it, by its id. */
+  hints?: Record<string, string>;
 };
 
 /** A card as the index knows it. A file it cannot read is a row too: `newer` or `broken`. */
@@ -150,7 +154,8 @@ export type CardRow = {
 );
 
 /** `count` is every match; `cards` stops at the limit. */
-export type CardList = { count: number; cards: CardRow[] };
+/** `own`: the crew works in sessions of Crew's own. */
+export type CardList = { count: number; cards: CardRow[]; own?: true };
 
 /**
  * The agent that wrote the card's last version, as Crew on this Mac saw it: its tab, its session, its id in

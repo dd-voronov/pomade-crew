@@ -90,16 +90,20 @@
   display: inline-flex;
 }
 
+.collapses svg {
+  flex: none;
+}
+
 @container head (max-width: 379px) {
   .sign {
     display: inline-flex;
   }
 
-  .words {
+  .card[data-own] .words {
     display: none;
   }
 
-  .collapses button {
+  .card[data-own] .collapses button {
     width: 24px;
     padding: 0;
     border-color: transparent;
@@ -107,7 +111,7 @@
     color: var(--text-muted);
   }
 
-  .collapses button[aria-pressed="true"] {
+  .card[data-own] .collapses button[aria-pressed="true"] {
     background: var(--active-bg);
   }
 }

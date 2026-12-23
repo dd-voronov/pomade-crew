@@ -18,6 +18,7 @@ import { cardRoute } from "../../cards/cardRoute";
 import { SETTINGS_ROUTE } from "../core/routes";
 import { useActiveProject } from "../core/useActiveProject";
 import { useNow } from "../core/useNow";
+import { ProjectCutOff } from "./ProjectCutOff";
 
 type OkRow = Extract<CardRow, { status: "ok" }>;
 
@@ -82,6 +83,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
       message={loaded.status === "silent" ? "Crew’s background part does not answer. Asking again…" : count === 0 ? "No cards are waiting on you." : undefined}
       now={useNow()}
       onOpen={(cardId) => openTab(cardRoute(cardId))}
+      above={loaded.status === "ready" && loaded.value.own && <ProjectCutOff host={host} projectId={projectId} />}
       tools={
         <IconButton label="Crew settings" onPress={() => openTab(SETTINGS_ROUTE)}>
           <GearIcon />

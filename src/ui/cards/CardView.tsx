@@ -89,7 +89,7 @@ export type CardViewProps = {
   /** After each change; undefined once there is nothing left to send. */
   onDraft?: (draft: CardDraft | undefined) => void;
   /** A button of an open card. The buttons take no other press until the card has changed. */
-  onAnswer: (answer: GivenAnswer) => Promise<Refusal>;
+  onAnswer: (answer: GivenAnswer) => Promise<Refusal | typeof STAYS>;
   /** Words under an open card and notes on its parts, which press no button. */
   onComment: (comment: GivenComment) => Promise<Refusal>;
   agent: AgentReach;
@@ -120,6 +120,8 @@ const NO_NOTES: [] = [];
 /** The thread numbers its messages from 1. */
 const ANSWER_LINE = 0;
 const NO_MARKS: [] = [];
+/** What a press answers that did its work and leaves the card up. */
+export const STAYS = Symbol("stays");
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
@@ -260,6 +262,7 @@ export function CardView({
     setSending(true);
     const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
+    if (refused === STAYS) return;
     if (refused === undefined) setTaken(revision);
     else setRefusal(refused);
   };
@@ -299,7 +302,7 @@ export function CardView({
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
     const button = (
-      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : shown.hint} onPress={done || sending ? undefined : () => press(shown)}>
+      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending ? undefined : () => press(shown)}>
         {shown.label}
       </Button>
     );
@@ -310,6 +313,8 @@ export function CardView({
   const cue = hasTalk && !talk && <Cue last={lines.at(-1)} unsent={open ? notes.notes : NO_NOTES} isMates={isMates} onShow={() => fold(false)} />;
   const undelivered = open && delivery?.status === "waiting" && delivery.why !== "sending" ? `Not delivered yet. ${delivery.reason}` : undefined;
   const isAtWork = open && agentWorks && delivery?.status === "delivered" && lines.at(-1)?.who === "captain";
+  /** The project beside the name; a card about every group has none. */
+  const inPlace = own?.everyGroup ? "" : ` · ${projectName}`;
   const name = byCrew ? card.meta : (popup?.name ?? card.meta);
   /** A session of Crew's own, by its button in the head. */
   const openSession = (press: () => void) => (
@@ -364,11 +369,13 @@ export function CardView({
           <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
             {popup?.onOpenTask ? (
               <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
-                {name} · {projectName}
+                {name}
+                {inPlace}
               </button>
             ) : (
               <span>
-                {name} · {projectName}
+                {name}
+                {inPlace}
               </span>
             )}
           </span>

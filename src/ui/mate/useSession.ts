@@ -1,27 +1,19 @@
 import type { HostClient } from "pomade-kit/sdk";
 import { useEffect, useState } from "react";
 
+import type { SessionFacts } from "../../tasks/onScreen";
 import { AGENTS_APP } from "../../tasks/projectRoster";
 import { isSilent } from "../core/backend";
 
 const SESSIONS_GET = "sessions.get";
 const ASK_AGAIN_MS = 10_000;
 
-/** What the Agents app tells of a crewmate's session (its `docs/CONTRACTS.md`, "Sessions"), the fields Crew shows. Each is null when that app does not know it. */
-export type SessionFacts = {
-  /** Tokens in the context at the last turn, and the most it holds. */
-  context: { used: number; window: number } | null;
-  /** An estimate. */
-  costUsd: number | null;
-  /** The model's full id. */
-  model: string | null;
-  effort: string | null;
-};
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
+/** What the Agents app tells of a crewmate's session (its `docs/CONTRACTS.md`, "Sessions"), the fields Crew shows. */
 export function factsOf(answer: unknown): SessionFacts | undefined {
   const session = isObject(answer) ? answer.session : undefined;
   const summary = isObject(session) ? session.summary : undefined;

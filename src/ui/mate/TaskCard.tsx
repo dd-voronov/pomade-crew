@@ -5,6 +5,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useState } from "react";
 
 import { effortName, modelName } from "../../tasks/modelTexts";
+import type { SessionFacts } from "../../tasks/onScreen";
 import { Button } from "../core/Button";
 import { PauseIcon, PlayIcon, StopIcon } from "../core/icons";
 import { StatePage } from "../core/StatePage";
@@ -16,7 +17,7 @@ import { Face, StateWords } from "./Face";
 import { PopupFrame } from "./PopupFrame";
 import styles from "./TaskCard.module.css";
 import { type Crewmate, type CrewProject, useTask } from "./useCrew";
-import { type SessionFacts, useSession } from "./useSession";
+import { useSession } from "./useSession";
 import { fullModelName, noTerminal, timeWords, tokenWords } from "./words";
 
 export type TaskCardProps = {
@@ -57,7 +58,9 @@ export function TaskCard(props: TaskCardProps): ReactElement {
 
 function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
   const { project, task, state, steps, card } = crewmate;
-  const session = useSession(host, task.crewmate?.sessionId);
+  const told = useSession(host, task.crewmate?.sessionId);
+  const { own } = crewmate;
+  const session = crewmate.session ?? told;
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
   const run = (work: () => Promise<string | undefined>) => {
@@ -83,7 +86,7 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
           run(() => stopCrewmate(host, crewmate));
         }}
       >
-        Stop
+        {own ? "Stop now" : "Stop"}
       </Button>
     </>
   ) : (
@@ -93,16 +96,18 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
         <StopIcon />
       </Button>
       <span className={styles.gap} />
-      <Button look="ghost" hint={crewmate.hasTab ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.hasTab ? () => run(() => onOpenInProject(crewmate)) : undefined}>
-        Open in project
-      </Button>
+      <span className={own ? styles.roomy : undefined}>
+        <Button look="ghost" hint={crewmate.hasTab ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.hasTab ? () => run(() => onOpenInProject(crewmate)) : undefined}>
+          Open in project
+        </Button>
+      </span>
       <Button look="primary" hint={noTerminal(crewmate)} onPress={crewmate.hasTab ? onOpenTerminal : undefined}>
-        Open terminal
+        {own ? "Open session" : "Open terminal"}
       </Button>
     </>
   );
   return (
-    <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} foot={foot}>
+    <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} collapses={own} foot={foot}>
       <h1 className={styles.title}>{task.title}</h1>
       {refusal !== undefined && (
         <p className={styles.refusal} role="alert">
@@ -190,7 +195,7 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
 
 function Session({ crewmate: { task }, session }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined }): ReactElement {
   const facts = session === "off" ? undefined : session;
-  const none = task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
+  const none = facts === undefined && task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
   const model = facts?.model ? fullModelName(facts.model) : task.model === undefined ? undefined : modelName(task.model);
   const effort = facts?.effort ?? task.effort;
   const used = facts?.context && Math.min(100, Math.round((100 * facts.context.used) / facts.context.window));

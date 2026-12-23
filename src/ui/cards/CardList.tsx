@@ -41,13 +41,15 @@ export type CardListProps = {
   message?: string | undefined;
   now: number;
   onOpen: (cardId: string) => void;
+  /** Over the cards. */
+  above?: ReactNode;
   /** What stands at the end of the head. */
   tools?: ReactNode;
   /** For a screen that has the title and the count elsewhere: no head, and rows with more air. */
   roomy?: boolean;
 };
 
-export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, tools, roomy = false }: CardListProps): ReactElement {
+export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, above, tools, roomy = false }: CardListProps): ReactElement {
   const rows = (cards: ListedCard[]) => (
     <ul className={styles.rows}>
       {cards.map((card) => (
@@ -71,6 +73,7 @@ export function CardList({ open, answered, answeredShown, onAnsweredShown, openC
         </header>
       )}
       <div className={styles.scroll}>
+        {above}
         {message !== undefined && <p className={styles.message}>{message}</p>}
         {open.length > 0 && rows(open)}
         {answered.length > 0 && (

@@ -13,14 +13,16 @@ export type PopupFrameProps = {
   actions?: ReactNode;
   tools: ReactNode;
   foot?: ReactNode;
+  /** Its foot takes two lines where there is little room. */
+  collapses?: boolean;
   /** The most it widens to; without it as wide as its place. */
   width?: number | undefined;
   children: ReactNode;
 };
 
-export function PopupFrame({ tag, name, actions, tools, foot, width, children }: PopupFrameProps): ReactElement {
+export function PopupFrame({ tag, name, actions, tools, foot, collapses, width, children }: PopupFrameProps): ReactElement {
   return (
-    <section className={styles.popup} data-popup="" aria-label={`${tag}: ${name}`} style={{ maxWidth: width }}>
+    <section className={styles.popup} data-popup="" data-collapses={collapses || undefined} aria-label={`${tag}: ${name}`} style={{ maxWidth: width }}>
       <header className={styles.head}>
         <KindTag>{tag}</KindTag>
         <span className={styles.name}>{name}</span>

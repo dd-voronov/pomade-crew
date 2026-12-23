@@ -1,0 +1,114 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, it, onTestFinished, vi } from "vitest";
+
+import { APP_ID } from "../../app.ts";
+import type { CardList, ReadAnswer } from "../../cards/api.ts";
+import type { MateAnswer } from "../../mates/api.ts";
+import { gitOf } from "../git.ts";
+import { testPomade } from "../cards.fixture.ts";
+import { STARTED_NEWS } from "./engines.ts";
+import { AT, FEE, type FakeEngine, fakeEngine, PLAN, SHIPPING, SIGNED_IN } from "./engineCards.fixture.ts";
+import { crewScreens } from "./screens.ts";
+
+async function crew(before: (engine: FakeEngine) => void = () => {}) {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "crew-screens-")));
+  const { host } = await testPomade();
+  const engine = fakeEngine();
+  before(engine);
+  const tryAgain = vi.fn(() => {
+    engine.account = SIGNED_IN;
+    screens.accountChanged();
+  });
+  const state = join(tmp, "app-state", APP_ID);
+  mkdirSync(state, { recursive: true });
+  const { id, name, projects } = engine.running.group;
+  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], list: () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] }), account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
+  onTestFinished(() => {
+    screens.stop();
+    host.close();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+  const counts = vi.spyOn(host.groupRow, "setCount").mockResolvedValue(undefined as never);
+  const ask = async <T>(method: string, params: object = {}): Promise<T> => (await screens.handlers[method]?.(params as never, { from: APP_ID } as never)) as T;
+  screens.heard(id, STARTED_NEWS, undefined);
+  screens.started();
+  return { engine, screens, tryAgain, counts, ask, list: (params: object) => ask<CardList>("cards.list", params) };
+}
+
+it("counts the engine's cards on the group's row", async () => {
+  const { engine, screens, counts } = await crew((given) => (given.open = [FEE, PLAN]));
+  await vi.waitFor(() => expect(counts).toHaveBeenLastCalledWith({ groupId: "g-shop", count: 2 }));
+  engine.open = [PLAN];
+  screens.heard("g-shop", "inf:cards", null);
+  await vi.waitFor(() => expect(counts).toHaveBeenLastCalledWith({ groupId: "g-shop", count: 1 }));
+});
+
+it("a signed-out Claude is a card in every list, first, until it is signed in", async () => {
+  const { engine, screens, ask, list, counts } = await crew((given) => {
+    given.open = [FEE];
+    given.board = [SHIPPING];
+  });
+  engine.account = { ...SIGNED_IN, login: { status: "signed-out" } };
+  screens.accountChanged();
+  await vi.waitFor(async () => expect((await list({ projectId: "p-shop" })).cards.map(({ cardId }) => cardId)).toEqual(["card-crew-signed-out", FEE.id]));
+  expect((await list({ groupId: "g-shop" })).cards[0]).toMatchObject({ owner: { kind: "group", id: "g-shop" }, own: { byCrew: true, order: 0 } });
+  await vi.waitFor(() => expect(counts).toHaveBeenLastCalledWith({ groupId: "g-shop", count: 2 }));
+  const read = await ask<Extract<ReadAnswer, { status: "ok" }>>("cards.read", { projectId: "p-shop", cardId: "card-crew-signed-out" });
+  expect(read.saved.card.body).toContain("The first mate and 1 crewmate stopped.");
+  expect(read.own).toMatchObject({ replies: false, lane: null });
+  expect(await ask("cards.answer", { projectId: "p-shop", cardId: "card-crew-signed-out", revision: 1, button: "sign-in" })).toMatchObject({ status: "answered", opens: "settings" });
+  expect(await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).toMatchObject({ doing: "signed out" });
+  engine.account = SIGNED_IN;
+  screens.accountChanged();
+  await vi.waitFor(async () => expect((await list({ projectId: "p-shop" })).cards).toHaveLength(1));
+});
+
+it("a used-up allowance waits for its reset or a second look; one model's own limit is no card", async () => {
+  const { engine, screens, ask, list, tryAgain } = await crew();
+  const until = new Date();
+  until.setHours(23, 59, 0, 0);
+  const limit = { kind: "reading", about: "five_hour", refused: true, resetsAt: until.getTime() } as const;
+  engine.account = { ...SIGNED_IN, limits: [{ ...limit, about: "opus" }] };
+  screens.accountChanged();
+  await expect(list({ groupId: "g-shop" })).resolves.toMatchObject({ cards: [] });
+  engine.account = { ...SIGNED_IN, limits: [limit] };
+  screens.accountChanged();
+  await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards[0]).toMatchObject({ title: "The allowance is used up until 23:59" }));
+  expect(await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).toMatchObject({ doing: "waits until 23:59" });
+  await ask("cards.answer", { projectId: "group:g-shop", cardId: "card-crew-used-up", revision: 1, button: "again" });
+  expect(tryAgain).toHaveBeenCalledOnce();
+  await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards).toEqual([]));
+});
+
+it("tells what the first mate does and the last exchange, and sends it the Owner's words", async () => {
+  const { engine, ask } = await crew();
+  const read = () => ask<MateAnswer>("mates.read", { groupId: "g-shop" });
+  engine.answers["inf:conversation:last-turn"] = () => null;
+  expect(await read()).toEqual({ doing: "starts with your first message", own: true, exchange: [] });
+  engine.answers["inf:conversation:last-turn"] = () => ({ you: "Codes first.", reply: null, sentAt: AT, previous: { you: "Hello", reply: { text: "Hi." } } });
+  engine.board = [SHIPPING];
+  expect(await read()).toEqual({ doing: "watching the crew", own: true, exchange: [{ who: "you", text: "Hello" }, { who: "mate", text: "Hi." }, { who: "you", text: "Codes first." }] });
+  engine.waiting = [{ lane: "firstmate", crashed: false }];
+  expect(await read()).toMatchObject({ cutOff: true, doing: "cut off when Pomade quit" });
+  expect(await ask("mates.send", { groupId: "g-shop", text: " Go on. " })).toEqual({ status: "done" });
+  expect(engine.asked.at(-1)).toEqual(["inf:converse", "Go on."]);
+  engine.answers["inf:converse"] = () => {
+    throw new Error("No room.");
+  };
+  expect(await ask("mates.send", { groupId: "g-shop", text: "Again" })).toEqual({ status: "refused", reason: "No room." });
+  expect(await ask("mates.fresh", { groupId: "g-shop" })).toMatchObject({ status: "refused" });
+});
+
+it("answers about groups, documents, directions and new projects as with terminals", async () => {
+  const { ask } = await crew();
+  expect(await ask("groups.list")).toMatchObject({ groups: [{ id: "g-shop" }] });
+  expect(await ask("groups.access", { groupId: "g-shop" })).toMatchObject({ status: "ok", projects: [{ id: "p-shop" }, { id: "p-quiz" }] });
+  expect(await ask("groups.document", { groupId: "g-shop", make: true })).toMatchObject({ status: "ok", text: expect.stringContaining("Shop") as string });
+  expect(await ask("directions.list", { groupId: "g-shop" })).toMatchObject({ status: "ok", lines: [], newCount: 0 });
+  const caller = { projectId: "quizlab", tabId: "tab-1", sessionId: "s-1", cwd: "/Users/me/ws" };
+  for (const [method, params] of [["directions.change", { op: "add", scope: "group", text: "Ask first." }], ["projects.prepare", {}]] as const) expect(await ask(method, { caller, params })).toMatchObject({ status: "refused" });
+  expect(await ask("mates.past", { groupId: "g-shop" })).toEqual({ conversations: [] });
+});

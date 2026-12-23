@@ -14,11 +14,12 @@ import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { CardPage } from "../tab/CardPage";
-import { continueAll, readTask, startFresh, tellMate } from "./crewCalls";
+import { continueAll, continueCrewmate, readTask, startFresh, tellMate } from "./crewCalls";
+import { CutOff, cutOffWords, waitingWords } from "./CutOff";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
-import { CutOff, cutOffWords, MateBox } from "./MateBox";
+import { MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
 import { PastCard } from "./PastCard";
 import { PopupTools } from "./PopupFrame";
@@ -88,6 +89,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const main = useMemo(() => itemOf(popups.main), [popups.main]);
   const two = popups.beside.length > 0 && expanded === null;
   const { crewmates, everywhere } = crew;
+  /** The crew works in sessions of Crew's own. */
+  const isOwn = crew.mate.own === true;
 
   // An answered card waits no more, also before the list is read again.
   const [answeredNow, setAnsweredNow] = useState<ReadonlySet<string>>(new Set());
@@ -142,8 +145,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   };
   /** A crewmate's by its task, else the first mate's. */
   const goToSession = (taskId: string | undefined): void =>
-    openSession({ groupId, lane: taskId ?? "firstmate" }, { own: crew.mate.own === true, terminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)) });
-  const openInProject = async ({ task }: Crewmate): Promise<string | undefined> => {
+    openSession({ groupId, lane: taskId ?? "firstmate" }, { own: isOwn, terminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)) });
+  const openInProject = async ({ task, own }: Crewmate): Promise<string | undefined> => {
+    if (own) {
+      openSession({ groupId, lane: task.id }, { own, inProject: true, terminal: () => {} });
+      return undefined;
+    }
     try {
       const tabId = await tabOfTask(host, task);
       if (tabId !== undefined) await host.agentTabs.focus(tabId);
@@ -195,7 +202,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       case "card": {
         const card = shownCard;
         const taskId = card?.taskId ?? undefined;
-        const agent = taskId === undefined ? { hasTab: crew.mate.tabId !== undefined, started: true } : (crewmateOf(taskId) ?? left);
+        const agent = taskId === undefined ? { hasTab: isOwn || crew.mate.tabId !== undefined, started: true } : (crewmateOf(taskId) ?? left);
         return (
           <CardPage
             key={item.cardId}
@@ -242,7 +249,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             confirming={confirming === item.taskId}
             onConfirm={(asks) => setConfirming(asks ? item.taskId : undefined)}
             onOpenCard={({ card }) => card && open(mainOf(card))}
-            onOpenTerminal={() => void openTerminalOf(item.taskId)}
+            onOpenTerminal={() => goToSession(item.taskId)}
             onOpenInProject={openInProject}
             onChanged={reload}
           />
@@ -266,7 +273,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     }
   };
   const working = crewmates.filter(({ state }) => state === "working" || state === "pausing").length;
-  const cutOff = cutOffWords(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
+  const cutOff = (isOwn ? waitingWords : cutOffWords)(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
   const { doing, tabId: mateTab } = crew.mate;
   return (
     <div ref={screen} className={styles.screen}>
@@ -288,7 +295,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               doing={doing}
               screen={width}
               covered={main !== undefined}
-              onOpenMate={mateTab === undefined ? undefined : () => void openTerminal(mateTab)}
+              onOpenMate={isOwn ? () => goToSession(undefined) : mateTab === undefined ? undefined : () => void openTerminal(mateTab)}
               onOpen={(crewmate) => open(taskOf(crewmate))}
               onOpenPast={() => open({ kind: "conversations" })}
               onStartFresh={() =>
@@ -332,6 +339,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           {cutOff && !main && (
             <CutOff
               words={cutOff}
+              crewmates={isOwn ? crewmates : undefined}
+              onContinueOne={async (crewmate) => {
+                const said = await continueCrewmate(host, crewmate);
+                reload();
+                return said;
+              }}
               onContinue={async () => {
                 const said = await continueAll(host, groupId);
                 reload();
@@ -378,7 +391,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
 
 /** Whose card it is, then the answer it got; one whose answer waits says that in its place. */
 function fromWords({ taskId, project, answerLabel, own }: MateCard): string {
-  const from = own?.byCrew ? ["Crew", ...(taskId === null ? [] : [project.name])] : [taskId === null ? "First mate" : project.name];
+  const from = own?.byCrew ? ["Crew", ...(own.everyGroup ? ["All groups"] : taskId === null ? [] : [project.name])] : [taskId === null ? "First mate" : project.name];
   return [...from, ...(answerLabel === null || own?.news ? [] : [answerLabel])].join(" · ");
 }
 

@@ -26,6 +26,10 @@ export type CrewAccount = {
   heard: (limit: EngineLimit) => void;
   /** What stands now, for an engine that starts. */
   standing: () => EngineLimit[];
+  /** What `account.read` answers. */
+  state: () => Promise<AccountState>;
+  /** Forgets the limits, here and in every engine: the crew tries again, and is told anew of one that still stands. */
+  tryAgain: () => void;
   /** Ends a sign-in under way. */
   stop: () => void;
 };
@@ -135,12 +139,14 @@ export function crewAccount({ open, changed, loginReplaced, now = Date.now }: Cr
     await flow?.done;
   };
 
+  const known = async (): Promise<AccountState> => {
+    // While Claude Code signs in it answers nothing else.
+    if (!signIn && who === undefined) await read();
+    return state();
+  };
+
   const answers = {
-    [ENGINE_METHODS.account]: async () => {
-      // While Claude Code signs in it answers nothing else.
-      if (!signIn && who === undefined) await read();
-      return asJson(state());
-    },
+    [ENGINE_METHODS.account]: async () => asJson(await known()),
     [ENGINE_METHODS.signIn]: async () => {
       await (signIn ?? begin()).linked;
       return asJson(state());
@@ -185,6 +191,12 @@ export function crewAccount({ open, changed, loginReplaced, now = Date.now }: Cr
       if (JSON.stringify(limit) !== before) changed();
     },
     standing,
+    state: known,
+    tryAgain() {
+      limits.clear();
+      loginReplaced();
+      changed();
+    },
     stop: () => signIn?.end.abort(),
   };
 }

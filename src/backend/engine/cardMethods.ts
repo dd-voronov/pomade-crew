@@ -12,6 +12,7 @@ import { groupOfScope } from "../../cards/ofCrew.ts";
 import { answersOf, notesOf, revisionOf as revisionAsked } from "../cardService.ts";
 import { bodyText } from "../cardIndex.ts";
 import { asJson, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "../params.ts";
+import { type AccountCards, SIGNED_OUT, USED_UP } from "./accountCards.ts";
 import { type CardPresses, withField } from "./cardPresses.ts";
 import { type EngineMessage, FIRST_MATE, linesOf, type OwnShown, pictureFile, picturesOf } from "./cardShapes.ts";
 import { type GroupCards, inOrder } from "./groupCards.ts";
@@ -22,6 +23,8 @@ export type CardMethodsOptions = {
   ordinary: Record<string, ApiHandler>;
   cards: Pick<GroupCards, "all" | "one" | "look">;
   presses: Pick<CardPresses, "press">;
+  /** The cards about the account of every group. */
+  account: Pick<AccountCards, "shown" | "press">;
   now?: () => number;
 };
 
@@ -57,7 +60,7 @@ function changedWords({ own: { news } }: OwnShown): string {
 const landingOf = ({ saved }: OwnShown, closed: { merge?: { is: string; sha?: string } } | undefined): CardLanding | null =>
   saved.state === "answered" && closed?.merge?.is === "merged" ? { status: "done", kind: "merge", at: saved.answered.at, commit: closed.merge.sha ?? null } : null;
 
-export function cardMethods({ ordinary, cards, presses, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
+export function cardMethods({ ordinary, cards, presses, account, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
   const pass = (method: string): ApiHandler => ordinary[method] as ApiHandler;
 
   const listed = async (params: Params, method: string, raw: JsonValue, context: Parameters<ApiHandler>[1], has: (shown: OwnShown) => boolean): Promise<CardList> => {
@@ -68,11 +71,37 @@ export function cardMethods({ ordinary, cards, presses, now = Date.now }: CardMe
     // The files know no group's own cards here, so a call for one group's is the engine's alone.
     const files: CardList = groupId === undefined ? ((await pass(method)(raw, context)) as unknown as CardList) : { count: 0, cards: [] };
     if (params.caller !== undefined && projectId === undefined && groupId === undefined) return files;
+    // Under the group or the project that asks; a list of everything has it once.
+    const scope = groupId ?? projectId ?? "";
+    const asked = groupId !== undefined ? undefined : groupOfScope(scope);
+    const everywhere = account.shown(groupId === undefined && projectId !== undefined && asked === undefined ? { kind: "project", id: projectId } : { kind: "group", id: asked ?? scope });
     const own = (await cards.all()).filter((each) => (groupId === undefined || each.groupId === groupId) && (projectId === undefined || isOf(projectId, each)) && (state === undefined || each.row.state === state) && has(each));
+    // Its owner is made for this call, so only what was asked of the card itself is left to look at.
+    if (everywhere && (state === undefined || state === "open") && has(everywhere)) own.unshift(everywhere);
     const isOpen = (row: { status: string; state?: string }): boolean => row.status !== "ok" || row.state === "open";
     const open = inOrder(files.cards.filter(isOpen), own.filter(({ row }) => row.state === "open"));
     const closed = [...files.cards.filter((row) => !isOpen(row)), ...own.map(({ row }) => row).filter((row) => row.state !== "open")].sort((a, b) => (b.status === "ok" ? (b.closedAt ?? 0) : 0) - (a.status === "ok" ? (a.closedAt ?? 0) : 0));
-    return { count: files.count + own.length, cards: [...open, ...closed].slice(0, limit) };
+    return { count: files.count + own.length, cards: [...open, ...closed].slice(0, limit), own: true };
+  };
+
+  const ofAccount = (method: string, params: Params, cardId: string): ReadAnswer | AnswerAnswer | CommentAnswer | ReviewAnswer | PictureAnswer | OpenAgentAnswer => {
+    const projectId = textOf(params, "projectId") ?? "";
+    const group = groupOfScope(projectId);
+    const shown = account.shown(group === undefined ? { kind: "project", id: projectId } : { kind: "group", id: group });
+    if (shown?.row.cardId !== cardId) return method === CARD_METHODS.review ? { status: "kept" } : { status: "missing" };
+    const { saved, own } = shown;
+    switch (method) {
+      case CARD_METHODS.read:
+        return { status: "ok", saved, thread: [], agent: null, pictures: [], links: [], delivery: null, landing: null, leftOut: [], pullRequest: null, openAgent: { possible: false, reason: "No session is behind this card." }, agentWorks: false, times: { raisedAt: saved.card.createdAt, firstShownAt: null, answeredAt: null, reviewing: null, whole: false }, own };
+      case CARD_METHODS.answer:
+        return account.press(cardId);
+      case CARD_METHODS.review:
+        return { status: "kept" };
+      case CARD_METHODS.comment:
+        return { status: "refused", reason: "Nobody reads words under this card. Use its button." };
+      default:
+        return { status: "missing" };
+    }
   };
 
   /** `own` for a card of an engine's, wherever the call looks for it, since ids are never given twice; else the files' own method. */
@@ -80,7 +109,9 @@ export function cardMethods({ ordinary, cards, presses, now = Date.now }: CardMe
     (method: string, own: (params: Params, found: { group: RunningGroup; shown: OwnShown }) => Promise<JsonValue>): ApiHandler =>
     async (raw, context) => {
       const params = paramsOf(raw);
-      const found = await cards.one(neededText(params, "cardId"));
+      const cardId = neededText(params, "cardId");
+      if (cardId === SIGNED_OUT || cardId === USED_UP) return answer(ofAccount(method, params, cardId));
+      const found = await cards.one(cardId);
       return found ? own(params, found) : pass(method)(raw, context);
     };
 

@@ -49,6 +49,10 @@ export type RunningGroup = {
   projectOf: (repoId: string) => string | undefined;
   /** The engine's data folder, from the workspace's. */
   data: string;
+  /** The Owner's Continue: one lane, or without one the group's. */
+  goOn: (lane?: string) => void;
+  /** Their Pause and Stop. False when the group has no such lane. */
+  halt: (as: LaneHeld, lane?: string) => boolean;
 };
 
 export type EnginesOptions = {
@@ -222,6 +226,21 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
 
   const next = (): Promise<void> => (work = work.then(settle));
 
+  const goOn = (groupId?: string, lane?: string): boolean => {
+    const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+    for (const { group, hold } of chosen) {
+      hold?.goOn(lane);
+      news?.(group.id, HOLDS_NEWS, undefined);
+    }
+    return groupId === undefined || chosen.length > 0;
+  };
+  const halt = (as: LaneHeld, groupId?: string, lane?: string): boolean => {
+    const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+    const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
+    for (const { group } of chosen) news?.(group.id, HOLDS_NEWS, undefined);
+    return groupId === undefined || done.includes(true);
+  };
+
   return {
     follow(groups) {
       if (stopped) return work;
@@ -253,22 +272,10 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     running: () =>
       order.flatMap((id): RunningGroup[] => {
         const { group, engine, hold, projects: known } = kept.get(id) ?? {};
-        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), data: `${ENGINES_FOLDER}/${id}/${DATA}` }] : [];
+        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), data: `${ENGINES_FOLDER}/${id}/${DATA}`, goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
       }),
-    goOn(groupId, lane) {
-      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-      for (const { group, hold } of chosen) {
-        hold?.goOn(lane);
-        news?.(group.id, HOLDS_NEWS, undefined);
-      }
-      return groupId === undefined || chosen.length > 0;
-    },
-    halt(as, groupId, lane) {
-      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-      const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
-      for (const { group } of chosen) news?.(group.id, HOLDS_NEWS, undefined);
-      return groupId === undefined || done.includes(true);
-    },
+    goOn,
+    halt,
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
     },

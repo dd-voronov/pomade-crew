@@ -6,7 +6,7 @@ import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
 import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
-import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment } from "../cards/CardView";
+import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment, STAYS } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useDraft } from "../cards/notes/useDraft";
 import { useMarkSeen } from "../cards/seen";
@@ -125,12 +125,16 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   }
 
   const { card } = shown;
-  const answer = async (given: GivenAnswer): Promise<string | undefined> => {
+  const answer = async (given: GivenAnswer): Promise<string | typeof STAYS | undefined> => {
     try {
       const said = await answerCard(host, { projectId: project.id, cardId, ...given });
       if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
       if (said.status === "missing") return "Your answer was not taken. The card’s file is gone.";
-      if (said.opens === "settings") inBackground(host.tabs.openApp({ route: SETTINGS_ROUTE, projectId: project.id }), "the settings were not opened");
+      if (said.opens === "settings") {
+        inBackground(host.tabs.openApp({ route: SETTINGS_ROUTE, ...(popup ? {} : { projectId: project.id }) }), "the settings were not opened");
+        // The card stays until what it tells of is over.
+        if (said.saved.state === "open") return STAYS;
+      }
       places.delete(placeKey);
       keep(undefined);
       onAnswered?.(given.notes.length);

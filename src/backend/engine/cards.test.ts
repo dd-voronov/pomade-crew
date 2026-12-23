@@ -44,7 +44,7 @@ beforeEach(() => {
       },
     ]),
   );
-  handlers = cardMethods({ ordinary, cards, presses, now: () => AT + 100_000 });
+  handlers = cardMethods({ ordinary, cards, presses, account: { shown: () => undefined, press: () => ({ status: "missing" }) }, now: () => AT + 100_000 });
 });
 afterEach(() => {
   cards.stop();

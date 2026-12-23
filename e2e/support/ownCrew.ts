@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { FrameLocator, Page } from "@playwright/test";
 import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { serveFrameRelay } from "pomade-kit/fake-host/node";
+import type { JsonValue, ProjectIcon } from "pomade-kit/protocol";
 import { connect } from "pomade-kit/sdk";
 import { runnerImport } from "vite";
 
@@ -17,12 +18,16 @@ import { type FakeEngine, fakeEngine } from "../../src/backend/engine/engineCard
 import type * as Engines from "../../src/backend/engine/engines";
 import type * as Screens from "../../src/backend/engine/screens";
 import { gitOf } from "../../src/backend/git";
+import { ENGINE_METHODS } from "../../src/engine/api";
 import { APP_PORT } from "./ports";
+import { screenPlace } from "./screenPlace";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 /** A module of the backend as its build has it: the ported process it reaches into has names only Vite resolves. */
 const load = async <T>(path: string): Promise<T> =>
   (await runnerImport<T>(join(root, path), { configFile: false, root, logLevel: "error", resolve: { alias: [{ find: /^@shared\//, replacement: join(root, "src/process/ported/shared/") }] } })).module;
+
+const ICONS: Readonly<Record<string, ProjectIcon>> = { "p-shop": { kind: "emoji", text: "🛒" }, "p-quiz": { kind: "emoji", text: "🧠" } };
 
 export const GROUP = "g-shop";
 
@@ -33,21 +38,41 @@ export type OwnCrew = {
   panel: FrameLocator;
   /** The tab in front, once there is one. */
   tab: FrameLocator;
+  /** The screen of the group's first mate, brought to the front. */
+  screen(): Promise<FrameLocator>;
   /** The engine tells that this changed. */
   news(channel?: string, payload?: unknown): void;
 };
 
 export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine) => void): Promise<void> {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), "crew-own-")));
-  const fake = createFakeHost({ manifest, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: [{ id: "p-shop", name: "Shop", root: "Projects/shop", group: GROUP }] });
   const engine = fakeEngine(GROUP, "Side projects");
   before(engine);
+  const { id, name, projects } = engine.running.group;
+  const fake = createFakeHost({ manifest, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
   const connected = await connect({ transport: fake.transport });
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
-  const [{ crewScreens }, { STARTED_NEWS }] = await Promise.all([load<typeof Screens>("src/backend/engine/screens.ts"), load<typeof Engines>("src/backend/engine/engines.ts")]);
-  const screens = crewScreens({ workspace: tmp, state: join(tmp, "app-state", manifest.id), git: gitOf(), host: () => host, running: () => [engine.running], say: () => {} });
-  await host.api.serve(screens.handlers);
+  const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
+  const [{ crewScreens }, { HOLDS_NEWS, STARTED_NEWS }] = await Promise.all([load<typeof Screens>("src/backend/engine/screens.ts"), load<typeof Engines>("src/backend/engine/engines.ts")]);
+  const screens = crewScreens({ workspace: tmp, state: join(tmp, "app-state", manifest.id), git: gitOf(), host: () => host, running: () => [engine.running], list, account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const { goOn: sendOn, halt } = engine.running;
+  // An engine's holds tell of every change.
+  const held = (): void => screens.heard(GROUP, HOLDS_NEWS, null);
+  engine.running.goOn = (lane) => {
+    sendOn(lane);
+    held();
+  };
+  engine.running.halt = (as, lane) => {
+    const done = halt(as, lane);
+    held();
+    return done;
+  };
+  const goOn = (params: JsonValue): Promise<JsonValue> => {
+    engine.running.goOn((params as { lane?: string }).lane);
+    return Promise.resolve(null);
+  };
+  await host.api.serve({ ...screens.handlers, [ENGINE_METHODS.continue]: goOn });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();
@@ -61,6 +86,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
       page,
       panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
       tab: page.frameLocator('[data-testid^="tab-frame-"]:visible'),
+      screen: async () => (await screenPlace(page, fake)).open(GROUP),
       news: (channel = "inf:cards", payload = null) => screens.heard(GROUP, channel, payload),
     });
   } finally {

@@ -118,6 +118,12 @@ export const continueCrewmate = (host: HostClient, crewmate: Crewmate): Promise<
   });
 };
 
+/** Sends each of these on; why one was not, a sentence each. */
+export const continueEach = async (host: HostClient, crewmates: readonly Crewmate[]): Promise<string | undefined> => {
+  const said = (await Promise.all(crewmates.map((crewmate) => continueCrewmate(host, crewmate)))).filter((words) => words !== undefined);
+  return said.length === 0 ? undefined : said.join(" ");
+};
+
 /** Sends on the group's crewmates that were cut off. */
 export const continueAll = (host: HostClient, groupId: string): Promise<string | undefined> =>
   act("Not all were sent on", async () => {

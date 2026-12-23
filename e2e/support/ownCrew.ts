@@ -48,10 +48,10 @@ export type OwnCrew = {
   news(channel?: string, payload?: unknown): void;
 };
 
-export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine) => void): Promise<void> {
+export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void): Promise<void> {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), "crew-own-")));
   const engine = fakeEngine(GROUP, "Side projects");
-  before(engine);
+  before(engine, tmp);
   const { id, name, projects } = engine.running.group;
   const fake = createFakeHost({ manifest, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
   const connected = await connect({ transport: fake.transport });

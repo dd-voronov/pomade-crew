@@ -37,7 +37,7 @@ export default defineConfig({
     { name: "session-view", testMatch: "session-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "both-ways", testMatch: "both-ways.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
-    { name: "own-cards", testMatch: ["own-cards.spec.ts", "own-crew.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "own-cards", testMatch: ["own-cards.spec.ts", "own-crew.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [
     {

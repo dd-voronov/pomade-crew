@@ -13,6 +13,7 @@ import { join, relative } from "node:path";
 
 import type { EngineBranch, EngineLanding, EngineWork } from "../../engine/contract.ts";
 import { leftOutText } from "../../tasks/leftOutTexts.ts";
+import type { LeftOutFile } from "../../engine/workApi.ts";
 import type { LeftOut } from "../../tasks/record.ts";
 import type { Git } from "../git.ts";
 import { filesAt } from "../privateCopies/crewCommit.ts";
@@ -30,10 +31,14 @@ type State = {
   task: string;
   repo: string;
   branch: string;
-  leftOut?: LeftOut[];
-  /** What the Owner lets land. `owed`: it is not on the branch again yet. */
-  putBack?: (Pick<LeftOut, "path" | "hash" | "mode" | "original"> & { owed: boolean })[];
+  /** `owed`: the Owner took their word for it back, and it is on the branch still. */
+  leftOut?: (LeftOut & { owed?: true })[];
+  /** What the Owner lets land. `owed`: it is not on the branch again yet. `lands`: the branch brings it to main, as of the last look. */
+  putBack?: (LeftOut & { owed: boolean; lands: boolean })[];
 };
+type FileVersion = { path: string; hash: string };
+
+const isSame = (one: FileVersion, other: FileVersion): boolean => one.path === other.path && one.hash === other.hash;
 
 export type EngineClearingOptions = {
   /** The engine's own folder of these files. */
@@ -47,9 +52,12 @@ export type Clearing = {
   clear: (work: EngineBranch) => Promise<string | undefined>;
   /** Why a version may not land: it has copies of private files the Owner did not put back. */
   refusal: (work: Pick<EngineWork, "repoDir" | "branch" | "head">) => Promise<string | undefined>;
-  leftOut: (task: string) => LeftOut[];
+  /** What is out of a task's branch, and what the Owner has in it all the same. */
+  leftOut: (task: string) => LeftOutFile[];
   /** Has these files on the branch again from its next version on. Gives those it knows. */
-  putBack: (task: string, files: readonly { path: string; hash: string }[]) => LeftOut[];
+  putBack: (task: string, files: readonly FileVersion[]) => FileVersion[];
+  /** Takes that back: from its next version on the branch is without them. */
+  leaveOut: (task: string, files: readonly FileVersion[]) => FileVersion[];
 };
 
 /** Lands only what has no copies of private files, and nothing in a project that is `closed`. */
@@ -126,7 +134,8 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
     let head = await commitOf(worktree, "HEAD");
     const owed = (known.putBack ?? []).filter((each) => each.owed);
     const before = looked.get(fileOf(repo, branch));
-    if (owed.length === 0 && before?.head === head && Date.now() - before.at < LOOKED_MS) return before.words;
+    const isLeaving = known.leftOut?.some((each) => each.owed) ?? false;
+    if (owed.length === 0 && !isLeaving && before?.head === head && Date.now() - before.at < LOOKED_MS) return before.words;
     if (owed.length > 0) {
       const there = await filesAt(worktree, head);
       const missing = owed.filter(({ path, hash }) => there.get(path)?.hash !== hash);
@@ -135,7 +144,9 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
         if (!made.ok) throw new Error(`Crew could not put back the files the captain wants in your branch. ${made.reason} Commit your work and try again.`);
         head = made.head;
       }
-      known = { ...known, putBack: (known.putBack ?? []).map((each) => ({ ...each, owed: false })) };
+      // Read anew at each write: the Owner may have chosen meanwhile.
+      const now = read();
+      known = { ...now, putBack: (now.putBack ?? []).map((each) => (owed.some((other) => isSame(other, each)) ? { ...each, owed: false, lands: true } : each)) };
       put(known);
     }
     const taken = await takeCopiesOut({
@@ -146,12 +157,24 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
       folders: foldersOf(repo, taskId),
       known,
       keep(leftOut) {
-        known = { ...read(), leftOut };
+        const now = read();
+        const chosen = (now.leftOut ?? []).filter((each) => each.owed && !leftOut.some((other) => isSame(other, each)));
+        known = { ...now, leftOut: [...leftOut.filter((each) => !now.putBack?.some((other) => isSame(other, each))), ...chosen] };
         put(known);
       },
     });
     if (!taken.ok) throw new Error(taken.why === "look" ? `Crew could not check the branch for copies of private files, and goes on with none it has not checked. ${taken.reason}` : `The branch has copies of private files, and Crew could not take them out. ${taken.reason} Commit your work and try again.`);
     if (work.published) await foldHistory(work, taken.head, known.putBack);
+    if (isLeaving || (known.putBack ?? []).length > 0) {
+      const [main, there] = [await filesAt(worktree, taken.from), await filesAt(worktree, taken.head)];
+      const has = ({ path, hash }: FileVersion): boolean => there.get(path)?.hash === hash;
+      const now = read();
+      put({
+        ...now,
+        leftOut: (now.leftOut ?? []).map(({ owed: isOwed, ...each }) => ({ ...each, ...(isOwed && has(each) ? { owed: true } : {}) })),
+        putBack: (now.putBack ?? []).map((each) => ({ ...each, lands: has(each) && main.get(each.path)?.hash !== each.hash })),
+      });
+    }
     const words = [
       ...(owed.length > 0 ? [`Put back on the captain's word: ${owed.map(({ path }) => path).join(", ")}.`] : []),
       ...(taken.leftOut.length > 0 ? [leftOutText(paths.inFull(taken.leftOut))] : []),
@@ -180,21 +203,28 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
         if (!found.ok) return `Crew could not check the work for copies of private files, and lands none it has not checked. ${found.reason}`;
         return found.copies.length === 0 ? undefined : `The work has copies of private files, which do not land: ${found.copies.map(({ path }) => path).join(", ")}. Have the crewmate show its merge card again.`;
       }),
-    leftOut: (task) => statesOf(task).flatMap(({ leftOut = [] }) => leftOut),
-    putBack(task, files) {
-      const back: LeftOut[] = [];
-      for (const known of statesOf(task)) {
-        const chosen = (known.leftOut ?? []).filter(({ path, hash }) => files.some((each) => each.path === path && each.hash === hash));
-        if (chosen.length === 0) continue;
-        back.push(...chosen);
-        const isChosen = ({ path, hash }: { path: string; hash: string }): boolean => chosen.some((each) => each.path === path && each.hash === hash);
-        put({
-          ...known,
-          leftOut: (known.leftOut ?? []).filter((each) => !isChosen(each)),
-          putBack: [...(known.putBack ?? []).filter((each) => !isChosen(each)), ...chosen.map(({ path, hash, mode, original }) => ({ path, hash, mode, original, owed: true }))],
-        });
-      }
-      return back;
-    },
+    leftOut: (task) =>
+      statesOf(task).flatMap(({ leftOut = [], putBack = [] }) => [
+        ...leftOut.map(({ path, hash, original, same, owed }) => ({ path, hash, original, same, back: false, waits: owed === true })),
+        ...putBack.filter(({ owed, lands }) => owed || lands).map(({ path, hash, original, same, owed }) => ({ path, hash, original, same, back: true, waits: owed })),
+      ]),
+    putBack: (task, files) =>
+      statesOf(task).flatMap((known) => {
+        const { leftOut = [], putBack = [] } = known;
+        const isChosen = (each: FileVersion): boolean => files.some((file) => isSame(file, each));
+        const chosen = leftOut.filter(isChosen);
+        // One that is on the branch still has nowhere to come back from.
+        const back = chosen.map(({ owed, ...file }) => ({ ...file, owed: owed !== true, lands: owed === true }));
+        if (chosen.length > 0) put({ ...known, leftOut: leftOut.filter((each) => !isChosen(each)), putBack: [...putBack.filter((each) => !back.some((other) => isSame(other, each))), ...back] });
+        return chosen;
+      }),
+    leaveOut: (task, files) =>
+      statesOf(task).flatMap((known) => {
+        const { leftOut = [], putBack = [] } = known;
+        const chosen = putBack.filter((each) => files.some((file) => isSame(file, each)));
+        const out = chosen.map(({ owed, lands: _lands, ...file }) => ({ ...file, ...(owed ? {} : { owed: true as const }) }));
+        if (chosen.length > 0) put({ ...known, leftOut: [...leftOut.filter((each) => !out.some((other) => isSame(other, each))), ...out], putBack: putBack.filter((each) => !chosen.includes(each)) });
+        return chosen;
+      }),
   };
 }

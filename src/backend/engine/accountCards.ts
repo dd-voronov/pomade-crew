@@ -108,6 +108,7 @@ export function accountCards({ read, tryAgain, crew, changed, say, now = Date.no
       saved: { format: 1, owner, relatedProjects: [], session: "crew", revision: 1, revisedAt: at, card, state: "open" } as SavedCard,
       row: { path: `engine/${owner.id}/${id}`, cardId: id, owner, status: "ok", title, kind: "decision", state: "open", relatedProjects: [], taskId: null, session: "crew", revision: 1, createdAt: at, revisedAt: at, closedAt: null, answerButton: null, answerLabel: null, answerWords: null, own: { order: null, ...own } },
       priority: card.priority,
+      leftOut: [],
       own: { ...own, lane: null, replies: false, marks: [], hints: { [button.id]: button.hint } },
     };
   };

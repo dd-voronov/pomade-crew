@@ -161,7 +161,7 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
 
   const shownOf = (group: Followed, cardId: string): OwnShown | undefined => {
     const { each, open } = group;
-    const of = { group: each.group, engine: each.engine, projectOf: each.projectOf, waiting: [] };
+    const of = { group: each.group, engine: each.engine, projectOf: each.projectOf, leftOut: () => [], waiting: [] };
     const card = open.get(cardId);
     if (card) return openShown(of, card);
     const whole = each.engine.cards.whole(cardId) as { card: EngineCard; past: EnginePast } | undefined;

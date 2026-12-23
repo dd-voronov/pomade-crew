@@ -117,6 +117,81 @@ test("the landing refuses a copy nobody took out, and lands one the Owner put ba
   expect(await clearing.refusal(asked(back))).toBeUndefined();
 });
 
+describe("the Owner's word for a file", () => {
+  const chosen = async () => {
+    const at = await world();
+    at.commit({ "docs/plan.md": note("the plan") });
+    const clearing = at.start();
+    await clearing.clear(at.work);
+    const files = clearing.leftOut(TASK).map(({ path, hash }) => ({ path, hash }));
+    const shown = () => clearing.leftOut(TASK).map(({ back, waits }) => ({ back, waits }));
+    return { ...at, clearing, files, shown };
+  };
+
+  test("waits for the next version both ways, and is told by the card meanwhile", async () => {
+    const { clearing, files, shown, work, files: there } = await chosen();
+    expect(shown()).toEqual([{ back: false, waits: false }]);
+    expect(clearing.putBack(TASK, files)).toHaveLength(1);
+    expect(shown()).toEqual([{ back: true, waits: true }]);
+    await clearing.clear(work);
+    expect(shown()).toEqual([{ back: true, waits: false }]);
+    // At once after a look: it is taken out all the same.
+    expect(clearing.leaveOut(TASK, there)).toHaveLength(1);
+    expect(shown()).toEqual([{ back: false, waits: true }]);
+    expect(await clearing.clear(work)).toContain("- docs/plan.md, a copy of");
+    expect(shown()).toEqual([{ back: false, waits: false }]);
+    expect(clearing.leftOut(TASK)).toMatchObject([{ path: "docs/plan.md", same: true }]);
+  });
+
+  test("taken back before the next version leaves the branch as it is", async () => {
+    const { clearing, files, shown, work, head } = await chosen();
+    const before = head();
+    clearing.putBack(TASK, files);
+    clearing.leaveOut(TASK, files);
+    expect(shown()).toEqual([{ back: false, waits: false }]);
+    await clearing.clear(work);
+    expect(head()).toBe(before);
+    clearing.putBack(TASK, files);
+    await clearing.clear(work);
+    const later = head();
+    clearing.leaveOut(TASK, files);
+    clearing.putBack(TASK, files);
+    expect(shown()).toEqual([{ back: true, waits: false }]);
+    await clearing.clear(work);
+    expect(head()).toBe(later);
+  });
+
+  test("given while Crew looks through the branch is not lost", async () => {
+    const { clearing, files, shown, work, commit } = await chosen();
+    commit({ "sound.md": "Tock\n" });
+    const looking = clearing.clear(work);
+    clearing.putBack(TASK, files);
+    await looking;
+    await clearing.clear(work);
+    expect(shown()).toEqual([{ back: true, waits: false }]);
+  });
+
+  test("is not named any more once the crewmate dropped the file itself, or it is on main", async () => {
+    const { clearing, files, shown, work, commit, run, repo } = await chosen();
+    clearing.putBack(TASK, files);
+    await clearing.clear(work);
+    run(["merge", "-q", "--ff-only", BRANCH], repo);
+    commit({ "sound.md": "Tock\n" });
+    await clearing.clear(work);
+    expect(shown()).toEqual([]);
+  });
+
+  test("taken back is over when the crewmate removed the file first", async () => {
+    const { clearing, files, shown, work, commit } = await chosen();
+    clearing.putBack(TASK, files);
+    await clearing.clear(work);
+    clearing.leaveOut(TASK, files);
+    commit({ "docs/plan.md": null });
+    await clearing.clear(work);
+    expect(shown()).toEqual([{ back: false, waits: false }]);
+  });
+});
+
 describe("a branch that is sent where the project lives", () => {
   test("has no copy in an earlier commit either; what was sent before stays as it is", async () => {
     const { start, commit, work, run, root, repo, files, worktree } = await world();
@@ -172,13 +247,19 @@ test("the screen reads what is out, and the Owner's word goes to the crewmate on
   await clearing.clear(work);
   const asked: unknown[] = [];
   const engine = { ask: (...all: unknown[]) => (asked.push(all), Promise.resolve({ ok: true })) };
-  const { handlers } = leftOutWork({ engineOf: (id) => (id === "g-quiz" ? { engine, clearing } : undefined) });
+  const changed: string[] = [];
+  const { handlers } = leftOutWork({ engineOf: (id) => (id === "g-quiz" ? { engine, clearing } : undefined), changed: (id) => void changed.push(id) });
   const call = (method: string, params: object) => handlers[method]?.(params as never, { from: "pomade-crew" } as never) as Promise<{ files: { path: string; hash: string }[]; told?: boolean }>;
   const { files } = await call("work.leftOut", { groupId: "g-quiz", task: TASK });
-  expect(files).toEqual([{ path: "docs/plan.md", hash: expect.any(String), original: "quizlab/private/plan.md", same: true }]);
+  expect(files).toEqual([{ path: "docs/plan.md", hash: expect.any(String), original: "quizlab/private/plan.md", same: true, back: false, waits: false }]);
   const chosen = files.map(({ path, hash }) => ({ path, hash }));
   expect(await call("work.putBack", { groupId: "g-quiz", task: TASK, files: chosen })).toEqual({ files: chosen, told: true });
   expect(asked).toEqual([["inf:task:steer", [TASK, expect.stringContaining("- docs/plan.md")]]]);
-  expect(await call("work.leftOut", { groupId: "g-quiz", task: TASK })).toEqual({ files: [] });
+  expect(await call("work.leftOut", { groupId: "g-quiz", task: TASK })).toMatchObject({ files: [{ path: "docs/plan.md", back: true, waits: true }] });
+  // The same press again finds nothing to do, and asks the crewmate nothing.
+  expect(await call("work.putBack", { groupId: "g-quiz", task: TASK, files: chosen })).toEqual({ files: [], told: false });
+  expect(await call("work.leaveOut", { groupId: "g-quiz", task: TASK, files: chosen })).toEqual({ files: chosen, told: true });
+  expect(asked.slice(1)).toEqual([["inf:task:steer", [TASK, expect.stringContaining("not want these copies")]]]);
+  expect(changed).toEqual(["g-quiz", "g-quiz"]);
   await expect(call("work.putBack", { groupId: "g-quiz", task: TASK, files: [] })).rejects.toThrow("Give the `files`");
 });

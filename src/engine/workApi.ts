@@ -8,10 +8,12 @@ export const WORK_METHODS = {
   kept: "work.kept",
   /** `BringBackParams` → `BringBackAnswer`: puts kept work on a branch of the project. Asked again, it names the same branch. */
   bringBack: "work.bringBack",
-  /** `LeftOutParams` → `LeftOutAnswer`: the copies of private files Crew took out of a task's branch. */
+  /** `LeftOutParams` → `LeftOutAnswer`: the copies of private files Crew took out of a task's branch, and those the Owner put back. */
   leftOut: "work.leftOut",
   /** `PutBackParams` → `PutBackAnswer`: the Owner wants these in it all the same. The crewmate shows its card again, with them. */
   putBack: "work.putBack",
+  /** `PutBackParams` → `PutBackAnswer`: the Owner takes that word back, the same way. */
+  leaveOut: "work.leaveOut",
   /** `ProjectChoicesParams` → `ProjectChoicesAnswer`: what the crew may do in each project of a group. */
   projects: "work.projects",
   /** `ChooseProjectParams` → `ProjectChoicesAnswer`: the Owner's act; it holds from the crew's next command on. */
@@ -54,8 +56,12 @@ export type BringBackAnswer =
   | { status: "missing" };
 
 export type LeftOutParams = { groupId: string; task: string };
-/** `path` is in the project; `original` the private file, from the workspace when it is in it. `same`: the very same content. */
-export type LeftOutFile = { path: string; hash: string; original: string; same: boolean };
+/**
+ * `path` is in the project; `original` the private file, from the workspace when it is in it. `same`: the very same
+ * content. `back`: the Owner wants it to land. `waits`: the branch follows that choice with its next version, and the one
+ * the Owner sees is from before it.
+ */
+export type LeftOutFile = { path: string; hash: string; original: string; same: boolean; back: boolean; waits: boolean };
 export type LeftOutAnswer = { files: LeftOutFile[] };
 
 /** Files as `work.leftOut` names them: another content under the same path is another file. */

@@ -3,6 +3,7 @@
 
 import type { AccountState } from "../../engine/api.ts";
 import type { Engine, EngineCardTask, EngineClosedCard, LaneHeld, WaitingLane } from "../../engine/contract.ts";
+import type { LeftOutFile } from "../../engine/workApi.ts";
 import type { EngineCard, EngineMessage, EnginePast } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
@@ -13,7 +14,7 @@ export const NO_RECORDS: Engine["records"] = { tasks: () => [], task: () => unde
 
 /** A quarter past nine. */
 export const AT = 1_790_000_000_000;
-const OFFERS = ["5b1c0f7e-93d2-4c11-8a55-0b7a3c1d9e01", "a07de8c4-11f0-4b6e-9d0e-6f1f7a2b4c02", "0c44b2d9-7e3a-4f58-b1c7-2d9e8f6a5b03", "f3a91e60-28bd-4d97-a6c2-9b8d7e6f5a04", "71d5c8ab-4f02-4e3b-8c91-3a2b1c0d9f05"] as const;
+const OFFERS = ["5b1c0f7e-93d2-4c11-8a55-0b7a3c1d9e01", "a07de8c4-11f0-4b6e-9d0e-6f1f7a2b4c02", "0c44b2d9-7e3a-4f58-b1c7-2d9e8f6a5b03", "f3a91e60-28bd-4d97-a6c2-9b8d7e6f5a04", "71d5c8ab-4f02-4e3b-8c91-3a2b1c0d9f05", "4e8a7d16-b3c5-4f29-9a60-1c2d3e4f5a06"] as const;
 const LIFECYCLE = "2f6e1b90-5c47-4a8d-9e13-7b0a6d5c4e10";
 
 const base = { lifecycleId: LIFECYCLE, status: "ready", priority: 30 } as const;
@@ -46,6 +47,23 @@ export const PLAN = { ...base, id: "card-fm-plan", author: "firstmate", priority
 /** The core's own, about a crewmate that says nothing. */
 export const STUCK = { ...base, id: "card-stuck-9f2c1a7b", taskId: "9f2c1a7b", author: "host", answeredBy: "firstmate", priority: 40, title: "SHOP-9 has said nothing for 80 minutes", meta: "", body: "<p>Its last step was a search.</p>", actions: [{ id: "nudge", label: "Nudge", variant: "primary" }], createdAt: AT + 5000, offerId: OFFERS[3] } as unknown as EngineCard;
 
+/** A crewmate's finished work. */
+export const MERGE = {
+  ...base,
+  id: "card-9f2c1a7b-merge",
+  taskId: "9f2c1a7b",
+  author: "crewmate",
+  title: "Shipping is counted once an order",
+  meta: "crewmate",
+  body: "<p>An order with two parcels pays <strong>one fee</strong>.</p>",
+  actions: [
+    { id: "merge", label: "Merge", variant: "primary", effect: { kind: "merge", after: "close" } },
+    { id: "discard", label: "Discard", variant: "ghost", effect: { kind: "settle", mode: "discard" } },
+  ],
+  createdAt: AT,
+  offerId: OFFERS[5],
+} as unknown as EngineCard;
+
 /** Withdrawn after the Owner had seen it. */
 export const ENDED = { ...PLAN, id: "card-9f2c1a7b-colour", taskId: "9f2c1a7b", author: "crewmate", priority: 30, title: "Which colour?", seen: true, noteDone: { label: "Close", restWords: "Close", closesTask: false }, offerId: OFFERS[4], ended: { by: "crewmate", reason: "the brand has one", at: AT + 9000, line: "Its crewmate ended this card: the brand has one. Nothing on it waits on you." } } as unknown as EngineCard;
 
@@ -69,6 +87,8 @@ export type FakeEngine = {
   tasks: Record<string, EngineCardTask>;
   threads: Record<string, EngineMessage[]>;
   waiting: WaitingLane[];
+  /** The copies of private files of every task. */
+  leftOut: LeftOutFile[];
   /** The board; each task whole. */
   board: EngineTaskWhole[];
   /** What the Owner held or sent on: the lane, or `undefined` for the group. */
@@ -89,6 +109,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
     tasks: { "9f2c1a7b": { key: "SHOP-9", title: "Shipping", project: "r-shop", closed: false, works: false } },
     threads: {},
     waiting: [],
+    leftOut: [],
     board: [],
     held: [],
     account: SIGNED_IN,
@@ -122,6 +143,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
       projectOf: (repoId) => ({ "r-shop": "p-shop", "r-quiz": "p-quiz" })[repoId],
       pidsOf: () => [],
       data: `Apps/pomade-crew/engine/${groupId}/.pomade/data`,
+      leftOut: () => fake.leftOut,
       goOn: (lane) => {
         fake.held.push(["on", lane]);
         fake.waiting = fake.waiting.filter((each) => (lane === undefined ? each.crashed || each.held : each.lane !== lane));

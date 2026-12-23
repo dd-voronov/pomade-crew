@@ -218,9 +218,9 @@ export type CardLanding = { pullRequest?: number } & (
 /**
  * A copy of a private file that was kept out of what a merge card lands. `original` is the private file, from the
  * project's folder, else from the workspace's; `same`: the two hold the very same, else nearly. `back`: the Owner
- * lets it land.
+ * lets it land. `waits`, for the crew's own sessions: that choice holds from the card's next version on.
  */
-export type CardLeftOut = { path: string; hash: string; original: string; same: boolean; back: boolean };
+export type CardLeftOut = { path: string; hash: string; original: string; same: boolean; back: boolean; waits?: boolean };
 
 /** Whether "Open agent" can do something; `reason` is for a person. */
 export type AgentReach = { possible: true } | { possible: false; reason: string };

@@ -2,7 +2,7 @@
 // agents put up in Crew's card files. A call that names a card goes to the side that has it, and neither side ever
 // writes into the other.
 
-import type { CardAnswered, CardOwner } from "pomade-kit/cards";
+import { type CardAnswered, type CardOwner, mergeEffectOf } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
 import type { JsonValue } from "pomade-kit/protocol";
 
@@ -42,6 +42,9 @@ function messageOf(words: string, notes: readonly CardNote[]): string | undefine
   return QUOTES.map((quoteMax) => notesText(words, notes, { quoteMax })).find((text) => text.length <= COMMENT_MAX);
 }
 const TOO_LONG = `Your words and comments are over ${COMMENT_MAX} characters together. Send some of them first with Chat.`;
+
+/** A merge of the version from before the Owner chose would not do what they chose. */
+const NOT_THIS_VERSION = "Your choice of private files holds from the card’s next version on. Press Merge on that one, or take the choice back.";
 
 const isOf = (scope: string, { groupId, row }: OwnShown): boolean => {
   const group = groupOfScope(scope);
@@ -166,7 +169,7 @@ export function cardMethods({ ordinary, cards, presses, account, now = Date.now 
         links: [],
         delivery,
         landing: landingOf(shown, closed),
-        leftOut: [],
+        leftOut: shown.leftOut,
         pullRequest: null,
         openAgent: own.lane ? { possible: true } : { possible: false, reason: "No session is behind this card." },
         agentWorks: works,
@@ -182,6 +185,8 @@ export function cardMethods({ ordinary, cards, presses, account, now = Date.now 
       if (shown.saved.state !== "open") return answer({ status: "refused", reason: shown.saved.state === "answered" ? "The card is already answered." : "The card was withdrawn." });
       if (text === undefined) return answer({ status: "refused", reason: TOO_LONG });
       if (revision !== shown.row.revision) return answer({ status: "refused", reason: changedWords(shown) });
+      const merges = shown.saved.card.actions.some((action) => action.id === button && mergeEffectOf(action) !== undefined);
+      if (merges && shown.leftOut.some(({ waits }) => waits)) return answer({ status: "refused", reason: NOT_THIS_VERSION });
       try {
         return answer(await pressed(group, shown, button, answersOf(params) ?? [], text));
       } catch (error) {

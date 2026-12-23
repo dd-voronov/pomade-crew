@@ -1,6 +1,6 @@
 diff --git a/src/crewHost/answers.test.ts b/src/crewHost/answers.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5602a5d76cbdac99c5e7d0d9958be21053634fd9
+index 0000000000000000000000000000000000000000..5b0b7e952a50a2333f46334be12ee488fb00747d
 --- /dev/null
 +++ b/src/crewHost/answers.test.ts
 @@ -0,0 +1,22 @@
@@ -17,7 +17,7 @@ index 0000000000000000000000000000000000000000..5602a5d76cbdac99c5e7d0d9958be210
 +): string | undefined => schema.safeParse(JSON.parse(JSON.stringify(value))).error?.message;
 +
 +describe("the answers Crew's tests give for the core", () => {
-+  it.each(["FEE", "FEE_CHANGED", "PLAN", "STUCK", "ENDED", "NOT_YET"] as const)("%s is a card", (name) => {
++  it.each(["FEE", "FEE_CHANGED", "PLAN", "STUCK", "ENDED", "NOT_YET", "MERGE"] as const)("%s is a card", (name) => {
 +    expect(problemOf(cardSchema, cards[name])).toBeUndefined();
 +  });
 +
@@ -230,10 +230,10 @@ index 0000000000000000000000000000000000000000..ac2aa0b5dfee48ebf07b0b53e2a19c3c
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index db4332f7d531de252504490b95bbef04be7a75a5..19e8eafc7e48642a8ab2296e71cf285ca02d1016 100644
+index f31f0681cd9f24ff89c9c2eabc1155a2b4a43ba4..ef199587e555fc76294d6373bec10904ed7e0fd0 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
-@@ -5,6 +5,7 @@ import { OwnCore } from "@core/ownCore";
+@@ -7,6 +7,7 @@ import { OwnCore } from "@core/ownCore";
  import { onStage } from "@shared/cards";
  import type { StartEngine } from "../../../src/engine/contract";
  import { tellAtWork } from "./atWork";
@@ -241,7 +241,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..19e8eafc7e48642a8ab2296e71cf285c
  import { firstStart } from "./firstStart";
  import { crewHost } from "./host";
  import { crewLimits, loginReplaced } from "./limits";
-@@ -76,6 +77,7 @@ export const startEngine: StartEngine = async ({
+@@ -101,6 +102,7 @@ export const startEngine: StartEngine = async ({
    const unlook = events.subscribe((channel) => {
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
@@ -249,7 +249,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..19e8eafc7e48642a8ab2296e71cf285c
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
      facts: () =>
-@@ -85,6 +87,11 @@ export const startEngine: StartEngine = async ({
+@@ -110,6 +112,11 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),

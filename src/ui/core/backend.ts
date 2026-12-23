@@ -9,6 +9,7 @@ import {
   type AnswerAnswer,
   type AnswerRequest,
   type CardLane,
+  type CardLeftOut,
   type CardList,
   type FileAnswer,
   type CardsChanged,
@@ -23,6 +24,7 @@ import {
 } from "../../cards/api";
 import { APP_ID } from "../../app";
 import { ENGINE_METHODS } from "../../engine/api";
+import { type PutBackAnswer, WORK_METHODS } from "../../engine/workApi";
 
 /** `silent`: the backend has not answered for a while; asking goes on. */
 export type Loaded<T> = { status: "loading" | "silent" } | { status: "ready"; value: T };
@@ -59,6 +61,13 @@ export const tellReview = (host: HostClient, { projectId, cardId, view, from, to
 
 /** Sends on a session of Crew's own that waits for the Owner. */
 export const continueLane = (host: HostClient, { groupId, lane }: CardLane): Promise<unknown> => host.apps.call(APP_ID, ENGINE_METHODS.continue, { groupId, lane });
+
+/** Puts a copy of a private file back into a crewmate's work, or leaves it out again. Answers what the user has to know, or undefined. */
+export async function turnLeftOut(host: HostClient, { groupId, lane }: CardLane, { path, hash, back }: CardLeftOut): Promise<string | undefined> {
+  const said = (await host.apps.call(APP_ID, back ? WORK_METHODS.leaveOut : WORK_METHODS.putBack, { groupId, task: lane, files: [{ path, hash }] })) as PutBackAnswer;
+  if (said.files.length === 0) return "Nothing was changed. The files that are left out are no longer those the card showed.";
+  return said.told ? undefined : `Your choice is kept, but the crewmate could not be asked for a new version of this card. Its next one follows your choice.`;
+}
 
 export const openAgent = (host: HostClient, projectId: string, cardId: string): Promise<OpenAgentAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.openAgent, { projectId, cardId }, { timeoutMs: OPEN_AGENT_MS }) as Promise<OpenAgentAnswer>;

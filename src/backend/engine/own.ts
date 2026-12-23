@@ -95,7 +95,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git });
-  const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId) });
+  const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
   const choices = projectChoices({ workspace, git, engineOf: (groupId) => engines.engineOf(groupId) });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {

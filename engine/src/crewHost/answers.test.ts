@@ -11,7 +11,7 @@ const problemOf = (
 ): string | undefined => schema.safeParse(JSON.parse(JSON.stringify(value))).error?.message;
 
 describe("the answers Crew's tests give for the core", () => {
-  it.each(["FEE", "FEE_CHANGED", "PLAN", "STUCK", "ENDED", "NOT_YET"] as const)("%s is a card", (name) => {
+  it.each(["FEE", "FEE_CHANGED", "PLAN", "STUCK", "ENDED", "NOT_YET", "MERGE"] as const)("%s is a card", (name) => {
     expect(problemOf(cardSchema, cards[name])).toBeUndefined();
   });
 

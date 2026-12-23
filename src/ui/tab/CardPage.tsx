@@ -4,14 +4,14 @@ import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
-import type { CardRow, CardsChanged, MissingAnswer, ReadAnswer } from "../../cards/api";
+import type { CardLeftOut, CardRow, CardsChanged, MissingAnswer, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
 import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment, STAYS } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useDraft } from "../cards/notes/useDraft";
 import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
-import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
+import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { notHereWords } from "../core/offWords";
 import { SETTINGS_ROUTE } from "../core/routes";
@@ -176,6 +176,18 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       reload();
     }
   };
+  const turnFile = async (file: CardLeftOut): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (!lane) return undefined;
+    try {
+      return await turnLeftOut(host, lane, file);
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the file was not chosen", error);
+      return isSilent(error) ? `${SILENT} Your choice may not be saved.` : "Your choice was not saved. Something went wrong in Crew.";
+    } finally {
+      reload();
+    }
+  };
   const goToAgent = async (): Promise<string | undefined> => {
     const lane = card.own?.lane;
     if (lane)
@@ -223,6 +235,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         delivery={card.delivery}
         landing={card.landing}
         leftOut={card.leftOut}
+        onTurnFile={card.own ? turnFile : undefined}
         pullRequest={card.pullRequest}
         own={card.own}
         onContinue={goOn}

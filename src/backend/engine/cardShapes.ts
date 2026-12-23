@@ -1,9 +1,9 @@
 // A card of the engine's in the shapes Crew's screens read (`src/cards/api.ts`). The engine's own fields are read here
 // and nowhere else of the backend; what a screen has no use for is left out.
 
-import { type Card, type CardAnswered, type CardOwner, cardKind, type SavedCard } from "pomade-kit/cards";
+import { type Card, type CardAnswered, type CardOwner, cardKind, mergeEffectOf, type SavedCard } from "pomade-kit/cards";
 
-import type { CardLane, CardLine, CardNews, CardPictureFile, CardRow, OwnCard } from "../../cards/api.ts";
+import type { CardLane, CardLeftOut, CardLine, CardNews, CardPictureFile, CardRow, OwnCard } from "../../cards/api.ts";
 import { htmlTags } from "../../cards/htmlTags.ts";
 import { DECLINE_ACTION_ID } from "../../process/ported/shared/cardLeave.ts";
 import type { EngineCardTask, EngineClosedCard, EngineCardMerge, WaitingLane } from "../../engine/contract.ts";
@@ -44,6 +44,8 @@ export type OwnShown = {
   /** Higher stands first. */
   priority: number;
   own: OwnCard;
+  /** On a card with a Merge that waits for the Owner. */
+  leftOut: CardLeftOut[];
   /** For a press on it; undefined once it is closed. */
   offer?: { offerId?: string; lifecycleId?: string; ended: boolean };
 };
@@ -185,9 +187,9 @@ function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: numb
   return { state: "withdrawn", withdrawn: { at, ...(reason === undefined ? {} : { reason }) } };
 }
 
-type Of = Pick<RunningGroup, "group" | "engine" | "projectOf"> & { waiting: readonly WaitingLane[] };
+type Of = Pick<RunningGroup, "group" | "engine" | "projectOf" | "leftOut"> & { waiting: readonly WaitingLane[] };
 
-function shown({ group, engine, projectOf }: Of, card: EngineCard, revision: number, end: Pick<SavedCard, "state">, news: CardNews | null): OwnShown {
+function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revision: number, end: Pick<SavedCard, "state">, news: CardNews | null): OwnShown {
   const task = card.taskId === undefined ? undefined : engine.cards.taskOf(card.taskId);
   // A first mate's own card is the group's, whichever task it speaks of.
   const projectId = task?.project === undefined || isFirstmates(card) ? undefined : projectOf(task.project);
@@ -223,6 +225,7 @@ function shown({ group, engine, projectOf }: Of, card: EngineCard, revision: num
     },
     saved,
     priority: card.priority,
+    leftOut: saved.state === "open" && card.taskId !== undefined && plain.actions.some((action) => mergeEffectOf(action) !== undefined) ? leftOut(card.taskId) : [],
     own: { byCrew, news, lane: laneOf(group.id, card), replies: canReply(card), marks: news?.is === "changed" && !news.rewritten ? (card.changes?.marks ?? []) : [] },
   };
 }

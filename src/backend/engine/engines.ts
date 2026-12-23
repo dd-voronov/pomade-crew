@@ -62,6 +62,8 @@ export type RunningGroup = {
   pidsOf: (session: string) => number[];
   /** The engine's data folder, from the workspace's. */
   data: string;
+  /** The copies of private files that are out of a task's branch, or in it on the Owner's word. */
+  leftOut: Clearing["leftOut"];
   /** The Owner's Continue: one lane, or without one the group's. */
   goOn: (lane?: string) => void;
   /** Their Pause and Stop. False when the group has no such lane. */
@@ -125,7 +127,7 @@ export type Engines = {
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   /** The engine that runs for a group. */
-  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions">; clearing: Pick<Clearing, "leftOut" | "putBack">; lock: ReadOnlyLock } | undefined;
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions">; clearing: Pick<Clearing, "leftOut" | "putBack" | "leaveOut">; lock: ReadOnlyLock } | undefined;
   /** The groups whose engine runs, in Pomade's order. */
   running: () => RunningGroup[];
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
@@ -354,8 +356,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     rereadDirections: directionsChanged,
     running: () =>
       (order ?? []).flatMap((id): RunningGroup[] => {
-        const { group, engine, hold, projects: known, programs } = kept.get(id) ?? {};
-        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), pidsOf: (session) => programs?.pidsOf(session) ?? [], data: `${ENGINES_FOLDER}/${id}/${DATA}`, goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
+        const { group, engine, hold, projects: known, programs, clearing } = kept.get(id) ?? {};
+        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), pidsOf: (session) => programs?.pidsOf(session) ?? [], data: `${ENGINES_FOLDER}/${id}/${DATA}`, leftOut: (task) => clearing?.leftOut(task) ?? [], goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
       }),
     goOn,
     halt,

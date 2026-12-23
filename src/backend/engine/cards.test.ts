@@ -11,7 +11,7 @@ import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type Card
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
 import { revisionOf } from "./cardShapes.ts";
-import { answerFee, AT, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, NOT_YET, PLAN, SAID, STUCK } from "./engineCards.fixture.ts";
+import { answerFee, AT, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, MERGE, NOT_YET, PLAN, SAID, STUCK } from "./engineCards.fixture.ts";
 import { HOLDS_NEWS } from "./engines.ts";
 import { type GroupCards, groupCards } from "./groupCards.ts";
 
@@ -189,6 +189,32 @@ describe("an answer", () => {
   it("leads to Crew's settings where the button does", async () => {
     shop.answers["inf:cards:act"] = () => ({ effect: { kind: "open", target: "subscriptions" } });
     expect(await press()).toMatchObject({ status: "answered", opens: "settings" });
+  });
+});
+
+describe("the private files a merge leaves out", () => {
+  const file = { path: "docs/plan.md", hash: "abc", original: "Projects/shop/private/plan.md", same: true, back: false, waits: false };
+  const merge = (button = "merge"): Promise<AnswerAnswer> => press({ cardId: MERGE.id, revision: revisionOf(MERGE.offerId), button });
+
+  it("are on the card with the Merge alone, and each choice about them is told", async () => {
+    shop.open = [MERGE, FEE];
+    shop.leftOut = [file];
+    expect([(await read(MERGE.id)).leftOut, (await read(FEE.id)).leftOut]).toEqual([[file], []]);
+    await cards.look();
+    shop.leftOut = [{ ...file, back: true, waits: true }];
+    cards.heard("g-shop", "inf:cards", null);
+    await vi.waitFor(() => expect(told).toHaveLength(2));
+    expect(told[1]?.cards.map(({ cardId }) => cardId)).toEqual([MERGE.id]);
+  });
+
+  it("hold a Merge of the version from before the choice, and nothing else", async () => {
+    shop.open = [MERGE];
+    shop.answers["inf:cards:act"] = () => ({});
+    shop.leftOut = [{ ...file, back: true, waits: true }];
+    expect(await merge()).toMatchObject({ status: "refused", reason: expect.stringContaining("next version") as string });
+    expect(await merge("discard")).toMatchObject({ status: "answered" });
+    shop.leftOut = [{ ...file, back: true }];
+    expect(await merge()).toMatchObject({ status: "answered" });
   });
 });
 

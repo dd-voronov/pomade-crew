@@ -533,8 +533,11 @@ the engine as `landing`; patch `H29`).
 - **Copies of private files** (`src/backend/engine/clearing.ts`, on the rules of `privateFiles.ts` and `privateCopies/`): before a
   review, the story and the merge card Crew takes them out of the branch in a commit of its own and tells the crewmate. A
   branch that is pushed has none in an earlier commit either: its unsent commits become one. What cannot be looked through goes
-  nowhere. The landing looks once more and refuses. `work.leftOut` lists what was taken out of a task, from `left-out/` in the engine's
-  data; `work.putBack` is the Owner's word that some of it lands, and Crew puts it back before the next version.
+  nowhere. The landing looks once more and refuses. The state is in `left-out/` of the engine's data, a file for each branch.
+- **The Owner's choice about them:** the merge card lists the copies under "LEFT OUT". `work.putBack` is the word that one lands,
+  `work.leaveOut` takes it back. Either is written down at once and holds from the branch's next version on: Crew asks the crewmate,
+  in the Owner's name, for the card anew. Until then the file `waits`, and that version's Merge is off: on the screen, and in
+  `cards.answer` for every merge, a pull request's too. A crewmate that can't be asked leaves the choice kept, and the card says so.
 - **The push:** crewmates push nothing: the engine's git door refuses their keys, and their texts say so
   (`engine-exceptions/pushes.json`). `show_merge_card`, `open_change` and `check_change` send the committed version
   (`engine/src/core/workspace/pushVersion.ts`). `refs/infinitary/sent/<branch>` holds what was sent last: a rebuilt branch replaces

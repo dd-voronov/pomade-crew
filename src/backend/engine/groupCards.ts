@@ -49,13 +49,13 @@ export function groupCards({ running, changed, say, settlesMs = SETTLES_MS }: Gr
   let stopped = false;
 
   /** A group for one reading: each task is looked up once. */
-  const of = ({ group, engine, projectOf, waiting }: RunningGroup): Parameters<typeof openShown>[0] & { waiting: readonly WaitingLane[] } => {
+  const of = ({ group, engine, projectOf, waiting, leftOut }: RunningGroup): Parameters<typeof openShown>[0] & { waiting: readonly WaitingLane[] } => {
     const tasks = new Map<string, EngineCardTask | undefined>();
     const taskOf = (id: string): EngineCardTask | undefined => {
       if (!tasks.has(id)) tasks.set(id, engine.cards.taskOf(id));
       return tasks.get(id);
     };
-    return { group, engine: { ...engine, cards: { ...engine.cards, taskOf } }, projectOf, waiting: waiting() };
+    return { group, engine: { ...engine, cards: { ...engine.cards, taskOf } }, projectOf, leftOut, waiting: waiting() };
   };
   const wholeOf = ({ group, engine }: RunningGroup, { id, at }: Pick<EngineClosedCard, "id" | "at">): { card: EngineCard; past: EnginePast } | undefined => {
     const key = `${group.id}/${id}@${at}`;
@@ -97,9 +97,9 @@ export function groupCards({ running, changed, say, settlesMs = SETTLES_MS }: Gr
     const now = await all();
     const change: CardsChanged["cards"] = [];
     const paths = new Set<string>();
-    for (const { row, own } of now) {
+    for (const { row, own, leftOut } of now) {
       paths.add(row.path);
-      const words = JSON.stringify([row, own]);
+      const words = JSON.stringify([row, own, leftOut]);
       const before = told.get(row.path);
       if (before?.words === words) continue;
       told.set(row.path, { words, cardId: row.cardId, owner: row.owner });

@@ -78,6 +78,8 @@ export type CardViewProps = {
   landing?: CardLanding | null;
   /** The copies of private files that are kept out of what the card merges. */
   leftOut?: readonly CardLeftOut[];
+  /** Puts one of them back, or leaves it out again, at once; without it that is a choice that goes with Merge. */
+  onTurnFile?: ((file: CardLeftOut) => Promise<Refusal>) | undefined;
   /** The number of the open pull request the card's Discard closes. */
   pullRequest?: number | null;
   /** What a card of the crew's own sessions has more. */
@@ -112,6 +114,7 @@ export type CardViewProps = {
 };
 
 const NO_PICKS: [] = [];
+const NEXT_VERSION = "The next version of this card has the files as you chose. Merge that one";
 const NONE_LEFT_OUT: [] = [];
 const NO_LINKS: [] = [];
 /** The space between a name and the menu of its files, in pixels. */
@@ -147,6 +150,7 @@ export function CardView({
   delivery,
   landing = null,
   leftOut = NONE_LEFT_OUT,
+  onTurnFile,
   pullRequest = null,
   own,
   onContinue,
@@ -239,8 +243,17 @@ export function CardView({
 
   const merges = card.actions.some((action) => mergeEffectOf(action) !== undefined);
   /** What the user chose while the card waits, then what was sent. */
-  const files = open && putBack ? leftOut.map((file) => ({ ...file, back: putBack.includes(versionOf(file)) })) : leftOut;
-  const turn = (file: CardLeftOut): void => setPutBack(files.filter((each) => each.back !== (each === file)).map(versionOf));
+  const files = open && putBack && !onTurnFile ? leftOut.map((file) => ({ ...file, back: putBack.includes(versionOf(file)) })) : leftOut;
+  const turn = (file: CardLeftOut): void => {
+    if (!onTurnFile) return setPutBack(files.filter((each) => each.back !== (each === file)).map(versionOf));
+    once(async () => {
+      setRefusal(undefined);
+      setSending(true);
+      const refused = await onTurnFile(file);
+      setSending(false);
+      setRefusal(refused);
+    });
+  };
 
   const answerWith = async ({ id, label, waits }: FooterButton): Promise<void> => {
     const action = card.actions.find((each) => each.id === id);
@@ -260,7 +273,7 @@ export function CardView({
     }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
-    const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
+    const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) && !onTurnFile ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
     if (refused === STAYS) return;
     if (refused === undefined) setTaken(revision);
@@ -299,10 +312,13 @@ export function CardView({
   const shownButtons = !open ? [] : isEnded ? [CLOSE] : footerButtons(card);
   const buttons = shownButtons.map((shown) => {
     const held = shown.waits === true && reading.unanswered > 0;
+    const action = card.actions.find((each) => each.id === shown.id);
+    /** A merge of this version would not do what the user chose about its private files. */
+    const isLate = files.some((file) => file.waits) && action !== undefined && mergeEffectOf(action) !== undefined;
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
     const button = (
-      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending ? undefined : () => press(shown)}>
+      <Button look={look} held={held} hint={done || sending ? off : isLate ? NEXT_VERSION : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending || isLate ? undefined : () => press(shown)}>
         {shown.label}
       </Button>
     );
@@ -478,7 +494,7 @@ export function CardView({
                   </Button>
                 </div>
               ))}
-              {files.length > 0 && <LeftOut files={files} landed={landing?.status === "done"} onTurn={open && merges ? (done || sending ? "off" : turn) : undefined} />}
+              {files.length > 0 && <LeftOut files={files} landed={landing?.status === "done"} later={onTurnFile !== undefined} onTurn={open && merges ? (done || sending ? "off" : turn) : undefined} />}
               {commenting && !done && (
                 <div className={styles.hint}>
                   <span>Click a part of the card, or select words in it</span>

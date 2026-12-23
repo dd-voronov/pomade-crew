@@ -88,6 +88,7 @@ describe("a crewmate's session", () => {
 describe("a first mate's session", () => {
   const LINES = { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Planned." }], revision: "r1" };
   const sessions: EngineSessions = {
+    all: () => [],
     ownerOf: (session) => ({ "s-crew": { lane: "t-1" }, "s-old": { lane: "firstmate", past: "s-old" } })[session],
     mate: { ...NO_SESSIONS.mate, live: () => ({ busy: true, text: "Now", since: 5 }), read: (past) => (past === "s-none" ? undefined : LINES), past: () => [{ id: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] },
   };

@@ -9,6 +9,7 @@ import type { CardList, CardRow } from "../cards/api.ts";
 import { shownKind } from "../cards/shownKind.ts";
 import { comesBackAfter, comesBackAt } from "../cards/putOff.ts";
 import { CARD_FILE_END, type CardFiles } from "./cardFiles.ts";
+import { isEnginesCard, withoutEngines } from "./enginesFiles.ts";
 import { openFileIndex, type Values } from "./fileIndex.ts";
 import { decodeEntities } from "../cards/htmlTags.ts";
 
@@ -156,12 +157,12 @@ const queryOf = (words: string): string =>
     .map((word) => `"${word.replaceAll('"', '""')}"*`)
     .join(" ");
 
-/** Opens the index at `file`, made anew from the card files. */
+/** Opens the index at `file`, made anew from the card files but for those of the engines. */
 export function openCardIndex(file: string, files: CardFiles): CardIndex {
   const { db, follow, followAll, close } = openFileIndex(file, {
     table: "cards",
     schema: SCHEMA,
-    files,
+    files: withoutEngines(files, isEnginesCard),
     rowOf,
     added(cards, id, path, text) {
       const place = cardPlaceOf(path);

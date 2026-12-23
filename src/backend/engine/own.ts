@@ -21,6 +21,7 @@ import { AGENT_FOLDER } from "./agentFolder.ts";
 import { atWork } from "./atWork.ts";
 import { crewAgent } from "./crewAgent.ts";
 import { enginesOf } from "./engines.ts";
+import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { ownersFiles } from "./ownersFiles.ts";
@@ -69,8 +70,10 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: (groupId, channel, payload) => {
     sessions.heard(groupId, channel, payload);
     screens.heard(groupId, channel, payload);
+    written.heard(groupId, channel, payload);
   }, say });
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
+  const written = engineFiles({ workspace, running: engines.running, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -133,6 +136,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     agent.stop();
     files.stop();
     screens.stop();
+    written.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };

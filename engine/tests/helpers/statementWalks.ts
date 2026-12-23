@@ -309,6 +309,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
     walks: ["SCAN task_sessions", "USE TEMP B-TREE FOR ORDER BY"],
     reason: "every session is what the host reports (crewHost/agentSessions.ts); one short row per session",
   },
+  "SELECT id, task_id AS task, resolved_at AS at, ended_json IS NOT NULL AS ended FROM cards": {
+    walks: ["SCAN cards"],
+    reason: "the host keeps a file of every card (crewHost/records.ts); three short columns of each",
+  },
   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
     walks: ["SCAN repos"],
     reason:

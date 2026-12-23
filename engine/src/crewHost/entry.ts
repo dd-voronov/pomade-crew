@@ -13,6 +13,7 @@ import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
+import { crewRecords } from "./records";
 
 export { openLogin } from "./login";
 
@@ -93,6 +94,7 @@ export const startEngine: StartEngine = async ({
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
   const sessions = agentSessions(services);
+  const records = crewRecords(services);
   const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
@@ -119,6 +121,12 @@ export const startEngine: StartEngine = async ({
       taskOf: (id) => own.run(() => closed.taskOf(id)),
       closed: (limit) => own.run(() => closed.closed(limit)),
       whole: (id) => own.run(() => closed.whole(id)),
+    },
+    records: {
+      tasks: () => own.run(() => records.tasks()),
+      task: (id) => own.run(() => records.task(id)),
+      cards: () => own.run(() => records.cards()),
+      onChange: (hear) => own.run(() => records.onChange(hear)),
     },
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),

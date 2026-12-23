@@ -6,10 +6,10 @@ import { join } from "node:path";
 
 import type { ApiHandler } from "pomade-kit/sdk";
 
-import { CARD_METHODS } from "../../cards/api.ts";
+import { CARD_METHODS, type MissingAnswer } from "../../cards/api.ts";
+import type { Sessions } from "../../engine/api.ts";
 import { SCREEN_METHODS } from "../../tasks/onScreen.ts";
 import { asJson, neededText, paramsOf } from "../params.ts";
-import type { Sessions } from "./sessions.ts";
 
 export const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 
@@ -32,7 +32,7 @@ export function tellingOffWay(handlers: Record<string, ApiHandler>, off: OffWay)
         const answer = await read(raw, context);
         if ((answer as { status?: unknown }).status !== "missing") return answer;
         const has = way(neededText(paramsOf(raw), name));
-        return has === undefined ? answer : asJson({ status: "missing", off: has });
+        return has === undefined ? answer : asJson({ status: "missing", off: has } satisfies MissingAnswer);
       },
     };
   };

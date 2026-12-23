@@ -6,6 +6,7 @@ import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useLayou
 
 import { MATE_LANE, type SessionAnswer, type SessionKey, type SessionLine as Line } from "../../engine/sessionApi";
 import { inBackground } from "../core/log";
+import { SESSION_OFF } from "../core/offWords";
 import { Find } from "./Find";
 import { callsThatRun, liveWords, plural } from "./heldLines";
 import { keptOf, nameOf } from "./kept";
@@ -39,7 +40,7 @@ export const SessionView = (props: SessionViewProps): ReactElement => <View key=
 
 function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): ReactElement {
   const [kept] = useState(() => keptOf(sessionKey));
-  const { answer, held, silent, reload, earlier } = useSession(host, sessionKey, kept);
+  const { answer, held, silent, off, reload, earlier } = useSession(host, sessionKey, kept);
   const known = answer?.status === "ok" ? answer : undefined;
   const who = sessionKey.lane === MATE_LANE ? "first mate" : "crewmate";
   const parts = useMemo(() => partsOf(host, sessionKey), [host, sessionKey]);
@@ -221,7 +222,9 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   const note =
     lines.length > 0 || live !== ""
       ? undefined
-      : answer?.status === "missing"
+      : off
+        ? SESSION_OFF
+        : answer?.status === "missing"
         ? "This session is not here any more."
         : known?.lines === "unread"
           ? `This ${who}’s session could not be read.`

@@ -4,7 +4,7 @@ import type { AgentTabChangedPayload } from "pomade-kit/protocol";
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
-import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
+import type { CardRow, CardsChanged, MissingAnswer, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
 import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment, STAYS } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
@@ -13,6 +13,7 @@ import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
 import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
+import { notHereWords } from "../core/offWords";
 import { SETTINGS_ROUTE } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
@@ -22,7 +23,7 @@ import styles from "./CardPage.module.css";
 
 type OkCard = Extract<ReadAnswer, { status: "ok" }>;
 type UnreadableRow = Exclude<CardRow, { status: "ok" }>;
-type Shown = { status: "ok"; card: OkCard; pictures: CardPictures } | { status: "missing" } | UnreadableRow;
+type Shown = { status: "ok"; card: OkCard; pictures: CardPictures } | MissingAnswer | UnreadableRow;
 
 /**
  * The bytes of a card's pictures as `data:` addresses. A kept picture never changes, so one that is in `had` is
@@ -83,7 +84,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       return { status: "ok", card: read, pictures: pictures.current };
     }
     const { cards } = await listCards(host, project.id);
-    return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? { status: "missing" };
+    return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? (read.status === "missing" ? read : { status: "missing" });
   }, [host, project.id, cardId]);
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some((changed) => changed.cardId === cardId), [cardId]);
   const { loaded, reload } = useLoaded(host, load, concerns, movesAgent);
@@ -109,7 +110,10 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
     );
   if (loaded.status === "silent") return instead(<StatePage tone="warning" title={SILENT.slice(0, -1)}>Asking again…</StatePage>);
   if (!shown || !kept) return instead(null);
-  if (shown.status === "missing") return instead(<StatePage title="This card is not here any more">Its file is gone from the cards folder.</StatePage>);
+  if (shown.status === "missing") {
+    const { title, text } = notHereWords("card", shown.off);
+    return instead(<StatePage title={title}>{text}</StatePage>);
+  }
   if (shown.status !== "ok") {
     const path = `${CARDS_FOLDER}/${shown.path}`;
     return instead(

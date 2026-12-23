@@ -8,6 +8,7 @@ import { effortName, modelName } from "../../tasks/modelTexts";
 import type { SessionFacts } from "../../tasks/onScreen";
 import { Button } from "../core/Button";
 import { PauseIcon, PlayIcon, StopIcon } from "../core/icons";
+import { notHereWords } from "../core/offWords";
 import { StatePage } from "../core/StatePage";
 import { fullTime, shortTime } from "../core/time";
 import { continueCrewmate, pauseCrewmate, stopCrewmate } from "./crewCalls";
@@ -46,10 +47,11 @@ export function TaskCard(props: TaskCardProps): ReactElement {
   const { host, project, taskId, known, now, tools, width } = props;
   const { loaded, reload } = useTask(host, project, taskId, now);
   const crewmate = loaded.status === "ready" ? loaded.value : known;
-  if (!crewmate || crewmate === "missing") {
+  if (!crewmate || "gone" in crewmate) {
+    const words = crewmate && notHereWords("task", crewmate.off);
     return (
       <PopupFrame tag="Task" name={project.name} tools={tools} width={width}>
-        <div className={styles.empty}>{crewmate === "missing" && <StatePage title="This task cannot be read">Its file is gone from the tasks folder, or was written by a newer Crew.</StatePage>}</div>
+        <div className={styles.empty}>{words && <StatePage title={words.title}>{words.text}</StatePage>}</div>
       </PopupFrame>
     );
   }

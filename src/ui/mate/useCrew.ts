@@ -5,6 +5,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { useCallback, useEffect } from "react";
 
 import { type CardOfCrew, groupScope, isOfCrew, isWaiting } from "../../cards/ofCrew";
+import type { Sessions } from "../../engine/api";
 import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
 import { type MateAnswer, MATES_CHANGED } from "../../mates/api";
 import { SCREEN_EVENT, type SessionFacts, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
@@ -132,12 +133,15 @@ export function useCrew(host: HostClient, groupId: string): { loaded: Loaded<Cre
   return useLoaded(host, load, always, undefined, EVENTS);
 }
 
+/** A task that is not there, or not to be read; `off` as in `ScreenTaskRead`. */
+export type NoTask = { gone: true; off: Sessions | undefined };
+
 /** One task, also one that is closed and has left the crew. It is read again as `now` moves on: its times grow. */
-export function useTask(host: HostClient, project: CrewProject, taskId: string, now: number): { loaded: Loaded<Crewmate | "missing">; reload: () => void } {
+export function useTask(host: HostClient, project: CrewProject, taskId: string, now: number): { loaded: Loaded<Crewmate | NoTask>; reload: () => void } {
   const { id, name } = project;
-  const load = useCallback(async (): Promise<Crewmate | "missing"> => {
+  const load = useCallback(async (): Promise<Crewmate | NoTask> => {
     const [read, { cards }] = await Promise.all([readTask(host, { projectId: id, task: taskId }), listCards(host, id)]);
-    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfCrew(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : "missing";
+    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfCrew(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : { gone: true, off: read.off };
   }, [host, id, name, taskId]);
   const { loaded, reload } = useLoaded(host, load, always, undefined, EVENTS);
   useEffect(reload, [reload, now]);

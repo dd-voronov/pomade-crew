@@ -6,9 +6,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Sessions } from "../../engine/api.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
-
-export type Sessions = "terminals" | "own";
 
 export const APP_SETTINGS = "Apps/pomade-crew/settings.json";
 

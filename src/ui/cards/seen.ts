@@ -56,13 +56,17 @@ export function useSeenIn(host: HostClient, projectIds: readonly string[]): Read
   return seen;
 }
 
-/** Keeps the entries of open cards only: the others are no longer waiting for a look. */
+/**
+ * An entry goes with its card's close: it no longer waits for a look. That of a card which is not in the list stays: it
+ * is of the crew's other way of working, which shows it again as it was.
+ */
 async function markSeen(host: HostClient, projectId: string, cardId: string, revision: number): Promise<void> {
   const [seen, { cards }] = await Promise.all([host.state.get<Seen>(seenKey(projectId)), listCards(host, projectId)]);
   if (seen?.[cardId] === revision) return;
   const open = new Set(cards.flatMap((card) => (card.status === "ok" && card.state === "open" ? [card.cardId] : [])));
   if (!open.has(cardId)) return;
-  const kept = Object.entries(seen ?? {}).filter(([id]) => open.has(id));
+  const closed = new Set(cards.flatMap((card) => (card.status === "ok" && card.state !== "open" ? [card.cardId] : [])));
+  const kept = Object.entries(seen ?? {}).filter(([id]) => !closed.has(id));
   const next: Seen = { ...Object.fromEntries(kept), [cardId]: revision };
   await host.state.set(seenKey(projectId), next);
   for (const tell of markedHere) tell(seenKey(projectId), next);

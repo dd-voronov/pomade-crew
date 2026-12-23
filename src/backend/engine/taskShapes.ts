@@ -13,6 +13,8 @@ type Wait = { kind: "dependency" | "checks" | "run" | "job" | "allowance" | "sta
 /** What is read of a task on the engine's board (`inf:tasks:board`). */
 export type EngineTask = {
   id: string;
+  /** Only `work` is a crewmate's: the others are the engine's own records of a card, a decision or an answered message. */
+  kind: "work" | "question" | "decision" | "operation";
   key: string;
   title: string;
   status: TaskStatus;
@@ -25,6 +27,7 @@ export type EngineTask = {
   startNotice?: { reason: string };
   queueWait?: { line: string };
   tier: Level | null;
+  /** With the provider before it: `anthropic-claude/claude-opus-5-6`. */
   model: string | null;
   outcomeSummary: string | null;
   createdAt: number;
@@ -85,6 +88,8 @@ function heldOf({ held, crashed, ending }: WaitingLane): HeldState {
   return crashed ? "broken" : "cut-off";
 }
 
+const modelOf = ({ model }: EngineTask): string | null => model && model.slice(model.indexOf("/") + 1);
+
 const ACTIVITY: Record<NonNullable<EngineTask["activity"]>, CrewmateActivity> = { starting: "working", running: "working", idle: "idle", interrupted: "closed" };
 
 /** Its steps and what it said or waits for last, as the lines of a history. */
@@ -109,7 +114,9 @@ function timesOf({ startedAt, closedAt, time }: EngineTaskWhole, now: number): T
   return { startedAt, closedAt, turnaround, parts, unrecorded: since("nothing-recorded"), reviewing: null };
 }
 
-export function screenTask({ id, key, title, status, tier, model, startPolicy, startedAt, createdAt, intent, reasoning }: EngineTaskWhole, projectId: string): ScreenTask {
+export function screenTask(task: EngineTaskWhole, projectId: string): ScreenTask {
+  const { id, key, title, status, tier, startPolicy, startedAt, createdAt, intent, reasoning } = task;
+  const model = modelOf(task);
   return {
     id,
     projectId,
@@ -137,6 +144,6 @@ export function screenRead(task: EngineTaskWhole, projectId: string, waiting: Wa
     ...(queued === undefined ? {} : { queued }),
     history: historyOf(task, now),
     times: timesOf(task, now),
-    session: { context: null, costUsd: task.cost?.usd ?? null, model: task.model, effort: task.reasoning?.level ?? null },
+    session: { context: null, costUsd: task.cost?.usd ?? null, model: modelOf(task), effort: task.reasoning?.level ?? null },
   };
 }

@@ -58,7 +58,7 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
     async [SCREEN_METHODS.list](given) {
       const { groupId, projectId, state } = paramsOf(given);
       const groups = running().filter(({ group }) => groupId === undefined || group.id === groupId);
-      const tasks = (await Promise.all(groups.map(boardOf))).flat().filter((each) => (state === undefined || each.task.status === state) && (groupId !== undefined || projectId === undefined || each.projectId === projectId));
+      const tasks = (await Promise.all(groups.map(boardOf))).flat().filter((each) => each.task.kind === "work" && (state === undefined || each.task.status === state) && (groupId !== undefined || projectId === undefined || each.projectId === projectId));
       return answer({ tasks: tasks.map(({ task }) => ({ id: task.id, status: "ok" })) } satisfies ScreenTaskList);
     },
     async [SCREEN_METHODS.read](given) {

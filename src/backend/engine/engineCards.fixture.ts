@@ -189,6 +189,7 @@ const MINUTE = 60_000;
 /** A crewmate at work, as the core's `inf:tasks:detail` tells it in what is read of it. */
 export const SHIPPING: EngineTaskWhole = {
   id: "9f2c1a7b",
+  kind: "work",
   key: "SHOP-9",
   title: "Shipping",
   status: "active",
@@ -196,7 +197,7 @@ export const SHIPPING: EngineTaskWhole = {
   startPolicy: "when-ready",
   blockedBy: [],
   tier: "medium",
-  model: "claude-opus-5-6",
+  model: "anthropic-claude/claude-opus-5-6",
   outcomeSummary: null,
   createdAt: AT - 90 * MINUTE,
   updatedAt: AT,

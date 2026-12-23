@@ -60,6 +60,12 @@ it("lists a group's or a project's tasks in a state", async () => {
   await expect(ask("tasks.list", { state: "asleep" })).rejects.toThrow("`state` is");
 });
 
+it("lists no record the engine keeps for a card of its own, which is nobody's work", async () => {
+  const { ask } = crew(SHIPPING, { ...SHIPPING, id: "notice", key: "SCR-2", kind: "operation", status: "open", activity: null, startedAt: null });
+  expect(await ask("tasks.list", { groupId: "g-shop", state: "open" })).toEqual({ tasks: [] });
+  expect(await ask("tasks.list", { groupId: "g-shop" })).toEqual({ tasks: [{ id: TASK, status: "ok" }] });
+});
+
 it("pauses, stops and sends on the one that is named, by its key too", async () => {
   const { engine, ask } = crew();
   expect(await ask("tasks.pause", { task: "shop-9", projectId: "p-shop" })).toEqual({ status: "paused" });

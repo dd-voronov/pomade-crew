@@ -1,0 +1,150 @@
+// Keeps the engine's runs from filling the machine, which others work on at the same time: one run at a time over
+// all worktrees, and an end to a run whose processes together, or the machine, pass a limit.
+
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const MB = 1024 ** 2;
+/** What all processes of one run may hold together. */
+const RUN_LIMIT_MB = 4096;
+/** The free swap below which a run neither starts nor goes on. */
+const FREE_SWAP_MB = 1024;
+const LOOK_EVERY_MS = 1000;
+
+const LOCK = join(tmpdir(), "crew-engine-run.lock");
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+
+function holder() {
+  try {
+    return Number(readFileSync(join(LOCK, "pid"), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Waits until no other run is under way, then holds the turn until `done`. */
+async function takeTurn() {
+  let told = false;
+  let nameless = 0;
+  for (;;) {
+    try {
+      mkdirSync(LOCK);
+      writeFileSync(join(LOCK, "pid"), String(process.pid));
+      return { done: () => rmSync(LOCK, { recursive: true, force: true }) };
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    const pid = holder();
+    // One that has just made the folder names itself at once; one that never does was killed in between.
+    nameless = pid === undefined ? nameless + 1 : 0;
+    if ((pid !== undefined && !alive(pid)) || nameless > 5) {
+      rmSync(LOCK, { recursive: true, force: true });
+      continue;
+    }
+    if (!told) console.error(`waiting for another engine run (process ${pid ?? "unknown"})`);
+    told = true;
+    await sleep(LOOK_EVERY_MS);
+  }
+}
+
+/** The free swap in MB, or why it does not count: macOS makes swap as it needs it, so none in use is no shortage. */
+function freeSwapMb(text = execFileSync("/usr/sbin/sysctl", ["-n", "vm.swapusage"], { encoding: "utf8" })) {
+  const [total, , free] = [...text.matchAll(/([\d.]+)M/g)].map((match) => Number(match[1]));
+  return total ? free : Infinity;
+}
+
+/** Every process below `root`, itself included, and those seen below it before that are still the same process. */
+function family(root, seen) {
+  const rows = execFileSync("/bin/ps", ["-axo", "pid=,ppid=,rss=,lstart="], { encoding: "utf8", maxBuffer: 16 * MB })
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line))
+    .filter(Boolean)
+    .map(([, pid, parent, rss, started]) => ({ pid: Number(pid), parent: Number(parent), mb: Number(rss) / 1024, started }));
+  const mine = new Map(rows.filter(({ pid, started }) => pid === root || seen.get(pid) === started).map((row) => [row.pid, row]));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const row of rows) {
+      if (mine.has(row.pid) || !mine.has(row.parent)) continue;
+      mine.set(row.pid, row);
+      grew = true;
+    }
+  }
+  for (const { pid, started } of mine.values()) seen.set(pid, started);
+  return [...mine.values()];
+}
+
+/** Watches a run by its first process. Says at the end how much it held at most. */
+function guard(root, { limitMb = RUN_LIMIT_MB, freeMb = FREE_SWAP_MB } = {}) {
+  const seen = new Map();
+  let peak = 0;
+  let most = 0;
+  let ended = false;
+  const end = () => {
+    for (const { pid } of family(root, seen).reverse()) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // It is gone already.
+      }
+    }
+  };
+  const look = () => {
+    const rows = family(root, seen);
+    const held = rows.reduce((sum, { mb }) => sum + mb, 0);
+    peak = Math.max(peak, held);
+    most = Math.max(most, rows.length);
+    const free = freeSwapMb();
+    const why = held > limitMb ? `it holds ${Math.round(held)} MB, over ${limitMb}` : free < freeMb ? `the machine has ${Math.round(free)} MB of swap left, under ${freeMb}` : undefined;
+    if (why === undefined || ended) return;
+    ended = true;
+    console.error(`run ended: ${why}`);
+    end();
+  };
+  const timer = setInterval(look, LOOK_EVERY_MS);
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  const interrupted = () => {
+    ended = true;
+    end();
+  };
+  for (const signal of signals) process.on(signal, interrupted);
+  look();
+  return {
+    ended: () => ended,
+    stop: () => {
+      clearInterval(timer);
+      for (const signal of signals) process.off(signal, interrupted);
+      // What the run left behind.
+      end();
+      console.error(`memory of the run: ${Math.round(peak)} MB at most, ${most} processes at most`);
+    },
+  };
+}
+
+/** Runs a heavy program when its turn comes, under the limits, and gives its exit code; 1 when it was ended. */
+export async function runGuarded(program, args, options, limits) {
+  const turn = await takeTurn();
+  try {
+    const child = spawn(program, args, options);
+    const exit = new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code) => resolve(code ?? 1));
+    });
+    if (child.pid === undefined) return await exit;
+    const watch = guard(child.pid, limits);
+    const code = await exit.finally(watch.stop);
+    return watch.ended() ? 1 : code;
+  } finally {
+    turn.done();
+  }
+}

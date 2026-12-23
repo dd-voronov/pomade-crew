@@ -6858,7 +6858,7 @@ index 0000000000000000000000000000000000000000..e10999023cd1547fea09f011ea6a49d0
 +  }
 +}
 diff --git a/vitest.config.ts b/vitest.config.ts
-index 5a3f4d508fb32265764081cacd4d6ccc49b77199..e1e6711ba21e98b323bd63025d188ad46acddd0b 100644
+index 5a3f4d508fb32265764081cacd4d6ccc49b77199..5c264247aca12403861377bba6e6160b1abb4d5e 100644
 --- a/vitest.config.ts
 +++ b/vitest.config.ts
 @@ -1,7 +1,5 @@
@@ -6880,7 +6880,35 @@ index 5a3f4d508fb32265764081cacd4d6ccc49b77199..e1e6711ba21e98b323bd63025d188ad4
  import TimeBalancedSequencer from "./tests/helpers/timeBalancedSequencer.ts";
  
  /**
-@@ -432,66 +426,6 @@ export default defineConfig({
+@@ -312,15 +306,21 @@ const isolatedUnit = [
+ 
+ // The in-memory cohorts share one group, so one count: a worker per core but
+ // one, and no more than the computer's memory holds (scripts/job-cores.ts).
+-const inMemory = inMemoryWorkers({ cores: jobCores(), memoryBytes: jobMemory() });
++// Crew names the count itself (scripts/engine/test.mjs): a command-line flag does not reach the projects.
++const named = Number(process.env.CREW_TEST_WORKERS);
++if (!Number.isInteger(named) || named < 1) throw new Error("run the engine's tests with `npm run engine:test`");
++const inMemory = Math.min(named, inMemoryWorkers({ cores: jobCores(), memoryBytes: jobMemory() }));
+ // Real git, pnpm and child processes: eight on Mac, or fewer for a job sized
+ // smaller, four elsewhere, and no more than the computer's memory holds with
+ // the programs each file starts (scripts/job-cores.ts).
+-const withPrograms = integrationWorkers({
+-  platform: process.platform,
+-  cores: jobCores(process.env, 8),
+-  memoryBytes: jobMemory(),
+-});
++const withPrograms = Math.min(
++  named,
++  integrationWorkers({
++    platform: process.platform,
++    cores: jobCores(process.env, 8),
++    memoryBytes: jobMemory(),
++  }),
++);
+ 
+ export default defineConfig({
+   resolve: {
+@@ -432,66 +432,6 @@ export default defineConfig({
            sequence: { groupOrder: 1 },
          },
        },

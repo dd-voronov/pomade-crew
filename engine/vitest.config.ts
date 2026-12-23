@@ -306,15 +306,21 @@ const isolatedUnit = [
 
 // The in-memory cohorts share one group, so one count: a worker per core but
 // one, and no more than the computer's memory holds (scripts/job-cores.ts).
-const inMemory = inMemoryWorkers({ cores: jobCores(), memoryBytes: jobMemory() });
+// Crew names the count itself (scripts/engine/test.mjs): a command-line flag does not reach the projects.
+const named = Number(process.env.CREW_TEST_WORKERS);
+if (!Number.isInteger(named) || named < 1) throw new Error("run the engine's tests with `npm run engine:test`");
+const inMemory = Math.min(named, inMemoryWorkers({ cores: jobCores(), memoryBytes: jobMemory() }));
 // Real git, pnpm and child processes: eight on Mac, or fewer for a job sized
 // smaller, four elsewhere, and no more than the computer's memory holds with
 // the programs each file starts (scripts/job-cores.ts).
-const withPrograms = integrationWorkers({
-  platform: process.platform,
-  cores: jobCores(process.env, 8),
-  memoryBytes: jobMemory(),
-});
+const withPrograms = Math.min(
+  named,
+  integrationWorkers({
+    platform: process.platform,
+    cores: jobCores(process.env, 8),
+    memoryBytes: jobMemory(),
+  }),
+);
 
 export default defineConfig({
   resolve: {

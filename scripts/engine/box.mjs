@@ -1,11 +1,13 @@
 // Where the engine's tests and its round trip run: a home and a temporary folder of their own, a bare environment,
 // and macOS's sandbox around them. Nothing in it reaches another computer, shows a window, asks the Keychain, or
-// writes in the person's home but where the caller says.
+// writes in the person's home but where the caller says. One box runs at a time on the whole machine, and one that
+// takes too much memory is ended (guard.mjs).
 
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
+import { runGuarded } from "./guard.mjs";
 
 const quoted = (path) => JSON.stringify(path);
 
@@ -32,14 +34,10 @@ export function openBox({ writable = [] } = {}) {
     dir,
     home,
     run: (program, args, { cwd, env = {}, output = "inherit" } = {}) =>
-      new Promise((resolve, reject) => {
-        const child = spawn("/usr/bin/sandbox-exec", ["-f", rules, program, ...args], {
-          cwd,
-          env: { PATH: `${dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8", TERM: "dumb", CI: "1", ...env },
-          stdio: ["ignore", output, output],
-        });
-        child.once("error", reject);
-        child.once("exit", (code) => resolve(code ?? 1));
+      runGuarded("/usr/bin/sandbox-exec", ["-f", rules, program, ...args], {
+        cwd,
+        env: { PATH: `${dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8", TERM: "dumb", CI: "1", ...env },
+        stdio: ["ignore", output, output],
       }),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };

@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  // The checks on the built engine (scripts/typecheck.mjs).
+  "include": ["scripts/**/*.ts", "src/backend/provider/svg.d.ts"],
+  "exclude": []
+}

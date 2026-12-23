@@ -138,7 +138,8 @@ class World {
   }
   async state(): Promise<Partial<Extract<EngineStates["engines"][number], { status: "running" }>>> {
     try {
-      return ((await this.call("engine.state")) as EngineStates).engines[0] ?? {};
+      const [engine] = ((await this.call("engine.state")) as EngineStates).engines;
+      return engine?.status === "running" ? engine : {};
     } catch {
       return {}; // Not connected yet.
     }

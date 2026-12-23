@@ -380,6 +380,8 @@ export type EngineConversation = { id: string; startedAt: number; endedAt: numbe
 
 /** The agents' own sessions, where no request of the engine's answers. A transcript and its parts are in the engine's form. */
 export type EngineSessions = {
+  /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
+  all: () => { id: string; lane: string; past?: true }[];
   /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the first mate's, with `past` when it ended. */
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
   /** `past`: the id of a conversation that ended; undefined: the present one. */

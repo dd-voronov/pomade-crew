@@ -65,6 +65,18 @@ describe("the agents' sessions for Crew", () => {
     close();
   });
 
+  it("lists every session there is, the first mate's present one first", () => {
+    const { sessions, close } = world();
+    expect(sessions.all()).toEqual([
+      { id: NOW, lane: FIRSTMATE_SESSION_ID },
+      { id: OLD, lane: FIRSTMATE_SESSION_ID, past: true },
+      { id: CREW, lane: "t-1" },
+      { id: LATER, lane: "t-1" },
+      { id: "gone", lane: "t-gone" },
+    ]);
+    close();
+  });
+
   it("reads the first mate's present session: the app's inputs as the app's, calls with their results", () => {
     const { sessions, close } = world();
     const read = sessions.mate.read(undefined, undefined) as { lines: unknown[] };

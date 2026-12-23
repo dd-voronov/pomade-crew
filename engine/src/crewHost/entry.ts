@@ -104,6 +104,7 @@ export const startEngine: StartEngine = async ({
         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
       })),
     sessions: {
+      all: () => own.run(() => sessions.all()),
       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
       mate: {
         past: () => own.run(() => sessions.mate.past()),

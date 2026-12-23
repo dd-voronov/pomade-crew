@@ -305,6 +305,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
     walks: ["SCAN task_sessions USING COVERING INDEX sqlite_autoindex_task_sessions_1"],
     reason: "asked once when a person opens a session by its id (crewHost/agentSessions.ts); one short row per session",
   },
+  "SELECT task_id AS lane, conversation AS id FROM task_sessions ORDER BY opened_at, rowid": {
+    walks: ["SCAN task_sessions", "USE TEMP B-TREE FOR ORDER BY"],
+    reason: "every session is what the host reports (crewHost/agentSessions.ts); one short row per session",
+  },
   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
     walks: ["SCAN repos"],
     reason:

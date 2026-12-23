@@ -142,6 +142,22 @@ export function agentSessions({
   };
 
   return {
+    all: () => {
+      const now = present();
+      const mates = [...new Set([...(now === undefined ? [] : [now]), ...ids()])];
+      const crew = prepared(
+        recordDatabase,
+        "SELECT task_id AS lane, conversation AS id FROM task_sessions ORDER BY opened_at, rowid",
+      ).all() as { lane: string; id: string }[];
+      return [
+        ...mates.map((id) => ({
+          id,
+          lane: FIRSTMATE_SESSION_ID,
+          ...(id === now ? {} : { past: true as const }),
+        })),
+        ...crew.map(({ id, lane }) => ({ id, lane })),
+      ];
+    },
     ownerOf(session) {
       const task = crewmateOf(session);
       if (task !== undefined) return { lane: task };

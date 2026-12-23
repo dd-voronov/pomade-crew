@@ -88,10 +88,10 @@ index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7
        rm(this.options.paths.firstmateClaudeDir, { recursive: true, force: true }),
 diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777c0a63fff
+index 0000000000000000000000000000000000000000..224f6d8e7fa0395cd8ac7f9f830ecf0b8206fec3
 --- /dev/null
 +++ b/src/crewHost/agentSessions.test.ts
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,118 @@
 +import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { openCheckedDatabase } from "@core/storage/db";
@@ -159,6 +159,18 @@ index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777
 +    close();
 +  });
 +
++  it("lists every session there is, the first mate's present one first", () => {
++    const { sessions, close } = world();
++    expect(sessions.all()).toEqual([
++      { id: NOW, lane: FIRSTMATE_SESSION_ID },
++      { id: OLD, lane: FIRSTMATE_SESSION_ID, past: true },
++      { id: CREW, lane: "t-1" },
++      { id: LATER, lane: "t-1" },
++      { id: "gone", lane: "t-gone" },
++    ]);
++    close();
++  });
++
 +  it("reads the first mate's present session: the app's inputs as the app's, calls with their results", () => {
 +    const { sessions, close } = world();
 +    const read = sessions.mate.read(undefined, undefined) as { lines: unknown[] };
@@ -200,10 +212,10 @@ index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777
 +});
 diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404ce0e5af9
+index 0000000000000000000000000000000000000000..eed20c71eced28694dfeaba40f48209fa4524c74
 --- /dev/null
 +++ b/src/crewHost/agentSessions.ts
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,198 @@
 +import { basename } from "node:path";
 +import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
 +import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
@@ -348,6 +360,22 @@ index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404
 +  };
 +
 +  return {
++    all: () => {
++      const now = present();
++      const mates = [...new Set([...(now === undefined ? [] : [now]), ...ids()])];
++      const crew = prepared(
++        recordDatabase,
++        "SELECT task_id AS lane, conversation AS id FROM task_sessions ORDER BY opened_at, rowid",
++      ).all() as { lane: string; id: string }[];
++      return [
++        ...mates.map((id) => ({
++          id,
++          lane: FIRSTMATE_SESSION_ID,
++          ...(id === now ? {} : { past: true as const }),
++        })),
++        ...crew.map(({ id, lane }) => ({ id, lane })),
++      ];
++    },
 +    ownerOf(session) {
 +      const task = crewmateOf(session);
 +      if (task !== undefined) return { lane: task };
@@ -387,7 +415,7 @@ index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index c4d8869264e389629699024a7711478da88af1ad..2d8f7ca558099af2092e9558160d13d59b455a22 100644
+index c4d8869264e389629699024a7711478da88af1ad..5aeb00690140482d7de1c541b35af24f1165aa01 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
 @@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
@@ -406,11 +434,12 @@ index c4d8869264e389629699024a7711478da88af1ad..2d8f7ca558099af2092e9558160d13d5
    const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
-@@ -101,6 +103,17 @@ export const startEngine: StartEngine = async ({
+@@ -101,6 +103,18 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),
 +    sessions: {
++      all: () => own.run(() => sessions.all()),
 +      ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
 +      mate: {
 +        past: () => own.run(() => sessions.mate.past()),
@@ -425,16 +454,20 @@ index c4d8869264e389629699024a7711478da88af1ad..2d8f7ca558099af2092e9558160d13d5
        taskOf: (id) => own.run(() => closed.taskOf(id)),
        closed: (limit) => own.run(() => closed.closed(limit)),
 diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
-index c9384100978db5e9853a3691e29cefaa3ff49452..d88805efa3d7f22341ea042f7ea10906038a8957 100644
+index c9384100978db5e9853a3691e29cefaa3ff49452..9a79207764c35e9682bc4152870a124f5d744cd4 100644
 --- a/tests/helpers/statementWalks.ts
 +++ b/tests/helpers/statementWalks.ts
-@@ -301,6 +301,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
+@@ -301,6 +301,14 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
      walks: ["SCAN repos"],
      reason: "repos holds one row per project the captain adds",
    },
 +  "SELECT task_id FROM task_sessions WHERE conversation = ?": {
 +    walks: ["SCAN task_sessions USING COVERING INDEX sqlite_autoindex_task_sessions_1"],
 +    reason: "asked once when a person opens a session by its id (crewHost/agentSessions.ts); one short row per session",
++  },
++  "SELECT task_id AS lane, conversation AS id FROM task_sessions ORDER BY opened_at, rowid": {
++    walks: ["SCAN task_sessions", "USE TEMP B-TREE FOR ORDER BY"],
++    reason: "every session is what the host reports (crewHost/agentSessions.ts); one short row per session",
 +  },
    "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
      walks: ["SCAN repos"],

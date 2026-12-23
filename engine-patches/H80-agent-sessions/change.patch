@@ -112,10 +112,10 @@ index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777
 +});
 diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdf12ebeeadee0520a913ba8e3d2996d1472069c
+index 0000000000000000000000000000000000000000..460c638fcfc1e2d850b297ebb622426295d84531
 --- /dev/null
 +++ b/src/crewHost/agentSessions.ts
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,181 @@
 +import { basename } from "node:path";
 +import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
 +import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
@@ -254,10 +254,8 @@ index 0000000000000000000000000000000000000000..fdf12ebeeadee0520a913ba8e3d2996d
 +  const crewmateOf = (session: string): string | undefined => {
 +    const row = prepared(
 +      recordDatabase,
-+      `SELECT task_id, last_at FROM task_sessions WHERE conversation = @session
-+       UNION ALL SELECT task_id, 0 FROM task_execution WHERE session_file = @session
-+       ORDER BY last_at DESC LIMIT 1`,
-+    ).get({ session }) as { task_id: string } | undefined;
++      "SELECT task_id FROM task_sessions WHERE conversation = ?",
++    ).get(session) as { task_id: string } | undefined;
 +    return row && tasks.get(row.task_id) ? row.task_id : undefined;
 +  };
 +
@@ -336,3 +334,18 @@ index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec
      ask: (request, args) =>
        own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
      onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
+index c9384100978db5e9853a3691e29cefaa3ff49452..89f122bc6eb1828eecc37585a72602dccf4f44ba 100644
+--- a/tests/helpers/statementWalks.ts
++++ b/tests/helpers/statementWalks.ts
+@@ -301,6 +301,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
+     walks: ["SCAN repos"],
+     reason: "repos holds one row per project the captain adds",
+   },
++  "SELECT task_id FROM task_sessions WHERE conversation = ?": {
++    walks: ["SCAN task_sessions"],
++    reason: "asked once when a person opens a session by its id (crewHost/agentSessions.ts); one short row per session",
++  },
+   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
+     walks: ["SCAN repos"],
+     reason:

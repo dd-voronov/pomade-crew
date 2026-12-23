@@ -136,10 +136,8 @@ export function agentSessions({
   const crewmateOf = (session: string): string | undefined => {
     const row = prepared(
       recordDatabase,
-      `SELECT task_id, last_at FROM task_sessions WHERE conversation = @session
-       UNION ALL SELECT task_id, 0 FROM task_execution WHERE session_file = @session
-       ORDER BY last_at DESC LIMIT 1`,
-    ).get({ session }) as { task_id: string } | undefined;
+      "SELECT task_id FROM task_sessions WHERE conversation = ?",
+    ).get(session) as { task_id: string } | undefined;
     return row && tasks.get(row.task_id) ? row.task_id : undefined;
   };
 

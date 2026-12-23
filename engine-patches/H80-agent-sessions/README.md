@@ -4,6 +4,6 @@
 
 **Why:** Crew shows a first mate's session in the same view as a crewmate's, and Pomade, which knows an agent only by its Claude session, opens that view. The core's requests give the sessions of tasks alone, and none looks for a task by its session.
 
-**Infinitary's files it changes:** none.
+**Infinitary's files it changes:** `tests/helpers/statementWalks.ts`, the list of allowed walks through a table.
 
 **Its test:** `src/crewHost/agentSessions.test.ts`.

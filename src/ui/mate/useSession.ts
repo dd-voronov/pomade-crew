@@ -8,7 +8,6 @@ import { isSilent } from "../core/backend";
 const SESSIONS_GET = "sessions.get";
 const ASK_AGAIN_MS = 10_000;
 
-
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const numberOf = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);

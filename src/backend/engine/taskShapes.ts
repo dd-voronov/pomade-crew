@@ -6,6 +6,7 @@ import type { Level } from "../../tasks/models.ts";
 import type { CrewmateActivity, HistoryLine, ScreenTask, ScreenTaskRead, Step, TaskStatus } from "../../tasks/onScreen.ts";
 import type { TaskTimes } from "../../tasks/times.ts";
 import type { WaitingLane } from "../../engine/contract.ts";
+import { clockWords } from "./clock.ts";
 
 type Wait = { kind: "dependency" | "checks" | "run" | "job" | "allowance" | "start" | "decision" | "backlog"; label: string; next?: { kind: string; at: number } };
 
@@ -44,14 +45,10 @@ export type EngineTaskWhole = EngineTask & {
   cost?: { usd: number };
 };
 
-const clock = (at: number): string => {
-  const date = new Date(at);
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
 const listed = (keys: readonly string[]): string => (keys.length < 3 ? keys.join(" and ") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1) ?? ""}`);
 
 /** What a crewmate whose turn is over waits for, in a few words. */
-function waitWords([wait]: readonly Wait[]): string | undefined {
+function waitWords([wait]: readonly Wait[], now: number): string | undefined {
   switch (wait?.kind) {
     case undefined:
     // The screen says these by the card and by the task's state.
@@ -66,9 +63,9 @@ function waitWords([wait]: readonly Wait[]): string | undefined {
     case "job":
       return `waits for ${/^background work$/i.test(wait.label) ? "a program it started" : wait.label}`;
     case "allowance":
-      return wait.next ? `waits for the allowance until ${clock(wait.next.at)}` : "waits for the allowance";
+      return wait.next ? `waits for the allowance until ${clockWords(wait.next.at, now)}` : "waits for the allowance";
     case "start":
-      return wait.next ? `goes on at ${clock(wait.next.at)}` : "goes on by itself";
+      return wait.next ? `goes on at ${clockWords(wait.next.at, now)}` : "goes on by itself";
   }
 }
 
@@ -91,15 +88,15 @@ function heldOf({ held, crashed, ending }: WaitingLane): HeldState {
 const ACTIVITY: Record<NonNullable<EngineTask["activity"]>, CrewmateActivity> = { starting: "working", running: "working", idle: "idle", interrupted: "closed" };
 
 /** Its steps and what it said or waits for last, as the lines of a history. */
-function historyOf({ plan, said, outcomeSummary, activity, waits = [], startedAt, updatedAt }: EngineTaskWhole): HistoryLine[] {
+function historyOf({ plan, said, outcomeSummary, activity, waits = [], startedAt, updatedAt }: EngineTaskWhole, now: number): HistoryLine[] {
   if (startedAt === null) return [];
   const atWork = activity === "running" || activity === "starting";
   const step = plan?.items.find(({ state }) => state === "current")?.short;
   // The step it named is a better word for its work than a sentence out of the middle of it.
-  const now = atWork ? (step ?? said?.text) : (waitWords(waits) ?? outcomeSummary ?? said?.text);
+  const doing = atWork ? (step ?? said?.text) : (waitWords(waits, now) ?? outcomeSummary ?? said?.text);
   return [
     { at: startedAt, kind: "started" },
-    ...(plan || now !== undefined ? [{ at: updatedAt, kind: "progress" as const, text: now ?? "", ...(plan ? { plan: plan.items.map(({ label, state }) => ({ label, state })) } : {}) }] : []),
+    ...(plan || doing !== undefined ? [{ at: updatedAt, kind: "progress" as const, text: doing ?? "", ...(plan ? { plan: plan.items.map(({ label, state }) => ({ label, state })) } : {}) }] : []),
   ];
 }
 
@@ -138,7 +135,7 @@ export function screenRead(task: EngineTaskWhole, projectId: string, waiting: Wa
     ...(isActive ? { crewmate: task.activity === null ? "closed" : ACTIVITY[task.activity] } : {}),
     ...(isActive && waiting ? { held: { state: heldOf(waiting), since: task.updatedAt } } : {}),
     ...(queued === undefined ? {} : { queued }),
-    history: historyOf(task),
+    history: historyOf(task, now),
     times: timesOf(task, now),
     session: { context: null, costUsd: task.cost?.usd ?? null, model: task.model, effort: task.reasoning?.level ?? null },
   };

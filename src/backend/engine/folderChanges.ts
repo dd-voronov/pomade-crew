@@ -125,7 +125,7 @@ export function folderChanges({ folders, isUnlockedIn, nameOf, tell, say, mostFi
         id: `card-read-only-${id}`,
         title: `Files changed in ${name}, which is read-only`,
         paragraphs: [
-          `They changed while a crewmate worked in ${nameOf(project)}. Its commands run without the lock there, because that project's checks start a browser or an app. If you changed the files yourself, all is well.`,
+          `They changed while a crewmate worked in ${nameOf(project)}. Its commands run without the guard there, because that project's checks start a browser or an app. If you changed the files yourself, all is well.`,
           ...lines(each),
         ],
         task: lane,

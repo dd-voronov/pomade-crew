@@ -190,7 +190,7 @@ describe("the engines of the groups", () => {
     const starts: EngineStart[] = [];
     const startEngine: StartEngine = (start) => {
       starts.push(start);
-      const name = start.dataDir.slice(-6);
+      const name = /g-\w+/.exec(start.dataDir)?.[0] ?? "";
       const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
       return Promise.resolve({ facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
     };

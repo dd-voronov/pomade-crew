@@ -107,6 +107,134 @@ index 16119527d346c68f0ca49b81c3014a8af1e4b226..dc248d214d40ea43b8b448f1e449dff4
    if (!gitRoute) return {};
    return {
      GIT_TERMINAL_PROMPT: "0",
+diff --git a/src/core/models/accountStore.ts b/src/core/models/accountStore.ts
+index 6cdf736980e13aeb2e1116833fa018fc397c34d0..d1ea2d4fb2aee9ff8f824497fe42efa8f146d22c 100644
+--- a/src/core/models/accountStore.ts
++++ b/src/core/models/accountStore.ts
+@@ -13,6 +13,7 @@ import { PI_CATALOG_WINDOW_MS } from "../pi/modelRuntime";
+ import { PiAccountBackend } from "../pi/piAccountBackend";
+ import type { QuotaHttp } from "../quota/http";
+ import { claudeListReader } from "./clientLists";
++import { sharedAmongCores } from "./listsOfCores";
+ import {
+   CODEX_CHATGPT_UNSUPPORTED,
+   codexClientVersion,
+@@ -190,15 +191,16 @@ export function createAccountStore(
+     return value ? { url: value } : {};
+   };
+   const resolveAuth = (id: string) => vault.resolveForQuota(id);
++  const claudeFolder = ({ accountId }: { accountId: string }): string => {
++    const binding = vault.binding(accountId);
++    return binding.via === "own-folder" ? binding.configDir : claudeConfigDir();
++  };
+   served = new ServedModels({
+     readers: {
+-      [CLAUDE_PROVIDER_ID]: claudeListReader({
+-        configDir: ({ accountId }) => {
+-          const binding = vault.binding(accountId);
+-          return binding.via === "own-folder" ? binding.configDir : claudeConfigDir();
+-        },
+-        ...claudeList,
+-      }),
++      [CLAUDE_PROVIDER_ID]: sharedAmongCores(
++        claudeFolder,
++        claudeListReader({ configDir: claudeFolder, ...claudeList }),
++      ),
+       ...(antigravityOffers ? { [ANTIGRAVITY_PROVIDER_ID]: antigravityOffers.reader() } : {}),
+       [CODEX_PROVIDER_ID]: codexListReader({
+         resolveAuth,
+diff --git a/src/core/models/listsOfCores.test.ts b/src/core/models/listsOfCores.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c50367cf5ced6d17e98a40821e4b9db74a0646a0
+--- /dev/null
++++ b/src/core/models/listsOfCores.test.ts
+@@ -0,0 +1,43 @@
++import { describe, expect, it } from "vitest";
++import { OwnCore } from "../ownCore";
++import { sharedAmongCores } from "./listsOfCores";
++import type { CatalogReadResult } from "./servedModels";
++
++const ACCOUNT = { accountId: "acct_crew", providerId: "anthropic-claude" };
++const LIST: CatalogReadResult = { status: "ok", models: [{ id: "claude-opus-4-8" }] };
++const steppedAside = async (): Promise<CatalogReadResult> => ({ status: "deferred" });
++
++describe("one account's list for several cores", () => {
++  it("is given to a core whose read stepped aside for another's", async () => {
++    let land: (result: CatalogReadResult) => void = () => {};
++    const reading = new Promise<CatalogReadResult>((resolve) => {
++      land = resolve;
++    });
++    const first = new OwnCore().run(() => sharedAmongCores(() => "/a", () => reading)(ACCOUNT));
++    const second = new OwnCore().run(() => sharedAmongCores(() => "/a", steppedAside)(ACCOUNT));
++    land(LIST);
++    expect(await first).toEqual(LIST);
++    expect(await second).toEqual(LIST);
++  });
++
++  it("is given to a core that starts while another's session has the folder", async () => {
++    await new OwnCore().run(() => sharedAmongCores(() => "/b", async () => LIST)(ACCOUNT));
++    expect(await new OwnCore().run(() => sharedAmongCores(() => "/b", steppedAside)(ACCOUNT))).toEqual(
++      LIST,
++    );
++  });
++
++  it("is of that folder alone, and never a failed one", async () => {
++    const failed = async (): Promise<CatalogReadResult> => ({ status: "failed", reason: "empty" });
++    await new OwnCore().run(() => sharedAmongCores(() => "/c", failed)(ACCOUNT));
++    for (const folder of ["/c", "/d"])
++      expect(
++        await new OwnCore().run(() => sharedAmongCores(() => folder, steppedAside)(ACCOUNT)),
++      ).toEqual({ status: "deferred" });
++  });
++
++  it("is not kept where one core has the process", async () => {
++    await sharedAmongCores(() => "/e", async () => LIST)(ACCOUNT);
++    expect(await sharedAmongCores(() => "/e", steppedAside)(ACCOUNT)).toEqual({ status: "deferred" });
++  });
++});
+diff --git a/src/core/models/listsOfCores.ts b/src/core/models/listsOfCores.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..af7ed447f4d560ce166a32665d80afab1d806dec
+--- /dev/null
++++ b/src/core/models/listsOfCores.ts
+@@ -0,0 +1,37 @@
++import { OwnCore } from "../ownCore";
++import type { CatalogAccount, CatalogReader, CatalogReadResult } from "./servedModels";
++
++type Kept = { reading?: Promise<CatalogReadResult>; landed?: CatalogReadResult };
++
++/** By the account's folder, for all cores of the process. */
++const lists = new Map<string, Kept>();
++
++/**
++ * A read of an account's list steps aside while its folder is in use. Cores
++ * beside each other work on one account, so the one that started first would
++ * keep the others on the shipped catalog: a read that stepped aside takes the
++ * list another core is reading, or read last.
++ */
++export function sharedAmongCores(
++  folderOf: (account: CatalogAccount) => string,
++  reader: CatalogReader,
++): CatalogReader {
++  return async (account) => {
++    if (!OwnCore.isRunning()) return reader(account);
++    const folder = folderOf(account);
++    const kept = lists.get(folder) ?? {};
++    lists.set(folder, kept);
++    const theirs = kept.reading;
++    const mine = reader(account);
++    if (!theirs) kept.reading = mine;
++    try {
++      const result = await mine;
++      if (result.status === "ok") kept.landed = result;
++      if (result.status !== "deferred") return result;
++      const other = await theirs?.catch(() => undefined);
++      return other?.status === "ok" ? other : (kept.landed ?? result);
++    } finally {
++      if (kept.reading === mine) delete kept.reading;
++    }
++  };
++}
 diff --git a/src/core/overflow.ts b/src/core/overflow.ts
 index 116ac08a4616eedb3d95b1ba833dd0e71a7991ee..2f76e32f4ca65bd98a2f1cb54635a830189f4ad1 100644
 --- a/src/core/overflow.ts
@@ -215,10 +343,10 @@ index 0000000000000000000000000000000000000000..99681acacc2017e2039b6b87e8f78328
 +});
 diff --git a/src/core/ownCore.ts b/src/core/ownCore.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..088dcd1efb1590745816db9b6a6a35050959d0ed
+index 0000000000000000000000000000000000000000..6e69481daaf7f3ac4b8f977837e16952d362a30e
 --- /dev/null
 +++ b/src/core/ownCore.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,40 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
 +
 +/**
@@ -236,6 +364,11 @@ index 0000000000000000000000000000000000000000..088dcd1efb1590745816db9b6a6a3505
 +
 +  run<T>(work: () => T): T {
 +    return current.run(this, work);
++  }
++
++  /** Whether this runs inside a core of its own. */
++  static isRunning(): boolean {
++    return current.getStore() !== undefined;
 +  }
 +}
 +

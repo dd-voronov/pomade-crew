@@ -16,6 +16,11 @@ export class OwnCore {
   run<T>(work: () => T): T {
     return current.run(this, work);
   }
+
+  /** Whether this runs inside a core of its own. */
+  static isRunning(): boolean {
+    return current.getStore() !== undefined;
+  }
 }
 
 /** One such variable. With no core of its own running, as in a test, it is one value for the process. */

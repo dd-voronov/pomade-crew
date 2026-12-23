@@ -13,6 +13,7 @@ import { PI_CATALOG_WINDOW_MS } from "../pi/modelRuntime";
 import { PiAccountBackend } from "../pi/piAccountBackend";
 import type { QuotaHttp } from "../quota/http";
 import { claudeListReader } from "./clientLists";
+import { sharedAmongCores } from "./listsOfCores";
 import {
   CODEX_CHATGPT_UNSUPPORTED,
   codexClientVersion,
@@ -190,15 +191,16 @@ export function createAccountStore(
     return value ? { url: value } : {};
   };
   const resolveAuth = (id: string) => vault.resolveForQuota(id);
+  const claudeFolder = ({ accountId }: { accountId: string }): string => {
+    const binding = vault.binding(accountId);
+    return binding.via === "own-folder" ? binding.configDir : claudeConfigDir();
+  };
   served = new ServedModels({
     readers: {
-      [CLAUDE_PROVIDER_ID]: claudeListReader({
-        configDir: ({ accountId }) => {
-          const binding = vault.binding(accountId);
-          return binding.via === "own-folder" ? binding.configDir : claudeConfigDir();
-        },
-        ...claudeList,
-      }),
+      [CLAUDE_PROVIDER_ID]: sharedAmongCores(
+        claudeFolder,
+        claudeListReader({ configDir: claudeFolder, ...claudeList }),
+      ),
       ...(antigravityOffers ? { [ANTIGRAVITY_PROVIDER_ID]: antigravityOffers.reader() } : {}),
       [CODEX_PROVIDER_ID]: codexListReader({
         resolveAuth,

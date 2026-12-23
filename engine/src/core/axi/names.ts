@@ -1,11 +1,12 @@
 /**
  * A task command's name (docs/axi-commands.md, "The launcher"): every
- * `infinitary-<tool>-axi` in `resources/axi-bin` is a copy of the one
+ * `pomade-crew-<tool>` in `resources/axi-bin` is a copy of the one
  * launcher, and so is the `fm-<tool>-axi` name Firstmate 3000 gave it,
  * kept for a crewmate whose instructions predate the Crew rename. The
  * name it ran as says which command it is.
  */
-export const TASK_COMMAND_NAME = /^(infinitary|fm)-[a-z][a-z0-9-]*-axi$/;
+export const TASK_COMMAND_NAME =
+  /^(?:pomade-crew(?!-shell$)(?:-[a-z][a-z0-9-]*)?|fm-[a-z][a-z0-9-]*-axi)$/;
 
 /**
  * The program Claude's client and the Windows `.cmd` task command launchers
@@ -37,7 +38,9 @@ export const AXI_VERSION_ENV = "INFINITARY_AXI_VERSION";
 export const AXI_BASH_ENV = "INFINITARY_AXI_BASH";
 
 export function ownTaskCommand(name: string): string {
-  return name.startsWith("fm-") ? `infinitary-${name.slice("fm-".length)}` : name;
+  const tool = /^fm-(.+)-axi$/.exec(name)?.[1];
+  if (tool === undefined) return name;
+  return tool === "crew" ? "pomade-crew" : `pomade-crew-${tool}`;
 }
 
 /**

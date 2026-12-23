@@ -16,7 +16,7 @@ import type { StopsOp, StopsReply } from "./stopCommands";
 
 /**
  * What passes between the app and the command process that runs one
- * `infinitary-<tool>-axi` command (docs/axi-commands.md, "The channel"). The app
+ * `pomade-crew-<tool>` command (docs/axi-commands.md, "The channel"). The app
  * starts the process for one command and sends `run`; the command's table
  * reaches the task's own tool only through `call`, which the app answers
  * for that one task; the process ends with `done`, carrying what the shell

@@ -1,3 +1,4 @@
+electron-builder.yml
 packaging/linux
 scripts/affected-probes.ts
 scripts/build-git-launcher.ts

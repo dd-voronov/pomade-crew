@@ -5,6 +5,12 @@
 import { applyWordMap, WORD_MAP, type WordMapEntry } from "../../src/process/wordMap.ts";
 
 const ENGINE_WORDS: readonly WordMapEntry[] = [
+  {
+    kind: "command",
+    upstream: /(?<![\w.-])infinitary-(\*|<tool>|<name>)-axi(?![\w-])/g,
+    crew: "pomade-crew-$1",
+    why: "Every command at once: in the launchers' check of the name they ran as, and in what is written of them.",
+  },
   ...WORD_MAP.filter(({ kind }) => kind !== "tool-call"),
   {
     kind: "app-name",

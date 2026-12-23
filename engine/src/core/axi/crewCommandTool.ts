@@ -349,7 +349,7 @@ function commandTool(carrier: Carrier, where: string, files: string): BoundTool 
     // i18n-exempt: the client's label for its own transcript, never shown in the app
     label: "App command",
     // i18n-exempt: served to a crewmate's model in English
-    description: `Run the app's commands your instructions list, infinitary-<tool>-axi lines: one, or several joined by ; or &&.${where} It is no shell: it runs no other program and has no pipes, redirections or variables. Put text in single quotes, and text that holds them in "$(cat <<'EOF' ... EOF)". ${files}`,
+    description: `Run the app's commands your instructions list, pomade-crew-<tool> lines: one, or several joined by ; or &&.${where} It is no shell: it runs no other program and has no pipes, redirections or variables. Put text in single quotes, and text that holds them in "$(cat <<'EOF' ... EOF)". ${files}`,
     parameters: Type.Object({ command: Type.String() }),
     run: ({ command }, signal) => runLine(carrier, command, signal),
   }) as unknown as BoundTool;

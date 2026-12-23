@@ -1,0 +1,267 @@
+diff --git a/src/core/claude/claudeAuth.ts b/src/core/claude/claudeAuth.ts
+index 3334749b7ce97389d555e79f89a7cd3c1b6a4daf..c9dacfe2079cfa57c9760e2cd1f28eb7b6859ab1 100644
+--- a/src/core/claude/claudeAuth.ts
++++ b/src/core/claude/claudeAuth.ts
+@@ -55,6 +55,7 @@ import {
+ } from "./claudeRenewalRecord";
+ import { runExclusiveStoreTask, tryExclusiveStoreTask } from "./claudeStoreLease";
+ import { OWN_FOLDER_PREFIX } from "./claudeTranscript";
++import { holdsHostClaudeFolder, hostClaudeFolder, isHostClaudeFolder } from "./hostFolder";
+ import { askClaudeUsage, renewalStepEnd } from "./claudeUsageRead";
+ 
+ /**
+@@ -108,9 +109,10 @@ export function ownFolderFor(terminalFolder: string, accountId: string): string
+ 
+ /**
+  * The folder an account's record names, or nothing when it has none or it is
+- * not one. Only a folder named as `ownFolderFor` names one counts: signing an
+- * account out deletes its folder, so a damaged or restored record naming
+- * `~/.claude` or any other folder must never reach that.
++ * not one. Only a folder named as `ownFolderFor` names one counts, and the one
++ * the host names (`hostFolder.ts`): signing an account out deletes its folder,
++ * the host's aside, so a damaged or restored record naming `~/.claude` or any
++ * other folder must never reach that.
+  */
+ export function readOwnFolder(accountDir: string): string | undefined {
+   try {
+@@ -120,7 +122,7 @@ export function readOwnFolder(accountDir: string): string | undefined {
+     return version === 1 &&
+       typeof configDir === "string" &&
+       isAbsolute(configDir) &&
+-      basename(configDir).startsWith(OWN_FOLDER_PREFIX)
++      (basename(configDir).startsWith(OWN_FOLDER_PREFIX) || isHostClaudeFolder(configDir))
+       ? configDir
+       : undefined;
+   } catch {
+@@ -388,7 +390,7 @@ export class ClaudeAuthBackend implements AccountBackend {
+       });
+       return;
+     }
+-    const own = readOwnFolder(request.dir);
++    const own = readOwnFolder(request.dir) ?? this.hostFolderFor(request);
+     if (own === undefined) {
+       await this.signInIntoOwnFolder(request);
+       return;
+@@ -398,6 +400,18 @@ export class ClaudeAuthBackend implements AccountBackend {
+     await this.refuseRepeatedLogin(request, own, false);
+   }
+ 
++  /** The host's folder, recorded as this account's: a login it holds already is the account's. */
++  private hostFolderFor(request: AccountLoginRequest): string | undefined {
++    const configDir = hostClaudeFolder();
++    if (configDir !== undefined)
++      writeFileSync(
++        join(request.dir, CLAUDE_FOLDER_FILE),
++        `${JSON.stringify({ version: 1, configDir })}\n`,
++        { mode: 0o600 },
++      );
++    return configDir;
++  }
++
+   /** The vendor's own sign-in into `dir`: a pasted code where work runs, else the browser here. */
+   private signInto(request: AccountLoginRequest, dir: string, fresh: boolean): Promise<void> {
+     // A Cancel pressed during the checks before it has no run to stop yet.
+@@ -496,12 +510,14 @@ export class ClaudeAuthBackend implements AccountBackend {
+   }
+ 
+   /**
+-   * Sign an account's own folder out and delete it. The client removes the
++   * Sign an account's own folder out and delete it, but for the one the host
++   * names, which stays with everything else in it. The client removes the
+    * folder's Keychain item on sign-out; a sign-out that fails leaves that
+    * item, which names only this folder, so nothing else ever reads it.
+    */
+   private async signOutOwnFolder(folder: string): Promise<MachineLoginOutcome> {
+     const outcome = await this.signOutFolderLogin(folder);
++    if (holdsHostClaudeFolder(folder)) return outcome;
+     try {
+       rmSync(folder, { recursive: true, force: true });
+     } catch {
+diff --git a/src/core/claude/claudeTranscript.ts b/src/core/claude/claudeTranscript.ts
+index eb0f77e1701cac80aa653eabd3003235a8b2e3d9..d1df30484868ee15e240c9a6e149702488f9b24f 100644
+--- a/src/core/claude/claudeTranscript.ts
++++ b/src/core/claude/claudeTranscript.ts
+@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statSyn
+ import { access, readdir } from "node:fs/promises";
+ import { dirname, join } from "node:path";
+ import { FILE_TIME_SLACK_MS, SIDECAR_SUFFIX, sessionFilesIn } from "../storage/sessionReader";
++import { hostClaudeFolder } from "./hostFolder";
+ 
+ /**
+  * Where Claude's own client keeps a session transcript.
+@@ -24,7 +25,7 @@ export const OWN_FOLDER_PREFIX = ".claude-infinitary-";
+ 
+ /**
+  * Every Claude Code folder that may hold this computer's sessions: the
+- * terminal's own, and each Claude account's own folder beside it.
++ * terminal's own, each Claude account's own folder beside it, and the host's.
+  */
+ export function claudeSessionFolders(terminalFolder: string): string[] {
+   const parent = dirname(terminalFolder);
+@@ -34,8 +35,10 @@ export function claudeSessionFolders(terminalFolder: string): string[] {
+   } catch {
+     names = [];
+   }
++  const host = hostClaudeFolder();
+   return [
+     terminalFolder,
++    ...(host !== undefined && host !== terminalFolder ? [host] : []),
+     ...names
+       .filter((name) => name.startsWith(OWN_FOLDER_PREFIX))
+       .sort()
+diff --git a/src/core/claude/hostFolder.test.ts b/src/core/claude/hostFolder.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a6b7168aeae399012e6a52a46199f13496bff52
+--- /dev/null
++++ b/src/core/claude/hostFolder.test.ts
+@@ -0,0 +1,103 @@
++import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++import {
++  accountDir,
++  bridge,
++  FOLDER_RECORD,
++  fakeClient,
++  fakeStore,
++} from "../../../tests/helpers/claudeAuthClient";
++import { ClaudeAuthBackend, readOwnFolder } from "./claudeAuth";
++import { claudeSessionFolders } from "./claudeTranscript";
++import { holdsHostClaudeFolder, isHostClaudeFolder, nameHostClaudeFolder } from "./hostFolder";
++
++describe("the Claude Code folder the host names", () => {
++  let terminal: string;
++  let host: string;
++  let vault: string;
++
++  beforeEach(() => {
++    terminal = accountDir("host-terminal");
++    host = join(dirname(terminal), "Agents", "Crew-agent");
++    mkdirSync(join(host, "skills"), { recursive: true });
++    writeFileSync(join(host, "CLAUDE.md"), "the crew's instructions");
++    writeFileSync(join(host, "skills", "SKILL.md"), "a skill");
++    vault = accountDir("host-vault");
++    nameHostClaudeFolder(host);
++  });
++  afterEach(() => nameHostClaudeFolder(undefined));
++
++  const account = () => ({ providerId: CLAUDE_PROVIDER_ID, accountId: "acct_1", dir: vault });
++  const recordFolder = (configDir: string) =>
++    writeFileSync(join(vault, FOLDER_RECORD), JSON.stringify({ version: 1, configDir }));
++  const backendOver = (client: ReturnType<typeof fakeClient>) =>
++    new ClaudeAuthBackend({
++      run: client.run,
++      available: () => true,
++      readStore: fakeStore,
++      configDir: () => terminal,
++    });
++  const expectKept = () => {
++    expect(readFileSync(join(host, "CLAUDE.md"), "utf8")).toBe("the crew's instructions");
++    expect(readFileSync(join(host, "skills", "SKILL.md"), "utf8")).toBe("a skill");
++  };
++
++  it("takes a first sign-in in, and makes no folder of its own", async () => {
++    const client = fakeClient();
++    await backendOver(client).login({ ...account(), type: "oauth", bridge: bridge() });
++
++    expect(
++      client.calls.filter((call) => call.args[1] === "login").map((call) => call.configDir),
++    ).toEqual([host]);
++    expect(readOwnFolder(vault)).toBe(host);
++    expect(existsSync(join(dirname(terminal), ".claude-infinitary-1"))).toBe(false);
++    expectKept();
++  });
++
++  it("stays, with everything in it, when its account signs out", async () => {
++    recordFolder(host);
++    writeFileSync(join(host, "credential"), "the-login");
++    const client = fakeClient();
++
++    expect(await backendOver(client).logout(account())).toEqual({ login: "signed-out" });
++
++    expect(readFileSync(join(host, "credential"), "utf8")).toBe("");
++    expectKept();
++  });
++
++  it("stays when a sign-in into it fails", async () => {
++    const client = fakeClient();
++    client.failLogin = true;
++    await expect(
++      backendOver(client).login({ ...account(), type: "oauth", bridge: bridge() }),
++    ).rejects.toThrow();
++    expectKept();
++  });
++
++  it("stays when a sign-out reaches it by a link named as an account's own folder", async () => {
++    const link = join(dirname(terminal), ".claude-infinitary-1");
++    symlinkSync(host, link);
++    recordFolder(link);
++    await backendOver(fakeClient()).logout(account());
++    expectKept();
++  });
++
++  it("stays when a record names a folder that holds it", async () => {
++    const around = join(dirname(terminal), ".claude-infinitary-1");
++    const inside = join(around, "Crew-agent");
++    mkdirSync(inside, { recursive: true });
++    writeFileSync(join(inside, "CLAUDE.md"), "kept");
++    nameHostClaudeFolder(inside);
++    recordFolder(around);
++    await backendOver(fakeClient()).logout(account());
++    expect(readFileSync(join(inside, "CLAUDE.md"), "utf8")).toBe("kept");
++    expect(holdsHostClaudeFolder(around)).toBe(true);
++    expect(isHostClaudeFolder(around)).toBe(false);
++  });
++
++  it("is one of the folders sessions are read from", () => {
++    expect(claudeSessionFolders(terminal)).toContain(host);
++  });
++});
+diff --git a/src/core/claude/hostFolder.ts b/src/core/claude/hostFolder.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..54363f147ab2bceb0dde8c7f422f6e1c2c743fe6
+--- /dev/null
++++ b/src/core/claude/hostFolder.ts
+@@ -0,0 +1,41 @@
++import { realpathSync } from "node:fs";
++import { resolve, sep } from "node:path";
++
++/**
++ * The Claude Code folder the host names for its accounts, in place of one the
++ * core makes beside the terminal's: Crew's own agent folder, which holds a
++ * person's instructions, skills and settings beside the login. The core signs
++ * in and out there and reads its sessions, and never deletes it. One for the
++ * process: every core in it runs on the same login.
++ */
++let hostFolder: string | undefined;
++
++/** Named once before the first core starts; nothing named leaves the core's own folders. */
++export function nameHostClaudeFolder(folder: string | undefined): void {
++  hostFolder = folder;
++}
++
++export function hostClaudeFolder(): string | undefined {
++  return hostFolder;
++}
++
++/** The folder itself, wherever a link to it stands. */
++function real(folder: string): string {
++  try {
++    return realpathSync(folder);
++  } catch {
++    return resolve(folder);
++  }
++}
++
++export function isHostClaudeFolder(folder: string): boolean {
++  return hostFolder !== undefined && real(folder) === real(hostFolder);
++}
++
++/** Whether deleting `folder` would take the host's folder with it. */
++export function holdsHostClaudeFolder(folder: string): boolean {
++  return (
++    hostFolder !== undefined &&
++    (isHostClaudeFolder(folder) || real(hostFolder).startsWith(`${real(folder)}${sep}`))
++  );
++}

@@ -2,7 +2,7 @@
 # Crew's task commands on a crewmate's search path
 # (docs/axi-commands.md, "The launcher").
 #
-# Every infinitary-<tool>-axi name in this directory is an identical copy of
+# Every pomade-crew-<tool> name in this directory is an identical copy of
 # this one file, and so is the fm-<tool>-axi name Firstmate 3000 gave it, kept
 # for a crewmate whose instructions predate the Crew rename: copies,
 # because a Windows checkout cannot make links. The name it ran
@@ -24,9 +24,9 @@ nl='
 '
 tool=${0##*/}
 case $tool in
-  pomade-crew-captain | infinitary-*-axi | fm-*-axi) ;;
+  pomade-crew-captain | pomade-crew-* | fm-*-axi) ;;
   *)
-    printf 'error: run this as one of its infinitary-<tool>-axi names, such as pomade-crew-browser\ncode: VALIDATION_ERROR\n'
+    printf 'error: run this as one of its pomade-crew-<tool> names, such as pomade-crew-browser\ncode: VALIDATION_ERROR\n'
     exit 2
     ;;
 esac

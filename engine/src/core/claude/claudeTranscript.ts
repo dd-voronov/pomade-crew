@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statSyn
 import { access, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { FILE_TIME_SLACK_MS, SIDECAR_SUFFIX, sessionFilesIn } from "../storage/sessionReader";
+import { hostClaudeFolder } from "./hostFolder";
 
 /**
  * Where Claude's own client keeps a session transcript.
@@ -24,7 +25,7 @@ export const OWN_FOLDER_PREFIX = ".claude-infinitary-";
 
 /**
  * Every Claude Code folder that may hold this computer's sessions: the
- * terminal's own, and each Claude account's own folder beside it.
+ * terminal's own, each Claude account's own folder beside it, and the host's.
  */
 export function claudeSessionFolders(terminalFolder: string): string[] {
   const parent = dirname(terminalFolder);
@@ -34,8 +35,10 @@ export function claudeSessionFolders(terminalFolder: string): string[] {
   } catch {
     names = [];
   }
+  const host = hostClaudeFolder();
   return [
     terminalFolder,
+    ...(host !== undefined && host !== terminalFolder ? [host] : []),
     ...names
       .filter((name) => name.startsWith(OWN_FOLDER_PREFIX))
       .sort()

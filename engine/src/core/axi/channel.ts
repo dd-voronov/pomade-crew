@@ -99,7 +99,7 @@ const NO_LEFT_BEHIND: TaskStopsAnswer = {
 
 /**
  * The task channel (docs/axi-commands.md, "The channel"): how a crewmate's
- * `infinitary-<tool>-axi` command reaches its own task's tools in the app.
+ * `pomade-crew-<tool>` command reaches its own task's tools in the app.
  *
  * The app listens on a port of this Mac's loopback for the run. Each task
  * that is granted a tool gets its own key, written to a file only its owner
@@ -212,7 +212,7 @@ export type AxiChannelOptions = {
   browserDisabled?: (taskId: string) => boolean;
   /** Starts the process that runs one command: a utility process in the app, a fork in tests. */
   spawner: HostChildSpawner;
-  /** The folder holding the launcher and its `infinitary-<tool>-axi` names (`resources/axi-bin`). */
+  /** The folder holding the launcher and its `pomade-crew-<tool>` names (`resources/axi-bin`). */
   binDir: string;
   /** The app's version, which `-v` prints. */
   version: string;

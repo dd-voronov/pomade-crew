@@ -55,6 +55,7 @@ import {
 } from "./claudeRenewalRecord";
 import { runExclusiveStoreTask, tryExclusiveStoreTask } from "./claudeStoreLease";
 import { OWN_FOLDER_PREFIX } from "./claudeTranscript";
+import { holdsHostClaudeFolder, hostClaudeFolder, isHostClaudeFolder } from "./hostFolder";
 import { askClaudeUsage, renewalStepEnd } from "./claudeUsageRead";
 
 /**
@@ -108,9 +109,10 @@ export function ownFolderFor(terminalFolder: string, accountId: string): string 
 
 /**
  * The folder an account's record names, or nothing when it has none or it is
- * not one. Only a folder named as `ownFolderFor` names one counts: signing an
- * account out deletes its folder, so a damaged or restored record naming
- * `~/.claude` or any other folder must never reach that.
+ * not one. Only a folder named as `ownFolderFor` names one counts, and the one
+ * the host names (`hostFolder.ts`): signing an account out deletes its folder,
+ * the host's aside, so a damaged or restored record naming `~/.claude` or any
+ * other folder must never reach that.
  */
 export function readOwnFolder(accountDir: string): string | undefined {
   try {
@@ -120,7 +122,7 @@ export function readOwnFolder(accountDir: string): string | undefined {
     return version === 1 &&
       typeof configDir === "string" &&
       isAbsolute(configDir) &&
-      basename(configDir).startsWith(OWN_FOLDER_PREFIX)
+      (basename(configDir).startsWith(OWN_FOLDER_PREFIX) || isHostClaudeFolder(configDir))
       ? configDir
       : undefined;
   } catch {
@@ -388,7 +390,7 @@ export class ClaudeAuthBackend implements AccountBackend {
       });
       return;
     }
-    const own = readOwnFolder(request.dir);
+    const own = readOwnFolder(request.dir) ?? this.hostFolderFor(request);
     if (own === undefined) {
       await this.signInIntoOwnFolder(request);
       return;
@@ -396,6 +398,18 @@ export class ClaudeAuthBackend implements AccountBackend {
     mkdirSync(own, { recursive: true, mode: 0o700 });
     await this.signInto(request, own, false);
     await this.refuseRepeatedLogin(request, own, false);
+  }
+
+  /** The host's folder, recorded as this account's: a login it holds already is the account's. */
+  private hostFolderFor(request: AccountLoginRequest): string | undefined {
+    const configDir = hostClaudeFolder();
+    if (configDir !== undefined)
+      writeFileSync(
+        join(request.dir, CLAUDE_FOLDER_FILE),
+        `${JSON.stringify({ version: 1, configDir })}\n`,
+        { mode: 0o600 },
+      );
+    return configDir;
   }
 
   /** The vendor's own sign-in into `dir`: a pasted code where work runs, else the browser here. */
@@ -496,12 +510,14 @@ export class ClaudeAuthBackend implements AccountBackend {
   }
 
   /**
-   * Sign an account's own folder out and delete it. The client removes the
+   * Sign an account's own folder out and delete it, but for the one the host
+   * names, which stays with everything else in it. The client removes the
    * folder's Keychain item on sign-out; a sign-out that fails leaves that
    * item, which names only this folder, so nothing else ever reads it.
    */
   private async signOutOwnFolder(folder: string): Promise<MachineLoginOutcome> {
     const outcome = await this.signOutFolderLogin(folder);
+    if (holdsHostClaudeFolder(folder)) return outcome;
     try {
       rmSync(folder, { recursive: true, force: true });
     } catch {

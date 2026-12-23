@@ -99,7 +99,7 @@ const NAMED_SEAT_TOOL = new RegExp(
     "(?<=event_filter from )integrations(?!\\w)",
     `(?:personalize|${SEAT_TOOL_NAMES.filter((name) => name.includes("_")).join("|")})(?!\\w)`,
   ]
-    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!-axi )${wording}`)
+    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!-axi |pomade-crew(?:-[a-z]+)? )${wording}`)
     .join("|"),
   "g",
 );

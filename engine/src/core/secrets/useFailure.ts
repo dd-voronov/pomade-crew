@@ -12,7 +12,7 @@ export const FAILURE_TAIL_BYTES = 64 * 1024;
 
 /**
  * The first lines Crew's own task command launchers print when the
- * shell they run in has no channel to its task (each `infinitary-<tool>-axi`
+ * shell they run in has no channel to its task (each `pomade-crew-<tool>`
  * in `resources/axi-bin`, and on Windows its `.cmd` file, which prints the
  * Git Bash line), each followed by the line `code: NO_CHANNEL`. A
  * protected run never has that channel, so a script inside it that calls one

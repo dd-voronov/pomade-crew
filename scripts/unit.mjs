@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { runGuarded, usedSwapMb } from "./engine/guard.mjs";
 
 /** The swap in use over which nothing more starts beside a heavy run. */
-const USED_SWAP_MB = 6144;
+const USED_SWAP_MB = 12288;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const vitest = fileURLToPath(new URL("../node_modules/vitest/vitest.mjs", import.meta.url));

@@ -11,7 +11,7 @@ const MB = 1024 ** 2;
 /** What all processes of one run may hold together. */
 const RUN_LIMIT_MB = 6144;
 /** The swap in use over which a run neither starts nor goes on. Free swap tells nothing: macOS makes more as it needs it. */
-const USED_SWAP_MB = 8192;
+const USED_SWAP_MB = 12288;
 /** macOS's own word for memory that is about to run out (`kern.memorystatus_vm_pressure_level`). */
 const CRITICAL = 4;
 const LOOK_EVERY_MS = 1000;

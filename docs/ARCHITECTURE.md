@@ -321,12 +321,12 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 ### Runs and their limits
 
 The type check, the tests, the bundling, the round trip and `engine:holds` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
-the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in use or macOS calls memory critical. All but the first and the third
+the whole Mac, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
 
 Crew's whole unit suite (`npm run test:unit`, `scripts/unit.mjs`) takes its turn there too; with files named it runs at once, in
-one process, unless more than 6 GB of swap is in use. The engine's suite lets every other waiting run go before each of its
+one process, unless more than 12 GB of swap is in use. The engine's suite lets every other waiting run go before each of its
 parts, for a quarter of an hour. The engine's type check and its bundle take a few seconds and go before every longer run. Those go in the order they asked.
 `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
 started and ended, and what it held.

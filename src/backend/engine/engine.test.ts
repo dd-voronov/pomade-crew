@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
 import { NO_CARDS } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
-import { readSessions } from "./sessions.ts";
+import { readSessions, runsOf } from "./sessions.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 
 let workspace = "";
@@ -24,11 +24,11 @@ describe("the setting `sessions`", () => {
     writeFileSync(join(workspace, "Apps/pomade-crew/settings.json"), text);
   };
 
-  it("is terminals without a file, and without the key", () => {
+  it("is terminals without a file, and without the key, and says so", () => {
     expect(readSessions(workspace, say)).toBe("terminals");
     set("{}");
     expect(readSessions(workspace, say)).toBe("terminals");
-    expect(said).toEqual([]);
+    expect(said).toEqual([expect.stringContaining("there is no such file; the crew works in terminals"), expect.stringContaining('it has no "sessions"; the crew works in terminals')]);
   });
 
   it("is what the file says", () => {
@@ -46,6 +46,25 @@ describe("the setting `sessions`", () => {
       expect(readSessions(workspace, say), text).toBe("terminals");
       expect(said, text).toHaveLength(1);
     }
+  });
+});
+
+describe("a run of Pomade, for what is held after a restart", () => {
+  const run = (sessions: "terminals" | "own"): string => runsOf(workspace, sessions, say)("run-1");
+
+  it("is Pomade's own while the crew works one way, and another after each change of it", () => {
+    expect([run("terminals"), run("terminals")]).toEqual(["run-1", "run-1"]);
+    const own = run("own");
+    expect(run("own")).toBe(own);
+    const back = run("terminals");
+    expect(new Set(["run-1", own, back]).size).toBe(3);
+    expect(run("terminals")).toBe(back);
+  });
+
+  it("is another when the last way cannot be read", () => {
+    writeFileSync(join(workspace, "sessions.json"), "{");
+    expect(run("own")).not.toBe("run-1");
+    expect(said).toHaveLength(1);
   });
 });
 

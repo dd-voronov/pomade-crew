@@ -34,10 +34,10 @@ for (const theme of ["light", "dark"] as const)
         await expect(tab.getByRole("status").first()).toHaveText("Ended. The crewmate withdrew it: the brand has one.");
         await picture("ended");
 
-        // Last, since the tab brings its own project forward.
+        // Last: the panel follows the project that the session's tab opens in.
         await rows.nth(0).click();
         await tab.getByRole("button", { name: "Open session" }).click();
-        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ route: expect.stringMatching(/^session\//) as unknown });
+        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ tabKind: "session", route: expect.stringMatching(/^session\//) as unknown });
       },
       (engine) => {
         engine.open = [STUCK, FEE_CHANGED, ENDED, PLAN];

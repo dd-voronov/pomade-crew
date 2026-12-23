@@ -62,6 +62,7 @@ function world(first: readonly GroupProject[]) {
       withoutGit: (path) => Promise.resolve(withoutGit.has(path) ? "It has no repository." : undefined),
       say: (words) => void said.push(words),
       retryMs: 20,
+      lookMs: 20,
     });
     list.attach({ ask });
     return list;
@@ -98,6 +99,39 @@ describe("the engine's projects", () => {
     await at.start().settle();
     expect(at.requests).toHaveLength(asked);
     expect(at.said).toEqual([]);
+  });
+
+  it("have one delivery and rigor with the crew in terminals: whichever side changes one, the other has it", async () => {
+    const at = world([project("quiz", "Quiz")]);
+    const file = join(at.pathOf("quiz"), ".crew/settings.json");
+    const inFile = (): unknown => JSON.parse(readFileSync(file, "utf8"));
+    mkdirSync(join(at.pathOf("quiz"), ".crew"));
+    writeFileSync(file, '{"delivery":"local-only","rigor":"quick","worktreeSetup":"npm ci"}');
+    const list = at.start();
+    await list.settle();
+    expect(at.settings("r1")).toMatchObject({ delivery: "local-only", rigor: "quick" });
+    // In the engine, by the first mate or in its settings.
+    Object.assign(at.settings("r1") ?? {}, { rigor: "reviewed" });
+    await list.settle();
+    expect(inFile()).toEqual({ delivery: "local-only", rigor: "reviewed", worktreeSetup: "npm ci" });
+    // In the file, by hand or by a first mate in a terminal while this way was off.
+    writeFileSync(file, '{"delivery":"direct-pr","rigor":"reviewed","worktreeSetup":"npm ci"}');
+    await vi.waitFor(() => expect(at.settings("r1")).toMatchObject({ delivery: "direct-pr", rigor: "reviewed" }));
+    list.stop();
+    // Both changed: the file's.
+    Object.assign(at.settings("r1") ?? {}, { rigor: "quick" });
+    writeFileSync(file, '{"delivery":"direct-pr","rigor":"standard"}');
+    const next = at.start();
+    await next.settle();
+    expect(at.settings("r1")).toMatchObject({ rigor: "standard" });
+    // One the terminals do not have stays the engine's own, said once.
+    Object.assign(at.settings("r1") ?? {}, { delivery: "queue-pr" });
+    await next.settle();
+    await next.settle();
+    expect(at.settings("r1")).toMatchObject({ delivery: "queue-pr" });
+    expect(inFile()).toEqual({ delivery: "direct-pr", rigor: "standard" });
+    expect(at.said).toEqual([expect.stringContaining("queue-pr")]);
+    next.stop();
   });
 
   it("follow a new name and a moved folder, and keep who they are", async () => {

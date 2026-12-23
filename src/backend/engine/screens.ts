@@ -24,9 +24,12 @@ import { cardPresses } from "./cardPresses.ts";
 import { type RunningGroup, STARTED_NEWS } from "./engines.ts";
 import { groupCards } from "./groupCards.ts";
 import { mateMethods } from "./mateMethods.ts";
+import { type OffWay, tellingOffWay } from "./offWay.ts";
 import type { OwnShown } from "./cardShapes.ts";
 import { taskMethods } from "./taskMethods.ts";
 import { ordinaryCards } from "./ordinaryCards.ts";
+import { terminalsCalls } from "./terminalsCalls.ts";
+import type { TerminalsCrew } from "./terminalsCrew.ts";
 
 const PRESSES_FILE = "engine-card-presses.json";
 /** The methods that change nothing, open to every app. */
@@ -46,6 +49,8 @@ export type CrewScreensOptions = {
   git: Git;
   host: () => HostClient | undefined;
   running: () => readonly RunningGroup[];
+  /** What the crew of Pomade's terminals left. */
+  terminals: Pick<TerminalsCrew, "caller" | "task" | "hasClosed">;
   /** The one account of every group. */
   account: Pick<AccountCardsOptions, "read" | "tryAgain">;
   say: (words: string) => void;
@@ -64,7 +69,7 @@ export type CrewScreens = {
   stop: () => void;
 };
 
-export function crewScreens({ workspace, state, git, host, running, account, say }: CrewScreensOptions): CrewScreens {
+export function crewScreens({ workspace, state, git, host, running, terminals, account, say }: CrewScreensOptions): CrewScreens {
   const publish = (event: string, payload: object): void => void host()?.events.publish(event, payload as CardsChanged).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   let isKnown = false;
   const cardsChanged = (change: CardsChanged): void => {
@@ -72,7 +77,7 @@ export function crewScreens({ workspace, state, git, host, running, account, say
     notices.follow();
     void rowCounts.follow();
   };
-  const ordinary = ordinaryCards({ workspace, state, git, host, changed: (change) => cardsChanged(change), say });
+  const ordinary = ordinaryCards({ workspace, state, git, host, crew: terminals, changed: (change) => cardsChanged(change), say });
   const cards = groupCards({ running, changed: cardsChanged, say });
   const crewCount = async (): Promise<{ mates: number; crewmates: number }> => {
     const boards = await Promise.all(running().map(({ engine }) => engine.ask("inf:tasks:board", []) as Promise<{ tasks: { status: string; activity: string | null }[] }>));
@@ -111,10 +116,13 @@ export function crewScreens({ workspace, state, git, host, running, account, say
   const refused = (): ReturnType<ApiHandler> => asJson({ status: "refused", refusal: REFUSED_HERE } satisfies CrewmateAnswer);
   const presses = cardPresses({ file: join(state, PRESSES_FILE), say });
 
+  const off: OffWay = { card: (cardId) => (ordinary.isTerminals(cardId) ? "terminals" : undefined), task: (task) => (terminals.task(task) ? "terminals" : undefined) };
+  const tabs = async (): ReturnType<HostClient["agentTabs"]["list"]> => (await host()?.agentTabs.list()) ?? [];
+  const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, account: ofAccount }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
+
   return {
     handlers: {
-      ...closedToOthers(cardMethods({ ordinary: ordinary.handlers, cards, presses, account: ofAccount }), READS),
-      ...closedToOthers(taskMethods({ running }), TASK_READS),
+      ...closedToOthers(cardsAndTasks, [...READS, ...TASK_READS]),
       ...mateMethods({ running, hindrance: ofAccount.hindrance }),
       ...closedToOthers({ [PROJECT_METHODS.prepare]: refused, [DIRECTION_METHODS.change]: refused, [DIRECTION_METHODS.read]: refused }, []),
     },

@@ -1,11 +1,12 @@
 // The programs of an engine that ended or was killed, with real processes of this test's own.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { endLeftPrograms } from "./engines.ts";
 import { groupPrograms } from "./programs.ts";
 
 let folder = "";
@@ -45,6 +46,17 @@ it("ends what a killed backend left, with what that started", async () => {
   await vi.waitFor(() => expect([runs(pid), runs(below)]).toEqual([false, false]));
   expect(said).toEqual(["ended 1 claude left by a backend that was killed"]);
   expect(readFileSync(file(), "utf8")).toBe("{}");
+});
+
+it("ends them with the crew in terminals too, for every group there was", async () => {
+  const { pid } = await stubborn();
+  const data = join(folder, "Apps/pomade-crew/engine/g-quiz/.pomade/data");
+  groupPrograms({ file: join(data, "crew-programs.json"), say: () => {} }).began(pid);
+  mkdirSync(join(folder, "Apps/pomade-crew/engine/g-shop"));
+  await endLeftPrograms(folder, (words) => void said.push(words));
+  await vi.waitFor(() => expect(runs(pid)).toBe(false));
+  expect(said).toHaveLength(1);
+  await expect(endLeftPrograms(join(folder, "none"), () => {})).resolves.toBeUndefined();
 });
 
 it("leaves another program that has the same process id now", async () => {

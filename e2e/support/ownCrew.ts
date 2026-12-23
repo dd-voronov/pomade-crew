@@ -18,6 +18,7 @@ import { type FakeEngine, fakeEngine } from "../../src/backend/engine/engineCard
 import type * as Engines from "../../src/backend/engine/engines";
 import type * as OwnersFiles from "../../src/backend/engine/ownersFiles";
 import type * as Screens from "../../src/backend/engine/screens";
+import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
 import { groupDocuments } from "../../src/backend/groupDocuments";
 import { ENGINE_METHODS } from "../../src/engine/api";
@@ -47,21 +48,24 @@ export type OwnCrew = {
   news(channel?: string, payload?: unknown): void;
 };
 
-export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine) => void): Promise<void> {
+export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void): Promise<void> {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), "crew-own-")));
   const engine = fakeEngine(GROUP, "Side projects");
-  before(engine);
+  before(engine, tmp);
   const { id, name, projects } = engine.running.group;
   const fake = createFakeHost({ manifest, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
   const connected = await connect({ transport: fake.transport });
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
-  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }] = await Promise.all([
+  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }] = await Promise.all([
     load<typeof Screens>("src/backend/engine/screens.ts"),
     load<typeof OwnersFiles>("src/backend/engine/ownersFiles.ts"),
-    load<typeof Engines>("src/backend/engine/engines.ts")]);
-  const screens = crewScreens({ workspace: tmp, state: join(tmp, "app-state", manifest.id), git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+    load<typeof Engines>("src/backend/engine/engines.ts"),
+    load<typeof Terminals>("src/backend/engine/terminalsCrew.ts"),
+  ]);
+  const state = join(tmp, "app-state", manifest.id);
+  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, state, say: () => {} }), git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
   const files = ownersFiles({ workspace: tmp, git: gitOf(), documents: groupDocuments(tmp), groups: list, reread: () => {}, say: () => {} });
   files.connected(host);
   const { goOn: sendOn, halt } = engine.running;

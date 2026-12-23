@@ -23,16 +23,18 @@ export type Session = {
   held: HeldLines | undefined;
   /** The backend has not answered for a while; asking goes on. */
   silent: boolean;
+  /** The backend serves no sessions: the crew works in terminals. */
+  off: boolean;
   /** Reads now, after something was done to the session. */
   reload: () => void;
   /** Takes in the lines before those held; `before` is called when they are about to be drawn. */
   earlier: (before: () => void) => Promise<void>;
 };
-type Seen = Pick<Session, "answer" | "held" | "silent">;
+type Seen = Pick<Session, "answer" | "held" | "silent" | "off">;
 
 export function useSession(host: HostClient, key: SessionKey, kept: Kept): Session {
   const name = nameOf(key);
-  const [seen, setSeen] = useState<Seen>(() => ({ answer: kept.answer, held: kept.held, silent: false }));
+  const [seen, setSeen] = useState<Seen>(() => ({ answer: kept.answer, held: kept.held, silent: false, off: false }));
   const askNow = useRef<() => void>(undefined);
   const latest = useRef(key);
   latest.current = key;
@@ -74,10 +76,14 @@ export function useSession(host: HostClient, key: SessionKey, kept: Kept): Sessi
             if (!current) return;
             const moved = answer.status === "ok" && answer.lines !== null && answer.lines !== "unread" ? answer.lines : undefined;
             const held = moved ? linesAfter(kept.held, moved) : kept.held;
-            take({ answer, held, silent: false });
+            take({ answer, held, silent: false, off: false });
             next(moved && !held ? 0 : answer.status === "ok" && answer.standing === "working" ? WORKING_MS : RESTING_MS);
           },
           (error: unknown) => {
+            if (error instanceof HostError && error.code === "unknown-method") {
+              if (current) take({ off: true, silent: false });
+              return next(RESTING_MS);
+            }
             failures += 1;
             if (!isSilent(error)) console.error("Crew: a session was not read", error instanceof HostError ? error.message : error);
             if (current && failures >= SILENT_AFTER) take({ silent: true });

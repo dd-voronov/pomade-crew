@@ -270,8 +270,12 @@ describe("the number on the first mate's row", () => {
     await counts.follow();
     await counts.follow();
     expect(set.mock.calls).toEqual([[{ groupId: "g-quiz", count: 1 }]]);
+    // A number the crew's other way of working left goes too, so a group with nothing to count is set as well.
+    await at.host.groupRow.setCount({ groupId: "g-shop", count: 3 });
+    set.mockClear();
     await counts.setAll();
-    expect(set).toHaveBeenCalledTimes(2);
+    expect(set.mock.calls).toEqual([[{ groupId: "g-quiz", count: 1 }], [{ groupId: "g-shop", count: 0 }]]);
+    expect(at.fake.groupRowCounts).toEqual({ "g-quiz": 1 });
   });
 
   it("tries again after a failure, and says nothing of a Pomade that has no such row", async () => {

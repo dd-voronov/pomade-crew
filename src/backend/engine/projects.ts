@@ -1,21 +1,26 @@
 // Keeps an engine's list of projects in step with Pomade's: the projects of its group, each under its Pomade name and in
 // its folder. A project that left the group stays on the list while tasks are planned or at work there, which end with
-// the first mate they have, and takes no new ones; then it is taken off. What cannot be done now is tried again.
+// the first mate they have, and takes no new ones; then it is taken off. What cannot be done now is tried again. A
+// project's delivery and rigor are those of its `.crew/settings.json` (`projectSettings.ts`), which is looked at now and then.
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { Engine } from "../../engine/contract.ts";
 import type { GroupProject } from "../../groups/api.ts";
-import { readSettings } from "../crewFolder.ts";
+import { type CrewSettings, settingsText } from "../crewFolder.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
+import { inStepWithFile } from "./projectSettings.ts";
 
 const RETRY_MS = 30_000;
+/** How often the projects' settings files are looked at. */
+const LOOK_MS = 10_000;
 
 /** What is read of the engine's own view of a project. */
 type Repo = { id: string; name: string; path: string; kind: "project" | "personal" | "folder"; delivery: string; rigor?: string };
-/** A project of Pomade's as the engine has it. `isSet`: it was given the settings of its `.crew/`. */
-type Entry = { repoId: string; name: string; path: string; isSet: boolean };
+/** A project of Pomade's as the engine has it. `settings`: what its `.crew/` and the engine both had last. */
+type Entry = { repoId: string; name: string; path: string; settings?: Partial<CrewSettings> | undefined };
 
 export type GroupProjectsOptions = {
   workspace: string;
@@ -29,6 +34,7 @@ export type GroupProjectsOptions = {
   withoutGit: (path: string) => Promise<string | undefined>;
   say: (words: string) => void;
   retryMs?: number;
+  lookMs?: number;
 };
 
 export type GroupProjects = {
@@ -64,7 +70,7 @@ function read(file: string, say: (words: string) => void): Map<string, Entry> {
   }
 }
 
-export function groupProjects({ workspace, file, projects, groupOf, withoutGit, say, retryMs = RETRY_MS }: GroupProjectsOptions): GroupProjects {
+export function groupProjects({ workspace, file, projects, groupOf, withoutGit, say, retryMs = RETRY_MS, lookMs = LOOK_MS }: GroupProjectsOptions): GroupProjects {
   const entries = read(file, say);
   const expected = new Map<string, { key?: string | undefined; project?: string | undefined }>();
   let engine: Pick<Engine, "ask"> | undefined;
@@ -77,11 +83,11 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
   const wantsMore = (): boolean => isAskedAgain && !stopped;
   /** What was said of a project last, so that a retry says nothing twice. */
   const said = new Map<string, string>();
+  const saidOfSettings = new Map<string, string>();
 
   const pathOf = ({ root }: GroupProject): string => join(workspace, root);
   const keep = (projectId: string, entry: Entry): void => {
-    const now = entries.get(projectId);
-    if (now?.repoId === entry.repoId && now.name === entry.name && now.path === entry.path && now.isSet === entry.isSet) return;
+    if (isDeepStrictEqual(entries.get(projectId), entry)) return;
     entries.set(projectId, entry);
     save();
   };
@@ -110,14 +116,23 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     return repo;
   };
 
-  /** The project's settings in its own `.crew/`, which the engine starts from. */
-  const giveSettings = async (repo: Repo): Promise<void> => {
-    if (repo.kind !== "project") return;
-    const settings = readSettings(repo.path);
-    if (!settings.ok) throw new Error(settings.reason);
-    const { delivery, rigor } = settings.settings;
-    if (repo.delivery !== delivery || (repo.rigor ?? "standard") !== rigor) await ask("inf:repos:configure", repo.id, { delivery, rigor });
+  /** One without a repository ships nothing, so the engine keeps no settings of it. */
+  const settingsOf = async (repo: Repo, last: Partial<CrewSettings> | undefined): Promise<Partial<CrewSettings> | undefined> => {
+    if (repo.kind !== "project") return last;
+    return inStepWithFile(repo.path, repo, last, {
+      configure: (changes) => ask("inf:repos:configure", repo.id, changes),
+      say: (words) => {
+        if (saidOfSettings.get(repo.id) !== words) say(`${repo.name}: ${words}`);
+        saidOfSettings.set(repo.id, words);
+      },
+    });
   };
+  /** The settings files as they were read last. */
+  let looked = "";
+  const filesNow = (): string => JSON.stringify(projects().map((project) => settingsText(pathOf(project)) ?? null));
+  const looking = setInterval(() => {
+    if (engine && !work && filesNow() !== looked) void settle();
+  }, lookMs).unref();
 
   /** Brings one project's entry to what Pomade has. False when it waits for something. */
   const follow = async (project: GroupProject): Promise<boolean> => {
@@ -132,7 +147,7 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     }
     if (!repo) {
       repo = await add(project);
-      keep(project.id, { repoId: repo.id, name: project.name, path, isSet: false });
+      keep(project.id, { repoId: repo.id, name: project.name, path });
     }
     if (repo.path !== path) {
       if (await isBusy(repo.id)) return false;
@@ -142,13 +157,14 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     const name = freeName(engineName(project), repo.id);
     if (known?.name !== project.name && repo.name !== name) await ask("inf:repos:configure", repo.id, { name });
     const now = { repoId: repo.id, name: project.name, path };
-    keep(project.id, { ...now, isSet: known?.isSet ?? false });
-    if (!known?.isSet) await giveSettings(repo);
-    keep(project.id, { ...now, isSet: true });
+    const entryWith = (settings: Entry["settings"]): Entry => ({ ...now, ...(settings ? { settings } : {}) });
+    keep(project.id, entryWith(known?.settings));
+    keep(project.id, entryWith(await settingsOf({ ...repo, path }, known?.settings)));
     return true;
   };
 
   const once = async (): Promise<void> => {
+    looked = filesNow();
     const waits = new Set<string>();
     const each = async (key: string, name: string, step: () => Promise<boolean>): Promise<void> => {
       if (stopped) return;
@@ -225,6 +241,7 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     },
     stop() {
       stopped = true;
+      clearInterval(looking);
       clearTimeout(retry);
     },
   };

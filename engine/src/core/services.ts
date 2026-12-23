@@ -8,6 +8,7 @@ import { runAntigravityMultiAccount, runComingSoonProviders } from "@shared/prov
 import type { ComputerSignIns } from "@shared/signIns";
 import { startHomeAccountCards } from "./accounts/homeAccountCards";
 import { startHomeAccountUpkeep } from "./accounts/homeAccountUpkeep";
+import { sharedWithHost } from "./accounts/hostAccount";
 import { initAttachmentsDir } from "./attachments";
 import { afterDueTimers, recoverAtBoot, tellFirstmateJobEnd } from "./bootRecovery";
 import { startHomeBrowsers } from "./browser/homeBrowsers";
@@ -497,7 +498,7 @@ export async function createServices(
     accountsDir: paths.accountsDir,
   });
   const quotaCatalogModels = homeQuota.catalogModels;
-  const { recordClaudeRateLimit, noteCutOff } = homeQuota;
+  const { recordClaudeRateLimit, noteCutOff } = sharedWithHost(homeQuota, host.account);
   const savedQuota = quota.latest();
   if (savedQuota) placedWork.observe("home", savedQuota);
   // The crew's run-out card, once per spent allowance of an account (docs/quota.md
@@ -518,6 +519,7 @@ export async function createServices(
     pick: () => settings.getCrewApprovalMode(),
   });
   const homeRouting = startHomeRouting({
+    host: host.routing,
     onSpentAt: (piProviders, deviceId) => onSpentAt(piProviders, deviceId),
     onCreditsAt: (piProviders, deviceId) => onCreditsAt(piProviders, deviceId),
     servedStarters: own.servedStarters,
@@ -1496,7 +1498,7 @@ export async function createServices(
     supervisor,
     deviceSetup,
     syncClaudeCards,
-    syncSignInAgain,
+    syncSignInAgain: host.account ? () => {} : syncSignInAgain,
     claudeCards,
     ticker,
     quota,
@@ -1523,7 +1525,7 @@ export async function createServices(
   });
   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
   savedResets = credits.savedResets;
-  onSpentAt = credits.onSpentAt;
+  if (!host.account) onSpentAt = credits.onSpentAt;
   onCreditsAt = credits.onCreditsAt;
   savedResetsSpent = credits.savedResetsSpent;
   onDeviceCredits = credits.onDeviceCredits;

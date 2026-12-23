@@ -1,0 +1,221 @@
+diff --git a/src/core/accounts/hostAccount.test.ts b/src/core/accounts/hostAccount.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..adc7d7c8b027c71d1b4f4347189212da7be778d1
+--- /dev/null
++++ b/src/core/accounts/hostAccount.test.ts
+@@ -0,0 +1,92 @@
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import { describe, expect, it, vi } from "vitest";
++import { accountDir, fakeClient, fakeStore } from "../../../tests/helpers/claudeAuthClient";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { ClaudeAuthBackend } from "../claude/claudeAuth";
++import { appPathsFor } from "../paths";
++import { AccountVault } from "../pi/accountVault";
++import { type AccountLimit, type HostAccount, sharedWithHost } from "./hostAccount";
++
++const quota = () => ({ recordClaudeRateLimit: vi.fn(), noteCutOff: vi.fn() });
++
++describe("an account the host shares among cores", () => {
++  it("tells the host what a session here heard, and takes what another heard without telling it back", () => {
++    const heard: AccountLimit[] = [];
++    let hear: (limit: AccountLimit) => void = () => {};
++    const host: HostAccount = {
++      heard: (limit) => heard.push(limit),
++      attach: (given) => {
++        hear = given;
++      },
++    };
++    const own = quota();
++    const shared = sharedWithHost(own, host);
++    const reading = { status: "rejected", windowId: "five_hour", resetsAt: 9 } as const;
++    shared.recordClaudeRateLimit("acct_crew", reading);
++    shared.noteCutOff("acct_crew", { class: "signed_out" });
++    expect(own.recordClaudeRateLimit).toHaveBeenCalledWith("acct_crew", reading);
++    expect(own.noteCutOff).toHaveBeenCalledWith("acct_crew", { class: "signed_out" });
++    expect(heard).toEqual([
++      { accountId: "acct_crew", reading },
++      { accountId: "acct_crew", cutOff: { class: "signed_out" } },
++    ]);
++
++    hear({ accountId: "acct_crew", reading: { ...reading, status: "allowed" } });
++    hear({ accountId: "acct_crew", cutOff: { class: "no_headroom", resetsAt: 9 } });
++    expect(own.recordClaudeRateLimit).toHaveBeenCalledTimes(2);
++    expect(own.noteCutOff).toHaveBeenCalledTimes(2);
++    expect(heard).toHaveLength(2);
++  });
++
++  it("is this core's alone with no host", () => {
++    const own = quota();
++    expect(sharedWithHost(own, undefined)).toBe(own);
++  });
++
++  it("ends what stood on a login once the host replaced it", async () => {
++    const paths = appPathsFor(scratchDir("crew-host-account-"));
++    const folder = accountDir("host-account");
++    writeFileSync(join(folder, "credential"), "first");
++    const dir = join(paths.accountsDir, CLAUDE_PROVIDER_ID, "acct_crew");
++    mkdirSync(dir, { recursive: true });
++    const record = {
++      id: "acct_crew",
++      providerId: CLAUDE_PROVIDER_ID,
++      kind: "subscription_oauth",
++      label: "Crew",
++      enabled: true,
++      createdAt: 1,
++    };
++    writeFileSync(
++      join(paths.accountsDir, "registry.json"),
++      JSON.stringify({ version: 1, accounts: [record], pins: {} }),
++    );
++    const vault = new AccountVault(paths, {
++      backends: [
++        new ClaudeAuthBackend({
++          run: fakeClient().run,
++          available: () => true,
++          readStore: fakeStore,
++          configDir: () => folder,
++        }),
++      ],
++    });
++    await vault.status("acct_crew", { refresh: true });
++    vault.noteCutOff("acct_crew", { class: "signed_out" });
++    expect(vault.servesSync("acct_crew")).toBe(false);
++    const replaced = vi.fn();
++    vault.onLoginChange(replaced);
++
++    writeFileSync(join(folder, "credential"), "second");
++    await vault.loginReplaced("acct_crew");
++    expect(vault.cutOff("acct_crew")).toBeUndefined();
++    expect(vault.servesSync("acct_crew")).toBe(true);
++    expect(replaced).toHaveBeenCalledWith("acct_crew");
++
++    writeFileSync(join(folder, "credential"), "");
++    await vault.loginReplaced("acct_crew");
++    expect(vault.connectedSync("acct_crew")).toBe(false);
++  });
++});
+diff --git a/src/core/accounts/hostAccount.ts b/src/core/accounts/hostAccount.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..48864935ca18835f24363a960707353881a5d68d
+--- /dev/null
++++ b/src/core/accounts/hostAccount.ts
+@@ -0,0 +1,42 @@
++import type { CutOff } from "@shared/authFailure";
++import type { ClaudeRateLimit } from "../claude/claudeEvents";
++import type { HomeQuota } from "../quota/homeQuota";
++
++/** What a session here was told of its account: a reading of one of its limits, or that it is cut off. */
++export type AccountLimit =
++  | { accountId: string; reading: ClaudeRateLimit }
++  | { accountId: string; cutOff: CutOff };
++
++/**
++ * The host's hand in an account several cores share, each with a store of
++ * its own. What one core's sessions hear of its limits the host passes to
++ * the others, and it shows the account's state itself, so no core raises
++ * the cards that speak of the account and of no work: the one to sign in
++ * again and the one to keep going on credits.
++ */
++export type HostAccount = {
++  heard: (limit: AccountLimit) => void;
++  /** Hands over the way to tell this core what another one heard; it is not told back. */
++  attach: (hear: (limit: AccountLimit) => void) => void;
++};
++
++type Recorders = Pick<HomeQuota, "recordClaudeRateLimit" | "noteCutOff">;
++
++/** The two recorders as the core's sessions reach them, with the host hearing each word. */
++export function sharedWithHost(quota: Recorders, host: HostAccount | undefined): Recorders {
++  if (!host) return quota;
++  host.attach((limit) => {
++    if ("reading" in limit) quota.recordClaudeRateLimit(limit.accountId, limit.reading);
++    else quota.noteCutOff(limit.accountId, limit.cutOff);
++  });
++  return {
++    recordClaudeRateLimit: (accountId, reading) => {
++      quota.recordClaudeRateLimit(accountId, reading);
++      host.heard({ accountId, reading });
++    },
++    noteCutOff: (accountId, cutOff) => {
++      quota.noteCutOff(accountId, cutOff);
++      host.heard({ accountId, cutOff });
++    },
++  };
++}
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 58295228f5ec26fe7dab7a6cc929a0d3a938c308..26b86e66db43faa07661a589a6322893a24dc311 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -783,6 +783,8 @@ export type HostCapabilities = {
+   resetForController?: () => Promise<void>;
+   /** Signed Mac update effects; absent outside an installed release. */
+   macUpdates?: MacUpdateDriver;
++  /** The host's hand in an account it shares among several cores; absent, the account is this core's alone. */
++  readonly account?: import("./accounts/hostAccount").HostAccount;
+   /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
+   readonly routing?: import("./routing/hostRouting").HostRouting;
+   readonly notifications: HostNotifications;
+diff --git a/src/core/pi/accountVault.ts b/src/core/pi/accountVault.ts
+index 08e854ead00141838e1b538b902ec658f08beeef..a64b2602316ae802727ae6550c497c755722bc66 100644
+--- a/src/core/pi/accountVault.ts
++++ b/src/core/pi/accountVault.ts
+@@ -847,6 +847,18 @@ export class AccountVault {
+     this.saveRegistry();
+   }
+ 
++  /**
++   * The host put another login in the account's folder, or took the one there
++   * out: what stood on the old one ends, also where the new one cannot be
++   * told from it, and the store is read again.
++   */
++  async loginReplaced(accountId: string): Promise<void> {
++    this.clearCutOff(accountId);
++    this.modelHolds.end(accountId);
++    for (const listener of this.loginListeners) listener(accountId);
++    await this.status(accountId, { refresh: true });
++  }
++
+   /**
+    * The captain's "Try Claude again": a refusal clears on their word, and
+    * the next turn is the attempt. Answers whether a refusal stood.
+diff --git a/src/core/services.ts b/src/core/services.ts
+index e82761527217453a809f3edde7bd62ba6e69bf1c..73ef267280f1a8eb671cb292ea0b95593259c60c 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -8,6 +8,7 @@ import { runAntigravityMultiAccount, runComingSoonProviders } from "@shared/prov
+ import type { ComputerSignIns } from "@shared/signIns";
+ import { startHomeAccountCards } from "./accounts/homeAccountCards";
+ import { startHomeAccountUpkeep } from "./accounts/homeAccountUpkeep";
++import { sharedWithHost } from "./accounts/hostAccount";
+ import { initAttachmentsDir } from "./attachments";
+ import { afterDueTimers, recoverAtBoot, tellFirstmateJobEnd } from "./bootRecovery";
+ import { startHomeBrowsers } from "./browser/homeBrowsers";
+@@ -491,7 +492,7 @@ export async function createServices(
+     accountsDir: paths.accountsDir,
+   });
+   const quotaCatalogModels = homeQuota.catalogModels;
+-  const { recordClaudeRateLimit, noteCutOff } = homeQuota;
++  const { recordClaudeRateLimit, noteCutOff } = sharedWithHost(homeQuota, host.account);
+   const savedQuota = quota.latest();
+   if (savedQuota) placedWork.observe("home", savedQuota);
+   // The crew's run-out card, once per spent allowance of an account (docs/quota.md
+@@ -1490,7 +1491,7 @@ export async function createServices(
+     supervisor,
+     deviceSetup,
+     syncClaudeCards,
+-    syncSignInAgain,
++    syncSignInAgain: host.account ? () => {} : syncSignInAgain,
+     claudeCards,
+     ticker,
+     quota,
+@@ -1515,7 +1516,7 @@ export async function createServices(
+   });
+   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
+   savedResets = credits.savedResets;
+-  onSpentAt = credits.onSpentAt;
++  if (!host.account) onSpentAt = credits.onSpentAt;
+   onCreditsAt = credits.onCreditsAt;
+   savedResetsSpent = credits.savedResetsSpent;
+   onDeviceCredits = credits.onDeviceCredits;

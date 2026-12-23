@@ -1,0 +1,299 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..58295228f5ec26fe7dab7a6cc929a0d3a938c308 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -783,6 +783,8 @@ export type HostCapabilities = {
+   resetForController?: () => Promise<void>;
+   /** Signed Mac update effects; absent outside an installed release. */
+   macUpdates?: MacUpdateDriver;
++  /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
++  readonly routing?: import("./routing/hostRouting").HostRouting;
+   readonly notifications: HostNotifications;
+   readonly presence: HostPresence;
+   /** Desktop-served voice model; absent on hosts without voice capture. */
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index 4ecfc2e9488421c39f7560f645875412ce411c0e..411cb352baee21286ded456a77a3cd7deafac3fe 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -180,9 +180,12 @@ export function startHomeFirstmate({
+   /** The freeze recorder's step runner (docs/freeze-recorder.md, "Work outside the pass"). */
+   step: StepRunner;
+ }): FirstmateAgent {
++  const captainThinking = readFirstmateEffort(paths.userData);
+   const firstmate = new FirstmateAgent({
+     step,
+-    captainThinking: readFirstmateEffort(paths.userData),
++    get captainThinking() {
++      return host.routing?.firstmateEffort() ?? captainThinking;
++    },
+     correctionCase: (request) => corrections.cases.handle(request),
+     computerVersions: () =>
+       runningComputerVersions({
+diff --git a/src/core/orchestrator/taskPlacement.ts b/src/core/orchestrator/taskPlacement.ts
+index b625a442a44867752f5d32632d2071bb7fe6c82b..def29aac14501aea2db5a4d1e8c2f5ebab570420 100644
+--- a/src/core/orchestrator/taskPlacement.ts
++++ b/src/core/orchestrator/taskPlacement.ts
+@@ -232,6 +232,7 @@ export class TaskPlacement {
+     }
+     return router.inOrder(async () => {
+       const options = await router.prepare({ ...route, ...(pool ? { pool } : {}) });
++      if (options.refusal !== undefined) throw new Error(options.refusal);
+       const routed = decideHeld(router, taskId, prompt, shape, options, (bucket) =>
+         this.host.heldModel(machine ?? LOCAL_MACHINE_ID, bucket),
+       );
+diff --git a/src/core/routing/homeRouting.ts b/src/core/routing/homeRouting.ts
+index 976e839a7388a88dcec97fee11cb52d546896dce..f43739ae5793e53e8baa07c15587006c7eac9def 100644
+--- a/src/core/routing/homeRouting.ts
++++ b/src/core/routing/homeRouting.ts
+@@ -18,6 +18,7 @@ import type { DecisionStore } from "../storage/decisionStore";
+ import type { SettingsStore } from "../storage/settingsStore";
+ import type { AccountSelector, AccountSelectorOptions } from "./accountRouter";
+ import { computerBoardModels, computerServedSpeed } from "./computerPool";
++import type { HostRouting } from "./hostRouting";
+ import { ModelSlots } from "./modelSlots";
+ import type { PlacedWorkScores } from "./placedWork";
+ import { Router } from "./router";
+@@ -77,6 +78,7 @@ export function startHomeRouting(options: {
+   onSpentAt?: (piProviders: string[], deviceId?: string) => void;
+   /** A committed crew decision chose an account that keeps going on credits (`RoutePreview.creditsAt`). */
+   onCreditsAt?: (piProviders: string[], deviceId?: string) => void;
++  host?: HostRouting | undefined;
+ }): HomeRouting {
+   const { servedStarters, settings, vault, served, auth, quota, placedWork, ledger, ticker } =
+     options;
+@@ -253,6 +255,7 @@ export function startHomeRouting(options: {
+       accounts.crewAccount(provider, model, evaluation, taskId),
+     ...(options.onSpentAt ? { onSpentAt: options.onSpentAt } : {}),
+     ...(options.onCreditsAt ? { onCreditsAt: options.onCreditsAt } : {}),
++    ...(options.host ? { host: options.host } : {}),
+   });
+   return {
+     availableModels,
+diff --git a/src/core/routing/hostRouting.test.ts b/src/core/routing/hostRouting.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c25a1911e8422126d4f5a6fa8ae3908b09c5c56d
+--- /dev/null
++++ b/src/core/routing/hostRouting.test.ts
+@@ -0,0 +1,103 @@
++import { CLAUDE_PROVIDER_ID as CLAUDE } from "@shared/providers";
++import type { Slot } from "@shared/quota";
++import type { WorkShape } from "@shared/routingPolicy";
++import { describe, expect, it, vi } from "vitest";
++import { fakeCrewmate, fakeCrewTimersEachTest, setup, tick } from "../../../tests/helpers/crewHarness";
++import type { QuotaService } from "../quota/quotaService";
++import { openInMemoryDatabase } from "../storage/db";
++import { DecisionStore } from "../storage/decisionStore";
++import { SettingsStore } from "../storage/settingsStore";
++import type { HostRouting } from "./hostRouting";
++import { ModelSlots } from "./modelSlots";
++import { Router } from "./router";
++
++fakeCrewTimersEachTest();
++
++const OPUS = { provider: CLAUDE, id: "claude-opus-5-5" };
++const FABLE = { provider: CLAUDE, id: "claude-fable-5-2" };
++const HAIKU = { provider: CLAUDE, id: "claude-haiku-5-5" };
++const WORK: WorkShape = { kind: "unclear", kind_source: "none" };
++
++/** Opus at medium, Fable at high, Haiku at low, each with what is left of it. */
++function routerWith(left: { opus: number; fable: number; haiku: number }, host?: HostRouting) {
++  const settings = new SettingsStore(openInMemoryDatabase());
++  const catalog = () => ({
++    generatedAt: "now",
++    models: [
++      { provider: "claude", id: OPUS.id, label: "Opus", effectivePercentRemaining: left.opus },
++      { provider: "claude", id: FABLE.id, label: "Fable", effectivePercentRemaining: left.fable },
++      { provider: "claude", id: HAIKU.id, label: "Haiku", effectivePercentRemaining: left.haiku },
++    ],
++  });
++  const models = [OPUS, FABLE, HAIKU];
++  const slots = new ModelSlots({
++    settings,
++    accounts: () => [{ accountId: "a", accountLabel: "Crew", providerId: CLAUDE, models }],
++    quotaModels: catalog,
++  });
++  const placed: [{ provider: string; id: string }, Slot][] = [
++    [OPUS, "medium"],
++    [FABLE, "high"],
++    [HAIKU, "low"],
++  ];
++  for (const [model, slot] of placed)
++    slots.setSlotMembership(`${model.provider}/${model.id}`, slot, true);
++  return new Router({
++    decisions: new DecisionStore(openInMemoryDatabase()),
++    settings,
++    quota: {
++      latestModels: catalog,
++      latest: () => undefined,
++    } as unknown as QuotaService,
++    availableModels: () => models,
++    slots,
++    ...(host ? { host } : {}),
++  });
++}
++
++const HOST: HostRouting = {
++  ready: async () => {},
++  refuses: () => undefined,
++  levels: (asked) => (asked === "medium" ? ["medium", "low"] : [asked]),
++  firstmateEffort: () => undefined,
++};
++
++describe("the host's hand in which model work runs on", () => {
++  it("gives the levels tried for one, in place of the app's own order", async () => {
++    const left = { opus: 0, fable: 80, haiku: 80 };
++    const pick = async (router: Router) =>
++      router.decide("task-1", "add a row", WORK, await router.prepare())?.choice;
++    expect(await pick(routerWith(left))).toEqual(FABLE);
++    expect(await pick(routerWith(left, HOST))).toEqual(HAIKU);
++    expect(await pick(routerWith({ ...left, haiku: 0 }, HOST))).toBeUndefined();
++  });
++
++  it("is waited for before what is left of the models is read", async () => {
++    const left = { opus: 80, fable: 80, haiku: 80 };
++    const router = routerWith(left, {
++      ...HOST,
++      ready: async () => {
++        await Promise.resolve();
++        left.opus = 0;
++      },
++    });
++    expect(router.decide("task-1", "add a row", WORK, await router.prepare())?.choice).toEqual(
++      HAIKU,
++    );
++  });
++
++  it("stops a start with the host's words while it refuses all work", async () => {
++    let refusal: string | undefined = "Automatic starts are off.";
++    const router = routerWith(
++      { opus: 80, fable: 80, haiku: 80 },
++      { ...HOST, refuses: () => refusal },
++    );
++    const { supervisor } = setup(fakeCrewmate(), { router });
++    const place = () => supervisor.placement.routeTask("task-1", "add a row", WORK, null);
++    await expect(place()).rejects.toThrow("Automatic starts are off.");
++    refusal = undefined;
++    expect((await place())?.choice).toEqual(OPUS);
++    await tick();
++    vi.clearAllTimers();
++  });
++});
+diff --git a/src/core/routing/hostRouting.ts b/src/core/routing/hostRouting.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6b6b6a9a18aa1f3a22ab364d9fb883b626864f5
+--- /dev/null
++++ b/src/core/routing/hostRouting.ts
+@@ -0,0 +1,20 @@
++import type { Slot } from "@shared/quota";
++import type { ThinkingLevel } from "../session/session";
++
++/**
++ * The host's hand in which model work runs on. The levels themselves are in
++ * the slot record, where the host writes them (`ModelSlots.setSlotMembership`).
++ */
++export type HostRouting = {
++  /**
++   * Settles before each time models are weighed, once what the host knows of
++   * them now is in the slot record and the quota readings. Never rejects.
++   */
++  ready: () => Promise<void>;
++  /** Why no work may start on any model now, in words the first mate reads; asked after `ready`. */
++  refuses: () => string | undefined;
++  /** The levels tried for one, in order, itself first. */
++  levels: (asked: Slot) => readonly Slot[];
++  /** The effort of the first mate's answer to the captain, asked at each turn. */
++  firstmateEffort: () => ThinkingLevel | undefined;
++};
+diff --git a/src/core/routing/router.ts b/src/core/routing/router.ts
+index 6c6d8c0238a01d571328e4b529382f471341fa50..a2952b255516f1fc544ea0d6d5cfebacb5922e15 100644
+--- a/src/core/routing/router.ts
++++ b/src/core/routing/router.ts
+@@ -17,6 +17,7 @@ import {
+   type ModelCapabilityLookup,
+   PROMPT_CONTEXT_HEADROOM_TOKENS,
+ } from "./capability";
++import type { HostRouting } from "./hostRouting";
+ import type { ModelSlots } from "./modelSlots";
+ import type { PlacedWorkData, PlacedWorkScores, RankedModel } from "./placedWork";
+ import { tierFor } from "./policy";
+@@ -197,7 +198,11 @@ export type RouteOptions = {
+   taskId?: string;
+ };
+ 
+-export type PreparedRouteOptions = RouteOptions & { placed: PlacedWorkData };
++export type PreparedRouteOptions = RouteOptions & {
++  placed: PlacedWorkData;
++  /** Why the host lets no work start now (`HostRouting.refuses`). */
++  refusal?: string;
++};
+ 
+ /**
+  * Binds the pure routing engine to live inputs (quota catalog, Pi
+@@ -264,16 +269,24 @@ export class Router {
+        * past its spent allowance (`RoutePreview.creditsAt`).
+        */
+       onCreditsAt?: (piProviders: string[], deviceId?: string) => void;
++      /** The host's hand in the choice (`hostRouting.ts`). */
++      host?: HostRouting;
+     },
+   ) {}
+ 
+   /** Read and score history apart from the window before the synchronous policy runs. */
+   async prepare(options: RouteOptions = {}): Promise<PreparedRouteOptions> {
++    await this.options.host?.ready();
+     const rows = options.pool
+       ? (options.pool.readings ?? [])
+       : (this.options.quota.latest()?.providers ?? []);
+     const placed = await this.options.placedWork?.prepare(rows, Date.now(), options.pool?.deviceId);
+-    return { ...options, placed: placed ?? { work: [], samples: [], charges: {}, readings: rows } };
++    const refusal = this.options.host?.refuses();
++    return {
++      ...options,
++      placed: placed ?? { work: [], samples: [], charges: {}, readings: rows },
++      ...(refusal !== undefined ? { refusal } : {}),
++    };
+   }
+ 
+   reasoningChoice(ref: PiModelRef, slot: Slot) {
+@@ -503,6 +516,7 @@ export class Router {
+       ...(askPin && kept([askPin]).length > 0 ? { named: askPin } : {}),
+       pins: kept(pins),
+       ...(bucket ? { bucket } : {}),
++      ...(this.options.host ? { levels: this.options.host.levels(bucket ?? "medium") } : {}),
+       ...(this.options.capabilityFor ? { capabilityFor: this.options.capabilityFor } : {}),
+       ...(options.avoidProvider ? { avoidProvider: options.avoidProvider } : {}),
+       ...(turnTakers.length >= 2
+diff --git a/src/core/routing/routingEngine.ts b/src/core/routing/routingEngine.ts
+index 9decd419775d716c38bd605248a7f68709114152..a209d8bdcb785e6f721a381250a9e356a874e3a0 100644
+--- a/src/core/routing/routingEngine.ts
++++ b/src/core/routing/routingEngine.ts
+@@ -117,6 +117,8 @@ export type RoutingInput = {
+    * from the task itself). Absent means medium - the default class.
+    */
+   bucket?: IntelligenceBucket;
++  /** The levels to try in order in place of the bucket's row of BUCKET_FALLBACK. */
++  levels?: readonly Slot[];
+   /** Resolves a candidate's def so it can be checked before it is chosen. */
+   capabilityFor?: ModelCapabilityLookup;
+   /** What this turn will send, for that check. */
+@@ -591,7 +593,7 @@ export function route(input: RoutingInput): RoutingDecision {
+         : {}
+       : { emptyBucket: true as const };
+ 
+-  for (const candidateSlot of BUCKET_FALLBACK[bucket]) {
++  for (const candidateSlot of input.levels ?? BUCKET_FALLBACK[bucket]) {
+     const inSlot: {
+       model: { provider: string; id: string } & BandRank;
+       ref: PiModelRef;
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 0b2b4ff155797fef92a49c3f082be097906bbca2..e82761527217453a809f3edde7bd62ba6e69bf1c 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -512,6 +512,7 @@ export async function createServices(
+     pick: () => settings.getCrewApprovalMode(),
+   });
+   const homeRouting = startHomeRouting({
++    host: host.routing,
+     onSpentAt: (piProviders, deviceId) => onSpentAt(piProviders, deviceId),
+     onCreditsAt: (piProviders, deviceId) => onCreditsAt(piProviders, deviceId),
+     servedStarters: own.servedStarters,

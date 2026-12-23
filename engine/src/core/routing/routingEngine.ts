@@ -117,6 +117,8 @@ export type RoutingInput = {
    * from the task itself). Absent means medium - the default class.
    */
   bucket?: IntelligenceBucket;
+  /** The levels to try in order in place of the bucket's row of BUCKET_FALLBACK. */
+  levels?: readonly Slot[];
   /** Resolves a candidate's def so it can be checked before it is chosen. */
   capabilityFor?: ModelCapabilityLookup;
   /** What this turn will send, for that check. */
@@ -591,7 +593,7 @@ export function route(input: RoutingInput): RoutingDecision {
         : {}
       : { emptyBucket: true as const };
 
-  for (const candidateSlot of BUCKET_FALLBACK[bucket]) {
+  for (const candidateSlot of input.levels ?? BUCKET_FALLBACK[bucket]) {
     const inSlot: {
       model: { provider: string; id: string } & BandRank;
       ref: PiModelRef;

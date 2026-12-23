@@ -848,6 +848,18 @@ export class AccountVault {
   }
 
   /**
+   * The host put another login in the account's folder, or took the one there
+   * out: what stood on the old one ends, also where the new one cannot be
+   * told from it, and the store is read again.
+   */
+  async loginReplaced(accountId: string): Promise<void> {
+    this.clearCutOff(accountId);
+    this.modelHolds.end(accountId);
+    for (const listener of this.loginListeners) listener(accountId);
+    await this.status(accountId, { refresh: true });
+  }
+
+  /**
    * The captain's "Try Claude again": a refusal clears on their word, and
    * the next turn is the attempt. Answers whether a refusal stood.
    */

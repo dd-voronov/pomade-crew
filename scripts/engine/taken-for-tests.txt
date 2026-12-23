@@ -1,4 +1,7 @@
+docs/card-authoring.md
+docs/contract.json
 electron-builder.yml
+ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhoneIntents.json
 packaging/linux
 scripts/affected-probes.ts
 scripts/build-git-launcher.ts
@@ -109,6 +112,7 @@ src/renderer/src/design/quota/SlotBadge.tsx
 src/renderer/src/design/quota/SubscriptionCard.tsx
 src/renderer/src/design/quota/quotaMeterLook.ts
 src/renderer/src/design/reveals.ts
+src/renderer/src/design/tokens
 src/renderer/src/design/voice/CallControls.tsx
 src/renderer/src/design/voice/VoiceInput.tsx
 src/renderer/src/plugins/reads/executor.ts
@@ -166,6 +170,7 @@ tests/fixtures/secrets-legacy-links/home.json
 tests/fixtures/sound
 tests/fixtures/tailscale-status
 tests/fixtures/updater-harness.py
+tests/fixtures/viewable/moving-box.mov
 tests/fixtures/why-this-model
 tests/helpers/accountSelectors.ts
 tests/helpers/admissionClock.ts
@@ -380,6 +385,7 @@ tests/helpers/workFolderMove.ts
 tests/helpers/workTakeoverWorld.ts
 tests/helpers/workspaceServices.ts
 tests/helpers/xStandIn.ts
+tests/share-page/cards
 tests/share-page/standIn.ts
 tests/support/grpcWebEncoder.ts
 tests/windows/powershellAxiCheck.ts

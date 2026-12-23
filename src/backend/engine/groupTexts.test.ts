@@ -1,0 +1,64 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { documentPathOf, groupDocuments } from "../groupDocuments.ts";
+import { DOCUMENT_MAX, groupTexts } from "./groupTexts.ts";
+
+let workspace = "";
+let said: string[] = [];
+beforeEach(() => {
+  workspace = mkdtempSync(join(tmpdir(), "crew-group-texts-"));
+  said = [];
+});
+afterEach(() => rmSync(workspace, { recursive: true, force: true }));
+
+const fileOf = (): string => join(workspace, documentPathOf("g-quiz"));
+const write = (text: string): void => {
+  mkdirSync(dirname(fileOf()), { recursive: true });
+  writeFileSync(fileOf(), text);
+};
+const texts = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", say: (words) => void said.push(words) });
+
+describe("a group's document for its agents", () => {
+  it("is given whole to both, as the file is when they ask", () => {
+    const { firstmate, crewmate } = texts();
+    write("# Quiz\n\nShip on Fridays.\n");
+    expect(firstmate().group_document).toMatch(/^GROUP\.md, the document of the group you run[^]*\n\n# Quiz\n\nShip on Fridays\.\n$/);
+    expect(crewmate()).toMatch(/^GROUP\.md, the document of the group your project is in[^]*\n\n# Quiz\n\nShip on Fridays\.\n$/);
+    write("# Quiz\n\nShip on Mondays.\n");
+    expect(firstmate().group_document).toContain("Mondays");
+    expect(crewmate()).toContain("Mondays");
+  });
+
+  it("is nothing without a file, and with an empty one", () => {
+    const { firstmate, crewmate } = texts();
+    expect([firstmate().group_document, crewmate()]).toEqual([undefined, undefined]);
+    write(" \n");
+    expect([firstmate().group_document, crewmate()]).toEqual([undefined, undefined]);
+  });
+
+  it("is whole at the limit, and past it is cut at a line's end with a word that says so and where the rest is", () => {
+    const line = `${"a".repeat(99)}\n`;
+    write(line.repeat(DOCUMENT_MAX / 100));
+    expect(texts().crewmate()).not.toContain("is cut here");
+    write(line.repeat(DOCUMENT_MAX / 100 + 1));
+    const given = texts().crewmate() ?? "";
+    expect(given).toContain(`${"a".repeat(99)}\n\n[GROUP.md is cut here: it has 24,100 characters, and only the first 23,999 stand above. The whole document is ${fileOf()}.]`);
+    expect(texts().firstmate().group_document).toContain("[GROUP.md is cut here");
+  });
+
+  it("is never cut inside a character", () => {
+    write(`a${"👋".repeat(DOCUMENT_MAX)}`);
+    expect(texts().crewmate()).toMatch(/👋\n\n\[GROUP\.md is cut here/u);
+  });
+
+  it("says so when it cannot be read, and logs that once", () => {
+    mkdirSync(fileOf(), { recursive: true });
+    const { firstmate, crewmate } = texts();
+    expect(firstmate().group_document).toContain("cannot be read now");
+    expect(crewmate()).toContain("cannot be read now");
+    expect(said).toHaveLength(1);
+  });
+});

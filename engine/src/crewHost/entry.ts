@@ -12,12 +12,13 @@ import { readyProcess } from "./process";
 const BUILT = fileURLToPath(new URL(".", import.meta.url));
 
 /** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, texts, say }) => {
   readyProcess(claudeFolder);
   const own = new OwnCore();
   const core: Core = await own.run(async () => {
     firstStart(dataDir, claudeFolder);
-    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
+    const host = crewHost({ dataDir, version, built: BUILT, say });
+    return startCore({ ...host, agentTexts: texts }, {
       policy: await crewPolicy(dataDir),
       startedByCommand: true,
     });

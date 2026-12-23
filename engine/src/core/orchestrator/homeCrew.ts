@@ -341,6 +341,7 @@ export function startHomeCrew({
     },
     // A program's script runs in a process of its own; its ask() is one typed read.
     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
+    ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),
     answerJson: (caller, instruction, text, signal) =>
       programQuestions.answerJson(caller, instruction, text, signal),
     crewSpeed: (model) => slots.speed(model),

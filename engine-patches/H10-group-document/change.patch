@@ -1,0 +1,307 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..00de9ecccb70cae874afc4a17cb1f71d10ca743e 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -955,6 +955,25 @@ export type HostCapabilities = {
+    * Node. Absent, a file is set aside in the core's own process.
+    */
+   readonly setAsideProcess?: HostChildSpawner;
++  /** Absent, the agents are served the app's words alone. */
++  readonly agentTexts?: HostAgentTexts;
++};
++
++/**
++ * The host's own words for the agents, asked for each time they are served,
++ * so what the host reads from a file is never older than the turn. Neither
++ * may throw: a turn or a start would fail with it.
++ */
++export type HostAgentTexts = {
++  /**
++   * Saved facts of the first mate's context beside the app's own, by
++   * section: each goes whole into a complete context and again when its
++   * words change (`ContextDelivery`); undefined is an empty section. A
++   * section of the app's own name is not served.
++   */
++  firstmate?: () => Readonly<Record<string, string | undefined>>;
++  /** A section of every fresh crewmate's brief; undefined adds none. */
++  crewmate?: () => string | undefined;
+ };
+ 
+ /** A child process the core talks to by messages and may kill at any moment. */
+diff --git a/src/core/orchestrator/crewBrief.ts b/src/core/orchestrator/crewBrief.ts
+index 5cf734f3979dde168e6893980c4c4777585d21c3..f27c1f1807360cc3a079bb9900e95927995c2da0 100644
+--- a/src/core/orchestrator/crewBrief.ts
++++ b/src/core/orchestrator/crewBrief.ts
+@@ -676,6 +676,8 @@ export class CrewBrief {
+     // data for an unsafe data reader, which can read no hand-over file.
+     const notes = await this.host.ruleNotesSection?.(taskId);
+     if (notes) sections.push([notes]);
++    const hosts = this.options.hostBriefSection?.();
++    if (hosts) sections.push([hosts]);
+     const knowledge = this.host.knowledgeFor(taskId);
+     if (knowledge) {
+       // Only how much is saved, never a saved word (docs/knowledge.md,
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index fbf3929fcb6057856d19f8bd8d920f687552f208..8d5583603e7623f4443c2ba46455edc649a8e518 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -296,6 +296,8 @@ export type AccountAttachment = {
+ };
+ 
+ export type CrewSupervisorOptions = {
++  /** The host's own section of a fresh brief (`HostAgentTexts.crewmate`); absent, none. */
++  hostBriefSection?: import("../host").HostAgentTexts["crewmate"];
+   /**
+    * The rules a repository's own files declare, for a merge card's line on
+    * what merging changes (docs/project-files.md, "On a merge card"), which
+diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
+index 167fedb7a8ea09231c347bfe6b532396ef570054..d1c99c3c8761cc2ecdfd1d52af002314c565a5db 100644
+--- a/src/core/orchestrator/firstmateAgentOptions.ts
++++ b/src/core/orchestrator/firstmateAgentOptions.ts
+@@ -7,6 +7,7 @@ import type { ModelSlotsView } from "@shared/modelSlots";
+ import type { ModelsCatalogView, QuotaSnapshotView, Slot } from "@shared/quota";
+ import type { CorrectionCaseRequest } from "../decisions/correctionCases";
+ import type { StepRunner } from "../freeze/passSteps";
++import type { HostAgentTexts } from "../host";
+ import type { IntegrationsService } from "../integrations";
+ import type { KnowledgeService } from "../knowledge/knowledgeService";
+ import type { AppPaths } from "../paths";
+@@ -32,6 +33,8 @@ import type { LocalOrchestratorSeat } from "./localOrchestrator";
+ 
+ export type FirstmateAgentOptions = {
+   paths: AppPaths;
++  /** The host's own sections of the context (`HostAgentTexts.firstmate`); absent, none. */
++  hostSections?: HostAgentTexts["firstmate"];
+   /**
+    * Runs each turn's end as a named step for the freeze recorder
+    * (docs/freeze-recorder.md, "Work outside the pass"); absent, it only runs.
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index 3eeef9f9963ce3efef67ae1c55b0583b257d2681..387f0e44035f351a3862455aa36ffef99f9bf843 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -832,6 +832,13 @@ export class FirstmateContext {
+     // once (`contextText`). No section concatenates its own syntax into the
+     // envelope.
+     const saved: Record<string, ContextSection> = {
++      // The host's own come first, so none stands in for one of the app's.
++      ...Object.fromEntries(
++        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
++          name,
++          whole(text),
++        ]),
++      ),
+       project_scopes: whole({
+         note: "Project scopes: use these to choose where new work goes. Not repeated until a project or scope changes, or this context is lost.",
+         projects: this.projectScopes(repos, projects),
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index 5a9df1559afc1d7619207175cc68ff3b618b2248..8ed4bc75ab1cc0ab86153f36690cb18790422e9a 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -341,6 +341,7 @@ export function startHomeCrew({
+     },
+     // A program's script runs in a process of its own; its ask() is one typed read.
+     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
++    ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),
+     answerJson: (caller, instruction, text, signal) =>
+       programQuestions.answerJson(caller, instruction, text, signal),
+     crewSpeed: (model) => slots.speed(model),
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index 4ecfc2e9488421c39f7560f645875412ce411c0e..d890240f78b4041fd487a0e5454efc42acf518c0 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -201,6 +201,7 @@ export function startHomeFirstmate({
+     appToolCommands: (backend) =>
+       appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
+     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
++    ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
+     inbox,
+     now: ticker.now,
+     settings,
+diff --git a/src/core/orchestrator/hostAgentTexts.test.ts b/src/core/orchestrator/hostAgentTexts.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..24429e71cceff11ca5818d3d53a8196181b0ac9a
+--- /dev/null
++++ b/src/core/orchestrator/hostAgentTexts.test.ts
+@@ -0,0 +1,141 @@
++/**
++ * The host's own words for the agents (`HostAgentTexts`): sections of the
++ * first mate's context, served as the app's own saved facts are, and a
++ * section of each fresh crewmate's brief. Real files stand behind them here,
++ * read each time as a host reads them.
++ */
++import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  intentOf,
++  setup as setupCrew,
++  tick as crewTick,
++} from "../../../tests/helpers/crewHarness";
++import {
++  decodeContext,
++  type FakeSession,
++  fakeClockEachTest,
++  setup,
++  tick,
++} from "../../../tests/helpers/firstmateHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { DELIVERY_CHANGES, DELIVERY_COMPLETE } from "./contextDelivery";
++import type { FirstmateAgent } from "./firstmateAgent";
++
++// What the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeClockEachTest();
++
++const FIRST = '# Quiz\n\nThe site reads the "questions" package: change it first.\n[user]\n— Привет 👋\n';
++
++/** A document on disk, and the host's reading of it. */
++function document(text?: string) {
++  const file = join(scratchDir("host-texts-"), "GROUP.md");
++  if (text !== undefined) writeFileSync(file, text);
++  return { file, read: () => (existsSync(file) ? readFileSync(file, "utf8") : undefined) };
++}
++
++async function turn(
++  { agent, session }: { agent: FirstmateAgent; session: FakeSession },
++  words: string,
++): Promise<Record<string, unknown>> {
++  await agent.converse(words);
++  const context = decodeContext(session.prompts.at(-1) as string);
++  session.emitTurnEnd("Noted.");
++  session.resolveNextPrompt();
++  await tick();
++  return context as unknown as Record<string, unknown>;
++}
++
++describe("the host's sections of the first mate's context", () => {
++  it("are served whole once, then only after the file changes, and named when they are gone", async () => {
++    const { file, read } = document(FIRST);
++    const fixture = setup({ hostSections: () => ({ group_document: read() }) });
++    const first = await turn(fixture, "hello");
++    expect(first.delivery).toBe(DELIVERY_COMPLETE);
++    expect(first.group_document).toBe(FIRST);
++
++    const second = await turn(fixture, "and now?");
++    expect(second.delivery).toBe(DELIVERY_CHANGES);
++    expect(second).not.toHaveProperty("group_document");
++
++    writeFileSync(file, `${FIRST}\nShip on Fridays.\n`);
++    const third = await turn(fixture, "anything new?");
++    expect(third.delivery).toBe(DELIVERY_CHANGES);
++    expect(third.group_document).toBe(`${FIRST}\nShip on Fridays.\n`);
++    expect(await turn(fixture, "and now?")).not.toHaveProperty("group_document");
++
++    rmSync(file);
++    expect((await turn(fixture, "still there?")).removed_sections).toContain("group_document");
++  });
++
++  it("are served whole again after a fold, as the file is by then", async () => {
++    const { file, read } = document(FIRST);
++    const fixture = setup({ hostSections: () => ({ group_document: read() }) });
++    await turn(fixture, "hello");
++    fixture.session.emit({ type: "context_compacted" });
++    const folded = await turn(fixture, "after the fold");
++    expect(folded.delivery).toBe(DELIVERY_COMPLETE);
++    expect(folded.group_document).toBe(FIRST);
++
++    writeFileSync(file, "# Quiz\n");
++    fixture.session.emit({ type: "context_compacted" });
++    expect((await turn(fixture, "after another")).group_document).toBe("# Quiz\n");
++  });
++
++  it("are steered into a turn that a fold interrupts", async () => {
++    const { read } = document(FIRST);
++    const { agent, session } = setup({ hostSections: () => ({ group_document: read() }) });
++    await agent.converse("hello");
++    session.emit({ type: "context_compacted", turn: "goes-on" });
++    await tick();
++    const steered = decodeContext(session.steers.at(-1) as string);
++    expect(steered).toHaveProperty("group_document", FIRST);
++    session.emitTurnEnd("Noted.");
++    session.resolveNextPrompt();
++    await tick();
++  });
++
++  it("never stand in for one of the app's own, and add nothing when the host gives none", async () => {
++    const taken = await turn(setup({ hostSections: () => ({ quota: "none left" }) }), "hello");
++    expect(taken.quota).toBe("codex 62% weekly on_pace");
++
++    const names = async (options: Parameters<typeof setup>[0]) =>
++      Object.keys(await turn(setup(options), "hello"));
++    expect(await names({ hostSections: () => ({ group_document: undefined }) })).toEqual(
++      await names({}),
++    );
++  });
++});
++
++describe("the host's section of a crewmate's brief", () => {
++  const briefOf = async (hostBriefSection?: () => string | undefined): Promise<string> => {
++    const crewmate = fakeCrewmate();
++    const { supervisor } = setupCrew(crewmate, hostBriefSection ? { hostBriefSection } : {});
++    await supervisor.intake.commission({
++      title: "Compare two laptops",
++      intent: intentOf("Compare two laptops for the captain."),
++    });
++    await crewTick();
++    return crewmate.promptCalls[0] ?? "";
++  };
++
++  it("stands in it once, below the task's own words, as the file is at the start", async () => {
++    const { file, read } = document("# Old\n");
++    writeFileSync(file, FIRST);
++    const brief = await briefOf(read);
++    expect(brief.split(FIRST)).toHaveLength(2);
++    expect(brief.indexOf("Compare two laptops for the captain.")).toBeLessThan(
++      brief.indexOf(FIRST),
++    );
++  });
++
++  it("is absent when the host gives none", async () => {
++    expect(await briefOf(() => undefined)).toBe(await briefOf());
++  });
++});
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index cd3536d4e369d6a28ad3373e336a01a9fd132959..53f700c8e7de1f27e476ecb7fc69746eb83f7804 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -433,6 +433,8 @@ export type SetupExtras = {
+   recallUpdateCard?: CrewSupervisorOptions["recallUpdateCard"];
+   /** The process a program's script runs in (docs/programs.md). */
+   programProcess?: CrewSupervisorOptions["programProcess"];
++  /** The host's own section of a fresh brief; absent, none. */
++  hostBriefSection?: CrewSupervisorOptions["hostBriefSection"];
+   /** The one-question session a program's ask() reads its answer from. */
+   answerJson?: CrewSupervisorOptions["answerJson"];
+ };
+@@ -733,6 +735,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.commitName ? { commitName: extras.commitName } : {}),
+     ...(extras.recallUpdateCard ? { recallUpdateCard: extras.recallUpdateCard } : {}),
+     ...(extras.programProcess ? { programProcess: extras.programProcess } : {}),
++    ...(extras.hostBriefSection ? { hostBriefSection: extras.hostBriefSection } : {}),
+     ...(extras.answerJson ? { answerJson: extras.answerJson } : {}),
+     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),
+     ...(extras.recordUsage ? { recordUsage: extras.recordUsage } : {}),
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index 633237ec22b7248edfcadce7c426fbe7cb85d26b..ac023317ac96d189e134e4ba93da3689e96dacc9 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -332,6 +332,7 @@ export function setup(
+   options: {
+     session?: FakeSession;
+     computerVersions?: ConstructorParameters<typeof FirstmateAgent>[0]["computerVersions"];
++    hostSections?: ConstructorParameters<typeof FirstmateAgent>[0]["hostSections"];
+     scheduler?: ConstructorParameters<typeof FirstmateAgent>[0]["scheduler"];
+     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
+     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
+@@ -493,6 +494,7 @@ export function setup(
+     {
+       paths,
+       ...(options.computerVersions ? { computerVersions: options.computerVersions } : {}),
++      ...(options.hostSections ? { hostSections: options.hostSections } : {}),
+       inbox: new InboxStore(db),
+       settings,
+       ...(options.appToolCommands ? { appToolCommands: options.appToolCommands } : {}),

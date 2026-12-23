@@ -832,6 +832,13 @@ export class FirstmateContext {
     // once (`contextText`). No section concatenates its own syntax into the
     // envelope.
     const saved: Record<string, ContextSection> = {
+      // The host's own come first, so none stands in for one of the app's.
+      ...Object.fromEntries(
+        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
+          name,
+          whole(text),
+        ]),
+      ),
       project_scopes: whole({
         note: "Project scopes: use these to choose where new work goes. Not repeated until a project or scope changes, or this context is lost.",
         projects: this.projectScopes(repos, projects),

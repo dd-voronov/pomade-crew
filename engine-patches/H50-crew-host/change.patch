@@ -93,10 +93,10 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57cdb0946b
+index 0000000000000000000000000000000000000000..3d2682c0b9126ce7c3cca7f539b58426f7872968
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,40 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -111,12 +111,13 @@ index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
 +
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
++export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, texts, say }) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
 +  const core: Core = await own.run(async () => {
 +    firstStart(dataDir, claudeFolder);
-+    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
++    const host = crewHost({ dataDir, version, built: BUILT, say });
++    return startCore({ ...host, agentTexts: texts }, {
 +      policy: await crewPolicy(dataDir),
 +      startedByCommand: true,
 +    });

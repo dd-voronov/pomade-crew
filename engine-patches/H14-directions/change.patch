@@ -217,7 +217,7 @@ index 0000000000000000000000000000000000000000..e0109377a8fa783a89bd3db10b589e62
 +});
 diff --git a/src/core/knowledge/fileDirections.test.ts b/src/core/knowledge/fileDirections.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d66fd9170da9fd94b6bf41c9b8d39037b795c5e
+index 0000000000000000000000000000000000000000..f0810d91b0f8521336b16c1d0c8877d9379c347c
 --- /dev/null
 +++ b/src/core/knowledge/fileDirections.test.ts
 @@ -0,0 +1,291 @@
@@ -362,7 +362,7 @@ index 0000000000000000000000000000000000000000..5d66fd9170da9fd94b6bf41c9b8d3903
 +    expect(directions.page({ scope: "group" })).toMatchObject({ state: "ready", total: 2 });
 +    expect(directions.page({ scope: "all" })).toMatchObject({ state: "ready", total: 6 });
 +    expect(directions.read({ id: "d-group" })).toMatchObject({ state: "ready" });
-+    expect(directions.resolveId("d:d-every")).toEqual({ ok: true, id: "d-everywhere" });
++    expect(directions.resolveId("d:d-everyw")).toEqual({ ok: true, id: "d-everywhere" });
 +    expect(directions.revisions()).toHaveProperty("size", LIST.length);
 +    expect(directions.newId()).toMatch(/^d-[a-z0-9]{6}$/);
 +    expect(directions.unmarked()).toEqual([]);

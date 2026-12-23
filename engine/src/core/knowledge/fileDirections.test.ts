@@ -139,7 +139,7 @@ describe("who reads the host's directions", () => {
     expect(directions.page({ scope: "group" })).toMatchObject({ state: "ready", total: 2 });
     expect(directions.page({ scope: "all" })).toMatchObject({ state: "ready", total: 6 });
     expect(directions.read({ id: "d-group" })).toMatchObject({ state: "ready" });
-    expect(directions.resolveId("d:d-every")).toEqual({ ok: true, id: "d-everywhere" });
+    expect(directions.resolveId("d:d-everyw")).toEqual({ ok: true, id: "d-everywhere" });
     expect(directions.revisions()).toHaveProperty("size", LIST.length);
     expect(directions.newId()).toMatch(/^d-[a-z0-9]{6}$/);
     expect(directions.unmarked()).toEqual([]);

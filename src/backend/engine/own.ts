@@ -10,7 +10,7 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 import { APP_VERSION } from "../../app.ts";
 import { type ContinueParams, ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
 import type { StartEngine } from "../../engine/contract.ts";
-import type { Group } from "../../groups/api.ts";
+import type { Group, GroupList } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { gitOf } from "../git.ts";
@@ -38,7 +38,12 @@ export function startOwn(root: string, say: (words: string) => void): void {
   const documents = groupDocuments(workspace);
   let pomadeRun = "";
   let connected: HostClient | undefined;
-  const engines = enginesOf({ workspace, version: APP_VERSION, load, pomadeRun: () => pomadeRun, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), folders: engineFolders({ workspace, git: gitOf(), host: () => connected }), say });
+  const git = gitOf();
+  const listed = async (): Promise<GroupList> => {
+    if (!connected) throw new Error("Pomade is away");
+    return groupList(await connected.project.list());
+  };
+  const engines = enginesOf({ workspace, version: APP_VERSION, load, pomadeRun: () => pomadeRun, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -49,12 +54,8 @@ export function startOwn(root: string, say: (words: string) => void): void {
       }
     return groups;
   };
-  const follow = (host: Pick<HostClient, "project">): void => {
-    host.project
-      .list()
-      .then((listed) => engines.follow(withDocuments(groupList(listed).groups)))
-      .catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
-  };
+  const followNow = async (): Promise<void> => engines.follow(withDocuments((await listed()).groups));
+  const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
   const pomade = stayConnected(
     { role: "backend" },
     {
@@ -68,8 +69,8 @@ export function startOwn(root: string, say: (words: string) => void): void {
           return Promise.resolve(null);
         };
         await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn }, []));
-        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, () => follow(host));
-        follow(host);
+        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
+        follow();
         say("connected to Pomade; the crew works in its own sessions");
       },
       onDisconnect: () => void (connected = undefined),

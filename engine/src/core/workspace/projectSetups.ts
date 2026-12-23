@@ -25,7 +25,6 @@ import {
   SETUP_CARD_WORDS as WORDS,
   workTitleText,
 } from "@shared/projectSetup";
-import type { RepoSetupCheck } from "@shared/repos";
 import {
   BATCH_HOST_REFUSAL,
   BATCHES_OFF_REFUSAL,
@@ -48,6 +47,7 @@ import type { CoreDispatch } from "../dispatcher";
 import { renderSignInRefusal, SignInRequiredError } from "../forge";
 import { escapeCardText } from "../orchestrator/cardText";
 import type { WakeFacts } from "../orchestrator/wakes";
+import { type HostedCheck, hostedSetup } from "./hostProjects";
 import { type LocatedProject, locateProject } from "./projectLocator";
 import type { RepoRegistry } from "./repoRegistry";
 
@@ -68,7 +68,8 @@ import type { RepoRegistry } from "./repoRegistry";
 export type ProjectSetupFacts = Extract<WakeFacts, { kind: "project-setup" }>;
 
 export type ProjectSetupsOptions = {
-  repos: Pick<RepoRegistry, "check" | "batchesOffered" | "list">;
+  repos: Pick<RepoRegistry, "check" | "batchesOffered" | "list"> &
+    Partial<Pick<RepoRegistry, "hostProjects" | "chosenPlace">>;
   /** Every device on the list; the card offers the computers that run work. */
   devices: () => readonly DeviceView[];
   raiseCard: (card: Omit<Card, "author" | "priority" | "status" | "createdAt">) => void;
@@ -148,6 +149,10 @@ export class ProjectSetups {
   /** The core's dispatcher, which the setup runs through as Settings' does. */
   bindDispatch(dispatch: CoreDispatch): void {
     this.dispatch = dispatch;
+    for (const { arg, answers } of this.options.repos.hostProjects?.unfinished() ?? [])
+      this.add(arg, answers).catch((error: unknown) =>
+        console.warn("[crew] a project's setup was not finished:", error),
+      );
   }
 
   /**
@@ -164,13 +169,15 @@ export class ProjectSetups {
     const { delivery, autonomy, rigor, runsOn: runsOnAsk, work, ...asked } = parsed;
     // A relative path reads from the home folder, as the captain would say it
     // (docs/fleet.md, "A folder that is not there").
+    const hosted = await this.hosted(asked);
     const spec: RepoSetupSpec =
-      asked.kind === "adopt"
+      hosted?.spec ??
+      (asked.kind === "adopt"
         ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
-        : asked;
-    if (spec.kind === "adopt" && !isFolder(spec.path))
+        : asked);
+    if (!hosted && spec.kind === "adopt" && !isFolder(spec.path))
       throw new Error(this.missingFolder(spec.path, home));
-    const checked = await this.options.repos.check(spec);
+    const checked = hosted?.checked ?? (await this.options.repos.check(spec));
     if ("existing" in checked) {
       if (checked.existing.kind === "personal")
         throw new Error("Your personal workspace is already managed and cannot be added here.");
@@ -179,6 +186,13 @@ export class ProjectSetups {
       };
     }
     return await this.raise(spec, checked, { delivery, autonomy, rigor, runsOn: runsOnAsk, work });
+  }
+
+  /** Where the host has the projects, its look at one; nothing where the core has them. */
+  private async hosted(asked: RepoSetupSpec) {
+    const { hostProjects, chosenPlace } = this.options.repos;
+    if (!hostProjects || !chosenPlace) return undefined;
+    return hostedSetup(hostProjects, this.options.repos as RepoRegistry, asked);
   }
 
   private async proposeBatch(
@@ -196,17 +210,25 @@ export class ProjectSetups {
     for (const entry of proposal.projects) {
       const { delivery, autonomy, rigor, runsOn: runsOnAsk, note, ...asked } = entry;
       const label = entryLabel(asked);
+      let hosted: Awaited<ReturnType<ProjectSetups["hosted"]>>;
+      try {
+        hosted = await this.hosted(asked);
+      } catch (error) {
+        refusals.push(`${label}: ${errorText(error)}`);
+        continue;
+      }
       const spec: RepoSetupSpec =
-        asked.kind === "adopt"
+        hosted?.spec ??
+        (asked.kind === "adopt"
           ? { ...asked, path: resolve(home, expandHome(asked.path, home)) }
-          : asked;
-      if (spec.kind === "adopt" && !isFolder(spec.path)) {
+          : asked);
+      if (!hosted && spec.kind === "adopt" && !isFolder(spec.path)) {
         refusals.push(`${label}: ${this.missingFolder(spec.path, home)}`);
         continue;
       }
-      let checked: Awaited<ReturnType<ProjectSetupsOptions["repos"]["check"]>>;
+      let checked: { existing: RepoView } | CheckedProjectSetup;
       try {
-        checked = await this.options.repos.check(spec);
+        checked = hosted?.checked ?? (await this.options.repos.check(spec));
       } catch (error) {
         refusals.push(`${label}: ${errorText(error)}`);
         continue;
@@ -317,8 +339,10 @@ export class ProjectSetups {
    * is. The first mate never asked, so it hears nothing of the answer.
    */
   async offerFolder(path: string): Promise<FolderOffer> {
-    const spec: RepoSetupSpec = { kind: "adopt", path: resolve(path) };
-    const checked = await this.options.repos.check(spec);
+    const asked: RepoSetupSpec = { kind: "adopt", path: resolve(path) };
+    const hosted = await this.hosted(asked);
+    const spec = hosted?.spec ?? asked;
+    const checked = hosted?.checked ?? (await this.options.repos.check(spec));
     if ("existing" in checked) {
       if (checked.existing.kind === "personal")
         throw new Error("Your personal workspace is already managed and cannot be added here.");
@@ -359,7 +383,7 @@ export class ProjectSetups {
       // A folder a removed project left is linked whichever way it comes,
       // so it offers no fresh clone beside it (docs/fleet.md, "Adding a
       // removed project back").
-      ...(spec.kind === "adopt" && checked.origin && !checked.leftFolder
+      ...(spec.kind === "adopt" && checked.origin && !checked.leftFolder && !checked.hosted
         ? // A clone picked instead keeps the name and task key the card shows.
           {
             clone: {
@@ -372,9 +396,12 @@ export class ProjectSetups {
           }
         : {}),
       proposed: {
-        delivery: delivery ?? (checked.origin ? "direct-pr" : "local-only"),
+        delivery:
+          delivery ??
+          checked.hosted?.proposed.delivery ??
+          (checked.origin ? "direct-pr" : "local-only"),
         autonomy: autonomy ?? false,
-        rigor: rigor ?? "standard",
+        rigor: rigor ?? checked.hosted?.proposed.rigor ?? "standard",
         runsOn: runsOn === undefined ? (checked.origin ? AUTOMATIC_COMPUTER : null) : runsOn,
       },
     };
@@ -424,7 +451,13 @@ export class ProjectSetups {
   /** The captain's Start / Add project / Add projects: sets up each ticked row, then the Firstmate hears once. */
   async add(arg: string | undefined, answers?: readonly CardAnswer[]): Promise<void> {
     const parsed = readOffer(arg);
-    if (!parsed) return;
+    if (!parsed || arg === undefined) return;
+    const heard = this.options.repos.hostProjects?.pressed({ arg, ...(answers ? { answers } : {}) });
+    await this.addParsed(parsed, answers);
+    heard?.();
+  }
+
+  private async addParsed(parsed: ParsedOffer, answers?: readonly CardAnswer[]): Promise<void> {
     if (parsed.kind === "batch") {
       await this.addBatch(parsed.offer, answers);
       return;
@@ -622,9 +655,13 @@ export class ProjectSetups {
     const key = specKey(choice.spec);
     this.waitingForSignIn.delete(key);
     let repo: RepoView;
+    const { hostProjects } = this.options.repos;
+    let notReady: string | undefined;
     try {
+      if (hostProjects && choice.spec.kind === "adopt")
+        notReady = await hostProjects.create(choice.spec);
       const result = await dispatch("inf:repos:setup", [choice.spec]);
-      if (!result.created) {
+      if (!result.created && !hostProjects) {
         return { outcome: "already", name: result.repo.name, repoId: result.repo.id };
       }
       repo = result.repo;
@@ -672,8 +709,12 @@ export class ProjectSetups {
       repoId: repo.id,
       settings: setupSettingsWords(repo, this.options.devices()),
       ...(unsaved.length > 0
-        ? { reason: `These settings could not be saved: ${unsaved.join(" ")}` }
-        : {}),
+        ? {
+            reason: `${notReady ? `${notReady} ` : ""}These settings could not be saved: ${unsaved.join(" ")}`,
+          }
+        : notReady
+          ? { reason: notReady }
+          : {}),
     };
   }
 
@@ -816,7 +857,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export type CheckedProjectSetup = Exclude<RepoSetupCheck, { existing: RepoView }>;
+export type CheckedProjectSetup = HostedCheck;
 
 export type BatchSetupRow = {
   item: ProjectSetupBatchItemOffer;
@@ -868,10 +909,11 @@ function setupFacts(
 ): string[] {
   const { setup } = offer;
   const left = checked.leftFolder;
+  const { hosted } = checked;
   // A clone that finds the folder a removed project left links that folder,
   // so its card reads as a folder linked where it is.
   const folder = setup.kind === "adopt" ? setup.path : left;
-  const where =
+  const own =
     folder !== undefined
       ? [
           fact("Folder", folder, true),
@@ -887,6 +929,9 @@ function setupFacts(
             fact("From", NEW_PROJECT_LABEL),
             fact(`On ${HERE.this}`, "Started in your projects folder"),
           ];
+  const where = hosted
+    ? [fact("Folder", hosted.facts.folder, true), fact("Git", hosted.facts.git)]
+    : own;
   // The project it joins (INF-4220), or the key Firstmate asked for, as the
   // check normalized it; neither, and the app derives a key.
   const into = checked.project;
@@ -905,6 +950,8 @@ function settingRows(
   fieldName: (field: SettingField) => string,
 ): string[] {
   const { proposed } = offer;
+  // Work in a folder without git is delivered nowhere and has no settings.
+  if (checked.hosted && !checked.hosted.hasGit) return [];
   // The deliveries Settings would offer this project, which are exactly the
   // suggestions `buildItemOffer` accepts, so a suggestion always arrives
   // selected and stays pickable after the captain changes it.
@@ -934,7 +981,7 @@ function settingRows(
   // The approved sketch's order: where it runs first, then its row's settings.
   return [
     landing,
-    runsOn,
+    checked.hosted ? "" : runsOn,
     radios(
       WORDS.delivery,
       fieldName(FIELDS.delivery),

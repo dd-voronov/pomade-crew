@@ -41,7 +41,8 @@ function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord | 
     .find((task) => task.id !== taskId && task.repoId === repo.id && task.kind === "work");
 }
 
-function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
+/** Files the words a start waits with, said once on the task's feed. */
+export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
   const wait: PlacementWait = placementFolderWait(words);
   core.options.tasks.placement.waitForPlacement(before.id, ignoreAsk, wait);
   core.options.tasks.placement.setPlacementWait(before.id, wait);

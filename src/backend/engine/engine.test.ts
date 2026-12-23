@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineStart, StartEngine } from "../../engine/contract.ts";
-import { enginesOf } from "./engines.ts";
+import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions } from "./sessions.ts";
 
 let workspace = "";
@@ -53,17 +53,17 @@ describe("the engines of the groups", () => {
   const SHOP = { id: "g-shop", name: "Shop", projects: [] };
 
   /** A stand-in for the engine that writes down what runs. */
-  const standIn = (over: (start: EngineStart) => Promise<void> = () => Promise.resolve()) => {
+  const standIn = (over: (start: EngineStart) => Promise<void> = () => Promise.resolve(), more: Partial<EnginesOptions> = {}, ask: (dataDir: string, request: string) => unknown = () => null) => {
     const starts: EngineStart[] = [];
     const running = new Set<string>();
     const startEngine: StartEngine = async (start) => {
       starts.push(start);
       await over(start);
       running.add(start.dataDir);
-      return { facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
+      return { facts: () => FACTS, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
-    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say }) };
+    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say, ...more }) };
   };
 
   it("loads no engine code while there is no group", async () => {
@@ -134,6 +134,27 @@ describe("the engines of the groups", () => {
     expect(engines.goOn("g-gone")).toBe(false);
     expect(engines.goOn()).toBe(true);
     expect(held()).toEqual([false, false, false, false]);
+  });
+
+  it("gives each engine Pomade's list of its group's projects, and tells the old one where a project went", async () => {
+    const quizlab = { id: "p-1", name: "QuizLab", root: "Projects/QuizLab" };
+    mkdirSync(join(workspace, quizlab.root), { recursive: true });
+    const asked: string[] = [];
+    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
+    const { engines, starts } = standIn(undefined, { projects }, (dataDir, request) => {
+      asked.push(`${dataDir.includes("g-quiz") ? "quiz" : "shop"} ${request}`);
+      return request === "inf:repos:list" ? [] : { repo: { id: "r", name: "QuizLab", path: join(workspace, quizlab.root), kind: "project", delivery: "local-only" } };
+    });
+    await engines.follow([{ ...QUIZ, projects: [quizlab] }, SHOP]);
+    await vi.waitFor(() => expect(asked).toContain("quiz inf:repos:setup"));
+    expect(asked).not.toContain("shop inf:repos:setup");
+    const path = join(workspace, quizlab.root);
+    expect(starts[0]?.projects?.closed(path)).toBeUndefined();
+    await vi.waitFor(() => expect(readFileSync(join(workspace, "Apps/pomade-crew/engine/g-quiz/.pomade/data/crew-projects.json"), "utf8")).toContain("p-1"));
+    await engines.follow([QUIZ, { ...SHOP, projects: [quizlab] }]);
+    expect(starts[0]?.projects?.closed(path)).toContain("moved it to the group Shop");
+    await vi.waitFor(() => expect(asked).toContain("shop inf:repos:setup"));
+    await engines.stop();
   });
 
   it("keeps the others when one does not start, and tells why", async () => {

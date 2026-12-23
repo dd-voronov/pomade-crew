@@ -76,6 +76,7 @@ export const batchProjectSetupItemSchema = z.discriminatedUnion("kind", [
     name: z.string().optional(),
     key: projectKeyChoiceSchema.optional(),
     project: projectJoinSchema.optional(),
+    git: z.boolean().optional(),
     ...batchRowSuggestions,
   }),
 ]);
@@ -107,6 +108,7 @@ export const projectSetupProposalSchema = z.discriminatedUnion("kind", [
     name: z.string().optional(),
     key: projectKeyChoiceSchema.optional(),
     project: projectJoinSchema.optional(),
+    git: z.boolean().optional(),
     ...suggestions,
   }),
   z.strictObject({

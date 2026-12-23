@@ -290,6 +290,7 @@ export async function createServices(
     policy,
     knownHosts,
     startTimings,
+    ...(host.projects ? { hostProjects: host.projects } : {}),
   });
   // The app's own sign-ins and forges where projects live (docs/forge.md).
   // The wait before an act that cannot be taken back, which the copies on

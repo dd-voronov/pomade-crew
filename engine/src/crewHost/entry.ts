@@ -23,6 +23,7 @@ export const startEngine: StartEngine = async ({
   restartHold,
   landing,
   folders,
+  projects,
 }) => {
   readyProcess(claudeFolder);
   const own = new OwnCore();
@@ -43,6 +44,7 @@ export const startEngine: StartEngine = async ({
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(folders ? { folders } : {}),
+      ...(projects ? { projects } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },

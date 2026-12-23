@@ -12,6 +12,8 @@ import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { engineLanding } from "./landing.ts";
+import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
+import { groupProjects, type GroupProjects } from "./projects.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
@@ -23,8 +25,10 @@ const AGENT_FOLDER = "Agents/Crew-agent";
 const APP_FOLDER_FILE = ".app-folder";
 /** In the engine's data, which goes with the group's work. */
 const HOLD_FILE = "crew-restart.json";
+const PROJECTS_FILE = "crew-projects.json";
+const PRESSES_FILE = "crew-new-projects.json";
 
-type Kept = { group: Group; directions: GroupDirections; hold?: GroupHold; engine?: Engine; failed?: string };
+type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -37,6 +41,11 @@ export type EnginesOptions = {
   pomadeRun: () => string;
   /** What an engine asks of a project's folder. */
   folders?: EngineFolders;
+  /** Pomade's projects, which the engines' lists follow; without it each engine keeps a list of its own. */
+  projects?: Pick<EngineNewProjectsOptions, "git" | "host" | "list"> & {
+    /** Reads Pomade's groups and has the engines `follow` them. */
+    follow: () => Promise<void>;
+  };
   say: (words: string) => void;
 };
 
@@ -51,7 +60,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -87,8 +96,29 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     });
   };
 
+  /** Crew's hand in the list of projects of one group's engine. */
+  const projectsOf = (each: Kept, dataDir: string, say: (words: string) => void): Kept["projects"] => {
+    if (!projects) return undefined;
+    const { git, host, list: listed, follow } = projects;
+    const list = groupProjects({
+      workspace,
+      file: join(dataDir, PROJECTS_FILE),
+      projects: () => each.group.projects,
+      groupOf: (projectId) => [...kept.values()].find(({ group }) => group !== each.group && group.projects.some(({ id }) => id === projectId))?.group.name,
+      withoutGit: (path) => git.repoProblem(path),
+      say,
+    });
+    const followed = async (): Promise<void> => {
+      await follow();
+      await list.settle();
+    };
+    return { list, added: engineNewProjects({ workspace, groupId: each.group.id, file: join(dataDir, PRESSES_FILE), git, host, list: listed, follow: followed, engine: list, say }) };
+  };
+
   const end = async (each: Kept): Promise<void> => {
     each.directions.close();
+    each.projects?.list.stop();
+    each.projects?.added.stop();
     try {
       await each.engine?.stop();
     } catch (error) {
@@ -106,9 +136,13 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
+      each.projects = projectsOf(each, dataDir, told);
+      const { list, added } = each.projects ?? {};
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), say: told });
       each.engine = engine;
       each.hold = hold;
+      list?.attach(engine);
+      void list?.settle();
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
@@ -142,6 +176,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
           each.group = group;
           // A line may name a project that came or went.
           each.directions.changed();
+          void each.projects?.list.settle();
           continue;
         }
         const made: Kept = { group, directions: groupDirections({ workspace, group: () => made.group, say: (words) => say(`${made.group.name}: ${words}`) }) };

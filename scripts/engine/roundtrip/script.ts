@@ -1,12 +1,18 @@
-// What the stand-in for Anthropic's API answers: a first mate that starts one crewmate on the Owner's words, and a
-// crewmate that commits a line, puts up its merge card and reports.
+// What the stand-in for Anthropic's API answers: in each group, a first mate that starts one crewmate on the Owner's
+// words, and a crewmate that commits a line, pushes it, puts up its merge card and reports; and a first mate that asks
+// for a new project.
 
 import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect.ts";
 
-type Answer = { role: "first mate" | "crewmate" | "other"; say?: string; call?: { name: string; args: unknown } };
+import type { Answer } from "./place.ts";
 
-export const ASKED = "Add a line 'Hello from Crew' to QuizLab's README.";
 export const LINE = "Hello from Crew";
+export const asked = (project: string): string => `Add a line '${LINE}' to ${project}'s README.`;
+export const WANTS_PROJECT = "Start a project for our recipes.";
+/** The branch a crewmate pushes to its project's remote. */
+export const PUSHED = "hello-line";
+/** The group a request is of, by the document its agents were given. */
+export const documentOf = (group: string, wording: string): string => `The ${wording} document of ${group}.`;
 
 const shell = (command: string) => ({ call: { name: "Bash", args: { command, description: "A step of the round trip" } } });
 const low = (why: string) => ({ level: "low", why });
@@ -40,6 +46,7 @@ const STORY = {
 
 const CREWMATE = [
   shell(`printf '${LINE}\\n' >> README.md && git add -A && git commit -q -m 'Add a hello line to the README' && git log --oneline -2`),
+  shell(`git push -q origin HEAD:refs/heads/${PUSHED} && git ls-remote origin`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
   shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
   shell("pomade-crew-change merge-card --id hello-line --story @story.json"),
@@ -50,28 +57,36 @@ const CREWMATE = [
   { say: "Done." },
 ];
 
-export function crewScript(): (request: StubRequest) => Answer {
+/** One group's agents. */
+function groupScript(project: string): (request: StubRequest) => Answer {
   let started = false;
+  let isProposed = false;
   let step = 0;
   return ({ body }) => {
     const tools = (body.tools ?? []).map(({ name }) => name);
     const said = JSON.stringify(body.messages ?? "");
     const start = tools.find((name) => name.endsWith("spawn_crewmate"));
     if (start) {
-      if (started || !said.includes(LINE)) return { role: "first mate", say: "Noted." };
+      const role = "first mate";
+      const change = tools.find((name) => name.endsWith("app_change"));
+      if (change && !isProposed && said.includes(WANTS_PROJECT)) {
+        isProposed = true;
+        return { role, call: { name: change, args: { action: "project-setup", value: { kind: "adopt", path: "Projects/recipes", name: "Our recipes" }, evidence: WANTS_PROJECT } } };
+      }
+      if (started || !said.includes(LINE)) return { role, say: "Noted." };
       started = true;
-      const project = /([0-9a-f]{8}),QuizLab/.exec(said)?.[1];
+      const repo = new RegExp(`([0-9a-f]{8}),${project}`).exec(said)?.[1];
       const ask = [...said.matchAll(/([0-9a-f]{8}),\\"20/g)].at(-1)?.[1];
       return {
-        role: "first mate",
+        role,
         call: {
           name: start,
           args: {
             title: "Add a hello line to the README",
             short_title: "Hello line",
             goal: `Add the line '${LINE}' to README.md.`,
-            user_words: ASKED,
-            repo_id: project,
+            user_words: asked(project),
+            repo_id: repo,
             ...(ask ? { ask_id: ask } : {}),
             shape: { kind: "implement" },
           },
@@ -80,5 +95,18 @@ export function crewScript(): (request: StubRequest) => Answer {
     }
     if (tools.includes("Bash")) return { role: "crewmate", ...(CREWMATE[step++] ?? { say: "Done." }) };
     return { role: "other", say: "implement" };
+  };
+}
+
+/** The agents of every group, whose one project each is named. */
+export function crewScript(projectOf: Readonly<Record<string, string>>): (request: StubRequest) => Answer {
+  const scripts = new Map(Object.entries(projectOf).map(([group, project]) => [group, groupScript(project)]));
+  return (request) => {
+    const said = JSON.stringify(request.body);
+    const group = [...scripts.keys()].find((each) => said.includes(`document of ${each}.`));
+    const script = group === undefined ? undefined : scripts.get(group);
+    if (!script) return { role: "other", say: "implement" };
+    const answer = script(request);
+    return { ...answer, role: `${group} ${answer.role}` };
   };
 }

@@ -21,6 +21,7 @@ import { Runbooks } from "./runbooks";
  * and active batch offers are ready before forges stamp the projects.
  */
 export async function startHomeRunbooks({
+  hostProjects,
   db,
   host,
   paths,
@@ -39,6 +40,7 @@ export async function startHomeRunbooks({
   policy: Pick<ManagedPolicyOwner, "current" | "subscribe">;
   knownHosts: () => KnownForgeHost[];
   startTimings: Pick<StartTimings, "mark">;
+  hostProjects?: HostCapabilities["projects"];
 }) {
   const settings = new SettingsStore(db, desktopConventions(host.app.platform).dictationKey);
   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
@@ -99,6 +101,7 @@ export async function startHomeRunbooks({
   policy.subscribe(() => runbooks.policyChanged());
   startTimings.mark("settings-runbooks");
   const repos = new RepoRegistry(db, paths.fleetDir, {
+    ...(hostProjects ? { hostProjects } : {}),
     settings,
     appDataDir: paths.userData,
     knownHosts,

@@ -22,16 +22,17 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d4c3d908600acac5ae6545c81ca8e31165f8280
+index 0000000000000000000000000000000000000000..15f079099eebb979dadc5d022db1efff84dfdd06
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,102 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
 +import { nameHostClaudeFolder } from "@core/claude/hostFolder";
 +import { openCheckedDatabase } from "@core/storage/db";
 +import { SettingsStore } from "@core/storage/settingsStore";
++import type { HostProjects } from "@core/workspace/hostProjects";
 +import { MANAGED_POLICY_KEYS } from "@shared/managedPolicy";
 +import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 +import { afterEach, describe, expect, it } from "vitest";
@@ -119,13 +120,20 @@ index 0000000000000000000000000000000000000000..5d4c3d908600acac5ae6545c81ca8e31
 +    expect(crewHost({ ...started, folders }).folders).toBe(folders);
 +    expect(crewHost(started)).not.toHaveProperty("folders");
 +  });
++
++  it("hands the core Crew's hand in the list of projects, which is Pomade's", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const projects = { closed: () => undefined } as unknown as HostProjects;
++    expect(crewHost({ ...given, projects }).projects).toBe(projects);
++    expect(crewHost(given)).not.toHaveProperty("projects");
++  });
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ec8111f113959b5e8663f60d523099d1260c66e
+index 0000000000000000000000000000000000000000..4622bef63015b5bf7da7fa654b4a917521b0d734
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,68 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -151,6 +159,7 @@ index 0000000000000000000000000000000000000000..1ec8111f113959b5e8663f60d523099d
 +  restartHold,
 +  landing,
 +  folders,
++  projects,
 +}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
@@ -171,6 +180,7 @@ index 0000000000000000000000000000000000000000..1ec8111f113959b5e8663f60d523099d
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
 +      ...(folders ? { folders } : {}),
++      ...(projects ? { projects } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -247,10 +257,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4494e2448a7bf7dd413519fb63db676fa9848cb5
+index 0000000000000000000000000000000000000000..9228278f1f02ee90960f4fecbf665fa5c681eb2d
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,67 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -272,6 +282,7 @@ index 0000000000000000000000000000000000000000..4494e2448a7bf7dd413519fb63db676f
 +  directions,
 +  restartHold,
 +  folders,
++  projects,
 +}: {
 +  dataDir: string;
 +  copiesDir?: string | undefined;
@@ -282,6 +293,7 @@ index 0000000000000000000000000000000000000000..4494e2448a7bf7dd413519fb63db676f
 +  directions?: HostDirections;
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
++  projects?: HostCapabilities["projects"] | undefined;
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -300,6 +312,7 @@ index 0000000000000000000000000000000000000000..4494e2448a7bf7dd413519fb63db676f
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
 +    ...(folders ? { folders } : {}),
++    ...(projects ? { projects } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

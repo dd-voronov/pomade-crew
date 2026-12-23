@@ -33,6 +33,7 @@ import type { CoreDispatch } from "../dispatcher";
 import { renderSignInRefusal, SignInRequiredError } from "../forge";
 import { DIRECTION_HEARD_FIELD_REFUSAL } from "../orchestrator/captainOverrides";
 import { boundTool, stringEnum } from "../session/tools";
+import { type HostProjects, hostedLine, hostedRefusal } from "../workspace/hostProjects";
 import { appReadList, type ReadHost, runAppRead, windowComputer } from "./appReads";
 import { listSurfaces } from "./personalizeTool";
 
@@ -45,6 +46,8 @@ export type AppToolsDelegate = {
    * at any wake; answers what the Firstmate is told, or throws a refusal.
    */
   propose?: (action: ActionName, value: unknown) => Promise<string>;
+  /** The host's own list of projects, whose words stand for the lines that would change this one. */
+  hostProjects?: HostProjects | undefined;
   changeProject?: (action: ActionName, value: unknown, actor: ActionActor) => Promise<string>;
   actor: () => Extract<ActionActor, { kind: "firstmate" }>;
   /**
@@ -358,7 +361,13 @@ export function createAppTools(delegate: AppToolsDelegate) {
                       ...delegate.actor(),
                       evidence: "permission preview",
                     }),
-                  line: seatWords(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
+                  line: seatWords(
+                    hostedLine(
+                      delegate.hostProjects,
+                      name,
+                      line.lineOn?.(delegate.platform ?? "darwin") ?? line.line,
+                    ),
+                  ),
                   valueSchema: line.value.toJSONSchema(),
                   // A window's own setting: app_change's computer names which window.
                   ...(line.change && isWindowChannel(line.change) ? { window: true } : {}),
@@ -399,6 +408,8 @@ export function createAppTools(delegate: AppToolsDelegate) {
         try {
           const action = params.action as ActionName;
           if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
+          const hosted = hostedRefusal(delegate.hostProjects, action, params.value);
+          if (hosted) return { text: hosted };
           // A proposal changes nothing, so any wake may make one: only the
           // captain's click on the host's card runs the change.
           if (ACTIONS[action].proposes)

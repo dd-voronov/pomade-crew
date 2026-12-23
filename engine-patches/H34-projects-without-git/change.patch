@@ -133,7 +133,7 @@ index 4fbe2c6bde4a816ad9bf8f3cc6a7df1a14a472e4..701aab95704eb760dfcf744c858a280e
                        }
                      },
 diff --git a/src/core/host.ts b/src/core/host.ts
-index e6adc7ef5ad2ede3bd6590f69e2032f7d2935be3..4671c63477e84c1e62e48a4147f125dc29d68ef2 100644
+index 821960e2f4b6f68491db95994591460d204cda45..54a41305aa9c7758d90d4ef86a4e5176ace76ac7 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
@@ -144,7 +144,7 @@ index e6adc7ef5ad2ede3bd6590f69e2032f7d2935be3..4671c63477e84c1e62e48a4147f125dc
  /**
   * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
   * sections 1.6 and 4.5).
-@@ -963,6 +964,8 @@ export type HostCapabilities = {
+@@ -965,6 +966,8 @@ export type HostCapabilities = {
    readonly agentTexts?: HostAgentTexts;
    /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
    readonly directions?: import("./knowledge/hostDirections").HostDirections;
@@ -495,10 +495,10 @@ index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc8237
 +});
 diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ec441a17eb06103480c44e7de5feb17fce14cef
+index 0000000000000000000000000000000000000000..b5f35311699742450e88040c68ec029599742cb0
 --- /dev/null
 +++ b/src/core/orchestrator/folderProjectWork.ts
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,139 @@
 +import { existsSync, realpathSync } from "node:fs";
 +import { dirname } from "node:path";
 +import { type PlacementWait, placementFolderWait } from "@shared/placement";
@@ -542,7 +542,8 @@ index 0000000000000000000000000000000000000000..1ec441a17eb06103480c44e7de5feb17
 +    .find((task) => task.id !== taskId && task.repoId === repo.id && task.kind === "work");
 +}
 +
-+function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
++/** Files the words a start waits with, said once on the task's feed. */
++export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
 +  const wait: PlacementWait = placementFolderWait(words);
 +  core.options.tasks.placement.waitForPlacement(before.id, ignoreAsk, wait);
 +  core.options.tasks.placement.setPlacementWait(before.id, wait);
@@ -878,10 +879,10 @@ index aa555af52bbad9843026d7bf4bcf316449fed4c9..5128ffb39b0b249379c4401b0200ac4d
        : deliverableFor(intent, shape.kind);
    // A typed result would reach the first mate as the reader's unmarked words.
 diff --git a/src/core/runbooks/homeRunbooks.ts b/src/core/runbooks/homeRunbooks.ts
-index 5bcff39df83a9fe0680c6b71ef2934afe76354df..75e283165e3a1336e5228ce07228245e73cebf2a 100644
+index 898256c6d5feb10af3258abf55f97de45d311d85..4854eececb52129d2a8fb8298a3e072a9077803a 100644
 --- a/src/core/runbooks/homeRunbooks.ts
 +++ b/src/core/runbooks/homeRunbooks.ts
-@@ -30,7 +30,7 @@ export async function startHomeRunbooks({
+@@ -31,7 +31,7 @@ export async function startHomeRunbooks({
    startTimings,
  }: {
    db: AppDatabase;
@@ -890,7 +891,7 @@ index 5bcff39df83a9fe0680c6b71ef2934afe76354df..75e283165e3a1336e5228ce07228245e
    paths: Pick<
      AppPaths,
      "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
-@@ -103,6 +103,7 @@ export async function startHomeRunbooks({
+@@ -106,6 +106,7 @@ export async function startHomeRunbooks({
      appDataDir: paths.userData,
      knownHosts,
      readSshHosts: readSshHostNames,
@@ -995,7 +996,7 @@ index a5e6a7013f9dcb4d59f1c1f934921d4e83001641..799974f7091fd6694bfa7424e005b577
      // another computer needs no folder here (INF-572). The look is never
      // made on the main thread: a folder on a volume that stopped answering
 diff --git a/src/core/workspace/repoRegistry.ts b/src/core/workspace/repoRegistry.ts
-index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe6035884b5a9 100644
+index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b59b6d622 100644
 --- a/src/core/workspace/repoRegistry.ts
 +++ b/src/core/workspace/repoRegistry.ts
 @@ -74,6 +74,7 @@ import type { SettingsStore } from "../storage/settingsStore";
@@ -1006,7 +1007,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
  import { APP_GIT_IDENTITY, git, isGitRepo } from "./git";
  import {
    appliedFileSettingsOf,
-@@ -132,6 +133,8 @@ export type RepoRegistryOptions = {
+@@ -134,6 +135,8 @@ export type RepoRegistryOptions = {
     * (`Runbooks.offers`); absent, the deliveries follow the host alone.
     */
    batchesOffered?: () => boolean;
@@ -1015,7 +1016,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
  };
  
  export type { RepoSetupResult, RepoSetupSpec } from "@shared/repos";
-@@ -413,6 +416,17 @@ export class RepoRegistry {
+@@ -415,6 +418,17 @@ export class RepoRegistry {
    ) {
      this.projects = new ProjectStore(db);
      this.costLimits = new CostLimitStore(db);
@@ -1033,7 +1034,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
    }
  
    projectsFolder(): ProjectsFolderView {
-@@ -766,6 +780,15 @@ export class RepoRegistry {
+@@ -773,6 +787,15 @@ export class RepoRegistry {
      const left = this.inFleetRoot(abs);
      const here = left ? this.ownerOf(left) : this.atPath(abs);
      if (here) return { existing: here };
@@ -1049,7 +1050,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
      const top = await this.insideCheckout(left ?? abs);
      if (top) return { existing: top };
      const startsGit = !(await isGitRepo(abs));
-@@ -1035,6 +1058,10 @@ export class RepoRegistry {
+@@ -1042,6 +1065,10 @@ export class RepoRegistry {
            ? "The personal workspace builds in place; its details and settings cannot change."
            : "The personal workspace builds in place; its delivery, autonomy and rigor cannot change.",
        );
@@ -1060,7 +1061,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
      if (changes.workingBranch && !workingBranchSchema.safeParse(changes.workingBranch).success)
        throw new Error(m.settingsProjectsWorkingBranchInvalid());
      const fromFile = fileSettingsRefusal(repo, changes);
-@@ -1099,6 +1126,11 @@ export class RepoRegistry {
+@@ -1106,6 +1133,11 @@ export class RepoRegistry {
      if (changes.origin !== undefined) await this.options.readSshHosts?.([changes.origin]);
      const repo = this.checkConfigure(id, changes);
      const path = changes.path ?? repo.path;
@@ -1072,7 +1073,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
      if (changes.path !== undefined) {
        if (
          !(await isGitRepo(path)) ||
-@@ -1473,10 +1505,26 @@ export class RepoRegistry {
+@@ -1480,10 +1512,26 @@ export class RepoRegistry {
      const left = this.inFleetRoot(abs);
      const existing = left ? this.ownerOf(left) : this.atPath(abs);
      if (existing) return { repo: existing, created: false };
@@ -1100,7 +1101,7 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe603
  
      const initializedGit = !(await isGitRepo(path));
      if (initializedGit) await git(path, ["init", "-b", "main"]);
-@@ -1701,6 +1749,20 @@ export class RepoRegistry {
+@@ -1708,6 +1756,20 @@ export class RepoRegistry {
    }
  }
  
@@ -1151,10 +1152,10 @@ index bd3793f7552d2a4bb66c4e3409533e8a3e54899c..afbf647d2ce28968873875567374e2d3
  
    it("refuses a policy patch that names a posture the enum no longer has", () => {
 diff --git a/src/shared/repos.ts b/src/shared/repos.ts
-index 7c1b82f033450d8d074526a36c04c5b17db2b2bb..e0250b902a699505054302c9c8c4b48ae5eab86c 100644
+index 0417e72546f4e1066558efbaee73050aedc4079e..62b53a6ac931f5b625631d822194aafd93808072 100644
 --- a/src/shared/repos.ts
 +++ b/src/shared/repos.ts
-@@ -77,9 +77,11 @@ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;
+@@ -81,9 +81,11 @@ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;
   * report closes the task - nothing to merge, land, or discard. The kind is
   * the workspace's nature, never a delivery: delivery says only where a
   * change lands, and a personal task lands nowhere because it is already

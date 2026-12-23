@@ -19,7 +19,8 @@ export type FolderGit = { own: boolean; trackedBy?: string | undefined };
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`);
 const press = (kind: FolderKind): string => (kind === "new" ? "Create project" : "Add project");
 
-function gitWords({ kind, git }: NewProject, { own, trackedBy }: FolderGit): string {
+/** The card's words on git in the project's folder. */
+export function gitWords({ kind, git }: NewProject, { own, trackedBy }: FolderGit): string {
   if (own) return "It has a repository already, which stays as it is";
   if (git) return kind === "new" ? "A new repository with a first commit" : "A new repository, with every file of the folder in its first commit";
   return trackedBy === undefined ? "None" : `None of its own: the folder is part of the repository ${trackedBy}`;

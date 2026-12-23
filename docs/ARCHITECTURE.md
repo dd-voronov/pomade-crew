@@ -113,7 +113,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -139,9 +139,12 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | `"own"` | starts an engine for each top-level group, one after the other, and serves two methods, `engine.state` and `engine.continue`. Crew's screens and commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
-An engine keeps everything in `Apps/pomade-crew/engine/<group id>/`, which git leaves out. When its group is gone it is
-stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`, which
-the engine never deletes: signing out clears the login alone (patch `H03`).
+An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
+watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
+`seeds`, `trash`; patch `H40`). The two stay on one volume, since the engine moves folders between them by renaming. When its
+group is gone it is stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`,
+which the engine never deletes: signing out clears the login alone (patch `H03`). Crew makes that folder with an empty
+`.app-folder` in it, by which Pomade leaves it out of the agents it offers.
 
 When Pomade was closed, all of a group's work waits for the Owner: no turn, no wake, no timer, nothing delivered to its
 first mate, until `engine.continue` (all groups, one group, or one crewmate or first mate) or the Owner's own message to
@@ -149,6 +152,26 @@ that one. When only Crew restarted, in the same run of Pomade (`host.info`'s `st
 whose turn Crew stopped under unexpectedly twice in a row waits also then, and only its own Continue or the Owner's
 message ends that. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in the group's
 `crew-restart.json`; the engine asks it before it starts anything (patch `H21`). `engine.state` lists what waits.
+
+### Its projects
+
+Pomade's list of projects is the list; each engine's follows (`src/backend/engine/projects.ts`, patches `H18` and `H19`).
+
+| In Pomade | In the group's engine |
+|---|---|
+| a project comes to the group, or to a group inside it | it is added where it lies, with the delivery and rigor of its `.crew/settings.json`, read this once. Without a repository of its own it is a project of the kind `folder` |
+| it gets another name | the same name in letters and digits of ASCII, `.`, `_` and `-`, which the engine names a folder by; with none of them, the folder's name. A name that is taken gets a number |
+| its folder moves | the new path, once no task is planned or at work there |
+| its folder gets a repository, or loses it | it is taken off and added anew, once no task is there; its next tasks have a new key |
+| it moves to another group, or is removed | tasks at work go on with the first mate they have, their reviews and parts too. Nothing new is filed or started there, and the first mate is told why. With the last planned or working task gone it is taken off the list |
+
+`crew-projects.json` in the engine's data says which is which. What cannot be done now is tried again each half minute, and at
+Pomade's next word of its projects. The first mate cannot remove, rename or move a project: it is told that this is done in Pomade.
+
+A first mate asks for a new project with the engine's own setup card. Crew checks the folder when the card is written
+(`src/backend/engine/newProjects.ts`); after the Owner's press Pomade makes the project in that group (`project.create`), exactly as
+the card said, and the engine then has it with the settings chosen on the card. A press is kept in `crew-new-projects.json` until
+the first mate knows what came of it, so a stop in between loses nothing; while Pomade is away it waits.
 
 ### How the tree is made
 
@@ -186,6 +209,8 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   Keychain, updates.
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
+- What is left out holds nothing and asks nobody: `npm run engine:roundtrip -- alone` puts an engine's clocks eight days forward,
+  past every periodic check, and lists each connection it tried. A project's own remote is the one place it may ask.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
 - Several cores share one process, each with its own values (patch `H49`).
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
@@ -233,8 +258,11 @@ one process, unless more than 6 GB of swap is in use. The engine's suite lets ev
 parts, for a quarter of an hour. `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
 started and ended, and what it held.
 
-The round trip starts three groups on the built engine with a stand-in for Anthropic's API, takes one change from the
-Owner's words to a merge, and fails when any connection beyond the Mac was tried.
+The round trip runs two scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails
+when a connection beyond the Mac was tried. `trip` starts three groups, takes a change in each from the Owner's words to a push
+to its project's remote and in one to a merge, and has Pomade make a new project. `alone` leaves two engines to themselves for
+eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
+it starts are not.
 
 ### Names the word map leaves
 

@@ -54,6 +54,7 @@ import {
 } from "./intentBrief";
 import { unnamedBackgroundWork } from "./jobWakes";
 import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
+import { heldForLeaving } from "./leavingProjects";
 import { namedModelDiffers, namedModelServed } from "./namedModel";
 import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
 import { heldForGo, keepAskedGo } from "./readyGo";
@@ -1290,6 +1291,8 @@ export class CrewStarts {
         options.ignoreAsk ||
         lost?.ignoreAsk === true ||
         record.shape?.placement_fallback_accepted === true;
+      // Nothing new starts in a project the host took from this crew.
+      if (heldForLeaving(this.core, record, options.requested !== undefined, ignoreAsk)) return;
       // Before Automatic reserves a computer for a part that cannot start.
       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
       // Nor for one whose source's work is still on its way home.

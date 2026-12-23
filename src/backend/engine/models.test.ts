@@ -48,6 +48,13 @@ describe("the crew's table", () => {
     expect(models.table()).toMatchObject({ levels: { high: { model: "opus" } }, firstmate: { model: "sonnet", effort: "low" } });
     expect(heard).toHaveBeenCalledTimes(2);
   });
+
+  it("asks about the first mates' model as well, where no level has it", async () => {
+    const { agents, models, state } = world();
+    state[FIRST_MATE_MODEL_KEY] = { model: "haiku", effort: "low" };
+    agents.answers = { haiku: [refusal("used-up")] };
+    expect(await models.room()).toEqual({ used: [{ model: "haiku", resetsAt: null }] });
+  });
 });
 
 describe("what the Agents app says before a start", () => {

@@ -65,7 +65,7 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
     const call = (method: string, params: JsonValue): Promise<JsonValue> => pomade.apps.call(AGENTS_APP, method, params, { timeoutMs: ANSWER_WITHIN_MS });
     const agents = agentsOnAccount(await call(LIMITS_LIST, null), whose);
     if (agents.length === 0) return undefined;
-    const models = [...new Set(LEVELS.map((level) => table.levels[level].model))];
+    const models = [...new Set([...LEVELS.map((level) => table.levels[level].model), table.firstmate.model])];
     const choices = await Promise.all(models.map(async (model) => ({ model, choice: await call(MODELS_CHOOSE, { model, agents }) })));
     const room: EngineRoom = { used: [] };
     for (const { model, choice } of choices) {

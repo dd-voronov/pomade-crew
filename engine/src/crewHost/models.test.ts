@@ -179,6 +179,29 @@ describe("Crew's choice of models in a core", () => {
     models.stop();
   });
 
+  it("has the first mate on Normal's row while its own model is used up", async () => {
+    const { models, room, settings } = made();
+    const on = () => [settings.getFirstmateModel()?.id, models.routing.firstmateEffort()];
+    const resetsAt = Date.now() + 3_600_000;
+    room.mockResolvedValue({ used: [{ model: "fable", resetsAt }] });
+    await models.routing.ready();
+    expect(on()).toEqual(["claude-opus-5-6", "medium"]);
+    room.mockResolvedValue({
+      used: [
+        { model: "fable", resetsAt },
+        { model: "opus[1m]", resetsAt },
+      ],
+    });
+    await models.routing.ready();
+    expect(on()).toEqual(["claude-fable-5-2", "high"]);
+    room.mockResolvedValue({ used: [{ model: "fable", resetsAt }] });
+    await models.routing.ready();
+    room.mockResolvedValue({ used: [] });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(on()).toEqual(["claude-fable-5-2", "high"]);
+    models.stop();
+  });
+
   it("asks again at once when Crew says something changed", async () => {
     const { models, room, heard, set } = made();
     room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });

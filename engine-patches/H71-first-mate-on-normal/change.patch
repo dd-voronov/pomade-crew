@@ -1,0 +1,87 @@
+diff --git a/src/crewHost/models.test.ts b/src/crewHost/models.test.ts
+index f7f962943a9b73252b6c1d4069f6ca796bdb3506..74a265ce0e401c0dc0c4dd9b5cfb2ed01e774dce 100644
+--- a/src/crewHost/models.test.ts
++++ b/src/crewHost/models.test.ts
+@@ -179,6 +179,29 @@ describe("Crew's choice of models in a core", () => {
+     models.stop();
+   });
+ 
++  it("has the first mate on Normal's row while its own model is used up", async () => {
++    const { models, room, settings } = made();
++    const on = () => [settings.getFirstmateModel()?.id, models.routing.firstmateEffort()];
++    const resetsAt = Date.now() + 3_600_000;
++    room.mockResolvedValue({ used: [{ model: "fable", resetsAt }] });
++    await models.routing.ready();
++    expect(on()).toEqual(["claude-opus-5-6", "medium"]);
++    room.mockResolvedValue({
++      used: [
++        { model: "fable", resetsAt },
++        { model: "opus[1m]", resetsAt },
++      ],
++    });
++    await models.routing.ready();
++    expect(on()).toEqual(["claude-fable-5-2", "high"]);
++    room.mockResolvedValue({ used: [{ model: "fable", resetsAt }] });
++    await models.routing.ready();
++    room.mockResolvedValue({ used: [] });
++    await vi.advanceTimersByTimeAsync(60_000);
++    expect(on()).toEqual(["claude-fable-5-2", "high"]);
++    models.stop();
++  });
++
+   it("asks again at once when Crew says something changed", async () => {
+     const { models, room, heard, set } = made();
+     room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
+diff --git a/src/crewHost/models.ts b/src/crewHost/models.ts
+index 7dac9dd739eba845ba172dd8386bf346fe542a66..85c852795c19b410e5dbdb625f286ed78094d3ac 100644
+--- a/src/crewHost/models.ts
++++ b/src/crewHost/models.ts
+@@ -86,10 +86,20 @@ export function crewModels(models: EngineModels, say: (words: string) => void):
+     lastSaid = words;
+   };
+ 
++  /** The models with nothing left, by the last word on them. */
++  let spent: ReadonlySet<string> = new Set();
++  /** The first mate's own row, or Normal's while its model is used up. */
++  const matePick = () => {
++    const { levels, firstmate } = models.table();
++    return spent.has(firstmate.model) && !spent.has(levels.medium.model)
++      ? levels.medium
++      : firstmate;
++  };
++
+   const apply = (): void => {
+     if (!core) return;
+     const { slots, settings, firstmate } = core.services;
+-    const { levels, firstmate: pick } = models.table();
++    const { levels } = models.table();
+     const { models: listed, byName } = slots.view();
+     const served = [...listed, ...byName].flatMap(({ provider, id }) =>
+       provider === CLAUDE_PROVIDER_ID ? [id] : [],
+@@ -116,7 +126,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void):
+         if (now !== choice) slots.setReasoning(key, level, choice);
+       }
+     }
+-    const mate = servedFor(pick.model, served);
++    const mate = servedFor(matePick().model, served);
+     const now = settings.getFirstmateModel();
+     if (mate !== undefined && (now?.provider !== CLAUDE_PROVIDER_ID || now.id !== mate))
+       void firstmate
+@@ -179,6 +189,8 @@ export function crewModels(models: EngineModels, say: (words: string) => void):
+       const room = await models.room();
+       // With nobody to tell, the table alone holds.
+       closed = room?.closed;
++      spent = new Set(room?.used.map(({ model }) => model));
++      apply();
+       if (!room || !core) return;
+       if (lay(room, core.hear)) laid = readAgain(core.services.quota);
+       // Also for one that laid nothing: the readings may not have yet what another did.
+@@ -193,7 +205,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void):
+       ready,
+       refuses: () => closed,
+       levels: (asked) => [asked, ...models.table().fallback[asked]],
+-      firstmateEffort: () => effortOf(models.table().firstmate.effort),
++      firstmateEffort: () => effortOf(matePick().effort),
+     },
+     follow(services, hear, inside) {
+       core = { services, hear };

@@ -48,12 +48,27 @@ function onAgents(agents: readonly RosterAgentOption[], pick: ModelPick): Outcom
 
 /** `roster` is undefined while the Agents app is off. */
 export function startNow(level: Level, table: ModelTable, roster: ProjectRoster | undefined, ticked: readonly string[], now: number): StartNow {
-  const nameOf = (pick: ModelPick): string => modelName(roster, pick.model);
   if (ticked.length === 0) return { text: "No start", why: "no agent is chosen below", bad: true };
-  if (!roster) return { text: nameOf(table[level][0]), why: "limits not known", bad: false };
+  if (!roster) return notKnown(candidatesOf(level, table), roster);
   const agents = tickedAgents(roster, ticked);
   if (agents.length === 0) return { text: "No start", why: "the agents chosen below are missing", bad: true };
+  return startOf(candidatesOf(level, table), roster, agents, now, true);
+}
 
+/** Whose login the crew's own sessions run on: that account's agents, as far as the Agents app knows it. */
+export type CrewLogin = { signedIn: boolean; agents: readonly string[] };
+
+/** The same for a crew in its own sessions, which all work on one account. `candidates`: the row's model, then those it falls back to. */
+export function crewStartNow(candidates: readonly ModelPick[], roster: ProjectRoster | undefined, { signedIn, agents }: CrewLogin, now: number): StartNow {
+  if (!signedIn) return { text: "No start", why: "not signed in", bad: true };
+  const there = roster ? tickedAgents(roster, agents) : [];
+  return roster && there.length > 0 ? startOf(candidates, roster, there, now, false) : notKnown(candidates, roster);
+}
+
+const notKnown = ([first]: readonly ModelPick[], roster: ProjectRoster | undefined): StartNow => ({ text: first ? modelName(roster, first.model) : "", why: "limits not known", bad: false });
+
+function startOf(candidates: readonly ModelPick[], roster: ProjectRoster, agents: readonly RosterAgentOption[], now: number, namesAgent: boolean): StartNow {
+  const nameOf = (pick: ModelPick): string => modelName(roster, pick.model);
   const spent: { pick: ModelPick; why: "used-up" | "no-model" | "no-effort"; resetsAt: number | null }[] = [];
   const whyNot = (timed: boolean): string => {
     const [first] = spent;
@@ -62,7 +77,7 @@ export function startNow(level: Level, table: ModelTable, roster: ProjectRoster 
     if (first.why === "no-effort") return `${effortName(first.pick.effort)} is missing for ${nameOf(first.pick)}`;
     return `${nameOf(first.pick)} is used up${timed && first.resetsAt !== null ? ` until ${untilTime(first.resetsAt, now)}` : ""}`;
   };
-  for (const pick of candidatesOf(level, table)) {
+  for (const pick of candidates) {
     const outcome = onAgents(agents, pick);
     if (outcome.is === "spent") {
       spent.push({ pick, why: outcome.why, resetsAt: outcome.resetsAt });
@@ -73,7 +88,7 @@ export function startNow(level: Level, table: ModelTable, roster: ProjectRoster 
       return { text: "No start", why: REASONS[outcome.by.code] ?? outcome.by.reason, bad: true };
     }
     const { agent, leftPercent } = outcome.room;
-    return { text: `${nameOf(pick)} on ${agent}`, why: whyNot(true) || (leftPercent === null ? "limits not known" : `${Math.round(leftPercent)}% left`), bad: false };
+    return { text: namesAgent ? `${nameOf(pick)} on ${agent}` : nameOf(pick), why: whyNot(true) || (leftPercent === null ? "limits not known" : `${Math.round(leftPercent)}% left`), bad: false };
   }
   const back = earliest(spent.map(({ resetsAt }) => resetsAt));
   // Two by name: a level may stop there while another level's model has room.

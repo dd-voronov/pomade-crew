@@ -63,6 +63,9 @@ export function crewmateAgentsOf(saved: JsonValue | null | undefined): readonly 
   return Array.isArray(saved) ? saved.filter(isWord) : STARTING_AGENTS;
 }
 
+/** What the first mates run on, in order: their own row's model, then Normal's. */
+export const firstMateCandidates = (pick: ModelPick, table: ModelTable): ModelPick[] => [pick, ...table.medium.slice(0, 1).filter(({ model }) => model !== pick.model)];
+
 /** A pick to try for a level, and the level it is from. */
 export type Candidate = ModelPick & { from: Level };
 

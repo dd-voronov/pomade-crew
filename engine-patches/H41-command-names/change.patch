@@ -79,6 +79,19 @@ index 81c49627e423feb500d3fa8f1c46c690fa9e58a5..832c61daace9fa355f9ef4e52062410a
      );
      expect(refusal).not.toContain("apostrophe");
    });
+diff --git a/src/core/batches/combine.outside.test.ts b/src/core/batches/combine.outside.test.ts
+index 4c0311b1f4d7738b0b0f0063cdf23efa72d4fee1..960aa33eb663b7b73c52b8f81e9656a6a2fc1d20 100644
+--- a/src/core/batches/combine.outside.test.ts
++++ b/src/core/batches/combine.outside.test.ts
+@@ -108,7 +108,7 @@ describe("an outside pull request in a batch", () => {
+       `${MAINTAINER}|${MAINTAINER}`,
+     );
+     expect(run(at.home, "log", "-1", "--format=%B", merge)).toBe(
+-      "feat(report): add a total row\n\n- A report ends with its total.\n\nInfinitary-Outside-Pull-Request: lin/meter#7",
++      "feat(report): add a total row\n\n- A report ends with its total.\n\nCrew-Outside-Pull-Request: lin/meter#7",
+     );
+     expect(run(at.home, "diff", "--name-only", own, merge)).toBe("src/report.ts");
+   });
 diff --git a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts b/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
 index dff00128cde76495b50a025c3c731668d9c4b91b..d07b8696d577114a13c859a468741afe8daa61e8 100644
 --- a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts

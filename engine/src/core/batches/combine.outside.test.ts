@@ -108,7 +108,7 @@ describe("an outside pull request in a batch", () => {
       `${MAINTAINER}|${MAINTAINER}`,
     );
     expect(run(at.home, "log", "-1", "--format=%B", merge)).toBe(
-      "feat(report): add a total row\n\n- A report ends with its total.\n\nInfinitary-Outside-Pull-Request: lin/meter#7",
+      "feat(report): add a total row\n\n- A report ends with its total.\n\nCrew-Outside-Pull-Request: lin/meter#7",
     );
     expect(run(at.home, "diff", "--name-only", own, merge)).toBe("src/report.ts");
   });

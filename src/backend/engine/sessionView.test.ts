@@ -2,6 +2,8 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
+import type { EngineSessions } from "../../engine/contract.ts";
+import { NO_SESSIONS } from "./sessions.fixture.ts";
 import { sessionView } from "./sessionView.ts";
 
 const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "quizlab", name: "QuizLab", root: "Projects/QuizLab" }] };
@@ -10,7 +12,7 @@ const TASK = { title: "Theme toggle", projectId: "r-1", status: "active", activi
 
 type Ask = (request: string, args: readonly unknown[]) => unknown;
 /** An engine that answers what `over` does not. */
-function stand(over: Ask = () => undefined) {
+function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIONS, starting = false) {
   const asked: [string, readonly unknown[]][] = [];
   const answers: Record<string, unknown> = {
     "inf:tasks:detail": TASK,
@@ -25,7 +27,7 @@ function stand(over: Ask = () => undefined) {
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask } } : undefined), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions } } : undefined), engines: () => ({ running: [GROUP.id], starting }), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
   return { view, asked, said, call, read };
@@ -80,6 +82,43 @@ describe("a crewmate's session", () => {
     const { call, asked } = stand();
     expect(await call(SESSION_METHODS.interrupt, KEY)).toEqual({ status: "done" });
     expect(asked).toEqual([["inf:task:interrupt", ["t-1"]]]);
+  });
+});
+
+describe("a first mate's session", () => {
+  const LINES = { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Planned." }], revision: "r1" };
+  const sessions: EngineSessions = {
+    ownerOf: (session) => ({ "s-crew": { lane: "t-1" }, "s-old": { lane: "firstmate", past: "s-old" } })[session],
+    mate: { ...NO_SESSIONS.mate, live: () => ({ busy: true, text: "Now", since: 5 }), read: (past) => (past === "s-none" ? undefined : LINES), past: () => [{ id: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] },
+  };
+  const MATE = { groupId: "g-quiz", lane: "firstmate" };
+
+  it("is read as it goes, and one that ended as closed", async () => {
+    const { read } = stand(undefined, sessions);
+    expect(await read(MATE)).toMatchObject({ standing: "working", live: "Now", lines: { lines: [{ text: "Planned." }] } });
+    expect(await read({ ...MATE, past: "s-old" })).toMatchObject({ standing: "closed", live: "" });
+    expect(await read({ ...MATE, past: "s-none" })).toEqual({ status: "missing" });
+  });
+
+  it("takes the Owner's words as the conversation does, none once it ended, and is not stopped", async () => {
+    const { call, asked } = stand(undefined, sessions);
+    expect(await call(SESSION_METHODS.send, { ...MATE, text: "Go on" })).toEqual({ status: "done" });
+    expect(asked).toEqual([["inf:converse", [{ text: "Go on" }]]]);
+    expect(await call(SESSION_METHODS.send, { ...MATE, past: "s-old", text: "Go on" })).toMatchObject({ status: "refused" });
+    await expect(call(SESSION_METHODS.interrupt, MATE)).rejects.toThrow();
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is among the past conversations by its id", async () => {
+    expect(await stand(undefined, sessions).call("mates.past", { groupId: "g-quiz" })).toEqual({ conversations: [{ path: "", session: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] });
+  });
+
+  it("is found by its Claude id, as a crewmate's is; an unknown one is missing once every engine runs", async () => {
+    const { call } = stand(undefined, sessions);
+    expect(await call(SESSION_METHODS.find, { session: "s-crew" })).toEqual({ status: "ok", key: KEY, title: "Theme toggle", project: { id: "quizlab", name: "QuizLab" } });
+    expect(await call(SESSION_METHODS.find, { session: "s-old" })).toEqual({ status: "ok", key: { ...MATE, past: "s-old" }, title: "Quiz", project: null });
+    expect(await call(SESSION_METHODS.find, { session: "s-else" })).toEqual({ status: "missing" });
+    expect(await stand(undefined, sessions, true).call(SESSION_METHODS.find, { session: "s-else" })).toEqual({ status: "starting" });
   });
 });
 

@@ -3,7 +3,7 @@
 import { type HostClient, HostError, type JsonValue } from "pomade-kit/sdk";
 
 import { APP_ID } from "../../app";
-import { SESSION_METHODS, type SessionAnswer, type SessionEarlier, type SessionFile, type SessionFilePartRequest, type SessionKey, type SessionPicture, type SessionResult, type SessionSend } from "../../engine/sessionApi";
+import { SESSION_METHODS, type SessionAnswer, type SessionEarlier, type SessionFile, type SessionFilePartRequest, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend } from "../../engine/sessionApi";
 import { isSilent } from "../core/backend";
 
 /** A long session is read from its file at first. */
@@ -13,6 +13,7 @@ const SEND_MS = 30_000;
 
 const ask = async <Answer>(host: HostClient, method: string, params: object, timeoutMs = READ_MS): Promise<Answer> => (await host.apps.call<JsonValue>(APP_ID, method, params as JsonValue, { timeoutMs })) as Answer;
 
+export const findSession = (host: HostClient, session: string): Promise<SessionFound> => ask(host, SESSION_METHODS.find, { session });
 export const readSession = (host: HostClient, key: SessionKey, held: string | undefined): Promise<SessionAnswer> => ask(host, SESSION_METHODS.read, { ...key, ...(held === undefined ? {} : { held }) });
 export const readEarlier = (host: HostClient, key: SessionKey, before: number): Promise<SessionEarlier> => ask(host, SESSION_METHODS.earlier, { ...key, before });
 export const readResult = (host: HostClient, key: SessionKey, ref: string): Promise<SessionResult | null> => ask(host, SESSION_METHODS.result, { ...key, ref });

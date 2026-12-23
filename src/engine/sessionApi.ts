@@ -3,6 +3,8 @@
 // Types, names and numbers only, so any side may read it.
 
 export const SESSION_METHODS = {
+  /** `SessionFindRequest` → `SessionFound`: whose a Claude session is. */
+  find: "sessions.find",
   /** `SessionReadRequest` → `SessionAnswer`: the session's lines, or what moved since the ones the caller holds, and where its agent stands. */
   read: "sessions.read",
   /** `SessionEarlierRequest` → `SessionEarlier`: the lines before those the caller holds, as many as go in one answer. */
@@ -28,8 +30,22 @@ export const MATE_LANE = "firstmate";
 /** `past`: the id of a first mate's conversation that ended; without it, the present one. */
 export type SessionKey = { groupId: string; lane: string; past?: string };
 
-/** The route of a session in Crew's tab, before its group and its lane: `session/<group>/<lane>`. */
+/** The route of a session in Crew's tab, before its group, its lane and the id of a conversation that ended: `session/<group>/<lane>[/<past>]`. */
 export const SESSION_ROUTE_START = "session/";
+
+/**
+ * The route of whoever's session has this Claude id, for one who knows no more of it, as Pomade does: `session-of/<id>`.
+ * The page puts the session's own tab in its place.
+ */
+export const SESSION_OF_ROUTE_START = "session-of/";
+
+export type SessionFindRequest = { session: string };
+export type SessionFound =
+  /** Also for an earlier session of a crewmate's, which is read with its later ones. `title`: the task's, or the group's for a first mate. */
+  | { status: "ok"; key: SessionKey; title: string; project: { id: string; name: string } | null }
+  /** No engine that runs knows it, and others still start. */
+  | { status: "starting" }
+  | { status: "missing" };
 
 /** `held`: the revision of the lines the caller has. */
 export type SessionReadRequest = SessionKey & { held?: string };

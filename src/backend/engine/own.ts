@@ -48,7 +48,12 @@ export function startOwn(root: string, say: (words: string) => void): void {
     return groupList(await connected.project.list());
   };
   const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), say });
-  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), say });
+  let followed = false;
+  const enginesNow = (): { running: string[]; starting: boolean } => {
+    const states = engines.states();
+    return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
+  };
+  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, say });
   const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, account: agent.account, atWork: working.heard, news: sessions.heard, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
@@ -60,7 +65,10 @@ export function startOwn(root: string, say: (words: string) => void): void {
       }
     return groups;
   };
-  const followNow = async (): Promise<void> => engines.follow(withDocuments((await listed()).groups));
+  const followNow = async (): Promise<void> => {
+    await engines.follow(withDocuments((await listed()).groups));
+    followed = true;
+  };
   const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
   const pomade = stayConnected(
     { role: "backend" },

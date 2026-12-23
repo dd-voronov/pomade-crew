@@ -71,7 +71,7 @@ export type Engines = {
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   /** The engine that runs for a group. */
-  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask"> } | undefined;
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions"> } | undefined;
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
   /** Their Pause and Stop, the same way. False also when the group has no such lane. */

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { parseRoute } from "../core/routes";
-import { sessionOf, sessionOpener, sessionPlace, sessionPopup, sessionPopupKey } from "./openSession";
+import { foundTab, sessionOf, sessionOpener, sessionPlace, sessionPopup, sessionPopupKey } from "./openSession";
 
 const PROJECT = { id: "quizlab", name: "QuizLab" };
 const CREWMATE = { groupId: "g-quiz", lane: "t-1", title: "Theme toggle", project: PROJECT };
@@ -16,7 +16,16 @@ describe("the popup of a session", () => {
   it("leads to one tab in the project, whose route is that session", () => {
     expect(VIEW).toMatchObject({ title: "QuizLab · Theme toggle", label: "Session", page: { tab: { projectId: "quizlab", title: "Theme toggle" } } });
     const route = VIEW.page && "tab" in VIEW.page ? VIEW.page.tab.route : undefined;
-    expect(parseRoute(route ?? "")).toEqual({ page: "session", groupId: "g-quiz", lane: "t-1" });
+    expect(parseRoute(route ?? "")).toEqual({ page: "session", key: { groupId: "g-quiz", lane: "t-1" } });
+  });
+
+  it("is that same tab when Pomade knows only the Claude session", () => {
+    const found = { status: "ok", key: { groupId: "g-quiz", lane: "t-1" }, title: "Theme toggle", project: PROJECT } as const;
+    expect(VIEW.page).toEqual({ tab: foundTab(found) });
+    const past = foundTab({ status: "ok", key: { groupId: "g-quiz", lane: "firstmate", past: "c-2" }, title: "Quiz", project: null });
+    expect(past).toMatchObject({ title: "Quiz · First mate", projectId: "__workspace__" });
+    expect(parseRoute(past.route)).toEqual({ page: "session", key: { groupId: "g-quiz", lane: "firstmate", past: "c-2" } });
+    expect(parseRoute("session-of/c-9")).toEqual({ page: "session-of", session: "c-9" });
   });
 
   it("has no page for a first mate, who has no project", () => {

@@ -7,8 +7,9 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Engine } from "../../engine/contract.ts";
-import { SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
+import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
 import type { Group } from "../../groups/api.ts";
+import { MATE_METHODS, type PastConversations } from "../../mates/api.ts";
 import { sessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
@@ -20,11 +21,13 @@ const RECORD_MS = 1000;
 /** The engine's channel for what its agents do, a word of theirs at a time. */
 const DOINGS = "inf:event";
 
-type RunningEngine = { group: Group; engine: Pick<Engine, "ask"> };
+type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions"> };
 export type SessionViewOptions = {
   workspace: string;
   /** The engine that runs for a group. */
   engineOf: (groupId: string) => RunningEngine | undefined;
+  /** The groups whose engines run, and whether others are still to come. */
+  engines: () => { running: string[]; starting: boolean };
   say: (words: string) => void;
 };
 export type SessionView = {
@@ -91,7 +94,7 @@ function filesIn(params: JsonValue): SessionFile[] {
 }
 const isUnknown = (error: unknown): boolean => error instanceof Error && error.message.startsWith("Unknown task");
 
-export function sessionView({ workspace, engineOf, say }: SessionViewOptions): SessionView {
+export function sessionView({ workspace, engineOf, engines, say }: SessionViewOptions): SessionView {
   let pomade: Pick<HostClient, "events"> | undefined;
   /** The sessions read lately, by group and lane: when last, and the word of a change that is on its way. */
   const watched = new Map<string, { at: number; telling?: NodeJS.Timeout }>();
@@ -123,18 +126,36 @@ export function sessionView({ workspace, engineOf, say }: SessionViewOptions): S
     return record;
   };
 
+  const unread = (error: unknown): "unread" => {
+    say(`a session was not read: ${String(error)}`);
+    return "unread";
+  };
+  /** A first mate has no task: its session stands for itself, and one that ended is read alone. */
+  const readMate = (key: SessionKey, held: string | undefined): SessionAnswer => {
+    const { mate } = running(key).engine.sessions;
+    const live = key.past === undefined ? mate.live() : { busy: false, text: "", since: null };
+    let lines: ReturnType<typeof partOf> | "unread";
+    try {
+      const found = mate.read(key.past, held) as EngineRead | undefined;
+      if (!found) return { status: "missing" };
+      lines = partOf(found);
+    } catch (error) {
+      lines = unread(error);
+    }
+    return { status: "ok", title: "", project: null, standing: key.past !== undefined ? "closed" : live.busy ? "working" : "idle", since: live.since, live: live.text, waitingCard: null, cards: [], change: null, lines };
+  };
   const read = async (key: SessionKey, held: string | undefined): Promise<SessionAnswer> => {
     if (!engineOf(key.groupId)) return { status: "missing" };
     const name = nameOf(key.groupId, key.lane);
     watched.set(name, { ...watched.get(name), at: Date.now() });
+    if (key.lane === MATE_LANE) return readMate(key, held);
     try {
       const [{ task, project }, live, lines] = await Promise.all([
         recordOf(key),
         ask<Live>(key, "inf:tasks:crewmate:live", key.lane),
         ask<EngineRead>(key, "inf:tasks:crewmate", key.lane, ...(held === undefined ? [] : [held])).then(partOf, (error: unknown) => {
           if (isUnknown(error)) throw error;
-          say(`a session was not read: ${String(error)}`);
-          return "unread" as const;
+          return unread(error);
         }),
       ]);
       const cards = task.cards.map(({ id, title, ending }) => ({ id, title, ...(ending === undefined ? {} : { ending }) }));
@@ -156,10 +177,29 @@ export function sessionView({ workspace, engineOf, say }: SessionViewOptions): S
     seen.telling.unref();
   };
 
+  const find = async (session: string): Promise<SessionFound> => {
+    const { running: groups, starting } = engines();
+    for (const groupId of groups) {
+      const found = engineOf(groupId);
+      const owner = found?.engine.sessions.ownerOf(session);
+      if (!found || !owner) continue;
+      const key = { groupId, ...owner };
+      if (owner.lane === MATE_LANE) return { status: "ok", key, title: found.group.name, project: null };
+      const { task, project } = await recordOf(key);
+      return { status: "ok", key, title: task.title, project };
+    }
+    return { status: starting ? "starting" : "missing" };
+  };
+  const past = (groupId: string): PastConversations => ({
+    conversations: (engineOf(groupId)?.engine.sessions.mate.past() ?? []).map(({ id, ...times }) => ({ path: "", session: id, ...times })),
+  });
+
+  const asPicture = (found: { mimeType?: string; data?: string } | null): SessionPicture | null => (found?.data !== undefined && found.mimeType !== undefined ? { type: found.mimeType, data: found.data } : null);
   const picture = async (key: SessionKey, ref: string): Promise<SessionPicture | null> => {
+    if (key.lane === MATE_LANE) return asPicture(running(key).engine.sessions.mate.picture(key.past, ref));
     const sent = sentPicture(ref);
     const found = sent ? await ask<{ mimeType?: string; data?: string }>(key, "inf:pictures:sent", sent.owner, sent.number) : await ask<{ mimeType?: string; data?: string } | null>(key, "inf:tasks:crewmate:picture", key.lane, ref);
-    return found?.data !== undefined && found.mimeType !== undefined ? { type: found.mimeType, data: found.data } : null;
+    return asPicture(found);
   };
   /** What the engine answers to the Owner's words and to Stop. */
   const told = async (key: SessionKey, request: string, ...args: unknown[]): Promise<SessionSend> => {
@@ -172,7 +212,10 @@ export function sessionView({ workspace, engineOf, say }: SessionViewOptions): S
     const chosen = filesIn(params);
     const { text = "" } = fields(params);
     if (typeof text !== "string" || (text === "" && chosen.length === 0)) throw invalid();
-    const answer = await told(key, "inf:task:steer", text, ...(chosen.length > 0 ? [files.of(chosen)] : []));
+    if (key.past !== undefined) return { status: "refused", reason: "This conversation has ended." };
+    const given = chosen.length > 0 ? files.of(chosen) : undefined;
+    if (key.lane === MATE_LANE) await ask(key, "inf:converse", { text, ...given });
+    const answer: SessionSend = key.lane === MATE_LANE ? { status: "done" } : await told(key, "inf:task:steer", text, ...(given ? [given] : []));
     if (answer.status === "done") files.drop(chosen);
     return answer;
   };
@@ -184,13 +227,23 @@ export function sessionView({ workspace, engineOf, say }: SessionViewOptions): S
 
   return {
     handlers: {
+      [SESSION_METHODS.find]: async (params) => (await find(textIn(params, "session"))) as unknown as JsonValue,
+      [MATE_METHODS.past]: (params) => Promise.resolve(past(textIn(params, "groupId")) as unknown as JsonValue),
       [SESSION_METHODS.read]: serve((key, params) => read(key, fields(params).held === undefined ? undefined : textIn(params, "held"))),
       [SESSION_METHODS.earlier]: serve(async (key, params) => {
         const { before } = fields(params);
         if (typeof before !== "number") throw invalid();
+        const { lane, past: ended } = key;
+        if (lane === MATE_LANE) {
+          const whole = running(key).engine.sessions.mate.read(ended, undefined) as EngineTranscript | undefined;
+          return earlierThan(whole ?? { earlier: 0, lines: [], revision: "" }, before);
+        }
         return earlierThan(await ask<EngineTranscript>(key, "inf:tasks:crewmate", key.lane), before);
       }),
-      [SESSION_METHODS.result]: serve((key, params) => ask<SessionResult | null>(key, "inf:tasks:crewmate:result", key.lane, textIn(params, "ref"))),
+      [SESSION_METHODS.result]: serve(async (key, params) => {
+        const ref = textIn(params, "ref");
+        return key.lane === MATE_LANE ? running(key).engine.sessions.mate.result(key.past, ref) : ask<SessionResult | null>(key, "inf:tasks:crewmate:result", key.lane, ref);
+      }),
       [SESSION_METHODS.picture]: serve((key, params) => picture(key, textIn(params, "ref"))),
       [SESSION_METHODS.file]: serve((_, params) => {
         const { at } = fields(params);
@@ -199,7 +252,11 @@ export function sessionView({ workspace, engineOf, say }: SessionViewOptions): S
         return Promise.resolve(null);
       }),
       [SESSION_METHODS.send]: serve(send),
-      [SESSION_METHODS.interrupt]: serve((key) => told(key, "inf:task:interrupt")),
+      [SESSION_METHODS.interrupt]: serve((key) => {
+        // The first mate's turn is not the Owner's to end here.
+        if (key.lane === MATE_LANE) throw invalid();
+        return told(key, "inf:task:interrupt");
+      }),
     },
     connected(host) {
       pomade = host;

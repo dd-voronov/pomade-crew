@@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
+import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
@@ -76,6 +77,7 @@ export const startEngine: StartEngine = async ({
   const unlook = events.subscribe((channel) => {
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
+  const sessions = agentSessions(services);
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>
@@ -85,6 +87,16 @@ export const startEngine: StartEngine = async ({
           .length,
         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
       })),
+    sessions: {
+      ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
+      mate: {
+        past: () => own.run(() => sessions.mate.past()),
+        read: (past, held) => own.run(() => sessions.mate.read(past, held)),
+        live: () => own.run(() => sessions.mate.live()),
+        result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
+        picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
+      },
+    },
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),

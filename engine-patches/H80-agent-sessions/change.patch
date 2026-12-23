@@ -1,0 +1,338 @@
+diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777c0a63fff
+--- /dev/null
++++ b/src/crewHost/agentSessions.test.ts
+@@ -0,0 +1,106 @@
++import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { openCheckedDatabase } from "@core/storage/db";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import { describe, expect, it } from "vitest";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { agentSessions } from "./agentSessions";
++
++const OLD = "11111111-1111-4111-8111-111111111111";
++const NOW = "22222222-2222-4222-8222-222222222222";
++const CREW = "33333333-3333-4333-8333-333333333333";
++const LATER = "44444444-4444-4444-8444-444444444444";
++
++const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 9, minute)).toISOString();
++const line = (session: string, minute: number, role: "user" | "assistant", content: unknown) =>
++  `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: at(minute), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}` } : {}) } })}\n`;
++const said = (text: string) => [{ type: "text", text }];
++
++function world() {
++  const dir = scratchDir("crew-sessions-");
++  const claude = join(dir, "claude");
++  mkdirSync(claude);
++  const fileOf = (session: string) => join(claude, `${session}.jsonl`);
++  writeFileSync(
++    fileOf(OLD),
++    line(OLD, 1, "user", "Plan the shelf") + line(OLD, 2, "assistant", said("Planned.")),
++  );
++  writeFileSync(
++    fileOf(NOW),
++    line(NOW, 5, "user", "[fm-op] A crewmate reported.") +
++      line(NOW, 6, "assistant", [
++        ...said("Looking."),
++        { type: "tool_use", id: "call-1", name: "Bash", input: { command: "ls" } },
++      ]) +
++      line(NOW, 7, "user", [{ type: "tool_result", tool_use_id: "call-1", content: "a\nb" }]),
++  );
++  const db = openCheckedDatabase(dir);
++  db.pragma("foreign_keys = OFF");
++  const opened = db.prepare(
++    `INSERT INTO task_sessions (task_id, conversation, resume_token, file, opened_at, last_at, began)
++     VALUES (?, ?, ?, ?, ?, ?, 'start')`,
++  );
++  opened.run("t-1", CREW, CREW, CREW, 1, 1);
++  opened.run("t-1", LATER, LATER, LATER, 2, 2);
++  opened.run("t-gone", "gone", "gone", "gone", 3, 3);
++  const sessions = agentSessions({
++    paths: { firstmateClaudeDir: claude, firstmateHomeDir: dir },
++    recordDatabase: db,
++    tasks: { get: (id: string) => (id === "t-1" ? { id } : undefined) },
++    firstmate: { sessionFile: () => fileOf(NOW), isBusy: () => true },
++    crewLive: { read: (taskId: string, since: number | null) => ({ taskId, text: "Now", since }) },
++  } as unknown as Parameters<typeof agentSessions>[0]);
++  return { sessions, fileOf, close: () => db.close() };
++}
++
++describe("the agents' sessions for Crew", () => {
++  it("knows whose a Claude session is, an earlier one of a task's too", () => {
++    const { sessions, close } = world();
++    expect(sessions.ownerOf(CREW)).toEqual({ lane: "t-1" });
++    expect(sessions.ownerOf(LATER)).toEqual({ lane: "t-1" });
++    expect(sessions.ownerOf(NOW)).toEqual({ lane: FIRSTMATE_SESSION_ID });
++    expect(sessions.ownerOf(OLD)).toEqual({ lane: FIRSTMATE_SESSION_ID, past: OLD });
++    expect(sessions.ownerOf("gone")).toBeUndefined();
++    expect(sessions.ownerOf("elsewhere")).toBeUndefined();
++    close();
++  });
++
++  it("reads the first mate's present session: the app's inputs as the app's, calls with their results", () => {
++    const { sessions, close } = world();
++    const read = sessions.mate.read(undefined, undefined) as { lines: unknown[] };
++    expect(read.lines).toMatchObject([
++      { kind: "sent", from: "app", text: "A crewmate reported." },
++      { kind: "said", text: "Looking." },
++      { kind: "tool", name: "Bash", target: "ls", result: { lines: 2 } },
++    ]);
++    const { result } = read.lines[2] as { result: { ref: string } };
++    expect(sessions.mate.result(undefined, result.ref)).toEqual({ text: "a\nb", cut: 0 });
++    expect(sessions.mate.live()).toMatchObject({ busy: true, text: "Now", since: expect.any(Number) });
++    close();
++  });
++
++  it("answers a reader with what came since", () => {
++    const { sessions, fileOf, close } = world();
++    const { revision } = sessions.mate.read(undefined, undefined) as { revision: string };
++    expect(sessions.mate.read(undefined, revision)).toEqual({ unchanged: true, revision });
++    appendFileSync(fileOf(NOW), line(NOW, 8, "assistant", said("Done.")));
++    expect(sessions.mate.read(undefined, revision)).toMatchObject({
++      base: revision,
++      from: 3,
++      lines: [{ kind: "said", text: "Done." }],
++    });
++    close();
++  });
++
++  it("lists the conversations that ended by how the captain began them, and reads one", () => {
++    const { sessions, close } = world();
++    expect(sessions.mate.past()).toEqual([
++      { id: OLD, startedAt: Date.parse(at(1)), endedAt: Date.parse(at(2)), about: "Plan the shelf" },
++    ]);
++    expect(sessions.mate.read(OLD, undefined)).toMatchObject({
++      lines: [{ from: "captain", text: "Plan the shelf" }, { kind: "said", text: "Planned." }],
++    });
++    expect(sessions.mate.read("elsewhere", undefined)).toBeUndefined();
++    close();
++  });
++});
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fdf12ebeeadee0520a913ba8e3d2996d1472069c
+--- /dev/null
++++ b/src/crewHost/agentSessions.ts
+@@ -0,0 +1,183 @@
++import { basename } from "node:path";
++import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
++import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
++import type { Core } from "@core/index";
++import { userTurns } from "@core/observe/transcript";
++import { withoutEmoteMarks } from "@core/orchestrator/emoteMarks";
++import { prepared } from "@core/storage/statements";
++import type { TaskRecord } from "@core/storage/taskRecords";
++import { conversationOf } from "@core/storage/taskSessionStore";
++import { CrewTranscripts, transcriptLines } from "@core/tasks/crewTranscript";
++import { TranscriptTails } from "@core/tasks/crewTranscriptTails";
++import {
++  CREW_TEXT_MAX,
++  CREW_TRANSCRIPT_LINES_MAX,
++  type CrewLine,
++  type CrewTranscript,
++} from "@shared/crewTranscript";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import { userTextOf } from "@shared/servedFrame";
++import { cutText } from "@shared/textCut";
++import type { EngineConversation, EngineSessions } from "../../../src/engine/contract";
++
++type Entry = Record<string, unknown>;
++type Services = Core["services"];
++
++const ENDING = ".jsonl";
++/** How much of the captain's first words names a conversation. */
++const ABOUT_MAX = 200;
++/** The label of an input the app sent itself. */
++const APP_LABEL = /^\[fm-op\]\s*/;
++
++/** A line's name for its entry, as `transcriptLines` gives it. */
++const entryName = (entry: Entry, index: number): string =>
++  typeof entry.id === "string" && entry.id ? entry.id : `@${index}`;
++
++const bounded = (text: string): string =>
++  text.length > CREW_TEXT_MAX ? `${cutText(text, CREW_TEXT_MAX - 1).trimEnd()}…` : text;
++
++/** What one input to the first mate reads as: the captain's words and the app's, without the context beside them. */
++function inputLines(id: string, at: number, content: unknown): CrewLine[] {
++  return userTurns(id, at, userTextOf(content)).flatMap((turn): CrewLine[] => {
++    if (turn.kind !== "user" && turn.kind !== "op") return [];
++    const text = turn.text.replace(APP_LABEL, "").trim();
++    const from = turn.kind === "user" ? "captain" : "app";
++    return text ? [{ kind: "sent", id: turn.id, at, from, text: bounded(text), queued: false }] : [];
++  });
++}
++
++/** A first mate's session as lines. It has no brief and no record of steers, so each input is read by its own frame. */
++export function mateLines(file: string, entries: readonly Entry[], homeDir: string): CrewLine[] {
++  const inputs = new Map(entries.map((entry, index) => [`${file}#${entryName(entry, index)}`, entry]));
++  return transcriptLines([{ file, entries }], homeDir, [], [], false).flatMap((line): CrewLine[] => {
++    if (line.kind === "brief" || line.kind === "sent") {
++      const message = inputs.get(line.id)?.message as Entry | undefined;
++      return message ? inputLines(line.id, line.at, message.content) : [];
++    }
++    if (line.kind !== "said") return [line];
++    const text = withoutEmoteMarks(line.text).trim();
++    return text ? [{ ...line, text }] : [];
++  });
++}
++
++/** The first mate's sessions as lines, and whose each Claude session is: what none of the core's requests answers. */
++export function agentSessions({
++  paths,
++  recordDatabase,
++  tasks,
++  firstmate,
++  crewLive,
++}: Pick<
++  Services,
++  "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive"
++>): EngineSessions {
++  const tails = new TranscriptTails();
++  const built = new Map<string, CrewTranscript>();
++  const named = new Map<string, { generation: number; conversation: EngineConversation }>();
++  let busySince: number | null = null;
++
++  const files = (): string[] =>
++    seatSessionFiles(paths.firstmateClaudeDir, 0, (id) =>
++      newestClientTranscript(defaultClaudeConfigDir(), paths.firstmateHomeDir, id),
++    );
++  const ids = (): string[] => files().map(conversationOf);
++  const present = (): string | undefined => {
++    const file = firstmate.sessionFile();
++    return file ? conversationOf(file) : undefined;
++  };
++  // The reader asks nothing of a task but its id, which here is the session's.
++  const asTask = (id: string): TaskRecord => ({ id }) as TaskRecord;
++  const reader = new CrewTranscripts({
++    recordDirOf: () => paths.firstmateClaudeDir,
++    currentSession: ({ id }) => files().find((file) => conversationOf(file) === id) ?? null,
++  });
++  const sessionOf = (id: string) =>
++    reader.sessions(asTask(id)).find(({ path }) => conversationOf(path) === id);
++
++  const transcriptOf = (id: string): CrewTranscript | undefined => {
++    const session = sessionOf(id);
++    if (!session) return undefined;
++    const { entries, generation } = session.read();
++    const revision = `${id}:${generation}`;
++    const held = built.get(id);
++    if (held?.revision === revision) return held;
++    const lines = mateLines(basename(session.path), entries, paths.firstmateHomeDir);
++    const earlier = Math.max(0, lines.length - CREW_TRANSCRIPT_LINES_MAX);
++    const transcript = { taskId: id, earlier, lines: lines.slice(earlier), revision };
++    // One of them is on the screen at a time.
++    for (const other of [...built.keys()].filter((each) => each !== id)) {
++      built.delete(other);
++      tails.forget(other);
++    }
++    built.set(id, transcript);
++    tails.note(transcript);
++    return transcript;
++  };
++
++  const conversationAt = (id: string): EngineConversation | undefined => {
++    const read = sessionOf(id)?.read();
++    if (!read) return undefined;
++    const known = named.get(id);
++    if (known?.generation === read.generation) return known.conversation;
++    const lines = mateLines(`${id}${ENDING}`, read.entries, paths.firstmateHomeDir);
++    const first = lines.find((line) => line.kind === "sent" && line.from === "captain");
++    const startedAt = lines[0]?.at;
++    if (startedAt === undefined) return undefined;
++    const conversation = {
++      id,
++      startedAt,
++      endedAt: lines.at(-1)?.at ?? startedAt,
++      about: first?.kind === "sent" ? cutText(first.text, ABOUT_MAX) : "",
++    };
++    named.set(id, { generation: read.generation, conversation });
++    return conversation;
++  };
++
++  const crewmateOf = (session: string): string | undefined => {
++    const row = prepared(
++      recordDatabase,
++      `SELECT task_id, last_at FROM task_sessions WHERE conversation = @session
++       UNION ALL SELECT task_id, 0 FROM task_execution WHERE session_file = @session
++       ORDER BY last_at DESC LIMIT 1`,
++    ).get({ session }) as { task_id: string } | undefined;
++    return row && tasks.get(row.task_id) ? row.task_id : undefined;
++  };
++
++  return {
++    ownerOf(session) {
++      const task = crewmateOf(session);
++      if (task !== undefined) return { lane: task };
++      if (session === present()) return { lane: FIRSTMATE_SESSION_ID };
++      return ids().includes(session) ? { lane: FIRSTMATE_SESSION_ID, past: session } : undefined;
++    },
++    mate: {
++      past: () =>
++        ids()
++          .filter((id) => id !== present())
++          .flatMap((id) => conversationAt(id) ?? [])
++          .sort((a, b) => b.endedAt - a.endedAt),
++      read(past, held) {
++        const id = past ?? present();
++        // Before its first words there is no session.
++        if (id === undefined) return { earlier: 0, lines: [], revision: "none" };
++        const transcript = transcriptOf(id);
++        if (!transcript) return past === undefined ? { earlier: 0, lines: [], revision: "none" } : undefined;
++        if (held === transcript.revision) return { unchanged: true, revision: held };
++        return (held === undefined ? null : tails.tail(transcript, held)) ?? transcript;
++      },
++      live() {
++        const busy = firstmate.isBusy();
++        busySince = busy ? (busySince ?? Date.now()) : null;
++        return { busy, ...crewLive.read(FIRSTMATE_SESSION_ID, busySince) };
++      },
++      result(past, ref) {
++        const id = past ?? present();
++        return id === undefined ? null : reader.result(asTask(id), ref);
++      },
++      picture(past, ref) {
++        const id = past ?? present();
++        return id === undefined ? null : reader.picture(asTask(id), ref);
++      },
++    },
++  };
++}
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec22bcbc06 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
+ import { OwnCore } from "@core/ownCore";
+ import { onStage } from "@shared/cards";
+ import type { StartEngine } from "../../../src/engine/contract";
++import { agentSessions } from "./agentSessions";
+ import { tellAtWork } from "./atWork";
+ import { firstStart } from "./firstStart";
+ import { crewHost } from "./host";
+@@ -76,6 +77,7 @@ export const startEngine: StartEngine = async ({
+   const unlook = events.subscribe((channel) => {
+     if (channel === "inf:models:changed") own.run(() => choice?.look());
+   });
++  const sessions = agentSessions(services);
+   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
+   return {
+     facts: () =>
+@@ -85,6 +87,16 @@ export const startEngine: StartEngine = async ({
+           .length,
+         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
+       })),
++    sessions: {
++      ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
++      mate: {
++        past: () => own.run(() => sessions.mate.past()),
++        read: (past, held) => own.run(() => sessions.mate.read(past, held)),
++        live: () => own.run(() => sessions.mate.live()),
++        result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
++        picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
++      },
++    },
+     ask: (request, args) =>
+       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
+     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),

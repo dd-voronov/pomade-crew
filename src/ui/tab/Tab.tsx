@@ -7,6 +7,7 @@ import { StatePage } from "../core/StatePage";
 import { useAnnounceTab, useGiveWay } from "../core/openTabs";
 import { parseRoute } from "../core/routes";
 import { useRoute } from "../core/useRoute";
+import { SessionOfTab } from "../session/SessionOfTab";
 import { SessionTab } from "../session/SessionTab";
 import { SkillNotice } from "../SkillNotice";
 import { SettingsPage } from "../settings/SettingsPage";
@@ -20,7 +21,14 @@ export function Tab({ host }: { host: HostClient }): ReactElement {
   useGiveWay(host, project.id, route);
   const at = parseRoute(route);
   if (at.page === "settings") return <SettingsPage host={host} />;
-  if (at.page === "session") return <SessionTab key={route} host={host} sessionKey={{ groupId: at.groupId, lane: at.lane }} />;
+  if (at.page === "session") return <SessionTab key={route} host={host} sessionKey={at.key} />;
+  if (at.page === "session-of") {
+    return (
+      <main className={styles.stage}>
+        <SessionOfTab key={route} host={host} session={at.session} />
+      </main>
+    );
+  }
   if (at.page === "card") {
     return (
       <main className={styles.stage}>

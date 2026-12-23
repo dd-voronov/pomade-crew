@@ -1,9 +1,9 @@
 // A session's popup over a first mate's screen: its key, its texts, and the page that opens it in its project.
 
-import type { PopupItem, PopupMain, PopupsState, PopupView } from "pomade-kit/protocol";
+import { type PopupItem, type PopupMain, type PopupsState, type PopupView, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { MATE_LANE, SESSION_ROUTE_START, type SessionKey } from "../../engine/sessionApi";
+import { MATE_LANE, SESSION_ROUTE_START, type SessionFound, type SessionKey } from "../../engine/sessionApi";
 import type { ScreenPopups } from "../mate/usePopups";
 import { readSession } from "./sessionCalls";
 
@@ -25,8 +25,14 @@ export function sessionOf(popupKey: string): SessionKey | undefined {
   return groupId && lane ? { groupId, lane, ...(past === undefined ? {} : { past }) } : undefined;
 }
 
-/** A tab of the project's, one for each session, wherever it is opened from. */
-export const sessionTab = ({ groupId, lane }: SessionKey, title: string, projectId: string) => ({ key: sessionPopupKey({ groupId, lane }), kind: SESSION_TAB, title, route: `${SESSION_ROUTE_START}${encodeURIComponent(`${groupId}/${lane}`)}`, projectId });
+/** The one tab of a session, wherever it is opened from: in its project, or in the workspace's own tabs when it has none. */
+export const sessionTab = ({ groupId, lane, past }: SessionKey, title: string, projectId: string = WORKSPACE_PROJECT_ID) => {
+  const key = { groupId, lane, ...(past === undefined ? {} : { past }) };
+  return { key: sessionPopupKey(key), kind: SESSION_TAB, title, route: `${SESSION_ROUTE_START}${encodeURIComponent(Object.values(key).join("/"))}`, projectId };
+};
+
+/** The tab of the session that was found by its Claude id. */
+export const foundTab = ({ key, title, project }: Extract<SessionFound, { status: "ok" }>) => sessionTab(key, key.lane === MATE_LANE ? `${title} · First mate` : title || "Crewmate", project?.id);
 
 /** `group` is the name of the group. */
 export function sessionPopup({ title, project, ...key }: SessionMember, group: string): PopupView {

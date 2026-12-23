@@ -6,6 +6,7 @@ import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useLayou
 
 import { MATE_LANE, type SessionAnswer, type SessionKey, type SessionLine as Line } from "../../engine/sessionApi";
 import { inBackground } from "../core/log";
+import { Find } from "./Find";
 import { callsThatRun, liveWords, plural } from "./heldLines";
 import { keptOf, nameOf } from "./kept";
 import { Down } from "./marks";
@@ -63,6 +64,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   const field = useRef<HTMLTextAreaElement>(null);
   const atEnd = useRef(kept.top === undefined);
   const [news, setNews] = useState(false);
+  const [finding, setFinding] = useState(false);
 
   /** Only as much empty room below the lines as the place that is read needs. */
   const fitRoom = useCallback(() => {
@@ -84,7 +86,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     },
     [fitRoom, kept],
   );
-  const rows = useWindowedRows({ scroller: log, list, keys: useMemo(() => settled.map(({ id }) => id), [settled]), estimate: LINE_HIGH, follow: () => atEnd.current, measured: kept.heights, onScroll: look });
+  const rows = useWindowedRows({ scroller: log, list, keys: useMemo(() => settled.map(({ id }) => id), [settled]), estimate: LINE_HIGH, all: finding, follow: () => atEnd.current, measured: kept.heights, onScroll: look });
   const { sync } = rows;
 
   /** The place that is kept through what is drawn next: a row, and where its top was. */
@@ -150,7 +152,15 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     box.scrollTop = box.scrollHeight;
     sync();
     setNews(false);
-    field.current?.focus({ preventScroll: true });
+  };
+
+  // At once: on a smooth way there, lines that are measured push the place away from the start again.
+  const toStart = () => {
+    const box = log.current;
+    if (!box) return;
+    box.scrollTop = 0;
+    look(true);
+    sync();
   };
 
   const [stopping, setStopping] = useState(false);
@@ -171,14 +181,27 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     field.current?.focus({ preventScroll: true });
   };
 
+  const toEdges = (event: KeyboardEvent) => {
+    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    if (event.key === "Home") toStart();
+    else toEnd();
+  };
+
   const takes = useRef<((files: File[]) => void) | undefined>(undefined);
   const writes = known !== undefined && known.standing !== "closed";
   const drop = useDrop(writes ? (files) => takes.current?.(files) : undefined);
   // A view that comes on the screen has the keyboard; a closed one is read with it.
   const isThere = known !== undefined;
+  const takeKeys = useCallback(() => {
+    // Lines that were not reached with Tab show no ring.
+    if (!field.current && log.current) log.current.dataset.quiet = "";
+    (field.current ?? log.current)?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
-    if (isThere) (field.current ?? log.current)?.focus({ preventScroll: true });
-  }, [isThere]);
+    if (isThere) takeKeys();
+  }, [isThere, takeKeys]);
 
   const showLink = useCallback((url: string) => inBackground(host.tabs.openLink({ url, ...(known?.project ? { projectId: known.project.id } : {}) }), "the link was not opened"), [host, known?.project]);
   const cardsRead = JSON.stringify([known?.cards, known?.change]);
@@ -213,6 +236,11 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       className={styles.session}
       aria-label="Session"
       onKeyDown={(event: KeyboardEvent) => {
+        if (event.key.toLowerCase() === "f" && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+          setFinding(true);
+          return;
+        }
         if (event.key.toLowerCase() !== "c" || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !canStop) return;
         event.preventDefault();
         stop();
@@ -220,7 +248,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       {...drop.on}
     >
       <div ref={wrap} className={styles.place}>
-        <div ref={log} className={styles.log} role="log" tabIndex={0} aria-label={`The ${who}'s session`}>
+        <div ref={log} className={styles.log} role="log" tabIndex={0} aria-label={`The ${who}'s session`} onKeyDown={toEdges} onBlur={({ currentTarget }) => void delete currentTarget.dataset.quiet}>
           {held && held.from > 0 && (
             <div className={`${styles.row} ${styles.note}`}>
               {plural(held.from, "earlier line")}
@@ -230,6 +258,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
                   <button
                     type="button"
                     className={styles.fold}
+                    data-in-a-row=""
                     onClick={() => {
                       const first = lines[0]?.id;
                       inBackground(earlier(() => first !== undefined && hold(first)), "the earlier lines were not read");
@@ -256,8 +285,23 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
           {queued.map(draw)}
           <div ref={room} aria-hidden="true" />
         </div>
+        {finding && (
+          <Find
+            log={log}
+            version={lines}
+            onClose={() => {
+              setFinding(false);
+              takeKeys();
+            }}
+          />
+        )}
         {news && (
-          <button type="button" className={styles.new} onClick={toEnd}>
+          <button type="button" className={styles.new}
+            onClick={() => {
+              toEnd();
+              field.current?.focus({ preventScroll: true });
+            }}
+          >
             New lines <Down />
           </button>
         )}

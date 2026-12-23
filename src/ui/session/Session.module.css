@@ -45,6 +45,10 @@
   outline-offset: -2px;
 }
 
+.log[data-quiet] {
+  outline: none;
+}
+
 /* The space between two lines is a line's own, so that its height counts it. */
 .row {
   padding-bottom: 8px;
@@ -666,4 +670,70 @@
   color: var(--text-faint);
   font-size: var(--fs-sm);
   line-height: 20px;
+}
+
+.find {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 40px);
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+}
+
+.find input {
+  flex: 1 1 160px;
+  width: 160px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: var(--fs-sm) / 20px var(--font-ui);
+}
+
+.findCount {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.find button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.find button:hover {
+  background: var(--hover-bg);
+}
+
+.find button:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.log ::highlight(session-found) {
+  background-color: var(--accent-soft);
+}
+
+.log ::highlight(session-found-here) {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
 }

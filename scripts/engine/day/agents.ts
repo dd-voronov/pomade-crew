@@ -70,6 +70,9 @@ const verdict = (head: string, revision: string, finding: string | undefined) =>
   },
 });
 
+/** What a first mate tells the crewmate whose work did not fit main. */
+export const TAKE_MAIN_IN = "Your work and main changed the same lines. Take main in, mend it and show the merge card again.";
+
 /** `finding`: what a reviewer finds in the first version of a work it reads; the next is clear. */
 export function dayScript(works: readonly Work[], finding: string): (request: StubRequest) => Answer {
   const firstMate = (told: string, calls: readonly Call[], tools: readonly string[]): Answer => {
@@ -93,6 +96,8 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
       if (work.after) return { role, call: { name: tool("create_task"), args: { ...task, kind: "implement", start_policy: "when-ready", blocked_by: [after] } } };
       return { role, call: { name: tool("spawn_crewmate"), args: { ...task, ...(reads ? { constraints: [{ kind: "read-only" }] } : { shape: { kind: "implement" } }) } } };
     }
+    const conflict = /chose land for task ([0-9a-f]{8}) [^\n]*hit a conflict/.exec(told)?.[1];
+    if (conflict && !calls.some(({ name, result }) => name.endsWith("steer_crewmate") && result !== undefined)) return { role, call: { name: tool("steer_crewmate"), args: { task_id: conflict, message: TAKE_MAIN_IN, response_mode: "guidance-only" } } };
     return { role, say: "I have noted it." };
   };
 

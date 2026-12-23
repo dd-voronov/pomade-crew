@@ -113,12 +113,17 @@ const DAY: DayStep[] = [
     await press("g-apps", GREETING.title, MERGE);
     await press("g-apps", GUIDE.title, MERGE);
   }],
-  ["the conflict is repaired and both have landed, without the private file", async () => {
-    await landed("QuizLab", "greeting.md", "Good day, Nora");
+  ["the guide has landed without the private file, and the greeting is repaired and up again", async () => {
     await landed("QuizLab", "docs/guide.md", "Press start.");
-    await closed("g-apps", GREETING);
     await closed("g-apps", GUIDE);
     expect("the private plan is not in main", inMain("QuizLab", "docs/plan.md") === "");
+    await isUp("g-apps", GREETING.title, MERGE);
+    expect("the greeting is as the Owner left it", inMain("QuizLab", "greeting.md") === "Good day");
+  }],
+  ["the Owner merges the greeting again", () => press("g-apps", GREETING.title, MERGE)],
+  ["it has landed", async () => {
+    await landed("QuizLab", "greeting.md", "Good day, Nora");
+    await closed("g-apps", GREETING);
   }],
 
   ["the Owner asks for a draft of the rules, and at home for a plan of the watering", async () => {
@@ -183,6 +188,7 @@ const DAY: DayStep[] = [
 const at = Number(killedAfter);
 let done = 0;
 try {
+  if (at > DAY.length) throw new Error(`the day has ${DAY.length} steps, and no step ${at}`);
   await start();
   say("both engines run");
   for (const [what, act] of DAY) {
@@ -196,6 +202,7 @@ try {
   }
   const end = await endOfDay();
   writeFileSync(join(box, "end.txt"), end);
+  writeFileSync(join(box, "steps.txt"), String(DAY.length));
 } catch (error) {
   if (failures.length === 0) failures.push(String(error));
   console.error(error);

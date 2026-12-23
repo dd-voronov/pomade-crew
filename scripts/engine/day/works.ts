@@ -1,7 +1,7 @@
 // The work of the scripted day: what the Owner asks for, and what each crewmate does about it.
 
-import { changes, shell, type Step } from "../roundtrip/script.ts";
-import type { CrewStep, Work } from "./agents.ts";
+import { shell, type Step, STORY } from "../roundtrip/script.ts";
+import { type CrewStep, TAKE_MAIN_IN, type Work } from "./agents.ts";
 import { PRIVATE_TEXT } from "./world.ts";
 
 const emit = (card: object): Step => shell(`cat > card.json <<'CARD'
@@ -17,8 +17,20 @@ const answers = (id: string, title: string, words: string): CrewStep[] => [
   { ...shell(`pomade-crew-task report --text 'You read the card, so I am done here.' --summary 'You read the card, so I am done here.' --finished`), when: /Got it|got it/ },
   { say: "I am done here." },
 ];
-/** Its last step is an end in words of its own, since what stands there already is not said again. */
-const change = (title: string, id: string, write: string): CrewStep[] => changes(id, write, [], title).slice(0, -1).concat({ say: `The merge card of “${title}” is up.` });
+/** The JSON of `value` as one argument, with the commits of the work in the place of BASE, where it began, and HEAD. A file for it would lie uncommitted in the working copy. */
+const argument = (value: object): string => `"$(sed "s/BASE/$(git rev-parse "$(git rev-list --first-parent main..HEAD | tail -1)^")/; s/HEAD/$(git rev-parse HEAD)/" <<'JSON'\n${JSON.stringify(value)}\nJSON\n)"`;
+const commit = (write: string, subject: string): Step => shell(`${write}\ngit add -A; git diff --cached --quiet || git commit -q -m '${subject}'; git log --oneline -2`);
+const mergeCard = (title: string, id: string): Step => shell(`pomade-crew-change merge-card --id ${id} --story ${argument({ ...STORY, title, squash: { ...STORY.squash, subject: title } })}`);
+/**
+ * A change and its merge card, each step of which can be done again. The report names no card, since the engine may give
+ * it another id, and the last words are the work's own, as words said before are not said again.
+ */
+const change = (title: string, id: string, write: string): CrewStep[] => [
+  commit(write, title),
+  mergeCard(title, id),
+  shell(`pomade-crew-task report --text '${title}: it is done and its merge card is up.' --summary 'Its merge card is up.' --waiting-on-captain-reason 'The merge card'`),
+  { say: `The merge card of “${title}” is up.` },
+];
 /** These steps come once that was said. */
 const once = (when: RegExp, [first, ...others]: CrewStep[]): CrewStep[] => (first ? [{ ...first, when }, ...others] : []);
 const work = (title: string, project: string, steps: CrewStep[], more: Partial<Work> = {}): Work => ({ title, project, goal: `Done when this is there: ${title.toLowerCase()}.`, words: `Please do this now: ${title.toLowerCase()}.`, steps, ...more });
@@ -27,7 +39,8 @@ export const FINDING = "The score starts at one, so nobody can have none.";
 export const COLOUR = "Which colour for the seed bags?";
 const colourCard = { id: "colour", title: COLOUR, body: "<p>Both colours are in the shed.</p>", actions: [{ id: "green", label: "Green", default: true }, { id: "blue", label: "Blue" }] };
 
-const TEXT_ONLY = { text: "The score starts at none now.", summary: "The score starts at none now.", validation: { kind: "run", id: "text", head: "HEAD", scenarioRevision: 0, completion: "complete", verdict: "no-surface", reason: "Only a text file changed, so there is nothing to run.", observations: [], evidence: [] } };
+const typed = (words: string, validation: object): Step => shell(`pomade-crew-task report --input ${argument({ text: words, summary: words, validation })}`);
+const NOTHING_TO_RUN = "Only a text file changed, so there is nothing to run.";
 
 export const LIST_CARD = "The shopping list is written";
 export const SHELF_CARD = "What is on the shelf";
@@ -38,9 +51,10 @@ export const SHELF = work("Say what is on the shelf", "Shelf", [shell("cat READM
 export const SCORE = work("Count the score", "QuizLab", [
   ...change("Count the score", "score", "echo 'Start at 1' > score.md"),
   ...once(new RegExp(FINDING), [
-    shell("echo 'Start at 0' > score.md; git add -A; git diff --cached --quiet || git commit -q -m 'Count the score from none'"),
-    // A careful change needs a run of what it does, or the word that a text does nothing.
-    shell(`pomade-crew-task report --input "$(sed "s/HEAD/$(git rev-parse HEAD)/" <<'RUN'\n${JSON.stringify(TEXT_ONLY)}\nRUN\n)"`),
+    commit("echo 'Start at 0' > score.md", "Count the score from none"),
+    // A careful change needs a plan of what is run to prove it, and the run.
+    typed("I planned the proof of the score.", { kind: "plan", previousRevision: 0, reason: NOTHING_TO_RUN, scenarios: [] }),
+    typed("The score starts at none now.", { kind: "run", id: "text", head: "HEAD", scenarioRevision: 1, completion: "complete", verdict: "no-surface", reason: NOTHING_TO_RUN, observations: [], evidence: [] }),
     { say: "The score is mended." },
   ]),
   // Until the review has passed there is no merge card.
@@ -48,9 +62,11 @@ export const SCORE = work("Count the score", "QuizLab", [
 ]);
 export const GREETING = work("Greet by name", "QuizLab", [
   ...change("Greet by name", "greeting", "echo 'Hello, Nora' > greeting.md"),
-  ...once(/conflict/i, change("Greet by name", "greeting", "git merge -q main -m 'Take in main' || { echo 'Good day, Nora' > greeting.md; git add -A; git commit -q -m 'Take in main'; }")),
+  ...once(new RegExp(TAKE_MAIN_IN), change("Greet by name", "greeting", "git merge -q main -m 'Take in main' || { echo 'Good day, Nora' > greeting.md; git add -A; git commit -q -m 'Take in main'; }")),
 ]);
-export const GUIDE = work("Write the guide", "QuizLab", change("Write the guide", "guide", `mkdir -p docs && echo 'Press start.' > docs/guide.md && cat > docs/plan.md <<'PLAN'\n${PRIVATE_TEXT}PLAN\ntrue`));
+/** A copy of a private file is taken out at the first try, in a commit of Crew's own; the story is told again for that. */
+const [write, ...rest] = change("Write the guide", "guide", `mkdir -p docs && echo 'Press start.' > docs/guide.md && cat > docs/plan.md <<'PLAN'\n${PRIVATE_TEXT}PLAN`);
+export const GUIDE = work("Write the guide", "QuizLab", [...(write ? [write] : []), mergeCard("Write the guide", "guide"), ...rest]);
 export const DRAFT = work("Draft the rules", "QuizLab", change("Draft the rules", "rules", "echo 'One rule' > rules.md"));
 export const BREAD = work("Add the bread page", "Bakery", [
   ...change("Add the bread page", "bread", "echo Bread > bread.md"),

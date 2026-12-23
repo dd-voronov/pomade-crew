@@ -23,8 +23,23 @@ for (const [path, how] of [[join(built, "engine/entry.mjs"), "run npm run build"
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const END = at("./day/end.txt");
 
-/** Lives one day, killed after the step of this number; 0 is none. */
-async function live(killedAfter) {
+/** `7,12-15` as the numbers it names. */
+const numbersIn = (list) =>
+  list.split(",").flatMap((part) => {
+    const [, from, to = from] = /^(\d+)(?:-(\d+))?$/.exec(part) ?? [];
+    if (from === undefined || Number(to) < Number(from)) throw new Error(`--step takes all, a number or a list like 7,12-15, not ${list}`);
+    return Array.from({ length: Number(to) - Number(from) + 1 }, (_, at) => Number(from) + at);
+  });
+
+/** What differs between two ends of a day, line by line under its title. */
+function differences(now, then) {
+  const named = (text) => text.split("\n\n").flatMap((part) => part.trim().split("\n").slice(1).map((line) => `${part.trim().split("\n")[0]}: ${line.trim()}`));
+  const [is, was] = [named(now), named(then)];
+  return [...was.filter((line) => !is.includes(line)).map((line) => `- ${line}`), ...is.filter((line) => !was.includes(line)).map((line) => `+ ${line}`)].join("\n") || "the same lines, in another order or number";
+}
+
+/** Lives one day, killed after the step of this number; 0 is none. Gives how many steps a day has, or undefined when it did not end as it must. */
+async function live(script, killedAfter) {
   const box = openBox();
   try {
     const app = join(box.dir, "app");
@@ -37,22 +52,42 @@ async function live(killedAfter) {
     cpSync(join(ENGINE, zip), join(box.dir, zip));
     // The packages of the stand-ins that can't be bundled.
     symlinkSync(join(built, "engine/node_modules"), join(box.dir, "node_modules"));
-    await bundle({ inside: at("./day/inside.ts") }, join(box.dir, "script"), ["better-sqlite3", "koffi", "typescript", "@grpc/grpc-js"]);
+    cpSync(script, join(box.dir, "script"), { recursive: true });
     const client = join(ENGINE, `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
     const preloads = ["./roundtrip/watchNetwork.cjs", "./roundtrip/jumpClock.cjs", "./day/sendToStandIn.cjs"].map(at).join(",");
     const code = await box.run(resolve(electron), [join(box.dir, "script/inside.mjs"), box.dir, client, preloads, String(killedAfter)], { cwd: box.dir, env: { ELECTRON_RUN_AS_NODE: "1", CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"), CREW_TRIP_NETWORK: join(box.dir, "network.jsonl") } });
-    if (code !== 0) return false;
+    if (code !== 0) return undefined;
     const end = readFileSync(join(box.dir, "end.txt"), "utf8");
     if (writes && killedAfter === 0) writeFileSync(END, end);
     const expected = existsSync(END) ? readFileSync(END, "utf8") : "";
-    if (end === expected) return true;
-    const [now, then] = [end.split("\n"), expected.split("\n")];
-    console.log(`the day ended in other words:\n${[...then.filter((line) => !now.includes(line)).map((line) => `- ${line}`), ...now.filter((line) => !then.includes(line)).map((line) => `+ ${line}`)].join("\n") || "the same lines in another order"}`);
-    return false;
+    if (end !== expected) {
+      console.log(`the day ended in other words:\n${differences(end, expected)}`);
+      return undefined;
+    }
+    return Number(readFileSync(join(box.dir, "steps.txt"), "utf8"));
   } finally {
     if (keeps) console.log(`left: ${box.dir}`);
     else box.remove();
   }
 }
 
-console.log(await live(step === "0" ? 0 : Number(step)) ? "ok" : "FAILED");
+const scripts = openBox();
+const failed = [];
+try {
+  const script = join(scripts.dir, "script");
+  await bundle({ inside: at("./day/inside.ts") }, script, ["better-sqlite3", "koffi", "typescript", "@grpc/grpc-js"]);
+  const day = async (killedAfter) => {
+    const steps = await live(script, killedAfter);
+    if (steps === undefined) failed.push(killedAfter);
+    console.log(`${killedAfter === 0 ? "an undisturbed day" : `killed after step ${killedAfter}`}: ${steps === undefined ? "FAILED" : "ok"}`);
+    return steps ?? 0;
+  };
+  if (step === "all") {
+    const steps = await day(0);
+    for (let each = 1; each <= steps; each++) await day(each);
+  } else for (const each of numbersIn(step)) await day(each);
+} finally {
+  scripts.remove();
+}
+console.log(failed.length === 0 ? "ok" : "FAILED");
+process.exitCode = failed.length === 0 ? 0 : 1;

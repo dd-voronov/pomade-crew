@@ -255,7 +255,7 @@ part of `npm run gate` but the bundling, which `npm run build` includes.
 
 Crew's whole unit suite (`npm run test:unit`, `scripts/unit.mjs`) takes its turn there too; with files named it runs at once, in
 one process, unless more than 6 GB of swap is in use. The engine's suite lets every other waiting run go before each of its
-parts, for a quarter of an hour. `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
+parts, for a quarter of an hour. `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked, The engine's type check and its bundle, a few seconds each, go before every longer run that waits.
 started and ended, and what it held.
 
 The round trip runs two scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails

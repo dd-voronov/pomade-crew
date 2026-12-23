@@ -385,7 +385,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
     boundTool({
       name: "app_change",
       label: "Change app setting",
-      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${offered.filter((name) => OWN_WORDS_ACTIONS.includes(name)).join(", ")} need their typed words. For project-settings, project-runs-on and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
+      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${offered.filter((name) => OWN_WORDS_ACTIONS.includes(name)).join(", ")} need their typed words. For project-settings and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
       parameters: Type.Object({
         action: stringEnum(offered),
         value: Type.Object({}, { additionalProperties: true }),

@@ -23,7 +23,7 @@
     }
   },
   // What these files import comes with them: some of Infinitary's helpers, and a few files of its window.
-  "include": ["src/core/**/*.ts", "src/shared/**/*.ts", "tests/helpers/**/*.ts", "types/*.d.ts"],
+  "include": ["src/core/**/*.ts", "src/crewHost/**/*.ts", "src/shared/**/*.ts", "tests/helpers/**/*.ts", "types/*.d.ts"],
   // Reads the settings Infinitary's window is built with, which are not taken.
   "exclude": ["src/core/telemetry.test.ts"]
 }

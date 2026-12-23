@@ -1,0 +1,107 @@
+// The round trip itself, in the box: three groups' engines side by side from the built files, the first of which is
+// asked for a change by the Owner and lands it. Talks to the engine as Crew's backend does, through its contract.
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+
+import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
+import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import type { Engine, StartEngine } from "../../../src/engine/contract.ts";
+import { ASKED, crewScript, LINE } from "./script.ts";
+
+const [built = "", client = ""] = process.argv.slice(2);
+const home = process.env.HOME ?? "";
+const workspace = join(home, "workspace");
+const project = join(workspace, "Projects/QuizLab");
+const claudeFolder = join(workspace, "Agents/Crew-agent");
+const trace = join(home, "../trace.jsonl");
+
+const since = Date.now();
+const say = (words: string): void => console.log(`${((Date.now() - since) / 1000).toFixed(1)} s  ${words}`);
+const failures: string[] = [];
+const expect = (what: string, held: boolean): void => {
+  say(`${held ? "ok    " : "FAILED"}  ${what}`);
+  if (!held) failures.push(what);
+};
+const megabytes = (bytes: number): number => Math.round(bytes / 1048576);
+
+for (const folder of [project, claudeFolder]) mkdirSync(folder, { recursive: true });
+writeFileSync(join(claudeFolder, "CLAUDE.md"), "The crew's own instructions.\n");
+const git = (...args: string[]): string => execFileSync("git", ["-C", project, ...args], { encoding: "utf8" }).trim();
+execFileSync("git", ["config", "--global", "user.name", "Nora"]);
+execFileSync("git", ["config", "--global", "user.email", "user@example.com"]);
+git("init", "--quiet", "-b", "main");
+writeFileSync(join(project, "README.md"), "# QuizLab\n");
+git("add", "-A");
+git("commit", "--quiet", "-m", "Start");
+
+const api = await startStubApi(() => true);
+const models = join(home, "models.json");
+writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "Opus" }, { value: "claude-haiku-4-5", displayName: "Haiku" }]));
+process.env.INFINITARY_CLAUDE_CLI = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
+seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
+const answerOf = crewScript();
+api.answer((request, res) => {
+  const answer = answerOf(request);
+  appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
+  if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
+  beginAnthropicStream(res, 42, request.n);
+  writeAnthropicToolUse(res, 0, { id: `toolu_trip_${request.n}`, name: answer.call.name, args: answer.call.args });
+  finishAnthropicStream(res, "tool_use", 9);
+});
+
+const { startEngine } = (await import(pathToFileURL(join(built, "entry.mjs")).href)) as { startEngine: StartEngine };
+say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
+const engines: Engine[] = [];
+for (const group of ["g-one", "g-two", "g-three"]) {
+  const at = Date.now();
+  engines.push(await startEngine({ dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", say: (words) => say(`${group}: ${words}`) }));
+  say(`${group} started in ${((Date.now() - at) / 1000).toFixed(2)} s; ${megabytes(process.memoryUsage().rss)} MB in all`);
+}
+const [one, two, three] = engines as [Engine, Engine, Engine];
+expect("the account has a model", one.facts().models > 0);
+
+type Card = { id: string; title: string; actions?: { id: string; label?: string }[] };
+const cardsOf = async (engine: Engine): Promise<Card[]> => {
+  const list = (await engine.ask("inf:cards:list", [])) as Card[] | { cards: Card[] };
+  return Array.isArray(list) ? list : list.cards;
+};
+const { repo } = (await one.ask("inf:repos:setup", [{ kind: "adopt", path: project }])) as { repo: { id: string } };
+await one.ask("inf:repos:configure", [repo.id, { delivery: "local-only", rigor: "standard" }]);
+await one.ask("inf:converse", [ASKED]);
+say("the Owner asked for a line in the README");
+const until = async (what: string, seconds: number, look: () => Promise<boolean> | boolean): Promise<void> => {
+  const end = Date.now() + seconds * 1000;
+  let held = await look();
+  while (!held && Date.now() < end) {
+    await wait(200);
+    held = await look();
+  }
+  expect(what, held);
+};
+let merge: Card | undefined;
+const mergeOf = ({ actions = [] }: Card) => actions.find((action) => /merge/i.test(`${action.id} ${action.label}`));
+await until("the crewmate's merge card is up", 90, async () => (merge = (await cardsOf(one)).find(mergeOf)) !== undefined);
+if (merge) {
+  await one.ask("inf:cards:act", [merge.id, mergeOf(merge)?.id, "chrome"]);
+  say("the Owner pressed Merge");
+  await until("main has the line, once", 60, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`);
+  await until("the task is closed", 60, () => one.facts().openTasks === 0);
+}
+expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
+say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
+const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));
+for (const found of programs) say(`   beside it: ${megabytes(Number(found?.[2]) * 1024)} MB  ${found?.[3]?.slice(0, 120)}`);
+
+for (const engine of engines) await engine.stop();
+say("all three are stopped");
+expect("the agent's folder and its instructions are still there", readFileSync(join(claudeFolder, "CLAUDE.md"), "utf8").includes("own instructions"));
+expect("nothing was made in the person's own Claude folder", !existsSync(join(home, ".claude", "projects")));
+await api.close();
+const tried = existsSync(process.env.CREW_TRIP_NETWORK ?? "") ? readFileSync(process.env.CREW_TRIP_NETWORK ?? "", "utf8").trim().split("\n") : [];
+expect(`no connection beyond this Mac was tried${tried.length > 0 ? `; ${tried.length} were:\n${[...new Set(tried)].join("\n")}` : ""}`, tried.length === 0);
+say(`the box: ${realpathSync(home)}`);
+process.exit(failures.length === 0 ? 0 : 1);

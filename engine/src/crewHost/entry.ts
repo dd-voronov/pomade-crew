@@ -1,0 +1,38 @@
+import { fileURLToPath } from "node:url";
+import { type Core, startCore } from "@core/index";
+import { OwnCore } from "@core/ownCore";
+import type { StartEngine } from "../../../src/engine/contract";
+import { firstStart } from "./firstStart";
+import { crewHost } from "./host";
+import { crewPolicy } from "./policy";
+import { readyProcess } from "./process";
+
+/** The folder the build put this file in, with the helpers' files and `resources/` beside it. */
+const BUILT = fileURLToPath(new URL(".", import.meta.url));
+
+/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
+  readyProcess(claudeFolder);
+  const own = new OwnCore();
+  const core: Core = await own.run(async () => {
+    firstStart(dataDir, claudeFolder);
+    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
+      policy: await crewPolicy(dataDir),
+      startedByCommand: true,
+    });
+  });
+  const { services, events, dispatch } = core;
+  return {
+    facts: () =>
+      own.run(() => ({
+        models: services.availableModels().length,
+        openTasks: services.tasks.list().filter(({ status }) => status !== "done" && status !== "dropped")
+          .length,
+        openCards: services.supervisor.cards.snapshot().length,
+      })),
+    ask: (request, args) =>
+      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
+    onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+    stop: () => own.run(() => core.dispose()),
+  };
+};

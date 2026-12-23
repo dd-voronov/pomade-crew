@@ -1,0 +1,319 @@
+diff --git a/src/core/sql/forkChildProcess.ts b/src/core/sql/forkChildProcess.ts
+index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c206a696c3d 100644
+--- a/src/core/sql/forkChildProcess.ts
++++ b/src/core/sql/forkChildProcess.ts
+@@ -7,11 +7,16 @@ import type { HostChildProcess, HostChildSpawner } from "../host";
+  * instead (src/main/host/electronHost.ts), because the packaged binary's
+  * run-as-node fuse is off and `fork` would start the whole app.
+  */
+-export function forkChildProcess(entryPath: string): HostChildSpawner {
++export function forkChildProcess(
++  entryPath: string,
++  /** The child's environment, asked at each start; this process's own without one. */
++  env?: () => NodeJS.ProcessEnv,
++): HostChildSpawner {
+   return {
+     spawn: (): HostChildProcess => {
+       const child = fork(entryPath, [], {
+         execArgv: [],
++        ...(env ? { env: env() } : {}),
+         stdio: ["ignore", "inherit", "inherit", "ipc"],
+       });
+       let stopped = false;
+diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b9adac0c4
+--- /dev/null
++++ b/src/crewHost/crewHost.test.ts
+@@ -0,0 +1,65 @@
++import { mkdirSync, readFileSync } from "node:fs";
++import { join } from "node:path";
++import { readOwnFolder } from "@core/claude/claudeAuth";
++import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import { openCheckedDatabase } from "@core/storage/db";
++import { SettingsStore } from "@core/storage/settingsStore";
++import { MANAGED_POLICY_KEYS } from "@shared/managedPolicy";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import { afterEach, describe, expect, it } from "vitest";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { firstStart } from "./firstStart";
++import { crewHost } from "./host";
++import { CREW_POLICY, crewPolicy } from "./policy";
++
++describe("Crew as the core's host", () => {
++  afterEach(() => nameHostClaudeFolder(undefined));
++
++  it("turns off by policy what Crew leaves out, with nothing of this computer read", async () => {
++    const policy = await crewPolicy(join(scratchDir("crew-host-"), "none"));
++    const { effective, sources } = policy.current();
++    policy.stop();
++    expect(effective).toMatchObject(CREW_POLICY);
++    expect(sources).toHaveLength(1);
++    expect(sources[0]?.problem).toBeUndefined();
++    expect(MANAGED_POLICY_KEYS).toEqual(expect.arrayContaining(Object.keys(CREW_POLICY)));
++  });
++
++  it("gives a new data folder the one account in the host's folder, and no panels", () => {
++    const data = join(scratchDir("crew-host-"), "g-one");
++    const folder = join(scratchDir("crew-host-agent-"), "Crew-agent");
++    mkdirSync(folder);
++    nameHostClaudeFolder(folder);
++    firstStart(data, folder);
++    const registry = readFileSync(join(data, "accounts", "registry.json"), "utf8");
++    const { accounts } = JSON.parse(registry) as { accounts: { id: string }[] };
++    expect(accounts).toHaveLength(1);
++    expect(readOwnFolder(join(data, "accounts", CLAUDE_PROVIDER_ID, accounts[0]?.id ?? ""))).toBe(
++      folder,
++    );
++    const db = openCheckedDatabase(data);
++    expect(new SettingsStore(db).getPersonalPanels().enabled).toBe(false);
++    db.close();
++
++    firstStart(data, folder);
++    expect(readFileSync(join(data, "accounts", "registry.json"), "utf8")).toBe(registry);
++  });
++
++  it("offers the core no window, no Keychain, no browser and no update", async () => {
++    const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
++    expect(host.asksNobody).toBe(true);
++    expect(host.app.resourcesDir).toBe(join("/built", "resources"));
++    for (const absent of [
++      "browser",
++      "voice",
++      "capture",
++      "secrets",
++      "macUpdates",
++      "relaunch",
++      "panelProcess",
++      "awake",
++    ] as const)
++      expect(host[absent]).toBeUndefined();
++    expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
++  });
++});
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..06518b43b8a1164bb0dcb09af533c6bfeb0d5915
+--- /dev/null
++++ b/src/crewHost/entry.ts
+@@ -0,0 +1,38 @@
++import { fileURLToPath } from "node:url";
++import { type Core, startCore } from "@core/index";
++import { OwnCore } from "@core/ownCore";
++import type { StartEngine } from "../../../src/engine/contract";
++import { firstStart } from "./firstStart";
++import { crewHost } from "./host";
++import { crewPolicy } from "./policy";
++import { readyProcess } from "./process";
++
++/** The folder the build put this file in, with the helpers' files and `resources/` beside it. */
++const BUILT = fileURLToPath(new URL(".", import.meta.url));
++
++/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
++export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
++  readyProcess(claudeFolder);
++  const own = new OwnCore();
++  const core: Core = await own.run(async () => {
++    firstStart(dataDir, claudeFolder);
++    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
++      policy: await crewPolicy(dataDir),
++      startedByCommand: true,
++    });
++  });
++  const { services, events, dispatch } = core;
++  return {
++    facts: () =>
++      own.run(() => ({
++        models: services.availableModels().length,
++        openTasks: services.tasks.list().filter(({ status }) => status !== "done" && status !== "dropped")
++          .length,
++        openCards: services.supervisor.cards.snapshot().length,
++      })),
++    ask: (request, args) =>
++      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
++    onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
++    stop: () => own.run(() => core.dispose()),
++  };
++};
+diff --git a/src/crewHost/firstStart.ts b/src/crewHost/firstStart.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e41cd46795
+--- /dev/null
++++ b/src/crewHost/firstStart.ts
+@@ -0,0 +1,47 @@
++import { existsSync, mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { CLAUDE_FOLDER_FILE } from "@core/claude/claudeAuth";
++import { openCheckedDatabase } from "@core/storage/db";
++import { SettingsStore } from "@core/storage/settingsStore";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++
++const ACCOUNT = "acct_crew";
++const OWNER_ONLY = { mode: 0o600 } as const;
++
++/**
++ * What a new data folder is given before its core first opens it: the one
++ * account, whose folder is the host's, signed in or not, and the switch that
++ * keeps the core from making a workspace of panels.
++ */
++export function firstStart(dataDir: string, claudeFolder: string): void {
++  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
++  const accounts = join(dataDir, "accounts");
++  const account = join(accounts, CLAUDE_PROVIDER_ID, ACCOUNT);
++  mkdirSync(account, { recursive: true, mode: 0o700 });
++  // Each start: the workspace may have moved since the last.
++  writeFileSync(
++    join(account, CLAUDE_FOLDER_FILE),
++    `${JSON.stringify({ version: 1, configDir: claudeFolder })}\n`,
++    OWNER_ONLY,
++  );
++  const registry = join(accounts, "registry.json");
++  if (!existsSync(registry)) {
++    const record = {
++      id: ACCOUNT,
++      providerId: CLAUDE_PROVIDER_ID,
++      kind: "subscription_oauth",
++      label: "Crew",
++      enabled: true,
++      createdAt: Date.now(),
++    };
++    writeFileSync(registry, JSON.stringify({ version: 1, accounts: [record], pins: {} }), OWNER_ONLY);
++  }
++  if (!existsSync(join(dataDir, "firstmate.db"))) {
++    const db = openCheckedDatabase(dataDir);
++    try {
++      new SettingsStore(db).setPersonalPanels({ enabled: false, offReason: "captain" });
++    } finally {
++      db.close();
++    }
++  }
++}
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a360572c972a0
+--- /dev/null
++++ b/src/crewHost/host.ts
+@@ -0,0 +1,48 @@
++import { join } from "node:path";
++import { absentKeychain, type HostCapabilities } from "@core/host";
++import { forkChildProcess } from "@core/sql/forkChildProcess";
++import { asNode } from "./process";
++
++/**
++ * Crew's side of the seam. What is absent here is off in the core: windows,
++ * the Keychain, updates, voice, screen pictures, secrets, crewmates'
++ * browsers, side panels and staying awake.
++ */
++export function crewHost({
++  dataDir,
++  version,
++  built,
++  say,
++}: {
++  dataDir: string;
++  version: string;
++  built: string;
++  say: (words: string) => void;
++}): HostCapabilities {
++  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
++  return {
++    app: {
++      version,
++      platform: process.platform,
++      // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
++      packaged: true,
++      userDataDir: dataDir,
++      appDir: built,
++      resourcesDir: join(built, "resources"),
++    },
++    asksNobody: true,
++    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
++    notifications: { supported: () => false, focused: () => true, show: () => {} },
++    presence: {
++      getStartAtLogin: () => false,
++      setStartAtLogin: () => {},
++      setShowInDock: () => {},
++    },
++    keychain: absentKeychain,
++    sqlProcess: helper("sqlProcess"),
++    recordProcess: helper("recordProcess"),
++    axiProcess: helper("axiProcess"),
++    programProcess: helper("programProcess"),
++    setAsideProcess: helper("setAsideProcess"),
++  };
++}
+diff --git a/src/crewHost/policy.ts b/src/crewHost/policy.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b4b264a64fd08145d34e475ab1710a157e967c1
+--- /dev/null
++++ b/src/crewHost/policy.ts
+@@ -0,0 +1,36 @@
++import { join } from "node:path";
++import { createManagedPolicy, type ManagedPolicyOwner } from "@core/policy/managedPolicy";
++import { POLICY_FILE } from "@core/policy/readPolicy";
++import type { ManagedPolicyKey } from "@shared/managedPolicy";
++
++/**
++ * What Crew leaves out of the core, in the form an administrator would turn
++ * it off: other computers and phones, shared cards, reports to an
++ * organization, diagnostics, a person's own runbooks and instructions from
++ * their home, and approval of each step.
++ */
++export const CREW_POLICY = {
++  disableRemoteAccess: true,
++  disableCardSharing: true,
++  disableUsageConnection: true,
++  disableDiagnostics: true,
++  disablePersonalResources: true,
++  allowedApprovalModes: ["full"],
++} as const satisfies Partial<Record<ManagedPolicyKey, unknown>>;
++
++/** The policy as a file that is there only for the core's reader; nothing of this computer is read. */
++export function crewPolicy(dataDir: string): Promise<ManagedPolicyOwner> {
++  const policyDir = join(dataDir, "policy");
++  return createManagedPolicy({
++    standIns: { policyDir },
++    io: {
++      readText: async (path) =>
++        path === join(policyDir, POLICY_FILE) ? JSON.stringify(CREW_POLICY) : null,
++      list: async () => null,
++      run: async () => ({ code: -1, stdout: "" }),
++      plutil: "",
++      reg: "",
++      powershell: "",
++    },
++  });
++}
+diff --git a/src/crewHost/process.ts b/src/crewHost/process.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e28258ecee1f16fbb0f1486801e7786c70659649
+--- /dev/null
++++ b/src/crewHost/process.ts
+@@ -0,0 +1,14 @@
++import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++
++/** What is set once for the process, whatever number of cores runs in it. */
++export function readyProcess(claudeFolder: string): void {
++  nameHostClaudeFolder(claudeFolder);
++  // Pi asks pi.dev for its catalog of models unless told that there is no connection.
++  process.env.PI_OFFLINE = "1";
++  // Pomade runs this process as Node by this variable. An agent's shell must not have it: an Electron app started
++  // there would come up as Node. The core's own helpers get it back (`asNode`).
++  delete process.env.ELECTRON_RUN_AS_NODE;
++}
++
++/** The environment that makes this process's program run a script, Electron or Node. */
++export const asNode = (): NodeJS.ProcessEnv => ({ ...process.env, ELECTRON_RUN_AS_NODE: "1" });
+diff --git a/tsconfig.json b/tsconfig.json
+index 84eab6db4fbc12aa9ebb25356cd23e10e213c37f..40243745e8b04b39f5b522a934e4b012a8fbfa11 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -23,7 +23,7 @@
+     }
+   },
+   // What these files import comes with them: some of Infinitary's helpers, and a few files of its window.
+-  "include": ["src/core/**/*.ts", "src/shared/**/*.ts", "tests/helpers/**/*.ts", "types/*.d.ts"],
++  "include": ["src/core/**/*.ts", "src/crewHost/**/*.ts", "src/shared/**/*.ts", "tests/helpers/**/*.ts", "types/*.d.ts"],
+   // Reads the settings Infinitary's window is built with, which are not taken.
+   "exclude": ["src/core/telemetry.test.ts"]
+ }

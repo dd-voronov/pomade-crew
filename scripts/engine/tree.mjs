@@ -43,10 +43,12 @@ export function tryGit(dir, ...args) {
   return { ok: status === 0, said: `${stderr}${stdout}`.trim() };
 }
 
+/** This repo's main checkout, from any worktree of it: its neighbours are the family's other repos. */
+export const mainCheckout = () => dirname(resolve(root, execFileSync("git", ["-C", root, "rev-parse", "--git-common-dir"], { encoding: "utf8" }).trim()));
+
 /** Infinitary's checkout: --repo, else INFINITARY_REPO, else beside this repo's main checkout. Only read. */
 function upstreamRepo(named) {
-  const main = dirname(resolve(root, execFileSync("git", ["-C", root, "rev-parse", "--git-common-dir"], { encoding: "utf8" }).trim()));
-  const repo = resolve(root, named ?? process.env.INFINITARY_REPO ?? join(main, "../Infinitary"));
+  const repo = resolve(root, named ?? process.env.INFINITARY_REPO ?? join(mainCheckout(), "../Infinitary"));
   if (!existsSync(repo)) throw new Error(`no Infinitary checkout at ${repo}: name one with --repo or INFINITARY_REPO`);
   return repo;
 }

@@ -7,11 +7,16 @@ import type { HostChildProcess, HostChildSpawner } from "../host";
  * instead (src/main/host/electronHost.ts), because the packaged binary's
  * run-as-node fuse is off and `fork` would start the whole app.
  */
-export function forkChildProcess(entryPath: string): HostChildSpawner {
+export function forkChildProcess(
+  entryPath: string,
+  /** The child's environment, asked at each start; this process's own without one. */
+  env?: () => NodeJS.ProcessEnv,
+): HostChildSpawner {
   return {
     spawn: (): HostChildProcess => {
       const child = fork(entryPath, [], {
         execArgv: [],
+        ...(env ? { env: env() } : {}),
         stdio: ["ignore", "inherit", "inherit", "ipc"],
       });
       let stopped = false;

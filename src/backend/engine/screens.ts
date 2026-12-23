@@ -118,7 +118,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
 
   const off: OffWay = { card: (cardId) => (ordinary.isTerminals(cardId) ? "terminals" : undefined), task: (task) => (terminals.task(task) ? "terminals" : undefined) };
   const tabs = async (): ReturnType<HostClient["agentTabs"]["list"]> => (await host()?.agentTabs.list()) ?? [];
-  const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, account: ofAccount }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
+  const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, account: ofAccount, workspace }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
 
   return {
     handlers: {

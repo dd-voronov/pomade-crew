@@ -464,6 +464,7 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.file` | `{ cardId, link, at, projectId? \| caller? }`: the number in `links`, and of a path in it | `{ status: "ok", path, projectId }` or `{ status: "missing" }` |
+| `cards.openPage` | `{ cardId }`, of a card of Crew's own sessions | `{ status: "file", path, projectId }`, `path` relative to the workspace; `{ status: "page" }` when it is open as the task's page; `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 | `cards.review` | `{ cardId, view, from, to, over, projectId? }` — one span in front of the Owner, whole each time; `view` names it, `over` ends it | `{ status: "kept" }` or `{ status: "missing" }`; no event tells of it |
 

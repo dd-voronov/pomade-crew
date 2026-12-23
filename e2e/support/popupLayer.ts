@@ -48,13 +48,20 @@ const SESSION = `● I read the ticket and the code it names.
 export async function popupLayer(page: Page, fake: FakeHost, toProject: () => Promise<void>): Promise<PopupLayer> {
   const held = fake as unknown as Held;
   const keys = new Map<string, string | undefined>();
+  const pageOf = (key: string): Pick<Part, "title" | "text"> => {
+    const fact = fake.browsers.facts.find((each) => each.key === key);
+    if (!fact) return { title: "", text: "No page yet" };
+    const { project, title } = fake.browsers.headerOf(key);
+    const held = fact.state === "stopped" ? "Stopped" : fact.control === "user" ? "You have control" : fact.control === "waiting" ? "Waits for you" : "The agent has it";
+    return { title: `${project} · ${title}`, text: `${fact.url}\n\n${held}` };
+  };
   const partOf = (item: PopupItem): Part =>
     item.kind === "file"
       ? { item, kind: "File", title: item.path.slice(item.path.lastIndexOf("/") + 1), text: fake.readFile(item.path) }
       : item.kind === "view"
         ? { item, kind: item.label ?? "", title: item.title, text: "" }
         : item.kind === "browser"
-          ? { item, kind: "Browser", title: item.key, text: "" }
+          ? { item, kind: "Agent’s page", ...pageOf(item.key) }
           : { item, kind: "Terminal", title: fake.agentTabs.find(({ tabId }) => tabId === item.tabId)?.title ?? "", text: SESSION };
   await expose(page, "popupMove", async (id: string, move: Move) => {
     const frame = held.screenFrame(keys.get(id));

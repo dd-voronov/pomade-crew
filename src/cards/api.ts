@@ -34,6 +34,8 @@ export const CARD_METHODS = {
   review: "cards.review",
   /** `FileRequest` → `FileAnswer`: where a file named on a card is now, for a frame to open. */
   file: "cards.file",
+  /** `OpenPageRequest` → `OpenPageAnswer`: what a card's button for a page of its project leads to now. It answers nothing on the card. */
+  openPage: "cards.openPage",
 } as const;
 
 /** Published when cards change, whoever changed them, or an answer's delivery does; its payload is `CardsChanged`. */
@@ -114,6 +116,16 @@ export type OwnRow = {
   everyGroup?: true;
 };
 
+/**
+ * The page a crewmate's card has a button for. `task`: the one its task has open in Pomade, and which browser of the
+ * task's it was then; with `asks` the card's own buttons hand it to the Owner. `file`: an HTML file of the task's
+ * project, by its path there.
+ */
+export type CardWebPage = { label: string } & (
+  | { of: "task"; page: { groupId: string; task: string }; handle: { session: string; generation: number }; asks: boolean }
+  | { of: "file"; path: string }
+);
+
 export type OwnCard = Omit<OwnRow, "order"> & {
   /** Whose session it is about; null when it is about none. */
   lane: CardLane | null;
@@ -121,6 +133,8 @@ export type OwnCard = Omit<OwnRow, "order"> & {
   replies: boolean;
   /** Where the tag of each part that is new starts in the body; empty for a card that was rewritten. */
   marks: number[];
+  /** Only on an open card. */
+  page?: CardWebPage;
   /** What a button does, for the pointer resting on it, by its id. */
   hints?: Record<string, string>;
 };
@@ -259,6 +273,16 @@ export type FileRequest = Scope & { cardId: string; link: number; at: number };
 export type FileAnswer =
   /** `path` is relative to the workspace: what `tabs.openFile` takes, with the project that owns the file. */
   | { status: "ok"; path: string; projectId: string }
+  | { status: "missing" };
+
+export type OpenPageRequest = Scope & { cardId: string };
+export type OpenPageAnswer =
+  /** `path` is relative to the workspace. */
+  | { status: "file"; path: string; projectId: string }
+  /** The engine opened it as the task's page. */
+  | { status: "page" }
+  /** The reason is for a person. */
+  | { status: "refused"; reason: string }
   | { status: "missing" };
 
 export type OpenAgentRequest = Scope & { cardId: string };

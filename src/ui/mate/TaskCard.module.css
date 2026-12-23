@@ -167,6 +167,20 @@
   color: var(--text);
 }
 
+.page {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--badge-fg);
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .bar {
   flex: 1;
   max-width: 220px;

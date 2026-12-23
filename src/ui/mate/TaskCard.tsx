@@ -1,11 +1,14 @@
 // A crewmate's task in the main popup: what it does, its steps, times and session, what was asked, and the buttons to
 // hold it, end it and go to it.
 
+import type { PopupItem } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useState } from "react";
 
 import { effortName, modelName } from "../../tasks/modelTexts";
 import type { SessionFacts } from "../../tasks/onScreen";
+import { pageItem, pageLine } from "../cards/taskPage";
+import { usePage } from "../cards/usePage";
 import { Button } from "../core/Button";
 import { PauseIcon, PlayIcon, StopIcon } from "../core/icons";
 import { notHereWords } from "../core/offWords";
@@ -24,6 +27,8 @@ import { fullModelName, noTerminal, timeWords, tokenWords } from "./words";
 export type TaskCardProps = {
   host: HostClient;
   project: CrewProject;
+  /** The group whose crew it is of. */
+  groupId: string;
   taskId: string;
   /** What the crew's list knows of it, until the task itself is read. */
   known: Crewmate | undefined;
@@ -37,6 +42,7 @@ export type TaskCardProps = {
   onOpenCard: (crewmate: Crewmate) => void;
   onOpenTerminal: () => void;
   onOpenInProject: (crewmate: Crewmate) => Promise<string | undefined>;
+  onOpenPage: (page: PopupItem) => void;
   /** Something was done to the crewmate. */
   onChanged: () => void;
 };
@@ -58,11 +64,13 @@ export function TaskCard(props: TaskCardProps): ReactElement {
   return <Shown {...props} crewmate={crewmate} reload={reload} />;
 }
 
-function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
+function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onOpenPage, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
   const { project, task, state, steps, card } = crewmate;
   const told = useSession(host, task.crewmate?.sessionId);
   const { own } = crewmate;
   const session = crewmate.session ?? told;
+  const page = own ? { groupId, task: task.id } : undefined;
+  const web = usePage(host, page);
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
   const run = (work: () => Promise<string | undefined>) => {
@@ -144,7 +152,7 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
         <h2>Time</h2>
         <Times crewmate={crewmate} now={now} />
         <h2>Session</h2>
-        <Session crewmate={crewmate} session={session} />
+        <Session crewmate={crewmate} session={session} page={page && web ? { line: pageLine(web), onPress: () => onOpenPage(pageItem(page)) } : undefined} />
         <h2>What you asked</h2>
         {task.intent.userWords.trim() === "" ? <p className={styles.faint}>An agent filed it, with no words of yours.</p> : <p className={styles.asked}>“{task.intent.userWords.trim()}”</p>}
       </div>
@@ -195,7 +203,7 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
   );
 }
 
-function Session({ crewmate: { task }, session }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined }): ReactElement {
+function Session({ crewmate: { task }, session, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; page: { line: string; onPress: () => void } | undefined }): ReactElement {
   const facts = session === "off" ? undefined : session;
   const none = facts === undefined && task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
   const model = facts?.model ? fullModelName(facts.model) : task.model === undefined ? undefined : modelName(task.model);
@@ -203,6 +211,16 @@ function Session({ crewmate: { task }, session }: { crewmate: Crewmate; session:
   const used = facts?.context && Math.min(100, Math.round((100 * facts.context.used) / facts.context.window));
   return (
     <dl className={styles.session}>
+      {page && (
+        <>
+          <dt>Page</dt>
+          <dd>
+            <button type="button" className={styles.page} title={`Show the page beside the task: ${page.line}`} onClick={page.onPress}>
+              {page.line}
+            </button>
+          </dd>
+        </>
+      )}
       <dt>Context</dt>
       <dd>
         {facts?.context && typeof used === "number" ? (

@@ -4,14 +4,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { cardSchema } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type PictureAnswer, type ReadAnswer } from "../../cards/api.ts";
+import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer } from "../../cards/api.ts";
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
 import { revisionOf } from "./cardShapes.ts";
-import { answerFee, AT, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, MERGE, NOT_YET, PLAN, SAID, STUCK } from "./engineCards.fixture.ts";
+import { answerFee, AT, basketCard, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, GAME, MERGE, NOT_YET, PLAN, SAID, signInCard, STUCK } from "./engineCards.fixture.ts";
 import { HOLDS_NEWS } from "./engines.ts";
 import { type GroupCards, groupCards } from "./groupCards.ts";
 
@@ -44,7 +45,7 @@ beforeEach(() => {
       },
     ]),
   );
-  handlers = cardMethods({ ordinary, cards, presses, account: { shown: () => undefined, press: () => ({ status: "missing" }) }, now: () => AT + 100_000 });
+  handlers = cardMethods({ ordinary, cards, presses, account: { shown: () => undefined, press: () => ({ status: "missing" }) }, workspace: "/ws", now: () => AT + 100_000 });
 });
 afterEach(() => {
   cards.stop();
@@ -215,6 +216,47 @@ describe("the private files a merge leaves out", () => {
     expect(await merge("discard")).toMatchObject({ status: "answered" });
     shop.leftOut = [{ ...file, back: true }];
     expect(await merge()).toMatchObject({ status: "answered" });
+  });
+});
+
+describe("a card with a web page", () => {
+  const HELP = signInCard("run-1", { kept: "shop.example" });
+  const open = (cardId: string = GAME.id): Promise<OpenPageAnswer> => call(CARD_METHODS.openPage, { cardId });
+
+  it.each([HELP, basketCard("run-1"), GAME])("is one that Crew's kit knows: $title", (card) => {
+    expect(cardSchema.safeParse(JSON.parse(JSON.stringify(card))).error?.message).toBeUndefined();
+  });
+
+  it("says whose page it is, which browser it was, and whether the Owner is asked to take it", async () => {
+    shop.open = [HELP, basketCard("run-1"), GAME, FEE];
+    const page = { groupId: "g-shop", task: "9f2c1a7b" };
+    const { saved, own } = await read(HELP.id);
+    expect(own?.page).toEqual({ of: "task", label: "Open browser", page, handle: { session: "run-1", generation: 1 }, asks: true });
+    expect(saved.card.actions.map(({ effect }) => effect)).toEqual([undefined, { kind: "open", target: "browser" }, { kind: "open", target: "browser", savedSignIn: true }]);
+    expect((await read("card-9f2c1a7b-basket")).own?.page).toMatchObject({ of: "task", label: "View basket", page, asks: false });
+    expect((await read(GAME.id)).own?.page).toEqual({ of: "file", label: "Play", path: "game/index.html" });
+    expect((await read(FEE.id)).own).not.toHaveProperty("page");
+  });
+
+  it("hands nothing over once its request ended", async () => {
+    shop.open = [{ ...HELP, ended: ENDED.ended } as never];
+    expect((await read(HELP.id)).own).not.toHaveProperty("page");
+  });
+
+  it("leads to the project's file as Pomade names it, and answers nothing on the card", async () => {
+    shop.open = [GAME];
+    shop.answers["inf:cards:open-page"] = () => ({ file: "/ws/Projects/shop/game/index.html" });
+    expect(await open()).toEqual({ status: "file", path: "Projects/shop/game/index.html", projectId: "p-shop" });
+    expect(shop.asked.map(([request]) => request).filter((request) => /act|note-done/.test(request))).toEqual([]);
+  });
+
+  it("says why there is none to open", async () => {
+    shop.open = [GAME];
+    shop.answers["inf:cards:open-page"] = () => ({ refusal: "There is no game/index.html in the project folder yet." });
+    expect(await open()).toEqual({ status: "refused", reason: "There is no game/index.html in the project folder yet." });
+    shop.answers["inf:cards:open-page"] = () => ({ file: "/elsewhere/game/index.html" });
+    expect(await open()).toEqual({ status: "refused", reason: "The page is outside the workspace, so Pomade cannot show it." });
+    expect(await open("card-other")).toEqual({ status: "missing" });
   });
 });
 

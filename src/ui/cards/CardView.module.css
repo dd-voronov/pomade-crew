@@ -353,6 +353,20 @@
   white-space: nowrap;
 }
 
+/* In a card too narrow for both, the button goes under the line. */
+.page {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pageLine {
+  flex: 1 1 72px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fileSize {
   flex: 1 0 auto;
   color: var(--text-faint);

@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "node scripts/build.mjs",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.e2e.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.e2e.json && node scripts/typecheck.mjs",
     "test:unit": "node scripts/unit.mjs",
     "test:e2e": "playwright test",
     "gate": "npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e",

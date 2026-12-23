@@ -3,7 +3,7 @@
 
 import { type Card, type CardAnswered, type CardOwner, cardKind, mergeEffectOf, type SavedCard } from "pomade-kit/cards";
 
-import type { CardLane, CardLeftOut, CardLine, CardNews, CardPictureFile, CardRow, OwnCard } from "../../cards/api.ts";
+import type { CardLane, CardLeftOut, CardLine, CardNews, CardPictureFile, CardRow, CardWebPage, OwnCard } from "../../cards/api.ts";
 import { htmlTags } from "../../cards/htmlTags.ts";
 import { DECLINE_ACTION_ID } from "../../process/ported/shared/cardLeave.ts";
 import type { EngineCardTask, EngineClosedCard, EngineCardMerge, WaitingLane } from "../../engine/contract.ts";
@@ -187,6 +187,15 @@ function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: numb
   return { state: "withdrawn", withdrawn: { at, ...(reason === undefined ? {} : { reason }) } };
 }
 
+/** The page it has a button for. A request that ended hands nothing over any more. */
+function pageOf(groupId: string, { attachment, ended }: EngineCard): CardWebPage | undefined {
+  if (!attachment) return undefined;
+  const { label } = attachment;
+  if (attachment.kind === "page") return { of: "file", label, path: attachment.path };
+  const { taskId, session, generation, handoff } = attachment;
+  return handoff && ended ? undefined : { of: "task", label, page: { groupId, task: taskId }, handle: { session, generation }, asks: handoff === true };
+}
+
 type Of = Pick<RunningGroup, "group" | "engine" | "projectOf" | "leftOut"> & { waiting: readonly WaitingLane[] };
 
 function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revision: number, end: Pick<SavedCard, "state">, news: CardNews | null): OwnShown {
@@ -233,7 +242,9 @@ function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revi
 /** A card on the engine's stage. */
 export function openShown(of: Of, card: EngineCard): OwnShown {
   const { offerId, lifecycleId, ended } = card;
-  return { ...shown(of, card, revisionOf(offerId), { state: "open" }, openNews(card)), offer: { ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }), ended: ended !== undefined } };
+  const page = pageOf(of.group.id, card);
+  const open = shown(of, card, revisionOf(offerId), { state: "open" }, openNews(card));
+  return { ...open, own: { ...open.own, ...(page ? { page } : {}) }, offer: { ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }), ended: ended !== undefined } };
 }
 
 /** One that is off it, as the Owner saw it last. */

@@ -247,6 +247,12 @@ its own store alone. An agent of the terminals' crew is refused ("Both ways side
 - **Order.** Open cards of both stand in one row: the most important first, then the oldest. The engine's order of its own cards is kept.
 - **The account's cards** are made, not kept: "Claude is signed out" and "The allowance is used up" stand first in every list while they
   are true, and go by themselves. One model's own limit is no card, since another model takes the work.
+- **A crewmate's page.** A card says which page it is about on a line above its foot (`own.page`, from the engine's attachment), and a
+  crewmate's task on the line "Page". Both follow Pomade's `browsers.changed` in the frame itself (`usePage.ts`). A card that asks for help
+  hands the page over by its own button: what the Owner wrote goes to the crewmate first, then `pressPage` (`taskPage.ts`) asks Pomade, and
+  the engine is told of the press only when that page is gone. Pomade shows the page beside the card, or as a tab when the card
+  stands in one. The card stays until the engine takes it down, once the page is given back. Another card's button shows the task's page, or, by `cards.openPage`, a file of its
+  project in Pomade's viewer, and answers nothing.
 - **After a restart** the bar of `src/ui/mate/CutOff.tsx` stands on the first mate's screen and, for that project's crewmates alone, in
   the side panel.
 - **Not told by the engine:** how full a crewmate's context is, and how long the Owner had its cards open. The task card says so.
@@ -457,7 +463,7 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   task (`src/engine/browserKeys.ts`), keeps a copy of what is open and turns Pomade's words into the engine's. A wake stays with Pomade until
   the group's engine has it, and the engine takes each once by its name, so none is lost or doubled over a restart of
   either. A step whose connection ended is never sent again. Pages of tasks that ended while Pomade was away are closed at the next
-  connection. The Owner's presses on a card call Pomade from the frame, since only a frame may (`src/ui/cards/taskPage.ts`).
+  connection. The Owner's presses on a card call Pomade from the frame, since only a frame may ("The screens over the engine").
 - Several cores share one process, each with its own values (patch `H49`).
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
   gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and

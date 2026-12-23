@@ -3839,7 +3839,8 @@
               "type": "string",
               "enum": [
                 "project",
-                "personal"
+                "personal",
+                "folder"
               ]
             },
             "origin": {
@@ -6420,7 +6421,8 @@
                 "type": "string",
                 "enum": [
                   "project",
-                  "personal"
+                  "personal",
+                  "folder"
                 ]
               },
               "origin": {
@@ -9371,7 +9373,8 @@
             "type": "string",
             "enum": [
               "project",
-              "personal"
+              "personal",
+              "folder"
             ]
           },
           "origin": {
@@ -11840,7 +11843,8 @@
             "type": "string",
             "enum": [
               "project",
-              "personal"
+              "personal",
+              "folder"
             ]
           },
           "origin": {
@@ -25473,7 +25477,8 @@
             "type": "string",
             "enum": [
               "project",
-              "personal"
+              "personal",
+              "folder"
             ]
           },
           "origin": {
@@ -85842,7 +85847,8 @@
                           "type": "string",
                           "enum": [
                             "project",
-                            "personal"
+                            "personal",
+                            "folder"
                           ]
                         }
                       },
@@ -85883,7 +85889,8 @@
                         "type": "string",
                         "enum": [
                           "project",
-                          "personal"
+                          "personal",
+                          "folder"
                         ]
                       }
                     },
@@ -108061,7 +108068,8 @@
                       "type": "string",
                       "enum": [
                         "project",
-                        "personal"
+                        "personal",
+                        "folder"
                       ]
                     }
                   },
@@ -108102,7 +108110,8 @@
                     "type": "string",
                     "enum": [
                       "project",
-                      "personal"
+                      "personal",
+                      "folder"
                     ]
                   }
                 },
@@ -178574,7 +178583,8 @@
                           "type": "string",
                           "enum": [
                             "project",
-                            "personal"
+                            "personal",
+                            "folder"
                           ]
                         }
                       },
@@ -178615,7 +178625,8 @@
                         "type": "string",
                         "enum": [
                           "project",
-                          "personal"
+                          "personal",
+                          "folder"
                         ]
                       }
                     },
@@ -183422,7 +183433,8 @@
                           "type": "string",
                           "enum": [
                             "project",
-                            "personal"
+                            "personal",
+                            "folder"
                           ]
                         }
                       },
@@ -183463,7 +183475,8 @@
                         "type": "string",
                         "enum": [
                           "project",
-                          "personal"
+                          "personal",
+                          "folder"
                         ]
                       }
                     },

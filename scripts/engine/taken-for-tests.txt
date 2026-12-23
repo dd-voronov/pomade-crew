@@ -1,3 +1,4 @@
+CONTRIBUTING.md
 docs/architecture.md
 docs/card-authoring.md
 docs/contract.json

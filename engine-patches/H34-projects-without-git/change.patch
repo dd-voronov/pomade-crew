@@ -1,3 +1,137 @@
+diff --git a/docs/contract.json b/docs/contract.json
+index 4fbe2c6bde4a816ad9bf8f3cc6a7df1a14a472e4..701aab95704eb760dfcf744c858a280e082e0f27 100644
+--- a/docs/contract.json
++++ b/docs/contract.json
+@@ -3839,7 +3839,8 @@
+               "type": "string",
+               "enum": [
+                 "project",
+-                "personal"
++                "personal",
++                "folder"
+               ]
+             },
+             "origin": {
+@@ -6420,7 +6421,8 @@
+                 "type": "string",
+                 "enum": [
+                   "project",
+-                  "personal"
++                  "personal",
++                  "folder"
+                 ]
+               },
+               "origin": {
+@@ -9371,7 +9373,8 @@
+             "type": "string",
+             "enum": [
+               "project",
+-              "personal"
++              "personal",
++              "folder"
+             ]
+           },
+           "origin": {
+@@ -11840,7 +11843,8 @@
+             "type": "string",
+             "enum": [
+               "project",
+-              "personal"
++              "personal",
++              "folder"
+             ]
+           },
+           "origin": {
+@@ -25473,7 +25477,8 @@
+             "type": "string",
+             "enum": [
+               "project",
+-              "personal"
++              "personal",
++              "folder"
+             ]
+           },
+           "origin": {
+@@ -85842,7 +85847,8 @@
+                           "type": "string",
+                           "enum": [
+                             "project",
+-                            "personal"
++                            "personal",
++                            "folder"
+                           ]
+                         }
+                       },
+@@ -85883,7 +85889,8 @@
+                         "type": "string",
+                         "enum": [
+                           "project",
+-                          "personal"
++                          "personal",
++                          "folder"
+                         ]
+                       }
+                     },
+@@ -108061,7 +108068,8 @@
+                       "type": "string",
+                       "enum": [
+                         "project",
+-                        "personal"
++                        "personal",
++                        "folder"
+                       ]
+                     }
+                   },
+@@ -108102,7 +108110,8 @@
+                     "type": "string",
+                     "enum": [
+                       "project",
+-                      "personal"
++                      "personal",
++                      "folder"
+                     ]
+                   }
+                 },
+@@ -178574,7 +178583,8 @@
+                           "type": "string",
+                           "enum": [
+                             "project",
+-                            "personal"
++                            "personal",
++                            "folder"
+                           ]
+                         }
+                       },
+@@ -178615,7 +178625,8 @@
+                         "type": "string",
+                         "enum": [
+                           "project",
+-                          "personal"
++                          "personal",
++                          "folder"
+                         ]
+                       }
+                     },
+@@ -183422,7 +183433,8 @@
+                           "type": "string",
+                           "enum": [
+                             "project",
+-                            "personal"
++                            "personal",
++                            "folder"
+                           ]
+                         }
+                       },
+@@ -183463,7 +183475,8 @@
+                         "type": "string",
+                         "enum": [
+                           "project",
+-                          "personal"
++                          "personal",
++                          "folder"
+                         ]
+                       }
+                     },
 diff --git a/src/core/host.ts b/src/core/host.ts
 index e6adc7ef5ad2ede3bd6590f69e2032f7d2935be3..4671c63477e84c1e62e48a4147f125dc29d68ef2 100644
 --- a/src/core/host.ts

@@ -235,8 +235,8 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
     throw new Error(after.unclear ?? (merged.ok ? "pomade-git said that it landed, and it is not on main." : reasonOf(merged, into)));
   };
 
-  // One at a time over all projects: a landing takes about a second, and two in one repository would wait anyway.
-  let work: Promise<unknown> = (async () => {
+  /** What the last run left is looked at first: before that nobody can say what is on main. */
+  const looked = (async (): Promise<void> => {
     for (const note of noted())
       try {
         const { landed: done, unclear } = await settle(note);
@@ -245,6 +245,8 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
         say(`${note.branch}: a landing was cut off, and nobody can tell what became of it: ${String(error)}`);
       }
   })();
+  // One at a time over all projects: a landing takes about a second, and two in one repository would wait anyway.
+  let work: Promise<unknown> = looked;
   const next = <T>(what: () => Promise<T>): Promise<T> => {
     const done = work.then(what);
     work = done.catch(() => undefined);
@@ -253,6 +255,6 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
 
   return {
     land: (asked) => next(() => land(asked)),
-    landed: (repo) => landed(repo).catch((): EngineLanded[] => []),
+    landed: (repo) => looked.then(() => landed(repo)).catch((): EngineLanded[] => []),
   };
 }

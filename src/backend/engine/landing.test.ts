@@ -117,9 +117,10 @@ describe("cut off, and started again", () => {
     const sha = run(["rev-parse", "main"]);
     commit(repo, "draft.md", "Draft\n");
     const again = start();
+    // The first question after the start has the answer already.
+    expect(await again.landed(repo)).toEqual([{ head, sha, from }]);
     expect(await again.land(work)).toEqual({ sha, from });
     expect(count()).toBe(3);
-    expect(await again.landed(repo)).toEqual([{ head, sha, from }]);
   });
 
   test("after pomade-git ended: it landed, once, though nobody asks again", async () => {
@@ -131,7 +132,7 @@ describe("cut off, and started again", () => {
     await expect(start(unheard).land(work)).rejects.toThrow(CUT);
     const again = start();
     expect(await again.landed(repo)).toHaveLength(1);
-    await expect.poll(notes).toEqual([]);
+    expect(notes()).toEqual([]);
     expect(count()).toBe(2);
   });
 

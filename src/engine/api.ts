@@ -21,7 +21,7 @@ export const ENGINE_METHODS = {
   signIn: "account.signIn",
   /** `AccountCodeParams` → `AccountState`: the code the link's page showed. What came of it is told by the event. */
   code: "account.code",
-  /** No parameters → `AccountState`: gives up the sign-in under way; the login there was stays. */
+  /** No parameters → `AccountState`: gives up the sign-in under way, or one that failed; the login there was stays. */
   cancel: "account.cancel",
   /** No parameters → `AccountState`. Takes the login out of `Agents/Crew-agent` and nothing else. */
   signOut: "account.signOut",
@@ -33,13 +33,15 @@ export const ACCOUNT_CHANGED = "account.changed";
 /** The one account of every group's crew. Holds an e-mail: no caller writes it to a file, a log or an event. */
 export type AccountState = {
   /** `unknown`: Claude Code gave no answer, `problem` says why. */
-  login: { status: "signed-out" | "unknown" } | { status: "signed-in"; email?: string; organization?: string; plan?: string };
+  login: { status: "signed-out" } | { status: "unknown" } | { status: "signed-in"; email?: string; organization?: string; plan?: string };
   /** A sign-in is under way; `link` null until Claude Code gave it, `codeSent` once it has the code. */
   signingIn: { link: string | null; codeSent: boolean } | null;
   /** The login is there and Anthropic does not take it: only signing in again helps. */
   signInAgain: boolean;
   /** What the sessions of all groups were told, each limit once. Those whose reset has passed are gone. */
   limits: AccountLimitState[];
+  /** How many crewmates are in mid-turn, which a sign-out ends at once. No event tells of a change of this alone. */
+  crewmates: number;
   /** What went wrong last, a sentence for the Owner. */
   problem: string | null;
 };

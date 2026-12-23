@@ -24,6 +24,8 @@ export type CrewAgentOptions = {
   host: () => HostClient | undefined;
   /** Tells every engine that runs that another login is in the folder. */
   loginReplaced: () => void;
+  /** How many crewmates are in mid-turn. */
+  crewmates?: () => number;
   say: (words: string) => void;
 };
 
@@ -39,7 +41,7 @@ export type CrewAgent = {
   stop: () => void;
 };
 
-export function crewAgent({ workspace, openLogin, host, loginReplaced, say }: CrewAgentOptions): CrewAgent {
+export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates, say }: CrewAgentOptions): CrewAgent {
   const folder = join(workspace, AGENT_FOLDER);
   const instructions = crewInstructions({ workspace, agentFolder: folder, say });
   const account = crewAccount({
@@ -49,6 +51,7 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, say }: Cr
       models.forget();
       loginReplaced();
     },
+    ...(crewmates ? { crewmates } : {}),
   });
   const models = crewModels({ host, email: account.email, say });
   const own = agentFolder({ workspace, host, say });

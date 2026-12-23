@@ -90,7 +90,7 @@ export const LEFT_OUT_PARTS = {
     why: "Crew has no page of its settings where this is done.",
     actions: ["project-file-apply", "kept-job-forget", "purge", "crew-actions", "hooks", "diagnostics", "contribution", "sharing-ask"],
   },
-  home: { why: "Crew has no folder of a person's own runbooks and skills, and moves nothing in from another program.", actions: ["personal-resources", "runbook-copy"], runbooks: ["from-firstmate"] },
+  home: { why: "Crew's agents take no skills from the Owner's home, and Crew moves nothing in from another program.", actions: ["personal-resources"], runbooks: ["from-firstmate"] },
   feedback: { why: "It writes to Infinitary's makers.", commands: ["pomade-crew-feedback"], runbooks: ["feedback"] },
 } as const satisfies Record<string, Part>;
 

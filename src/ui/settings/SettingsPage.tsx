@@ -1,74 +1,148 @@
 import type { HostClient, JsonValue, SkillLocation } from "pomade-kit/sdk";
 import { type ReactElement, useEffect, useId, useState } from "react";
 
-import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
+import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, FIRST_MATE_MODEL_KEY, firstMatePickOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useSaved } from "../core/useSaved";
+import { useSessions } from "../core/useSessions";
 import { SKILL_TITLE, SkillWords } from "../SkillWords";
 import { CrewmateAgents } from "./CrewmateAgents";
 import { ModelLevels } from "./ModelLevels";
+import { Runbooks } from "./Runbooks";
 import styles from "./SettingsPage.module.css";
+import { SignIn } from "./SignIn";
+import { useAccount } from "./useAccount";
+import { useCrewLogin } from "./useCrewLogin";
 import { useProjectRoster } from "./useProjectRoster";
 
 const NAMES: Record<CardWidth, string> = { 560: "Regular, 560 px", 800: "Wide, 800 px" };
 
 /** Crew's settings, in its tab. */
 export function SettingsPage({ host }: { host: HostClient }): ReactElement {
-  const [width, saveWidth] = useCardWidth(host);
-  const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
-  const [savedAgents, saveAgents] = useSaved<JsonValue>(host, CREWMATE_AGENTS_KEY);
-  const roster = useProjectRoster(host);
-  const table = modelTableOf(savedTable);
-  const ticked = crewmateAgentsOf(savedAgents);
-  const [skill, setSkill] = useState<SkillLocation>();
-  const skillHeading = useId();
-  useEffect(() => {
-    let shown = true;
-    void host.info().then(({ skills }) => {
-      if (shown) setSkill(skills[0]);
-    });
-    return () => {
-      shown = false;
-    };
-  }, [host]);
+  const sessions = useSessions(host);
+  if (sessions === "own") return <OwnSettings host={host} />;
   return (
     <main className={styles.page}>
       <header className={styles.head}>
         <h1>Crew settings</h1>
       </header>
-      <div className={styles.body}>
-        {savedTable !== undefined && savedAgents !== undefined && (
-          <>
-            <ModelLevels table={table} ticked={ticked} roster={roster} onPick={(level, pick) => saveTable(withPick(table, level, pick))} />
-            {/* How long the list of agents is comes with the answer: what stands below waits, so nothing moves. */}
-            {roster && (
-              <>
-                <CrewmateAgents ticked={ticked} roster={roster} onTick={saveAgents} />
-                <fieldset className={styles.setting}>
-                  <legend>Card width</legend>
-                  <div className={styles.choices}>
-                    {CARD_WIDTHS.map((each) => (
-                      <label key={each} className={styles.choice}>
-                        <input type="radio" name="width" checked={width === each} onChange={() => saveWidth(each)} />
-                        {NAMES[each]}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                {skill && (
-                  <section className={styles.setting} aria-labelledby={skillHeading}>
-                    <h2 id={skillHeading}>{SKILL_TITLE}</h2>
-                    <p className={styles.words}>
-                      <SkillWords skill={skill} />
-                    </p>
-                  </section>
-                )}
-              </>
-            )}
-          </>
-        )}
+      <div className={styles.body}>{sessions && <TerminalSettings host={host} />}</div>
+    </main>
+  );
+}
+
+const PAGES = [
+  ["general", "General"],
+  ["runbooks", "Runbooks"],
+] as const;
+
+/** Of a crew that works in its own sessions. */
+function OwnSettings({ host }: { host: HostClient }): ReactElement {
+  const [shown, setShown] = useState<(typeof PAGES)[number][0]>("general");
+  return (
+    <main className={styles.page}>
+      <header className={styles.head}>
+        <h1>Crew settings</h1>
+        <div className={styles.pages}>
+          {PAGES.map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={shown === id} onClick={() => setShown(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      </header>
+      {/* Each page begins at its top. */}
+      <div key={shown} className={styles.body}>
+        {shown === "general" ? <OwnGeneral host={host} /> : <Runbooks host={host} />}
       </div>
     </main>
+  );
+}
+
+function OwnGeneral({ host }: { host: HostClient }): ReactElement | null {
+  const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
+  const [savedMate, saveMate] = useSaved<JsonValue>(host, FIRST_MATE_MODEL_KEY);
+  const account = useAccount(host);
+  const roster = useProjectRoster(host);
+  const login = useCrewLogin(host, account.state, roster);
+  // How tall the sign-in is comes with its answer: what stands below waits, so nothing moves.
+  if (savedTable === undefined || savedMate === undefined || !account.state) return <SignIn account={account} />;
+  const table = modelTableOf(savedTable);
+  return (
+    <>
+      <SignIn account={account} />
+      <ModelLevels
+        table={table}
+        ticked={login?.agents ?? []}
+        roster={roster}
+        onPick={(level, pick) => saveTable(withPick(table, level, pick))}
+        own={{ firstMate: firstMatePickOf(savedMate, table), onFirstMate: saveMate, login }}
+      />
+      <Width host={host} />
+    </>
+  );
+}
+
+/** Of a crew that works in Pomade's terminals. */
+function TerminalSettings({ host }: { host: HostClient }): ReactElement | null {
+  const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
+  const [savedAgents, saveAgents] = useSaved<JsonValue>(host, CREWMATE_AGENTS_KEY);
+  const roster = useProjectRoster(host);
+  if (savedTable === undefined || savedAgents === undefined) return null;
+  const table = modelTableOf(savedTable);
+  const ticked = crewmateAgentsOf(savedAgents);
+  return (
+    <>
+      <ModelLevels table={table} ticked={ticked} roster={roster} onPick={(level, pick) => saveTable(withPick(table, level, pick))} />
+      {/* How long the list of agents is comes with the answer: what stands below waits, so nothing moves. */}
+      {roster && (
+        <>
+          <CrewmateAgents ticked={ticked} roster={roster} onTick={saveAgents} />
+          <Width host={host} />
+          <Skill host={host} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Width({ host }: { host: HostClient }): ReactElement {
+  const [width, saveWidth] = useCardWidth(host);
+  return (
+    <fieldset className={styles.setting}>
+      <legend>Card width</legend>
+      <div className={styles.choices}>
+        {CARD_WIDTHS.map((each) => (
+          <label key={each} className={styles.choice}>
+            <input type="radio" name="width" checked={width === each} onChange={() => saveWidth(each)} />
+            {NAMES[each]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Skill({ host }: { host: HostClient }): ReactElement | null {
+  const [skill, setSkill] = useState<SkillLocation>();
+  const heading = useId();
+  useEffect(() => {
+    let current = true;
+    void host.info().then(({ skills }) => {
+      if (current) setSkill(skills[0]);
+    });
+    return () => {
+      current = false;
+    };
+  }, [host]);
+  if (!skill) return null;
+  return (
+    <section className={styles.setting} aria-labelledby={heading}>
+      <h2 id={heading}>{SKILL_TITLE}</h2>
+      <p className={styles.words}>
+        <SkillWords skill={skill} />
+      </p>
+    </section>
   );
 }

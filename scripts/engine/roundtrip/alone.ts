@@ -2,13 +2,17 @@
 // connection it tried is listed. Then what Crew leaves out of the engine is looked at: it must hold nothing.
 
 import { execFile } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 
-import { answerBy, connectionsTried, expect, finish, projectFolder, projects, reposOf, running, say, seen, startEngines, until, workspace } from "./place.ts";
+import type { JsonValue } from "pomade-kit/protocol";
+
+import { crewRunbooks } from "../../../src/backend/engine/runbooks.ts";
+import { RUNBOOK_METHODS, type RunbookLists } from "../../../src/engine/runbooks.ts";
+import { answerBy, built, connectionsTried, expect, finish, projectFolder, projects, reposOf, running, say, seen, startEngines, until, workspace } from "./place.ts";
 
 const REMOTE = "https://github.com/nora/bakery.git";
 const DAY = 24 * 60 * 60_000;
@@ -20,8 +24,24 @@ projectFolder("Projects/Bakery")("remote", "add", "origin", REMOTE);
 projects.push({ id: "p-quiz", name: "QuizLab", root: "Projects/QuizLab", groupId: "g-one" }, { id: "p-bakery", name: "Bakery", root: "Projects/Bakery", groupId: "g-two" });
 answerBy(() => ({ role: "other", say: "Noted." }));
 
-const engines = await startEngines(["g-one", "g-two"], () => ({ firstmate: () => ({}), crewmate: () => undefined }));
+const runbooks = crewRunbooks({ workspace, ownFolder: "Agents/Crew-agent/runbooks", builtIn: join(built, "resources/self-source/resources/runbooks"), ask: (request, args) => engines.ask(request, args), changed: () => undefined, say });
+const engines = await startEngines(["g-one", "g-two"], () => ({ firstmate: () => ({}), crewmate: () => undefined }), { runbooks: runbooks.forEngine });
 await until("each engine has its project", 20, async () => (await reposOf("g-one")).length === 1 && (await reposOf("g-two")).length === 1);
+
+const settings = async (method: keyof typeof RUNBOOK_METHODS, params: JsonValue = null) => (await runbooks.handlers[RUNBOOK_METHODS[method]]?.(params)) as unknown;
+const isOn = async (group: string, id: string) => ((await running.get(group)?.ask("inf:settings:runbooks:get", [])) as { id: string; enabled: boolean }[]).find((each) => each.id === id)?.enabled;
+const { builtIn, notYet, own } = (await settings("list")) as RunbookLists;
+expect("the settings have eleven runbooks, seven of them on, and none of the Owner's own", builtIn.length === 11 && builtIn.filter(({ on }) => on).length === 7 && notYet.length === 7 && own.length === 0);
+await settings("set", { id: "heartbeat", on: true });
+expect("one turned on in the settings is on in every group", (await isOn("g-one", "heartbeat")) === true && (await isOn("g-two", "heartbeat")) === true);
+await settings("set", { id: "heartbeat", on: false });
+expect("one that is not in Crew yet stays off", (await running.get("g-two")?.ask("inf:settings:runbooks:set", ["programs", true]).then(() => false, () => true)) === true && (await isOn("g-one", "programs")) === false);
+await running.get("g-two")?.ask("inf:settings:runbooks:copy", ["testing", "phone", "Testing on a phone"]);
+await running.get("g-two")?.ask("inf:settings:runbooks:set", ["phone", true]);
+expect("a group's copy of one serves the other group in its place", (await isOn("g-one", "phone")) === true && (await isOn("g-one", "testing")) === false && ((await settings("list")) as RunbookLists).own[0]?.on === true);
+const { path } = (await settings("text", { id: "phone" })) as { path: string };
+expect("its text can be read", readFileSync(join(workspace, path), "utf8").startsWith("# Testing on a phone\n"));
+
 for (const engine of running.values()) await engine.ask("inf:converse", ["Good night."]);
 await wait(5000);
 const { fired, waiting } = await jumpClock(8 * DAY, 10 * 60_000);

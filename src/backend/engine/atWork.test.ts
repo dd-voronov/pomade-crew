@@ -94,3 +94,12 @@ it("says a refusal once, and asks again when the work changes", async () => {
   await vi.waitFor(() => expect(fake.powerHold).not.toBeNull());
   expect(said).toHaveLength(1);
 });
+
+it("counts the crewmates in mid-turn, and no first mate", async () => {
+  const { work } = await connected();
+  work.heard(() => QUIZ, { turns: [crewmate, { lane: "firstmate" }], background: false });
+  work.heard(() => SHOP, { turns: [crewmate], background: true });
+  expect(work.crewmates()).toBe(2);
+  work.heard(() => SHOP, undefined);
+  expect(work.crewmates()).toBe(1);
+});

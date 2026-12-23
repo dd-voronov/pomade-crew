@@ -50,13 +50,13 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `strip.setBadge` | the count on the icon | none |
 | UI | `tabs.openApp`, `tabs.close` | a card or the settings in the tab; the empty tab gives way | none |
 | UI | `pictures.show`, `tabs.openFile` | a card's picture large, or in a tab | `tabs.open` |
-| UI | `tabs.openFile` | a file named on a card, in the project that owns it | `tabs.open` |
-| UI | `tabs.openLink` | a link in a card's body | `tabs.open` |
-| UI | `files.reveal` | "Show in files" for a card file Crew cannot read | `files.read` |
+| UI | `tabs.openFile` | a file named on a card, in the project that owns it; a runbook's text | `tabs.open` |
+| UI | `tabs.openLink` | a link in a card's body; Claude's page of the crew's sign-in | `tabs.open` |
+| UI | `files.reveal` | "Show in files" for a card file Crew cannot read; the folder of the Owner's own runbooks | `files.read` |
 | UI | `state.get`, `state.set`, `state.changed` | the settings, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
-| UI | `apps.call` of `pomade-agents`: `roster.options`; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
-| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed` and `directions.changed` | Crew's API and its events | none |
+| UI | `apps.call` of `pomade-agents`: `roster.options`, and `limits.list` for the agents on the crew's own account; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
+| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed` and `runbooks.changed` | Crew's API and its events | none |
 | backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, whether an agent is at work in the folder of a project without git, and what a crewmate does now, also every 30 seconds for its times | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in; the groups and their projects | `project.read` |
 | backend | `project.created`, `project.updated`, `project.renamed`, `project.removed` | the groups are read again ([modules/groups](modules/groups.md)) | none |
@@ -113,8 +113,8 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
-| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), and the backend that runs them (`own.ts`) |
+| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -282,7 +282,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   none (`agentFolder.ts`).
 - **Sign-in:** `account.signIn` answers with a link, `account.code` takes the code its page shows, `account.cancel` gives up,
   `account.signOut` takes out the login alone, and `account.read` tells the state (`account.ts`). Claude Code does it by its own
-  commands and keeps the login; no code of Crew's reads it. After a change every engine drops what stood on the old login. The
+  commands and keeps the login; no code of Crew's reads it. A sign-in that began or failed is told at once, and
+  `account.cancel` also puts away the word of one that failed. After a change every engine drops what stood on the old login. The
   event `account.changed` carries nothing. The e-mail is in memory and in the answer, never in a file or a log.
 - **Instructions** (`instructions.ts`; patch `H04`): the `CLAUDE.md` of the crew's folder, of the workspace, of the folders on
   the way and of the project, in this order, with their `@imports` to four hops and none from code; `AGENTS.md` where a
@@ -293,9 +294,23 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   that follows Hard until it is saved. Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
   Crew finds the account by its e-mail in `limits.list` and calls `models.choose` with the agents on it. A used-up model
   counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself within
-  two minutes of the reset or of the limit's lift. When that app is off, silent or does not know the account, the table alone holds.
+  two minutes of the reset or of the limit's lift. The first mates run on Normal's model and effort meanwhile, unless that is used up too
+  (patch `H71`). When that app is off, silent or does not know the account, the table alone holds.
+- **Runbooks** (`runbooks.ts`; patch `H70`): one choice for all groups. The switches are in `Apps/pomade-crew/runbooks.json`, each
+  that was ever turned; the Owner's own runbooks are folders in `Agents/Crew-agent/runbooks/`. An engine that runs lists them and
+  turns them, for the settings (`runbooks.list`, `runbooks.set`) as for a first mate's `app_change`, and the others hear of it; the
+  event `runbooks.changed` tells the screens and carries nothing. Those not in Crew yet stay off whoever asks: the ones the
+  catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
+  page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it. While no engine runs, `runbooks.list` answers null.
 - **Limits** (patch `H08`): what a session is told of the account goes to the engines of all groups, also to one that
   starts later, and stands once in `account.read` until its reset or another login.
+
+### The settings
+
+The settings learn from `engine.state` whose sessions the crew works in (`src/ui/core/useSessions.ts`): only the backend with
+engines answers it. Then they have two pages. General has the crew's sign-in in place of the agents for crewmates, and the
+first mates' row above the levels; the limits beside the models are those of the agents on the crew's account, found
+by its e-mail as before a start. Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
 
 ### Landing
 

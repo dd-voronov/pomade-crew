@@ -86,10 +86,20 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
     lastSaid = words;
   };
 
+  /** The models with nothing left, by the last word on them. */
+  let spent: ReadonlySet<string> = new Set();
+  /** The first mate's own row, or Normal's while its model is used up. */
+  const matePick = () => {
+    const { levels, firstmate } = models.table();
+    return spent.has(firstmate.model) && !spent.has(levels.medium.model)
+      ? levels.medium
+      : firstmate;
+  };
+
   const apply = (): void => {
     if (!core) return;
     const { slots, settings, firstmate } = core.services;
-    const { levels, firstmate: pick } = models.table();
+    const { levels } = models.table();
     const { models: listed, byName } = slots.view();
     const served = [...listed, ...byName].flatMap(({ provider, id }) =>
       provider === CLAUDE_PROVIDER_ID ? [id] : [],
@@ -116,7 +126,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
         if (now !== choice) slots.setReasoning(key, level, choice);
       }
     }
-    const mate = servedFor(pick.model, served);
+    const mate = servedFor(matePick().model, served);
     const now = settings.getFirstmateModel();
     if (mate !== undefined && (now?.provider !== CLAUDE_PROVIDER_ID || now.id !== mate))
       void firstmate
@@ -179,6 +189,8 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
       const room = await models.room();
       // With nobody to tell, the table alone holds.
       closed = room?.closed;
+      spent = new Set(room?.used.map(({ model }) => model));
+      apply();
       if (!room || !core) return;
       if (lay(room, core.hear)) laid = readAgain(core.services.quota);
       // Also for one that laid nothing: the readings may not have yet what another did.
@@ -193,7 +205,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
       ready,
       refuses: () => closed,
       levels: (asked) => [asked, ...models.table().fallback[asked]],
-      firstmateEffort: () => effortOf(models.table().firstmate.effort),
+      firstmateEffort: () => effortOf(matePick().effort),
     },
     follow(services, hear, inside) {
       core = { services, hear };

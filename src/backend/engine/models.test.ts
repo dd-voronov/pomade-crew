@@ -3,9 +3,9 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../../tasks/models.ts";
-import { MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
+import { LIMITS_LIST, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
 import { agentsApp, refusal } from "../agentsApp.fixture.ts";
-import { crewModels, LIMITS_LIST } from "./models.ts";
+import { crewModels } from "./models.ts";
 
 function world() {
   const agents = agentsApp();
@@ -47,6 +47,13 @@ describe("the crew's table", () => {
     await models.room();
     expect(models.table()).toMatchObject({ levels: { high: { model: "opus" } }, firstmate: { model: "sonnet", effort: "low" } });
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks about the first mates' model as well, where no level has it", async () => {
+    const { agents, models, state } = world();
+    state[FIRST_MATE_MODEL_KEY] = { model: "haiku", effort: "low" };
+    agents.answers = { haiku: [refusal("used-up")] };
+    expect(await models.room()).toEqual({ used: [{ model: "haiku", resetsAt: null }] });
   });
 });
 

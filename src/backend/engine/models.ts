@@ -7,10 +7,7 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import type { EngineModels, EngineRoom } from "../../engine/contract.ts";
 import { FALLBACK, FIRST_MATE_MODEL_KEY, firstMatePickOf, LEVELS, MODEL_TABLE_KEY, modelTableOf } from "../../tasks/models.ts";
-import { AGENTS_APP, isChoice, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
-
-/** The Agents app's accounts with their limits: no parameters → `{ accounts }`. */
-export const LIMITS_LIST = "limits.list";
+import { AGENTS_APP, agentsOnAccount, isChoice, LIMITS_LIST, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
 
 /** One answer serves the starts of all groups for this long. */
 const HOLDS_MS = 5000;
@@ -31,11 +28,6 @@ export type CrewModels = EngineModels & {
   /** What the Agents app said is out of date: the engines ask again, so that work waiting for a limit starts. */
   forget: () => void;
 };
-
-type Account = { provider: string; email: string; agents: string[] };
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const isAccount = (value: unknown): value is Account =>
-  isObject(value) && typeof value.provider === "string" && typeof value.email === "string" && Array.isArray(value.agents) && value.agents.every((agent) => typeof agent === "string");
 
 export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptions): CrewModels {
   const tableOf = (levels: JsonValue | null, firstMate: JsonValue | null): ReturnType<EngineModels["table"]> => {
@@ -68,16 +60,13 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
 
   const ask = async (): Promise<EngineRoom | undefined> => {
     const pomade = host();
-    const whose = (await email())?.toLowerCase();
+    const whose = await email();
     if (!pomade || whose === undefined) return undefined;
     const call = (method: string, params: JsonValue): Promise<JsonValue> => pomade.apps.call(AGENTS_APP, method, params, { timeoutMs: ANSWER_WITHIN_MS });
-    const listed = await call(LIMITS_LIST, null);
-    const accounts = isObject(listed) && Array.isArray(listed.accounts) ? listed.accounts.filter(isAccount) : [];
-    const [same, another] = accounts.filter((each) => each.provider === "claude" && each.email.toLowerCase() === whose);
-    // Of two organisations with one e-mail, nobody can tell which is the crew's.
-    if (!same || another || same.agents.length === 0) return undefined;
-    const models = [...new Set(LEVELS.map((level) => table.levels[level].model))];
-    const choices = await Promise.all(models.map(async (model) => ({ model, choice: await call(MODELS_CHOOSE, { model, agents: same.agents }) })));
+    const agents = agentsOnAccount(await call(LIMITS_LIST, null), whose);
+    if (agents.length === 0) return undefined;
+    const models = [...new Set([...LEVELS.map((level) => table.levels[level].model), table.firstmate.model])];
+    const choices = await Promise.all(models.map(async (model) => ({ model, choice: await call(MODELS_CHOOSE, { model, agents }) })));
     const room: EngineRoom = { used: [] };
     for (const { model, choice } of choices) {
       if (!isChoice(choice)) throw new Error("its answer cannot be read");

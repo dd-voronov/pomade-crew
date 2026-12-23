@@ -1,0 +1,116 @@
+/* The settings' page of runbooks. */
+
+.count {
+  margin-left: 6px;
+  color: var(--text-faint);
+  font-weight: var(--fw-normal);
+}
+
+.failed {
+  max-width: 760px;
+  margin: 0 0 var(--space-4);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.book {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+}
+
+.book + .book,
+.book + .folder {
+  border-top: 1px solid var(--border);
+}
+
+.book > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.book b {
+  font-weight: var(--fw-medium);
+}
+
+.book[data-locked] b {
+  color: var(--text-muted);
+}
+
+.about {
+  max-width: 520px;
+  margin: 1px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+  text-wrap: pretty;
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 28px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(12px);
+}
+
+.switch[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.folder > :first-child {
+  flex: 1;
+  min-width: 130px;
+}
+
+.folder > button {
+  margin-left: auto;
+}
+
+.example {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}

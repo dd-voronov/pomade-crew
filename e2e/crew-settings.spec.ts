@@ -1,0 +1,229 @@
+// The settings of a crew that works in its own sessions.
+
+import { expect, test } from "@playwright/test";
+
+import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
+import { type CrewSettings, GOOD_CODE, NORA, REFUSAL, SIGN_IN_PAGE, withCrewSettings } from "./support/crewSettings";
+import { aMoment } from "./support/pace";
+
+const signIn = ({ settings }: CrewSettings) => settings.getByRole("region", { name: "The crew’s sign-in" });
+
+test("the crew's sign-in stands in the place of the agents for crewmates, and says who is signed in", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      await expect(signIn(window)).toContainText("Signed in as nora@example.com");
+      await expect(signIn(window)).toContainText("Claude Max");
+      await expect(window.settings.getByRole("group", { name: "Card width" })).toBeVisible();
+      await expect(window.settings.getByText("Agents for crewmates")).toHaveCount(0);
+      expect(JSON.stringify(window.fake.state)).not.toContain(NORA.email);
+    },
+    { who: NORA },
+  );
+});
+
+test("the Owner signs in: Claude's page, then the code it shows", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const section = signIn(window);
+    await expect(section).toContainText("Not signed in");
+    await expect(section).toContainText("The crew waits until you sign in.");
+    await section.getByRole("button", { name: "Sign in" }).click();
+    const opens = section.getByRole("button", { name: "Open the page" });
+    await expect(opens).toBeDisabled();
+    window.goOn();
+    await opens.click();
+    await expect.poll(() => window.fake.openedLinks).toMatchObject([{ url: SIGN_IN_PAGE }]);
+    const code = section.getByLabel("The code");
+    await expect(section.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    await code.fill(` ${GOOD_CODE} `);
+    await code.press("Enter");
+    await expect(section.getByRole("button", { name: "Signing in…" })).toBeDisabled();
+    window.goOn();
+    await expect(section).toContainText("Signed in as nora@example.com");
+  });
+});
+
+test("a refused code stays with the reason until a new one is asked for, whose page then opens", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const section = signIn(window);
+    await section.getByRole("button", { name: "Sign in" }).click();
+    await expect(section.getByRole("button", { name: "Open the page" })).toBeVisible();
+    window.goOn();
+    await section.getByLabel("The code").fill("old-code");
+    await section.getByRole("button", { name: "Sign in" }).click();
+    await expect(section.getByRole("button", { name: "Signing in…" })).toBeVisible();
+    await expect(section.getByLabel("The code")).toHaveValue("old-code");
+    window.goOn();
+    await expect(section.getByRole("alert")).toContainText(`Claude did not take this code. A code works once, for a few minutes.Claude Code says: ${REFUSAL}`);
+    await expect(section.getByLabel("The code")).toHaveValue("old-code");
+    expect(window.fake.openedLinks).toEqual([]);
+    await section.getByRole("button", { name: "Get a new code" }).click();
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    window.goOn();
+    await expect.poll(() => window.fake.openedLinks).toMatchObject([{ url: SIGN_IN_PAGE }]);
+    await expect(section.getByLabel("The code")).toHaveValue("");
+    await section.getByRole("button", { name: "Cancel" }).click();
+    await expect(section).toContainText("Not signed in");
+    await expect(section.getByRole("alert")).toHaveCount(0);
+  });
+});
+
+test("signing out asks first, says who stops, and tells when Claude Code did not do it", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const section = signIn(window);
+      await expect(section).toContainText("Signed in as");
+      window.claude.crewmates = 5;
+      await section.getByRole("button", { name: "Sign out" }).click();
+      await expect(section).toContainText("5 crewmates stop at once. Their work is kept.");
+      await section.getByRole("button", { name: "Cancel" }).click();
+      await expect(section).toContainText("Signed in as nora@example.com");
+      window.claude.stuck = true;
+      for (const words of ["Claude Code did not sign out. Try again.", "Not signed in"]) {
+        await section.getByRole("button", { name: "Sign out" }).click();
+        await aMoment(page);
+        await section.getByRole("button", { name: "Sign out" }).click();
+        await expect(section).toContainText(words);
+        window.claude.stuck = false;
+        await aMoment(page);
+      }
+    },
+    { who: NORA },
+  );
+});
+
+test("a sign-in Claude no longer takes and a limit that is used up are said", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const section = signIn(window);
+      await expect(section).toContainText("Claude Max");
+      window.account.heard({ kind: "reading", about: "five_hour", refused: true, whole: {} });
+      await expect(section).toContainText("The 5-hour limit is used up");
+      window.account.heard({ kind: "cut-off", about: "signed_out", refused: true, whole: {} });
+      await expect(section).toContainText("Sign in again");
+      await expect(section).toContainText("Claude no longer takes the sign-in of nora@example.com.");
+      await expect(section.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    },
+    { who: NORA },
+  );
+});
+
+test("when Claude Code does not say who is signed in, the page says so and asks again at a press", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const section = signIn(window);
+      await expect(section).toContainText("Signed in as");
+      window.claude.silent = true;
+      window.claude.who = undefined;
+      await section.getByRole("button", { name: "Sign out" }).click();
+      await aMoment(page);
+      await section.getByRole("button", { name: "Sign out" }).click();
+      await expect(section).toContainText("Nobody can tell who is signed in");
+      await expect(section).toContainText("Claude Code did not say who is signed in.");
+      window.claude.silent = false;
+      await section.getByRole("button", { name: "Try again" }).click();
+      await expect(section).toContainText("Not signed in");
+    },
+    { who: NORA },
+  );
+});
+
+test("the first mates have a row of their own beside the levels, which follows Hard until it is set", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async ({ fake, settings }) => {
+      const models = settings.getByRole("region", { name: "Models" });
+      const mate = models.getByRole("group", { name: "First mate" });
+      await expect(models.getByRole("group")).toHaveCount(5);
+      await expect(mate).toContainText("Talks with you and leads the crew");
+      await expect(mate.getByLabel("Model for First mate")).toHaveValue("fable");
+      await expect(mate).toContainText("38% left");
+      await expect(models).not.toContainText(" on claude");
+      await models.getByLabel("Model for Hard").selectOption("opus");
+      await expect(mate.getByLabel("Model for First mate")).toHaveValue("opus");
+      await mate.getByLabel("Model for First mate").selectOption("sonnet");
+      await mate.getByLabel("Reasoning for First mate").selectOption("high");
+      await expect.poll(() => fake.state[FIRST_MATE_MODEL_KEY]).toEqual({ model: "sonnet", effort: "high" });
+      expect(fake.state[MODEL_TABLE_KEY]).toMatchObject({ high: [{ model: "opus" }] });
+      await expect(models.getByLabel("Model for Hard")).toHaveValue("opus");
+    },
+    { who: NORA },
+  );
+});
+
+test("without a login nothing starts, and the models can still be chosen", async ({ page }) => {
+  await withCrewSettings(page, async ({ settings }) => {
+    const row = settings.getByRole("group", { name: "First mate" });
+    await expect(row).toContainText("No start");
+    await expect(row).toContainText("not signed in");
+    await expect(row.getByLabel("Model for First mate")).toBeEnabled();
+  });
+});
+
+const openRunbooks = async ({ settings }: CrewSettings) => {
+  await settings.getByRole("button", { name: "Runbooks" }).click();
+};
+
+test("the page of runbooks turns one for all groups, and follows a first mate that turns one", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine } = window;
+    await openRunbooks(window);
+    const builtIn = settings.getByRole("region", { name: "Built in" });
+    await expect(builtIn).toContainText("7 of 11 on");
+    await builtIn.getByRole("switch", { name: "Heartbeat" }).click();
+    await expect(builtIn.getByRole("switch", { name: "Heartbeat" })).toBeChecked();
+    await expect(builtIn).toContainText("8 of 11 on");
+    engine.set("testing", false);
+    await expect(builtIn.getByRole("switch", { name: "Testing rules" })).not.toBeChecked();
+  });
+});
+
+test("a runbook that is not in Crew yet stays off and says why; one with a text shows it", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, fake } = window;
+    await openRunbooks(window);
+    const notYet = settings.getByRole("region", { name: "Not in Crew yet" });
+    const batches = notYet.getByRole("switch", { name: "Batched pull requests" });
+    await expect(notYet.getByRole("switch")).toHaveCount(7);
+    await expect(notYet.getByRole("button", { name: /^View / })).toHaveCount(3);
+    await batches.hover();
+    await expect(settings.getByRole("tooltip")).toHaveText("Left for a later version.");
+    await batches.dispatchEvent("click");
+    await expect(batches).not.toBeChecked();
+    await expect(batches).toHaveAccessibleDescription("Left for a later version.");
+    await settings.getByRole("button", { name: "View Testing rules" }).click();
+    await expect.poll(() => fake.openedTabs).toMatchObject([{ path: "Apps/pomade-crew/engine/.pomade/runbooks/testing/Testing rules.md" }]);
+  });
+});
+
+test("the Owner's own runbooks have switches too, and one that cannot be read says why", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine, fake } = window;
+    engine.own.push({ id: "phone", name: "Testing on a phone", description: "Tests on a phone as well.", source: "personal" }, { id: "unreadable:x", name: "broken", description: "", source: "personal", error: "Check runbook.json: its fields could not be read." });
+    await openRunbooks(window);
+    const yours = settings.getByRole("region", { name: "Yours" });
+    await expect(yours).toContainText("1 of 2 on");
+    await yours.getByRole("switch", { name: "Testing on a phone" }).click();
+    await expect(yours).toContainText("0 of 2 on");
+    await expect(yours).toContainText("Check runbook.json: its fields could not be read.");
+    await yours.getByRole("button", { name: "Open folder" }).click();
+    await expect.poll(() => fake.reveals).toMatchObject([{ path: "Agents/Crew-agent/runbooks" }]);
+  });
+});
+
+test("the runbooks wait for the crew to start, and a switch that did not turn says why", async ({ page }) => {
+  await withCrewSettings(page, async (window) => {
+    const { settings, engine } = window;
+    engine.runs = false;
+    await openRunbooks(window);
+    await expect(settings.getByText("The runbooks show here once the crew has started.")).toBeVisible();
+    engine.runs = true;
+    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("No runbooks of your own");
+    engine.runs = false;
+    await settings.getByRole("switch", { name: "Heartbeat" }).click();
+    await expect(settings.getByRole("alert")).toContainText("Heartbeat was not turned on: No group's engine runs now.");
+  });
+});

@@ -32,7 +32,7 @@ function world(signedIn?: EngineSignedIn) {
   const open = vi.fn(() => Promise.resolve(login));
   const changed = vi.fn();
   const loginReplaced = vi.fn();
-  const account = crewAccount({ open, changed, loginReplaced, now: () => at.now });
+  const account = crewAccount({ open, changed, loginReplaced, crewmates: () => 2, now: () => at.now });
   const ask = async (method: string, params: JsonValue = null): Promise<AccountState> => (await account.handlers[method]?.(params, { from: "pomade-crew" })) as unknown as AccountState;
   return { at, open, changed, loginReplaced, account, ask };
 }
@@ -43,7 +43,7 @@ describe("the crew's one account", () => {
   it("says who is signed in, and asks Claude Code once", async () => {
     const { at, account, ask, open } = world(NORA);
     expect(open).not.toHaveBeenCalled();
-    expect(await ask(ENGINE_METHODS.account)).toEqual({ login: { status: "signed-in", ...NORA }, signingIn: null, signInAgain: false, limits: [], problem: null });
+    expect(await ask(ENGINE_METHODS.account)).toEqual({ login: { status: "signed-in", ...NORA }, signingIn: null, signInAgain: false, limits: [], crewmates: 2, problem: null });
     expect(await account.email()).toBe("nora@example.com");
     expect(at.reads).toBe(1);
     expect(await world().ask(ENGINE_METHODS.account)).toMatchObject({ login: { status: "signed-out" } });
@@ -59,7 +59,10 @@ describe("the crew's one account", () => {
 
   it("is signed in to by a link and a code, and every engine learns of it", async () => {
     const { ask, loginReplaced, changed } = world();
-    expect(await ask(ENGINE_METHODS.signIn)).toMatchObject({ signingIn: { link: LINK, codeSent: false } });
+    const signingIn = ask(ENGINE_METHODS.signIn);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(await ask(ENGINE_METHODS.account)).toMatchObject({ signingIn: { link: null } });
+    expect(await signingIn).toMatchObject({ signingIn: { link: LINK, codeSent: false } });
     // A second screen joins the sign-in there is, and reading waits for nothing.
     expect(await ask(ENGINE_METHODS.signIn)).toMatchObject({ signingIn: { link: LINK } });
     expect(await ask(ENGINE_METHODS.account)).toMatchObject({ signingIn: { link: LINK } });
@@ -76,6 +79,7 @@ describe("the crew's one account", () => {
     await ask(ENGINE_METHODS.signIn);
     await ask(ENGINE_METHODS.code, { code: "bad" });
     await vi.waitFor(async () => expect(await ask(ENGINE_METHODS.account)).toMatchObject({ signingIn: null, problem: "Claude Code did not take the code." }));
+    expect(await ask(ENGINE_METHODS.cancel)).toMatchObject({ problem: null });
     await ask(ENGINE_METHODS.signIn);
     expect(await ask(ENGINE_METHODS.cancel)).toMatchObject({ login: { status: "signed-out" }, signingIn: null, problem: null });
     expect(loginReplaced).not.toHaveBeenCalled();

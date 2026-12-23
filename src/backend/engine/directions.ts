@@ -17,6 +17,7 @@ const WORDS = [
   "One you save without from is new: it guides work at once, is no yes, and waits for the captain, who keeps or dismisses it on their screen. Do not save again what they turned down.",
   "One with authority instruction is approved: revise or retire it only with from.",
   "scope also takes group: every crewmate of this group. everywhere is every group.",
+  "A merge under a direction is yours to name: once the crewmate's merge card is open, settle_task with the direction's id as direction. You judge what its words ask of the work; the app checks that the captain approved them, that they reach the project, the ratings they name, and that no other direction says to ask.",
   "until is not kept here: retire the direction yourself once it is over.",
 ].join(" ");
 

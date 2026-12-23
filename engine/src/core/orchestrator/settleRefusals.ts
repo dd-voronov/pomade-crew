@@ -1,6 +1,6 @@
 import type { RiskDeclaration } from "@shared/cards";
 import { HERE } from "@shared/deviceNames";
-import { fixedHoldWords, overridePasses, softHoldWords } from "@shared/holds";
+import { fixedHoldWords, overridePasses, softHoldWords, standingOverride } from "@shared/holds";
 import { inLanguage } from "@shared/i18n/current";
 import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import { opensPullRequest } from "@shared/repos";
@@ -11,7 +11,7 @@ import { answerAsks } from "../storage/decisionStore";
 import type { MergeAuthorization, TaskRecord } from "../storage/taskRecords";
 import type { SettleRefusal, SettleWay } from "../tasks/taskGraph";
 import { draftMergeHoldWords, mergeHandoff } from "./draftHandoff";
-import { chosenByCaptain, type HostMergeRules } from "./hostMerges";
+import { chosenByCaptain, type HostMerge, type HostMergeRules } from "./hostMerges";
 import {
   approvableOffer,
   candidateHead,
@@ -38,19 +38,53 @@ export type MergeScope = {
   risk?: RiskDeclaration;
 };
 
-/** Why the host's rules leave this merge to the captain (`HostMergeRules`). */
+/** The merge as the host's rules read it. */
+export function hostMergeOf(
+  host: Pick<RefusalHost, "tasks" | "repos">,
+  record: TaskRecord,
+  scope?: Pick<MergeScope, "risk">,
+): HostMerge {
+  const ratings = scope && "risk" in scope ? scope.risk : record.delivery?.risk?.declared;
+  return {
+    project: (record.repoId && host.repos.get(record.repoId)?.path) || "",
+    ...(ratings ? { ratings } : {}),
+    chosen: chosenByCaptain(host.tasks.policiesOf(record)?.autonomy),
+  };
+}
+
+/**
+ * Why the host's rules leave this merge to the captain (`HostMergeRules`). A
+ * task a direction set to merge on its own does so only while that direction
+ * covers the merge, in the words it was set by.
+ */
 export function hostAsks(
   host: Pick<RefusalHost, "tasks" | "repos" | "mergeRules">,
   record: TaskRecord,
   scope?: Pick<MergeScope, "risk">,
 ): ReturnType<HostMergeRules["asks"]> {
   if (!host.mergeRules) return undefined;
-  const ratings = scope && "risk" in scope ? scope.risk : record.delivery?.risk?.declared;
-  return host.mergeRules.asks({
-    project: (record.repoId && host.repos.get(record.repoId)?.path) || "",
-    ...(ratings ? { ratings } : {}),
-    chosen: chosenByCaptain(host.tasks.policiesOf(record)?.autonomy),
-  });
+  const merge = hostMergeOf(host, record, scope);
+  const autonomy = host.tasks.policiesOf(record)?.autonomy;
+  const cited = autonomy?.source === "task" && autonomy.value ? autonomy.direction : undefined;
+  if (!cited) return host.mergeRules.asks(merge);
+  const now = host.mergeRules.permits(merge, cited.id);
+  if ("agent" in now) return now;
+  return now.direction.revision === cited.revision
+    ? undefined
+    : {
+        card: `The direction “${now.direction.words}” has changed since it set this task to merge on its own.`,
+        agent: `the direction d:${cited.id} has changed since it set this task to merge on its own`,
+      };
+}
+
+/** Whether the captain's recorded words pass asking first; a direction cited for that still has to cover the merge. */
+function wordsPassAsking(host: RefusalHost, record: TaskRecord): boolean {
+  const head = record.delivery?.headSha;
+  if (!overridePasses(record.delivery, "asks-first", head)) return false;
+  const cited = standingOverride(record.delivery, head)?.direction;
+  if (!cited || !host.mergeRules) return true;
+  const now = host.mergeRules.permits(hostMergeOf(host, record), cited.id);
+  return "direction" in now && now.direction.revision === cited.revision;
 }
 
 /**
@@ -261,11 +295,7 @@ export function mergeGate(
   }
   // His own words to the first mate are his consent too: an override on
   // asking first lets the first mate's merge through.
-  if (
-    actor === "firstmate" &&
-    overridePasses(record.delivery, "asks-first", record.delivery?.headSha)
-  )
-    return undefined;
+  if (actor === "firstmate" && wordsPassAsking(host, record)) return undefined;
   const hold = mergeHold(record.delivery);
   // The merge card for the pull request this merge sends (INF-2746).
   const open = scope
@@ -300,7 +330,8 @@ export function mergeGate(
     scope?.decision === decision.row;
   const asks = asksFirst ?? open?.asksFirst ?? (ask ? `d:${ask}` : undefined);
   const permitted = typeof scope?.decision === "number" ? grant : host.taskAutonomy(record.id);
-  const rule = hostAsks(host, record, scope);
+  // A direction named for this merge was held against the rules as the answer was read.
+  const rule = grant ? undefined : hostAsks(host, record, scope);
   if (!hold && !asks && !rule && !open?.held && permitted) return undefined;
   const task = { id: record.id, key: record.key || record.id, title: record.title };
   const verb = mode === "merge-pr" ? "Merging the pull request for" : "Merging";

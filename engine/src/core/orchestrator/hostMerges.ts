@@ -19,8 +19,14 @@ export type HostMerge = {
  */
 export type HostMergeRules = {
   /** Why the captain decides this merge, in words for their card and for an agent; undefined lets it be. */
-  asks: (merge: HostMerge) => { card: string; agent: string } | undefined;
+  asks: (merge: HostMerge) => HostMergeRefused | undefined;
+  /** The standing direction an agent names for this merge, as it says it now, or why it is no permission for it. */
+  permits: (
+    merge: HostMerge,
+    directionId: string,
+  ) => { direction: { id: string; revision: number; words: string } } | HostMergeRefused;
 };
+export type HostMergeRefused = { card: string; agent: string };
 
 /** Whether the captain's own words set this task to merge, rather than its project or a direction. */
 export const chosenByCaptain = (autonomy: EffectiveTaskPolicies["autonomy"] | undefined): boolean =>

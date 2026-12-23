@@ -261,7 +261,7 @@ export function buildFirstmateTools(
       if (
         input.shape?.autonomy_ask === true &&
         direction &&
-        supervisor.mergeDirections?.enabled()
+        supervisor.directionsMerge()
       ) {
         // INF-15301: a direction heard from the captain may set merging by
         // itself as the work starts; its merge card is still read to hold.
@@ -282,11 +282,13 @@ export function buildFirstmateTools(
         };
       } else if (
         input.shape?.autonomy_ask !== undefined &&
-        supervisor.mergeDirections?.enabled() &&
+        supervisor.directionsMerge() &&
         (direction || !host.authority().asked.some((words) => words.trim() !== ""))
       )
         throw new Error(
-          "Nothing spawned: while the merge decision use is on, autonomy_ask is only for the captain's own words for this task, or true with a heard direction naming its kind. Omit it otherwise: the app reads standing directions at the merge offer.",
+          supervisor.namedMerges
+            ? "Nothing spawned: autonomy_ask is only for the captain's own words for this task, or true with a heard direction that lets its kind merge on its own. Omit it otherwise, and name the direction as you settle the task."
+            : "Nothing spawned: while the merge decision use is on, autonomy_ask is only for the captain's own words for this task, or true with a heard direction naming its kind. Omit it otherwise: the app reads standing directions at the merge offer.",
         );
       // The message's pictures ride the brief, which goes out before the
       // message attaches to the new task below.
@@ -429,7 +431,8 @@ export function buildFirstmateTools(
     // label read, so `escalate_from` is reachable only from a turn that
     // carries the captain's own words.
     isCaptainTurn: () => host.authority().origin === "captain-turn",
-    settleTask: async (taskId, mode, confirm, proceedWithOpen, closingSentence) => {
+    ...(supervisor.namedMerges ? { mergesUnderDirections: true } : {}),
+    settleTask: async (taskId, mode, confirm, proceedWithOpen, closingSentence, direction) => {
       // About the task even when refused; its work once it takes effect.
       host.asks.attach(taskId, "settle_task", undefined, "tie");
       // A discard ends the captain's merge clicks as a done close does; a
@@ -439,7 +442,12 @@ export function buildFirstmateTools(
         if (refused) return { text: refused };
       }
       const settle = (): Promise<{ text: string; ok: boolean; refusal?: SettleRefusal }> =>
-        supervisor.settling.settle.settleTaskDetailed(taskId, mode, confirm, proceedWithOpen);
+        direction && mode !== "discard"
+          ? supervisor.crewmateCards.mergeUnderDirection(
+              host.options.tasks.resolve(taskId)?.id ?? taskId,
+              direction,
+            )
+          : supervisor.settling.settle.settleTaskDetailed(taskId, mode, confirm, proceedWithOpen);
       const { ok, ...result } = await settled(taskId, closingSentence, settle);
       if (ok) host.asks.attach(taskId, "settle_task");
       return result;

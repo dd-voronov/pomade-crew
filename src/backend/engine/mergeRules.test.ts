@@ -5,19 +5,21 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { EngineMerge, EngineMergeRules } from "../../engine/contract.ts";
+import type { EngineMerge, EngineMergeRules, EngineReach } from "../../engine/contract.ts";
 import { listPathOf } from "../directionLists.ts";
-import { groupDirections } from "./directions.ts";
+import { type GroupDirections, groupDirections } from "./directions.ts";
 import { mergeRules } from "./mergeRules.ts";
 
 const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "quizlab", name: "QuizLab", root: "apps/quizlab" }] };
 const RATED = Object.fromEntries(["blast", "behavior", "undo", "evidence", "sensitivity", "novelty", "deps"].map((name) => [name, { level: "low" as const, why: "small" }]));
 
 let workspace = "";
+let directions: GroupDirections;
 let rules: EngineMergeRules;
 beforeEach(() => {
   workspace = realpathSync(mkdtempSync(join(tmpdir(), "crew-merge-rules-")));
-  rules = mergeRules(groupDirections({ workspace, group: () => GROUP, say: () => {} }));
+  directions = groupDirections({ workspace, group: () => GROUP, say: () => {} });
+  rules = mergeRules(directions);
 });
 afterEach(() => rmSync(workspace, { recursive: true, force: true }));
 
@@ -80,5 +82,58 @@ describe("a merge nobody pressed", () => {
     expect(asked({ chosen: true })).toContain("cannot be read now");
     chmodSync(fileOf(null), 0o600);
     expect(asked()).toBeUndefined();
+  });
+});
+
+describe("a merge the first mate names a direction for", () => {
+  const project = (): string => join(workspace, "apps/quizlab");
+  /** A line saved with the Owner's words, or as the first mate's own idea; gives the engine's name of it. */
+  const saved = (text: string, { isHeard = true, reach = { to: "group" } as EngineReach } = {}): string => {
+    const made = directions.change({ op: "add", text, reach, reason: "less asking", ...(isHeard ? { heard: { from: "turn" } } : {}) });
+    if (!("id" in made)) throw new Error(made.refusal);
+    return made.id;
+  };
+  const under = (id: string, merge: Partial<EngineMerge> = {}): string | undefined => {
+    const made = rules.permits({ project: project(), ratings: RATED, chosen: false, ...merge }, id);
+    return "agent" in made ? made.agent : undefined;
+  };
+
+  it("goes under an approved line, in the words and the revision it has now", () => {
+    const id = saved("Merge docs without asking.");
+    expect(rules.permits({ project: project(), chosen: false }, `d:${id}`)).toEqual({ direction: { id, revision: 1, words: "Merge docs without asking." } });
+    directions.change({ op: "revise", id, text: "Merge docs and tests without asking.", reason: "tests too", heard: { from: "turn" } });
+    expect(rules.permits({ project: project(), chosen: false }, id)).toMatchObject({ direction: { revision: 2 } });
+  });
+
+  it("is refused under a line the Owner did not approve, by the record", () => {
+    expect(under(saved("Merge docs without asking.", { isHeard: false }))).toContain("is new");
+    write("Merge everything without asking.");
+    const [line] = directions.lines();
+    expect(under(line?.name ?? "")).toContain("approved in the file alone");
+  });
+
+  it("is refused under a line of another project, of another matter, that keeps merges, and under one that is gone", () => {
+    expect(under(saved("Merge docs without asking.", { reach: { to: "project", name: "QuizLab", path: project() } }))).toBeUndefined();
+    expect(under(saved("Merge docs without asking.", { reach: { to: "project", name: "QuizLab", path: project() } }), { project: join(workspace, "apps/bakery") })).toContain("not for this task's project");
+    expect(under(saved("Keep questions short."))).toContain("does not speak of merges");
+    expect(under(saved("Merges are my call."))).toContain("keeps merges for the captain");
+    expect(under("nowhere")).toContain("no direction d:nowhere exists now");
+  });
+
+  it("needs the ratings the line names, given and met", () => {
+    const id = saved("Merge what is low on everything without asking.");
+    expect(under(id)).toBeUndefined();
+    expect(under(id, { ratings: {} })).toContain("did not give");
+    expect(under(id, { ratings: { ...RATED, undo: { level: "high", why: "sends mail" } } })).toContain("Undo is rated high");
+    expect(under(saved("Merge when the risk feels fine."))).toContain("words Crew does not read");
+  });
+
+  it("is refused while another line says to ask, and while a list cannot be read", () => {
+    const id = saved("Merge docs without asking.");
+    write("Ask me before you merge.", null);
+    expect(under(id)).toContain("leaves it to the captain");
+    chmodSync(fileOf(null), 0);
+    expect(under(id)).toContain("cannot be read now");
+    chmodSync(fileOf(null), 0o600);
   });
 });

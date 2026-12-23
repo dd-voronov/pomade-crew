@@ -250,7 +250,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           const startSet =
             input.policies?.autonomy === true &&
             !!input.direction?.trim() &&
-            !!supervisor.mergeDirections?.enabled();
+            supervisor.directionsMerge();
           if (startSet && input.policies && input.direction) {
             // INF-15301: a direction heard from the captain may set merging by
             // itself as the task starts; its merge card is still read to hold.
@@ -276,7 +276,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             };
           } else if (
             input.policies?.autonomy !== undefined &&
-            supervisor.mergeDirections?.enabled()
+            supervisor.directionsMerge()
           ) {
             const cited = captainWordsIn(host.authority(), input.from, (from) =>
               supervisor.overrides.citedCaptainWords(record.id, from, { partOf: true }),
@@ -288,7 +288,9 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 : input.policies.autonomy !== false || input.from)
             )
               throw new TaskGraphRefusal(
-                "Not updated: the merge decision model applies standing directions at the merge offer. Enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction naming its kind with autonomy on.",
+                supervisor.namedMerges
+                  ? "Not updated: enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction that lets its kind merge on its own, with autonomy on. For a merge under a direction, name it as you settle the task."
+                  : "Not updated: the merge decision model applies standing directions at the merge offer. Enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction naming its kind with autonomy on.",
               );
           }
           // A task that combines others also waits for each listed task still

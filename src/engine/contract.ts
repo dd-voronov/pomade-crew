@@ -66,8 +66,12 @@ export type EngineMerge = {
 /** When such a merge is the Owner's after all. Asked at every look before it is sent; never throws. */
 export type EngineMergeRules = {
   /** Why the Owner decides, for their card and for an agent; undefined lets it be. */
-  asks: (merge: EngineMerge) => { card: string; agent: string } | undefined;
+  asks: (merge: EngineMerge) => EngineMergeRefused | undefined;
+  /** The standing direction the first mate names for this merge, by the engine's name of it: what it says now, or why the merge is the Owner's. */
+  permits: (merge: EngineMerge, directionId: string) => { direction: { id: string; revision: number; words: string } } | EngineMergeRefused;
 };
+/** The same reason twice: for the Owner's card, and for an agent. */
+export type EngineMergeRefused = { card: string; agent: string };
 
 /** How the Owner keeps a lane still: its turn ended after the present step, or at once with all it had running. */
 export type LaneHeld = "paused" | "stopped";

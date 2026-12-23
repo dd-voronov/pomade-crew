@@ -58,7 +58,7 @@ type OfferedCard = { title: string; text: string; risk?: RiskDeclaration };
 const sha = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const short = (value: unknown) => sha(value).slice(0, 16);
 
-function target(record: TaskRecord, review?: string) {
+export function target(record: TaskRecord, review?: string) {
   const pull = review
     ? record.delivery?.mergeReviews?.find((item) => item.id === review)
     : record.delivery?.checkTarget;

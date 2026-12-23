@@ -66,6 +66,7 @@ import { IntegrationAsks } from "./integrationAsks";
 import { oldestBoundJob } from "./jobWakes";
 import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
+import { NamedMerges } from "./namedMerges";
 import { approvalOwner } from "./mergeIssuerWords";
 import { momentsUnsaid } from "./momentsUnsaid";
 import {
@@ -191,6 +192,10 @@ export class CrewSupervisor {
   /** The crew's facts: crew status, the crew counts and the lane facts. */
   readonly facts: CrewFacts;
   readonly mergeDirections?: MergeDirections;
+  /** Merges under a direction the first mate names, where the host has the rules. */
+  readonly namedMerges?: NamedMerges;
+  /** Whether a standing direction can decide a merge: asked of a model, or named by the first mate. */
+  readonly directionsMerge: () => boolean;
   /** What a crewmate's session calls back into: its tools' hooks and its session events. */
   readonly toolHooks: CrewToolHooks;
   /** Every background job's end the crew waits on, and each Claude client's background tasks. */
@@ -234,6 +239,11 @@ export class CrewSupervisor {
           },
         })
       : undefined;
+    this.namedMerges =
+      options.mergeDecision && options.mergeRules
+        ? new NamedMerges(options, options.mergeDecision.ledger, options.mergeRules)
+        : undefined;
+    this.directionsMerge = () => !!this.namedMerges || this.mergeDirections?.enabled() === true;
     const now = options.now;
     this.now = now ? () => now() : () => Date.now();
     this.reviewReads = new ReviewReads({
@@ -551,6 +561,7 @@ export class CrewSupervisor {
     });
     this.hoursEnd = options.hoursEnd && hoursEndOf(options.hoursEnd, options, this);
     const runbooks = options.runbooks;
+    const merges = this.mergeDirections ?? this.namedMerges;
     this.settling = createSettleOwners({
       now: this.now,
       tasks: options.tasks,
@@ -653,11 +664,10 @@ export class CrewSupervisor {
       deliverableOf,
       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
       taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
-      mergeDecision: (record, review, head) => this.mergeDirections?.current(record, review, head),
+      mergeDecision: (record, review, head) =>
+        merges?.current(record, review, head),
       ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
-      ...(this.mergeDirections
-        ? { recheckMergeDecision: this.mergeDirections.recheck.bind(this.mergeDirections) }
-        : {}),
+      ...(merges ? { recheckMergeDecision: merges.recheck.bind(merges) } : {}),
       resolveTaskRef: (ref, param) => this.intake.resolveTaskRef(ref, param),
       notifyOp: (wake, origin, ref) => this.hooks.notifyOp(wake, origin, ref),
       pokeInbox: () => this.hooks.pokeInbox?.(),
@@ -750,6 +760,7 @@ export class CrewSupervisor {
     });
     this.crewmateCards = new CrewmateCards(options, {
       mergeDirections: this.mergeDirections,
+      namedMerges: this.namedMerges,
       now: this.now,
       cards: this.cards,
       settling: this.settling,

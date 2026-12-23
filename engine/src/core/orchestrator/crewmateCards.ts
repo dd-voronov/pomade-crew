@@ -38,7 +38,7 @@ import {
   submitFeedbackWords,
 } from "@shared/vocabulary";
 import { NEVER_SENT_AGAIN, type WriteAsk } from "@shared/writeAsk";
-import { appTool } from "../axi/appToolWords";
+import { appTool, seatTool } from "../axi/appToolWords";
 import { withoutBrowserActions } from "../browser/browserPolicy";
 import { type ContractChangeName, contractChange } from "../connection/contractChanges";
 import type { CaptainPlace } from "../devices/captainPlaces";
@@ -65,6 +65,7 @@ import type { MergeReceipt } from "../storage/decisionStore";
 import type { CardRefusal, CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { keptYeses } from "../tasks/alreadyAllowed";
 import { recordValidation as checkValidationTransition } from "../tasks/liveValidation";
+import type { SettleRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
 import { followBase } from "./baseFollow";
 import { CardBrowserActions } from "./cardBrowserActions";
@@ -93,7 +94,8 @@ import { checkPlanDeclaration, keepPlanSteps, type PlanEventCheck } from "./plan
 import { skipRulesStrip, writeAskStrip } from "./requestStrips";
 import type { MergeBehind } from "./settleCardFacts";
 import type { SettleOwners } from "./settleOwners";
-import { hostAsks, type MergeScope } from "./settleRefusals";
+import type { SettleOutcome } from "./settleHost";
+import { hostAsks, type MergeScope, openCurrentMerge } from "./settleRefusals";
 import { contributionStatusLine, pendingMergeLine } from "./settleWords";
 import { seenBefore, sinceSeenNotice, sinceSeenSection } from "./sinceSeen";
 import { stepsMomentUnsaidWake } from "./startWakes";
@@ -146,6 +148,7 @@ function settles(actions: readonly { effect?: unknown }[] | undefined): boolean 
 /** What a crewmate's cards reach of the supervisor beyond its options. */
 export type CrewmateCardsHost = PlanEventCheck & {
   mergeDirections?: import("./mergeDirections").MergeDirections;
+  namedMerges?: import("./namedMerges").NamedMerges;
   now(): number;
   readonly cards: CardService;
   /** Settling and closing, for the merge approval a new merge card replaces. */
@@ -1286,6 +1289,55 @@ export class CrewmateCards {
     return taken;
   }
 
+  /**
+   * The first mate's merge under a standing direction it names (`NamedMerges`):
+   * the app merges from the task's open merge card, as it does where the task
+   * merges on its own, and through the same gates. A merge that is sent at once
+   * answers with what came of it; one that waits keeps an approval.
+   */
+  async mergeUnderDirection(
+    taskId: string,
+    directionId: string,
+  ): Promise<{ ok: boolean; text: string; refusal?: SettleRefusal }> {
+    const refused = (why: string) => ({ ok: false, text: `Nothing was merged: ${why}` });
+    const record = this.options.tasks.get(taskId);
+    if (!this.host.namedMerges || !record || TaskService.isClosed(record))
+      return refused("this task has no merge to decide.");
+    const open = openCurrentMerge(this.host, record);
+    const card = open && this.host.cards.get(open.cardId);
+    const merge = mergeOf(card?.actions);
+    if (!open || open.held || !card || !merge)
+      return refused(
+        `a merge under a direction is the one its crewmate's merge card offers, and none is open at the current version. Steer it with ${seatTool("steer_crewmate")} to show one.`,
+      );
+    if (this.host.settling.locks.holder(taskId)) return refused("a merge of it is under way.");
+    const named = this.host.namedMerges.name(record, merge.review, directionId);
+    if ("refused" in named) return refused(named.refused);
+    if (!this.appMergesFromCard(taskId, merge, named.row)) {
+      const mode = merge.review ? "merge-pr" : this.host.mergeModeFor(taskId);
+      const refusal = this.host.settling.settle.mergeRefusal(record, mode, "app", undefined, {
+        review: merge.review,
+        decision: named.row,
+      });
+      return refusal
+        ? { ok: false, text: `Nothing was merged. ${refusal.text}`, refusal }
+        : refused("this pull request is merged by the captain's click alone.");
+    }
+    const { direction, head, row } = named;
+    const grant = direction && { ...direction, cardId: card.id, head, row };
+    const took = this.mergeFromCard(taskId, card.id, merge, grant, head);
+    if (!took) return refused("its merge card changed just now. Look at it again.");
+    this.showMerging(taskId, card, grant);
+    const waits = `The app has this merge under d:${direction?.id}, at ${head.slice(0, 12)}. It is sent once the crewmate's turn is over and its checks have passed, and you hear what came of it. Do not merge it again.`;
+    if (took === true)
+      void this.host.settling.kept.runMergeAuthorization(taskId).catch((caught: unknown) => {
+        console.warn("[crew] kept merge could not run:", caught);
+      });
+    if (took === true || this.host.settling.locks.working(taskId)) return { ok: true, text: waits };
+    const { ok, text, refusal } = await took;
+    return { ok, text, ...(refusal ? { refusal } : {}) };
+  }
+
   private showMerging(taskId: string, card: Card, direction?: MergeReceipt["direction"]): void {
     const autonomy = this.options.tasks.policiesOf(this.options.tasks.get(taskId))?.autonomy;
     this.host.cards.put({
@@ -1300,7 +1352,8 @@ export class CrewmateCards {
    * captain's click would (INF-2744): a pull request's merge keeps an
    * approval the host runs once its crewmate is idle and the checks pass;
    * a local merge waits for the crewmate's turn to end and merges. The
-   * first mate is not woken for it. Returns whether the app took it.
+   * first mate is not woken for it. Returns whether the app took it, or, for a
+   * merge it sends now, what comes of it.
    */
   private mergeFromCard(
     taskId: string,
@@ -1308,13 +1361,13 @@ export class CrewmateCards {
     merge: MergeEffect,
     direction?: import("../storage/taskRecords").MergeAuthorization["direction"],
     questionHead?: string,
-  ): boolean {
+  ): boolean | Promise<SettleOutcome> {
     const shown = this.host.cards.get(cardId);
     if (!shown) return false;
     // A merge the app sends now gives the card back its buttons when it is
     // refused, so the merge is never left with no one (INF-2746).
-    const mergeNow = (mode: "land" | "merge-pr") => {
-      void this.host.settling.settle
+    const mergeNow = (mode: "land" | "merge-pr") =>
+      this.host.settling.settle
         .reportCardSettle(
           taskId,
           mode,
@@ -1327,9 +1380,8 @@ export class CrewmateCards {
         )
         .then((result) => {
           if (!result.ok) this.restoreButtons(taskId, shown);
+          return result;
         });
-      return true;
-    };
     if (!merge.review && this.host.mergeModeFor(taskId) === "land") return mergeNow("land");
     const kept = this.host.settling.approvals.authorizeMerge(
       taskId,

@@ -153,6 +153,15 @@ test("⌃C ends its turn, and so does Stop", async ({ open, session }, info) => 
   expect(session.asked.filter(({ method }) => method === "sessions.interrupt")).toHaveLength(2);
 });
 
+test("where a queued line starts the next turn at once, that turn can be stopped too", async ({ open, session }) => {
+  const { box, log, view } = open;
+  session.goesOn = true;
+  await box.press("Control+c");
+  await expect(log).toContainText("You stopped its turn.");
+  await expect(view).toContainText("Working…");
+  await expect(view.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+});
+
 test("files and pictures go with the words; what cannot go is refused at once", async ({ open, session }, info) => {
   const { box, view } = open;
   const pick = view.locator('input[type="file"]');

@@ -166,9 +166,9 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
 
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    if (!working) setStopping(false);
-  }, [working]);
+  // A line that was queued starts the next turn at once: only the log tells then that the last one was stopped.
+  const lastStop = useMemo(() => lines.filter(({ kind }) => kind === "stopped").at(-1)?.id, [lines]);
+  useEffect(() => setStopping(false), [working, lastStop]);
   const canStop = working && who === "crewmate";
   const stop = () => {
     if (!canStop || stopping) return;

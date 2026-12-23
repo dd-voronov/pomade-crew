@@ -62,6 +62,8 @@ export type FirstmateAgentOptions = {
   inbox: InboxStore;
   /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
   restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
+  /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
+  servesCutAgain?: true;
   /**
    * The host's one clock (the ticker's): what the lane's drains read the
    * inbox's due rows and the coalescing window against. Absent reads

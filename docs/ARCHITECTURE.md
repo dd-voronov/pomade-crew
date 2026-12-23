@@ -206,6 +206,7 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
 - **A restart.** When Pomade was closed, all of a group's work waits: no turn, no wake, no timer, nothing delivered to its first
   mate. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate whose
   turn Crew stopped under unexpectedly twice in a row waits also then.
+  The Owner's message whose turn was cut before anything came of it is served again whole (patch `H62`).
   A change of `sessions` counts as a restart of Pomade, for both ways: `runsOf` in `sessions.ts` gives the run another name
   after each change, kept in `sessions.json` of the app's machine-local state.
 - **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;

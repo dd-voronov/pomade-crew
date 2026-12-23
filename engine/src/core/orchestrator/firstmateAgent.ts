@@ -343,6 +343,7 @@ export class FirstmateAgent {
     options.supervisor.askEnding.carryThreads();
     // A quit mid-turn left asks open; they land now, marked failed. One whose
     // words still wait on the lane stays open for the turn that reads them.
+    if (options.servesCutAgain) this.parkCut();
     const stranded = options.tasks.capture.listOpenAsks().map((ask) => ask.id);
     this.asks.reconcileStranded(this.delivery.waitingOnLane());
     this.delivery.reconcile(stranded);
@@ -885,6 +886,26 @@ export class FirstmateAgent {
       captainTurnRef(aboutCardId),
       "captain",
     );
+  }
+
+  /**
+   * Boot: the captain's messages the last process left open with nothing done
+   * or shown for them go back on the lane, oldest first, so a turn of its own
+   * serves each one whole. One that something already came of is not served
+   * twice: it is judged from what is saved.
+   */
+  private parkCut(): void {
+    const waiting = new Set(this.delivery.waitingOnLane());
+    for (const ask of this.options.tasks.capture.listOpenAsks()) {
+      if (waiting.has(ask.id) || ask.takenBackAt !== undefined) continue;
+      if (ask.taskId !== null || ask.deliveryFacts.entries.length > 0) continue;
+      this.park({
+        words: ask.text,
+        attachments: ask.attachments,
+        aboutCardId: ask.typedUnder?.cardId,
+        askId: ask.id,
+      });
+    }
   }
 
   /**

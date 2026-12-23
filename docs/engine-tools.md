@@ -27,14 +27,14 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `flag_duplicate` | first mate | notes a card that asked again |
 | `correction_case` | first mate | handles an answer that was flagged as corrected |
 | `app_state` | first mate | reads the group's settings, runbooks and usage, and a direction's history |
-| `app_change` | first mate | changes a project, a direction, a runbook, a model |
+| `app_change` | first mate | changes a project, a direction, a runbook, a model; copies a runbook into the Owner's own |
 | `read_more` | first mate | reads the rest of a long answer |
 | `report` | crewmate | hands over its work |
 | `reply` | crewmate | answers in its card's thread |
 | `note_progress` | crewmate | says where it is, against its plan |
 | `file_followup` | crewmate | files what it found on the side |
 | `revise_required_action` | crewmate | changes a step it asked the Owner for |
-| `start_program` | crewmate of a project, not a reader | starts a script that hands out work |
+| `start_program` | crewmate of a project, not a reader | starts a script that hands out work; not while the runbook Programs is off, which it stays for now |
 | `prepare_change` | crewmate with a change | writes what its change is about |
 | `show_merge_card` | crewmate with a change | puts up its merge card |
 | `open_change` | crewmate with a pull request | opens the pull request |

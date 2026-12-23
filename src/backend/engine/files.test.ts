@@ -7,17 +7,14 @@ import { expect, it, onTestFinished } from "vitest";
 
 import type { EngineTaskRecord } from "../../engine/contract.ts";
 import { parseTaskFile, taskPlaceOf, type TaskRecord } from "../../tasks/record.ts";
-import { cardFiles } from "../cardFiles.ts";
-import { openCardIndex } from "../cardIndex.ts";
 import { taskFiles } from "../taskFiles.ts";
-import { openTaskIndex } from "../taskIndex.ts";
 import type { EngineCard, EngineMessage } from "./cardShapes.ts";
-import { AT, FEE, FEE_PAST, fakeEngine, PLAN } from "./engineCards.fixture.ts";
+import { AT, FEE, FEE_PAST, fakeEngine } from "./engineCards.fixture.ts";
 import { ENDED_NEWS, STARTED_NEWS } from "./engines.ts";
 import { engineFiles } from "./files.ts";
 
-const TASKS = "Apps/pomade-crew/tasks";
-const CARDS = "Apps/pomade-crew/cards";
+const TASKS = "Apps/pomade-crew/own-sessions/tasks";
+const CARDS = "Apps/pomade-crew/own-sessions/cards";
 
 const taskOf = (id: string, seq: number, more: Partial<EngineTaskRecord> = {}): EngineTaskRecord => ({
   id,
@@ -191,18 +188,6 @@ it("writes a card as pomade-kit has it, with its thread and its pictures", async
   expect(at.card(FEE_FILE).state).toBe("answered");
 });
 
-it("keeps a first mate's card apart from one of the same name that a terminal's put up", async () => {
-  const at = world();
-  at.fake.open.push(PLAN);
-  const theirs = at.at(`${CARDS}/group-g-shop/${PLAN.id}.card.json`);
-  mkdirSync(dirname(theirs), { recursive: true });
-  writeFileSync(theirs, "theirs");
-  at.begin();
-  await at.settled();
-  expect(readFileSync(theirs, "utf8")).toBe("theirs");
-  expect(at.card(`group-g-shop/${PLAN.id.replace("card-fm-", "card-fm-own-")}.card.json`).card.title).toBe(PLAN.title);
-});
-
 it("writes a deleted or damaged file again at the next start, and when its task or card changes", async () => {
   const at = withFee();
   await at.settled();
@@ -267,7 +252,7 @@ it("takes the folder of a start that did not come about away, and that of worked
   at.begin();
   await at.settled();
   expect(there()).toEqual(["3", "9"]);
-  expect(at.said.join()).toContain("2 tasks in Apps/pomade-crew/tasks are not in its database");
+  expect(at.said.join()).toContain("2 tasks in Apps/pomade-crew/own-sessions/tasks are not in its database");
   expect(at.card(FEE_FILE).state).toBe("withdrawn");
 });
 
@@ -285,23 +270,6 @@ it("says once that the disk takes nothing, tries again, and holds nobody up", as
   chmodSync(folder, 0o700);
   await expect.poll(() => at.said.at(-1)).toContain("all written again");
   expect(readdirSync(join(folder, "project-p-shop"))).toHaveLength(20);
-});
-
-it("leaves the engines' files out of the lists of Crew's terminals and of its other cards", async () => {
-  const at = withFee();
-  await at.settled();
-  const own = at.record(FEE_FOLDER);
-  const theirs = { ...own, id: "dddddddd", key: "SHOP-10", seq: 10, title: 'Says "own": true,' };
-  delete theirs.own;
-  taskFiles(at.at(TASKS)).put(theirs);
-  const card = at.card(FEE_FILE);
-  cardFiles(at.at(CARDS)).put({ ...card, session: "s-tab", revision: 1, card: { ...card.card, id: "card-other" } });
-  const tasks = openTaskIndex(at.at("tasks.sqlite"), taskFiles(at.at(TASKS)));
-  const cards = openCardIndex(at.at("cards.sqlite"), cardFiles(at.at(CARDS)));
-  expect(tasks.list({}).tasks.map(({ id }) => id)).toEqual(["dddddddd"]);
-  expect(cards.list({}).cards.map(({ cardId }) => cardId)).toEqual(["card-other"]);
-  tasks.close();
-  cards.close();
 });
 
 /** A generator of the same numbers for the same seed (mulberry32). */

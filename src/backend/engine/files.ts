@@ -1,6 +1,7 @@
-// Writes the cards and the tasks of every engine as files, in the folders and the shapes Crew has for them. The engine's
-// database is the truth: a file is written right after each save, never read back as a command, and written again at the
-// engine's start and at its task's or card's next change when it is not what it should be.
+// Writes the cards and the tasks of every engine as files, in the shapes Crew has for them and in folders of their own
+// (`ownFolders.ts`), where nothing of the crew of Pomade's terminals lies. The engine's database is the truth: a file is
+// written right after each save, never read back as a command, and written again at the engine's start and at its task's
+// or card's next change when it is not what it should be.
 //
 // Nothing of an engine waits for the disk. What is to be written is noted by its name and made from the engine only when
 // its turn comes, one after the other, so a slow disk leaves no more behind than one entry for each task and card. What
@@ -12,12 +13,11 @@ import { dirname, join } from "node:path";
 import { cardFileText, cardPaths, cardPlaceOf, parseCardFile, withdrawCard } from "pomade-kit/cards";
 
 import { parseTaskFile, TASK_FILE, taskPlaceOf } from "../../tasks/record.ts";
-import { CARD_FILE_END, CARDS_FOLDER } from "../cardFiles.ts";
-import { isEnginesCard, isEnginesTask } from "../enginesFiles.ts";
-import { TASKS_FOLDER } from "../taskFiles.ts";
-import { fileIdOf, filesOfCard, type FilesOfCard } from "./cardFileShapes.ts";
+import { CARD_FILE_END } from "../cardFiles.ts";
+import { filesOfCard, type FilesOfCard } from "./cardFileShapes.ts";
 import { closedShown, type EngineCard, type EngineMessage, type EnginePast, isOnStage, openShown, type OwnShown } from "./cardShapes.ts";
 import { ENDED_NEWS, type RunningGroup, STARTED_NEWS } from "./engines.ts";
+import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 import { filesOfTask } from "./taskFileShapes.ts";
 
 const CARDS_NEWS = "inf:cards";
@@ -88,8 +88,8 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 
 export function engineFiles({ workspace, running, say, pace }: EngineFilesOptions): EngineFiles {
   const { settleMs, retryMs } = { ...PACE, ...pace };
-  const tasksFolder = join(workspace, TASKS_FOLDER);
-  const cardsFolder = join(workspace, CARDS_FOLDER);
+  const tasksFolder = join(workspace, OWN_TASKS_FOLDER);
+  const cardsFolder = join(workspace, OWN_CARDS_FOLDER);
   const groups = new Map<string, Followed>();
   /** What is to be written, by its name; a later note of the same takes the place of the earlier. */
   const due = new Map<string, () => Promise<void>>();
@@ -274,33 +274,33 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
           tasks.set(place.id, { folder, isPlaced: true });
           continue;
         }
-        if (text === undefined || !isEnginesTask(text)) continue;
+        if (text === undefined) continue;
         const read = parseTaskFile(text, folder);
         if (read.status !== "ok" || read.task.groupId !== each.group.id) continue;
         // An engine without a task may have lost its database: then these files are all there is.
         if (ids.size > 0 && read.task.crewmate === undefined && read.task.status !== "done" && read.task.status !== "dropped") await remove(join(tasksFolder, folder));
         else orphans += 1;
       }
-    if (orphans > 0) say(`${each.group.name}: ${orphans} tasks in ${TASKS_FOLDER} are not in its database; their files stay as they are`);
+    if (orphans > 0) say(`${each.group.name}: ${orphans} tasks in ${OWN_TASKS_FOLDER} are not in its database; their files stay as they are`);
   };
   const findCards = async (group: Followed): Promise<void> => {
     const { each, cards } = group;
-    const ids = new Map(each.engine.records.cards().map(({ id }) => [fileIdOf(id), id]));
+    const ids = new Set(each.engine.records.cards().map(({ id }) => id));
     for (const owner of await namesIn(cardsFolder))
       for (const name of await namesIn(join(cardsFolder, owner))) {
         const path = `${owner}/${name}`;
         const place = name.endsWith(CARD_FILE_END) ? cardPlaceOf(path) : undefined;
         if (!place) continue;
-        const id = ids.get(place.cardId);
-        if (id === undefined) {
+        const id = place.cardId;
+        if (!ids.has(id)) {
           const text = await whenThere(() => readFile(join(cardsFolder, path), "utf8"));
-          if (text === undefined || !isEnginesCard(text)) continue;
+          if (text === undefined) continue;
           const read = parseCardFile(text, place);
           if (read.status === "ok" && read.saved.session.startsWith(`${each.group.id}/`)) await withdraw(path);
           continue;
         }
         // A first mate's card of another group may have the same name.
-        if (id !== place.cardId && place.owner.id !== each.group.id) continue;
+        if (place.owner.kind === "group" && place.owner.id !== each.group.id) continue;
         const before = cards.get(id);
         if (before && before.card !== path) await removeCard(before);
         cards.set(id, cardPaths(place));

@@ -7,7 +7,6 @@ import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 
 import type { TaskRow } from "../tasks/api.ts";
 import { ownerFolderOf, parseTaskFile, TASK_FILE, taskPlaceOf, type TaskState } from "../tasks/record.ts";
-import { isEnginesTask, withoutEngines } from "./enginesFiles.ts";
 import { openFileIndex, type Values } from "./fileIndex.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 
@@ -127,9 +126,9 @@ function taskRowOf(row: StoredRow): TaskRow {
   };
 }
 
-/** Opens the index at `file`, made anew from the task files but for those of the engines. */
+/** Opens the index at `file`, made anew from the task files. */
 export function openTaskIndex(file: string, files: TaskFiles): TaskIndex {
-  const { db, follow, followAll, close } = openFileIndex(file, { table: "tasks", schema: SCHEMA, files: withoutEngines(files, isEnginesTask), rowOf });
+  const { db, follow, followAll, close } = openFileIndex(file, { table: "tasks", schema: SCHEMA, files, rowOf });
   return {
     follow,
     followAll,

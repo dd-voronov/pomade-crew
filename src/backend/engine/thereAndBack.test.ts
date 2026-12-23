@@ -12,6 +12,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { APP_ID } from "../../app.ts";
 import type { CardList } from "../../cards/api.ts";
+import type { EngineTaskRecord } from "../../engine/contract.ts";
 import type { MateAnswer } from "../../mates/api.ts";
 import { taskRecord } from "../../tasks/record.fixture.ts";
 import { answerDelivery } from "../answerDelivery.ts";
@@ -24,9 +25,11 @@ import { groupRowCounts } from "../groupRowCounts.ts";
 import { CALLER, crewOf, putTask, taskWorld } from "../tasks.fixture.ts";
 import { taskService } from "../taskService.ts";
 import { taskOfId } from "../taskWaits.ts";
-import { STARTED_NEWS } from "./engines.ts";
+import { ENDED_NEWS, STARTED_NEWS } from "./engines.ts";
 import { FEE, fakeEngine, PLAN, SHIPPING } from "./engineCards.fixture.ts";
+import { engineFiles } from "./files.ts";
 import { ownMayHave, tellingOffWay } from "./offWay.ts";
+import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 import { groupHold } from "./restartHolds.ts";
 import { crewScreens } from "./screens.ts";
 import { readSessions, runsOf } from "./sessions.ts";
@@ -139,7 +142,24 @@ async function world() {
     screens.heard(GROUP, STARTED_NEWS, undefined);
     screens.started();
     fake.ready();
-    return { hold, left, call: caller(screens.handlers), stop: screens.stop };
+    const written = engineFiles({ workspace, running: () => [engine.running], say: saying, pace: { settleMs: 0 } });
+    const files = (channel: string): Promise<void> => {
+      written.heard(GROUP, channel, undefined);
+      return written.settled();
+    };
+    await files(STARTED_NEWS);
+    return {
+      hold,
+      left,
+      call: caller(screens.handlers),
+      /** The files after the engine told of its cards, or began anew. */
+      files,
+      stop() {
+        screens.stop();
+        written.heard(GROUP, ENDED_NEWS, undefined);
+        written.stop();
+      },
+    };
   };
 
   /** Every file of the terminals' way: its tasks, its cards but those of `other`, and what it keeps on this Mac. */
@@ -254,6 +274,61 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   expect(idsOf(await own.call("cards.list", { groupId: GROUP }))).toEqual([FEE.id, PLAN.id].sort());
   own.stop();
   expect(readFileSync(at.settings, "utf8")).toBe(SETTINGS("own"));
+});
+
+it("leaves each way's files byte for byte as they are while it is off, there and back twice, with one key on both sides", async () => {
+  const at = await world();
+  const { engine, workspace } = at;
+  // The engine has the project QuizLab too, and in it a task with the key and even the id of the terminals' task.
+  engine.running.projectOf = () => "quizlab";
+  const theirs = taskRecord({ id: TASK, groupId: GROUP, title: "Add a timer" });
+  let ours: EngineTaskRecord = { id: TASK, key: theirs.key, seq: theirs.seq, title: "Add a score", goal: "A score", userWords: "count my answers", prompt: "Count.", project: "r-quiz", status: "open", startsByItself: false, rigor: "standard", delivery: "local-only", createdAt: 1, updatedAt: 1, waitsOn: [], relatedTo: [], sessions: [], events: [] };
+  engine.running.engine.records = { tasks: () => [ours.id], task: () => ours, cards: () => engine.open.map(({ id }) => ({ id })), onChange: () => () => {} };
+  const filesIn = (...folders: string[]): Record<string, string> =>
+    Object.fromEntries(
+      folders.flatMap((folder) =>
+        readdirSync(join(workspace, folder), { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => join(entry.parentPath, entry.name))
+          .map((path) => [path.slice(workspace.length + 1), readFileSync(path, "utf8")]),
+      ),
+    );
+  const ofTerminals = () => filesIn("Apps/pomade-crew/tasks", "Apps/pomade-crew/cards");
+  const ofOwn = () => filesIn(OWN_TASKS_FOLDER, OWN_CARDS_FOLDER);
+  const folder = `project-quizlab/${theirs.key}-${TASK}`;
+  let left: Record<string, string> | undefined;
+
+  for (const round of [1, 2]) {
+    const old = await at.terminals();
+    expect((await old.call<{ tasks: { id: string }[] }>("tasks.list", {})).tasks).toHaveLength(round - 1);
+    putTask(at, { ...theirs, title: `Add a timer ${round}` });
+    const plain = savedCard("clock");
+    old.store.files.put({ ...plain, card: { ...plain.card, id: `card-${TASK}-clock-${round}`, taskId: TASK } });
+    old.store.index.followAll();
+    // What the engine wrote is no card and no task here.
+    expect(idsOf(await old.call("cards.list"))).toEqual([1, 2].slice(0, round).map((each) => `card-${TASK}-clock-${each}`));
+    await old.told();
+    await old.stop();
+    if (left) expect(ofOwn()).toEqual(left);
+    const terminals = ofTerminals();
+    expect(terminals[`Apps/pomade-crew/tasks/${folder}/task.json`]).toContain(`Add a timer ${round}`);
+
+    const own = await at.own();
+    ours = { ...ours, title: `Add a score ${round}` };
+    engine.open = round === 1 ? [FEE, PLAN] : [PLAN];
+    await own.files(STARTED_NEWS);
+    // Neither shown nor counted: the card pages, the tasks, and the number on the group's row.
+    expect(idsOf(await own.call("cards.list"))).toEqual(engine.open.map(({ id }) => id).sort());
+    await expect.poll(() => at.fake.groupRowCounts).toEqual({ [GROUP]: engine.open.length });
+    own.stop();
+    expect(ofTerminals()).toEqual(terminals);
+    left = ofOwn();
+    expect(left[`${OWN_TASKS_FOLDER}/${folder}/task.json`]).toContain(`Add a score ${round}`);
+    expect(Object.keys(left).filter((path) => path.endsWith(".card.json"))).toHaveLength(2);
+  }
+  const old = await at.terminals();
+  await old.stop();
+  expect(ofOwn()).toEqual(left);
 });
 
 it("counts the folder of a project as taken while a crewmate of the terminals has its tab, at rest too", async () => {

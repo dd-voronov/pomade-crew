@@ -74,7 +74,7 @@ export type TaskRecord = {
    * of its filing.
    */
   groupId?: string | null;
-  /** A task of the crew's own sessions: its engine's database is the truth, and the file is written from it. */
+  /** A task of the crew's own sessions: its engine's database is the truth, and the file is written from it, in a folder apart from the tasks of the crew in Pomade's terminals. */
   own?: true;
   title: string;
   /** Its name in three words at most. */

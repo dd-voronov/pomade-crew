@@ -34,8 +34,8 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
 The files are the truth and travel with the workspace. Only the backend writes them
-(`src/backend/taskFiles.ts`). Of a crew that works in Crew's own sessions they are written from its engine's database
-([its files](../ARCHITECTURE.md#cards-and-tasks-as-files)); such a record has `own`, and the index passes it by.
+(`src/backend/taskFiles.ts`). The tasks of a crew that works in Crew's own sessions are apart, in
+`Apps/pomade-crew/own-sessions/tasks/`, written from its engine's database ([its files](../ARCHITECTURE.md#cards-and-tasks-as-files)).
 
 **The record** (`src/tasks/record.ts`) has Infinitary's field names, those Crew has something behind:
 

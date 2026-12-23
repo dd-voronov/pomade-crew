@@ -170,8 +170,9 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 
 | Apart | `terminals` | `own` |
 |---|---|---|
-| tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine |
-| the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine |
+| tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/tasks/` |
+| the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/cards/` |
+| what the Agents app hears of the crew's sessions | from `src/backend/provider/` | from `sessionReports.ts` |
 | the first mate's conversations and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
 | who is held, and work that waits for its turn | `holds.json`, `folder-queue.json` | `crew-restart.json` in the engine's data |
 | answers and messages on their way, presses not finished | the app's state | the engine, `engine-card-presses.json` |
@@ -183,7 +184,11 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 The number on a group's row, the notices and the badge are made from the cards of the way that is on; at its first connection it
 sets every group's number and takes back the other's notices.
 
-A card file is of the terminals' crew when its owner is a group, or when it names a task (`terminalsCrew.ts`); with `own` it is as
+A file's place says whose it is: all below `Apps/pomade-crew/own-sessions/` is the engines', and the terminals' crew reads nothing
+there (`ownFolders.ts`). So a key such as SHOP-12 may be on both sides. Only the way that is on reports to the Agents app, which
+takes the sessions Crew reported as running for ended when Crew's backend stops.
+
+A card file in `Apps/pomade-crew/cards/` is of the terminals' crew when its owner is a group, or when it names a task (`terminalsCrew.ts`); with `own` it is as
 if it were not there. A page left open on a card or a task of the way that is off says that it is kept (`off` in the answer
 `missing`), and a session's page the same.
 
@@ -248,9 +253,9 @@ its own store alone. An agent of the terminals' crew is refused ("Both ways side
 
 ### Cards and tasks as files
 
-The engine's database is the truth, and `src/backend/engine/files.ts` writes from it, right after each save, the files a crew in
-terminals has: `Apps/pomade-crew/tasks/<owner>/<key>-<id>/` with `task.json`, `history.jsonl` and `brief.md`, and in
-`Apps/pomade-crew/cards/<owner>/` the card, its thread and its pictures. `taskFileShapes.ts` and `cardFileShapes.ts` make them,
+The engine's database is the truth, and `src/backend/engine/files.ts` writes from it, right after each save, files of the shapes a crew in
+terminals has, in a folder of their own, `Apps/pomade-crew/own-sessions/`: `tasks/<owner>/<key>-<id>/` with `task.json`,
+`history.jsonl` and `brief.md`, and in `cards/<owner>/` the card, its thread and its pictures. `taskFileShapes.ts` and `cardFileShapes.ts` make them,
 from the engine's saved records (patch `H81`) and the shapes the screens read.
 
 - **They are never read back as commands.** A file that was deleted or changed by hand is written again at the engine's next
@@ -259,9 +264,8 @@ from the engine's saved records (patch `H81`) and the shapes the screens read.
   failed is said once in Crew's log and tried again.
 - **What is gone.** A task whose start did not come about loses its folder. An open card whose task is gone becomes withdrawn. No
   other file is deleted: tasks that are not in the database, as after a lost one, are said in the log and stay.
-- **The two ways share the folders and leave each other's files alone.** An engine's task has `"own": true` in its record, and
-  its card a `session` of the form `<group>/<lane>`; the indexes of tasks and cards pass over both (`enginesFiles.ts`). A first
-  mate's card `card-fm-<name>` has the id `card-fm-own-<name>` in its file, as one from a terminal may have the same name.
+- **The files name their crew too**, for one read away from its folder: a task's record has `"own": true`, and a card's `session` is
+  `<group>/<lane>`.
 - A step only the engine knows is a `changed` line of the history in the engine's words. The lines on the crewmate's state, a report's
   readable copy and a card's earlier versions are not written.
 

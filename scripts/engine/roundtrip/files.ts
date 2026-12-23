@@ -9,12 +9,12 @@ import { cardPlaceOf, parseCardFile } from "pomade-kit/cards";
 import type { JsonValue } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { CARDS_FOLDER } from "../../../src/backend/cardFiles.ts";
 import { engineFiles } from "../../../src/backend/engine/files.ts";
 import { ENDED_NEWS, type Engines, STARTED_NEWS } from "../../../src/backend/engine/engines.ts";
+import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "../../../src/backend/engine/ownFolders.ts";
 import { sessionReports } from "../../../src/backend/engine/sessionReports.ts";
 import { standInReports } from "../../../src/backend/provider/agents.fixture.ts";
-import { TASKS_FOLDER, taskFiles } from "../../../src/backend/taskFiles.ts";
+import { taskFiles } from "../../../src/backend/taskFiles.ts";
 import { answerBy, claudeFolder, connectionsTried, expect, finish, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { asked, crewScript, documentOf } from "./script.ts";
 
@@ -45,10 +45,10 @@ hear(GROUP, STARTED_NEWS, undefined);
 const engine = running.get(GROUP);
 if (!engine) throw new Error("the engine does not run");
 
-const tasks = taskFiles(join(workspace, TASKS_FOLDER));
+const tasks = taskFiles(join(workspace, OWN_TASKS_FOLDER));
 const records = () => tasks.folders().map((folder) => tasks.read(folder));
 const cards = () => {
-  const folder = join(workspace, CARDS_FOLDER);
+  const folder = join(workspace, OWN_CARDS_FOLDER);
   return (existsSync(folder) ? readdirSync(folder, { recursive: true, encoding: "utf8" }) : []).filter((path) => path.endsWith(".card.json")).map((path) => parseCardFile(readFileSync(join(folder, path), "utf8"), cardPlaceOf(path)));
 };
 const lives = (role: string) => [...agents.sessions.values()].filter((each) => each.role.id === role && each.live);

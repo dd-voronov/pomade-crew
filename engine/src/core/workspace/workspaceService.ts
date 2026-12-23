@@ -1442,10 +1442,10 @@ export class WorkspaceService {
     const { cwd, repoDir, branch, taskId } = workspace;
     const tips = await workTips(workspace);
     const tip = tips[0];
-    const dirty =
-      cwd && existsSync(cwd)
-        ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
-        : false;
+    const copyThere = Boolean(cwd) && existsSync(cwd);
+    const dirty = copyThere
+      ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
+      : false;
     if (!tip) return null;
     const integrationRefs = await this.mergedRefs(
       workspace,
@@ -1470,7 +1470,9 @@ export class WorkspaceService {
     }
     if (
       earlier &&
-      (await git(repoDir, ["rev-parse", `${earlier}^{tree}`])) === tree &&
+      // Cut off between the copy's removal and its branch's, a close comes
+      // again with the branch alone: the save made of the copy has more.
+      (!copyThere || (await git(repoDir, ["rev-parse", `${earlier}^{tree}`])) === tree) &&
       (await countCommits(repoDir, tips, [earlier, "HEAD", ...integrationRefs])) === 0
     ) {
       if ((await this.branchHead(repoDir, ref)) !== earlier)

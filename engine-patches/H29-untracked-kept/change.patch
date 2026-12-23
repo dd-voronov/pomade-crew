@@ -1,9 +1,9 @@
 diff --git a/src/core/workspace/keptUntracked.git.test.ts b/src/core/workspace/keptUntracked.git.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8162960f7c23f6e1673f6c3e1bc75ab67c58916f
+index 0000000000000000000000000000000000000000..32b2da6de4454e52be9a19e420d4c913d4238e6f
 --- /dev/null
 +++ b/src/core/workspace/keptUntracked.git.test.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,60 @@
 +/**
 + * What an ended task leaves uncommitted is kept whole, also in a project
 + * whose git is told not to look for untracked files.
@@ -48,6 +48,22 @@ index 0000000000000000000000000000000000000000..8162960f7c23f6e1673f6c3e1bc75ab6
 +  expect(await git(task.repoDir, ["show", `${kept}^:timer.txt`])).toBe("first");
 +  expect(await git(task.repoDir, ["rev-parse", `${kept}^`])).toBe(commit);
 +});
++
++it("keeps what the copy held when the close is cut off after the copy went, and asked again", async () => {
++  const { paths } = await service();
++  const workspace = new WorkspaceService(paths, { pool: false });
++  const task = await workspace.createTaskWorktree("kept2222");
++  writeFileSync(join(task.cwd, "timer.txt"), "first\n");
++  await git(task.cwd, ["add", "-A"]);
++  await git(task.cwd, ["commit", "-m", "feat: a timer"]);
++  writeFileSync(join(task.cwd, "sound.txt"), "untracked\n");
++  const kept = await workspace.keepUnlandedWork(task);
++  await git(task.repoDir, ["worktree", "remove", "--force", task.cwd]);
++
++  expect(await workspace.retireTaskWorktree(task)).toMatchObject({ outcome: "removed" });
++  expect(await git(task.repoDir, ["rev-parse", keptRefFor("kept2222")])).toBe(kept?.sha);
++  expect(await git(task.repoDir, ["branch", "--list", task.branch])).toBe("");
++});
 diff --git a/src/core/workspace/unmergedWork.ts b/src/core/workspace/unmergedWork.ts
 index 7b342c1d1b34cd0d2025dd57fa0b6f97a6447a60..6eedcef36e2255d22836e0b577a0d73a8f300e2d 100644
 --- a/src/core/workspace/unmergedWork.ts
@@ -62,17 +78,30 @@ index 7b342c1d1b34cd0d2025dd57fa0b6f97a6447a60..6eedcef36e2255d22836e0b577a0d73a
      if (strict) throw caught;
    }
 diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
-index 154d78eed865b7c2a65bb3891e486886d3cb6a31..12ce2817f717722fae646e554799d5c624cb7774 100644
+index 154d78eed865b7c2a65bb3891e486886d3cb6a31..fcff80995da9cd09679cab0dfac67a19d6651815 100644
 --- a/src/core/workspace/workspaceService.ts
 +++ b/src/core/workspace/workspaceService.ts
-@@ -1419,7 +1419,9 @@ export class WorkspaceService {
+@@ -1418,8 +1418,10 @@ export class WorkspaceService {
+     const { cwd, repoDir, branch, taskId } = workspace;
      const tips = await workTips(workspace);
      const tip = tips[0];
-     const dirty =
+-    const dirty =
 -      cwd && existsSync(cwd) ? (await git(cwd, ["status", "--porcelain"])) !== "" : false;
-+      cwd && existsSync(cwd)
-+        ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
-+        : false;
++    const copyThere = Boolean(cwd) && existsSync(cwd);
++    const dirty = copyThere
++      ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
++      : false;
      if (!tip) return null;
      const integrationRefs = await this.mergedRefs(
        workspace,
+@@ -1444,7 +1446,9 @@ export class WorkspaceService {
+     }
+     if (
+       earlier &&
+-      (await git(repoDir, ["rev-parse", `${earlier}^{tree}`])) === tree &&
++      // Cut off between the copy's removal and its branch's, a close comes
++      // again with the branch alone: the save made of the copy has more.
++      (!copyThere || (await git(repoDir, ["rev-parse", `${earlier}^{tree}`])) === tree) &&
+       (await countCommits(repoDir, tips, [earlier, "HEAD", ...integrationRefs])) === 0
+     ) {
+       if ((await this.branchHead(repoDir, ref)) !== earlier)

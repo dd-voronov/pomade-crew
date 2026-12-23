@@ -48,7 +48,7 @@ async function bundleHere({ input, out, external }) {
 
 /** `input` gives each file to make its source; `external` are the packages left to be found beside the result. */
 export async function bundle(input, out, external) {
-  const code = await runGuarded(process.execPath, [fileURLToPath(import.meta.url), JSON.stringify({ input, out, external })], { stdio: "inherit" });
+  const code = await runGuarded(process.execPath, [fileURLToPath(import.meta.url), JSON.stringify({ input, out, external })], { stdio: "inherit" }, { quick: true });
   if (code !== 0) throw new Error(`${out} was not bundled`);
 }
 

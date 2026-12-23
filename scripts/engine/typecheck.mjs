@@ -9,4 +9,4 @@ import { installEngine } from "./install.mjs";
 import { ENGINE } from "./tree.mjs";
 
 installEngine();
-process.exitCode = await runGuarded(join(ENGINE, "node_modules/.bin/tsrs"), ["-p", join(ENGINE, "tsconfig.json")], { stdio: "inherit" });
+process.exitCode = await runGuarded(join(ENGINE, "node_modules/.bin/tsrs"), ["-p", join(ENGINE, "tsconfig.json")], { stdio: "inherit" }, { quick: true });

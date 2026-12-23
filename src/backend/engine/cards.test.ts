@@ -356,6 +356,16 @@ describe("what is told", () => {
     expect(told[1]?.cards.map(({ cardId }) => cardId)).toEqual([FEE.id]);
   });
 
+  it("has no card that the first mate waits for the account while Crew's own says it", async () => {
+    let speaks = true;
+    const both = groupCards({ running: () => [shop.running], changed: () => {}, say, accountSpeaks: () => speaks });
+    shop.open = [{ ...PLAN, id: "card-fm-no-headroom", author: "host" } as typeof PLAN, FEE];
+    const ids = async (): Promise<string[]> => (await both.all()).map(({ row }) => row.cardId);
+    expect(await ids()).toEqual([FEE.id]);
+    speaks = false;
+    expect(await ids()).toEqual(["card-fm-no-headroom", FEE.id]);
+  });
+
   it("keeps the rows of a group that could not be read", async () => {
     const words: string[] = [];
     const careful = groupCards({ running: () => [shop.running], changed: () => {}, say: (said) => void words.push(said) });

@@ -15,6 +15,8 @@ const SETTLES_MS = 80;
 
 const CARD_NEWS: readonly string[] = ["inf:cards", "inf:tasks", "inf:tasks:delta", HOLDS_NEWS];
 const THREAD_NEWS = "inf:cards:thread";
+/** The engine's card that its first mate waits for the account, signed out or used up. */
+const FIRST_MATE_WAITS = "card-fm-no-headroom";
 
 export type GroupCards = {
   /** Every group's, each group's open ones in the engine's order and then its closed ones, the newest first. */
@@ -34,10 +36,12 @@ export type GroupCardsOptions = {
   running: () => readonly RunningGroup[];
   changed: (change: CardsChanged) => void;
   say: (words: string) => void;
+  /** Crew's own card about the account stands, which says the same for every group. */
+  accountSpeaks?: () => boolean;
   settlesMs?: number;
 };
 
-export function groupCards({ running, changed, say, settlesMs = SETTLES_MS }: GroupCardsOptions): GroupCards {
+export function groupCards({ running, changed, say, accountSpeaks = () => false, settlesMs = SETTLES_MS }: GroupCardsOptions): GroupCards {
   /** Closed cards whole, by group, card and when it closed. */
   const wholes = new Map<string, { card: EngineCard; past: EnginePast }>();
   let last: readonly OwnShown[] = [];
@@ -63,7 +67,7 @@ export function groupCards({ running, changed, say, settlesMs = SETTLES_MS }: Gr
     if (whole) wholes.set(key, whole);
     return whole;
   };
-  const openOf = async ({ engine }: RunningGroup): Promise<EngineCard[]> => ((await engine.ask("inf:cards:list", [])) as EngineCard[]).filter(isOnStage);
+  const openOf = async ({ engine }: RunningGroup): Promise<EngineCard[]> => ((await engine.ask("inf:cards:list", [])) as EngineCard[]).filter((card) => isOnStage(card) && !(card.id === FIRST_MATE_WAITS && accountSpeaks()));
 
   const read = async (each: RunningGroup): Promise<OwnShown[]> => {
     const given = of(each);

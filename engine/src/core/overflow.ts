@@ -9,6 +9,7 @@ import {
   stripControlChars,
 } from "@shared/attachments";
 import { cutText, cutTextEnd } from "@shared/textCut";
+import { OwnCoreValue } from "./ownCore";
 
 /**
  * The shared message-length ceiling (captain decision, 2026-09-04, following
@@ -21,7 +22,7 @@ import { cutText, cutTextEnd } from "@shared/textCut";
  */
 export const MESSAGE_EXCERPT_LIMIT = 10_000;
 
-let overflowDir: string | undefined;
+const overflowDir = new OwnCoreValue<string>();
 
 /**
  * Wires the app-scoped spill directory (services.ts, at boot). Callers
@@ -29,11 +30,11 @@ let overflowDir: string | undefined;
  * capWithOverflow never throws for lack of configuration.
  */
 export function initOverflowDir(dir: string): void {
-  overflowDir = dir;
+  overflowDir.set(dir);
 }
 
 function dirFor(): string {
-  return overflowDir ?? join(tmpdir(), "crew-overflow");
+  return overflowDir.get() ?? join(tmpdir(), "crew-overflow");
 }
 
 /**

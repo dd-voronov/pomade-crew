@@ -1,0 +1,256 @@
+diff --git a/src/core/attachments.ts b/src/core/attachments.ts
+index 4e00469e5af8329b74141491e16555d9f792c581..b5fc0a9298c7a24349c2c5625374ce46feb6ee99 100644
+--- a/src/core/attachments.ts
++++ b/src/core/attachments.ts
+@@ -27,6 +27,7 @@ import {
+ import type { TurnImage } from "@shared/cards";
+ import { isTurnReferencedFile, MESSAGE_FILES_MAX_BYTES, type TurnFile } from "@shared/pictureSets";
+ import type { MessageFile } from "./overflow";
++import { OwnCoreValue } from "./ownCore";
+ import { LOCAL_MACHINE_ID } from "./session/session";
+ 
+ /**
+@@ -48,15 +49,15 @@ import { LOCAL_MACHINE_ID } from "./session/session";
+ const MESSAGE_FILE_MODE = 0o600;
+ const MESSAGE_DIR_MODE = 0o700;
+ 
+-let attachmentsDir: string | undefined;
++const attachmentsDir = new OwnCoreValue<string>();
+ 
+ /** Wires the app-scoped folder (services.ts, at boot); tests and scripts fall back to the temp dir. */
+ export function initAttachmentsDir(dir: string): void {
+-  attachmentsDir = dir;
++  attachmentsDir.set(dir);
+ }
+ 
+ function rootDir(): string {
+-  return attachmentsDir ?? join(tmpdir(), "crew-attachments");
++  return attachmentsDir.get() ?? join(tmpdir(), "crew-attachments");
+ }
+ 
+ /** Why a kept copy cannot be read: no file there, or not the bytes recorded when it was kept. */
+diff --git a/src/core/hostEnv.ts b/src/core/hostEnv.ts
+index 16119527d346c68f0ca49b81c3014a8af1e4b226..dc248d214d40ea43b8b448f1e449dff4ff8a42c7 100644
+--- a/src/core/hostEnv.ts
++++ b/src/core/hostEnv.ts
+@@ -1,5 +1,6 @@
+ import { delimiter, win32 } from "node:path";
+ import { SETTING_PREFIXES } from "../shared/envSettings";
++import { OwnCoreValue } from "./ownCore";
+ import { hostPlatform } from "./platform";
+ import { DEV_STARTER_SETTING } from "./update/devStarter";
+ import { installerDirs, type LoginShellMiss, readLoginShellPath } from "./userBin";
+@@ -290,15 +291,15 @@ export type GitRoute = {
+   ) => { file: string; done: () => void };
+ };
+ 
+-let gitRoute: GitRoute | undefined;
++const ownGitRoute = new OwnCoreValue<GitRoute>();
+ 
+ export function configureGitRoute(config: GitRoute | undefined): void {
+-  gitRoute = config;
++  ownGitRoute.set(config);
+ }
+ 
+ /** Sets the route aside once its endpoint closes, unless another endpoint's route replaced it. */
+ export function clearGitRoute(endpoint: string): void {
+-  if (gitRoute?.endpoint === endpoint) gitRoute = undefined;
++  if (ownGitRoute.get()?.endpoint === endpoint) ownGitRoute.set(undefined);
+ }
+ 
+ /** The variable naming a child's key file for the endpoint (`resources/git-credential-infinitary`). */
+@@ -320,6 +321,7 @@ function helperCommand(path: string): string {
+ 
+ /** The `GIT_CONFIG_PARAMETERS` entries of the app's git route (see `configureGitRoute`). */
+ export function gitRouteParameters(): string[] {
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute) return [];
+   const { endpoint, helper } = gitRoute;
+   const resetHosts = gitRoute.resetHosts();
+@@ -358,6 +360,7 @@ export function withTaskGitKey(
+   shell: { env: Readonly<Record<string, string>>; path: readonly string[] } | undefined,
+   taskId: string,
+ ): { env: Readonly<Record<string, string>>; path: readonly string[] } | undefined {
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute) return shell;
+   const file = gitRoute.taskKey(taskId);
+   return { env: { ...shell?.env, [GIT_KEY_ENV]: file }, path: shell?.path ?? [] };
+@@ -373,6 +376,7 @@ export function gitOperationKey(
+   refs: ReadonlySet<string> | "any" | undefined,
+   operation: string,
+ ): { env: NodeJS.ProcessEnv; done: () => void } | undefined {
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute || refs === undefined) return undefined;
+   const key = gitRoute.operationKey(refs, operation);
+   return { env: { [GIT_KEY_ENV]: key.file }, done: key.done };
+@@ -385,6 +389,7 @@ export function gitOperationKey(
+  */
+ export function personEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+   const env = hostEnv(extra);
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute) return env;
+   const own = inheritedParameters();
+   if (own.length > 0) env.GIT_CONFIG_PARAMETERS = own.join(" ");
+@@ -399,6 +404,7 @@ export function personEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+ 
+ /** The git half of every child's environment (see `configureGitRoute`). */
+ export function gitRouteEnv(): NodeJS.ProcessEnv {
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute) return {};
+   const parameters = [...inheritedParameters(), ...gitRouteParameters()];
+   return { ...gitRouteVariables(), GIT_CONFIG_PARAMETERS: parameters.join(" ") };
+@@ -406,6 +412,7 @@ export function gitRouteEnv(): NodeJS.ProcessEnv {
+ 
+ /** `gitRouteEnv` less `GIT_CONFIG_PARAMETERS`, for a child that names its own. */
+ function gitRouteVariables(): NodeJS.ProcessEnv {
++  const gitRoute = ownGitRoute.get();
+   if (!gitRoute) return {};
+   return {
+     GIT_TERMINAL_PROMPT: "0",
+diff --git a/src/core/overflow.ts b/src/core/overflow.ts
+index 116ac08a4616eedb3d95b1ba833dd0e71a7991ee..2f76e32f4ca65bd98a2f1cb54635a830189f4ad1 100644
+--- a/src/core/overflow.ts
++++ b/src/core/overflow.ts
+@@ -9,6 +9,7 @@ import {
+   stripControlChars,
+ } from "@shared/attachments";
+ import { cutText, cutTextEnd } from "@shared/textCut";
++import { OwnCoreValue } from "./ownCore";
+ 
+ /**
+  * The shared message-length ceiling (captain decision, 2026-09-04, following
+@@ -21,7 +22,7 @@ import { cutText, cutTextEnd } from "@shared/textCut";
+  */
+ export const MESSAGE_EXCERPT_LIMIT = 10_000;
+ 
+-let overflowDir: string | undefined;
++const overflowDir = new OwnCoreValue<string>();
+ 
+ /**
+  * Wires the app-scoped spill directory (services.ts, at boot). Callers
+@@ -29,11 +30,11 @@ let overflowDir: string | undefined;
+  * capWithOverflow never throws for lack of configuration.
+  */
+ export function initOverflowDir(dir: string): void {
+-  overflowDir = dir;
++  overflowDir.set(dir);
+ }
+ 
+ function dirFor(): string {
+-  return overflowDir ?? join(tmpdir(), "crew-overflow");
++  return overflowDir.get() ?? join(tmpdir(), "crew-overflow");
+ }
+ 
+ /**
+diff --git a/src/core/ownCore.test.ts b/src/core/ownCore.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..99681acacc2017e2039b6b87e8f78328aa7eec37
+--- /dev/null
++++ b/src/core/ownCore.test.ts
+@@ -0,0 +1,65 @@
++import { mkdirSync } from "node:fs";
++import { join } from "node:path";
++import { setTimeout as wait } from "node:timers/promises";
++import { describe, expect, it } from "vitest";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { configureGitRoute, gitRouteEnv } from "./hostEnv";
++import { capWithOverflow, initOverflowDir } from "./overflow";
++import { OwnCore, OwnCoreValue } from "./ownCore";
++
++describe("OwnCore: several cores in one process", () => {
++  it("gives each core the value it set, across promises and timers", async () => {
++    const value = new OwnCoreValue<string>();
++    const read = (name: string) =>
++      new OwnCore().run(async () => {
++        value.set(name);
++        await wait(5);
++        const later = await new Promise((resolve) => setTimeout(() => resolve(value.get()), 5));
++        return [value.get(), later];
++      });
++    expect(await Promise.all([read("a"), read("b")])).toEqual([
++      ["a", "a"],
++      ["b", "b"],
++    ]);
++    expect(value.get()).toBeUndefined();
++  });
++
++  it("is one value where no core of its own runs, which a core does not see", () => {
++    const value = new OwnCoreValue<string>();
++    value.set("process");
++    expect(value.get()).toBe("process");
++    expect(new OwnCore().run(() => value.get())).toBeUndefined();
++  });
++
++  it("keeps each core's git route and spill folder apart", async () => {
++    const start = (name: string) => {
++      const core = new OwnCore();
++      const dir = join(scratchDir(`own-core-${name}-`), "overflow");
++      mkdirSync(dir, { recursive: true });
++      core.run(() => {
++        initOverflowDir(dir);
++        configureGitRoute({
++          endpoint: `http://127.0.0.1/${name}`,
++          helper: "/helper",
++          hosts: () => ["example.com"],
++          resetHosts: () => [],
++          taskKey: () => "",
++          fetchKey: () => `/key-${name}`,
++          operationKey: () => ({ file: "", done: () => {} }),
++        });
++      });
++      return { core, dir };
++    };
++    const one = start("one");
++    const two = start("two");
++    for (const [{ core, dir }, name] of [
++      [one, "one"],
++      [two, "two"],
++    ] as const) {
++      expect(JSON.stringify(core.run(() => gitRouteEnv()))).toContain(`127.0.0.1/${name}`);
++      const said = core.run(() => capWithOverflow("x".repeat(200), "note", { limit: 100 }));
++      expect(JSON.stringify(said)).toContain(dir);
++    }
++    expect(gitRouteEnv()).toEqual({});
++  });
++});
+diff --git a/src/core/ownCore.ts b/src/core/ownCore.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..088dcd1efb1590745816db9b6a6a35050959d0ed
+--- /dev/null
++++ b/src/core/ownCore.ts
+@@ -0,0 +1,35 @@
++import { AsyncLocalStorage } from "node:async_hooks";
++
++/**
++ * A process that runs several cores beside each other gives each one its own
++ * value of what would otherwise be a variable of the whole module. The host
++ * runs every entry into a core (its start, each command, its end) inside
++ * `run`; Node carries that core through every promise, timer and child
++ * process started there.
++ */
++const current = new AsyncLocalStorage<OwnCore>();
++
++export class OwnCore {
++  /** @internal The values this core set, by slot. */
++  readonly values = new Map<OwnCoreValue<unknown>, unknown>();
++
++  run<T>(work: () => T): T {
++    return current.run(this, work);
++  }
++}
++
++/** One such variable. With no core of its own running, as in a test, it is one value for the process. */
++export class OwnCoreValue<T> {
++  private shared: T | undefined;
++
++  get(): T | undefined {
++    const core = current.getStore();
++    return core ? (core.values.get(this) as T | undefined) : this.shared;
++  }
++
++  set(value: T | undefined): void {
++    const core = current.getStore();
++    if (core) core.values.set(this, value);
++    else this.shared = value;
++  }
++}

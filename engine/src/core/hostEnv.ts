@@ -1,5 +1,6 @@
 import { delimiter, win32 } from "node:path";
 import { SETTING_PREFIXES } from "../shared/envSettings";
+import { OwnCoreValue } from "./ownCore";
 import { hostPlatform } from "./platform";
 import { DEV_STARTER_SETTING } from "./update/devStarter";
 import { installerDirs, type LoginShellMiss, readLoginShellPath } from "./userBin";
@@ -290,15 +291,15 @@ export type GitRoute = {
   ) => { file: string; done: () => void };
 };
 
-let gitRoute: GitRoute | undefined;
+const ownGitRoute = new OwnCoreValue<GitRoute>();
 
 export function configureGitRoute(config: GitRoute | undefined): void {
-  gitRoute = config;
+  ownGitRoute.set(config);
 }
 
 /** Sets the route aside once its endpoint closes, unless another endpoint's route replaced it. */
 export function clearGitRoute(endpoint: string): void {
-  if (gitRoute?.endpoint === endpoint) gitRoute = undefined;
+  if (ownGitRoute.get()?.endpoint === endpoint) ownGitRoute.set(undefined);
 }
 
 /** The variable naming a child's key file for the endpoint (`resources/git-credential-infinitary`). */
@@ -320,6 +321,7 @@ function helperCommand(path: string): string {
 
 /** The `GIT_CONFIG_PARAMETERS` entries of the app's git route (see `configureGitRoute`). */
 export function gitRouteParameters(): string[] {
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute) return [];
   const { endpoint, helper } = gitRoute;
   const resetHosts = gitRoute.resetHosts();
@@ -358,6 +360,7 @@ export function withTaskGitKey(
   shell: { env: Readonly<Record<string, string>>; path: readonly string[] } | undefined,
   taskId: string,
 ): { env: Readonly<Record<string, string>>; path: readonly string[] } | undefined {
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute) return shell;
   const file = gitRoute.taskKey(taskId);
   return { env: { ...shell?.env, [GIT_KEY_ENV]: file }, path: shell?.path ?? [] };
@@ -373,6 +376,7 @@ export function gitOperationKey(
   refs: ReadonlySet<string> | "any" | undefined,
   operation: string,
 ): { env: NodeJS.ProcessEnv; done: () => void } | undefined {
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute || refs === undefined) return undefined;
   const key = gitRoute.operationKey(refs, operation);
   return { env: { [GIT_KEY_ENV]: key.file }, done: key.done };
@@ -385,6 +389,7 @@ export function gitOperationKey(
  */
 export function personEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = hostEnv(extra);
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute) return env;
   const own = inheritedParameters();
   if (own.length > 0) env.GIT_CONFIG_PARAMETERS = own.join(" ");
@@ -399,6 +404,7 @@ export function personEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 
 /** The git half of every child's environment (see `configureGitRoute`). */
 export function gitRouteEnv(): NodeJS.ProcessEnv {
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute) return {};
   const parameters = [...inheritedParameters(), ...gitRouteParameters()];
   return { ...gitRouteVariables(), GIT_CONFIG_PARAMETERS: parameters.join(" ") };
@@ -406,6 +412,7 @@ export function gitRouteEnv(): NodeJS.ProcessEnv {
 
 /** `gitRouteEnv` less `GIT_CONFIG_PARAMETERS`, for a child that names its own. */
 function gitRouteVariables(): NodeJS.ProcessEnv {
+  const gitRoute = ownGitRoute.get();
   if (!gitRoute) return {};
   return {
     GIT_TERMINAL_PROMPT: "0",

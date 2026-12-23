@@ -27,6 +27,7 @@ import {
 import type { TurnImage } from "@shared/cards";
 import { isTurnReferencedFile, MESSAGE_FILES_MAX_BYTES, type TurnFile } from "@shared/pictureSets";
 import type { MessageFile } from "./overflow";
+import { OwnCoreValue } from "./ownCore";
 import { LOCAL_MACHINE_ID } from "./session/session";
 
 /**
@@ -48,15 +49,15 @@ import { LOCAL_MACHINE_ID } from "./session/session";
 const MESSAGE_FILE_MODE = 0o600;
 const MESSAGE_DIR_MODE = 0o700;
 
-let attachmentsDir: string | undefined;
+const attachmentsDir = new OwnCoreValue<string>();
 
 /** Wires the app-scoped folder (services.ts, at boot); tests and scripts fall back to the temp dir. */
 export function initAttachmentsDir(dir: string): void {
-  attachmentsDir = dir;
+  attachmentsDir.set(dir);
 }
 
 function rootDir(): string {
-  return attachmentsDir ?? join(tmpdir(), "crew-attachments");
+  return attachmentsDir.get() ?? join(tmpdir(), "crew-attachments");
 }
 
 /** Why a kept copy cannot be read: no file there, or not the bytes recorded when it was kept. */

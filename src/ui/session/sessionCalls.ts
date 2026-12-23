@@ -1,0 +1,34 @@
+// The questions a session view asks Crew's backend.
+
+import { type HostClient, HostError, type JsonValue } from "pomade-kit/sdk";
+
+import { APP_ID } from "../../app";
+import { SESSION_METHODS, type SessionAnswer, type SessionEarlier, type SessionFile, type SessionFilePartRequest, type SessionKey, type SessionPicture, type SessionResult, type SessionSend } from "../../engine/sessionApi";
+import { isSilent } from "../core/backend";
+
+/** A long session is read from its file at first. */
+const READ_MS = 15_000;
+/** Words go to an engine that may be taking files in with them. */
+const SEND_MS = 30_000;
+
+const ask = async <Answer>(host: HostClient, method: string, params: object, timeoutMs = READ_MS): Promise<Answer> => (await host.apps.call<JsonValue>(APP_ID, method, params as JsonValue, { timeoutMs })) as Answer;
+
+export const readSession = (host: HostClient, key: SessionKey, held: string | undefined): Promise<SessionAnswer> => ask(host, SESSION_METHODS.read, { ...key, ...(held === undefined ? {} : { held }) });
+export const readEarlier = (host: HostClient, key: SessionKey, before: number): Promise<SessionEarlier> => ask(host, SESSION_METHODS.earlier, { ...key, before });
+export const readResult = (host: HostClient, key: SessionKey, ref: string): Promise<SessionResult | null> => ask(host, SESSION_METHODS.result, { ...key, ref });
+export const readPicture = (host: HostClient, key: SessionKey, ref: string): Promise<SessionPicture | null> => ask(host, SESSION_METHODS.picture, { ...key, ref });
+
+/** Why it was not done, a sentence; undefined when it was. */
+async function reasonOf(done: Promise<SessionSend>, otherwise: string): Promise<string | undefined> {
+  try {
+    const said = await done;
+    return said.status === "refused" ? said.reason || otherwise : undefined;
+  } catch (error) {
+    console.error("Crew: a session was not reached", error);
+    if (isSilent(error)) return "Crew’s background part does not answer. Try again in a moment.";
+    return error instanceof HostError && error.code === "invalid-params" ? error.message : otherwise;
+  }
+}
+export const sendPart = (host: HostClient, key: SessionKey, part: Omit<SessionFilePartRequest, keyof SessionKey>): Promise<null> => ask(host, SESSION_METHODS.file, { ...key, ...part }, SEND_MS);
+export const sendWords = (host: HostClient, key: SessionKey, text: string, files: readonly SessionFile[]): Promise<string | undefined> => reasonOf(ask<SessionSend>(host, SESSION_METHODS.send, { ...key, text, files }, SEND_MS), "This line could not be sent right now.");
+export const stopTurn = (host: HostClient, key: SessionKey): Promise<string | undefined> => reasonOf(ask<SessionSend>(host, SESSION_METHODS.interrupt, key), "Its turn could not be stopped right now.");

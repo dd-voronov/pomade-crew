@@ -36,8 +36,11 @@ export type MateAnswer = {
 };
 export type MateSend = { status: "done" } | { status: "refused"; reason: string };
 
-/** `path` is a Markdown file, relative to the workspace. `about` is how the Owner began it. */
-export type PastConversation = { path: string; startedAt: number; endedAt: number; about: string };
+/**
+ * `path` is a Markdown file, relative to the workspace. `about` is how the Owner began it. `session`: it was one of
+ * Crew's own sessions, which is read as such by this id (`sessions.read`), and its `path` is empty.
+ */
+export type PastConversation = { path: string; session?: string; startedAt: number; endedAt: number; about: string };
 /** The last ended first. */
 export type PastConversations = { conversations: PastConversation[] };
 

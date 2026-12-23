@@ -1,8 +1,9 @@
-// The routes of Crew's tab: a card, the settings, or nothing chosen yet (the strip icon's own tab).
+// The routes of Crew's tab: a card, a session, the settings, or nothing chosen yet (the strip icon's own tab).
 
 import { CARD_ROUTE_START as CARD } from "../../cards/cardRoute";
+import { SESSION_ROUTE_START as SESSION } from "../../engine/sessionApi";
 
-export type Route = { page: "card"; cardId: string } | { page: "settings" } | { page: "blank" };
+export type Route = { page: "card"; cardId: string } | { page: "session"; groupId: string; lane: string } | { page: "settings" } | { page: "blank" };
 
 export const SETTINGS_ROUTE = "settings";
 
@@ -18,6 +19,8 @@ function nameAfter(start: string, route: string): string | undefined {
 
 export function parseRoute(route: string): Route {
   if (route === SETTINGS_ROUTE) return { page: "settings" };
+  const [groupId, lane, ...more] = nameAfter(SESSION, route)?.split("/") ?? [];
+  if (groupId && lane && more.length === 0) return { page: "session", groupId, lane };
   const cardId = nameAfter(CARD, route);
   return cardId === undefined ? { page: "blank" } : { page: "card", cardId };
 }

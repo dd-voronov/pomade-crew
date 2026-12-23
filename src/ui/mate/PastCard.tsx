@@ -1,5 +1,5 @@
 // The past conversations with a group's first mate in the main popup, the last one first. A press opens one beside, as
-// the document Crew keeps of it.
+// the document Crew keeps of it, or the session itself when it was one of Crew's own.
 
 import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useCallback } from "react";
@@ -22,9 +22,11 @@ export type PastCardProps = {
   tools: ReactNode;
   width: number | undefined;
   onOpen: (path: string) => void;
+  /** A conversation of Crew's own sessions, by its id. */
+  onOpenSession: (past: string) => void;
 };
 
-export function PastCard({ host, groupId, group, now, tools, width, onOpen }: PastCardProps): ReactElement {
+export function PastCard({ host, groupId, group, now, tools, width, onOpen, onOpenSession }: PastCardProps): ReactElement {
   const load = useCallback(() => listPast(host, groupId), [host, groupId]);
   const { loaded } = useLoaded(host, load, never, undefined, EVENTS);
   const list = loaded.status === "ready" ? loaded.value.conversations : undefined;
@@ -35,8 +37,8 @@ export function PastCard({ host, groupId, group, now, tools, width, onOpen }: Pa
         {list?.length === 0 && <p>No past conversations yet.</p>}
         <ul>
           {list?.map((each) => (
-            <li key={each.path}>
-              <button type="button" className={styles.line} title={`${fullTime(each.startedAt)} – ${fullTime(each.endedAt)}`} onClick={() => onOpen(each.path)}>
+            <li key={each.session ?? each.path}>
+              <button type="button" className={styles.line} title={`${fullTime(each.startedAt)} – ${fullTime(each.endedAt)}`} onClick={() => (each.session === undefined ? onOpen(each.path) : onOpenSession(each.session))}>
                 <span className={styles.about}>{each.about === "" ? "No message of yours" : each.about}</span>
                 <span className={styles.time}>{spanOf(each, now)}</span>
               </button>

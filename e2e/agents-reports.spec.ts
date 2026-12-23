@@ -27,7 +27,12 @@ test("one request that starts two crewmates is three linked sessions for an Agen
   }
   expect(agents.sessions.size).toBe(0);
 
+  // Crew has said all it had to say, and tries nothing by itself: the app's event alone brings the reports.
+  let asked = 0;
+  const isQuiet = (): boolean => asked === (asked = agents.asked);
+  await expect.poll(isQuiet, { intervals: [1000] }).toBe(true);
   agents.down = undefined;
+  expect(agents.sessions.size).toBe(0);
   crew.fake.emitEvent(AGENTS_READY, {});
   await expect.poll(() => agents.sessions.size).toBe(3);
   expect(agents.agents.at(-1)).toMatchObject({ id: "crew", name: "Crew" });

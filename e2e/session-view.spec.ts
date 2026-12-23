@@ -194,6 +194,16 @@ test("a closed session is read, and not written to; and stays when its file is n
   await expect(log).toContainText("Which place should the toggle have?");
 });
 
+test("a turn that failed says so, and a held crewmate is paused", async ({ open, session }, info) => {
+  session.answer = { standing: "paused", since: null };
+  session.lines = [...session.lines, line({ kind: "report", summary: "The toggle is in.", text: "The toggle is in.\n\nThe tests pass." }), line({ kind: "compacted" }), line({ kind: "failed", text: "The service is overloaded. Try again in a moment." })];
+  await open.told();
+  await expect(open.log).toContainText("The service is overloaded. Try again in a moment.");
+  await expect(open.view).toContainText("Paused · you hold its browser");
+  await expect(open.view.getByRole("button", { name: "Stop" })).toBeHidden();
+  await open.stage.page.screenshot({ path: info.outputPath("failed-paused.png") });
+});
+
 test("a session without lines says why", async ({ open, session, page }, info) => {
   const { stage, log } = open;
   const other = (lane: string) => openOver(stage.fake, "g-pomade", { main: { ...VIEW, key: `session:g-pomade:${lane}` } });

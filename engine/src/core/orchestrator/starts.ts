@@ -1214,6 +1214,9 @@ export class CrewStarts {
   ): Promise<boolean | undefined> {
     // The quit starts nothing; the next launch's sweep starts it.
     if (this.core.disposed()) return;
+    // Work a restart holds starts on the captain's word alone (`RestartHold`).
+    if (options.requested?.by === "captain") this.core.facts.captainActed(taskId);
+    if (this.core.options.restartHold?.holds(taskId)) return;
     // A Start waiting for the Firstmate's directions begins only through it.
     if (this.core.hostOps.pendingStarts.has(taskId)) return;
     let record = this.core.options.tasks.get(taskId);

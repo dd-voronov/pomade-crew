@@ -836,6 +836,10 @@ export class HostOps {
     handle = `${record.key || record.id} "${record.title}"`,
     basis?: BacklogStart,
   ): string {
+    if (actor === "captain" && this.core.options.restartHold) {
+      this.core.facts.captainActed(record.id);
+      this.core.options.inbox.unstick(record.id);
+    }
     // The crash hold keeps the lane's rows back, so the left line waits too.
     const crashHeld = this.core.options.inbox.stuck(record.id)?.crashes !== undefined;
     const left = this.core.options.tasks.starts.leaveBacklog(record.id, {
@@ -1324,7 +1328,12 @@ export class HostOps {
     from: "card" | typeof TASK_CARD_VIA,
     panel?: string,
   ): string | undefined {
-    if (this.core.options.inbox.stuck(taskId)?.crashes !== undefined) return m.taskMoveCrashHeld();
+    // Under a host that keeps it for the captain, this click is their answer (`RestartHold`).
+    if (
+      this.core.options.inbox.stuck(taskId)?.crashes !== undefined &&
+      !this.core.options.restartHold
+    )
+      return m.taskMoveCrashHeld();
     void this.core.steer
       .steerCrewmate(
         taskId,

@@ -162,6 +162,8 @@ export type SchedulerEvents = {
 
 export type SchedulerOptions = {
   store: ScheduleStore;
+  /** Every rule waits: what came due meanwhile fires once, at the first tick after. */
+  held?: () => boolean;
   /**
    * Delivers the fired prompt to the Firstmate agent (the durable inbox),
    * stamped with its origin - always `scheduled` - which is what keeps a
@@ -376,6 +378,7 @@ export class Scheduler {
    * while one does folds the occurrence into it instead.
    */
   tick(now: number, options: { catchUp?: boolean } = {}): void {
+    if (this.options.held?.()) return;
     this.reconcile(now);
     this.retire();
     this.ticks += 1;

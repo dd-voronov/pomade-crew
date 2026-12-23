@@ -590,6 +590,8 @@ export type CrewSupervisorOptions = {
    * held.
    */
   costLimits?: import("./costLimits").CostLimitFacts;
+  /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
   /** Records per-turn usage for burn tracking (D-18), per account. */
   recordUsage?: (input: {
     taskId: string;

@@ -22,10 +22,10 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b9adac0c4
+index 0000000000000000000000000000000000000000..adbee07cb2d3532db6f2f0d3cf9fefcc8d25c2f8
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,77 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
@@ -73,6 +73,18 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +    expect(readFileSync(join(data, "accounts", "registry.json"), "utf8")).toBe(registry);
 +  });
 +
++  it("hands the core Crew's word on what a restart holds, when there is one", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const restartHold = {
++      begin: () => {},
++      holds: () => false,
++      release: () => {},
++      attach: () => {},
++    };
++    expect(crewHost({ ...given, restartHold }).restartHold).toBe(restartHold);
++    expect(crewHost(given)).not.toHaveProperty("restartHold");
++  });
++
 +  it("offers the core no window, no Keychain, no browser and no update", async () => {
 +    const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
 +    expect(host.asksNobody).toBe(true);
@@ -93,10 +105,10 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57cdb0946b
+index 0000000000000000000000000000000000000000..83f39ac51973f387679f9d0d0368cfa9b8855220
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,46 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -111,12 +123,19 @@ index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
 +
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
++export const startEngine: StartEngine = async ({
++  dataDir,
++  claudeFolder,
++  version,
++  say,
++  restartHold,
++}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
 +  const core: Core = await own.run(async () => {
 +    firstStart(dataDir, claudeFolder);
-+    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
++    const held = restartHold ? { restartHold } : {};
++    return startCore(crewHost({ dataDir, version, built: BUILT, say, ...held }), {
 +      policy: await crewPolicy(dataDir),
 +      startedByCommand: true,
 +    });
@@ -191,10 +210,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a360572c972a0
+index 0000000000000000000000000000000000000000..9721043b36de545ade6c23e4a9d7bddc79163c11
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,51 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import { forkChildProcess } from "@core/sql/forkChildProcess";
@@ -210,11 +229,13 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +  version,
 +  built,
 +  say,
++  restartHold,
 +}: {
 +  dataDir: string;
 +  version: string;
 +  built: string;
 +  say: (words: string) => void;
++  restartHold?: HostCapabilities["restartHold"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -228,6 +249,7 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +      resourcesDir: join(built, "resources"),
 +    },
 +    asksNobody: true,
++    ...(restartHold ? { restartHold } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

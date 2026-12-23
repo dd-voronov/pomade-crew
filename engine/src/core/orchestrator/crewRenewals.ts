@@ -1,5 +1,6 @@
 import { englishOf, said } from "@shared/i18n/said";
 import { capWithOverflow } from "../overflow";
+import { ownerHoldWords } from "../restartHold";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
@@ -107,6 +108,8 @@ export class CrewRenewals {
         },
       });
     }
+    // Where only the captain sets it going again, the first mate has nothing to do about it.
+    if (this.core.options.restartHold) return;
     const machine = this.core.facts.machineOf(taskId);
     this.core.routeCrewEvent(
       taskId,
@@ -156,6 +159,8 @@ export class CrewRenewals {
     const record = this.core.options.tasks.get(taskId);
     if (!record) return { ok: false, text: `Unknown task "${taskId}".` };
     const handle = `${record.key || record.id} "${record.title}"`;
+    const waits = this.core.facts.ownerHold(taskId);
+    if (waits) return { ok: false, text: ownerHoldWords(taskId, waits.crashed) };
     const words = refusal?.trim();
     if (words && how === "restart")
       return {

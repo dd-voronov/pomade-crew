@@ -73,7 +73,9 @@ export type LaneHold =
   /** Its computer waits for its person's yes (docs/managed-policy.md, "A yes on this computer"). */
   | { kind: "local-yes"; computer: string }
   /** The standing directions keep it off its computer now and none they allow can take it (`WorkShape.hours_watch`). */
-  | { kind: "hours"; computer: string };
+  | { kind: "hours"; computer: string }
+  /** Only the captain sets it going again (`RestartHold`); `crashed` after the app stopped under its turn twice. */
+  | { kind: "owner"; crashed: boolean };
 
 /** Who issued a steer, how it arrived, and the decision behind it (R2 capture). */
 export type SteerSource = {

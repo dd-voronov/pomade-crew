@@ -16,6 +16,7 @@ import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines
 import { parseAccountKey } from "../placed/placedAccounts";
 import { sameModel } from "../placed/placedSpecs";
 import { runbooksUnder, sessionPolicy } from "../policy/sessionPolicy";
+import { ownerHoldWords } from "../restartHold";
 import { crewRunbookText, crewServing } from "../runbooks/runbooks";
 import { compactionNow, SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
 import {
@@ -711,6 +712,9 @@ export class CrewSessions {
    * conversation itself (docs/task-record.md).
    */
   resumeTask(taskId: string, move?: MoveTarget, restart?: CrewmateRestart): Promise<TaskRuntime> {
+    // Nothing opens a conversation that waits for the captain, whoever asks.
+    const waits = this.core.facts.ownerHold(taskId);
+    if (waits) return Promise.reject(new Error(ownerHoldWords(taskId, waits.crashed)));
     const replaces = move !== undefined || restart !== undefined;
     const opening = this.resuming.get(taskId);
     if (opening && !replaces) return opening;

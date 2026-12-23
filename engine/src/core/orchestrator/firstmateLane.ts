@@ -132,6 +132,7 @@ export class FirstmateLane {
 
   private async drainInWords(): Promise<void> {
     if (this.host.disposed() || this.host.running()) return;
+    if (this.host.options.restartHold?.holds(FIRSTMATE_RECIPIENT)) return;
     const now = this.host.now();
     const rows = this.host.options.inbox.pending(FIRSTMATE_RECIPIENT, now, { limit: 20 });
     const oldest = rows[0];

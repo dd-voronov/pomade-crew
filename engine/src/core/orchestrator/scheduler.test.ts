@@ -119,6 +119,26 @@ it("persists captain authority across a scheduler restart and carries it in type
   ]);
 });
 
+it("fires nothing while its rules are held, and what came due once after", () => {
+  let held = true;
+  const store = new ScheduleStore(openInMemoryDatabase());
+  const wakes: TypedWake[] = [];
+  const scheduler = new Scheduler({
+    store,
+    held: () => held,
+    notify: (wake) => wakes.push(wake),
+    broadcastEvent: () => {},
+  });
+  const rule = scheduler.create({ kind: "every", minutes: 30 }, "a captain request", true);
+  const later = rule.nextFire + 5 * 60 * 60_000;
+  scheduler.tick(rule.nextFire);
+  scheduler.tick(later);
+  expect(wakes).toEqual([]);
+  held = false;
+  scheduler.tick(later);
+  expect(wakes).toHaveLength(1);
+});
+
 describe("computeNextFire", () => {
   it("advances a recurring schedule from the given moment", () => {
     expect(computeNextFire({ kind: "every", minutes: 30 }, 1_000_000)).toBe(

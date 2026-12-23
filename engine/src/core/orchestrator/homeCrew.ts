@@ -340,6 +340,7 @@ export function startHomeCrew({
       computers: () => automaticPlacement.hoursComputers(),
     },
     // A program's script runs in a process of its own; its ask() is one typed read.
+    ...(host.restartHold ? { restartHold: host.restartHold } : {}),
     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
     answerJson: (caller, instruction, text, signal) =>
       programQuestions.answerJson(caller, instruction, text, signal),

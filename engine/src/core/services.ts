@@ -105,6 +105,7 @@ import { restClock } from "./restClock";
 import { startHomeRouting } from "./routing/homeRouting";
 import { PlacedWorkScores } from "./routing/placedWork";
 import { startHomeRunbooks } from "./runbooks/homeRunbooks";
+import { attachRestartHold } from "./restartHold";
 import { beginRunNote } from "./runNote";
 import { openHomeWebSearch } from "./search/openHomeWebSearch";
 import type { SecretBroker } from "./secrets/brokers";
@@ -394,6 +395,8 @@ export async function createServices(
       .map((record) => record.id),
     { unexpected: runNote.endedUnexpectedly },
   );
+  // Before anything can move: what this start holds until the captain goes on with it.
+  host.restartHold?.begin([FIRSTMATE_RECIPIENT, ...tasks.listLive().map((record) => record.id)]);
   // Retire only the obsolete typed composition request, not prose or other work.
   inbox.retireTypedWakes(FIRSTMATE_RECIPIENT, ["welcome"]);
   // The Crewmate tab's transcripts: what each crewmate is writing now, fed from the seam below.
@@ -1249,6 +1252,7 @@ export async function createServices(
     repos,
     defaultBranchHead: (repoDir, fetch) => workspace.projectFilesHead(repoDir, fetch),
     offerAnswers,
+    held: () => host.restartHold?.holds(FIRSTMATE_RECIPIENT) === true,
   });
   automationScheduler = scheduler;
   // Restored cards drew their project-files lines before the rules had names.
@@ -1501,6 +1505,8 @@ export async function createServices(
   workComputers = () => deviceSignIns.deviceIds().map((deviceId) => computerPort.at(deviceId));
   imageSignIns = (machineId) => computerPort.atMachine(machineId).signIns.now();
   firstmate.startDeliveryAtBoot();
+  if (host.restartHold)
+    attachRestartHold(host.restartHold, { supervisor, firstmate, inbox, tasks, now: ticker.now });
   const credits = startHomeCredits({
     homeQuota,
     vault,

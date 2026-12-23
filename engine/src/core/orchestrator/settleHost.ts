@@ -154,6 +154,8 @@ export type SettleServiceHost = {
   asksMoved?: () => void;
   /** The after-merge steps one offer of a merge card showed the captain, as that offer was recorded. */
   offeredAfterMerge?(cardId: string, offerId: string): AfterMergeShown[];
+  /** A restart holds the task until the captain goes on with it: no kept merge runs by itself. */
+  waitsForCaptain?: (taskId: string) => boolean;
   /** The task's live crewmate turn state, when a runtime holds it. */
   runtimeState(taskId: string): "starting" | "streaming" | "idle" | undefined;
   /**

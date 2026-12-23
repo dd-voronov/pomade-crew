@@ -71,8 +71,9 @@ it("keeps the Mac awake for a command that goes on between turns, with nobody in
 });
 
 it("tells each new connection again", async () => {
-  const { work } = await connected();
+  const { work, fake } = await connected();
   work.heard(() => QUIZ, { turns: [crewmate], background: false });
+  await vi.waitFor(() => expect(fake.powerHold).not.toBeNull());
   work.connected(undefined);
   const next = await pomade();
   work.connected(next.host);

@@ -24,8 +24,6 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `link_tasks` | first mate | links tasks that wait on each other |
 | `open_work` | first mate | reads what is still open |
 | `locate_project` | first mate | finds a project's folder on this Mac |
-| `schedule_prompt` | first mate | sets a reminder or a repeated check |
-| `cancel_schedule` | first mate | ends one |
 | `supervision_log` | first mate | reads what the engine noticed about the crew |
 | `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
 | `flag_duplicate` | first mate | notes a card that asked again |

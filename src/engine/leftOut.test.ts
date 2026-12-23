@@ -19,7 +19,7 @@ const NEVER_READ: Record<string, RegExp> = {
   "Parts that never run in Crew: nothing starts them, or the host doesn't give them.":
     /^src\/core\/(integrations|secrets|personal|devices|update|releaseNotes|call|antigravity|homeMove|standby|placed|helper|feedback|connection|batches|tailscale|usageReport|decisions|secretHelper)\//,
   "The tools and commands left out themselves.":
-    /^src\/core\/(axi\/(integrationCommands|secretCommands|fileCommands|feedbackCommands|captainCommands|commandDoor|axiProcess)|pi\/(personalizeTool|pluginTools|integrationTools|secretTools|callTool|panelTools)|orchestrator\/(integrationApprovalCard|ruleUseOn|feedbackFromApp|teamQueueLeft))\.ts$/,
+    /^src\/core\/(axi\/(integrationCommands|secretCommands|fileCommands|feedbackCommands|captainCommands|commandDoor|axiProcess)|pi\/(personalizeTool|pluginTools|integrationTools|secretTools|callTool|panelTools|scheduleTools)|orchestrator\/(integrationApprovalCard|ruleUseOn|feedbackFromApp|teamQueueLeft))\.ts$/,
   "The list of actions, each read by the engine's own test when Crew offers it.": /^src\/shared\/(actions|automationActions)\.ts$/,
   "What the windows of Infinitary's own app say, and its actions left out, which Crew's list takes away one by one.":
     /^src\/shared\/(actionCoverage|panelChanges|panelActions|settingsActs|settingsPlaces|showActions|savedResetActions|ambient\w*|appearanceActions|themeActions|deviceAbilityActions|deviceInvite|deviceSetup|handoverActions|integrationActions|crewActionsActions|allowanceReaderOfferActions|joinByAddress|nearbyMacs|remoteLogin|secretBring|secrets|sharing|updateWords|windowAsks|workComputer|integrations|panelSettings|deviceNames|feedback|files|plugins\/.*)\.ts$/,
@@ -38,6 +38,7 @@ const NEVER_SAID: { file: string; text: RegExp; why: string }[] = [
   { file: "src/core/orchestrator/spentStarts.ts", text: /no subscription of its own/, why: OTHER_COMPUTERS },
   { file: "src/core/orchestrator/firstmateContext.ts", text: /device-update/, why: OTHER_COMPUTERS },
   { file: "src/core/orchestrator/noticeWakes.ts", text: /project-batch-|BATCH_\w+OPENING/, why: A_BATCH },
+  { file: "src/core/orchestrator/startWakes.ts", text: /automation-edit/, why: "Said of a task that an automation's run led to, and nobody can make an automation." },
   { file: "src/core/orchestrator/doneClose.ts", text: /project-batch-answer/, why: A_BATCH },
   { file: "src/core/orchestrator/firstmateContext.ts", text: /act on these ids/, why: "The first mate's list of panels, which goes with `personalize`." },
   { file: "src/core/orchestrator/intentBrief.ts", text: /lint_panel|place_panel/, why: "The brief of a panel's task, which `spawn_crewmate` can't start without `personal_ui`." },

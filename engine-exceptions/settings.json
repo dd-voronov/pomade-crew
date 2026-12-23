@@ -81,14 +81,6 @@
   },
   {
     "files": [
-      "resources/runbooks/heartbeat/guide.md"
-    ],
-    "upstream": "turns the runbook off in Settings, Runbooks.",
-    "crew": "turns the runbook off, or has you do it.",
-    "reason": "The Runbooks page is on Crew's own screen, not in settings."
-  },
-  {
-    "files": [
       "resources/runbooks/delivery/crew.md"
     ],
     "upstream": "saying that turning off Merges need a review in Settings, Projects opens the project's pull requests ready.",

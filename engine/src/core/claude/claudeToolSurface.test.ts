@@ -566,11 +566,11 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
     "kind close with task (a task key; back when that task closes, merged or not)",
   "actions[].until.at": "date with at (an ISO time)",
   "actions[].until.integration":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].until.event":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].until.filter":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].effect<merge>.after":
     "kind merge with after close (ends the task once nothing else is open) or continue",
   "actions[].effect<merge>.review": "review (check_change pull's id; omit for your current change)",

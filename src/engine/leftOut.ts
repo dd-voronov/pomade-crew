@@ -49,6 +49,15 @@ export const LEFT_OUT_PARTS = {
     actions: ["font", "theme", "own-theme", "window-wash", "window-size", "crew-labels", "crew-model-names", "side-by-side-views", "crew-grouping", "card-size", "key-reminders", "language", "usage-unit", "ambient-music", "ambient-own-style", "ambient-away", "start-at-login", "show-in-dock", "notifications", "show-task", "show-settings"],
     reads: ["ambient.own-style", "theme.own-theme", "keyboard.keys"],
   },
+  schedules: {
+    // A card's Not until, a task's hold and the heartbeat need none of these. Neither do a kept job's actions, whose
+    // read is `automation.kept`.
+    why: "Pomade Runner has the family's schedules.",
+    tools: ["schedule_prompt", "cancel_schedule"],
+    actions: ["automation-edit", "automation-state", "automation-pause-all", "automation-delete", "automation-notes", "automation-apply"],
+    // `schedules` is a part of the first mate's context.
+    reads: ["schedules", "automation.history", "automation.rule", "automation.preview"],
+  },
   updates: { why: "Pomade updates Crew.", actions: ["show-whats-new", "release-page", "update-channel", "update-check"], reads: ["update.status"] },
   accounts: {
     why: "Crew runs on the one account of its own folder, and asks no provider about it.",
@@ -58,7 +67,7 @@ export const LEFT_OUT_PARTS = {
   batches: { why: "Crew merges each change by itself.", actions: ["project-batch-answer", "project-batch-control"], runbooks: ["batches"] },
   settings: {
     why: "Crew has no page of its settings where this is done.",
-    actions: ["project-file-apply", "automation-notes", "automation-apply", "kept-job-forget", "purge", "crew-actions", "hooks", "diagnostics", "contribution", "sharing-ask"],
+    actions: ["project-file-apply", "kept-job-forget", "purge", "crew-actions", "hooks", "diagnostics", "contribution", "sharing-ask"],
   },
   home: { why: "Crew has no folder of a person's own runbooks and skills, and moves nothing in from another program.", actions: ["personal-resources", "runbook-copy"], runbooks: ["from-firstmate"] },
   feedback: { why: "It writes to Infinitary's makers.", commands: ["pomade-crew-feedback"], runbooks: ["feedback"] },

@@ -304,7 +304,7 @@ const actionLines = {
       repoIds: z.array(z.string().min(1)).min(1),
       project: repoMoveTargetSchema,
     }),
-    line: "Move repositories (repoIds from the current projects) into another project: project is its task key, or {own:true} for a project of their own (one repository; key only when the captain chose one). Each keeps its name, folder and settings, and its tasks join with their keys; an emptied project leaves the list with its automations moving along. Combine projects this way, never by removing and adding back. Exact captain words apply; otherwise the app asks on its move card.",
+    line: "Move repositories (repoIds from the current projects) into another project: project is its task key, or {own:true} for a project of their own (one repository; key only when the captain chose one). Each keeps its name, folder and settings, and its tasks join with their keys; an emptied project leaves the list. Combine projects this way, never by removing and adding back. Exact captain words apply; otherwise the app asks on its move card.",
     toRequest: (v) => [v.repoIds, v.project],
     readValue: (c) => ({
       projects: (c as ProjectView[])

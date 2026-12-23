@@ -83,7 +83,7 @@ export async function servedFirstmate(commands: boolean): Promise<Served> {
       projects: { get: (id) => repos.get(id), list: () => repos.list() },
     }),
     runbooks: bundledRunbooks(),
-    scheduler: { list: () => [], rules: () => [] } as unknown as Scheduler,
+    scheduler: { list: () => [PUT_OFF], rules: () => [PUT_OFF] } as unknown as Scheduler,
     supervisionLog: () => [],
     flagMissedEscalation: ({ taskId }) => ({ status: "no-outcome", taskId }),
     flagDuplicate: (input) => supervisor.flagDuplicate(input),
@@ -149,6 +149,17 @@ export function servedRunbooks(): Record<string, string> {
       .map((file) => [`runbook ${file.slice(root.length + 1)}`, readFileSync(file, "utf8")]),
   );
 }
+
+/** The rule a card's Not until makes, which the engine keeps for itself. */
+export const PUT_OFF = {
+  id: "put-off",
+  spec: { kind: "every", minutes: 60 },
+  prompt: "Bring the quiz card back.",
+  nextFire: 1,
+  createdAt: 1,
+  state: "enabled",
+  revision: 1,
+};
 
 export type CrewState = {
   name: string;

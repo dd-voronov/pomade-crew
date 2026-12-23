@@ -1,0 +1,171 @@
+[
+  {
+    "files": [
+      "resources/runbooks/heartbeat/guide.md"
+    ],
+    "upstream": "The automation comes with this runbook: you cannot edit or delete it, and a captain who wants it gone turns the runbook off in Settings, Runbooks. Pausing it is allowed.",
+    "crew": "The heartbeat comes with this runbook: a captain who wants it gone has you turn the runbook off.",
+    "reason": "No automation can be paused by an agent, and Crew has no page of settings."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "on a captain message or captain-set schedule.",
+    "crew": "on a captain message.",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "Offer deferral as an action; its reminder is schedule_prompt.",
+    "crew": "Offer deferral as an action; its until brings the card back.",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "- Never duplicate a context schedule; cancel one no longer earning its fires.\n",
+    "crew": "",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/knowledge/knowledgeTools.ts"
+    ],
+    "upstream": "Intentions belong in schedule_prompt or a queued task.",
+    "crew": "Intentions belong in a queued task.",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "a standing direction, an automation rule's prompt, a runbook,",
+    "crew": "a standing direction, a runbook,",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "(any event an automation rule can wait for)",
+    "crew": "(any event a hold can wait for)",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "${PANEL_READ_NAMES.join(\", \")}",
+    "crew": "${PANEL_READ_NAMES.filter((name) => name !== \"automation.list\" && name !== \"batches.list\").join(\", \")}",
+    "reason": "Crew has no automations and no batches to draw."
+  },
+  {
+    "files": [
+      "src/core/pi/forgeTools.ts"
+    ],
+    "upstream": "(Automation, settings, directions)",
+    "crew": "(settings, directions)",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/prompts/firstmateGuides.ts"
+    ],
+    "upstream": "{integration, event, filter?} as in Automation;",
+    "crew": "{integration, event, filter?};",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": " with its automations moving along.",
+    "crew": ".",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": " Work you file answering an automation, or a report or notice of work one led to, with no words of theirs, is marked for you; pass false only for a run's one answer to them, such as a briefing.",
+    "crew": "",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/askAttribution.ts"
+    ],
+    "upstream": "When this turn read several automation runs, card choices or crewmate reports, or one beside a captain message: the one answered, by automation id, card id or reporting task key,",
+    "crew": "When this turn read several card choices or crewmate reports, or one beside a captain message: the one answered, by card id or reporting task key,",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/shared/cardMoveActions.ts"
+    ],
+    "upstream": ", from aside too, and a row of an automation card brings that card.",
+    "crew": ", from aside too.",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/shared/cardMoveActions.ts"
+    ],
+    "upstream": "by its place: aside, waiting, or inside <automation card> (<its place>).",
+    "crew": "by its place: aside or waiting.",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/shared/cardMoveActions.ts"
+    ],
+    "upstream": "A row of an automation card puts that card aside; a card waiting",
+    "crew": "A card waiting",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/pi/appTools.ts"
+    ],
+    "upstream": "(their message, card choice or schedule)",
+    "crew": "(their message or card choice)",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "resources/runbooks/outside-work-items/offers/plan.brief.md",
+      "resources/runbooks/outside-work-items/offers/reproduce.brief.md"
+    ],
+    "upstream": "the captain's standing answer for the automation whose reader proposed it started this",
+    "crew": "the captain's standing answer started this",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "resources/runbooks/heartbeat/guide.md"
+    ],
+    "upstream": "with no news in it, from the Heartbeat automation; the app",
+    "crew": "with no news in it; the app",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "resources/runbooks/heartbeat/runbook.json"
+    ],
+    "upstream": "every heartbeat turn from the Heartbeat automation, a quiet one",
+    "crew": "every heartbeat turn, a quiet one",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "an outside event as an Automation rule names it, such as",
+    "crew": "an outside event, such as",
+    "reason": "Pomade Runner has the family's schedules; Crew's agents set none."
+  }
+]

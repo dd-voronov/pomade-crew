@@ -337,7 +337,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1.5 and v1.6, cards/tasks/agents P0 a
 
   it("declares the card's actions as exactly the author's, with no automatic Later", () => {
     expect(core).toContain("A card carries exactly the declared actions");
-    expect(core).toContain("Offer deferral as an action; its reminder is schedule_prompt.");
+    expect(core).toContain("Offer deferral as an action; its until brings the card back.");
     expect(core).not.toMatch(/\bLater\b/);
     expect(core).not.toMatch(/parked/);
     expect(core).not.toContain("recall_decision");
@@ -501,7 +501,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v3.3, delivery rigor phase 2: the revi
     // A repository's standing rigor is set by talking (phase 3): the tool,
     // named once, on the user's words alone - the Firstmate judges none.
     expect(core).toContain(
-      "A repository's standing rigor uses app_change project-settings, on a captain message or captain-set schedule.",
+      "A repository's standing rigor uses app_change project-settings, on a captain message.",
     );
     // The rule sits with the escalation trigger it extends: the stronger
     // model is still only the captain's say-so (v3.1).

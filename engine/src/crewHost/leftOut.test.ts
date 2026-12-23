@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LEFT_OUT } from "../../../src/engine/leftOut";
 import {
   type CrewState,
+  PUT_OFF,
   type Served,
   servedCrewmate,
   servedFirstmate,
@@ -38,7 +39,6 @@ const OF_OTHERS = {
   },
   crewmate: {
     update_task: "What the first mate sets of a task.",
-    schedule_prompt: "What the first mate does with a finding.",
     app_change: "What the first mate does with a finding.",
     // Said for every task, and served to one that opens a pull request.
     open_change: "Of a task with a pull request.",
@@ -70,7 +70,7 @@ const CREW_STATES: CrewState[] = [
 ];
 
 const SCREENS =
-  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b/;
+  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b/;
 
 const TOOL_NAMES = [
   ...FIRSTMATE_TOOLS.map(({ name }) => name),
@@ -137,6 +137,7 @@ describe.each([false, true])("with commands: %s", (commands) => {
   it("the first mate reads of nothing it doesn't have", async () => {
     const served = await servedFirstmate(commands);
     dump(served);
+    expect(served.texts.turn).not.toContain(PUT_OFF.prompt);
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
     expect(wrongIn(served)).toEqual([]);
   });

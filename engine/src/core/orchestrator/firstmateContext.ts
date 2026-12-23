@@ -685,7 +685,9 @@ export class FirstmateContext {
   } {
     const repos = this.options.repos.list();
     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
-    const schedules = this.options.scheduler?.list() ?? [];
+    const schedules = isOffered("reads", "schedules")
+      ? (this.options.scheduler?.list() ?? [])
+      : [];
     const outcomes = this.options.supervisionLog?.(5) ?? [];
     // The stack once per build, as the author wrote each card: the lines
     // below read a card's id, task, author, title, body and actions, which

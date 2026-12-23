@@ -380,5 +380,46 @@
     "upstream": "\"it is off in Settings\"",
     "crew": "\"it is off\"",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "on a captain message or captain-set schedule.",
+    "crew": "on a captain message.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "Offer deferral as an action; its reminder is schedule_prompt.",
+    "crew": "Offer deferral as an action; its until brings the card back.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "times": 3,
+    "upstream": "(any event an automation rule can wait for)",
+    "crew": "(any event a hold can wait for)",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/buildRows.test.ts"
+    ],
+    "upstream": "the captain's standing answer for the automation whose reader proposed it started this",
+    "crew": "the captain's standing answer started this",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/heartbeat.test.ts"
+    ],
+    "upstream": "toContain(\"Settings, Runbooks\")",
+    "crew": "toContain(\"turn the runbook off\")",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

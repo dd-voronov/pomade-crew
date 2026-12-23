@@ -85,6 +85,8 @@ export type CrewPartsOptions = {
   landWaitMs?: number;
   /** How long one that was asked for a summary rests without it before Crew takes it that none comes. */
   restMs?: number;
+  /** How long an agent that was held or cut off works before it counts as going on (`lastingWork.ts`). */
+  workLastsMs?: number;
   /** A standing direction was changed by a call. */
   directionsChanged?: () => void;
   /** The task in a folder is not what it was, beyond what its files say. */
@@ -142,12 +144,12 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, workLastsMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const crewmates = crewmateTabs({ files, index, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
     keptTexts({ folder: join(state, folder), what, agentOf, agentTabs, changed: () => {}, say, now, ...more });
-  const holds = crewmateHolds({ state, changed: (folder, hold) => steering.holdChanged(folder, hold), say, now });
+  const holds = crewmateHolds({ state, changed: (folder, hold) => steering.holdChanged(folder, hold), say, now, ...(workLastsMs !== undefined ? { workLastsMs } : {}) });
   const isSteered = (folder: string): boolean => steers.of(folder)?.status === "waiting";
   const carry: DirectionDelivery["carry"] = (folder, text) => directions.carry(folder, text);
   const steers: KeptTexts = kept("steers", "The text", crewmates.agentOf, {
@@ -304,6 +306,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     changed: matesChanged,
     ...(gatherMs !== undefined ? { gatherMs } : {}),
     ...(restMs !== undefined ? { restMs } : {}),
+    ...(workLastsMs !== undefined ? { workLastsMs } : {}),
     answerChanged: (path) => changed(changeOf([path])),
     say,
     now,
@@ -466,6 +469,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       return task ? !isOpen(task) : index.named(id).length === 0;
     },
     stop() {
+      holds.stop();
       landings.stop();
       turns.stop();
       states.stop();

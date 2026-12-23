@@ -1,6 +1,6 @@
 // Which crewmates are held and why (`src/tasks/held.ts`), in the app's machine-local state, `holds.json`: a session is
-// this Mac's own. A hold ends when the crewmate is sent on, or when it begins a turn all the same, as after the
-// Owner's words in its terminal. The file also names the run of Pomade that was seen last, which tells a restart of
+// this Mac's own. A hold ends when the crewmate is sent on, or when it works on all the same, as after the
+// Owner's words in its terminal (`lastingWork.ts`). The file also names the run of Pomade that was seen last, which tells a restart of
 // Pomade from one of Crew alone.
 
 import { readFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { AgentTabInfo } from "pomade-kit/protocol";
 
 import type { HeldState } from "../tasks/held.ts";
+import { lastingWork } from "./lastingWork.ts";
 import { whenThere, writeWhole } from "./taskFiles.ts";
 
 /**
@@ -32,6 +33,7 @@ export type CrewmateHolds = {
   seen(folder: string, tab: TabState): Hold | undefined;
   /** Whether this is another run of Pomade than the one seen before; false for the first ever. */
   isNewRun(startId: string): boolean;
+  stop(): void;
 };
 
 export type CrewmateHoldsOptions = {
@@ -40,9 +42,11 @@ export type CrewmateHoldsOptions = {
   changed: (folder: string, hold: Hold | undefined) => void;
   say: (words: string) => void;
   now?: () => number;
+  /** How long a held crewmate works before it counts as going on. */
+  workLastsMs?: number;
 };
 
-export function crewmateHolds({ state, changed, say, now = Date.now }: CrewmateHoldsOptions): CrewmateHolds {
+export function crewmateHolds({ state, changed, say, now = Date.now, workLastsMs }: CrewmateHoldsOptions): CrewmateHolds {
   const file = join(state, "holds.json");
   const read = (): Kept => {
     try {
@@ -68,18 +72,21 @@ export function crewmateHolds({ state, changed, say, now = Date.now }: CrewmateH
     changed(folder, undefined);
   };
 
+  const lasting = lastingWork(release, workLastsMs);
+
   return {
     of,
     put,
     release,
     seen(folder, tab) {
       const hold = of(folder);
+      const isOwnTurn = hold?.state === "paused" && now() - hold.since < OWN_TURN_MS;
+      lasting.seen(folder, tab === "working" && hold !== undefined && hold.state !== "pausing" && !isOwnTurn);
       if (!hold) return undefined;
       if (hold.state === "pausing") {
         if (tab !== "working" && tab !== "needs-you") put(folder, "paused", hold.cut);
-      } else if (tab === "working") {
-        if (hold.state === "paused" && now() - hold.since < OWN_TURN_MS) put(folder, "pausing", hold.cut);
-        else release(folder);
+      } else if (tab === "working" && isOwnTurn) {
+        put(folder, "pausing", hold.cut);
       }
       return of(folder);
     },
@@ -90,5 +97,6 @@ export function crewmateHolds({ state, changed, say, now = Date.now }: CrewmateH
       keep();
       return before !== undefined;
     },
+    stop: lasting.stop,
   };
 }

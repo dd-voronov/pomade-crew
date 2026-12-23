@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
+import { GATHER_MS, GROUP, mateWorld, quiet, WORK_LASTS_MS } from "./mates.fixture.ts";
 
 const CUT = "in the middle of your last turn";
 
@@ -91,6 +91,20 @@ describe("a first mate that Pomade's quit cut off", () => {
     at.crew.mates.ownerActed(GROUP);
     await quiet();
     expect(at.sent()).toEqual([]);
+  });
+
+  it("stays cut off when it looks at work for a moment, as a session that is brought back may", async () => {
+    const at = await restarted();
+    for (let time = 0; time < 3; time += 1) {
+      at.fake.updateAgentTab(at.mateTab(), { state: "working" });
+      await quiet(WORK_LASTS_MS / 2);
+      at.idle();
+      await quiet(20);
+    }
+    await quiet(WORK_LASTS_MS);
+    expect(await at.read()).toMatchObject({ doing: "cut off when Pomade quit", cutOff: true });
+    expect(await at.crew.mates.sendOn(GROUP)).toEqual([]);
+    expect(at.sent()).toEqual([expect.stringContaining(CUT)]);
   });
 
   it("is not cut off any more once it works again, as after the Owner's words in its terminal", async () => {

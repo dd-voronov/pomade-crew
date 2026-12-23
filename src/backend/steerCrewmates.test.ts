@@ -16,6 +16,8 @@ import { taskService } from "./taskService.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 
 const MINUTE = 60_000;
+/** How long a held crewmate works before it counts as going on. */
+const WORK_LASTS_MS = 150;
 /** Nothing is sent again after a restart: the text says of no message that it is below. */
 const AFTER_RESTART = "The app closed - a quit or a crash - in the middle of your last turn, which may already have done part of it. Before you repeat a step, check what already took effect";
 const PAUSE = "This is Crew's message on your task QUIZ-1.\n\nThis task is paused.";
@@ -48,7 +50,7 @@ async function world({ sessions = true } = {}): Promise<World> {
   const now = (): number => at;
   const agentTabs = () => host.agentTabs;
   const start = () => {
-    const crew = crewOf(made, now);
+    const crew = crewOf(made, now, { workLastsMs: WORK_LASTS_MS });
     const delivery = answerDelivery({ state: made.state, agentOf: () => ({ tabId: null, sessionId: "c-1" }), agentTabs, changed: () => {}, say: () => {}, now });
     const handlers = {
       ...taskService({ ...made, ...crew, agentTabs, now, firstTryMs: 50 }),
@@ -243,7 +245,19 @@ describe("a crewmate that is paused", () => {
     await call("tasks.pause");
     await later(MINUTE);
     await tab("working");
-    expect(await held()).toBeUndefined();
+    await expect.poll(held).toBeUndefined();
+  });
+
+  it("stays so when its session is brought back and looks at work for a moment", async () => {
+    const { call, tab, later, held, toCrewmate } = await world();
+    await tab("idle");
+    await call("tasks.pause");
+    await later(MINUTE);
+    await tab("working");
+    await tab("idle");
+    await new Promise((done) => setTimeout(done, WORK_LASTS_MS * 2));
+    expect(await held()).toBe("paused");
+    expect(await toCrewmate()).toEqual([]);
   });
 });
 
@@ -255,6 +269,10 @@ describe("a restart of Pomade", () => {
     expect(await held()).toBe("cut-off");
     // The project is opened, which brings its session back.
     await tab("idle");
+    // It may look at work for a moment.
+    await tab("working");
+    await tab("idle");
+    await new Promise((done) => setTimeout(done, WORK_LASTS_MS * 2));
     await later(60 * MINUTE);
     expect(await held()).toBe("cut-off");
     expect(await toStarter()).toEqual([]);
@@ -263,6 +281,17 @@ describe("a restart of Pomade", () => {
     expect(await toCrewmate()).toEqual([expect.stringContaining(AFTER_RESTART)]);
     expect(fake.openedAgentTabs).toHaveLength(1);
     expect(await held()).toBeUndefined();
+  });
+
+  it("cuts a crewmate off no more once it reports, however short its turn is", async () => {
+    const { restart, held, tab, report, toStarter } = await world();
+    await restart("run-2");
+    await tab("working");
+    expect(await held()).toBe("cut-off");
+    await report({ needs_firstmate: "Merge the branch." });
+    expect(await held()).toBeUndefined();
+    await tab("idle");
+    expect(await toStarter()).toEqual([expect.stringContaining("Merge the branch.")]);
   });
 
   it("is told by Pomade's quit too, while Crew still runs", async () => {

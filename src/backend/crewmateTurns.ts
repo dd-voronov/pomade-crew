@@ -100,7 +100,7 @@ export type CrewmateTurnsOptions = {
   agentTabs: () => Pick<HostClient["agentTabs"], "list"> | undefined;
   /** The open cards of a task's crewmate. */
   openCards: (task: TaskRecord) => OpenCard[];
-  holds: Pick<CrewmateHolds, "of" | "seen">;
+  holds: Pick<CrewmateHolds, "of" | "seen" | "release">;
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "of">;
   news: Pick<KeptTexts, "deliver">;
@@ -292,6 +292,8 @@ export function crewmateTurns({ files, index, state, agentTabs, openCards, holds
 
   return {
     reported(folder, report) {
+      // One that was cut off and reports went on by itself, however short its turn is.
+      if (holds.of(folder)?.state === "cut-off") holds.release(folder);
       const kept = read(folder);
       const { checkBack: _earlier, ...turns } = kept.working ? kept : begun(kept);
       const { checkBack, needsFirstmate } = report.declared;

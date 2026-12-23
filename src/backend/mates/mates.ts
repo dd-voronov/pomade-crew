@@ -36,6 +36,7 @@ import { movedTo } from "../crewmateTabs.ts";
 import { documentPathOf } from "../groupDocuments.ts";
 import { mateTitle, nameTab } from "../tabNames.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
+import { lastingWork } from "../lastingWork.ts";
 import { changesSince, type Sections, type View } from "./contextView.ts";
 import { conversations, readTranscript } from "./conversations.ts";
 import { putFoldSettings } from "./foldSettings.ts";
@@ -74,6 +75,8 @@ export type MatesOptions = {
   replyMs?: readonly number[];
   /** How long Continue all waits for the first try to send one on. */
   firstTryMs?: number;
+  /** How long one that was cut off works before it counts as going on. */
+  workLastsMs?: number;
 };
 
 export type Mates = {
@@ -154,7 +157,7 @@ const wanted = ({ tabId, sessionId }: MateSession): WantedAgent => ({ tabId, ses
 const isOwners = ({ kind }: Item): boolean => kind !== "news";
 const wakes = (item: Item): boolean => item.kind === "news" && item.wakes;
 
-export function mates({ state, workspace, host, nameOf, factsOf, changed, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000 }: MatesOptions): Mates {
+export function mates({ state, workspace, host, nameOf, factsOf, changed, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000, workLastsMs }: MatesOptions): Mates {
   const states = mateStates(state, say);
   const messages = ownersMessages(workspace);
   const past = conversations(workspace);
@@ -577,16 +580,19 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     }, pause);
   };
 
+  /** One that was cut off goes on by itself, as after the Owner's words in its terminal. */
+  const lasting = lastingWork((groupId) => {
+    if (!states.read(groupId).cutOff) return;
+    edit(groupId, { cutOff: undefined });
+    changed();
+  }, workLastsMs);
   /** Keeps whether it is on a turn. One that ends with its session is told by `tabExited`, or by the next run of Pomade. */
   const noteWork = (groupId: string, state: AgentTabInfo["state"]): void => {
-    if (state === "exited") return;
     const { atWork, cutOff } = states.read(groupId);
+    lasting.seen(groupId, cutOff !== undefined && state === "working");
+    if (state === "exited") return;
     const works = state === "idle" ? undefined : run;
-    // It goes on by itself, as after the Owner's words in its terminal.
-    const goesOn = cutOff !== undefined && state === "working";
-    if (atWork === works && !goesOn) return;
-    edit(groupId, { atWork: works, ...(goesOn ? { cutOff: undefined } : {}) });
-    if (goesOn) changed();
+    if (atWork !== works) edit(groupId, { atWork: works });
   };
   /** Pomade quit, or did since. A Start fresh on its way goes on by its own rules. */
   const cutShort = (groupId: string): void => {
@@ -804,6 +810,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     },
     stop() {
       stopped = true;
+      lasting.stop();
       for (const { gathering, retry, reply, rest, putAway: again } of live.values()) for (const timer of [gathering, retry, reply, rest, again]) clearTimeout(timer);
     },
   };

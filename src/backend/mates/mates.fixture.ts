@@ -9,6 +9,8 @@ import { type Crew, crewOf, taskWorld, type TaskWorld } from "../tasks.fixture.t
 export const GROUP = "g-quiz";
 /** How long news waits for more of it. */
 export const GATHER_MS = 200;
+/** How long one that was cut off works before it counts as going on. */
+export const WORK_LASTS_MS = 200;
 export const AT = Date.UTC(2026, 11, 22, 9);
 
 type Said = { text: string; at: string | null } | null;
@@ -40,7 +42,7 @@ export async function mateWorld({ restMs, sessions = {} }: { restMs?: number; se
   let crew: Crew;
   /** A run of Crew's backend in this run of Pomade. */
   const open = async (run: string): Promise<Crew> => {
-    crew = crewOf(world, () => AT, { gatherMs: GATHER_MS, ...(restMs === undefined ? {} : { restMs }) });
+    crew = crewOf(world, () => AT, { gatherMs: GATHER_MS, workLastsMs: WORK_LASTS_MS, ...(restMs === undefined ? {} : { restMs }) });
     const { mates } = crew;
     mates.pomadeRuns(run);
     await crew.groups.follow();

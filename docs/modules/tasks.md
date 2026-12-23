@@ -519,7 +519,7 @@ What reaches a held crewmate:
 | an agent's `send`, a finished task it waited on, what a landing tells it | is kept, and comes after the text that sends it on | the same |
 | the Owner's `send`, or answer to its card | sends it on, with those words | a message waits for Continue, an answer for its session |
 | a press that ends or lands its work | is carried out; a crewmate brought back by it goes on | the same |
-| the Owner has it work in its own terminal | it goes on | opening its session ends the hold |
+| the Owner has it work in its own terminal | it goes on once it has worked for five seconds without a break, or was cut off and reports (`src/backend/lastingWork.ts`): a session that is brought back may look at work for a moment | opening its session ends the hold |
 
 A `send` is the Owner's when no agent runs in the tab it comes from. The texts of a pause and of Continue are kept apart from
 the others (the folder `steers`), so that they come first.

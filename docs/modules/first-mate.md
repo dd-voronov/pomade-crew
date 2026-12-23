@@ -68,7 +68,8 @@ off, and its line on the screen says so; a restart of Crew alone cuts nobody off
 - **Continue all** (`mates.sendOn`) brings its session back if need be and sends it `cutOffText` (`src/mates/texts.ts`) once: it checks what
   took effect before it repeats a step. When that cannot be typed yet, the answer says why, and it goes once it can.
 - **The Owner's message** sends it on as well: the same text stands before their words, and Continue all has nothing more to send it.
-- **It is cut off no more** once it has got either, or works again by the Owner's words in its terminal.
+- **It is cut off no more** once it has got either, or works again by the Owner's words in its terminal, for five seconds
+  without a break (`src/backend/lastingWork.ts`): a session that is brought back may look at work for a moment.
 - **In the middle of Start fresh** the rules below hold instead.
 
 ## Its conversation folds

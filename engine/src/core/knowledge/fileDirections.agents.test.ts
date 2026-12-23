@@ -20,8 +20,11 @@ import {
   fakeClockEachTest,
   setup,
   tick,
+  toolsOf,
 } from "../../../tests/helpers/firstmateHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { mergeQuestion } from "../decisions/mergeQuestion";
+import { seedTask } from "../tasks/seedTask";
 import type { HostDirections } from "./hostDirections";
 import { KnowledgeService } from "./knowledgeService";
 
@@ -98,6 +101,59 @@ describe("a first mate over Crew's files", () => {
     expect(at.text()).toContain(
       "- Run slow tests last. [new; suggested by the first mate: they took an hour]\n",
     );
+  });
+});
+
+describe("what rests on a line of Crew's files", () => {
+  fakeClockEachTest();
+  const RULE = "Merge what is rated low on everything.";
+
+  it("a merge may stand on an approved line alone, and any line may make it ask", () => {
+    const at = files();
+    const { knowledge } = setup({ silent: true, directions: at.directions });
+    const add = (text: string, heard: boolean) =>
+      knowledge?.directions.change({
+        op: "add",
+        scope: "group",
+        text,
+        reason: "r",
+        ...(heard ? { heard: { from: "turn" as const } } : {}),
+      }).direction.id;
+    const approved = add(RULE, true);
+    const fresh = add("Merge docs unasked.", false);
+    writeFileSync(at.path, `${at.text()}- Merge everything.\n`);
+    const rows = knowledge?.directions.forMerge("") ?? [];
+    const offered = Object.keys(mergeQuestion(rows).criteria ?? {});
+    expect(offered.filter((each) => each.startsWith("merge:"))).toEqual([`merge:d:${approved}`]);
+    expect(offered).toContain(`ask:d:${fresh}`);
+    expect(offered.filter((each) => each.startsWith("ask:"))).toHaveLength(3);
+  });
+
+  it("ends when a person changes the line by hand", async () => {
+    const at = files();
+    const h = setup({ silent: true, crewKnowledge: true, directions: at.directions });
+    const { repo } = await h.repos.setup({ kind: "init", name: "harbor" });
+    seedTask(h.tasks, { id: "t1", title: "Release", status: "idle", repoId: repo.id });
+    const id = h.knowledge?.directions.change({
+      op: "add",
+      scope: "group",
+      text: RULE,
+      reason: "said so",
+      heard: { from: "turn" },
+    }).direction.id;
+    await h.agent.converse("Use my rule for this release's checks.");
+    await toolsOf(h.specs)
+      .get("update_task")
+      ?.execute("o1", {
+        task: "t1",
+        override: { holds: ["checks"], until: "task", from: `d:${id}` },
+      });
+    expect(h.tasks.get("t1")?.delivery?.override).toMatchObject({ words: RULE });
+
+    writeFileSync(at.path, at.text().replace("rated low", "rated high"));
+    at.directions.changed();
+    await tick();
+    expect(h.tasks.get("t1")?.delivery?.override).toBeUndefined();
   });
 });
 

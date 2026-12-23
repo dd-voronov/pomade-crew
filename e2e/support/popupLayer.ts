@@ -44,7 +44,9 @@ export async function popupLayer(page: Page, fake: FakeHost, toProject: () => Pr
       ? { item, kind: "File", title: item.path.slice(item.path.lastIndexOf("/") + 1), text: fake.readFile(item.path) }
       : item.kind === "view"
         ? { item, kind: item.label ?? "", title: item.title, text: "" }
-        : { item, kind: "Terminal", title: fake.agentTabs.find(({ tabId }) => tabId === item.tabId)?.title ?? "", text: SESSION };
+        : item.kind === "browser"
+          ? { item, kind: "Browser", title: item.key, text: "" }
+          : { item, kind: "Terminal", title: fake.agentTabs.find(({ tabId }) => tabId === item.tabId)?.title ?? "", text: SESSION };
   await expose(page, "popupMove", async (id: string, move: Move) => {
     const frame = held.screenFrame(keys.get(id));
     const model = held.popupModels.get(frame);

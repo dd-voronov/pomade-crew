@@ -27,6 +27,8 @@ import { ownersFiles } from "./ownersFiles.ts";
 import { crewRunbooks } from "./runbooks.ts";
 import { crewScreens } from "./screens.ts";
 import { sessionView } from "./sessionView.ts";
+import { runsOf } from "./sessions.ts";
+import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
@@ -53,6 +55,8 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   let connected: HostClient | undefined;
   const working = atWork({ workspace, say });
   const git = gitOf();
+  const terminals = terminalsCrew({ workspace, state, say });
+  const runs = runsOf(state, "own", say);
   const listed = async (): Promise<GroupList> => {
     if (!connected) throw new Error("Pomade is away");
     return groupList(await connected.project.list());
@@ -60,17 +64,22 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), say });
   const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
   const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), say });
+  const saidOnce = new Set<string>();
+  const sayOnce = (words: string): void => {
+    if (!saidOnce.has(words)) say(words);
+    saidOnce.add(words);
+  };
   let followed = false;
   const enginesNow = (): { running: string[]; starting: boolean } => {
     const states = engines.states();
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
   const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: (groupId, channel, payload) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: (groupId, channel, payload) => {
     sessions.heard(groupId, channel, payload);
     screens.heard(groupId, channel, payload);
   }, say });
-  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
+  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -91,7 +100,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     { role: "backend" },
     {
       async onConnect(host) {
-        pomadeRun = (await host.info()).startId;
+        pomadeRun = runs((await host.info()).startId);
         connected = host;
         working.connected(host);
         sessions.connected(host);
@@ -112,7 +121,11 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         await screens.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
         follow();
+        const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
+        // Pomade opens the tabs of its last run again after the backend may have connected.
+        await host.events.subscribe("pomade.ready", () => void sayWhoIsLeft().catch((error: unknown) => say(`the tabs were not read: ${String(error)}`)));
         say("connected to Pomade; the crew works in its own sessions");
+        await sayWhoIsLeft();
       },
       onDisconnect() {
         connected = undefined;

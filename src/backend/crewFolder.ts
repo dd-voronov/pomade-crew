@@ -31,6 +31,15 @@ function writeMissing(path: string, text: string): void {
 
 const fileOf = (project: string): string => join(project, CREW_FOLDER, SETTINGS_FILE);
 
+/** The settings file's text; undefined when there is none, or it cannot be read. */
+export function settingsText(project: string): string | undefined {
+  try {
+    return readFileSync(fileOf(project), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the file holds, whole; a project without one has nothing set. */
 function readRaw(file: string): Done<{ raw: Record<string, unknown> }> {
   let raw: unknown;

@@ -2,7 +2,7 @@
 // memory and processor time are one group's. A group that is gone has its engine stopped; its data stays. Each engine reads
 // its group's standing directions from Crew's files, and hears when they changed.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
@@ -10,6 +10,7 @@ import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimi
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
+import { whenThere } from "../taskFiles.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import { crewmatesSetting, crewPlaces } from "./crewPlaces.ts";
@@ -18,11 +19,11 @@ import { groupLinks } from "./groupLinks.ts";
 import { engineLanding } from "./landing.ts";
 import { mergeRules } from "./mergeRules.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
+import { ENGINES_FOLDER } from "./offWay.ts";
 import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { groupProjects, type GroupProjects } from "./projects.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
-const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 /** In a group's folder there. Pomade neither searches nor watches a `.pomade` folder, wherever it lies. */
 const DATA = ".pomade/data";
 const COPIES = ".pomade/worktrees";
@@ -66,7 +67,7 @@ export type EnginesOptions = {
   load: () => Promise<StartEngine>;
   /** What the agents of a group are given to read of Crew's own. */
   textsOf: (groupId: string) => EngineTexts;
-  /** Pomade's present run (its `startId`), known before the first group is. */
+  /** Pomade's present run (`runsOf`), known before the first group is. */
   pomadeRun: () => string;
   /** What Crew does itself on a press on a group's cards. */
   cardsOf?: (groupId: string) => EngineCardChoices;
@@ -94,6 +95,15 @@ export type EnginesOptions = {
 
 /** The Owner paused, stopped or sent on something of the group. */
 export const HOLDS_NEWS = "crew:holds";
+/** Ends the `claude` programs that engines of a killed backend left, with no engine started. */
+export async function endLeftPrograms(workspace: string, say: (words: string) => void): Promise<void> {
+  const all = join(workspace, ENGINES_FOLDER);
+  for (const name of whenThere(() => readdirSync(all)) ?? []) {
+    const file = join(all, name, DATA, PROGRAMS_FILE);
+    if (existsSync(file)) await groupPrograms({ file, say }).endLeft();
+  }
+}
+
 export const STARTED_NEWS = "crew:started";
 export const ENDED_NEWS = "crew:ended";
 
@@ -226,6 +236,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       engine.onNews((channel, payload) => {
         news?.(id, channel, payload);
         links.changed();
+        // The Owner or the first mate changed a project's settings, which its `.crew/` has too.
+        if (channel === "inf:event" && (payload as { type?: unknown } | null)?.type === "repo_configured") void each.projects?.list.settle();
       });
       each.hold = hold;
       list?.attach(engine);

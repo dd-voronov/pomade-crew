@@ -12,6 +12,7 @@ import { testPomade } from "../cards.fixture.ts";
 import { STARTED_NEWS } from "./engines.ts";
 import { AT, FEE, type FakeEngine, fakeEngine, PLAN, SHIPPING, SIGNED_IN } from "./engineCards.fixture.ts";
 import { crewScreens } from "./screens.ts";
+import { terminalsCrew } from "./terminalsCrew.ts";
 
 async function crew(before: (engine: FakeEngine) => void = () => {}) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "crew-screens-")));
@@ -25,7 +26,7 @@ async function crew(before: (engine: FakeEngine) => void = () => {}) {
   const state = join(tmp, "app-state", APP_ID);
   mkdirSync(state, { recursive: true });
   const { id } = engine.running.group;
-  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, state, say: () => {} }), account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
   onTestFinished(() => {
     screens.stop();
     host.close();

@@ -37,7 +37,9 @@ import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
 import { startOwn } from "./engine/own.ts";
-import { readSessions } from "./engine/sessions.ts";
+import { endLeftPrograms } from "./engine/engines.ts";
+import { ownMayHave, tellingOffWay } from "./engine/offWay.ts";
+import { readSessions, runsOf } from "./engine/sessions.ts";
 import { fileLinks } from "./fileLinks.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
@@ -60,6 +62,8 @@ function start(root: string, state: string): void {
   const files = cardFiles(cardsFolderOf(workspace));
   mkdirSync(files.folder, { recursive: true });
   mkdirSync(state, { recursive: true });
+  const runs = runsOf(state, "terminals", say);
+  void endLeftPrograms(workspace, say);
   const index = openCardIndex(join(state, "card-index.sqlite"), files);
   say(`cards: ${index.list({ limit: 1 }).count} in ${files.folder}`);
 
@@ -187,10 +191,11 @@ function start(root: string, state: string): void {
       async onConnect(connected) {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         const { startId } = await connected.info();
-        steering.pomadeRuns(startId);
-        mates.pomadeRuns(startId);
+        const run = runs(startId);
+        steering.pomadeRuns(run);
+        mates.pomadeRuns(run);
         host = connected;
-        await connected.api.serve({ ...service, ...crewmateService, ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) });
+        await connected.api.serve({ ...tellingOffWay({ ...service, ...crewmateService }, ownMayHave(workspace)), ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           crewmates.tabChanged(change);
           // Once the crewmate is known by the session the tab has now.

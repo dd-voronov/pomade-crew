@@ -16,7 +16,7 @@ const line = (session: string, minute: number, role: "user" | "assistant", conte
   `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: at(minute), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}` } : {}) } })}\n`;
 const said = (text: string) => [{ type: "text", text }];
 
-function world() {
+function world({ open = true, saved = null }: { open?: boolean; saved?: string | null } = {}) {
   const dir = scratchDir("crew-sessions-");
   const claude = join(dir, "claude");
   mkdirSync(claude);
@@ -47,7 +47,8 @@ function world() {
     paths: { firstmateClaudeDir: claude, firstmateHomeDir: dir },
     recordDatabase: db,
     tasks: { get: (id: string) => (id === "t-1" ? { id } : undefined) },
-    firstmate: { sessionFile: () => fileOf(NOW), isBusy: () => true },
+    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true },
+    settings: { getFirstmateClaudeSession: () => saved },
     crewLive: { read: (taskId: string, since: number | null) => ({ taskId, text: "Now", since }) },
   } as unknown as Parameters<typeof agentSessions>[0]);
   return { sessions, fileOf, close: () => db.close() };
@@ -75,6 +76,17 @@ describe("the agents' sessions for Crew", () => {
       { id: "gone", lane: "t-gone" },
     ]);
     close();
+  });
+
+  it("knows the conversation that goes on before its next turn opens it, and none once it ended", () => {
+    const goesOn = world({ open: false, saved: NOW });
+    expect(goesOn.sessions.mate.present()).toBe(NOW);
+    expect(goesOn.sessions.mate.past().map(({ id }) => id)).toEqual([OLD]);
+    goesOn.close();
+    const ended = world({ open: false });
+    expect(ended.sessions.mate.present()).toBeUndefined();
+    expect(ended.sessions.mate.past().map(({ id }) => id)).toEqual([NOW, OLD]);
+    ended.close();
   });
 
   it("reads the first mate's present session: the app's inputs as the app's, calls with their results", () => {

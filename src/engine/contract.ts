@@ -441,6 +441,8 @@ export type EngineSessions = {
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
   /** `past`: the id of a conversation that ended; undefined: the present one. */
   mate: {
+    /** The id of the one that goes on, also between a start and its next turn; undefined until a new one has begun. */
+    present: () => string | undefined;
     /** The newest first. */
     past: () => EngineConversation[];
     /** As `inf:tasks:crewmate` answers; undefined when there is no such conversation. */

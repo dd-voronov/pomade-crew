@@ -34,8 +34,83 @@ index b3b4d765eee42586515adc32f4fa4245e687ebef..f6297c4d4faafe625ca1f4a4b83923f6
    /** Take the task's one settle; the caller has read that nothing holds it. */
    claim(taskId: string, label: string): SettleLease {
      if (this.leases.has(taskId)) throw new Error(`Task ${taskId} is already being settled.`);
+diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
+index 224f6d8e7fa0395cd8ac7f9f830ecf0b8206fec3..454fcf936802930f0a9b871a0ef65acda8e8294a 100644
+--- a/src/crewHost/agentSessions.test.ts
++++ b/src/crewHost/agentSessions.test.ts
+@@ -16,7 +16,7 @@ const line = (session: string, minute: number, role: "user" | "assistant", conte
+   `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: at(minute), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}` } : {}) } })}\n`;
+ const said = (text: string) => [{ type: "text", text }];
+ 
+-function world() {
++function world({ open = true, saved = null }: { open?: boolean; saved?: string | null } = {}) {
+   const dir = scratchDir("crew-sessions-");
+   const claude = join(dir, "claude");
+   mkdirSync(claude);
+@@ -47,7 +47,8 @@ function world() {
+     paths: { firstmateClaudeDir: claude, firstmateHomeDir: dir },
+     recordDatabase: db,
+     tasks: { get: (id: string) => (id === "t-1" ? { id } : undefined) },
+-    firstmate: { sessionFile: () => fileOf(NOW), isBusy: () => true },
++    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true },
++    settings: { getFirstmateClaudeSession: () => saved },
+     crewLive: { read: (taskId: string, since: number | null) => ({ taskId, text: "Now", since }) },
+   } as unknown as Parameters<typeof agentSessions>[0]);
+   return { sessions, fileOf, close: () => db.close() };
+@@ -77,6 +78,17 @@ describe("the agents' sessions for Crew", () => {
+     close();
+   });
+ 
++  it("knows the conversation that goes on before its next turn opens it, and none once it ended", () => {
++    const goesOn = world({ open: false, saved: NOW });
++    expect(goesOn.sessions.mate.present()).toBe(NOW);
++    expect(goesOn.sessions.mate.past().map(({ id }) => id)).toEqual([OLD]);
++    goesOn.close();
++    const ended = world({ open: false });
++    expect(ended.sessions.mate.present()).toBeUndefined();
++    expect(ended.sessions.mate.past().map(({ id }) => id)).toEqual([NOW, OLD]);
++    ended.close();
++  });
++
+   it("reads the first mate's present session: the app's inputs as the app's, calls with their results", () => {
+     const { sessions, close } = world();
+     const read = sessions.mate.read(undefined, undefined) as { lines: unknown[] };
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index eed20c71eced28694dfeaba40f48209fa4524c74..88efeab15b73899a14b2625965abfe20fa4cf2b7 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -67,9 +67,10 @@ export function agentSessions({
+   tasks,
+   firstmate,
+   crewLive,
++  settings,
+ }: Pick<
+   Services,
+-  "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive"
++  "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
+ >): EngineSessions {
+   const tails = new TranscriptTails();
+   const built = new Map<string, CrewTranscript>();
+@@ -83,7 +84,8 @@ export function agentSessions({
+   const ids = (): string[] => files().map(conversationOf);
+   const present = (): string | undefined => {
+     const file = firstmate.sessionFile();
+-    return file ? conversationOf(file) : undefined;
++    // Until its next turn opens it again, only the record says which one goes on.
++    return file ? conversationOf(file) : (settings.getFirstmateClaudeSession() ?? undefined);
+   };
+   // The reader asks nothing of a task but its id, which here is the session's.
+   const asTask = (id: string): TaskRecord => ({ id }) as TaskRecord;
+@@ -165,6 +167,7 @@ export function agentSessions({
+       return ids().includes(session) ? { lane: FIRSTMATE_SESSION_ID, past: session } : undefined;
+     },
+     mate: {
++      present,
+       past: () =>
+         ids()
+           .filter((id) => id !== present())
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..fdcdc037b7d41ea5cdd8a5e12e6d3631e3a1082f 100644
+index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..fcad4fdb8b52bc7add5ac39896e31ceecb3e50af 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
 @@ -10,6 +10,7 @@ import { agentSessions } from "./agentSessions";
@@ -46,7 +121,7 @@ index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..fdcdc037b7d41ea5cdd8a5e12e6d3631
  import { crewHost } from "./host";
  import { crewLimits, loginReplaced } from "./limits";
  import { crewModels } from "./models";
-@@ -122,6 +123,7 @@ export const startEngine: StartEngine = async ({
+@@ -122,10 +123,12 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),
@@ -54,6 +129,11 @@ index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..fdcdc037b7d41ea5cdd8a5e12e6d3631
      sessions: {
        all: () => own.run(() => sessions.all()),
        ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
+       mate: {
++        present: () => own.run(() => sessions.mate.present()),
+         past: () => own.run(() => sessions.mate.past()),
+         read: (past, held) => own.run(() => sessions.mate.read(past, held)),
+         live: () => own.run(() => sessions.mate.live()),
 diff --git a/src/crewHost/holding.test.ts b/src/crewHost/holding.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..190217c54e9d0a635267a004b0fca0179fb6f344

@@ -117,10 +117,18 @@ index 5b2650cbbf7c0ccfc176a930fd78a57a8489c5ac..7bd63216540bf3872721422b2a6032d8
     * A delivery child still has a turn to run. An idle reviewer has handed
     * work back to its builder, including proof after a code pass: keeping
 diff --git a/src/core/orchestrator/quietLook.crew.test.ts b/src/core/orchestrator/quietLook.crew.test.ts
-index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e446d90c1 100644
+index bfc56d9496cb8743495551b4d034b81e9406a74e..d3bfbc28db9ca58d0200b24d9e422147dd9f6cb7 100644
 --- a/src/core/orchestrator/quietLook.crew.test.ts
 +++ b/src/core/orchestrator/quietLook.crew.test.ts
-@@ -88,11 +88,21 @@ describe("the quiet look (docs/report-sort.md)", () => {
+@@ -16,6 +16,7 @@ import {
+   fakeCrewmate,
+   fakeCrewTimersEachTest,
+   intentOf,
++  type SetupExtras,
+   workComputer,
+ } from "../../../tests/helpers/crewHarness";
+ import { type Frame, framedPlaced, through } from "../../../tests/helpers/framedLink";
+@@ -88,11 +89,21 @@ describe("the quiet look (docs/report-sort.md)", () => {
     * last request begun at `start`; `reviewed`, that request follows a shell
     * call the action reviewer read first.
     */
@@ -128,8 +136,8 @@ index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e
 +  async function waiting(
 +    captainWait?: { reason: string },
 +    reviewed = false,
-+    /** It waits for the captain alone, under a host that adds this to the looks. */
-+    alone?: Pick<NonNullable<Parameters<typeof clockedSetup>[1]>, "looks">,
++    /** It waits for the captain alone; what the host adds to the looks, and its account. */
++    alone?: Pick<SetupExtras, "looks" | "accounts" | "routedModel">,
 +  ) {
      const crewmate = fakeCrewmate({
        model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
@@ -144,7 +152,7 @@ index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e
      const { taskId } = await h.supervisor.intake.commission({
        title: "Release",
        intent: intentOf("Publish the release once its run passes"),
-@@ -116,7 +126,7 @@ describe("the quiet look (docs/report-sort.md)", () => {
+@@ -116,7 +127,7 @@ describe("the quiet look (docs/report-sort.md)", () => {
      ended();
      await endTurn(crewmate, taskId);
      // Waiting on the captain, it waits for its change's checks too, which the check watch times.
@@ -153,7 +161,7 @@ index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e
        seedDelivery(h.tasks, taskId, {
          headSha: HEAD,
          ciWatch: { head: HEAD, since: start, nextAt: start + minutes(240), tries: 0 },
-@@ -298,6 +308,38 @@ describe("the quiet look (docs/report-sort.md)", () => {
+@@ -298,6 +309,47 @@ describe("the quiet look (docs/report-sort.md)", () => {
      expect(h.events.slice(events).filter((event) => event.type === "firstmate_note")).toEqual([]);
    });
  
@@ -180,7 +188,16 @@ index bfc56d9496cb8743495551b4d034b81e9406a74e..78c2ed484189e41ff76e580e256f628e
 +
 +    let used = 0.9;
 +    const near = await waiting({ reason: "Which price?" }, false, {
-+      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => used },
++      accounts: {
++        selectForSpawn: () => "acct_claude",
++        reselectForResume: () => ({ accountId: "acct_claude", changed: false }),
++        labelOf: () => "Personal",
++      },
++      routedModel: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
++      looks: {
++        quietLooks: { forCaptain: true, restAtUse: 0.9 },
++        limitUsed: (accountId) => (accountId === "acct_claude" ? used : 0),
++      },
 +    });
 +    await near.tick(minutes(54));
 +    expect(near.looks()).toHaveLength(0);

@@ -91,6 +91,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
   const stop = (): void => {
     if (stopping) return;
     stopping = true;
+    working.connected(undefined);
     pomade.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));

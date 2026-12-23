@@ -268,7 +268,7 @@ it("a turn that begins by itself on a held lane is ended too", async () => {
   at.halt("paused", at.publish);
   at.first.stops[0]?.stop();
   await settle();
-  at.first.emit({ type: "continuation_started", taskId: at.publish });
+  at.first.emit({ type: "continuation_started" });
   expect(at.busy(at.publish)).toBe(true);
   expect(at.first.stops).toHaveLength(2);
   await at.supervisor.disposeAll();

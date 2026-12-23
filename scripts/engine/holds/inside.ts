@@ -216,7 +216,7 @@ async function killedInMidTurn(): Promise<void> {
   const lane = waiting.find((each) => each.lane !== "firstmate")?.lane ?? "";
   expect("the crewmate is named as waiting", lane !== "");
   await world.engine("continue");
-  if (!(await until("Continue all sets it going", 90, () => commands().length === 1))) say(`   ${JSON.stringify(asked)} ${JSON.stringify(await world.state())}\n${world.log.slice(-4000)}`);
+  if (!(await until("Continue all sets it going", 30, () => commands().length === 1))) say(`   ${JSON.stringify(asked)} ${JSON.stringify(await world.state())}\n${world.log.slice(-4000)}`);
 
   say("— Pause and Stop");
   const params = { groupId: GROUP.id, lane };
@@ -244,20 +244,25 @@ async function killedInMidTurn(): Promise<void> {
   await world.end("SIGKILL");
   Object.assign(asked, { crewmate: 0, firstMate: 0 });
   await world.start();
-  await until("the same run of Pomade: it goes on by itself", 90, () => asked.crewmate > 0 && commands().length === 1);
+  // The engine tries a cut turn again 90 s after its last attempt, at its next look, one a minute.
+  const again = Date.now();
+  if (await until("the same run of Pomade: it goes on by itself", 170, () => asked.crewmate > 0 && commands().length === 1)) say(`   after ${Math.round((Date.now() - again) / 1000)} s`);
   if (failures.length > 0) say(world.log.slice(-3000));
   await world.end("SIGTERM");
   await world.close();
 }
 
-async function stopTime(count: number): Promise<string> {
-  say(`— an orderly end with ${count} in mid-turn`);
-  const world = new World(`stop-${count}`);
+/** With `deaf`, no `claude` answers any more, so each must be ended by force. */
+async function stopTime(count: number, deaf = false): Promise<string> {
+  const named = `${count} in mid-turn${deaf ? " that do not answer" : ""}`;
+  say(`— an orderly end with ${named}`);
+  const world = new World(`stop-${count}${deaf ? "-deaf" : ""}`);
   await world.pomade("run-1");
   await world.start();
   await world.work(count);
   await until(`${count} are told to Pomade`, 5, () => world.fake.workingAgents.filter(({ label }) => label === "crewmate").length === count);
   const running = claudes().length;
+  if (deaf) for (const { pid } of claudes()) process.kill(pid, "SIGSTOP");
   const { took, byItself } = await world.end("SIGTERM");
   const left = [claudes().length, commands().length, helpers().length];
   expect(`it ended in ${took} ms, with ${running} claude before and ${left[0]} claude, ${left[1]} commands, ${left[2]} helpers after`, byItself && took < 9500 && left[0] === 0 && left[1] === 0);
@@ -265,13 +270,14 @@ async function stopTime(count: number): Promise<string> {
   say(world.log.split("\n").slice(-6).join("\n"));
   await world.close();
   for (const { pid } of [...claudes(), ...commands()]) process.kill(pid, "SIGKILL");
-  return `${count} in mid-turn: ${took} ms`;
+  return `${named}: ${took} ms`;
 }
 
 try {
   await killedInMidTurn();
   const times: string[] = [];
   for (const count of crewmates.split(",").map(Number)) times.push(await stopTime(count));
+  times.push(await stopTime(4, true));
   say(`stop times: ${times.join("; ")}`);
 } catch (error) {
   failures.push(String(error));

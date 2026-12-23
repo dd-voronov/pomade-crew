@@ -16,6 +16,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  type SetupExtras,
   workComputer,
 } from "../../../tests/helpers/crewHarness";
 import { type Frame, framedPlaced, through } from "../../../tests/helpers/framedLink";
@@ -91,8 +92,8 @@ describe("the quiet look (docs/report-sort.md)", () => {
   async function waiting(
     captainWait?: { reason: string },
     reviewed = false,
-    /** It waits for the captain alone, under a host that adds this to the looks. */
-    alone?: Pick<NonNullable<Parameters<typeof clockedSetup>[1]>, "looks">,
+    /** It waits for the captain alone; what the host adds to the looks, and its account. */
+    alone?: Pick<SetupExtras, "looks" | "accounts" | "routedModel">,
   ) {
     const crewmate = fakeCrewmate({
       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
@@ -331,7 +332,16 @@ describe("the quiet look (docs/report-sort.md)", () => {
 
     let used = 0.9;
     const near = await waiting({ reason: "Which price?" }, false, {
-      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => used },
+      accounts: {
+        selectForSpawn: () => "acct_claude",
+        reselectForResume: () => ({ accountId: "acct_claude", changed: false }),
+        labelOf: () => "Personal",
+      },
+      routedModel: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
+      looks: {
+        quietLooks: { forCaptain: true, restAtUse: 0.9 },
+        limitUsed: (accountId) => (accountId === "acct_claude" ? used : 0),
+      },
     });
     await near.tick(minutes(54));
     expect(near.looks()).toHaveLength(0);

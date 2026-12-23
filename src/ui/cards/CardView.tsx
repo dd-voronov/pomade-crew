@@ -494,7 +494,7 @@ export function CardView({
                 <div className={styles.fade} data-more={more || undefined} />
               </div>
               {page && (
-                <div className={styles.file}>
+                <div className={`${styles.file} ${styles.page}`}>
                   <span className={styles.fileTag}>PAGE</span>
                   <span className={styles.pageLine} title={page.line}>
                     {page.line}

@@ -47,6 +47,8 @@ export type OwnCrew = {
   screen(): Promise<FrameLocator>;
   /** A crewmate opens a page in Pomade; with `ask` it stops there and asks the Owner for help. */
   opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;
+  /** The task is over, and its page with it. */
+  closesPage(task: string): Promise<void>;
   /** The engine tells that this changed. */
   news(channel?: string, payload?: unknown): void;
 };
@@ -57,7 +59,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   before(engine, tmp);
   const { id, name, projects } = engine.running.group;
   const fake = createFakeHost({ manifest, browsers, workspaceRoot: tmp, groups: [{ id: GROUP, name: "Side projects" }], projects: projects.map((project) => ({ ...project, group: GROUP, icon: ICONS[project.id] ?? null })) });
-  const connected = await connect({ transport: fake.transport });
+  const connected = await connect({ transport: fake.createTransport({ surface: "backend" }) });
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
@@ -110,6 +112,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
         if (!fact) throw new Error(`no page of ${task}`);
         return fact.handle;
       },
+      closesPage: (task) => host.browsers.close(browserKey(GROUP, task)),
       news: (channel = "inf:cards", payload = null) => screens.heard(GROUP, channel, payload),
     });
   } finally {

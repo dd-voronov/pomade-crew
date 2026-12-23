@@ -60,6 +60,9 @@ import { accessOf } from "./projectAccess.ts";
 import { whoCalls, type WhoCalls } from "./whoCalls.ts";
 import { groupNews } from "./groupNews.ts";
 import { type Groups, groupsOf } from "./groups.ts";
+import { sessionFacts } from "./provider/facts.ts";
+import { crewmateOf, firstMateOf, memberSessions } from "./provider/memberSessions.ts";
+import { agentsReports, type Reports, type ReportsPace } from "./provider/reports.ts";
 
 export type CrewPartsOptions = {
   files: TaskFiles;
@@ -87,6 +90,8 @@ export type CrewPartsOptions = {
   restMs?: number;
   /** How long an agent that was held or cut off works before it counts as going on (`lastingWork.ts`). */
   workLastsMs?: number;
+  /** When the Agents app is told of the crew's sessions, and when again (`provider/reports.ts`). */
+  reportsPace?: Partial<ReportsPace>;
   /** A standing direction was changed by a call. */
   directionsChanged?: () => void;
   /** The task in a folder is not what it was, beyond what its files say. */
@@ -115,6 +120,8 @@ export type CrewParts = {
   /** The Owner did something in a group, by its id; in none for null, in all of them for undefined. */
   ownerActed: (groupId: string | null | undefined) => void;
   groups: Groups;
+  /** Tells the Agents app of the crew's sessions. */
+  reports: Reports;
   /** The top-level group whose work a task is; null for none. */
   groupOfTask: (row: TaskRow) => string | null;
   turns: CrewmateTurns;
@@ -144,9 +151,10 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, workLastsMs, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, workLastsMs, reportsPace, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
-  const crewmates = crewmateTabs({ files, index, now });
+  const sessions = memberSessions({ state, say });
+  const crewmates = crewmateTabs({ files, index, sessions, now });
   const kept = (folder: string, what: string, agentOf: CrewmateTabs["agentOf"], more: Partial<Pick<KeptTextsOptions, "held" | "changed" | "carry">> = {}): KeptTexts =>
     keptTexts({ folder: join(state, folder), what, agentOf, agentTabs, changed: () => {}, say, now, ...more });
   const holds = crewmateHolds({ state, changed: (folder, hold) => steering.holdChanged(folder, hold), say, now, ...(workLastsMs !== undefined ? { workLastsMs } : {}) });
@@ -303,7 +311,11 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       documents,
       now,
     }),
-    changed: matesChanged,
+    left: (groupId, sessionId) => sessions.left(firstMateOf(groupId), sessionId),
+    changed() {
+      matesChanged();
+      reports.look();
+    },
     ...(gatherMs !== undefined ? { gatherMs } : {}),
     ...(restMs !== undefined ? { restMs } : {}),
     ...(workLastsMs !== undefined ? { workLastsMs } : {}),
@@ -311,6 +323,11 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     say,
     now,
   });
+  const reports = agentsReports({ host, facts: sessionFacts({ index, sessions, mates }), say, ...(reportsPace ? { pace: reportsPace } : {}) });
+  const startedAnew = (taskId: string): void => {
+    sessions.startedAnew(crewmateOf(taskId));
+    reports.look();
+  };
   const names = tabNames({
     host,
     titleOf(tab) {
@@ -397,6 +414,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     callers,
     ownerActed,
     groups,
+    reports,
     groupOfTask,
     turns,
     states,
@@ -405,7 +423,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     landings,
     steering,
     starts,
-    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, admit: callers.admit, workspace, git, host, say, now }),
+    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit: callers.admit, workspace, git, host, say, now }),
     queued,
     directions,
     directionMethods,
@@ -477,6 +495,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       messages.stop();
       news.stop();
       mates.stop();
+      reports.stop();
       projects.stop();
       starts.stop();
     },

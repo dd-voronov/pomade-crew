@@ -60,6 +60,8 @@ export type MatesOptions = {
   factsOf: (groupId: string, since: number | undefined) => Promise<MateFacts>;
   /** What the screen shows of a group's first mate is not what it was. */
   changed: () => void;
+  /** A session was the first mate's, and nothing kept here names it any more. */
+  left?: (groupId: string, sessionId: string) => void;
   /** An answer on a card of a first mate's is on its way, or there; the id is the card's place. */
   answerChanged?: (id: string) => void;
   say: (words: string) => void;
@@ -104,6 +106,10 @@ export type Mates = {
   /** The groups something is kept of. */
   groups(): string[];
   agentOf(groupId: string): WantedAgent | undefined;
+  /** The sessions of the group's first mate: the one that goes on, and those that ended and are not put away yet. */
+  sessionsOf(groupId: string): string[];
+  /** Those of its past conversations that are written down. */
+  writtenDown(groupId: string): string[];
   /** The group whose first mate is in the caller's tab, by what Pomade says of the tab. */
   groupOf(caller: Caller, tabs: readonly AgentTabInfo[]): string | undefined;
   /** Crew is connected to this run of Pomade. */
@@ -157,7 +163,7 @@ const wanted = ({ tabId, sessionId }: MateSession): WantedAgent => ({ tabId, ses
 const isOwners = ({ kind }: Item): boolean => kind !== "news";
 const wakes = (item: Item): boolean => item.kind === "news" && item.wakes;
 
-export function mates({ state, workspace, host, nameOf, factsOf, changed, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000, workLastsMs }: MatesOptions): Mates {
+export function mates({ state, workspace, host, nameOf, factsOf, changed, left = () => {}, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000, workLastsMs }: MatesOptions): Mates {
   const states = mateStates(state, say);
   const messages = ownersMessages(workspace);
   const past = conversations(workspace);
@@ -309,7 +315,8 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       })) as { session?: { summary?: { transcript?: unknown } } } | undefined;
       const transcript = answer?.session?.summary?.transcript;
       const said = typeof transcript === "string" ? await readTranscript(transcript) : [];
-      if (said.length > 0 || summary !== undefined) past.keep(groupId, { sessionId, group, said, summary, endedAt: at });
+      if (said.length === 0 && summary === undefined) left(groupId, sessionId);
+      else past.keep(groupId, { sessionId, group, said, summary, endedAt: at });
       return true;
     } catch (error) {
       say(`a past conversation of the first mate of ${groupId} was not written down yet: ${wordsOf(error)}`);
@@ -608,6 +615,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
     if (moved) {
       // A cleared conversation has read nothing; a fork has read all its parent had.
       const isNew = session.sessionId !== undefined && moved.sessionId !== session.sessionId && change.session?.cause !== "fork";
+      if (!isNew && session.sessionId !== undefined && moved.sessionId !== session.sessionId) left(groupId, session.sessionId);
       edit(groupId, { session: isNew ? { ...moved, begun: false } : moved, ...(isNew ? { view: undefined, readAt: undefined } : {}) });
       if (isNew && session.sessionId !== undefined) {
         // The conversation is another one already.
@@ -763,6 +771,11 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, answer
       const { session } = states.read(groupId);
       return session && wanted(session);
     },
+    sessionsOf(groupId) {
+      const { session, ended = [] } = states.read(groupId);
+      return [...(session?.sessionId === undefined ? [] : [session.sessionId]), ...ended.map(({ sessionId }) => sessionId)];
+    },
+    writtenDown: past.sessions,
     groupOf,
     pomadeRuns(startId) {
       run = startId;

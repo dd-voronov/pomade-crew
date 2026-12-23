@@ -178,7 +178,7 @@ test("copies of private files do not land: the card names them, and the crewmate
   await crew.page.keyboard.press("Enter");
   await expect(section.getByRole("listitem")).toHaveText([/docs\/flour\.md\s*Same as Knowledge\/flour\.md/, /docs\/plan\.md\s*Nearly the same as private\/suppliers\.md/]);
   await button(card, "Merge the branch").click();
-  await expect(section.getByRole("status")).toHaveText("2 private files did not land");
+  await expect(section.getByRole("status")).toHaveText("2 private files did not land", LANDS);
   await expect(section.getByRole("button", { name: /Put back/ })).toHaveCount(0);
   await expectLanded(crew, at, "Say what is wrong");
   expect(await crew.git("ls-tree", "-r", "--name-only", "main")).toBe(".gitignore\nform.txt\nquiz.txt");
@@ -198,7 +198,7 @@ test("a file the Owner puts back lands with the merge, and the choice is free to
   await expect(section.getByRole("status")).toHaveText("1 private file will not land · 1 will land");
   expect(await crew.git("log", "--format=%s", `main..${at.branch}`)).toBe("Leave out copies of private files\nSay what is wrong");
   await button(card, "Merge the branch").click();
-  await expect(section.getByRole("status")).toHaveText("1 private file did not land · 1 landed on your word");
+  await expect(section.getByRole("status")).toHaveText("1 private file did not land · 1 landed on your word", LANDS);
   await expectLanded(crew, at, "Say what is wrong");
   expect(await crew.git("show", "main:docs/plan.md")).toBe(edited.trimEnd());
   expect(await crew.git("ls-tree", "-r", "--name-only", "main", "docs/")).toBe("docs/plan.md");

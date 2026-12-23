@@ -39,6 +39,7 @@ import { fileLinks } from "./fileLinks.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
+import { AGENTS_READY } from "./provider/ready.ts";
 import { pullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskChanges } from "./taskChanges.ts";
@@ -65,6 +66,7 @@ function start(root: string, state: string): void {
     void host?.events.publish(event, change).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   const tasksChanged = taskChanges((change) => {
     publish(TASKS_CHANGED, change);
+    crew.reports.look();
     void rowCounts.follow();
   });
   const tasks = tasksChanged.noting(taskFiles(tasksFolderOf(workspace)));
@@ -216,9 +218,11 @@ function start(root: string, state: string): void {
           void rowCounts.setAll();
           followCrewmates().catch((error: unknown) => say(`the crewmates were not found again: ${String(error)}`));
         });
+        await connected.events.subscribe(AGENTS_READY, () => crew.reports.all());
         delivery.tryAll();
         void groups.follow();
         void rowCounts.setAll();
+        crew.reports.all();
         say("connected to Pomade");
       },
       onDisconnect() {

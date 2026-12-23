@@ -52,5 +52,6 @@ describe("the past conversations of a group", () => {
     writeFileSync(join(workspace, dirname(list[0]?.path ?? ""), "mine.md"), "# A note\n");
     mkdirSync(join(workspace, dirname(list[0]?.path ?? ""), "more"));
     expect(kept.list("g-1", "b-2").map(({ endedAt }) => endedAt)).toEqual([1000]);
+    expect(kept.sessions("g-1").sort()).toEqual(["a-1", "b-2"]);
   });
 });

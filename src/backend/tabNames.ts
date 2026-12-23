@@ -14,8 +14,8 @@ const RENAME = "sessions.rename";
 const TITLE_MAX = 200;
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-/** One line, not cut between the halves of a letter. */
-const fitting = (title: string): string => title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).replace(/[\uD800-\uDBFF]$/, "");
+/** One line Pomade and the Agents app take, not cut between the halves of a letter. */
+export const fitting = (title: string): string => title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).replace(/[\uD800-\uDBFF]$/, "");
 
 export const crewmateTitle = ({ key, title }: Pick<TaskRecord, "key" | "title">): string => fitting(`${key} ${title}`);
 export const mateTitle = (group: string): string => fitting(`First mate · ${group}`);

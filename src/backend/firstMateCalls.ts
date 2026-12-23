@@ -56,6 +56,8 @@ export type FirstMateCallsOptions = {
   underDirections: Pick<DirectionMerges, "merge">;
   starts: Pick<Starts, "startFiled" | "taskFolders" | "queued" | "unqueue">;
   queued: Pick<QueuedStarts, "sweep">;
+  /** The caller is the agent that has the task started, whoever was before. */
+  startedAnew: (taskId: string) => void;
   /** Whether the caller may make the call, and from which project. */
   admit: WhoCalls["admit"];
   /** The workspace's folder, with no symlink in it. */
@@ -73,7 +75,7 @@ type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: Firs
 /** What `update_task` changes only before a crewmate works on the task. */
 const BEFORE_START = ["start_policy", "result_schema", "intelligence", "premium_ask", "rigor", "delivery"] as const;
 
-export function firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
+export function firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
   const intentOf = ({ goal, user_words, constraints, delivery_note }: CreateParams): SpawnIntent => {
     try {
       return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
@@ -240,6 +242,7 @@ export function firstMateCalls({ files, index, edits, settling, underDirections,
     if (changes.length > 0) {
       // What says how it starts is one of the two: its place in the queue for its project's folder, or its policy.
       if (params.start_policy !== undefined) starts.unqueue(taskFolderOf(task));
+      if (next.startedBy === asker.agent) startedAnew(task.id);
       edits.put(next);
       files.addEvent(taskFolderOf(task), { at: now(), by: asker.caller.tabId, kind: "changed", changes });
       if (next.status === "open") putFiledBrief(files, index, next);
@@ -253,6 +256,7 @@ export function firstMateCalls({ files, index, edits, settling, underDirections,
     const before = changes.length > 0 ? `${text}\n` : "";
     const { agent, main } = params;
     const made = await starts.startFiled({ task: edits.current(next), startedBy: asker.agent, ...(agent !== undefined ? { agent } : {}), ...(main !== undefined ? { main } : {}) });
+    if (made.status === "started" || made.status === "queued") startedAnew(task.id);
     if (made.status === "started") return `${before}${startedWords(made)}`;
     if (made.status === "queued") return `${before}${queuedWords(made)}`;
     return refuse(`${before}${made.status === "refused" ? made.refusal : made.message}`);

@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@core/*": ["./src/core/*"],
+      "@shared/*": ["./src/shared/*"],
+      "@infinitary/contracts": ["./src/shared/personal/contracts.ts"],
+      "@infinitary/ui": ["./src/renderer/src/design/index.ts"],
+      "@firstmate/contracts": ["./src/shared/personal/contracts.ts"],
+      "@firstmate/ui": ["./src/renderer/src/design/index.ts"]
+    }
+  },
+  // What these files import comes with them: some of Infinitary's helpers, and a few files of its window.
+  "include": ["src/core/**/*.ts", "src/shared/**/*.ts", "tests/helpers/**/*.ts", "types/*.d.ts"],
+  // Reads the settings Infinitary's window is built with, which are not taken.
+  "exclude": ["src/core/telemetry.test.ts"]
+}

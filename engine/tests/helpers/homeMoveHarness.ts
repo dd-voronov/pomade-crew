@@ -1,0 +1,265 @@
+/**
+ * Both homes of a first mate move as the app wires them, for the move's own
+ * tests: the old home's record with a started task and a project, the
+ * destination that runs work, and the two joined as the connection joins them.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { join } from "node:path";
+import { LOCAL_DOOR_FILES, LOCAL_DOOR_FOLDER } from "@shared/connection";
+import type { HomeMoveOrderChannel, HomeMoveProgress } from "@shared/homeMove";
+import { onTestFinished, vi } from "vitest";
+import {
+  type HandOverHost,
+  HOME_ARRIVING_DIR,
+  type HomeAtLogin,
+  IncomingHomeMove,
+} from "../../src/core/homeMove/arriving";
+import {
+  type HomeHandOver,
+  OutgoingHomeMove,
+  type OutgoingHost,
+} from "../../src/core/homeMove/outgoing";
+import { openDatabase } from "../../src/core/storage/db";
+import { seedTask } from "../../src/core/tasks/seedTask";
+import { TaskService } from "../../src/core/tasks/taskService";
+import { scratchDir } from "./scratchDirs";
+
+export const VERSION = "0.8.0-alpha.600";
+
+/** The pin of the key the destination joined with, as the old home keeps it. */
+export const MINI_PIN = "pin-of-the-mini";
+
+/**
+ * A destination's reach listener that listens at every address it offers
+ * (`home-move-reach`), for the tests whose network is not what they check;
+ * the reach check's own tests dial a real listener (`reach.test.ts`).
+ */
+export function listensEverywhere(addresses: () => string[]) {
+  return {
+    answer: async () => ({ addresses: addresses().map((address) => ({ address })) }),
+    close: () => {},
+  };
+}
+
+export function sh(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+}
+
+/**
+ * The old home's record as the app writes it: a migrated database holding a
+ * started task and a project outside the data folder, a project repository
+ * with a branch and a remote, and a conversation file of a crewmate's.
+ */
+export function oldHome() {
+  const root = scratchDir("crew-home-move-old-");
+  const userData = join(root, "data");
+  const homeDir = join(root, "home");
+  const project = join(root, "code", "website");
+  mkdirSync(project, { recursive: true });
+  sh(project, "init", "-q", "-b", "main");
+  sh(project, "config", "user.email", "test@example.com");
+  sh(project, "config", "user.name", "Test");
+  writeFileSync(join(project, "README.md"), "website\n");
+  sh(project, "add", ".");
+  sh(project, "commit", "-q", "-m", "first");
+  sh(project, "branch", "fm/task-1");
+  sh(project, "remote", "add", "origin", "https://example.com/acme/website.git");
+  const db = openDatabase(userData);
+  db.prepare(
+    "INSERT INTO repos (id, path, name, added_at, setup_kind, origin, delivery, autonomy, rigor, kind) VALUES ('r1', ?, 'website', 1, 'adopt', NULL, 'direct-pr', 0, 'standard', 'project')",
+  ).run(project);
+  const tasks = new TaskService({ db, now: () => 5_000 });
+  const task = seedTask(tasks, { id: "task-1", title: "Fix the footer", status: "idle" });
+  db.close();
+  mkdirSync(join(userData, "crewmates", "task-1", "sessions"), { recursive: true });
+  writeFileSync(join(userData, "crewmates", "task-1", "sessions", "one.jsonl"), '{"a":1}\n');
+  mkdirSync(join(userData, "devices"), { recursive: true });
+  writeFileSync(join(userData, "devices", "devices.json"), "[]\n");
+  return { userData, homeDir, project, key: task.key };
+}
+
+/** A disk with a terabyte free, so no test reads the room on the disk it runs on. */
+export const ROOMY = 1024 ** 4;
+
+export const GB = 1024 ** 3;
+
+/**
+ * The first mate a destination starts, as a move reads it: once started it
+ * answers at its data folder's local door (`IncomingHomeMove.firstMateRunning`)
+ * until it stops, as at a restart of that computer.
+ */
+export function firstMateAt(homeData: string) {
+  let server: Server | null = null;
+  const sockets = new Set<Socket>();
+  const door = join(homeData, LOCAL_DOOR_FOLDER);
+  const stop = () => {
+    if (!server) return;
+    for (const socket of sockets) socket.destroy();
+    server.close();
+    server = null;
+    rmSync(door, { recursive: true, force: true });
+  };
+  return {
+    async start(): Promise<void> {
+      if (server) return;
+      onTestFinished(stop);
+      const listening = createServer((socket) => {
+        sockets.add(socket);
+        socket.once("close", () => sockets.delete(socket));
+      });
+      server = listening;
+      await new Promise<void>((resolve) => listening.listen(0, "127.0.0.1", resolve));
+      const { port } = listening.address() as { port: number };
+      mkdirSync(door, { recursive: true });
+      writeFileSync(join(door, LOCAL_DOOR_FILES.address), `127.0.0.1:${port}\n`);
+      writeFileSync(join(door, LOCAL_DOOR_FILES.pin), "pin-of-the-first-mate\n");
+      writeFileSync(join(door, LOCAL_DOOR_FILES.key), "key-of-its-door\n");
+    },
+    stop,
+  };
+}
+
+/** The destination: a computer that runs work, its app's data folder beside its work folder. */
+export function destination(
+  startHome?: (signal?: AbortSignal) => Promise<boolean>,
+  free: () => number = () => ROOMY,
+  remoteAccessSignal?: () => AbortSignal,
+  /** The work service whose work the arrive hands over, given the destination's data folder. */
+  handOver?: (homeData: string) => HandOverHost,
+  /** Start at login there, given its data folder and home folder; absent, it can set none. */
+  homeAtLogin?: (homeData: string, homeDir: string) => HomeAtLogin,
+) {
+  const root = scratchDir("crew-home-move-new-");
+  const homeData = join(root, "data");
+  const homeDir = join(root, "home");
+  mkdirSync(join(homeData, "work"), { recursive: true });
+  const started: string[] = [];
+  const firstMate = firstMateAt(homeData);
+  const startOwn = async () => {
+    started.push(homeData);
+    return true;
+  };
+  const incomingAt = (start = startHome, atLogin = homeAtLogin) =>
+    new IncomingHomeMove({
+      homeData,
+      remoteAccessSignal,
+      arrivingDir: join(homeData, "work", HOME_ARRIVING_DIR),
+      homeDir,
+      claudeDir: null,
+      appVersion: VERSION,
+      addresses: () => ["192.168.1.30:47213"],
+      reach: listensEverywhere(() => ["192.168.1.30:47213"]),
+      background: true,
+      free,
+      startHome: async () => {
+        const answers = await (start ?? startOwn)();
+        if (answers) await firstMate.start();
+        return answers;
+      },
+      ...(handOver ? { handOver: handOver(homeData) } : {}),
+      ...(atLogin ? { homeAtLogin: atLogin(homeData, homeDir) } : {}),
+      log: () => {},
+    });
+  return {
+    root,
+    homeData,
+    homeDir,
+    incoming: incomingAt(),
+    incomingAt,
+    started,
+    firstMate,
+  } as {
+    root: string;
+    homeData: string;
+    homeDir: string;
+    incoming: IncomingHomeMove;
+    incomingAt: typeof incomingAt;
+    started: string[];
+    firstMate: ReturnType<typeof firstMateAt>;
+  };
+}
+
+/** The destination's own first mate's record and its window's grant, which a move sets aside. */
+export function ownRecord(to: ReturnType<typeof destination>) {
+  writeFileSync(join(to.homeData, "firstmate.db"), "the mini's own record");
+  mkdirSync(join(to.homeData, "joined"), { recursive: true });
+  writeFileSync(join(to.homeData, "joined", "grant.json"), "the mini's own grant");
+}
+
+export function filesUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return execFileSync("find", [".", "-type", "f"], { cwd: dir, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+}
+
+/** Both sides joined as the connection joins them: every order and answer crosses as JSON. */
+export function move(
+  old: ReturnType<typeof oldHome>,
+  to: ReturnType<typeof destination>,
+  overrides: Partial<OutgoingHost> = {},
+) {
+  const progress: HomeMoveProgress[] = [];
+  const handOvers: (HomeHandOver | null)[] = [];
+  const held: (string | null)[] = [];
+  const orders: string[] = [];
+  const host: OutgoingHost = {
+    userData: old.userData,
+    homeDir: old.homeDir,
+    claudeDir: null,
+    appVersion: VERSION,
+    ownName: async () => "MacBook Pro",
+    computer: (id) =>
+      id === "mini" ? { name: "Mac mini", shown: "Mac mini", runsWork: true } : undefined,
+    ask: async (_id, channel, args) => {
+      orders.push(channel);
+      const answer = await to.incoming.answer(
+        channel as HomeMoveOrderChannel,
+        JSON.parse(JSON.stringify(args)),
+      );
+      return JSON.parse(JSON.stringify(answer));
+    },
+    speaksMove: () => true,
+    inReach: () => false,
+    pinOf: (id) => (id === "mini" ? MINI_PIN : undefined),
+    // Every address the destination offers answers with its key, unless a test dials otherwise.
+    dial: async () => {},
+    homeNumber: () => 1,
+    raiseHomeNumber: () => {},
+    homeKey: () => "pin-of-the-home",
+    addMovedHome: () => ({ deviceId: "old-home", key: "key", cert: "cert" }),
+    removeMovedHome: () => {},
+    localTasks: async () => [],
+    moveTask: async () => ({ ok: true, text: "" }),
+    cancelTask: () => {},
+    projects: () => [{ id: "r1", path: old.project }],
+    providers: () => [{ id: "claude", name: "Claude" }],
+    forges: () => [],
+    sshComputers: () => [],
+    secretsKept: () => false,
+    integrationsSignedIn: () => [],
+    dictationOn: () => false,
+    quiesce: async () => {},
+    hold: (why) => held.push(why),
+    tellMoved: async () => {},
+    onMoved: (handOver) => handOvers.push(handOver),
+    onStopped: () => handOvers.push(null),
+    emit: (step) => progress.push(step),
+    stagingDir: join(old.userData, "home-moving"),
+    free: () => ROOMY,
+    ...overrides,
+  };
+  const outgoing = new OutgoingHomeMove(host);
+  return { outgoing, progress, handOvers, held, orders };
+}
+
+export async function finished(progress: HomeMoveProgress[]): Promise<HomeMoveProgress> {
+  await vi.waitFor(() => {
+    const last = progress.at(-1);
+    if (!last || !["moved", "failed", "cancelled"].includes(last.stage)) throw new Error("moving");
+  });
+  return progress.at(-1) as HomeMoveProgress;
+}

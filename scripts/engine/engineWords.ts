@@ -1,0 +1,26 @@
+// The word map of the engine's tree: Crew's map for the ported texts (src/process/wordMap.ts) without its stand-ins
+// for tools, since the engine brings its own, and with the names only the engine's code holds. It runs over the text
+// and the paths of every file taken, tests included.
+
+import { applyWordMap, WORD_MAP, type WordMapEntry } from "../../src/process/wordMap.ts";
+
+const ENGINE_WORDS: readonly WordMapEntry[] = [
+  ...WORD_MAP.filter(({ kind }) => kind !== "tool-call"),
+  {
+    kind: "app-name",
+    upstream: /(?<![\w-])inf\/(?=[\w$<{'])/g,
+    crew: "crew/",
+    why: "A whole branch name (`inf/fix-title`, `refs/heads/inf/…`), which code and tests spell out and a text for agents does not.",
+  },
+];
+
+/** The company and its GitHub organisation: whose code this is, never Crew's name. */
+const KEPT = /Infinitary Labs|\binfinitary-labs(?:\/[\w.-]+)?/g;
+
+/** `text` in Crew's words. */
+export function engineWords(text: string): string {
+  if (!/infinitary|inf\//i.test(text)) return text;
+  const kept: string[] = [];
+  const open = text.replace(KEPT, (name) => `\u{E000}${kept.push(name) - 1}\u{E001}`);
+  return applyWordMap(open, ENGINE_WORDS).replace(/\u{E000}(\d+)\u{E001}/gu, (_, number: string) => kept[Number(number)] ?? "");
+}

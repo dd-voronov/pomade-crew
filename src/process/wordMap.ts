@@ -122,9 +122,9 @@ export function mappedPartOf(text: string): string {
   return text.replace(WEB_LOCATION, "");
 }
 
-/** `text` with every word of the map replaced, in the map's order, outside each web address's location. */
-export function applyWordMap(text: string): string {
-  return WORD_MAP.reduce((mapped, entry) => {
+/** `text` with every word of `map` replaced, in the map's order, outside each web address's location. */
+export function applyWordMap(text: string, map: readonly WordMapEntry[] = WORD_MAP): string {
+  return map.reduce((mapped, entry) => {
     const kept = [...mapped.matchAll(WEB_LOCATION)].map((location) => ({
       from: location.index,
       to: location.index + location[0].length,

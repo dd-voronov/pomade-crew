@@ -68,6 +68,12 @@ export const sessionOpener =
     if (refused !== undefined) tell("Pomade could not open its session.");
   };
 
+/** The session's own tab, from a page that has no popups of its own or on the Owner's "Open in project". */
+export async function openSessionTab(host: HostClient, member: SessionMember): Promise<void> {
+  const { title, project, ...key } = await named(host, member);
+  await host.tabs.openApp(sessionTab(key, key.lane === MATE_LANE ? (title ?? "First mate") : title || "Crewmate", project?.id));
+}
+
 async function named(host: HostClient, member: SessionMember): Promise<SessionMember> {
   if (member.lane === MATE_LANE || (member.title !== undefined && member.project)) return member;
   const { groupId, lane } = member;

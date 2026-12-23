@@ -16,12 +16,12 @@ const USED_SWAP_MB = 12288;
 const CRITICAL = 4;
 const LOOK_EVERY_MS = 1000;
 
-const LOCK = join(tmpdir(), "crew-engine-run.lock");
+const LOCK = join(tmpdir(), "crew-own-run.lock");
 /** A file for each run of a few seconds that waits, named by its process: the others let it go first. */
-const QUICK = join(tmpdir(), "crew-engine-run.quick");
+const QUICK = join(tmpdir(), "crew-own-run.quick");
 /** The same for every other run that waits, with the time it asked: the first to ask goes first. */
-const WAITING = join(tmpdir(), "crew-engine-run.waiting");
-/** One line for each run, of every session that takes the lock: how long it waited, ran and what it held. */
+const WAITING = join(tmpdir(), "crew-own-run.waiting");
+/** One line for each run, of every worktree: how long it waited, ran and what it held. */
 const LOG = join(tmpdir(), "heavy-runs.jsonl");
 
 function writeDown(run) {

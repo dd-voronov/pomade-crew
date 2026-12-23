@@ -7,7 +7,7 @@ import { useCallback, useEffect } from "react";
 import { type CardOfCrew, groupScope, isOfCrew, isWaiting } from "../../cards/ofCrew";
 import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
 import { type MateAnswer, MATES_CHANGED } from "../../mates/api";
-import { SCREEN_EVENT, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
+import { SCREEN_EVENT, type SessionFacts, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
 import type { TaskTimes } from "../../tasks/times";
 import { listCards, type Loaded, useLoaded } from "../core/backend";
 import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readMate, readTask } from "./crewCalls";
@@ -32,6 +32,10 @@ export type Crewmate = {
   hasTab: boolean;
   /** Whether it was ever given a crewmate. */
   started: boolean;
+  /** It works in a session of Crew's own, which has no tab. */
+  own: boolean;
+  /** What the backend tells of that one. */
+  session: SessionFacts | undefined;
 };
 
 export type Crew = {
@@ -41,7 +45,7 @@ export type Crew = {
   /** Every project of the workspace: work of the group's may be in one that has left it. */
   everywhere: readonly CrewProject[];
   crewmates: readonly Crewmate[];
-  /** Open ones, the newest first. */
+  /** Open ones: the newest first, or in the order the crew's own sessions give them. */
   waiting: readonly MateCard[];
   /** The last answered or withdrawn first. */
   answered: readonly MateCard[];
@@ -54,6 +58,7 @@ export type GroupDocument = Pick<Extract<DocumentAnswer, { status: "ok" }>, "tex
 type ReadTask = Extract<ScreenTaskRead, { status: "ok" }>;
 
 const always = () => true;
+const never = () => false;
 /** What tells that the crew changed, beside its cards. */
 const EVENTS = [SCREEN_EVENT, GROUPS_CHANGED, MATES_CHANGED] as const;
 
@@ -69,12 +74,14 @@ async function queuedWords(host: HostClient, { task, queued }: ReadTask): Promis
 }
 
 async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject, cards: readonly MateCard[]): Promise<Crewmate> {
-  const { task, times, history, held, crewmate } = read;
+  const { task, times, history, held, crewmate, session } = read;
   const card = cards.find(({ taskId, state, kind }) => taskId === task.id && state === "open" && kind !== "note");
   const facts = { task: task.status, held, queued: await queuedWords(host, read), now: crewmate, card: decides(card), history };
   const state = crewState(facts);
-  const isOpen = crewmate === "working" || crewmate === "needs-you" || crewmate === "idle";
-  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: isOpen || crewmate === "exited", started: task.crewmate !== undefined };
+  const own = task.crewmate !== undefined && task.crewmate.tabId === undefined;
+  const isEnded = own && (held?.state === "stopped" || held?.state === "cut-off" || held?.state === "broken");
+  const isOpen = !isEnded && (crewmate === "working" || crewmate === "needs-you" || crewmate === "idle");
+  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session };
 }
 
 async function readCrew(host: HostClient, groupId: string): Promise<Crew | "missing"> {
@@ -101,11 +108,23 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
     everywhere,
     // In the order they were filed, so nobody moves when another changes. What waits for somebody to start it is not of the crew.
     crewmates: crewmates.filter(({ state }) => state !== "open").sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id)),
-    waiting: cards.filter(isWaiting).sort((a, b) => b.revisedAt - a.revisedAt),
+    waiting: cards.filter(isWaiting).sort((a, b) => (a.own?.order ?? 0) - (b.own?.order ?? 0) || b.revisedAt - a.revisedAt),
     answered: cards.filter((card) => !isWaiting(card)).sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
     document,
     mate,
   };
+}
+
+/** The crewmates at work in one project, for its side panel. */
+export function useCrewmatesOf(host: HostClient, projectId: string): { loaded: Loaded<readonly Crewmate[]>; reload: () => void } {
+  const load = useCallback(async (): Promise<Crewmate[]> => {
+    const [{ groups, ungrouped }, { tasks }] = await Promise.all([listGroups(host), listTasks(host, { projectId, state: "active" })]);
+    const { id, name } = [...groups.flatMap(({ projects }) => projects), ...ungrouped].find((project) => project.id === projectId) ?? { id: projectId, name: "" };
+    const reads = await Promise.all(tasks.map((task) => readTask(host, { task: task.id })));
+    const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, { id, name }, [])] : [])));
+    return crewmates.sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id));
+  }, [host, projectId]);
+  return useLoaded(host, load, never, undefined, EVENTS);
 }
 
 export function useCrew(host: HostClient, groupId: string): { loaded: Loaded<Crew | "missing">; reload: () => void } {

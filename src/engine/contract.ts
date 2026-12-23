@@ -399,11 +399,37 @@ export type EngineSessions = {
 /** A task as another group's waits see it. */
 export type EngineTask = { id: string; key: string; status: "open" | "active" | "done" | "dropped"; /** The ids of its group's tasks it waits for. */ waitsFor: string[] };
 
+/** What became of the merge the Owner pressed on a card. `on` is the engine's word for what it waits for, `turn` for its turn to land. */
+export type EngineCardMerge = { is: "waiting"; on?: string; /** Those that still run, by name. */ checks: string[] } | { is: "merged"; sha: string };
+
+/** A card that is off the stage: answered, or taken back unseen. */
+export type EngineClosedCard = {
+  id: string;
+  /** When it closed, in ms. */
+  at: number;
+  /** The Owner's answer has not reached the one who asked. */
+  unheard: boolean;
+  merge?: EngineCardMerge;
+};
+
+/** What a card says of its task. `project` is the engine's id of its project. */
+export type EngineCardTask = { key: string; title: string; project?: string; closed: boolean; /** Its crewmate is in mid-turn. */ works: boolean };
+
+export type EngineCards = {
+  /** The task of a card, however long it is closed. */
+  taskOf: (taskId: string) => EngineCardTask | undefined;
+  /** The newest, at most `limit`. */
+  closed: (limit: number) => EngineClosedCard[];
+  /** One of them in the engine's own form: as it was kept, and as `inf:cards:past` gives it. */
+  whole: (id: string) => { card: unknown; past: unknown } | undefined;
+};
+
 export type Engine = {
   facts: () => EngineFacts;
   /** The group's task of this id or key. */
   task: (ref: string) => EngineTask | undefined;
   sessions: EngineSessions;
+  cards: EngineCards;
   /** One of the engine's own requests, `inf:…`, with its arguments; the engine checks them. */
   ask: (request: string, args: readonly unknown[]) => Promise<unknown>;
   /** Hears what the engine tells its views; gives the end of it. */

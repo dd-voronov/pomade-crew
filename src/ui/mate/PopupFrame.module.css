@@ -67,3 +67,19 @@
   border-top: 1px solid var(--border);
   color: var(--text-muted);
 }
+
+.popup[data-collapses] {
+  container: popup / inline-size;
+}
+
+@container popup (max-width: 379px) {
+  .foot {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* A question goes before its buttons, on a line of its own. */
+  .foot > span:has(> b) {
+    flex: 1 0 100%;
+  }
+}

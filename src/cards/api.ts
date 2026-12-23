@@ -89,6 +89,41 @@ export type SearchRequest = ListRequest & { words: string };
 /** `cardId` is a card's whole id, or with a `caller` the short one that agent gave its own card. */
 export type ReadRequest = Scope & { cardId: string };
 
+/**
+ * What a card of the crew's own sessions says beside what is asked on it. `ended`: nothing on it waits any more, and
+ * the Owner has not closed it. `changed`: since they saw it last. `waits`: they pressed, and it has not been acted on.
+ */
+export type CardNews =
+  | { is: "ended"; why: string }
+  | { is: "changed"; at: number; added: number; removed: number; rewritten: boolean }
+  /** `for`: their Continue, a check that runs, its turn to merge, or what `reason` says. */
+  | { is: "waits"; for: "continue" | "check" | "turn" | "other"; what: "answer" | "merge"; reason: string };
+
+/** A session of the crew: a crewmate's by its task's id, or `firstmate`. */
+export type CardLane = { groupId: string; lane: string };
+
+/** What a row has more while the crew works in its own sessions. */
+export type OwnRow = {
+  /** Where it stands under "Waiting on you", from 0; null for a card that is closed. */
+  order: number | null;
+  /** Crew itself put it up, not an agent. */
+  byCrew: boolean;
+  news: CardNews | null;
+  /** It is about every group's crew, so each list has it. */
+  everyGroup?: true;
+};
+
+export type OwnCard = Omit<OwnRow, "order"> & {
+  /** Whose session it is about; null when it is about none. */
+  lane: CardLane | null;
+  /** Somebody reads what the Owner writes under it. */
+  replies: boolean;
+  /** Where the tag of each part that is new starts in the body; empty for a card that was rewritten. */
+  marks: number[];
+  /** What a button does, for the pointer resting on it, by its id. */
+  hints?: Record<string, string>;
+};
+
 /** A card as the index knows it. A file it cannot read is a row too: `newer` or `broken`. */
 export type CardRow = {
   /** The file's path under the cards folder; it names one card, whatever the file holds. */
@@ -112,13 +147,15 @@ export type CardRow = {
       answerButton: string | null;
       answerLabel: string | null;
       answerWords: string | null;
+      own?: OwnRow;
     }
   /** Why it cannot be read, for a person. */
   | { status: "newer" | "broken"; reason: string }
 );
 
 /** `count` is every match; `cards` stops at the limit. */
-export type CardList = { count: number; cards: CardRow[] };
+/** `own`: the crew works in sessions of Crew's own. */
+export type CardList = { count: number; cards: CardRow[]; own?: true };
 
 /**
  * The agent that wrote the card's last version, as Crew on this Mac saw it: its tab, its session, its id in
@@ -206,6 +243,7 @@ export type ReadAnswer =
       /** The agent that wrote the card is in the middle of a turn in its terminal now. */
       agentWorks: boolean;
       times: CardTimes;
+      own?: OwnCard;
     }
   | { status: "newer" | "broken"; reason: string }
   | { status: "missing" };
@@ -240,7 +278,8 @@ export type ReviewAnswer = { status: "kept" | "missing" };
  */
 export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[]; notes?: CardNote[] };
 export type AnswerAnswer =
-  | { status: "answered"; saved: SavedCard }
+  /** `opens`: the button leads to this page of Crew's, whether or not the card stays. */
+  | { status: "answered"; saved: SavedCard; opens?: "settings" }
   /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */
   | { status: "refused"; reason: string }
   | { status: "missing" };

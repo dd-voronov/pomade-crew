@@ -116,7 +116,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`; `sessionApi.ts` for the session view) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -139,7 +139,7 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*`, `sessions.*` and `groups.*` methods, `mates.past` and `mates.fresh`, and of the directions `list`, `keep`, `dismiss` and `delete`. Crew's other screens and its commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*` and `sessions.*` methods, and what Crew's screens read and press ("The screens over the engine"). The commands `pomade-crew`, `pomade-crew-task` and `pomade-crew-fold` have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
@@ -175,6 +175,33 @@ Each of the three methods is for all groups, one group (`groupId`), or one crewm
 
 A first mate that asks about a held crewmate, or writes to it, is told why it is still; its message waits. `engine.state` lists
 what waits: `held` says `paused` or `stopped` and is absent after a restart, and `ending` is there until the turn has ended.
+
+### The screens over the engine
+
+One screen, two ways of working: with `own` the pages call the methods they always call, and `src/backend/engine/screens.ts`
+answers them in the same types. The page learns the way from the answers (`own` on a card, a list, a crewmate and a first mate).
+
+| Methods | Answered by | From |
+|---|---|---|
+| `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), its closed ones (patch `H60`), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
+| `tasks.list`, `read`, `pause`, `stop`, `continue`, `continueAll` | `taskMethods.ts` | the engine's board and task, and what waits (`restartHolds.ts`) |
+| `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange |
+| `mates.past`, `fresh` | `sessionView.ts` | the engine's conversations; those written down with `terminals` are not among them |
+| `groups.*`, `directions.list`, `keep`, `dismiss`, `delete` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
+| `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's first mate has tools of its own for the last three |
+
+`cardShapes.ts` and `taskShapes.ts` turn an engine's card and task into Crew's; nothing else of the backend knows the engine's
+form. The two stores never write into each other: a list joins them, a card's id says whose it is, and an agent's command sees
+its own store alone.
+
+- **A press is delivered once** (`cardPresses.ts`). It is in a file before the engine is asked. After a restart it is sent again only
+  while the card is open with the same offer. A press on a card that changed since the page read it is refused, and the page shows what changed.
+- **Order.** Open cards of both stand in one row: the most important first, then the oldest. The engine's order of its own cards is kept.
+- **The account's cards** are made, not kept: "Claude is signed out" and "The allowance is used up" stand first in every list while they
+  are true, and go by themselves. One model's own limit is no card, since another model takes the work.
+- **After a restart** the bar of `src/ui/mate/CutOff.tsx` stands on the first mate's screen and, for that project's crewmates alone, in
+  the side panel.
+- **Not told by the engine:** how full a crewmate's context is, and how long the Owner had its cards open. The task card says so.
 
 ### While the crew works
 
@@ -425,8 +452,8 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 
 ### Runs and their limits
 
-The type check, the tests, the bundling, the round trip and `engine:holds` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
-the whole Mac, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
+The type check, the tests, the bundling, the round trip and `engine:holds` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
+all worktrees of Crew, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
 

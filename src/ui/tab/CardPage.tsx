@@ -6,16 +6,18 @@ import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
 import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
-import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment } from "../cards/CardView";
+import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment, STAYS } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useDraft } from "../cards/notes/useDraft";
 import { useMarkSeen } from "../cards/seen";
 import { useReview } from "../cards/useReview";
-import { answerCard, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
+import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
+import { SETTINGS_ROUTE } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
+import { openSessionTab } from "../session/openSession";
 import styles from "./CardPage.module.css";
 
 type OkCard = Extract<ReadAnswer, { status: "ok" }>;
@@ -123,11 +125,16 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   }
 
   const { card } = shown;
-  const answer = async (given: GivenAnswer): Promise<string | undefined> => {
+  const answer = async (given: GivenAnswer): Promise<string | typeof STAYS | undefined> => {
     try {
       const said = await answerCard(host, { projectId: project.id, cardId, ...given });
       if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
       if (said.status === "missing") return "Your answer was not taken. The card’s file is gone.";
+      if (said.opens === "settings") {
+        inBackground(host.tabs.openApp({ route: SETTINGS_ROUTE, ...(popup ? {} : { projectId: project.id }) }), "the settings were not opened");
+        // The card stays until what it tells of is over.
+        if (said.saved.state === "open") return STAYS;
+      }
       places.delete(placeKey);
       keep(undefined);
       onAnswered?.(given.notes.length);
@@ -152,7 +159,29 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       reload();
     }
   };
+  const goOn = async (): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (!lane) return undefined;
+    try {
+      await continueLane(host, lane);
+      return undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the session was not sent on", error);
+      return isSilent(error) ? SILENT : "It was not sent on. Something went wrong in Crew.";
+    } finally {
+      reload();
+    }
+  };
   const goToAgent = async (): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (lane)
+      try {
+        await openSessionTab(host, lane);
+        return undefined;
+      } catch (error) {
+        console.error("Crew: the session was not opened", error);
+        return "Pomade could not open its session.";
+      }
     try {
       const said = await openAgent(host, project.id, cardId);
       return said.status === "unavailable" ? said.reason : undefined;
@@ -191,6 +220,8 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         landing={card.landing}
         leftOut={card.leftOut}
         pullRequest={card.pullRequest}
+        own={card.own}
+        onContinue={goOn}
         draft={kept.draft}
         onDraft={keep}
         onAnswer={answer}

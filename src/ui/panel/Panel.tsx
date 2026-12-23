@@ -18,6 +18,7 @@ import { cardRoute } from "../../cards/cardRoute";
 import { SETTINGS_ROUTE } from "../core/routes";
 import { useActiveProject } from "../core/useActiveProject";
 import { useNow } from "../core/useNow";
+import { ProjectCutOff } from "./ProjectCutOff";
 
 type OkRow = Extract<CardRow, { status: "ok" }>;
 
@@ -37,6 +38,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
   const { open, answered } = useMemo(() => {
     const ok = cards.filter(isOk);
     return {
+      // In the backend's order: by importance while the crew works in its own sessions, else the newest first.
       open: [...ok.filter(({ state }) => state === "open"), ...cards.filter((row) => !isOk(row))],
       answered: ok.filter(({ state }) => state !== "open").sort((a, b) => (b.closedAt ?? b.revisedAt) - (a.closedAt ?? a.revisedAt)),
     };
@@ -59,6 +61,8 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
           at: row.closedAt ?? row.revisedAt,
           unread: row.state === "open" && seen !== undefined && seen[row.cardId] !== row.revision,
           withdrawn: row.state === "withdrawn",
+          byCrew: row.own?.byCrew,
+          news: row.own?.news,
         }
       : { path: row.path, cardId: row.cardId, status: row.status };
 
@@ -79,6 +83,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
       message={loaded.status === "silent" ? "Crew’s background part does not answer. Asking again…" : count === 0 ? "No cards are waiting on you." : undefined}
       now={useNow()}
       onOpen={(cardId) => openTab(cardRoute(cardId))}
+      above={loaded.status === "ready" && loaded.value.own && <ProjectCutOff host={host} projectId={projectId} />}
       tools={
         <IconButton label="Crew settings" onPress={() => openTab(SETTINGS_ROUTE)}>
           <GearIcon />

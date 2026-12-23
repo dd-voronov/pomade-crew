@@ -32,7 +32,8 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 | the Group popup | `GroupCard.tsx` | `groups.access` and `groups.document` ([groups](groups.md)) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
 | the Past conversations popup | `PastCard.tsx` | `mates.past` ([first mate](first-mate.md), "Past conversations") |
-| the message box, and the bar over it for who was cut off | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
+| the message box | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
+| the bar for who was cut off, here and in the side panel (`src/ui/panel/ProjectCutOff.tsx`) | `CutOff.tsx` | `tasks.continue`, `tasks.continueAll`; with sessions of Crew's own it also lists who waits, each with Continue ([the screens over the engine](../ARCHITECTURE.md#the-screens-over-the-engine)) |
 
 It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
 times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no

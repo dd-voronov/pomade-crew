@@ -3,10 +3,13 @@
 import type { CardKind } from "pomade-kit/cards";
 import type { ReactElement, ReactNode } from "react";
 
+import type { CardNews } from "../../cards/api";
+
 import { KindChip } from "../core/Chip";
 import { CaretIcon, ChevronIcon, WarningIcon } from "../core/icons";
 import { fullTime, shortTime } from "../core/time";
 import styles from "./CardList.module.css";
+import { newsLook, waitsForContinue } from "./news";
 
 /** A card's row, or the row of a card file Crew cannot read. `path` names the row, `cardId` the card it opens. */
 export type ListedCard = { path: string; cardId: string } & (
@@ -20,6 +23,9 @@ export type ListedCard = { path: string; cardId: string } & (
       at: number;
       unread: boolean;
       withdrawn: boolean;
+      /** Crew itself put it up. */
+      byCrew?: boolean | undefined;
+      news?: CardNews | null | undefined;
     }
   | { status: "newer" | "broken" }
 );
@@ -35,13 +41,15 @@ export type CardListProps = {
   message?: string | undefined;
   now: number;
   onOpen: (cardId: string) => void;
+  /** Over the cards. */
+  above?: ReactNode;
   /** What stands at the end of the head. */
   tools?: ReactNode;
   /** For a screen that has the title and the count elsewhere: no head, and rows with more air. */
   roomy?: boolean;
 };
 
-export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, tools, roomy = false }: CardListProps): ReactElement {
+export function CardList({ open, answered, answeredShown, onAnsweredShown, openCardId, message, now, onOpen, above, tools, roomy = false }: CardListProps): ReactElement {
   const rows = (cards: ListedCard[]) => (
     <ul className={styles.rows}>
       {cards.map((card) => (
@@ -51,6 +59,10 @@ export function CardList({ open, answered, answeredShown, onAnsweredShown, openC
       ))}
     </ul>
   );
+  const newsOf = (card: ListedCard) => (card.status === "ok" ? card.news : undefined);
+  // What was answered and waits stands before what is done.
+  const inFold = [...answered.filter((card) => newsOf(card)?.is === "waits"), ...answered.filter((card) => newsOf(card)?.is !== "waits")];
+  const wait = answered.filter((card) => waitsForContinue(newsOf(card))).length;
   return (
     <section className={styles.list} data-roomy={roomy || undefined} aria-label="Cards">
       {!roomy && (
@@ -61,6 +73,7 @@ export function CardList({ open, answered, answeredShown, onAnsweredShown, openC
         </header>
       )}
       <div className={styles.scroll}>
+        {above}
         {message !== undefined && <p className={styles.message}>{message}</p>}
         {open.length > 0 && rows(open)}
         {answered.length > 0 && (
@@ -68,9 +81,14 @@ export function CardList({ open, answered, answeredShown, onAnsweredShown, openC
             <button type="button" className={styles.fold} aria-expanded={answeredShown} onClick={() => onAnsweredShown(!answeredShown)}>
               {roomy ? <ChevronIcon /> : <CaretIcon />}
               <span>Answered</span>
+              {wait > 0 && (
+                <span className={styles.foldWait} title="Answers that wait for Continue">
+                  {wait} {wait === 1 ? "waits" : "wait"}
+                </span>
+              )}
               <span className={styles.count}>{answered.length}</span>
             </button>
-            {answeredShown && rows(answered)}
+            {answeredShown && rows(inFold)}
           </>
         )}
       </div>
@@ -101,19 +119,35 @@ function Row({ card, roomy, lit, now, onOpen }: { card: ListedCard; roomy: boole
       </button>
     );
   }
+  const look = card.news ? newsLook(card.news, now) : undefined;
+  const from = [...(card.withdrawn ? ["Withdrawn"] : []), ...(card.by === undefined ? [] : [card.by])].join(" · ");
   return (
-    <button type="button" className={styles.row} aria-current={current} data-unread={card.unread || undefined} onClick={onOpen}>
+    <button type="button" className={styles.row} aria-current={current} data-ended={card.news?.is === "ended" || undefined} data-unread={card.unread || undefined} onClick={onOpen}>
       <span className={styles.dot} role={card.unread ? "img" : undefined} aria-label={card.unread ? "Unread" : undefined} />
       <span className={styles.lines}>
         <span className={styles.first}>
-          <KindChip kind={card.kind} size={roomy ? "medium" : "regular"} />
+          {card.byCrew ? (
+            <span className={styles.warning} role="img" aria-label="From Crew itself">
+              <WarningIcon />
+            </span>
+          ) : (
+            <KindChip kind={card.kind} size={roomy ? "medium" : "regular"} />
+          )}
           <span className={styles.title} title={card.title}>
             {card.title}
           </span>
         </span>
         <span className={styles.second}>
-          <span className={styles.by} title={card.by}>
-            {[...(card.withdrawn ? ["Withdrawn"] : []), ...(card.by === undefined ? [] : [card.by])].join(" · ")}
+          <span className={styles.by} title={look ? `${look.word} · ${from}` : card.by}>
+            {look && (
+              <>
+                <span className={styles.word} data-tone={look.tone}>
+                  {look.word}
+                </span>
+                {from !== "" && " · "}
+              </>
+            )}
+            {from}
           </span>
           <span className={styles.time} title={fullTime(card.at)}>
             {shortTime(card.at, now)}

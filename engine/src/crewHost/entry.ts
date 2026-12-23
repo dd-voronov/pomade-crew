@@ -6,6 +6,7 @@ import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
 import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
+import { closedCards } from "./closedCards";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
@@ -92,6 +93,7 @@ export const startEngine: StartEngine = async ({
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
   const sessions = agentSessions(services);
+  const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>
@@ -111,6 +113,11 @@ export const startEngine: StartEngine = async ({
         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
         fresh: () => own.run(() => sessions.mate.fresh()),
       },
+    },
+    cards: {
+      taskOf: (id) => own.run(() => closed.taskOf(id)),
+      closed: (limit) => own.run(() => closed.closed(limit)),
+      whole: (id) => own.run(() => closed.whole(id)),
     },
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),

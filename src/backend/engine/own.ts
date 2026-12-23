@@ -25,6 +25,7 @@ import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { ownersFiles } from "./ownersFiles.ts";
 import { crewRunbooks } from "./runbooks.ts";
+import { crewScreens } from "./screens.ts";
 import { sessionView } from "./sessionView.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
@@ -43,7 +44,8 @@ function lanesParams(params: JsonValue): LanesParams {
   return { ...(groupId === undefined ? {} : { groupId }), ...(lane === undefined ? {} : { lane }) };
 }
 
-export function startOwn(root: string, say: (words: string) => void): void {
+/** `state` is the app's machine-local folder. */
+export function startOwn(root: string, state: string, say: (words: string) => void): void {
   const code = async (): Promise<EngineCode> => (await import(/* @vite-ignore */ ENTRY)) as EngineCode;
   const workspace = realpathSync(root);
   const documents = groupDocuments(workspace);
@@ -55,7 +57,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
     if (!connected) throw new Error("Pomade is away");
     return groupList(await connected.project.list());
   };
-  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, say });
+  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), say });
   const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
   const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), say });
   let followed = false;
@@ -64,7 +66,11 @@ export function startOwn(root: string, say: (words: string) => void): void {
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
   const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: sessions.heard, say });
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: (groupId, channel, payload) => {
+    sessions.heard(groupId, channel, payload);
+    screens.heard(groupId, channel, payload);
+  }, say });
+  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -78,6 +84,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
   const followNow = async (): Promise<void> => {
     await engines.follow(withDocuments((await listed()).groups));
     followed = true;
+    screens.started();
   };
   const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
   const pomade = stayConnected(
@@ -89,7 +96,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
         working.connected(host);
         sessions.connected(host);
         files.connected(host);
-        const state = (): EngineStates => ({ engines: engines.states() });
+        const states = (): EngineStates => ({ engines: engines.states() });
         const goOn = (params: JsonValue): Promise<JsonValue> => {
           const { groupId, lane } = lanesParams(params);
           if (!engines.goOn(groupId, lane)) throw new HostError("not-found", `No engine runs for the group ${groupId}.`);
@@ -100,8 +107,9 @@ export function startOwn(root: string, say: (words: string) => void): void {
           if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers }, []));
+        await host.api.serve({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers }, []), ...screens.handlers });
         await agent.connected(host);
+        await screens.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
         follow();
         say("connected to Pomade; the crew works in its own sessions");
@@ -111,6 +119,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
         working.connected(undefined);
         sessions.connected(undefined);
         files.connected(undefined);
+        screens.away();
       },
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
@@ -123,6 +132,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
     pomade.stop();
     agent.stop();
     files.stop();
+    screens.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };

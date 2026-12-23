@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine, WaitingLane } from "../../engine/contract.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
@@ -43,6 +43,22 @@ const GONE_WITHIN_MS = 2000;
 
 type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; engine?: Engine; failed?: string };
 
+/** A group whose engine runs, for what the screens show of it. */
+export type RunningGroup = {
+  group: Group;
+  engine: Pick<Engine, "ask" | "cards">;
+  /** The lanes that wait for the Owner. */
+  waiting: () => WaitingLane[];
+  /** Pomade's id of one of the engine's projects. */
+  projectOf: (repoId: string) => string | undefined;
+  /** The engine's data folder, from the workspace's. */
+  data: string;
+  /** The Owner's Continue: one lane, or without one the group's. */
+  goOn: (lane?: string) => void;
+  /** Their Pause and Stop. False when the group has no such lane. */
+  halt: (as: LaneHeld, lane?: string) => boolean;
+};
+
 export type EnginesOptions = {
   workspace: string;
   version: string;
@@ -71,10 +87,15 @@ export type EnginesOptions = {
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
-  /** Hears what a group's engine tells its views. */
+  /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS` and `ENDED_NEWS` of Crew's own. */
   news?: (groupId: string, channel: string, payload: unknown) => void;
   say: (words: string) => void;
 };
+
+/** The Owner paused, stopped or sent on something of the group. */
+export const HOLDS_NEWS = "crew:holds";
+export const STARTED_NEWS = "crew:started";
+export const ENDED_NEWS = "crew:ended";
 
 export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
@@ -82,6 +103,8 @@ export type Engines = {
   states: () => EngineState[];
   /** The engine that runs for a group. */
   engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions"> } | undefined;
+  /** The groups whose engine runs, in Pomade's order. */
+  running: () => RunningGroup[];
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
   /** Their Pause and Stop, the same way. False also when the group has no such lane. */
@@ -171,6 +194,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     await each.programs?.end(GONE_WITHIN_MS);
     places.heard(each.group.id, undefined);
     atWork?.(() => each.group, undefined);
+    news?.(each.group.id, ENDED_NEWS, undefined);
   };
 
   /** What one group's session was told holds for the others: they work on the same account. */
@@ -206,6 +230,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       each.hold = hold;
       list?.attach(engine);
       void list?.settle();
+      news?.(id, STARTED_NEWS, undefined);
       links.look();
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
@@ -231,6 +256,21 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
   };
 
   const next = (): Promise<void> => (work = work.then(settle));
+
+  const goOn = (groupId?: string, lane?: string): boolean => {
+    const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+    for (const { group, hold } of chosen) {
+      hold?.goOn(lane);
+      news?.(group.id, HOLDS_NEWS, undefined);
+    }
+    return groupId === undefined || chosen.length > 0;
+  };
+  const halt = (as: LaneHeld, groupId?: string, lane?: string): boolean => {
+    const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+    const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
+    for (const { group } of chosen) news?.(group.id, HOLDS_NEWS, undefined);
+    return groupId === undefined || done.includes(true);
+  };
 
   return {
     follow(groups) {
@@ -264,18 +304,15 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       const { group, engine } = kept.get(groupId) ?? {};
       return group && engine && { group, engine };
     },
-    goOn(groupId, lane) {
-      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-      for (const { hold } of chosen) hold?.goOn(lane);
-      return groupId === undefined || chosen.length > 0;
-    },
-    halt(as, groupId, lane) {
-      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-      const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
-      return groupId === undefined || done.includes(true);
-    },
     ask: (request, args) => [...kept.values()].find(({ engine }) => engine)?.engine?.ask(request, args),
     rereadDirections: directionsChanged,
+    running: () =>
+      (order ?? []).flatMap((id): RunningGroup[] => {
+        const { group, engine, hold, projects: known } = kept.get(id) ?? {};
+        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), data: `${ENGINES_FOLDER}/${id}/${DATA}`, goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
+      }),
+    goOn,
+    halt,
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
     },

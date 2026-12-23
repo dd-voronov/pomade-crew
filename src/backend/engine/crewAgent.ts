@@ -26,13 +26,15 @@ export type CrewAgentOptions = {
   loginReplaced: () => void;
   /** How many crewmates are in mid-turn. */
   crewmates?: () => number;
+  /** The account is another one than it was, or its limits are. */
+  accountChanged?: () => void;
   say: (words: string) => void;
 };
 
 export type CrewAgent = {
   /** What each engine is started with. */
   start: Required<Pick<EngineStart, "instructions" | "models">>;
-  account: Pick<CrewAccount, "heard" | "standing">;
+  account: Pick<CrewAccount, "heard" | "standing" | "state" | "tryAgain">;
   handlers: CrewAccount["handlers"];
   /** A group's texts with the instructions the first mate reads. */
   withInstructions: (texts: EngineTexts) => EngineTexts;
@@ -41,12 +43,15 @@ export type CrewAgent = {
   stop: () => void;
 };
 
-export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates, say }: CrewAgentOptions): CrewAgent {
+export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates, accountChanged, say }: CrewAgentOptions): CrewAgent {
   const folder = join(workspace, AGENT_FOLDER);
   const instructions = crewInstructions({ workspace, agentFolder: folder, say });
   const account = crewAccount({
     open: async () => (await openLogin())({ claudeFolder: folder, dataDir: join(workspace, LOGIN_FOLDER) }),
-    changed: () => void host()?.events.publish(ACCOUNT_CHANGED, {}).catch((error: unknown) => say(`${ACCOUNT_CHANGED} was not published: ${String(error)}`)),
+    changed: () => {
+      accountChanged?.();
+      host()?.events.publish(ACCOUNT_CHANGED, {}).catch((error: unknown) => say(`${ACCOUNT_CHANGED} was not published: ${String(error)}`));
+    },
     loginReplaced: () => {
       models.forget();
       loginReplaced();

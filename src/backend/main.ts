@@ -259,7 +259,7 @@ if (workspace === null || state === null) {
   say(`not started: ${workspace === null ? "no workspace is open" : "POMADE_APP_STATE is not set"}; Pomade starts this backend`);
   process.exitCode = 1;
 } else if (readSessions(workspace, say) === "own") {
-  startOwn(workspace, say);
+  startOwn(workspace, state, say);
 } else {
   start(workspace, state);
 }

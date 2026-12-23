@@ -38,6 +38,8 @@ export type GroupProjects = {
   /** The task key a project that is about to come gets, or the engine's project it joins. */
   expect: (path: string, place: { key?: string | undefined; project?: string | undefined }) => void;
   has: (path: string) => boolean;
+  /** Pomade's id of an engine's project, also of one that left the group. */
+  idOf: (repoId: string) => string | undefined;
   closed: (path: string) => string | undefined;
   stop: () => void;
 };
@@ -210,6 +212,7 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     settle,
     expect: (path, { key, project }) => void expected.set(path, { ...(key === undefined ? {} : { key }), ...(project === undefined ? {} : { project }) }),
     has: (path) => repos.some((repo) => repo.path === path),
+    idOf: (repoId) => [...entries].find(([, entry]) => entry.repoId === repoId)?.[0],
     closed(path) {
       const wanted = projects();
       if (wanted.some((project) => pathOf(project) === path)) return undefined;

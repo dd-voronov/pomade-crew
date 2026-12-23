@@ -1,0 +1,170 @@
+// The engine's answers about cards as its core gives them, and an engine that answers with them. The core's own schemas
+// read these too (`engine/src/crewHost/answers.test.ts`), so an upgrade that changes a shape is seen.
+
+import type { AccountState } from "../../engine/api.ts";
+import type { Engine, EngineCardTask, EngineClosedCard, LaneHeld, WaitingLane } from "../../engine/contract.ts";
+import type { EngineCard, EngineMessage, EnginePast } from "./cardShapes.ts";
+import type { RunningGroup } from "./engines.ts";
+import type { EngineTaskWhole } from "./taskShapes.ts";
+
+export const NO_CARDS: Engine["cards"] = { closed: () => [], whole: () => undefined, taskOf: () => undefined };
+
+/** A quarter past nine. */
+export const AT = 1_790_000_000_000;
+const OFFERS = ["5b1c0f7e-93d2-4c11-8a55-0b7a3c1d9e01", "a07de8c4-11f0-4b6e-9d0e-6f1f7a2b4c02", "0c44b2d9-7e3a-4f58-b1c7-2d9e8f6a5b03", "f3a91e60-28bd-4d97-a6c2-9b8d7e6f5a04", "71d5c8ab-4f02-4e3b-8c91-3a2b1c0d9f05"] as const;
+const LIFECYCLE = "2f6e1b90-5c47-4a8d-9e13-7b0a6d5c4e10";
+
+const base = { lifecycleId: LIFECYCLE, status: "ready", priority: 30 } as const;
+
+/** A crewmate asks. */
+export const FEE = {
+  ...base,
+  id: "card-9f2c1a7b-fee",
+  taskId: "9f2c1a7b",
+  author: "crewmate",
+  title: "Which shipping fee?",
+  meta: "crewmate",
+  body: '<p>Shipping costs <strong>two ways</strong>.</p><p><img src="app-frame://images/9f2c1a7b-0123456789abcdef0123456789abcdef.png" alt="The order form"></p>',
+  pictures: [{ id: "9f2c1a7b-0123456789abcdef0123456789abcdef", alt: "The order form", width: 640, height: 400, group: 0 }],
+  actions: [
+    { id: "weight", label: "By weight", variant: "secondary" },
+    { id: "flat", label: "Flat rate", variant: "primary" },
+    { id: "app-decline", label: "Decline", variant: "ghost", declines: true },
+  ],
+  createdAt: AT,
+  offerId: OFFERS[0],
+} as unknown as EngineCard;
+
+/** Its later version, after the Owner had seen the first. */
+export const FEE_CHANGED = { ...FEE, body: '<p>Shipping costs <strong>two ways</strong>.</p><p>Flat rate is simpler.</p>', pictures: undefined, offerId: OFFERS[1], changes: { at: AT + 60_000, added: 1, removed: 0, rewritten: false, marks: [48] } } as unknown as EngineCard;
+
+/** The first mate tells. */
+export const PLAN = { ...base, id: "card-fm-plan", author: "firstmate", priority: 15, title: "The week’s plan", meta: "first mate", body: "<p>Three tasks.</p>", actions: [], noteDone: { label: "Got it", restWords: "Got it", closesTask: false }, createdAt: AT - 1000, offerId: OFFERS[2] } as unknown as EngineCard;
+
+/** The core's own, about a crewmate that says nothing. */
+export const STUCK = { ...base, id: "card-stuck-9f2c1a7b", taskId: "9f2c1a7b", author: "host", answeredBy: "firstmate", priority: 40, title: "SHOP-9 has said nothing for 80 minutes", meta: "", body: "<p>Its last step was a search.</p>", actions: [{ id: "nudge", label: "Nudge", variant: "primary" }], createdAt: AT + 5000, offerId: OFFERS[3] } as unknown as EngineCard;
+
+/** Withdrawn after the Owner had seen it. */
+export const ENDED = { ...PLAN, id: "card-9f2c1a7b-colour", taskId: "9f2c1a7b", author: "crewmate", priority: 30, title: "Which colour?", seen: true, noteDone: { label: "Close", restWords: "Close", closesTask: false }, offerId: OFFERS[4], ended: { by: "crewmate", reason: "the brand has one", at: AT + 9000, line: "Its crewmate ended this card: the brand has one. Nothing on it waits on you." } } as unknown as EngineCard;
+
+/** One whose author is still at it. */
+export const NOT_YET = { ...FEE, id: "card-9f2c1a7b-early", awaiting: "close-out" } as unknown as EngineCard;
+
+const { offerId: _offer, lifecycleId: _lifecycle, status: _status, priority: _priority, createdAt: _created, pictures: _pictures, ...feePast } = FEE;
+/** The first, once the Owner chose. */
+export const FEE_PAST = { ...feePast, ending: { how: "chose", at: AT + 120_000, actionId: "flat", label: "Flat rate", by: "captain" }, answers: [{ name: "anything_else", values: [], changed: true, written: "Until spring" }], messages: [] } as unknown as EnginePast;
+
+export const SAID: (EngineMessage & { cardId: string })[] = [
+  { cardId: FEE.id, id: 41, who: "captain", text: "Is it per order?", at: AT + 20_000 },
+  { cardId: FEE.id, id: 42, who: "crewmate", text: "Yes, per order.", at: AT + 30_000 },
+];
+
+export const SIGNED_IN: AccountState = { login: { status: "signed-in", email: "user@example.com" }, signingIn: null, signInAgain: false, limits: [], problem: null, crewmates: 0 };
+
+export type FakeEngine = {
+  open: EngineCard[];
+  closed: (EngineClosedCard & { card: EngineCard; past: EnginePast })[];
+  tasks: Record<string, EngineCardTask>;
+  threads: Record<string, EngineMessage[]>;
+  waiting: WaitingLane[];
+  /** The board; each task whole. */
+  board: EngineTaskWhole[];
+  /** What the Owner held or sent on: the lane, or `undefined` for the group. */
+  held: [LaneHeld | "on", string | undefined][];
+  account: AccountState;
+  /** Every request with its arguments. */
+  asked: [string, ...unknown[]][];
+  /** What a request answers in place of its usual answer; it may throw. */
+  answers: Record<string, (...args: unknown[]) => unknown>;
+  running: RunningGroup;
+};
+
+/** The engine of a group with the projects `shop` and `quiz` and, in the engine alone, `gone`. */
+export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
+  const fake: FakeEngine = {
+    open: [],
+    closed: [],
+    tasks: { "9f2c1a7b": { key: "SHOP-9", title: "Shipping", project: "r-shop", closed: false, works: false } },
+    threads: {},
+    waiting: [],
+    board: [],
+    held: [],
+    account: SIGNED_IN,
+    asked: [],
+    answers: {},
+    running: {
+      group: { id: groupId, name, projects: [{ id: "p-shop", name: "Shop", root: "Projects/shop" }, { id: "p-quiz", name: "QuizLab", root: "Projects/quizlab" }] } as unknown as RunningGroup["group"],
+      engine: {
+        ask: (request, args) => {
+          fake.asked.push([request, ...args]);
+          return Promise.resolve().then(() => {
+            const own = fake.answers[request];
+            if (own) return own(...args);
+            if (request === "inf:cards:list") return fake.open;
+            if (request === "inf:cards:thread") return { cardId: args[0], messages: fake.threads[String(args[0])] ?? [] };
+            if (request === "inf:tasks:board") return { projects: [], tasks: fake.board };
+            if (request === "inf:tasks:detail") return fake.board.find(({ id }) => id === args[0]) ?? null;
+            if (request === "inf:conversation:state") return { busy: false };
+            return { ok: true };
+          });
+        },
+        cards: {
+          closed: (limit) => fake.closed.slice(0, limit).map(({ id, at, unheard, merge }) => ({ id, at, unheard, ...(merge ? { merge } : {}) })),
+          whole: (id) => fake.closed.find((each) => each.id === id),
+          taskOf: (id) => fake.tasks[id],
+        },
+      },
+      waiting: () => fake.waiting,
+      projectOf: (repoId) => ({ "r-shop": "p-shop", "r-quiz": "p-quiz" })[repoId],
+      data: `Apps/pomade-crew/engine/${groupId}/.pomade/data`,
+      goOn: (lane) => {
+        fake.held.push(["on", lane]);
+        fake.waiting = fake.waiting.filter((each) => (lane === undefined ? each.crashed || each.held : each.lane !== lane));
+      },
+      halt: (as, lane) => {
+        fake.held.push([as, lane]);
+        fake.waiting = [...fake.waiting.filter((each) => each.lane !== lane), ...(lane === undefined ? [] : [{ lane, crashed: false, held: as }])];
+        return lane === undefined || fake.tasks[lane] !== undefined;
+      },
+    },
+  };
+  return fake;
+}
+
+const MINUTE = 60_000;
+/** A crewmate at work, as the core's `inf:tasks:detail` tells it in what is read of it. */
+export const SHIPPING: EngineTaskWhole = {
+  id: "9f2c1a7b",
+  key: "SHOP-9",
+  title: "Shipping",
+  status: "active",
+  activity: "running",
+  startPolicy: "when-ready",
+  blockedBy: [],
+  tier: "medium",
+  model: "claude-opus-5-6",
+  outcomeSummary: null,
+  createdAt: AT - 90 * MINUTE,
+  updatedAt: AT,
+  startedAt: AT - 60 * MINUTE,
+  closedAt: null,
+  intent: { userWords: "Ask me about the fee." },
+  plan: { items: [{ label: "Read how checkout adds up", short: "Checkout", state: "done" }, { label: "Two fees in one order", short: "Two fees", state: "current" }, { label: "Pictures and the merge card", short: "Pictures", state: "next" }], at: AT - MINUTE },
+  said: { at: AT, text: "Now the second fee." },
+  time: {
+    lanes: [
+      { lane: "working", spans: [{ from: AT - 60 * MINUTE, to: AT - 20 * MINUTE }], totalMs: 40 * MINUTE },
+      { lane: "waiting-on-you", spans: [{ from: AT - 20 * MINUTE, to: AT - 16 * MINUTE }], totalMs: 4 * MINUTE },
+      { lane: "waiting-in-line", spans: [{ from: AT - 90 * MINUTE, to: AT - 60 * MINUTE }], totalMs: 30 * MINUTE },
+      { lane: "nothing-recorded", spans: [{ from: AT - 16 * MINUTE, to: AT }], totalMs: 16 * MINUTE },
+    ],
+  },
+  reasoning: { level: "medium" },
+  cost: { usd: 3.1 },
+};
+
+/** The fee card answered, as the engine has it then. */
+export function answerFee(fake: FakeEngine, more: Partial<EngineClosedCard> = {}): void {
+  fake.open = fake.open.filter(({ id }) => id !== FEE.id);
+  fake.closed.unshift({ id: FEE.id, at: FEE_PAST.ending.at, unheard: false, ...more, card: FEE, past: FEE_PAST });
+}

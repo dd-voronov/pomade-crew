@@ -387,7 +387,7 @@ index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index 96ce40dacd7a498306745437679208739e5bb19d..446f5132cf25d169da23e6215096d98dd462389e 100644
+index c4d8869264e389629699024a7711478da88af1ad..2d8f7ca558099af2092e9558160d13d59b455a22 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
 @@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
@@ -396,17 +396,17 @@ index 96ce40dacd7a498306745437679208739e5bb19d..446f5132cf25d169da23e6215096d98d
  import type { StartEngine } from "../../../src/engine/contract";
 +import { agentSessions } from "./agentSessions";
  import { tellAtWork } from "./atWork";
+ import { closedCards } from "./closedCards";
  import { firstStart } from "./firstStart";
- import { crewHost } from "./host";
-@@ -90,6 +91,7 @@ export const startEngine: StartEngine = async ({
+@@ -91,6 +92,7 @@ export const startEngine: StartEngine = async ({
    const unlook = events.subscribe((channel) => {
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
 +  const sessions = agentSessions(services);
+   const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
-     facts: () =>
-@@ -99,6 +101,17 @@ export const startEngine: StartEngine = async ({
+@@ -101,6 +103,17 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),
@@ -421,9 +421,9 @@ index 96ce40dacd7a498306745437679208739e5bb19d..446f5132cf25d169da23e6215096d98d
 +        fresh: () => own.run(() => sessions.mate.fresh()),
 +      },
 +    },
-     ask: (request, args) =>
-       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
-     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+     cards: {
+       taskOf: (id) => own.run(() => closed.taskOf(id)),
+       closed: (limit) => own.run(() => closed.closed(limit)),
 diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
 index c9384100978db5e9853a3691e29cefaa3ff49452..d88805efa3d7f22341ea042f7ea10906038a8957 100644
 --- a/tests/helpers/statementWalks.ts

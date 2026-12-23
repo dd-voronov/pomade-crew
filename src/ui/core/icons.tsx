@@ -31,6 +31,13 @@ export const PointerIcon = (): ReactElement => (
   </Line>
 );
 
+/** A session's screen, with a prompt. */
+export const SessionIcon = (): ReactElement => (
+  <Line size={14}>
+    <path d="M2.5 3h11v10h-11zM5 6.2 7 8l-2 1.8M8.5 10H11" />
+  </Line>
+);
+
 export const ChatIcon = (): ReactElement => (
   <Line size={14}>
     <path d="M3 3h10a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8L5 14v-2.5H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />

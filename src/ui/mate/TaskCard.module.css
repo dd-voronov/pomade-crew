@@ -202,3 +202,13 @@
   flex: 1;
   color: var(--text);
 }
+
+@container popup (max-width: 379px) {
+  .roomy {
+    display: none;
+  }
+
+  .times:has(> div) {
+    grid-template-columns: 1fr 1fr;
+  }
+}

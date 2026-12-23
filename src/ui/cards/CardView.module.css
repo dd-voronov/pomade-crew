@@ -70,6 +70,65 @@
   text-decoration: underline;
 }
 
+/* Its buttons' words give way to their signs where the head is short. */
+.card[data-own] .head {
+  container: head / inline-size;
+}
+
+.app {
+  flex: none;
+  display: inline-flex;
+  color: var(--warning);
+}
+
+.sign {
+  display: none;
+}
+
+.collapses {
+  flex: none;
+  display: inline-flex;
+}
+
+.collapses svg {
+  flex: none;
+}
+
+@container head (max-width: 379px) {
+  .sign {
+    display: inline-flex;
+  }
+
+  .card[data-own] .words {
+    display: none;
+  }
+
+  .card[data-own] .collapses button {
+    width: 24px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+  }
+
+  .card[data-own] .collapses button[aria-pressed="true"] {
+    background: var(--active-bg);
+  }
+}
+
+/* The bars of what is new stand in the card's margin: the body's frame takes 8 px more there. */
+.body[data-bars] iframe {
+  width: calc(100% + 16px);
+  margin-left: -12px;
+}
+
+/* Nobody would read words on a card with no agent behind it. */
+.onlyButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .time {
   flex: none;
   color: var(--text-faint);

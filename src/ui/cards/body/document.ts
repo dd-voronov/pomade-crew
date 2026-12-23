@@ -31,6 +31,9 @@ export type BodyParts = {
   theme?: string;
 };
 
+/** On each part of the body that is new since the Owner looked (`news.ts`): a bar stands beside it. */
+const NEW_PART = " data-crew-new";
+
 /**
  * Each `<img>` whose `src` names a kept picture gets its bytes, since the frame can load no file by itself, and
  * keeps the name it had, by which the bridge tells which picture was pressed.
@@ -48,6 +51,7 @@ export function bodyDocument({ body, strip, inset, locked, picks, pictures, link
     'lang="en"',
     ...(theme ? [`data-theme="${escapeHtml(theme)}"`] : []),
     ...(locked ? ["data-crew-locked"] : []),
+    ...(body.includes(NEW_PART) ? ["data-crew-bars"] : []),
     ...(picks ? [`data-crew-picks="${escapeHtml(JSON.stringify(picks))}"`] : []),
   ].join(" ");
   // Notes are for an open card. The kit's script hears the pointer and the keys before the bridge does.

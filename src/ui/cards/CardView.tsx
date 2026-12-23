@@ -1,15 +1,15 @@
 // One card, whole. It takes the saved card and what each press does; it knows nothing of the tab around it.
 
-import { type CardAnswer, type CardFile, mergeEffectOf, type SavedCard, settleEffectOf } from "pomade-kit/cards";
+import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { type CardNote, ownWords } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
-import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine } from "../../cards/api";
+import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
 import { Button, IconButton } from "../core/Button";
 import { KindChip } from "../core/Chip";
-import { PointerIcon } from "../core/icons";
+import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
 import { afterMergeStrip } from "./body/afterMerge";
@@ -24,6 +24,8 @@ import { Conversation } from "./Conversation";
 import { type FooterButton, footerButtons } from "./footer";
 import { LeftOut, versionOf } from "./LeftOut";
 import { Linked } from "./Linked";
+import { withMarks } from "./news";
+import { NewsStrip } from "./NewsStrip";
 import { NoteBox } from "./notes/NoteBox";
 import type { CardDraft } from "./notes/unsent";
 import { sentNote, useNotes } from "./notes/useNotes";
@@ -78,12 +80,16 @@ export type CardViewProps = {
   leftOut?: readonly CardLeftOut[];
   /** The number of the open pull request the card's Discard closes. */
   pullRequest?: number | null;
+  /** What a card of the crew's own sessions has more. */
+  own?: OwnCard | undefined;
+  /** Sends the session on that has not read the answer. */
+  onContinue?: () => Promise<Refusal>;
   /** What was given before, when the card was last on the screen. */
   draft?: CardDraft | undefined;
   /** After each change; undefined once there is nothing left to send. */
   onDraft?: (draft: CardDraft | undefined) => void;
   /** A button of an open card. The buttons take no other press until the card has changed. */
-  onAnswer: (answer: GivenAnswer) => Promise<Refusal>;
+  onAnswer: (answer: GivenAnswer) => Promise<Refusal | typeof STAYS>;
   /** Words under an open card and notes on its parts, which press no button. */
   onComment: (comment: GivenComment) => Promise<Refusal>;
   agent: AgentReach;
@@ -113,6 +119,11 @@ const UNDER_NAME = 4;
 const NO_NOTES: [] = [];
 /** The thread numbers its messages from 1. */
 const ANSWER_LINE = 0;
+const NO_MARKS: [] = [];
+/** What a press answers that did its work and leaves the card up. */
+export const STAYS = Symbol("stays");
+/** The one button of a card on which nothing waits any more. */
+const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
 const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most a card's answers may weigh: Infinitary's. */
@@ -137,6 +148,8 @@ export function CardView({
   landing = null,
   leftOut = NONE_LEFT_OUT,
   pullRequest = null,
+  own,
+  onContinue,
   draft,
   onDraft,
   onAnswer,
@@ -156,6 +169,11 @@ export function CardView({
   const { card, revision } = saved;
   const isMates = saved.owner.kind === "group";
   const open = saved.state === "open";
+  const news = own?.news ?? undefined;
+  const isEnded = news?.is === "ended";
+  const byCrew = own?.byCrew === true;
+  const newParts = own?.marks ?? NO_MARKS;
+  const bodyText = useMemo(() => withMarks(card.body, newParts), [card.body, newParts]);
   const [words, setWords] = useState(draft?.words ?? "");
   const [reading, setReading] = useState<BodyReading>({ answers: draft?.answers ?? [], unanswered: 0 });
   const [putBack, setPutBack] = useState(draft?.putBack);
@@ -229,12 +247,13 @@ export function CardView({
     const drops = action !== undefined && settleEffectOf(action) !== undefined;
     if (drops && warned !== `${revision}/${id}`) {
       setWarned(`${revision}/${id}`);
+      if (own) return setRefusal(`${label} closes the task and ends its session. Its work is kept, and nothing of it gets on main. Press ${label} again to do it.`);
       const what = pullRequest === null ? "deletes the branch and its worktree" : `closes pull request #${pullRequest} without merging and deletes the branch, here and on GitHub, and its worktree`;
       return setRefusal(`${label} ${what}, with every commit that is not on main. Press ${label} again to do it.`);
     }
     setWarned(undefined);
     setRefusal(undefined);
-    const read = hasControls(card.body) ? await bodyFrame.current?.read() : NOTHING_ASKED;
+    const read = hasControls(card.body) && !isEnded ? await bodyFrame.current?.read() : NOTHING_ASKED;
     if (!read) return setRefusal("The card’s questions could not be read, so nothing was sent. Press again.");
     if (waits && read.unanswered > 0) {
       return bodyFrame.current?.showUnanswered();
@@ -243,6 +262,7 @@ export function CardView({
     setSending(true);
     const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
+    if (refused === STAYS) return;
     if (refused === undefined) setTaken(revision);
     else setRefusal(refused);
   };
@@ -265,28 +285,48 @@ export function CardView({
   };
   const press = (button: FooterButton) => once(() => answerWith(button));
   const send = () => once(sendComment);
+  const goOn = () =>
+    once(async () => {
+      setRefusal(undefined);
+      setRefusal(await onContinue?.());
+    });
   const openAgent = async () => {
     setRefusal(undefined);
     setRefusal(await onOpenAgent());
   };
 
   const off = open ? "Your answer is being sent" : CLOSED[saved.state];
-  const shownButtons = open ? footerButtons(card) : [];
+  const shownButtons = !open ? [] : isEnded ? [CLOSE] : footerButtons(card);
   const buttons = shownButtons.map((shown) => {
     const held = shown.waits === true && reading.unanswered > 0;
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
     const button = (
-      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : shown.hint} onPress={done || sending ? undefined : () => press(shown)}>
+      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending ? undefined : () => press(shown)}>
         {shown.label}
       </Button>
     );
     return { id: shown.id, wayOut: shown.wayOut === true, button };
   });
   const toAnswer = reading.unanswered > 0 && shownButtons.some(({ waits }) => waits) ? `${plural(reading.unanswered, "question")} to answer` : "";
+  const footNote = isEnded && words.trim() !== "" ? "Your message goes with Close" : toAnswer;
   const cue = hasTalk && !talk && <Cue last={lines.at(-1)} unsent={open ? notes.notes : NO_NOTES} isMates={isMates} onShow={() => fold(false)} />;
   const undelivered = open && delivery?.status === "waiting" && delivery.why !== "sending" ? `Not delivered yet. ${delivery.reason}` : undefined;
   const isAtWork = open && agentWorks && delivery?.status === "delivered" && lines.at(-1)?.who === "captain";
+  /** The project beside the name; a card about every group has none. */
+  const inPlace = own?.everyGroup ? "" : ` · ${projectName}`;
+  const name = byCrew ? card.meta : (popup?.name ?? card.meta);
+  /** A session of Crew's own, by its button in the head. */
+  const openSession = (press: () => void) => (
+    <span className={styles.collapses}>
+      <Button size="small" name="Open session" hint="Show the session beside the card" onPress={press}>
+        <span className={styles.sign}>
+          <SessionIcon />
+        </span>
+        <span className={styles.words}>Open session</span>
+      </Button>
+    </span>
+  );
   const charted = card.risk !== undefined;
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(charted);
@@ -317,43 +357,60 @@ export function CardView({
 
   return (
     <div className={styles.room}>
-      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={card.title}>
+      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={card.title}>
         <header className={styles.head}>
-          <KindChip kind={shownKind(card)} size={popup ? "medium" : "large"} />
+          {byCrew ? (
+            <span className={styles.app} title="From Crew itself">
+              <WarningIcon />
+            </span>
+          ) : (
+            <KindChip kind={isEnded ? "decision" : shownKind(card)} size={popup ? "medium" : "large"} />
+          )}
           <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
             {popup?.onOpenTask ? (
               <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
-                {popup.name} · {projectName}
+                {name}
+                {inPlace}
               </button>
             ) : (
               <span>
-                {popup?.name ?? card.meta} · {projectName}
+                {name}
+                {inPlace}
               </span>
             )}
           </span>
-          {!done && (
-            <Button
-              size="small"
-              pressed={commenting}
-              hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
-              onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
-            >
-              <PointerIcon />
-              Comment
-            </Button>
+          {!done && !isEnded && !byCrew && (
+            <span className={styles.collapses}>
+              <Button
+                size="small"
+                name="Comment"
+                pressed={commenting}
+                hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
+                onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
+              >
+                <PointerIcon />
+                <span className={styles.words}>Comment</span>
+              </Button>
+            </span>
           )}
           {popup ? (
             <>
-              <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
-                Open terminal
-              </Button>
+              {!own && (
+                <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
+                  Open terminal
+                </Button>
+              )}
+              {own?.lane && openSession(popup.onOpenTerminal)}
               {popup.tools}
             </>
           ) : (
             <>
-              <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
-                Open agent
-              </Button>
+              {!own && (
+                <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
+                  Open agent
+                </Button>
+              )}
+              {own?.lane && openSession(() => void openAgent())}
               <time className={styles.time} title={fullTime(saved.revisedAt)}>
                 {shortTime(saved.revisedAt, now)}
               </time>
@@ -365,6 +422,7 @@ export function CardView({
             {refusal}
           </p>
         )}
+        {news && <NewsStrip news={news} now={now} hint={`Sends ${saved.owner.kind === "group" ? "the first mate" : (card.meta.split(" ")[0] ?? "the crewmate")} on with your answer`} onContinue={goOn} />}
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>
@@ -379,15 +437,15 @@ export function CardView({
                 )}
               </div>
               <div ref={body} className={styles.bodyArea}>
-                <div ref={scroller} className={styles.body} data-card-body="" tabIndex={0} role="region" aria-label="Card">
+                <div ref={scroller} className={styles.body} data-bars={newParts.length > 0 || undefined} data-card-body="" tabIndex={0} role="region" aria-label="Card">
                   <div ref={content}>
                     <CardBody
                       ref={bodyFrame}
                       title={card.title}
-                      body={card.body}
+                      body={bodyText}
                       strip={strip}
                       inset={inset}
-                      locked={!open}
+                      locked={!open || isEnded}
                       picks={open ? undefined : ((saved.state === "answered" ? saved.answered.answers : undefined) ?? NO_PICKS)}
                       pictures={pictures}
                       links={links}
@@ -461,7 +519,14 @@ export function CardView({
                     />
                   </>
                 )}
-                {open && (
+                {open && own && !own.replies && (
+                  <footer className={styles.onlyButtons}>
+                    {buttons.map(({ id, button }) => (
+                      <span key={id}>{button}</span>
+                    ))}
+                  </footer>
+                )}
+                {open && own?.replies !== false && (
                   <CardFoot
                     field={field}
                     above={
@@ -474,7 +539,7 @@ export function CardView({
                     onWrite={setWords}
                     off={done || sending}
                     unsent={waiting}
-                    note={toAnswer}
+                    note={footNote}
                     buttons={buttons}
                     onSend={send}
                   />
@@ -511,6 +576,8 @@ export function CardView({
 function withAnswer(thread: readonly CardLine[], saved: SavedCard): readonly CardLine[] {
   if (saved.state !== "answered" || !saved.answered.words) return thread;
   const { words: text, at } = saved.answered;
+  // The crew's own sessions have them in the thread already.
+  if (thread.some((line) => line.who === "captain" && line.at >= at && line.text === text)) return thread;
   const after = thread.findIndex((line) => line.at >= at);
   const index = after < 0 ? thread.length : after;
   return [...thread.slice(0, index), { number: ANSWER_LINE, who: "captain", text: ownWords(text), at }, ...thread.slice(index)];

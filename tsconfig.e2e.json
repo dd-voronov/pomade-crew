@@ -7,6 +7,6 @@
     "allowImportingTsExtensions": true,
     "paths": { "@shared/*": ["./src/process/ported/shared/*"] }
   },
-  "include": ["e2e/**/*.ts"],
+  "include": ["e2e/**/*.ts", "src/backend/provider/svg.d.ts"],
   "exclude": ["e2e/harness/harness.ts"]
 }

@@ -1,0 +1,126 @@
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(680px, calc(100% - 32px));
+  margin: 0 auto 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--panel-raised);
+}
+
+.bar > div {
+  flex: 1;
+}
+
+.bar small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* With a list of who waits below it. */
+.bar[data-lists] {
+  flex-wrap: wrap;
+}
+
+.bar[data-lists] > div {
+  min-width: 180px;
+}
+
+.buttons {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fold {
+  display: inline-flex;
+  margin-right: -4px;
+}
+
+.fold svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.fold[data-open] svg {
+  transform: rotate(180deg);
+}
+
+.rows {
+  flex: 1 0 100%;
+  max-height: 236px;
+  margin: 0 -10px -10px -14px;
+  padding: 4px 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--warning-tint-strong);
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 10px 4px 14px;
+}
+
+.rows li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.rows b,
+.now {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rows b {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.now {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.going {
+  flex: none;
+  font-size: var(--fs-sm);
+}
+
+/* In the side panel. */
+.bar[data-tight] {
+  width: auto;
+  margin: 8px;
+  padding: 10px 12px;
+}
+
+.bar[data-tight] > div {
+  flex: 1 0 100%;
+}
+
+.bar[data-tight] .buttons {
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  /* The quiet button's words stand under the text above it. */
+  margin-left: -12px;
+}
+
+.bar[data-tight] .rows {
+  margin: 0 -12px -10px;
+}
+
+.bar[data-tight] .rows li {
+  padding-inline: 12px;
+}

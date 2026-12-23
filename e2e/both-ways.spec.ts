@@ -2,12 +2,12 @@
 // that is off says, and what the backend of each way does with the work and the agents of the other. The backends are
 // the built ones; no group is there, so the engine never starts.
 
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { expect, type FrameLocator, test } from "@playwright/test";
-import { cardFileText, cardPaths } from "pomade-kit/cards";
+import { cardFileText, cardPaths, createCard } from "pomade-kit/cards";
 
 import { cardRoute } from "../src/cards/cardRoute";
 import { MATE_LANE, SESSION_OF_ROUTE_START, SESSION_ROUTE_START } from "../src/engine/sessionApi";
@@ -112,12 +112,13 @@ test("the first mate's screen has its own work alone, and says that a task of th
       engine.board = [SHIPPING];
       const write = (path: string, text: string): void => {
         mkdirSync(dirname(join(workspace, path)), { recursive: true });
-        appendFileSync(join(workspace, path), text);
+        writeFileSync(join(workspace, path), text);
       };
       write(`Apps/pomade-crew/tasks/${taskFolderOf(task)}/task.json`, taskFileText(task));
       const owner = { kind: "project", id: "p-shop" } as const;
-      const { offerId: _offer, lifecycleId: _life, status: _status, priority: _priority, pictures: _pictures, createdAt, ...card } = FEE as unknown as Record<string, unknown>;
-      write(`Apps/pomade-crew/cards/${cardPaths({ owner, cardId }).card}`, cardFileText({ format: 1, owner, relatedProjects: [], session: "c-9", revision: 1, revisedAt: createdAt, state: "open", card: { ...card, id: cardId, taskId: task.id, title: "Gold or red?", body: "<p>Gold.</p>", createdAt } } as never));
+      const made = createCard({ params: { id: "colour", title: "Gold or red?", body: "<p>Gold.</p>" }, writer: { role: "crewmate", session: "c-9", scope: task.id, taskId: task.id, meta: "SHOP-1" }, owner, now: Date.now(), newId: "a1" });
+      if (!made.ok || made.kind !== "card") throw new Error("no card was made");
+      write(`Apps/pomade-crew/cards/${cardPaths({ owner, cardId }).card}`, cardFileText(made.saved));
     },
   );
 });

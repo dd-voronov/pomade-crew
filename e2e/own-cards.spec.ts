@@ -25,7 +25,7 @@ for (const theme of ["light", "dark"] as const)
         await expect(tab.getByRole("button", { name: "Comment" })).toHaveCount(0);
         await picture("crew");
         await tab.getByRole("button", { name: "Open session" }).click();
-        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ kind: "session", route: expect.stringMatching(/^session\//) as unknown });
+        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ tabKind: "session", route: expect.stringMatching(/^session\//) as unknown });
 
         await rows.nth(1).click();
         await expect(tab.getByRole("status").first()).toContainText("1 part new.");

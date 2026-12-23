@@ -18,7 +18,7 @@ import { gitOf } from "../../../src/backend/git.ts";
 import type { Engine, EngineCode, EngineTexts } from "../../../src/engine/contract.ts";
 import type { GroupList, GroupProject } from "../../../src/groups/api.ts";
 
-const [built = "", client = ""] = process.argv.slice(2);
+export const [built = "", client = ""] = process.argv.slice(2);
 /** The box's home: what the scripts themselves need lies there. */
 export const home = process.env.CREW_TRIP_HOME ?? "";
 /** `--workspace` names one that a Pomade has open; else it is made in the box. */
@@ -139,7 +139,7 @@ export const running = new Map<string, Engine>();
 export const engineCode = async (): Promise<EngineCode> => (await import(pathToFileURL(join(built, "entry.mjs")).href)) as EngineCode;
 
 /** Starts Crew's engines for these groups, each with its projects of `projects`, and lets all that waits go on. */
-export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts, crew: Pick<EnginesOptions, "agent" | "account"> = {}) {
+export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts, crew: Pick<EnginesOptions, "agent" | "account" | "runbooks"> = {}) {
   const { startEngine } = await engineCode();
   say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
   const list = (): GroupList => ({ groups: groups.map((id) => ({ id, name: id, projects: projects.filter(({ groupId }) => groupId === id).map(({ id: projectId, name, root }) => ({ id: projectId, name, root })) })), ungrouped: [] });

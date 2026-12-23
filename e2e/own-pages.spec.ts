@@ -7,6 +7,7 @@ import type { FakeHost } from "pomade-kit/fake-host";
 import { AT, basketCard, type FakeEngine, GAME, PLAN, SHIPPING, signInCard } from "../src/backend/engine/engineCards.fixture";
 import { browserKey } from "../src/engine/browserKeys";
 import { GROUP, type OwnCrew, withOwnCrew } from "./support/ownCrew";
+import { resize } from "./support/resize";
 
 const TASK = SHIPPING.id;
 const KEY = browserKey(GROUP, TASK);
@@ -74,21 +75,6 @@ async function bothWidths(page: Page, fake: FakeHost, screen: FrameLocator, info
   await pictures(page, fake, screen, info, `${name}-374`);
   await resize(page, fake, wide);
   if (listed) await list.click();
-}
-async function resize(page: Page, fake: FakeHost, size: { width: number; height: number }): Promise<void> {
-  fake.popupFrameSize = size;
-  await page.setViewportSize(size);
-  // Pomade places the popups anew in a window of another size; the fake host does on a change of them.
-  const held = fake as unknown as { popupModels: Map<object, object>; setPopups: (frame: object, model: object) => void };
-  for (const [frame, model] of [...held.popupModels]) held.setPopups(frame, { ...model });
-  // Nothing moves any more.
-  let last = "";
-  await expect(async () => {
-    const seen = (await page.screenshot({ animations: "disabled" })).toString("base64");
-    const still = seen === last;
-    last = seen;
-    expect(still).toBe(true);
-  }).toPass();
 }
 
 test("a card hands its page to the Owner beside it, once, and leaves when they give it back", async ({ page }, info) => {

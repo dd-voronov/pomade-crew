@@ -23,6 +23,8 @@ export type KeptWorksOptions = {
   workspace: string;
   engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask"> } | undefined;
   git: Pick<Git, "repoProblem">;
+  /** Work was brought back on a new branch. */
+  changed?: () => void;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -31,7 +33,7 @@ type Named = { key: string | null; title: string | null };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function keptWorks({ workspace, engineOf, git, env = process.env }: KeptWorksOptions): { handlers: Record<string, ApiHandler> } {
+export function keptWorks({ workspace, engineOf, git, changed, env = process.env }: KeptWorksOptions): { handlers: Record<string, ApiHandler> } {
   const ask = (repo: string, ...args: string[]): Promise<Ran> => run("git", ["-C", repo, ...args], { timeout: GIT_MS, env });
   const read = async (repo: string, ...args: string[]): Promise<string> => {
     const { code, stdout, stderr } = await ask(repo, ...args);
@@ -71,7 +73,7 @@ export function keptWorks({ workspace, engineOf, git, env = process.env }: KeptW
     return names.split("\n").filter((name) => name !== "").sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
   };
 
-  const kept = async (groupId: string, projectId: string | undefined): Promise<KeptWorkAnswer> => {
+  const kept = async (groupId: string, projectId: string | undefined, task: string | undefined): Promise<KeptWorkAnswer> => {
     const { group, engine } = groupOf(groupId);
     const projects = projectId === undefined ? group.projects : [projectOf(group, projectId)];
     const all: (Found & { projectId: string; repo: string })[] = [];
@@ -81,7 +83,7 @@ export function keptWorks({ workspace, engineOf, git, env = process.env }: KeptW
       try {
         // A folder without git of its own keeps nothing, and the repository around it is not the crew's.
         if ((await git.repoProblem(repo)) !== undefined) continue;
-        all.push(...(await keptIn(repo)).map((each) => ({ ...each, projectId: id, repo })));
+        all.push(...(await keptIn(repo)).filter((each) => task === undefined || each.task === task).map((each) => ({ ...each, projectId: id, repo })));
       } catch (error) {
         unread.push({ projectId: id, reason: reasonOf(error) });
       }
@@ -108,6 +110,7 @@ export function keptWorks({ workspace, engineOf, git, env = process.env }: KeptW
     for (let at = 2; taken.has(branch); at++) branch = `${name}-${at}`;
     // Only while there is none of that name: git checks it itself.
     await read(repo, "update-ref", "-m", "crew: bring back", `refs/heads/${branch}`, commit, "0".repeat(commit.length));
+    changed?.();
     return { status: "done", branch, commit, isNew: true };
   };
 
@@ -126,7 +129,7 @@ export function keptWorks({ workspace, engineOf, git, env = process.env }: KeptW
   let work: Promise<unknown> = Promise.resolve();
   return {
     handlers: {
-      [WORK_METHODS.kept]: async (params) => (await kept(needed(params, "groupId"), text(params, "projectId"))) as unknown as JsonValue,
+      [WORK_METHODS.kept]: async (params) => (await kept(needed(params, "groupId"), text(params, "projectId"), text(params, "task"))) as unknown as JsonValue,
       [WORK_METHODS.bringBack]: async (params) => {
         const [groupId, projectId, task] = [needed(params, "groupId"), needed(params, "projectId"), needed(params, "task")];
         const done = work.then(() => bringBack(groupId, projectId, task));

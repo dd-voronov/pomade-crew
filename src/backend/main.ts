@@ -39,7 +39,7 @@ import { fileLinks } from "./fileLinks.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
-import { AGENTS_READY } from "./provider/reports.ts";
+import { AGENTS_READY } from "./provider/ready.ts";
 import { pullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
 import { taskChanges } from "./taskChanges.ts";

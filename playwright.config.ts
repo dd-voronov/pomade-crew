@@ -26,6 +26,7 @@ export default defineConfig({
     { name: "first-mate-session", testMatch: "first-mate-session.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "project-icons", testMatch: "project-icons.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "waiting-tabs", testMatch: "waiting-tabs.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
+    { name: "agents-reports", testMatch: "agents-reports.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "merge-by-direction", testMatch: "merge-by-direction.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "new-projects", testMatch: "new-projects.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "presses", testMatch: "presses.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },

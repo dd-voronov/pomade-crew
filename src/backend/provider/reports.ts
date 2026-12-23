@@ -11,9 +11,6 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { CREW_AGENT, type SessionFacts } from "./facts.ts";
 
-/** The Agents app's event: it serves the calls from now on, after each start of its own. */
-export const AGENTS_READY = `${SESSIONS_APP_ID}:provider.ready`;
-
 export type Reports = {
   /** Reports the agent and every session, past ones too. */
   all(): void;

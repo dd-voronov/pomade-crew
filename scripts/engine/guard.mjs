@@ -10,8 +10,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 const MB = 1024 ** 2;
 /** What all processes of one run may hold together. */
 const RUN_LIMIT_MB = 4096;
-/** The free swap below which a run neither starts nor goes on. */
-const FREE_SWAP_MB = 1024;
+/** The swap in use over which a run neither starts nor goes on. Free swap tells nothing: macOS makes more as it needs it. */
+const USED_SWAP_MB = 8192;
+/** macOS's own word for memory that is about to run out (`kern.memorystatus_vm_pressure_level`). */
+const CRITICAL = 4;
 const LOOK_EVERY_MS = 1000;
 
 const LOCK = join(tmpdir(), "crew-engine-run.lock");
@@ -58,10 +60,12 @@ async function takeTurn() {
   }
 }
 
-/** The free swap in MB, or why it does not count: macOS makes swap as it needs it, so none in use is no shortage. */
-function freeSwapMb(text = execFileSync("/usr/sbin/sysctl", ["-n", "vm.swapusage"], { encoding: "utf8" })) {
-  const [total, , free] = [...text.matchAll(/([\d.]+)M/g)].map((match) => Number(match[1]));
-  return total ? free : Infinity;
+/** The swap in use, in MB, and macOS's level of memory pressure: 1 normal, 2 a warning, 4 critical. */
+function machine() {
+  const [swap, pressure] = execFileSync("/usr/sbin/sysctl", ["-n", "vm.swapusage", "kern.memorystatus_vm_pressure_level"], { encoding: "utf8" }).trim().split("\n");
+  const used = /used = ([\d.]+)M/.exec(swap)?.[1];
+  if (used === undefined) throw new Error(`the swap in use can't be read: ${swap}`);
+  return { usedMb: Number(used), pressure: Number(pressure) };
 }
 
 /** Every process below `root`, itself included, and those seen below it before that are still the same process. */
@@ -85,10 +89,11 @@ function family(root, seen) {
 }
 
 /** Watches a run by its first process. Says at the end how much it held at most. */
-function guard(root, { limitMb = RUN_LIMIT_MB, freeMb = FREE_SWAP_MB } = {}) {
+function guard(root, { limitMb = RUN_LIMIT_MB, swapMb = USED_SWAP_MB } = {}) {
   const seen = new Map();
   let peak = 0;
   let most = 0;
+  let swapped = 0;
   let ended = false;
   const end = () => {
     for (const { pid } of family(root, seen).reverse()) {
@@ -104,8 +109,13 @@ function guard(root, { limitMb = RUN_LIMIT_MB, freeMb = FREE_SWAP_MB } = {}) {
     const held = rows.reduce((sum, { mb }) => sum + mb, 0);
     peak = Math.max(peak, held);
     most = Math.max(most, rows.length);
-    const free = freeSwapMb();
-    const why = held > limitMb ? `it holds ${Math.round(held)} MB, over ${limitMb}` : free < freeMb ? `the machine has ${Math.round(free)} MB of swap left, under ${freeMb}` : undefined;
+    const { usedMb, pressure } = machine();
+    swapped = Math.max(swapped, usedMb);
+    const why =
+      held > limitMb ? `it holds ${Math.round(held)} MB, over ${limitMb}`
+      : usedMb > swapMb ? `the machine has ${Math.round(usedMb)} MB of swap in use, over ${swapMb}`
+      : pressure >= CRITICAL ? "macOS says that memory is about to run out"
+      : undefined;
     if (why === undefined || ended) return;
     ended = true;
     console.error(`run ended: ${why}`);
@@ -126,7 +136,7 @@ function guard(root, { limitMb = RUN_LIMIT_MB, freeMb = FREE_SWAP_MB } = {}) {
       for (const signal of signals) process.off(signal, interrupted);
       // What the run left behind.
       end();
-      console.error(`memory of the run: ${Math.round(peak)} MB at most, ${most} processes at most`);
+      console.error(`memory of the run: ${Math.round(peak)} MB at most, ${most} processes at most; swap in use ${Math.round(swapped)} MB at most`);
     },
   };
 }

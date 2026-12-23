@@ -74,6 +74,116 @@ index 0000000000000000000000000000000000000000..02e646614b48cd3c28cea131e12c5560
 +    for (const end of ends) end();
 +  };
 +}
+diff --git a/src/crewHost/browserPages.test.ts b/src/crewHost/browserPages.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ceec5eeb63e05c060a12786d7b62e6ffc440b842
+--- /dev/null
++++ b/src/crewHost/browserPages.test.ts
+@@ -0,0 +1,53 @@
++import type { BrowserPagesNews } from "@core/browser/hostPages";
++import { expect, it, vi } from "vitest";
++import type { EngineBrowserNews, EngineBrowsers } from "../../../src/engine/browsers";
++import { crewPages } from "./browserPages";
++import { crewHost } from "./host";
++
++it("tells the core of its pages once it is up, and inside it", () => {
++  let told: EngineBrowserNews | undefined;
++  const browsers = {
++    attach: vi.fn((news: EngineBrowserNews) => void (told = news)),
++  } as unknown as EngineBrowsers;
++  let inside = false;
++  const { pages, up, down } = crewPages(browsers, (work) => {
++    inside = true;
++    try {
++      return work();
++    } finally {
++      inside = false;
++    }
++  });
++  const heard: [string, boolean][] = [];
++  const hear = (what: string) => () => void heard.push([what, inside]);
++  pages.attach({
++    changed: hear("changed"),
++    returned: hear("returned"),
++    slotFree: hear("slotFree"),
++    unanswered: hear("unanswered"),
++    isOpen: () => inside,
++  } satisfies BrowserPagesNews);
++  expect(browsers.attach).not.toHaveBeenCalled();
++  up();
++  told?.changed("t1", undefined, undefined);
++  told?.returned("t1", { site: "quiz.example", once: "pomade:1" });
++  told?.slotFree("t1", { once: "pomade:2" });
++  told?.unanswered("t1", { site: "quiz.example", url: "https://quiz.example/", once: "pomade:3" });
++  expect(heard).toEqual([
++    ["changed", true],
++    ["returned", true],
++    ["slotFree", true],
++    ["unanswered", true],
++  ]);
++  expect(told?.isOpen("t1")).toBe(true);
++  down();
++  expect(() => told?.returned("t1", { site: "quiz.example", once: "pomade:4" })).toThrow();
++  expect(heard).toHaveLength(4);
++});
++
++it("hands the core Crew's pages, and none when Crew has none", () => {
++  const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++  const { pages } = crewPages({} as EngineBrowsers, (work) => work());
++  expect(crewHost({ ...given, browserPages: pages }).browserPages).toBe(pages);
++  expect(crewHost(given)).not.toHaveProperty("browserPages");
++});
+diff --git a/src/crewHost/browserPages.ts b/src/crewHost/browserPages.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..549a17eaee52ba29a8d018434734ddab8f65495d
+--- /dev/null
++++ b/src/crewHost/browserPages.ts
+@@ -0,0 +1,45 @@
++import type { HostBrowserPages } from "@core/browser/hostPages";
++import type { EngineBrowsers } from "../../../src/engine/browsers";
++
++/**
++ * Crew's pages as the core's host has them. What Crew says of them is heard
++ * once the core is up, inside it: a wake that came earlier finds its card.
++ * From `down` on each is refused, so Crew keeps the wake for the next start.
++ */
++export function crewPages(
++  browsers: EngineBrowsers,
++  inCore: <T>(work: () => T) => T,
++): { pages: HostBrowserPages; up: () => void; down: () => void } {
++  let attach: (() => void) | undefined;
++  let ended = false;
++  const hear = <T>(work: () => T): T => {
++    if (ended) throw new Error("the engine ends");
++    return inCore(work);
++  };
++  return {
++    pages: {
++      run: (task, op, input) => browsers.run(task, op, input),
++      request: (task, ask) => browsers.request(task, ask),
++      fact: (task) => browsers.fact(task),
++      stands: (task, handle) => browsers.stands(task, handle),
++      waits: (task) => browsers.waits(task),
++      turn: (task, running) => browsers.turn(task, running),
++      stop: (task) => browsers.stop(task),
++      close: (task) => browsers.close(task),
++      attach: (news) => {
++        attach = () =>
++          browsers.attach({
++            changed: (...now) => hear(() => news.changed(...now)),
++            returned: (...back) => hear(() => news.returned(...back)),
++            slotFree: (...free) => hear(() => news.slotFree(...free)),
++            unanswered: (...page) => hear(() => news.unanswered(...page)),
++            isOpen: (task) => hear(() => news.isOpen(task)),
++          });
++      },
++    },
++    up: () => attach?.(),
++    down: () => {
++      ended = true;
++    },
++  };
++}
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef692c668ab1
@@ -184,10 +294,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f980b5bbd09
+index 0000000000000000000000000000000000000000..92183a2128caa834780285942709958d7bf7e329
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,130 @@
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -199,6 +309,7 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +import { crewHost } from "./host";
 +import { crewLimits, loginReplaced } from "./limits";
 +import { crewModels } from "./models";
++import { crewPages } from "./browserPages";
 +import { crewPolicy } from "./policy";
 +import { readyProcess } from "./process";
 +
@@ -222,6 +333,7 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +  crewPlaces,
 +  restartHold,
 +  landing,
++  browsers,
 +  folders,
 +  projects,
 +  instructions,
@@ -236,6 +348,7 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +  const own = new OwnCore();
 +  const limits = crewLimits(account);
 +  const choice = models && crewModels(models, say);
++  const pages = browsers && crewPages(browsers, (work) => own.run(work));
 +  // A change of a file comes from outside the core, and is heard inside it.
 +  const heard = directions && {
 +    ...directions,
@@ -257,6 +370,7 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +      ...(crewPlaces ? { crewPlaces } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
++      ...(pages ? { browserPages: pages.pages } : {}),
 +      ...(folders ? { folders } : {}),
 +      ...(projects ? { projects } : {}),
 +      ...(account || choice ? { account: limits.host } : {}),
@@ -270,6 +384,8 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +    );
 +  });
 +  const { services, events, dispatch } = core;
++  // A page wakes its crewmate, which is opened on its own model only once the account's models were read.
++  if (pages) void own.run(() => services.servedModels.refreshAll()).then(pages.up, pages.up);
 +  own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
 +  const unlook = events.subscribe((channel) => {
 +    if (channel === "inf:models:changed") own.run(() => choice?.look());
@@ -307,6 +423,7 @@ index 0000000000000000000000000000000000000000..2e8f8fc6e632f145841c2b1838f25f98
 +      unlook();
 +      choice?.stop();
 +      noMoreWork?.();
++      pages?.down();
 +      return own.run(() => core.dispose());
 +    },
 +  };
@@ -367,10 +484,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae7aa64acc
+index 0000000000000000000000000000000000000000..31f416da0b3606c550648efc3003cd1c0741cf2b
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,95 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -380,8 +497,8 @@ index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae
 +
 +/**
 + * Crew's side of the seam. What is absent here is off in the core: windows,
-+ * updates, voice, screen pictures, secrets, crewmates'
-+ * browsers and side panels; the Mac is kept awake by Crew itself (`atWork.ts`).
++ * updates, voice, screen pictures, secrets and side panels; the Mac is kept
++ * awake by Crew itself (`atWork.ts`), and crewmates' pages are Pomade's.
 + */
 +export function crewHost({
 +  dataDir,
@@ -389,6 +506,7 @@ index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae
 +  version,
 +  built,
 +  landing,
++  browserPages,
 +  say,
 +  directions,
 +  mergeRules,
@@ -408,6 +526,7 @@ index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae
 +  version: string;
 +  built: string;
 +  landing?: HostCapabilities["landing"];
++  browserPages?: HostCapabilities["browserPages"];
 +  say: (words: string) => void;
 +  directions?: HostDirections;
 +  mergeRules?: HostCapabilities["mergeRules"];
@@ -442,6 +561,7 @@ index 0000000000000000000000000000000000000000..1480ea1eed29b9692399729dc1f1e8ae
 +    ...(crewPlaces ? { crewPlaces } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
++    ...(browserPages ? { browserPages } : {}),
 +    ...(folders ? { folders } : {}),
 +    ...(projects ? { projects } : {}),
 +    ...(account ? { account } : {}),

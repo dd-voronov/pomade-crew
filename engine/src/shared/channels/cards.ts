@@ -407,6 +407,8 @@ export const cardChannels = {
     response: z.object({
       refusal: z.string().optional(),
       browser: taskBrowserHandleSchema.optional(),
+      /** The page's file, for a host that shows it itself. */
+      file: z.string().optional(),
     }),
   },
   // The captain's reply, verbatim. The core decides where it goes - a

@@ -918,10 +918,9 @@ export class CrewmateCards {
     // The crewmate says the saved sign-in its browser was given did not
     // sign the page in: that save keeps the mark before anything is offered
     // (docs/task-browser.md, "Signed-in sites").
-    const unmarked =
-      handoff?.savedFailed && !this.options.browsers?.markSavedSignInFailed?.(task.id, handoff.site)
-        ? ` Your browser uses no saved sign-in for ${handoff.site}, so saved_failed marked nothing.`
-        : "";
+    let unmarked =
+      handoff?.savedFailed === true &&
+      !this.options.browsers?.markSavedSignInFailed?.(task.id, handoff.site);
     // A saved sign-in is offered after the lint: the crewmate never learns
     // which sites are saved, so it is never counted for an action it could
     // not declare.
@@ -1187,8 +1186,13 @@ export class CrewmateCards {
         : "";
     const placeWords = captainPlaceWords(this.options.captainPlaces?.latest(), this.host.now());
     const startLine = this.browser.startReminder(task.id, attachment);
-    const answer = (text: string) =>
-      `${text}${advisory}${unmarked}${pausedWords}${placeWords}${startLine}`;
+    const answer = (text: string) => {
+      const mark =
+        handoff && unmarked
+          ? ` Your browser uses no saved sign-in for ${handoff.site}, so saved_failed marked nothing.`
+          : "";
+      return `${text}${advisory}${mark}${pausedWords}${placeWords}${startLine}`;
+    };
     // A revision that went up while the checks run says what still holds
     // the merge, and what to do once they pass.
     const decideThenPublish = (
@@ -1229,7 +1233,10 @@ export class CrewmateCards {
       });
     const show = (risk?: RiskAssessment) => (gate ? gated(risk) : decideThenPublish(false, risk));
     const result = paused
-      ? paused.then(() => show())
+      ? paused.then((request) => {
+          unmarked ||= request.unmarked;
+          return show();
+        })
       : show(riskDeclaration ? { declared: riskDeclaration } : undefined);
     return typeof result === "string" ? answer(result) : result.then(answer);
   }

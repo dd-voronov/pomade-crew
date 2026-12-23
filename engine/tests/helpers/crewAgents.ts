@@ -6,6 +6,7 @@ import { runTaskAxiCli } from "../../src/core/axi/cli";
 import { type BridgeToolSpec, appToolAxi } from "../../src/core/axi/appToolCommands";
 import { APP_TOOL_COMMANDS, isBridgedAppTool } from "../../src/core/axi/appToolRegistry";
 import { withAppToolWords } from "../../src/core/axi/appToolWords";
+import { browserAxi } from "../../src/core/axi/browserCommands";
 import { offeredNames } from "../../src/core/leftOut";
 import { IntegrationSettingsStore, IntegrationsService } from "../../src/core/integrations";
 import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
@@ -58,6 +59,19 @@ async function commandHelp(tools: readonly BoundTool[]): Promise<string> {
       });
       await runTaskAxiCli(axi, [verb, "--help", "--full"], { write: (chunk) => void (out += chunk) });
     }
+  process.exitCode = before;
+  return out;
+}
+
+/** The same of the command that a crewmate's pages are used with. */
+async function browserHelp(): Promise<string> {
+  let out = "";
+  const before = process.exitCode;
+  const axi = browserAxi("0.0.0", async () => {
+    throw new Error("help asks nobody");
+  });
+  for (const words of [[], ...Object.keys(axi.commands).map((name) => [name])])
+    await runTaskAxiCli(axi, [...words, "--help"], { write: (chunk) => void (out += chunk) });
   process.exitCode = before;
   return out;
 }
@@ -195,6 +209,13 @@ export type CrewState = {
   extras?: Partial<SetupExtras>;
 };
 
+/** Pages that nobody opens here. */
+const noPages = {
+  forTask: () => ({}),
+  fact: () => undefined,
+  withCaptain: () => false,
+};
+
 const unreached = {
   list: async () => [],
   show: async () => ({ refused: true, text: "" }),
@@ -234,6 +255,7 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
         throw new Error("no program is started here");
       },
     },
+    browsers: noPages,
     // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
     integrations: { forTask: () => unreached, forReader: () => unreached },
     ...(state.plain
@@ -279,10 +301,12 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
   const appTools = spec.appCommands ?? [];
   const texts: Record<string, string> = { prompt: spec.instructions.base, brief: crewmate.promptCalls.join("\n"), help: await commandHelp(appTools) };
   for (const tool of spec.tools) texts[`tool ${tool.name}`] = toolText(tool);
+  const hasPages = h.specs.at(-1)?.browser !== undefined;
+  if (hasPages) texts["browser help"] = await browserHelp();
   return {
     who: `crewmate, ${state.name}, ${state.commands ? "commands" : "tools"}`,
     texts,
     tools: [...spec.tools, ...appTools].map(({ name }) => name),
-    commands: [],
+    commands: hasPages ? ["pomade-crew-browser"] : [],
   };
 }

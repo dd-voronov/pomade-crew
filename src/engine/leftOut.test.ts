@@ -91,7 +91,7 @@ it("names nothing in a text that Crew leaves out", () => {
 
 it("docs/engine-tools.md lists each tool and command there is, and no other", () => {
   const page = readFileSync(new URL("../../docs/engine-tools.md", import.meta.url), "utf8");
-  const [, tools = "", commands = ""] = page.split(/^## (?:Tools|Commands of.*|Named already.*)$/m);
+  const [, tools = "", commands = ""] = page.split(/^## (?:Tools|Commands of.*)$/m);
   const listed = (part: string): string[] => [...part.matchAll(/^\| `([\w-]+)` \|/gm)].map(([, name]) => name ?? "").sort();
   const named = (file: string, pattern: RegExp): string[] => [...read(file).matchAll(pattern)].map(([, name]) => name ?? "");
   const has = (left: readonly string[], names: string[]): string[] => [...new Set(names)].filter((name) => !left.includes(name)).sort();
@@ -100,7 +100,7 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
     // Their code names them by a constant.
     "web_search", "generate_image", "read_project_file", "search_project"];
   expect(listed(tools)).toEqual(has(LEFT_OUT.tools, all));
-  const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox", "pomade-crew-browser"].includes(name));
+  const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox"].includes(name));
   expect(listed(commands)).toEqual(has(LEFT_OUT.commands, launchers));
 });
 

@@ -72,14 +72,6 @@ async function run(argv: string[], reply?: (op: string) => BrowserReply) {
 describe("pomade-crew-browser's commands", () => {
   it.for([
     [["open", "http://127.0.0.1:5555/"], "navigate", { url: "http://127.0.0.1:5555/" }],
-    [
-      ["open", "http://127.0.0.1:5555/", "--start", "pnpm dev --port 5555", "--within", "90"],
-      "navigate",
-      {
-        url: "http://127.0.0.1:5555/",
-        start: { command: "pnpm dev --port 5555", withinSeconds: 90 },
-      },
-    ],
     [["back"], "navigate", { go: "back" }],
     [["forward"], "navigate", { go: "forward" }],
     [["reload"], "navigate", { go: "reload" }],

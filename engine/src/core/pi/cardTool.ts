@@ -951,7 +951,7 @@ const crewmateCardParams = crewmateCardParamsFor("tools");
 const BROWSER_BUTTON_DESCRIPTION = [
   `Optional: label (<=${LIVE_ATTACHMENT_LABEL_MAX} chars) for a button under the card opening this task's browser to watch.`,
   "It never answers or closes the card.",
-  `Needs a browser opened with ${browserCommand("open <url>")} (reopens if stopped); for a local server, pass --start '<command>' --within <seconds> (wakes you once on failure).`,
+  `Needs a browser opened with ${browserCommand("open <url>")} (the captain can open it again there if it stopped); keep a local server running while the card is up.`,
 ].join(" ");
 
 /**
@@ -961,7 +961,7 @@ const BROWSER_BUTTON_DESCRIPTION = [
  */
 const BROWSER_PAGE_DESCRIPTION = [
   "Optional (only beside browser_button): project .html/.htm working-copy-relative path (no .. or symlink) opened by the button.",
-  "Serves only project files (opens current file or says missing); needs no open browser; never beside browser_handoff.",
+  "Opens the file as it is in the project's folder at the press, not in your working copy, or says it is missing; the page loads only files of its own folder and below, no hidden ones; needs no open browser; never beside browser_handoff.",
 ].join(" ");
 
 /** The label the request's description gives as its example of the captain's step to sign in. */
@@ -997,7 +997,7 @@ const BROWSER_HANDOFF_DESCRIPTION = [
 const BROWSER_SIGN_IN_DESCRIPTION = [
   "Optional, only beside browser_handoff: true whenever the captain will sign in to the site or create an account there.",
   "The captain's Take control then opens the site in this computer's kept browser profile, where the sign-in stays for later tasks under the captain's rule.",
-  "Never for a code, a payment or a review alone.",
+  "Never for a code, a payment or a review alone, nor for a sign-in with Google, which refuses this browser.",
 ].join(" ");
 
 function crewmateBrowserCardParamsFor(mode?: AppToolWordsMode) {

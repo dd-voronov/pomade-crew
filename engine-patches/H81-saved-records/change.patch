@@ -1,16 +1,16 @@
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index 5aeb00690140482d7de1c541b35af24f1165aa01..91ef62207a31379fdf134ab3dc85876de1a874d8 100644
+index f11c0b1427d446dda053dc6d4586647ed3828fd9..9085d02568e93ead33938e5aba54d36b8b2e4f18 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
-@@ -13,6 +13,7 @@ import { crewLimits, loginReplaced } from "./limits";
- import { crewModels } from "./models";
+@@ -14,6 +14,7 @@ import { crewModels } from "./models";
+ import { crewPages } from "./browserPages";
  import { crewPolicy } from "./policy";
  import { readyProcess } from "./process";
 +import { crewRecords } from "./records";
  
  export { openLogin } from "./login";
  
-@@ -93,6 +94,7 @@ export const startEngine: StartEngine = async ({
+@@ -99,6 +100,7 @@ export const startEngine: StartEngine = async ({
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
    const sessions = agentSessions(services);
@@ -18,7 +18,7 @@ index 5aeb00690140482d7de1c541b35af24f1165aa01..91ef62207a31379fdf134ab3dc85876d
    const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
-@@ -120,6 +122,12 @@ export const startEngine: StartEngine = async ({
+@@ -126,6 +128,12 @@ export const startEngine: StartEngine = async ({
        closed: (limit) => own.run(() => closed.closed(limit)),
        whole: (id) => own.run(() => closed.whole(id)),
      },

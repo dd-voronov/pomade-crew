@@ -946,6 +946,12 @@ export type HostCapabilities = {
    */
   readonly browser?: HostTaskBrowser;
   /**
+   * The tasks' browsers where the host keeps the pages and shows them itself,
+   * in place of `browser`: the core has only the crewmate's command, its cards
+   * and its wakes (`browser/hostPages.ts`).
+   */
+  readonly browserPages?: import("./browser/hostPages").HostBrowserPages;
+  /**
    * Starts the query process behind the `sql` read (src/core/sql/): a real
    * process, because a runaway SQLite statement is stopped only by killing
    * what runs it. Electron spawns a utility process; a headless host or a

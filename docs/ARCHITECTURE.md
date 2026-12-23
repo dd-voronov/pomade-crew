@@ -440,8 +440,7 @@ goes. Change the words or the taken files only with every edit saved in a patch.
 `src/engine/contract.ts` types the engine's one entry, `engine/src/crewHost/entry.ts`, for both sides. Crew's type check and lint
 leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infinitary's host seam:
 
-- What `engine/src/crewHost/host.ts` does not give is off: windows, the built-in browser, voice, screen capture,
-  updates.
+- What `engine/src/crewHost/host.ts` does not give is off: windows, voice, screen capture, updates.
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
 - What is left out holds nothing and asks nobody: `npm run engine:roundtrip -- alone` puts an engine's clocks eight days forward,
@@ -453,6 +452,12 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   agent's tools are put together. What stays, and who has it: [engine-tools.md](engine-tools.md). Two tests keep the texts to it:
   `engine/src/crewHost/leftOut.test.ts` reads each kind of agent's texts as it is given them, `src/engine/leftOut.test.ts` every string of
   the engine, refusals and wakes too.
+- `browsers` are the crewmates' web pages, which are Pomade's (`host.browsers`). The engine has the command, its rules, the cards and
+  the wakes; each step of a crewmate's crosses whole (patch `H48`). `src/backend/engine/browsers.ts` names a page by group and
+  task (`src/engine/browserKeys.ts`), keeps a copy of what is open and turns Pomade's words into the engine's. A wake stays with Pomade until
+  the group's engine has it, and the engine takes each once by its name, so none is lost or doubled over a restart of
+  either. A step whose connection ended is never sent again. Pages of tasks that ended while Pomade was away are closed at the next
+  connection. The Owner's presses on a card call Pomade from the frame, since only a frame may (`src/ui/cards/taskPage.ts`).
 - Several cores share one process, each with its own values (patch `H49`).
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
   gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and
@@ -530,7 +535,7 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 
 ### Runs and their limits
 
-The type check, the tests, the bundling, the round trip and `engine:holds` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
+The type check, the tests, the bundling, the round trip, `engine:holds` and `engine:pages` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
 all worktrees of Crew, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
@@ -552,6 +557,10 @@ that a development Pomade has open, to see what Pomade's search, local history a
 `npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills
 the backend in mid-turn and sees that nothing moves until it may, pauses and stops a crewmate, and measures how long an
 orderly end takes with 1, 4 and 8 crewmates in mid-turn (`--crewmates`).
+
+`npm run engine:pages` has a crewmate use web pages the same way: it opens one, clicks, puts a picture of it on a card, asks the
+Owner for help twice, the second time over a restart of Crew, and its page closes with its task. The fake host's pages are made
+up, so a page drawn by a browser is seen only in a development Pomade.
 
 ### Names the word map leaves
 

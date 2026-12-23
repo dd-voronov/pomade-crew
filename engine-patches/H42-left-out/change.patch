@@ -1,8 +1,8 @@
 diff --git a/src/core/host.ts b/src/core/host.ts
-index e8443ae3b19f314d3f371b6852cdd07c5c1ccab6..6dee5e01057ad19d13864e8526695229f9e47aef 100644
+index f168a9d403e2a01e1665c0809b7b80b00fdb28ad..db3e76352e56bac391820995897a0afd91d9c07f 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
-@@ -974,6 +974,8 @@ export type HostCapabilities = {
+@@ -978,6 +978,8 @@ export type HostCapabilities = {
     * Node. Absent, a file is set aside in the core's own process.
     */
    readonly setAsideProcess?: HostChildSpawner;
@@ -239,7 +239,7 @@ index ef0e70801e8813cd0928b67b84cbda1820cc171f..0ca9bfbbdc7857625ece4309a848e312
        return this.core.options.knowledge;
      return undefined;
 diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
-index 275cd03d4ada3903d0d52185d6367be6b4d0c95b..e86ca95be56bbe4321131a2f7a283b4f935a941a 100644
+index 02408a85cccc1edb4604e48ef1290b2e07da4596..215a4cb46ff86729422d27750effcbc2f090bbef 100644
 --- a/src/core/orchestrator/firstmateContext.ts
 +++ b/src/core/orchestrator/firstmateContext.ts
 @@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
@@ -260,7 +260,7 @@ index 275cd03d4ada3903d0d52185d6367be6b4d0c95b..e86ca95be56bbe4321131a2f7a283b4f
  
    /**
 diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
-index e2ed8dd1ce4e63070d2c54301d19a31d3f2d60ac..e0a86c6ebf124a05837bd84c9e599b1c0f08c132 100644
+index f684556fd4c4359e95d9c00a81bf99c238c52521..6a66900eb097a9a8ae615c07d158c63457852dd3 100644
 --- a/src/core/orchestrator/firstmateTools.ts
 +++ b/src/core/orchestrator/firstmateTools.ts
 @@ -14,6 +14,7 @@ import {
@@ -271,7 +271,7 @@ index e2ed8dd1ce4e63070d2c54301d19a31d3f2d60ac..e0a86c6ebf124a05837bd84c9e599b1c
  import { createAppTools } from "../pi/appTools";
  import { createSayOnCallTool } from "../pi/callTool";
  import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
-@@ -1177,7 +1178,7 @@ export function buildFirstmateTools(
+@@ -1179,7 +1180,7 @@ export function buildFirstmateTools(
      };
    });
    // Outermost, so a refusal pages like any other answer.
@@ -413,7 +413,7 @@ index dc2ce17bfc4374aaa29e3e6c2a5c6e1b341ea68a..482703165a9a6624a57d0d2916069b7d
            if (hosted) return { text: hosted };
            // A proposal changes nothing, so any wake may make one: only the
 diff --git a/src/core/pi/cardTool.ts b/src/core/pi/cardTool.ts
-index 0b19295deef68ebedd4546b72f2145568d80b91f..5354f35e8f043612540a2fbc4cc33af80b432c28 100644
+index e1b07c171637512829efce8bbf7b3cfc3b4232d8..4329028270254d4a330c30459b971eb059430ffe 100644
 --- a/src/core/pi/cardTool.ts
 +++ b/src/core/pi/cardTool.ts
 @@ -38,6 +38,7 @@ import { type Static, type TSchema, Type } from "typebox";
@@ -636,10 +636,10 @@ index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc095629
  /** An entry whose callbacks the caller always supplies. */
 diff --git a/src/crewHost/leftOut.test.ts b/src/crewHost/leftOut.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e96273734
+index 0000000000000000000000000000000000000000..8d66e537c421d262bae3fc21c9968c0a52227578
 --- /dev/null
 +++ b/src/crewHost/leftOut.test.ts
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,172 @@
 +/**
 + * What Crew's agents are given, whole, in every state that changes it: no text
 + * names a tool, a command or a screen that isn't there (`src/engine/leftOut.ts`).
@@ -662,11 +662,6 @@ index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e
 +import { SEAT_COMMANDS } from "../core/axi/seatRegistry";
 +import { nameLeftOut } from "../core/leftOut";
 +import { FIRSTMATE_TOOLS } from "../core/session/tools";
-+
-+/** Named already, and served by a later ticket. */
-+const WAITING: Record<string, string> = {
-+  "pomade-crew-browser": "T-053: a crewmate's pages in Pomade's browser.",
-+};
 +
 +/** Another agent's, or of another kind of task, which a text may name all the same. */
 +const OF_OTHERS = {
@@ -715,7 +710,6 @@ index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e
 +  ...FIRSTMATE_TOOLS.map(({ name }) => name),
 +  ...APP_TOOL_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
 +  ...SEAT_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
-+  ...Object.keys(WAITING),
 +].filter((name) => name.includes("_") || name === "personalize");
 +
 +/** The left-out actions and reads whose names are no words of a sentence. */
@@ -749,7 +743,7 @@ index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e
 +  const others = Object.entries(OF_OTHERS).find(([role]) => who.startsWith(role))?.[1] ?? {};
 +  return Object.entries(texts).flatMap(([where, text]) => {
 +    const names = [...namedIn(text)].filter(
-+      (name) => !has.has(name) && !(name in WAITING) && !(name in others),
++      (name) => !has.has(name) && !(name in others),
 +    );
 +    const screen = text.match(SCREENS);
 +    return [
@@ -792,7 +786,15 @@ index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e
 +    dump(served);
 +    expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
 +    expect(wrongIn(served)).toEqual([]);
++    expect(Object.values(served.texts).join("\n")).not.toMatch(/--start <|--start '|--within/);
 +  });
++});
++
++it("a crewmate has pages of its own, and reads what they can't do", async () => {
++  const served = await servedCrewmate({ name: "a fix", shape: { kind: "fix" } });
++  expect(served.commands).toContain("pomade-crew-browser");
++  expect(served.texts.prompt).toContain("`pomade-crew-browser`");
++  expect(served.texts["browser help"]).toContain("Google refuses a sign-in");
 +});
 +
 +it("the first mate here has something of each left-out part to be sent", async () => {
@@ -812,10 +814,10 @@ index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e
 +});
 diff --git a/tests/helpers/crewAgents.ts b/tests/helpers/crewAgents.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a794733a49d
+index 0000000000000000000000000000000000000000..ec89d79265b11296b599fdebf0ea09893306da59
 --- /dev/null
 +++ b/tests/helpers/crewAgents.ts
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,312 @@
 +import { readdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { ACTIONS, type ActionName } from "@shared/actions";
@@ -824,6 +826,7 @@ index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a79
 +import { type BridgeToolSpec, appToolAxi } from "../../src/core/axi/appToolCommands";
 +import { APP_TOOL_COMMANDS, isBridgedAppTool } from "../../src/core/axi/appToolRegistry";
 +import { withAppToolWords } from "../../src/core/axi/appToolWords";
++import { browserAxi } from "../../src/core/axi/browserCommands";
 +import { offeredNames } from "../../src/core/leftOut";
 +import { IntegrationSettingsStore, IntegrationsService } from "../../src/core/integrations";
 +import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
@@ -876,6 +879,19 @@ index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a79
 +      });
 +      await runTaskAxiCli(axi, [verb, "--help", "--full"], { write: (chunk) => void (out += chunk) });
 +    }
++  process.exitCode = before;
++  return out;
++}
++
++/** The same of the command that a crewmate's pages are used with. */
++async function browserHelp(): Promise<string> {
++  let out = "";
++  const before = process.exitCode;
++  const axi = browserAxi("0.0.0", async () => {
++    throw new Error("help asks nobody");
++  });
++  for (const words of [[], ...Object.keys(axi.commands).map((name) => [name])])
++    await runTaskAxiCli(axi, [...words, "--help"], { write: (chunk) => void (out += chunk) });
 +  process.exitCode = before;
 +  return out;
 +}
@@ -1013,6 +1029,13 @@ index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a79
 +  extras?: Partial<SetupExtras>;
 +};
 +
++/** Pages that nobody opens here. */
++const noPages = {
++  forTask: () => ({}),
++  fact: () => undefined,
++  withCaptain: () => false,
++};
++
 +const unreached = {
 +  list: async () => [],
 +  show: async () => ({ refused: true, text: "" }),
@@ -1052,6 +1075,7 @@ index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a79
 +        throw new Error("no program is started here");
 +      },
 +    },
++    browsers: noPages,
 +    // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
 +    integrations: { forTask: () => unreached, forReader: () => unreached },
 +    ...(state.plain
@@ -1097,10 +1121,12 @@ index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a79
 +  const appTools = spec.appCommands ?? [];
 +  const texts: Record<string, string> = { prompt: spec.instructions.base, brief: crewmate.promptCalls.join("\n"), help: await commandHelp(appTools) };
 +  for (const tool of spec.tools) texts[`tool ${tool.name}`] = toolText(tool);
++  const hasPages = h.specs.at(-1)?.browser !== undefined;
++  if (hasPages) texts["browser help"] = await browserHelp();
 +  return {
 +    who: `crewmate, ${state.name}, ${state.commands ? "commands" : "tools"}`,
 +    texts,
 +    tools: [...spec.tools, ...appTools].map(({ name }) => name),
-+    commands: [],
++    commands: hasPages ? ["pomade-crew-browser"] : [],
 +  };
 +}

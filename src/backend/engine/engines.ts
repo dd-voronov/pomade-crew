@@ -13,6 +13,7 @@ import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { whenThere } from "../taskFiles.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
+import type { CrewBrowsers } from "./browsers.ts";
 import { crewmatesSetting, crewPlaces } from "./crewPlaces.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { groupLinks } from "./groupLinks.ts";
@@ -88,6 +89,8 @@ export type EnginesOptions = {
   runbooks?: () => EngineRunbooks;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
+  /** The crewmates' web pages. */
+  browsers?: Pick<CrewBrowsers, "ofGroup" | "stopped" | "gone">;
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
   /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS`, `ENDED_NEWS` and `PROGRAMS_NEWS` of Crew's own. */
@@ -134,7 +137,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   let stopped = false;
@@ -234,7 +237,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
         places.heard(id, now);
         atWork?.(() => each.group, now);
-      }, quietLooks: LOOKS, programs, say: told });
+      }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       engine.onNews((channel, payload) => {
@@ -263,6 +266,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       if (order?.includes(id) && !stopped) continue;
       kept.delete(id);
       await end(each);
+      // At a stop of Crew's they stay: it may be back within the minute that Pomade keeps them.
+      if (!stopped) browsers?.gone(id);
     }
     // What waited for a group that is gone.
     links.look();
@@ -283,9 +288,10 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
   };
   const halt = (as: LaneHeld, groupId?: string, lane?: string): boolean => {
     const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-    const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
+    const done = chosen.filter(({ hold }) => hold?.halt(as, lane) ?? false);
+    if (as === "stopped") for (const { group } of done) browsers?.stopped(group.id, lane);
     for (const { group } of chosen) news?.(group.id, HOLDS_NEWS, undefined);
-    return groupId === undefined || done.includes(true);
+    return groupId === undefined || done.length > 0;
   };
 
   return {

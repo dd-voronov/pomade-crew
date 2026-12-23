@@ -11,6 +11,7 @@ import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
+import { crewPages } from "./browserPages";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
 import { crewRecords } from "./records";
@@ -35,6 +36,7 @@ export const startEngine: StartEngine = async ({
   crewPlaces,
   restartHold,
   landing,
+  browsers,
   folders,
   projects,
   instructions,
@@ -50,6 +52,7 @@ export const startEngine: StartEngine = async ({
   const own = new OwnCore();
   const limits = crewLimits(account);
   const choice = models && crewModels(models, say);
+  const pages = browsers && crewPages(browsers, (work) => own.run(work));
   // A change of a file comes from outside the core, and is heard inside it.
   const heard = directions && {
     ...directions,
@@ -75,6 +78,7 @@ export const startEngine: StartEngine = async ({
       ...(crewPlaces ? { crewPlaces } : {}),
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
+      ...(pages ? { browserPages: pages.pages } : {}),
       ...(folders ? { folders } : {}),
       ...(projects ? { projects } : {}),
       ...(account || choice ? { account: limits.host } : {}),
@@ -89,6 +93,8 @@ export const startEngine: StartEngine = async ({
     );
   });
   const { services, events, dispatch } = core;
+  // A page wakes its crewmate, which is opened on its own model only once the account's models were read.
+  if (pages) void own.run(() => services.servedModels.refreshAll()).then(pages.up, pages.up);
   own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
   const unlook = events.subscribe((channel) => {
     if (channel === "inf:models:changed") own.run(() => choice?.look());
@@ -152,6 +158,7 @@ export const startEngine: StartEngine = async ({
       unlook();
       choice?.stop();
       noMoreWork?.();
+      pages?.down();
       return own.run(() => core.dispose());
     },
   };

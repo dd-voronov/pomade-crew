@@ -32,7 +32,7 @@ export type BrowserConnection = {
   ) => Promise<BrowserReply>;
 };
 
-const DESCRIPTION = `This task's own browser: open public websites over https, private sites the captain allowed and pages ${HERE.this} serves, read them as outlines with refs, use them with real input, and photograph them into your evidence folder.`;
+const DESCRIPTION = `This task's own browser: open public websites over https, private sites the captain allowed and pages ${HERE.this} serves, read them as outlines with refs, use them with real input, and photograph them into your evidence folder. The page is one of Pomade's, where the captain sees it; its answers call the captain the user.`;
 
 /** A ref as a crewmate may write it: `@g1:e5`, `g1:e5` or `[g1:e5]`. */
 const REF_ARG = new RegExp(`^@?\\[?(${REF_PATTERN})\\]?$`, "i");
@@ -235,7 +235,7 @@ function command(
 
 const NO_RULES: readonly string[] = [];
 // i18n-exempt: a command's usage, read in the crewmate's shell
-const OPEN_SPEC = "open <url> [--start <command> --within <seconds>]";
+const OPEN_SPEC = "open <url>";
 const SCROLL_DIRECTIONS = ["up", "down", "top", "bottom"] as const;
 type ScrollDirection = (typeof SCROLL_DIRECTIONS)[number];
 
@@ -258,37 +258,13 @@ export function browserCommands(
   return {
     open: command(
       OPEN_SPEC,
-      `Open a public website over https, a private site the captain allowed (over https or http, by its name), or a page a project serves on ${HERE.this} (localhost, 127.0.0.1, a name ending in .localhost), and show its outline. A fresh browser is signed in only where the captain let this task use a kept sign-in. A private-network address, an unlisted private site, other plain http, a certificate error and a site's sign-in box are refused. For a page a project serves on ${HERE.this}, --start saves the command that starts its server and --within how many seconds it may take to answer: when the captain opens the page and nothing answers there, Crew runs it in this folder, with the person's login environment rather than this shell's, and asks you only if it fails, and if nothing answers now it runs it at once. A program it starts stops with this browser, after your turn if you are working, and needs no registered stop.`,
+      `Open a public website over https, a private site the captain allowed (over https or http, by its name), or a page a project serves on ${HERE.this} (localhost, 127.0.0.1, a name ending in .localhost), and show its outline. A fresh browser is signed in only where the captain let this task use a kept sign-in. A private-network address, an unlisted private site, other plain http, a certificate error and a site's sign-in box are refused. Start a project's server yourself, in the background, before you open its page. Google refuses a sign-in in this browser, the captain's too: use a site's other ways to sign in, and never ask the captain for one with Google.`,
       async (args, browser) => {
         const url = args.positional[0];
         if (!url || args.positional.length > 1)
           invalid("open needs one address", usage("open", OPEN_SPEC));
-        const start = args.flags["--start"];
-        const within = args.flags["--within"];
-        if (start === undefined && within === undefined)
-          return ask(browser, "open", "navigate", { url }, openRules);
-        if (typeof start !== "string" || !start.trim())
-          // i18n-exempt: a command refusal read in the crewmate's shell
-          invalid(
-            "--within goes with --start, the command that starts the page",
-            usage("open", OPEN_SPEC),
-          );
-        const seconds = typeof within === "string" && /^\d+$/.test(within) ? Number(within) : 0;
-        if (!Number.isSafeInteger(seconds) || seconds < 1)
-          // i18n-exempt: a command refusal read in the crewmate's shell
-          invalid(
-            "--start needs --within, how many seconds the page may take to answer, a whole number from 1",
-            usage("open", OPEN_SPEC),
-          );
-        return ask(
-          browser,
-          "open",
-          "navigate",
-          { url, start: { command: start, withinSeconds: seconds } },
-          openRules,
-        );
+        return ask(browser, "open", "navigate", { url }, openRules);
       },
-      { "--start": "value", "--within": "value" },
     ),
     back: command("back", "Go back a page.", async (args, browser) => {
       none(args, "back", "back");

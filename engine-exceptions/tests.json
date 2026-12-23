@@ -437,5 +437,46 @@
     "upstream": "      \"infinitary-crew-axi spawn --title 'A page' --goal 'Add it' --user-words 'what is open?' --shape '{\\\"runs_on_ask\\\":\\\"nowhere\\\"}'\":\n        \"infinitary-app-axi state\",\n",
     "crew": "",
     "reason": "Crew offers no other computer, so a first mate can't ask for one and nothing refuses it."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.crewmate.test.ts"
+    ],
+    "upstream": ", with the address and every option you gave it, such as --start and --within;",
+    "crew": ", with the same address;",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.crewmate.test.ts"
+    ],
+    "times": 3,
+    "upstream": ", or with `infinitary-browser-axi open <url> --start '<command>' --within <seconds>` so Infinitary starts it itself next time;",
+    "crew": ";",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.test.ts"
+    ],
+    "upstream": "    [\n      [\"open\", \"http://127.0.0.1:5555/\", \"--start\", \"pnpm dev --port 5555\", \"--within\", \"90\"],\n      \"navigate\",\n      {\n        url: \"http://127.0.0.1:5555/\",\n        start: { command: \"pnpm dev --port 5555\", withinSeconds: 90 },\n      },\n    ],\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/channel.test.ts"
+    ],
+    "upstream": "  it(\"hands a saved start the folder its command's shell was in\", async () => {\n    const channel = await openChannel();\n    const mine = standIn(\"Mine\");\n    const granted = channel.grant(\"task-a\", { browser: mine });\n    const folder = scratchDir(\"infinitary-axi-start-folder-\");\n    const opened = await shell(\n      granted,\n      [\"open\", \"http://127.0.0.1:5555/\", \"--start\", \"pnpm dev\", \"--within\", \"45\"],\n      {},\n      `cd ${JSON.stringify(folder)} && infinitary-browser-axi`,\n    );\n    expect(opened.exitCode).toBe(0);\n    expect(mine.calls).toEqual([\n      {\n        op: \"navigate\",\n        input: {\n          url: \"http://127.0.0.1:5555/\",\n          start: { command: \"pnpm dev\", withinSeconds: 45, cwd: folder },\n        },\n      },\n    ]);\n  });\n\n",
+    "crew": "",
+    "reason": "Infinitary's test of a flag that Crew leaves out."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/cardActions.browser.test.ts"
+    ],
+    "upstream": "\"The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.\"",
+    "crew": "expect.stringContaining(\"control does not come back and your request for help is withdrawn\")",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

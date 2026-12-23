@@ -813,6 +813,7 @@ export async function createServices(
     host,
     paths,
     tasks,
+    repos,
     workDevices,
     devices,
     taskFacts,

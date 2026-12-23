@@ -9,6 +9,7 @@ import type { SaidPolicies } from "../policy/computerPolicies";
 import type { ManagedPolicyOwner } from "../policy/managedPolicy";
 import type { LateTaskFacts } from "../tasks/homeTaskProtocol";
 import type { TaskService } from "../tasks/taskService";
+import type { RepoRegistry } from "../workspace/repoRegistry";
 import {
   createHomeBrowserStores,
   type HomeBrowserAudit,
@@ -24,6 +25,7 @@ export function startHomeBrowsers({
   host,
   paths,
   tasks,
+  repos,
   workDevices,
   devices,
   taskFacts,
@@ -34,9 +36,10 @@ export function startHomeBrowsers({
   emit,
   audit,
 }: {
-  host: Pick<HostCapabilities, "app" | "browser">;
+  host: Pick<HostCapabilities, "app" | "browser" | "browserPages">;
   paths: AppPaths;
   tasks: Pick<TaskService, "get" | "note" | "listActive" | "onChange">;
+  repos?: Pick<RepoRegistry, "get">;
   workDevices: HomeDevices["work"];
   devices: HomeDevices["pairing"];
   taskFacts: LateTaskFacts;
@@ -59,6 +62,7 @@ export function startHomeBrowsers({
     host,
     paths,
     tasks,
+    ...(repos ? { repos } : {}),
     workDevices,
     devices,
     cardStack: () => taskFacts.cardStack,

@@ -21,11 +21,6 @@ import { SEAT_COMMANDS } from "../core/axi/seatRegistry";
 import { nameLeftOut } from "../core/leftOut";
 import { FIRSTMATE_TOOLS } from "../core/session/tools";
 
-/** Named already, and served by a later ticket. */
-const WAITING: Record<string, string> = {
-  "pomade-crew-browser": "T-053: a crewmate's pages in Pomade's browser.",
-};
-
 /** Another agent's, or of another kind of task, which a text may name all the same. */
 const OF_OTHERS = {
   "first mate": {
@@ -73,7 +68,6 @@ const TOOL_NAMES = [
   ...FIRSTMATE_TOOLS.map(({ name }) => name),
   ...APP_TOOL_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
   ...SEAT_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
-  ...Object.keys(WAITING),
 ].filter((name) => name.includes("_") || name === "personalize");
 
 /** The left-out actions and reads whose names are no words of a sentence. */
@@ -107,7 +101,7 @@ function wrongIn({ who, texts, tools, commands }: Served): string[] {
   const others = Object.entries(OF_OTHERS).find(([role]) => who.startsWith(role))?.[1] ?? {};
   return Object.entries(texts).flatMap(([where, text]) => {
     const names = [...namedIn(text)].filter(
-      (name) => !has.has(name) && !(name in WAITING) && !(name in others),
+      (name) => !has.has(name) && !(name in others),
     );
     const screen = text.match(SCREENS);
     return [
@@ -150,7 +144,15 @@ describe.each([false, true])("with commands: %s", (commands) => {
     dump(served);
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
     expect(wrongIn(served)).toEqual([]);
+    expect(Object.values(served.texts).join("\n")).not.toMatch(/--start <|--start '|--within/);
   });
+});
+
+it("a crewmate has pages of its own, and reads what they can't do", async () => {
+  const served = await servedCrewmate({ name: "a fix", shape: { kind: "fix" } });
+  expect(served.commands).toContain("pomade-crew-browser");
+  expect(served.texts.prompt).toContain("`pomade-crew-browser`");
+  expect(served.texts["browser help"]).toContain("Google refuses a sign-in");
 });
 
 it("the first mate here has something of each left-out part to be sent", async () => {

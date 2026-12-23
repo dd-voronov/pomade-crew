@@ -7,8 +7,8 @@ import { asNode } from "./process";
 
 /**
  * Crew's side of the seam. What is absent here is off in the core: windows,
- * updates, voice, screen pictures, secrets, crewmates'
- * browsers and side panels; the Mac is kept awake by Crew itself (`atWork.ts`).
+ * updates, voice, screen pictures, secrets and side panels; the Mac is kept
+ * awake by Crew itself (`atWork.ts`), and crewmates' pages are Pomade's.
  */
 export function crewHost({
   dataDir,
@@ -16,6 +16,7 @@ export function crewHost({
   version,
   built,
   landing,
+  browserPages,
   say,
   directions,
   mergeRules,
@@ -36,6 +37,7 @@ export function crewHost({
   version: string;
   built: string;
   landing?: HostCapabilities["landing"];
+  browserPages?: HostCapabilities["browserPages"];
   say: (words: string) => void;
   directions?: HostDirections;
   mergeRules?: HostCapabilities["mergeRules"];
@@ -71,6 +73,7 @@ export function crewHost({
     ...(crewPlaces ? { crewPlaces } : {}),
     ...(restartHold ? { restartHold } : {}),
     ...(landing ? { landing } : {}),
+    ...(browserPages ? { browserPages } : {}),
     ...(folders ? { folders } : {}),
     ...(projects ? { projects } : {}),
     ...(account ? { account } : {}),

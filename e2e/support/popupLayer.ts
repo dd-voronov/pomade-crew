@@ -9,7 +9,7 @@ import { arrangePopups, closePopups, layoutPopups, openBesideAt, type PopupItem,
 import { expose } from "./expose";
 
 type Move = { does: "close" | "project"; item: PopupItem } | { does: "unroll"; at: number } | { does: "expand"; side: "main" | "beside" } | { does: "swap" } | { does: "divide"; x: number };
-type Part = { item: PopupItem; kind: "Terminal" | "File"; title: string; text: string };
+type Part = { item: PopupItem; kind: string; title: string; text: string };
 type View = { layout: { main: PopupRect | null; beside: PopupRect | null; divider: PopupRect | null }; main: Part | null; beside: Part[]; open: number; expanded: PopupsModel["expanded"] };
 declare global {
   interface Window {

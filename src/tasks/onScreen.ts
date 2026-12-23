@@ -2,6 +2,7 @@
 // (`api.ts`). They are named apart, since the whole record's types reach into the ported process, which is
 // written for Node alone. `onScreen.test.ts` holds the two together.
 
+import type { Sessions } from "../engine/api.ts";
 import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { StaysWhy } from "./stays.ts";
@@ -57,7 +58,8 @@ export type ScreenTaskRequest = { projectId?: string; task: string };
 export type ScreenTaskRead =
   /** `queued`: why it waits for its project's folder, a sentence. `session`: of one of Crew's own; another's is the Agents app's to tell. */
   | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null; session?: SessionFacts }
-  | NotRead;
+  /** `off`: the way the crew does not work now has it; for sessions of Crew's own, may have it. */
+  | (NotRead & { off?: Sessions });
 /** What is known of a crewmate's session; each is null when it is not. */
 export type SessionFacts = {
   /** Tokens in the context at the last turn, and the most it holds. */

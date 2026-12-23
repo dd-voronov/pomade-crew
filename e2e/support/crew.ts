@@ -67,6 +67,8 @@ export type CrewWorld = {
    */
   onGitHub(repository?: Partial<StandInRepository>): Promise<StandInGitHub>;
   startBackend(): Promise<void>;
+  /** What the backend that runs has said since its start. */
+  log(): string;
   stopBackend(): Promise<void>;
   /**
    * Pomade goes away and comes back with no notices: in the run `startId` names, with the first agent's tab alone, or
@@ -244,6 +246,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       await writeFile(join(repo, ".crew/settings.json"), '{ "delivery": "direct-pr" }\n');
       return hub;
     },
+    log: () => said,
     async startBackend() {
       backend = spawn(process.execPath, [join(app, manifest.backend.entry)], { env: { ...base, ...pomade.env() }, stdio: ["ignore", "pipe", "inherit"] });
       said = "";

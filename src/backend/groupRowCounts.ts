@@ -1,22 +1,23 @@
 // The number on the first mate's row of each top-level group: its cards that wait on the Owner, those its screen lists
-// under "Waiting on you". Pomade keeps the numbers only while it runs with Crew's frames as they are, so each
-// connection sets them all.
+// under "Waiting on you". Pomade keeps the numbers only while it runs with Crew's frames as they are, and may still show
+// those of the crew's other way of working, so each connection sets them all.
 
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { CardRow } from "../cards/api.ts";
+import { groupList } from "../groups/tree.ts";
 import { isOfCrew, isWaiting } from "../cards/ofCrew.ts";
 
 export type GroupRowCounts = {
   /** The cards changed: sets the numbers that are not what they were. */
   follow(): Promise<void>;
-  /** Pomade may have lost its numbers, after a connection or a change of the groups: sets each again. */
+  /** What Pomade shows is not known, after a connection or a change of the groups: sets every group's again, those with nothing to count too. */
   setAll(): Promise<void>;
 };
 
 export type GroupRowCountsOptions = {
   /** Pomade; undefined while it is away. */
-  host: () => { groupRow: Pick<HostClient["groupRow"], "setCount"> } | undefined;
+  host: () => { groupRow: Pick<HostClient["groupRow"], "setCount">; project: Pick<HostClient["project"], "list"> } | undefined;
   openCards: () => readonly CardRow[];
   /** The top-level group whose card it is; null for none. */
   groupOf: (card: CardRow) => string | null;
@@ -69,8 +70,9 @@ export function groupRowCounts({ host, openCards, groupOf, say }: GroupRowCounts
   };
   return {
     follow,
-    setAll() {
-      for (const groupId of shown.keys()) shown.set(groupId, undefined);
+    async setAll() {
+      const listed = await host()?.project.list().catch((error: unknown) => void say(`the groups were not read for their numbers: ${String(error)}`));
+      for (const groupId of [...shown.keys(), ...(listed ? groupList(listed).groups.map(({ id }) => id) : [])]) shown.set(groupId, undefined);
       return follow();
     },
   };

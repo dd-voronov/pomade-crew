@@ -1,5 +1,6 @@
 // Crew's card files while the crew works in its own sessions: any Claude in a tab of Pomade puts up cards here with
-// Crew's command, as before. No card here has a task of Crew's behind it, so nothing a press does acts on one.
+// Crew's command. The cards of the crew of Pomade's terminals are in the same folder and are not read here, so no card
+// here has a task of Crew's behind it, and nothing a press does acts on one.
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import { type CardTasks, cardService, changeOf, writerOfCard } from "../cardServ
 import type { CardStore } from "../emitCard.ts";
 import { fileLinks } from "../fileLinks.ts";
 import type { Git } from "../git.ts";
+import { hasTerminalsCard, isTerminalsCard, type TerminalsCrew, withoutTerminalsCrew } from "./terminalsCrew.ts";
 import { putOffs } from "../putOffs.ts";
 import { watchCards } from "../watchCards.ts";
 
@@ -42,14 +44,17 @@ const NO_TASKS: CardTasks = {
 export type OrdinaryCards = {
   handlers: ReturnType<typeof cardService>;
   store: CardStore;
+  /** Whether the crew of Pomade's terminals has a card with this id. */
+  isTerminals: (cardId: string) => boolean;
   /** Pomade's tabs may take what waits for them. */
   tryAll: () => void;
   tabChanged: ReturnType<typeof answerDelivery>["tabChanged"];
   stop: () => void;
 };
 
-export function ordinaryCards({ workspace, state, git, host, changed, say }: { workspace: string; state: string; git: Git; host: () => HostClient | undefined; changed: (change: CardsChanged) => void; say: (words: string) => void }): OrdinaryCards {
-  const files = cardFiles(cardsFolderOf(workspace));
+export function ordinaryCards({ workspace, state, git, host, crew, changed, say }: { workspace: string; state: string; crew: Pick<TerminalsCrew, "hasClosed">; git: Git; host: () => HostClient | undefined; changed: (change: CardsChanged) => void; say: (words: string) => void }): OrdinaryCards {
+  const all = cardFiles(cardsFolderOf(workspace));
+  const files = withoutTerminalsCrew(all);
   mkdirSync(files.folder, { recursive: true });
   mkdirSync(state, { recursive: true });
   const index = openCardIndex(join(state, "card-index.sqlite"), files);
@@ -57,12 +62,19 @@ export function ordinaryCards({ workspace, state, git, host, changed, say }: { w
   const store = { files, index, agents: cardAgents(state), reviews };
   const delivery = answerDelivery({
     state,
-    agentOf: (place) => writerOfCard(store, none, place),
+    // The answers to that crew's cards are kept in the same place, and wait there until it is on again.
+    agentOf: (place) => (isTerminalsCard(all, place) ? undefined : writerOfCard(store, none, place)),
     agentTabs: () => host()?.agentTabs,
     changed: ({ owner, cardId }) => changed({ cards: [{ cardId, owner }] }),
     say,
   });
-  const comingBack = putOffs({ store, taskClosed: () => true, changed, say });
+  const comingBack = putOffs({
+    store,
+    // The tasks of the crew of Pomade's terminals close when it is on again.
+    taskClosed: crew.hasClosed,
+    changed,
+    say,
+  });
   const told = (change: CardsChanged): void => {
     changed(change);
     comingBack.follow();
@@ -73,6 +85,7 @@ export function ordinaryCards({ workspace, state, git, host, changed, say }: { w
   return {
     handlers,
     store,
+    isTerminals: (cardId) => hasTerminalsCard(all, cardId),
     tryAll: delivery.tryAll,
     tabChanged: delivery.tabChanged,
     stop() {

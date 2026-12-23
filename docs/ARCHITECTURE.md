@@ -138,11 +138,12 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 
 | Value | The backend |
 |---|---|
-| `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*` and `sessions.*` methods, and what Crew's screens read and press ("The screens over the engine"). The commands `pomade-crew`, `pomade-crew-task` and `pomade-crew-fold` have no answer from it |
-| anything else | as `"terminals"`, and says so in its log |
+| `"terminals"` | runs the crew in Pomade's terminals. It loads no code of the engine |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*` and `sessions.*` methods, and what Crew's screens read and press ("The screens over the engine"). The commands `pomade-crew` and `pomade-crew-task` are refused in plain words, and `pomade-crew-fold` adds nothing to a fold |
+| anything else: another value, no key, no file, a damaged file | as `"terminals"`, and says why in its log |
 
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
+The Owner writes the file by hand and no screen shows it; Crew only reads it, so every other key in it stays.
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
 watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
@@ -152,6 +153,46 @@ which the engine never deletes: signing out clears the login alone (patch `H03`)
 `.app-folder` in it, by which Pomade leaves it out of the agents it offers. What the engines share of it is
 "The crew's own agent" below.
 
+### Both ways side by side
+
+What the crew has with `terminals` and with `own`, one by one. What is apart is left alone by the way that is off: not shown,
+counted, answered, sent, raised, written or taken away. It is there again after the way back, held as after a restart.
+
+| Shared by both ways | Where |
+|---|---|
+| groups and their projects | Pomade |
+| `GROUP.md`; the standing directions, Crew's record of what the Owner approved, and suggestions they refused | `groups/`, `DIRECTIONS.md` and `directions/` in `Apps/pomade-crew/` |
+| whether a project is open for the crew | `Apps/pomade-crew/access/` |
+| a project's delivery and rigor | its `.crew/settings.json`; an engine's own list follows it and changes it ("Its projects") |
+| the model and effort of each level, the card width | Crew's settings in Pomade |
+| cards of agents that are not of the crew, with their answers, reviews and drafts | the project's folder in `Apps/pomade-crew/cards/` |
+| which card versions the Owner has seen | Crew's state in Pomade, by the card's id: an entry stays while its card is not in the list |
+
+| Apart | `terminals` | `own` |
+|---|---|---|
+| tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine |
+| the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine |
+| the first mate's conversations and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
+| who is held, and work that waits for its turn | `holds.json`, `folder-queue.json` | `crew-restart.json` in the engine's data |
+| answers and messages on their way, presses not finished | the app's state | the engine, `engine-card-presses.json` |
+| the login | that of each agent's own folder | `Agents/Crew-agent/` |
+| the first mate's model | that of the default level | a choice of its own in Crew's settings |
+| which agents crewmates start on | Crew's settings | |
+| runbooks, links between groups, the limit `crewmates` | | the engines, `settings.json` |
+
+The number on a group's row, the notices and the badge are made from the cards of the way that is on; at its first connection it
+sets every group's number and takes back the other's notices.
+
+A card file is of the terminals' crew when its owner is a group, or when it names a task (`terminalsCrew.ts`); with `own` it is as
+if it were not there. A page left open on a card or a task of the way that is off says that it is kept (`off` in the answer
+`missing`), and a session's page the same.
+
+**Agents the other way left.** With `own`, a crewmate or first mate may still run in its Pomade terminal. Crew does not end it: a
+turn cut from outside may leave work half done. It ends its turn by itself; Crew sends it nothing, refuses its commands with
+words that say so (`terminalsCalls.ts`), and names it in the log. Its task is not among the engine's, so no second agent gets it. A
+crewmate that works in the project's folder itself has that folder while its tab is open: no engine starts another there. With
+`terminals`, the backend first ends each `claude` that engines of a killed backend left.
+
 ### Holds
 
 Work waits for the Owner for one of two reasons. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in
@@ -160,6 +201,8 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
 - **A restart.** When Pomade was closed, all of a group's work waits: no turn, no wake, no timer, nothing delivered to its first
   mate. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate whose
   turn Crew stopped under unexpectedly twice in a row waits also then.
+  A change of `sessions` counts as a restart of Pomade, for both ways: `runsOf` in `sessions.ts` gives the run another name
+  after each change, kept in `sessions.json` of the app's machine-local state.
 - **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;
   `engine.stop` cuts the turn at once and ends its `claude` with what that had running. The first mate's own turn is short and
   ends by itself. With a whole group held, what its first mate still files is held too.
@@ -192,7 +235,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 
 `cardShapes.ts` and `taskShapes.ts` turn an engine's card and task into Crew's; nothing else of the backend knows the engine's
 form. The two stores never write into each other: a list joins them, a card's id says whose it is, and an agent's command sees
-its own store alone.
+its own store alone. An agent of the terminals' crew is refused ("Both ways side by side").
 
 - **A press is delivered once** (`cardPresses.ts`). It is in a file before the engine is asked. After a restart it is sent again only
   while the card is open with the same offer. A press on a card that changed since the page read it is refused, and the page shows what changed.
@@ -336,13 +379,14 @@ Pomade's list of projects is the list; each engine's follows (`src/backend/engin
 
 | In Pomade | In the group's engine |
 |---|---|
-| a project comes to the group, or to a group inside it | it is added where it lies, with the delivery and rigor of its `.crew/settings.json`, read this once. Without a repository of its own it is a project of the kind `folder` |
+| a project comes to the group, or to a group inside it | it is added where it lies, with the delivery and rigor of its `.crew/settings.json`. Without a repository of its own it is a project of the kind `folder` |
+| its `.crew/settings.json` changes, or the engine's own delivery or rigor does | the side that changed is taken over by the other within ten seconds (`projectSettings.ts`), the file when both did. A delivery the file does not know, `queue-pr`, stays the engine's alone |
 | it gets another name | the same name in letters and digits of ASCII, `.`, `_` and `-`, which the engine names a folder by; with none of them, the folder's name. A name that is taken gets a number |
 | its folder moves | the new path, once no task is planned or at work there |
 | its folder gets a repository, or loses it | it is taken off and added anew, once no task is there; its next tasks have a new key |
 | it moves to another group, or is removed | tasks at work go on with the first mate they have, their reviews and parts too. Nothing new is filed or started there, and the first mate is told why. With the last planned or working task gone it is taken off the list |
 
-`crew-projects.json` in the engine's data says which is which. What cannot be done now is tried again each half minute, and at
+`crew-projects.json` in the engine's data says which is which, and what delivery and rigor both sides had last. What cannot be done now is tried again each half minute, and at
 Pomade's next word of its projects. The first mate cannot remove, rename or move a project: it is told that this is done in Pomade.
 
 A first mate asks for a new project with the engine's own setup card. Crew checks the folder when the card is written

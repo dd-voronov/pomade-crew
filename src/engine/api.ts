@@ -3,6 +3,9 @@
 
 import type { EngineFacts, EngineLimit, WaitingLane } from "./contract.ts";
 
+/** Whose sessions the crew works in: agents in Pomade's terminals, or the engine's own. */
+export type Sessions = "terminals" | "own";
+
 export const ENGINE_METHODS = {
   /** No parameters → `EngineStates`: the engine of each top-level group, in Pomade's order of the groups. */
   state: "engine.state",

@@ -3,6 +3,7 @@
 
 import type { CardAnswered, CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
 
+import type { Sessions } from "../engine/api.ts";
 import type { CardNote } from "./notes.ts";
 import type { CardTimes } from "./times.ts";
 
@@ -224,6 +225,8 @@ export type CardLeftOut = { path: string; hash: string; original: string; same: 
 /** Whether "Open agent" can do something; `reason` is for a person. */
 export type AgentReach = { possible: true } | { possible: false; reason: string };
 
+/** `off`: the way the crew does not work now has it; for sessions of Crew's own, may have it. */
+export type MissingAnswer = { status: "missing"; off?: Sessions };
 export type ReadAnswer =
   | {
       status: "ok";
@@ -246,7 +249,7 @@ export type ReadAnswer =
       own?: OwnCard;
     }
   | { status: "newer" | "broken"; reason: string }
-  | { status: "missing" };
+  | MissingAnswer;
 
 export type PictureRequest = Scope & { cardId: string; src: string };
 export type PictureAnswer = { status: "ok"; type: "image/png" | "image/jpeg" | "image/webp"; base64: string } | { status: "missing" };

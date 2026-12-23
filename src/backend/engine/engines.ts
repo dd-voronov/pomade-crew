@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
 import type { Engine, EngineFolders, EngineTexts, StartEngine } from "../../engine/contract.ts";
+import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
@@ -91,7 +92,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), say: told });
       each.engine = engine;
       each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);

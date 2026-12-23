@@ -117,6 +117,8 @@ export type EngineStart = {
   directions?: EngineDirections;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
+  /** What of the engine Crew's agents are not offered; absent, all of it is. */
+  leftOut?: import("./leftOut.ts").EngineLeftOut;
 };
 
 /** What the engine asks of a project's folder, by its path. Each answer is a sentence an agent reads, or undefined. */

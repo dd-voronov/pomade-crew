@@ -14,6 +14,7 @@ import {
   knowledgeBinding,
   RECORD_KNOWLEDGE_TOOL,
 } from "../knowledge/knowledgeTools";
+import { offeredTools } from "../leftOut";
 import { createAppTools } from "../pi/appTools";
 import { createSayOnCallTool } from "../pi/callTool";
 import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
@@ -1168,7 +1169,7 @@ export function buildFirstmateTools(
     };
   });
   // Outermost, so a refusal pages like any other answer.
-  return pageToolAnswers(served, answerWhole);
+  return pageToolAnswers(offeredTools(served), answerWhole);
 }
 
 /**

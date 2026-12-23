@@ -41,6 +41,7 @@ import type {
 import type { GenerateImageInput } from "../image/imageService";
 import type { TaskIntegrations } from "../integrations";
 import type { RecordInput } from "../knowledge/writes";
+import { offeredTools } from "../leftOut";
 import type { PanelCaptureResult, PanelPlaceResult } from "../personal/personalExtensions";
 import type { MediaProbe, TypefaceProbe } from "../pi/cardImages";
 import type { SecretsCatalog, UseComputer } from "../secrets/requests";
@@ -891,7 +892,7 @@ export function bindTools(
   tools: readonly CrewmateTool[],
   delegate: CrewmateToolDelegate,
 ): BoundTool[] {
-  return tools.flatMap((tool) => tool.bind(delegate) ?? []);
+  return offeredTools(tools.flatMap((tool) => tool.bind(delegate) ?? []));
 }
 
 /** An entry whose callbacks the caller always supplies. */

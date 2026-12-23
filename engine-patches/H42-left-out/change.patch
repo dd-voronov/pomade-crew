@@ -1,0 +1,303 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 4671c63477e84c1e62e48a4147f125dc29d68ef2..bdc2121ab64e84c635633d87dde122bd3a68e73e 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -960,6 +960,8 @@ export type HostCapabilities = {
+    * Node. Absent, a file is set aside in the core's own process.
+    */
+   readonly setAsideProcess?: HostChildSpawner;
++  /** What of the app its agents are not offered; absent, everything is. */
++  readonly leftOut?: import("./leftOut").LeftOut;
+   /** Absent, the agents are served the app's words alone. */
+   readonly agentTexts?: HostAgentTexts;
+   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+diff --git a/src/core/index.ts b/src/core/index.ts
+index f99923b9cacf4866b3955caaee40d2e88c3b5eae..319212a394f0adc52bbea4cef692f5db482dbe0b 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -19,6 +19,7 @@ import type { HomeHandOver } from "./homeMove/outgoing";
+ import { movePending } from "./homeMove/pendingMove";
+ import { askSignInsAgainAt, homeMoveStaging, outgoingHomeMove } from "./homeMove/wiring";
+ import type { HostCapabilities, HostSecretsRecovery } from "./host";
++import { nameLeftOut } from "./leftOut";
+ import { OwnWindow } from "./ownWindow";
+ import type { AppPaths } from "./paths";
+ import { appPanelGatesOf, appPanelsFor, watchAppPanels } from "./personal/appPanelsServed";
+@@ -118,6 +119,7 @@ function besideRecovery(
+ }
+ 
+ export async function startCore(given: HostCapabilities, options: CoreOptions = {}): Promise<Core> {
++  nameLeftOut(given.leftOut);
+   const events = new CoreEventBus();
+   const signInReturns = new SignInReturns();
+   const elsewhere = () => options.startedByCommand === true || askedFromAView();
+diff --git a/src/core/leftOut.ts b/src/core/leftOut.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..36eee6132faa5b944102a48882b0eb0d1be489ee
+--- /dev/null
++++ b/src/core/leftOut.ts
+@@ -0,0 +1,60 @@
++import { OwnCoreValue } from "./ownCore";
++
++/**
++ * What the host doesn't offer its agents, by the app's own names. A tool left
++ * out is served to nobody, a command to no crewmate's shell, an action or a
++ * read of the app is neither listed nor run, a built-in runbook is as if it
++ * weren't there, and a field of a tool that stays is not in its schema.
++ */
++export type LeftOut = {
++  readonly tools?: readonly string[];
++  readonly commands?: readonly string[];
++  readonly actions?: readonly string[];
++  readonly reads?: readonly string[];
++  readonly runbooks?: readonly string[];
++  /** By tool. */
++  readonly fields?: Readonly<Record<string, readonly string[]>>;
++};
++
++const given = new OwnCoreValue<LeftOut>();
++
++/** Named once as the core starts (`HostCapabilities.leftOut`); absent, everything is offered. */
++export function nameLeftOut(leftOut: LeftOut | undefined): void {
++  given.set(leftOut);
++}
++
++/** `names` without those the host leaves out. */
++export function offeredNames<N extends string>(
++  part: Exclude<keyof LeftOut, "fields">,
++  names: readonly N[],
++): N[] {
++  const out = given.get()?.[part] ?? [];
++  return names.filter((name) => !out.includes(name));
++}
++
++/** What a task's command reaches, or nothing when the host leaves the command out. */
++export function offeredCommand<T>(command: string, reached: T | undefined): T | undefined {
++  return offeredNames("commands", [command]).length > 0 ? reached : undefined;
++}
++
++/** An agent's tools as the host offers them. */
++export function offeredTools<
++  T extends { readonly name: string; readonly parameters: { readonly properties: object } },
++>(tools: readonly T[]): T[] {
++  const names = new Set(
++    offeredNames(
++      "tools",
++      tools.map(({ name }) => name),
++    ),
++  );
++  return tools
++    .filter(({ name }) => names.has(name))
++    .map((tool) => {
++      const fields = given.get()?.fields?.[tool.name];
++      if (!fields) return tool;
++      const properties = Object.fromEntries(
++        Object.entries(tool.parameters.properties).filter(([field]) => !fields.includes(field)),
++      );
++      return { ...tool, parameters: { ...tool.parameters, properties } };
++    });
++}
+diff --git a/src/core/orchestrator/crewToolHooks.ts b/src/core/orchestrator/crewToolHooks.ts
+index ef0e70801e8813cd0928b67b84cbda1820cc171f..04f5844e0d47a4f88d993ca72ab8bf14e3857b94 100644
+--- a/src/core/orchestrator/crewToolHooks.ts
++++ b/src/core/orchestrator/crewToolHooks.ts
+@@ -25,6 +25,7 @@ import type {
+ import { unstepped } from "../freeze/passSteps";
+ import { hostEnv, withTaskGitKey } from "../hostEnv";
+ import { knowledgeBinding } from "../knowledge/knowledgeTools";
++import { offeredCommand } from "../leftOut";
+ import {
+   crewmateCardBodiesDir,
+   crewmateCardPicturesDir,
+@@ -392,14 +393,14 @@ export class CrewToolHooks {
+     const {
+       browsers: availableBrowsers,
+       taskCommands,
+-      integrations,
+       machines,
+       load,
+-      files,
+-      secrets,
+       stops,
+-      feedback,
+     } = this.core.options;
++    const integrations = offeredCommand("pomade-crew-integrations", this.core.options.integrations);
++    const files = offeredCommand("pomade-crew-files", this.core.options.files);
++    const secrets = offeredCommand("pomade-crew-secrets", this.core.options.secrets);
++    const feedback = offeredCommand("pomade-crew-feedback", this.core.options.feedback);
+     const browsers = this.core.options.browserDisabled?.(task.id) ? undefined : availableBrowsers;
+     const hasLoad = load?.available(machine) === true;
+     if (machine !== LOCAL_MACHINE_ID) {
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 1e91776d87c78a45408ba94994a944e135af914e..344cec6e1e9bbeee50b2dc303a0dd3a3e6835de4 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -14,6 +14,7 @@ import {
+   knowledgeBinding,
+   RECORD_KNOWLEDGE_TOOL,
+ } from "../knowledge/knowledgeTools";
++import { offeredTools } from "../leftOut";
+ import { createAppTools } from "../pi/appTools";
+ import { createSayOnCallTool } from "../pi/callTool";
+ import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
+@@ -1168,7 +1169,7 @@ export function buildFirstmateTools(
+     };
+   });
+   // Outermost, so a refusal pages like any other answer.
+-  return pageToolAnswers(served, answerWhole);
++  return pageToolAnswers(offeredTools(served), answerWhole);
+ }
+ 
+ /**
+diff --git a/src/core/pi/appReads.ts b/src/core/pi/appReads.ts
+index 6c53442fb4143acf1a23a137475cebe81128a8ae..92aeb600aaa04b2b6aac24d47ab063561ef11e0d 100644
+--- a/src/core/pi/appReads.ts
++++ b/src/core/pi/appReads.ts
+@@ -27,6 +27,7 @@ import { DEFAULT_USAGE_WRAPPED_QUERY } from "@shared/usageWrapped";
+ import { z } from "zod";
+ import { seatWords } from "../axi/appToolWords";
+ import type { CoreDispatch } from "../dispatcher";
++import { offeredNames } from "../leftOut";
+ import { AUTOMATION_RULE_READ } from "../orchestrator/rulePointer";
+ import { FIRSTMATE_GUIDES, type FirstmateGuideName, GUIDE_READ } from "../prompts/firstmateGuides";
+ import type { Runbooks } from "../runbooks/runbooks";
+@@ -324,7 +325,7 @@ export const APP_READ_NAMES = Object.keys(APP_READS) as AppReadName[];
+  */
+ export function appReadList(): string {
+   return JSON.stringify(
+-    APP_READ_NAMES.map((name) => {
++    offeredNames("reads", APP_READ_NAMES).map((name) => {
+       const read: AppRead = APP_READS[name];
+       return {
+         read: name,
+@@ -343,7 +344,8 @@ export async function runAppRead(
+   raw: unknown,
+   host: ReadHost = {},
+ ): Promise<string> {
+-  if (!Object.hasOwn(APP_READS, name)) return `No read "${name}". Reads: ${appReadList()}`;
++  if (!offeredNames("reads", APP_READ_NAMES).includes(name as AppReadName))
++    return `No read "${name}". Reads: ${appReadList()}`;
+   const read: AppRead = APP_READS[name as AppReadName];
+   // Only args left out read as Settings opens them; args that are not one
+   // object are refused before any default is merged, never read as none.
+diff --git a/src/core/pi/appTools.ts b/src/core/pi/appTools.ts
+index 70bdc2a1c1a4db3af2822ea6c4d6da125c44c91d..40c7cbdf715c35ed59f22e198fac5c9414139178 100644
+--- a/src/core/pi/appTools.ts
++++ b/src/core/pi/appTools.ts
+@@ -31,6 +31,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
+ import { LOCAL_CLIENT } from "../connection/connection";
+ import type { CoreDispatch } from "../dispatcher";
+ import { renderSignInRefusal, SignInRequiredError } from "../forge";
++import { offeredNames } from "../leftOut";
+ import { DIRECTION_HEARD_FIELD_REFUSAL } from "../orchestrator/captainOverrides";
+ import { boundTool, stringEnum } from "../session/tools";
+ import { appReadList, type ReadHost, runAppRead, windowComputer } from "./appReads";
+@@ -296,6 +297,18 @@ async function stateOf(
+ }
+ 
+ export function createAppTools(delegate: AppToolsDelegate) {
++  const offered = offeredNames("actions", ACTION_NAMES);
++  const areas = (
++    [
++      "projects",
++      "appearance",
++      "general",
++      "panels",
++      "intelligence",
++      "integrations",
++      "automation",
++    ] as const
++  ).filter((area) => offered.some((name) => ACTIONS[name].area === area));
+   return [
+     boundTool({
+       name: "app_state",
+@@ -304,16 +317,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+         "App actions: schemas, current values, who may act (captainAllowed, firstmateAllowed); asked: the captain asked in any form, own-words: their typed words, judgment: your own reason, each at any wake. area reads lists reads, a runbook's crew part among them, which your runbook text leaves out. No changes.",
+       parameters: Type.Object({
+         area: Type.Optional(
+-          stringEnum([
+-            "projects",
+-            "appearance",
+-            "general",
+-            "panels",
+-            "intelligence",
+-            "integrations",
+-            "automation",
+-            "reads",
+-          ]),
++          stringEnum([...areas, "reads"]),
+         ),
+         read: Type.Optional(Type.String()),
+         args: Type.Optional(Type.Unsafe<Record<string, unknown>>({ type: "object" })),
+@@ -343,7 +347,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+               : undefined;
+           const windowReads = namedWindow ? new Map<string, Promise<unknown>>() : undefined;
+           const lines = await Promise.all(
+-            ACTION_NAMES.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
++            offered.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
+               async (name) => {
+                 const line = ACTIONS[name];
+                 return {
+@@ -381,9 +385,9 @@ export function createAppTools(delegate: AppToolsDelegate) {
+     boundTool({
+       name: "app_change",
+       label: "Change app setting",
+-      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${OWN_WORDS_ACTIONS.join(", ")} need their typed words. For project-settings, project-runs-on and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
++      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${offered.filter((name) => OWN_WORDS_ACTIONS.includes(name)).join(", ")} need their typed words. For project-settings, project-runs-on and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
+       parameters: Type.Object({
+-        action: stringEnum(ACTION_NAMES),
++        action: stringEnum(offered),
+         value: Type.Object({}, { additionalProperties: true }),
+         evidence: Type.String({ minLength: 1 }),
+         on_words: Type.Optional(Type.Boolean()),
+@@ -398,7 +402,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+       run: async (params) => {
+         try {
+           const action = params.action as ActionName;
+-          if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
++          if (!offered.includes(action)) return { text: "No such app action." };
+           // A proposal changes nothing, so any wake may make one: only the
+           // captain's click on the host's card runs the change.
+           if (ACTIONS[action].proposes)
+diff --git a/src/core/runbooks/runbooks.ts b/src/core/runbooks/runbooks.ts
+index 41f4862b8d36c1a77b708d74d57d8c3ac4e88f71..987050fd133c5701ae885d285376ccdca311757f 100644
+--- a/src/core/runbooks/runbooks.ts
++++ b/src/core/runbooks/runbooks.ts
+@@ -39,6 +39,7 @@ import {
+   type ServedRunbook,
+ } from "../../shared/runbooks";
+ import { renderAppToolMentions } from "../axi/appToolWords";
++import { offeredNames } from "../leftOut";
+ import type { ProjectRunbooks } from "../projectFiles/projectRunbooks";
+ import { skillFolders } from "../session/projectResources";
+ import type { SettingsStore } from "../storage/settingsStore";
+@@ -233,7 +234,7 @@ export class Runbooks {
+      */
+     private readonly blocked: (computer?: ManagedPolicy) => ReadonlySet<string> = () => new Set(),
+   ) {
+-    this.bundled = readdirSync(root)
++    this.bundled = offeredNames("runbooks", readdirSync(root))
+       .sort()
+       .map((name) => {
+         const dir = join(root, name);
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc0956294a247b18 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -41,6 +41,7 @@ import type {
+ import type { GenerateImageInput } from "../image/imageService";
+ import type { TaskIntegrations } from "../integrations";
+ import type { RecordInput } from "../knowledge/writes";
++import { offeredTools } from "../leftOut";
+ import type { PanelCaptureResult, PanelPlaceResult } from "../personal/personalExtensions";
+ import type { MediaProbe, TypefaceProbe } from "../pi/cardImages";
+ import type { SecretsCatalog, UseComputer } from "../secrets/requests";
+@@ -891,7 +892,7 @@ export function bindTools(
+   tools: readonly CrewmateTool[],
+   delegate: CrewmateToolDelegate,
+ ): BoundTool[] {
+-  return tools.flatMap((tool) => tool.bind(delegate) ?? []);
++  return offeredTools(tools.flatMap((tool) => tool.bind(delegate) ?? []));
+ }
+ 
+ /** An entry whose callbacks the caller always supplies. */

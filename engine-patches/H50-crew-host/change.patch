@@ -116,10 +116,10 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe618f410877
+index 0000000000000000000000000000000000000000..0ada6796426d786dc00bd95ca3833749e9ba2663
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,66 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -144,6 +144,7 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +  restartHold,
 +  landing,
 +  folders,
++  leftOut,
 +}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
@@ -163,6 +164,7 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
 +      ...(folders ? { folders } : {}),
++      ...(leftOut ? { leftOut } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -239,10 +241,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2ed29eef59
+index 0000000000000000000000000000000000000000..f4e4c726187349536da8a0b94b29fd797f5386f6
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,64 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -263,6 +265,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +  directions,
 +  restartHold,
 +  folders,
++  leftOut,
 +}: {
 +  dataDir: string;
 +  version: string;
@@ -272,6 +275,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +  directions?: HostDirections;
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
++  leftOut?: HostCapabilities["leftOut"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -289,6 +293,7 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
 +    ...(folders ? { folders } : {}),
++    ...(leftOut ? { leftOut } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

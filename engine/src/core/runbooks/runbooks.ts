@@ -39,6 +39,7 @@ import {
   type ServedRunbook,
 } from "../../shared/runbooks";
 import { renderAppToolMentions } from "../axi/appToolWords";
+import { offeredNames } from "../leftOut";
 import type { ProjectRunbooks } from "../projectFiles/projectRunbooks";
 import { skillFolders } from "../session/projectResources";
 import type { SettingsStore } from "../storage/settingsStore";
@@ -233,7 +234,7 @@ export class Runbooks {
      */
     private readonly blocked: (computer?: ManagedPolicy) => ReadonlySet<string> = () => new Set(),
   ) {
-    this.bundled = readdirSync(root)
+    this.bundled = offeredNames("runbooks", readdirSync(root))
       .sort()
       .map((name) => {
         const dir = join(root, name);

@@ -332,6 +332,7 @@ export function setup(
   options: {
     session?: FakeSession;
     computerVersions?: ConstructorParameters<typeof FirstmateAgent>[0]["computerVersions"];
+    hostSections?: ConstructorParameters<typeof FirstmateAgent>[0]["hostSections"];
     scheduler?: ConstructorParameters<typeof FirstmateAgent>[0]["scheduler"];
     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
@@ -493,6 +494,7 @@ export function setup(
     {
       paths,
       ...(options.computerVersions ? { computerVersions: options.computerVersions } : {}),
+      ...(options.hostSections ? { hostSections: options.hostSections } : {}),
       inbox: new InboxStore(db),
       settings,
       ...(options.appToolCommands ? { appToolCommands: options.appToolCommands } : {}),

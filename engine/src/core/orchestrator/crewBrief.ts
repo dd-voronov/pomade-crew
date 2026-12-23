@@ -676,6 +676,8 @@ export class CrewBrief {
     // data for an unsafe data reader, which can read no hand-over file.
     const notes = await this.host.ruleNotesSection?.(taskId);
     if (notes) sections.push([notes]);
+    const hosts = this.options.hostBriefSection?.();
+    if (hosts) sections.push([hosts]);
     const knowledge = this.host.knowledgeFor(taskId);
     if (knowledge) {
       // Only how much is saved, never a saved word (docs/knowledge.md,

@@ -201,6 +201,7 @@ export function startHomeFirstmate({
     appToolCommands: (backend) =>
       appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
+    ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
     inbox,
     now: ticker.now,
     settings,

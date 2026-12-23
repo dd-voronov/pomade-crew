@@ -967,6 +967,25 @@ export type HostCapabilities = {
    * Node. Absent, a file is set aside in the core's own process.
    */
   readonly setAsideProcess?: HostChildSpawner;
+  /** Absent, the agents are served the app's words alone. */
+  readonly agentTexts?: HostAgentTexts;
+};
+
+/**
+ * The host's own words for the agents, asked for each time they are served,
+ * so what the host reads from a file is never older than the turn. Neither
+ * may throw: a turn or a start would fail with it.
+ */
+export type HostAgentTexts = {
+  /**
+   * Saved facts of the first mate's context beside the app's own, by
+   * section: each goes whole into a complete context and again when its
+   * words change (`ContextDelivery`); undefined is an empty section. A
+   * section of the app's own name is not served.
+   */
+  firstmate?: () => Readonly<Record<string, string | undefined>>;
+  /** A section of every fresh crewmate's brief; undefined adds none. */
+  crewmate?: () => string | undefined;
 };
 
 /** A child process the core talks to by messages and may kill at any moment. */

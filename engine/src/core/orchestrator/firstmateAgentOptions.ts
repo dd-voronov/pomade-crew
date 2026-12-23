@@ -7,6 +7,7 @@ import type { ModelSlotsView } from "@shared/modelSlots";
 import type { ModelsCatalogView, QuotaSnapshotView, Slot } from "@shared/quota";
 import type { CorrectionCaseRequest } from "../decisions/correctionCases";
 import type { StepRunner } from "../freeze/passSteps";
+import type { HostAgentTexts } from "../host";
 import type { IntegrationsService } from "../integrations";
 import type { KnowledgeService } from "../knowledge/knowledgeService";
 import type { AppPaths } from "../paths";
@@ -32,6 +33,8 @@ import type { LocalOrchestratorSeat } from "./localOrchestrator";
 
 export type FirstmateAgentOptions = {
   paths: AppPaths;
+  /** The host's own sections of the context (`HostAgentTexts.firstmate`); absent, none. */
+  hostSections?: HostAgentTexts["firstmate"];
   /**
    * Runs each turn's end as a named step for the freeze recorder
    * (docs/freeze-recorder.md, "Work outside the pass"); absent, it only runs.

@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
 import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
+import { groupDirections } from "../../../src/backend/engine/directions.ts";
 import type { Engine, StartEngine } from "../../../src/engine/contract.ts";
 import { ASKED, crewScript, LINE } from "./script.ts";
 
@@ -47,6 +48,9 @@ const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credent
 writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
 process.env.INFINITARY_CLAUDE_CLI = standIn;
 seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
+const DIRECTION = "Keep every question short.";
+/** Who was given the direction with a request. */
+const directed = new Set<string>();
 const answerOf = crewScript();
 /** Which group's document reached whom, and at which wording. */
 const told = new Set<string>();
@@ -55,6 +59,7 @@ let wording = "first";
 api.answer((request, res) => {
   const answer = answerOf(request);
   for (const about of ["first", "second"]) if (JSON.stringify(request.body.messages ?? "").includes(documentOf("g-one", about))) told.add(`${answer.role}: ${about}`);
+  if (JSON.stringify(request.body).includes(DIRECTION)) directed.add(answer.role);
   appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
   if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
   beginAnthropicStream(res, 42, request.n);
@@ -67,7 +72,11 @@ say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
 const engines: Engine[] = [];
 for (const group of ["g-one", "g-two", "g-three"]) {
   const at = Date.now();
-  engines.push(await startEngine({ dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", texts: { firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }, say: (words) => say(`${group}: ${words}`) }));
+  const folder = join(workspace, "Apps/pomade-crew/groups", group);
+  mkdirSync(folder, { recursive: true });
+  if (group === "g-one") writeFileSync(join(folder, "DIRECTIONS.md"), `- ${DIRECTION}\n`);
+  const directions = groupDirections({ workspace, group: () => ({ id: group, name: group, projects: [] }), say });
+  engines.push(await startEngine({ directions, texts: { firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }, dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", say: (words) => say(`${group}: ${words}`) }));
   say(`${group} started in ${((Date.now() - at) / 1000).toFixed(2)} s; ${megabytes(process.memoryUsage().rss)} MB in all`);
 }
 const [one, two, three] = engines as [Engine, Engine, Engine];
@@ -116,6 +125,7 @@ expect("the first mate and the crewmate were given their group's document", told
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("first mate: second"));
+expect(`the direction in the group's file reached the first mate and its crewmate; it reached: ${[...directed].join(", ")}`, ["first mate", "crewmate"].every((role) => directed.has(role)));
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
 const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));

@@ -113,7 +113,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -185,6 +185,10 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and
   when the file changed, and to a crewmate in its brief. Past 24,000 characters it is cut, with a word that says so and
   names the file.
+- The standing directions stay Crew's files (patch `H14`): `src/backend/engine/directions.ts` gives each engine its group's
+  lists, afresh at every read, and takes its agents' changes by the rules a first mate's command keeps too
+  (`src/backend/directionChanges.ts`). A line keeps its id through the changes Crew's record has (`directionNames.ts`), since
+  a consent in the engine rests on an id and a revision. A list that cannot be read holds up nobody.
 
 ### Packages and build
 

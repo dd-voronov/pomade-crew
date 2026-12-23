@@ -969,6 +969,8 @@ export type HostCapabilities = {
   readonly setAsideProcess?: HostChildSpawner;
   /** Absent, the agents are served the app's words alone. */
   readonly agentTexts?: HostAgentTexts;
+  /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+  readonly directions?: import("./knowledge/hostDirections").HostDirections;
 };
 
 /**

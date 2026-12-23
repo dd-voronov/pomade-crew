@@ -66,8 +66,12 @@ export type DirectionChange =
   | { op: "remove"; id: string; from?: string };
 export type ChangeRequest = { caller: Caller; params: DirectionChange };
 
-/** Where the Owner's own words for a line were heard, by Crew's record; `window` is Keep in the list on Crew's screen. */
-export type Heard = { from: "card"; card: string } | { from: "message"; message: string } | { from: "window" };
+/**
+ * Where the Owner's own words for a line were heard, by Crew's record; `window` is Keep in the list on Crew's screen. An
+ * engine's first mate also hears them in the message of its `turn`, in a task's `crewmate-tab`, and in the Owner's
+ * `standing` reply on a task.
+ */
+export type Heard = { from: "card"; card: string } | { from: "message"; message: string } | { from: "window" } | { from: "turn" } | { from: "crewmate-tab" | "standing"; task: string };
 
 /** A line the Owner turned down, deleted, or had taken away. */
 export type TurnedDown = { text: string; at: number; how: "dismissed" | "deleted" | "removed" };

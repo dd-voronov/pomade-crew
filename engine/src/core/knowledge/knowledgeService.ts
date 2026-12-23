@@ -27,6 +27,8 @@ import {
   WINDOW,
 } from "./access";
 import { StandingDirections } from "./directions";
+import { FileDirections } from "./fileDirections";
+import type { HostDirections } from "./hostDirections";
 import {
   type EntrySummary,
   type EntryView,
@@ -81,6 +83,8 @@ export type KnowledgeDeps = {
     reports: (taskId: string) => { id: number; text: string }[];
   };
   now?: () => number;
+  /** The host's own standing directions, in place of the collection's. */
+  directions?: HostDirections;
   /**
    * Where each new id comes from: random, unless a test pins them so what it
    * records reads and draws the same on every run (tests).
@@ -168,7 +172,10 @@ export class KnowledgeService {
       scopeName: this.nameOf,
       changed: () => this.changed(),
     };
-    this.directions = new StandingDirections(handle);
+    this.directions = deps.directions
+      ? new FileDirections(handle, deps.directions)
+      : new StandingDirections(handle);
+    deps.directions?.onChange(() => this.changed());
     this.window = new KnowledgeWindow(handle);
     this.writes = new KnowledgeWrites(handle);
   }
@@ -183,6 +190,11 @@ export class KnowledgeService {
         reason: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  /** Whether agents may start as far as directions go: the host's own hold up nobody. */
+  directionsAvailability(): Availability {
+    return this.deps.directions ? { state: "ready" } : this.availability();
   }
 
   /**
@@ -417,6 +429,7 @@ export class KnowledgeService {
    * so. The Knowledge panel exists only while this holds.
    */
   held(): boolean {
+    if (this.deps.directions && this.directions.every().length > 0) return true;
     if (this.unopened()) return false;
     try {
       const store = this.open();

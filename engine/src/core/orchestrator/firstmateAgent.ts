@@ -640,7 +640,7 @@ export class FirstmateAgent {
       ...(captainPlace ? { place: captainPlace } : {}),
     };
     this.witnessAcceptance();
-    const unavailable = this.options.knowledge?.availability();
+    const unavailable = this.options.knowledge?.directionsAvailability();
     if (unavailable?.state === "unavailable") {
       const problem = `Your first mate has paused new work because standing directions could not be read. ${unavailable.reason}`;
       this.park(accepted);

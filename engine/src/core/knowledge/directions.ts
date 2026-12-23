@@ -179,6 +179,16 @@ export class StandingDirections {
       .map((row) => this.row(row));
   }
 
+  /** The directions a merge is decided by (`mergeDirections.ts`). */
+  forMerge(repoId: string): KnowledgeDirectionRow[] {
+    return this.applying(repoId);
+  }
+
+  /** What a turn of this actor's is served of its directions; undefined when they cannot be told now. */
+  block(actor: KnowledgeActor): string | undefined {
+    return renderDirections(this.standing(actor));
+  }
+
   /** A paged browser view of the authoritative directions. */
   page(args: KnowledgeDirectionsArgs): KnowledgeDirections {
     return this.handle.browsing((store) => {
@@ -357,7 +367,7 @@ export class StandingDirections {
     };
   }
 
-  private visible(actor: KnowledgeActor, row: DirectionRow): boolean {
+  protected visible(actor: KnowledgeActor, row: DirectionRow): boolean {
     // First mate only directions stay private to Firstmate. Crew receive
     // every everywhere direction and their project's - those saved for any
     // repository in it (INF-4220) - including when a brief is carried to
@@ -372,7 +382,7 @@ export class StandingDirections {
   }
 
   /** A reserved scope, or a project still registered; a removed one's directions stay out. */
-  private known(scope: string): boolean {
+  protected known(scope: string): boolean {
     return (
       scope === PRIVATE_SCOPE ||
       scope === EVERYWHERE_SCOPE ||
@@ -435,7 +445,7 @@ export class StandingDirections {
     return rows.flatMap((row) => (row.until ? [{ ...this.row(row), until: row.until }] : []));
   }
 
-  private row(
+  protected row(
     row: DirectionRow & { heard?: DirectionMark; until?: KnowledgeDirectionUntil },
   ): KnowledgeDirectionRow {
     return {

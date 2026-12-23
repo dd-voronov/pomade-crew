@@ -93,10 +93,10 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d2682c0b9126ce7c3cca7f539b58426f7872968
+index 0000000000000000000000000000000000000000..7b112ba862114c46b6fa7f571898bd85525b4c16
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,58 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -111,16 +111,34 @@ index 0000000000000000000000000000000000000000..3d2682c0b9126ce7c3cca7f539b58426
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
 +
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, texts, say }) => {
++export const startEngine: StartEngine = async ({
++  dataDir,
++  claudeFolder,
++  version,
++  texts,
++  say,
++  directions,
++}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
++  // A change of a file comes from outside the core, and is heard inside it.
++  const heard = directions && {
++    ...directions,
++    onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
++  };
 +  const core: Core = await own.run(async () => {
 +    firstStart(dataDir, claudeFolder);
-+    const host = crewHost({ dataDir, version, built: BUILT, say });
-+    return startCore({ ...host, agentTexts: texts }, {
-+      policy: await crewPolicy(dataDir),
-+      startedByCommand: true,
++    const host = crewHost({
++      dataDir,
++      version,
++      built: BUILT,
++      say,
++      ...(heard ? { directions: heard } : {}),
 +    });
++    return startCore(
++      { ...host, agentTexts: texts },
++      { policy: await crewPolicy(dataDir), startedByCommand: true },
++    );
 +  });
 +  const { services, events, dispatch } = core;
 +  return {
@@ -192,12 +210,13 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a360572c972a0
+index 0000000000000000000000000000000000000000..1c172a30edec4e923f3e556680c9ec5e8d3a05e9
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,52 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
++import type { HostDirections } from "@core/knowledge/hostDirections";
 +import { forkChildProcess } from "@core/sql/forkChildProcess";
 +import { asNode } from "./process";
 +
@@ -211,11 +230,13 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +  version,
 +  built,
 +  say,
++  directions,
 +}: {
 +  dataDir: string;
 +  version: string;
 +  built: string;
 +  say: (words: string) => void;
++  directions?: HostDirections;
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -229,6 +250,7 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +      resourcesDir: join(built, "resources"),
 +    },
 +    asksNobody: true,
++    ...(directions ? { directions } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

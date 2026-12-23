@@ -49,8 +49,8 @@ describe("the setting `sessions`", () => {
 
 describe("the engines of the groups", () => {
   const FACTS = { models: 2, openTasks: 0, openCards: 0 };
-  const QUIZ = { id: "g-quiz", name: "Quiz" };
-  const SHOP = { id: "g-shop", name: "Shop" };
+  const QUIZ = { id: "g-quiz", name: "Quiz", projects: [] };
+  const SHOP = { id: "g-shop", name: "Shop", projects: [] };
 
   /** A stand-in for the engine that writes down what runs. */
   const standIn = (over: (start: EngineStart) => Promise<void> = () => Promise.resolve()) => {
@@ -121,7 +121,7 @@ describe("the engines of the groups", () => {
   it("stops them all, one that was still starting too, and starts no more", async () => {
     let go = (): void => {};
     const { engines, starts, running } = standIn(({ dataDir }) => (dataDir.endsWith("g-shop") ? new Promise((resolve) => (go = resolve)) : Promise.resolve()));
-    void engines.follow([QUIZ, SHOP, { id: "g-ios", name: "iOS" }]);
+    void engines.follow([QUIZ, SHOP, { id: "g-ios", name: "iOS", projects: [] }]);
     await vi.waitFor(() => expect(starts).toHaveLength(2));
     const stopped = engines.stop();
     await vi.waitFor(() => expect(running.size).toBe(0));

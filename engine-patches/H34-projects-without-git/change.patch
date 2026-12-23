@@ -133,7 +133,7 @@ index 4fbe2c6bde4a816ad9bf8f3cc6a7df1a14a472e4..701aab95704eb760dfcf744c858a280e
                        }
                      },
 diff --git a/src/core/host.ts b/src/core/host.ts
-index 821960e2f4b6f68491db95994591460d204cda45..54a41305aa9c7758d90d4ef86a4e5176ace76ac7 100644
+index 339a57a0431a01e7a0b9d3f48453dbc05dfe251a..3b1d89784730283df20a70bfcafd820a015b9e48 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
@@ -144,7 +144,7 @@ index 821960e2f4b6f68491db95994591460d204cda45..54a41305aa9c7758d90d4ef86a4e5176
  /**
   * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
   * sections 1.6 and 4.5).
-@@ -965,6 +966,8 @@ export type HostCapabilities = {
+@@ -973,6 +974,8 @@ export type HostCapabilities = {
    readonly agentTexts?: HostAgentTexts;
    /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
    readonly directions?: import("./knowledge/hostDirections").HostDirections;
@@ -154,10 +154,10 @@ index 821960e2f4b6f68491db95994591460d204cda45..54a41305aa9c7758d90d4ef86a4e5176
  
  /**
 diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
-index 69ec1616996a8209ee6de041bb620c0b80940853..bd35d8f2c6e09dbdf4ad5215fd7c395a36592d58 100644
+index 8daaf9149d130053279cb0f41ed5b16be6b843a4..988b4f3b1a00e64dc3cf986f43b40385e8be4220 100644
 --- a/src/core/orchestrator/crewFacts.ts
 +++ b/src/core/orchestrator/crewFacts.ts
-@@ -961,7 +961,7 @@ export class CrewFacts {
+@@ -966,7 +966,7 @@ export class CrewFacts {
        // saying "local-only" here would be a posture the Firstmate could
        // act on. The brief omits the line for the same reason.
        const delivery =
@@ -187,7 +187,7 @@ index 0d4280946896f317ebaaac39f7b88fea78350b0d..ef0e70801e8813cd0928b67b84cbda18
    }
  
 diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
-index f7fefad7ea728286d1aa06fb4fc646c423a19cdb..1b85623b828d5a8efa968b108aea791421212fd9 100644
+index ab429cd26e43db232c3ab0104781f055fdc8eb05..b84f66b55f19eedd89af34627d00e44bf842d442 100644
 --- a/src/core/orchestrator/crewTurns.ts
 +++ b/src/core/orchestrator/crewTurns.ts
 @@ -39,6 +39,7 @@ import { CrewServing } from "./crewServing";
@@ -198,7 +198,7 @@ index f7fefad7ea728286d1aa06fb4fc646c423a19cdb..1b85623b828d5a8efa968b108aea7914
  import { HeldWords } from "./heldWords";
  import { JOB_BOUND_MS } from "./idleLadder";
  import { type BriefPart, briefText } from "./intentBrief";
-@@ -1328,15 +1329,14 @@ export class CrewTurns {
+@@ -1333,15 +1334,14 @@ export class CrewTurns {
        void saved.then((committed) => {
          const record = this.core.options.tasks.get(task.id);
          if (committed && record && !TaskService.isClosed(record))
@@ -235,7 +235,7 @@ index 0514ecd08950fd237026ce5e1d1ab342d81288a2..0301ab29d35d3aa2e7164a6b703a14a5
    const books = options.runbooks?.list({ kept: true });
    if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";
 diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
-index bb761f5c9263a6adfcfa197def0ccac856ab49f2..5b29d7135f35873cd1b7ecce406867a926a5c66b 100644
+index 44af4247d52ed5839bc7354a1594cb9805121c2e..275cd03d4ada3903d0d52185d6367be6b4d0c95b 100644
 --- a/src/core/orchestrator/firstmateContext.ts
 +++ b/src/core/orchestrator/firstmateContext.ts
 @@ -857,6 +857,11 @@ export class FirstmateContext {
@@ -252,10 +252,10 @@ index bb761f5c9263a6adfcfa197def0ccac856ab49f2..5b29d7135f35873cd1b7ecce406867a9
                    autonomy: repo.autonomy,
 diff --git a/src/core/orchestrator/folderProjectWork.test.ts b/src/core/orchestrator/folderProjectWork.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc823721b050e2
+index 0000000000000000000000000000000000000000..62c7b503d0e9f0daaaab6d673a03afb36f28cbb0
 --- /dev/null
 +++ b/src/core/orchestrator/folderProjectWork.test.ts
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,273 @@
 +/**
 + * Projects without git (`FolderRules`): the host says a folder has no
 + * repository of its own, whether the person opened it and who works there.
@@ -266,7 +266,13 @@ index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc8237
 +import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 +import { dirname, join } from "node:path";
 +import { beforeEach, describe, expect, it, vi } from "vitest";
-+import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  SETTLE_DISCARD,
++  SETTLE_MERGE,
++  setup,
++} from "../../../tests/helpers/crewHarness";
 +import { scratchDir } from "../../../tests/helpers/scratchDirs";
 +import type { FolderRules } from "../workspace/folderProjects";
 +import { git } from "../workspace/git";
@@ -463,6 +469,36 @@ index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc8237
 +    expect(h.at(taskId)?.shape?.deliverable).toBe("answer");
 +    expect(h.sessionSpecs.at(-1)?.cwd).toBe(h.folder);
 +    expect(h.crewmate.promptCalls[0]).toContain("You only read there");
++    await h.supervisor.disposeAll();
++  });
++
++  it.each([
++    ["merge", SETTLE_MERGE],
++    ["discard", SETTLE_DISCARD],
++  ])("a press of %s lands nothing, runs no git and leaves the files as the crewmate wrote them", async (id, effect) => {
++    const h = await world();
++    const taskId = await h.spawn("Write the bread recipe");
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    writeFileSync(join(h.folder, "bread.md"), "Flour and water\n");
++    await h.report("The bread recipe is there.", false);
++    await vi.waitFor(() => expect(h.supervisor.facts.crewStatus(taskId)[0]?.status).toBe("idle"), WAIT);
++    const written = everything(h.outer);
++    const card = h.supervisor.addFirstmateCard({
++      requiredActions: [],
++      taskId,
++      title: "The bread recipe",
++      body: "Choose what happens to it.",
++      actions: [{ id, label: id, effect }],
++    });
++    h.supervisor.cardActions.act(card, id);
++    if (id === "discard") await vi.waitFor(() => expect(h.at(taskId)?.status).toBe("dropped"), WAIT);
++    else await new Promise((done) => setTimeout(done, 1_000));
++    expect(h.at(taskId)?.closedReason).not.toBe("merged");
++    expect(everything(h.outer)).toEqual(written);
++    if (id === "discard") {
++      const next = await h.spawn("Write the cake recipe");
++      await vi.waitFor(() => expect(h.at(next)?.status).toBe("active"), WAIT);
++    }
 +    await h.supervisor.disposeAll();
 +  });
 +
@@ -665,10 +701,10 @@ index e4ce14fc65b1ebd164aad3dbfd95601e972be258..de8f7b8b77d2cf522f7279c79f5f8cd8
      try {
        repair = this.fileRepairFor(
 diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
-index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132ee07867b8 100644
+index 7079ae02855b236561829da43bf48a90c4013f69..1ab5a72c115812d551d396423f174ec56a9e1bf1 100644
 --- a/src/core/orchestrator/intake.ts
 +++ b/src/core/orchestrator/intake.ts
-@@ -192,6 +192,9 @@ export function reasoningWaitGate(bucket: string): TaskGate {
+@@ -193,6 +193,9 @@ export function reasoningWaitGate(bucket: string): TaskGate {
    return { kind: "quota-reset", ref: `bucket:${bucket}` };
  }
  
@@ -678,7 +714,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
  /**
   * How the crew takes in new work (docs/task-record.md, docs/task-graph.md,
   * docs/programs.md "Filing a program"): a commission, which starts a
-@@ -450,6 +453,7 @@ export class TaskIntake {
+@@ -451,6 +454,7 @@ export class TaskIntake {
      const shape = withDeliverable(
        {
          ...workShape(this.options.tasks, input.shape, escalation),
@@ -686,7 +722,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
          ...crewStarted,
          ...handOff,
          ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
-@@ -596,7 +600,11 @@ export class TaskIntake {
+@@ -597,7 +601,11 @@ export class TaskIntake {
        // i18n-exempt: served to the first mate's tool, never shown to a person
        throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
      const program = input.shape?.program
@@ -699,7 +735,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
        : undefined;
      if (typeof program === "string") throw new TaskGraphRefusal(`Nothing was filed. ${program}`);
      const startAt = this.startAtApproval(input.shape?.start_at_approval, placement.blockedBy);
-@@ -643,6 +651,7 @@ export class TaskIntake {
+@@ -644,6 +652,7 @@ export class TaskIntake {
      const crewStarted = this.crewStarted(input.shape, input.origin);
      const planned = {
        ...workShape(this.options.tasks, input.shape),
@@ -707,7 +743,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
        ...crewStarted,
        ...handOff,
        ...(startAt ? { start_at_approval: startAt } : {}),
-@@ -813,7 +822,11 @@ export class TaskIntake {
+@@ -814,7 +823,11 @@ export class TaskIntake {
        repoId = repo.id;
      }
      const repo = repoId ? this.options.repos.get(repoId) : undefined;
@@ -720,7 +756,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
      const delivery = this.resolveSpawnDelivery(repo, input.intent, input.shape);
      const blockedBy = [
        ...new Set([
-@@ -861,7 +874,11 @@ export class TaskIntake {
+@@ -866,7 +879,11 @@ export class TaskIntake {
          `${NOTHING_SPAWNED} Folder work runs on the computer keeping ${repo.name}'s folder and ships nothing; omit ${clash}.`,
        );
      }
@@ -734,7 +770,7 @@ index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132e
  
    /**
 diff --git a/src/core/orchestrator/intentBrief.ts b/src/core/orchestrator/intentBrief.ts
-index 015485514f5999583b5f2ba5b3150e3e599ca408..65ce014930beb8cf24d903d00056053c2a7e7568 100644
+index a6844a67eca9480e0c79e20bf0c466827f8f4644..6e6bcde5e9eb366bfaa643166b18f3913ad3060d 100644
 --- a/src/core/orchestrator/intentBrief.ts
 +++ b/src/core/orchestrator/intentBrief.ts
 @@ -179,7 +179,12 @@ export type PersonalBriefFacts = {
@@ -796,7 +832,7 @@ index b34509015f80c3302bcd5dd68085c9c42e9b1073..c6d548a1bfd4424bab1ccc79614ac8b8
    for (const [repoDir, repoName] of repoDirs) {
      for (const { branch, taskId } of await core.options.workspace.listTaskBranches(repoDir)) {
 diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
-index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213ac74ccba 100644
+index e61c0cbe95f8dcaee419fe936d7922601a5a8299..d92878ee4785b821e428daec5f49ecb012e53cdb 100644
 --- a/src/core/orchestrator/starts.ts
 +++ b/src/core/orchestrator/starts.ts
 @@ -42,6 +42,7 @@ import type { CrewCore } from "./crewCore";
@@ -807,7 +843,7 @@ index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213
  import type { RunningJob } from "./idleLadder";
  import { levelGateEnd } from "./intake";
  import {
-@@ -1130,7 +1131,11 @@ export class CrewStarts {
+@@ -1131,7 +1132,11 @@ export class CrewStarts {
      // later refusal may have moved the version the folder must reach.
      const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
      if (shape.in_place && repo) {
@@ -820,7 +856,7 @@ index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213
        // Folder work (INF-567) is the first mate's intent, told the folder.
        if (isFolderWork(shape.in_place)) {
          return record.intent
-@@ -1234,6 +1239,7 @@ export class CrewStarts {
+@@ -1235,6 +1240,7 @@ export class CrewStarts {
      if (assignedToFirstmate(record))
        return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
      if (heldForGo(this.core, record, options.requested)) return;
@@ -828,7 +864,7 @@ index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213
      // A start that lost a computer it needs waits for that computer to be
      // back, and its next start is a recovery nobody needs to hear of
      // (INF-5142 part 4). One whose computer is gone from the list waits no more.
-@@ -1288,6 +1294,9 @@ export class CrewStarts {
+@@ -1291,6 +1297,9 @@ export class CrewStarts {
        if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
        // Nor for one whose source's work is still on its way home.
        if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
@@ -838,7 +874,7 @@ index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213
        const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
        // The captain's pictures its brief will carry: a model that takes text only is skipped.
        const images = briefCarriesPictures(
-@@ -1466,6 +1475,7 @@ export class CrewStarts {
+@@ -1469,6 +1478,7 @@ export class CrewStarts {
        // again once a matching tag holds its merged work.
        const standing = this.core.options.tasks.get(taskId);
        if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
@@ -996,7 +1032,7 @@ index a5e6a7013f9dcb4d59f1c1f934921d4e83001641..799974f7091fd6694bfa7424e005b577
      // another computer needs no folder here (INF-572). The look is never
      // made on the main thread: a folder on a volume that stopped answering
 diff --git a/src/core/workspace/repoRegistry.ts b/src/core/workspace/repoRegistry.ts
-index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b59b6d622 100644
+index 9bb0e067d1035925076c11b72671954f89fc605b..3b7c81751ad0a56f39f578c30b62936a27842c44 100644
 --- a/src/core/workspace/repoRegistry.ts
 +++ b/src/core/workspace/repoRegistry.ts
 @@ -74,6 +74,7 @@ import type { SettingsStore } from "../storage/settingsStore";
@@ -1050,7 +1086,7 @@ index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b
      const top = await this.insideCheckout(left ?? abs);
      if (top) return { existing: top };
      const startsGit = !(await isGitRepo(abs));
-@@ -1042,6 +1065,10 @@ export class RepoRegistry {
+@@ -1044,6 +1067,10 @@ export class RepoRegistry {
            ? "The personal workspace builds in place; its details and settings cannot change."
            : "The personal workspace builds in place; its delivery, autonomy and rigor cannot change.",
        );
@@ -1061,7 +1097,7 @@ index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b
      if (changes.workingBranch && !workingBranchSchema.safeParse(changes.workingBranch).success)
        throw new Error(m.settingsProjectsWorkingBranchInvalid());
      const fromFile = fileSettingsRefusal(repo, changes);
-@@ -1106,6 +1133,11 @@ export class RepoRegistry {
+@@ -1108,6 +1135,11 @@ export class RepoRegistry {
      if (changes.origin !== undefined) await this.options.readSshHosts?.([changes.origin]);
      const repo = this.checkConfigure(id, changes);
      const path = changes.path ?? repo.path;
@@ -1073,7 +1109,7 @@ index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b
      if (changes.path !== undefined) {
        if (
          !(await isGitRepo(path)) ||
-@@ -1480,10 +1512,26 @@ export class RepoRegistry {
+@@ -1482,10 +1514,26 @@ export class RepoRegistry {
      const left = this.inFleetRoot(abs);
      const existing = left ? this.ownerOf(left) : this.atPath(abs);
      if (existing) return { repo: existing, created: false };
@@ -1101,7 +1137,7 @@ index d72e679aadbd7138a552c9a0bcfa62ee1e58f538..44a26841e9711ce9e0a4e679e6b17d2b
  
      const initializedGit = !(await isGitRepo(path));
      if (initializedGit) await git(path, ["init", "-b", "main"]);
-@@ -1708,6 +1756,20 @@ export class RepoRegistry {
+@@ -1715,6 +1763,20 @@ export class RepoRegistry {
    }
  }
  
@@ -1152,7 +1188,7 @@ index bd3793f7552d2a4bb66c4e3409533e8a3e54899c..afbf647d2ce28968873875567374e2d3
  
    it("refuses a policy patch that names a posture the enum no longer has", () => {
 diff --git a/src/shared/repos.ts b/src/shared/repos.ts
-index 0417e72546f4e1066558efbaee73050aedc4079e..62b53a6ac931f5b625631d822194aafd93808072 100644
+index 24b679dda027150bcb89ba6bc399ac7e09212b56..ae86151a8aaadc10a35acbede600439a7fd31fe5 100644
 --- a/src/shared/repos.ts
 +++ b/src/shared/repos.ts
 @@ -81,9 +81,11 @@ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;

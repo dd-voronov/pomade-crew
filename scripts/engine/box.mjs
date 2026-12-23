@@ -1,7 +1,7 @@
 // Where the engine's tests and its round trip run: a home and a temporary folder of their own, a bare environment,
 // and macOS's sandbox around them. Nothing in it reaches another computer, shows a window, asks the Keychain, or
-// writes in the person's home but where the caller says. One box runs at a time on the whole machine, and one that
-// takes too much memory is ended (guard.mjs).
+// writes in the person's home but where the caller says. One box runs at a time over all worktrees of Crew but
+// for a light one, and one that takes too much memory is ended (guard.mjs).
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -35,12 +35,12 @@ export function openBox({ writable = [] } = {}) {
   return {
     dir,
     home,
-    run: (program, args, { cwd, env = {}, output = "inherit" } = {}) =>
+    run: (program, args, { cwd, env = {}, output = "inherit", light = false } = {}) =>
       runGuarded("/usr/bin/sandbox-exec", ["-f", rules, program, ...args], {
         cwd,
         env: { PATH: `${dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8", TERM: "dumb", CI: "1", ...env },
         stdio: ["ignore", output, output],
-      }),
+      }, { light }),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
 }

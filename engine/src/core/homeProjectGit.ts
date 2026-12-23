@@ -7,6 +7,7 @@ import type { ForgeSignIns } from "./forge/signIns";
 import type { HostAppInfo } from "./host";
 import type { AppPaths } from "./paths";
 import type { TaskService } from "./tasks/taskService";
+import type { ClearVersion } from "./workspace/hostClearing";
 import type { HostLanding } from "./workspace/hostLanding";
 import type { RepoRegistry } from "./workspace/repoRegistry";
 
@@ -16,6 +17,8 @@ export function homeProjectWorkspace(
   tasks: () => TaskService,
   repos: () => RepoRegistry,
   landing?: HostLanding,
+  clearing?: ClearVersion,
+  pushes?: true,
 ) {
   return homeCopyKeeper(
     paths,
@@ -28,10 +31,17 @@ export function homeProjectWorkspace(
           .find((repo) => resolve(repo.path) === resolve(repoDir)),
       ),
     landing,
+    clearing,
+    pushes,
   );
 }
 
-export function openHomeProjectGit(app: HostAppInfo, paths: AppPaths, forgeSignIns: ForgeSignIns) {
+export function openHomeProjectGit(
+  app: HostAppInfo,
+  paths: AppPaths,
+  forgeSignIns: ForgeSignIns,
+  pushes?: true,
+) {
   // Every child's git reaches a host the app signs in to through the app's
   // git endpoint, which alone adds the sign-in (docs/forge.md, "Crew git
   // through the app"); opened before any child starts.
@@ -43,6 +53,7 @@ export function openHomeProjectGit(app: HostAppInfo, paths: AppPaths, forgeSignI
     signIns: forgeSignIns,
     packaged: app.packaged,
     resetHosts: () => forgeSignIns.gitHosts(),
+    ...(pushes ? { onlyAppPushes: pushes } : {}),
   });
 }
 

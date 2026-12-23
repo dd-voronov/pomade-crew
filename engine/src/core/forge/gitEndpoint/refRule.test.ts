@@ -121,3 +121,18 @@ describe("the endpoint's push rule, every push of up to three refs", () => {
     expect(reason("refs/heads/someone-else")).toContain("push a new branch");
   });
 });
+
+it("lets a crewmate's key move nothing where the app pushes, its own branch included", () => {
+  const rights: PushRights = {
+    kind: "task",
+    owned: new Set(["crew/recorded"]),
+    createdHere: new Set(),
+    onlyAppPushes: true,
+  };
+  const facts: RepositoryFacts = { defaultBranch: "main", workingBranches: new Set() };
+  for (const ref of REFS)
+    for (const { old, new: next } of MOVES)
+      expect(pushVerdicts([{ ref, old, new: next }], rights, facts)).toMatchObject([
+        { allowed: false, reason: expect.stringContaining("the app pushes this task's branch") },
+      ]);
+});

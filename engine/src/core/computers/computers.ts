@@ -30,6 +30,7 @@ import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { copyKeeper } from "../workspace/copyKeeper";
+import type { ClearVersion } from "../workspace/hostClearing";
 import type { HostLanding } from "../workspace/hostLanding";
 import { REMOTE_TIMEOUT_MS } from "../workspace/git";
 import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
@@ -281,6 +282,8 @@ export function homeCopyKeeper(
   knownHosts: () => readonly KnownForgeHost[],
   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
   landing?: HostLanding,
+  clearing?: ClearVersion,
+  pushes?: true,
 ): WorkspaceService {
   return copyKeeper(paths, {
     knownHosts,
@@ -288,6 +291,8 @@ export function homeCopyKeeper(
     fetchTimeoutMs: REMOTE_TIMEOUT_MS,
     ...(workingBranch ? { workingBranch } : {}),
     ...(landing ? { landing } : {}),
+    ...(clearing ? { clearing } : {}),
+    ...(pushes ? { pushes } : {}),
   });
 }
 

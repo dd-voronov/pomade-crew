@@ -470,7 +470,11 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   merges nobody pressed ("Merges and the standing directions" below).
 - The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
   opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
-  answers are `src/backend/engine/folders.ts`).
+  answers are `src/backend/engine/folders.ts`). Those that only answer a question read there at any time.
+- Which folders the crew only reads (`readOnly`; patch `H36`): [the read-only lock](#the-read-only-lock).
+- Before a version of a task's branch is fixed the engine has Crew look through it (`clearing`; patch `H30`), and it pushes branches
+  itself (`pushes`; patch `H31`): [what leaves a branch](#what-leaves-a-branch).
+- `note` puts up a card of Crew's own, with nothing to choose.
 
 ### The crew's own agent
 
@@ -524,6 +528,43 @@ the engine as `landing`; patch `H29`).
   next try or start Crew looks for a commit on main with exactly the files the landing gives, and puts main's files back when
   they are combined and not committed. Files that somebody changed since are left alone.
 
+### What leaves a branch
+
+- **Copies of private files** (`src/backend/engine/clearing.ts`, on the rules of `privateFiles.ts` and `privateCopies/`): before a
+  review, the story and the merge card Crew takes them out of the branch in a commit of its own and tells the crewmate. A
+  branch that is pushed has none in an earlier commit either: its unsent commits become one. What cannot be looked through goes
+  nowhere. The landing looks once more and refuses. `work.leftOut` lists what was taken out of a task, from `left-out/` in the engine's
+  data; `work.putBack` is the Owner's word that some of it lands, and Crew puts it back before the next version.
+- **The push:** crewmates push nothing: the engine's git door refuses their keys, and their texts say so
+  (`engine-exceptions/pushes.json`). `show_merge_card`, `open_change` and `check_change` send the committed version
+  (`engine/src/core/workspace/pushVersion.ts`). `refs/infinitary/sent/<branch>` holds what was sent last: a rebuilt branch replaces
+  only that, never a commit somebody else added. The project's own `pre-push` hook does not run.
+- **Review carefully** stands on the merge card of local work as on that of a pull request (patch `H29-review-local`).
+
+### Discarded work
+
+When a task ends without landing, the engine keeps its commits, edits and untracked files on `refs/infinitary/kept/<task>` in the
+project's repository, and only then removes the copy and the branch (patch `H29-untracked-kept`: also where git is set to hide
+untracked files). When it can't be kept, the copy stays. `work.kept` lists what a group's projects hold, and
+`work.bringBack` makes a branch `crew-kept/<key>` of it (`src/backend/engine/keptWork.ts`). Files git ignores are not kept.
+
+### The read-only lock
+
+A project is read-only while its access says so (`projectAccess.ts`): the Owner set it, or it has no git and was not opened. A
+project is in one group, so the choice holds for that group. `src/backend/engine/readOnlyFolders.ts` tells each engine:
+
+- **File tools** are refused there, for the first mate, crewmates and their helpers.
+- **Shell commands** of every session of the group run in a macOS sandbox that lets them write nothing there, nor in Crew's record of
+  the choices. The profile is a file for each project the session may work in, in `read-only/` of the engine's data, read at each command:
+  a choice holds from the next one on. When the file is missing, no command runs. A group with nothing read-only has no sandbox.
+- **Tasks** there may only answer, and nothing lands there.
+
+A program with a sandbox of its own, such as a browser, Electron or a Swift build, does not start inside another. For a project whose
+checks need one the Owner sets `runsBrowsers`: its commands run without the sandbox, and `folderChanges.ts` compares the read-only
+folders before and after each turn there, and names what differs on a card. It can't tell who changed a file. `work.projects` reads
+the choices and `work.choose` sets them; they are files in `Apps/pomade-crew/access/`. The sandbox stops mistakes, not an agent
+that has another program, one already running, write for it.
+
 ### Packages and build
 
 `engine/` has its own `package.json` and npm lockfile, in exactly the versions of Infinitary's lockfile, with the changes Infinitary
@@ -535,7 +576,7 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 
 ### Runs and their limits
 
-The type check, the tests, the bundling, the round trip, `engine:holds` and `engine:pages` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
+The type check, the tests, the bundling, the round trip, `engine:holds`, `engine:pages` and `engine:cuts` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
 all worktrees of Crew, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
@@ -546,12 +587,14 @@ parts, for a quarter of an hour. The engine's type check and its bundle take a f
 `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
 started and ended, and what it held.
 
-The round trip runs two scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails
-when a connection beyond the Mac was tried. `trip` starts three groups, takes a change in each from the Owner's words to a push
-to its project's remote, by way of a wait for a used-up model, and in one to a merge, has Pomade make a new project, and looks at
-which instructions and models each agent had. `alone` leaves two engines to themselves for
+The round trip runs three scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails
+when a connection beyond the Mac was tried. `trip` starts three groups, takes a change in each from the Owner's words to a merge
+card, by way of a wait for a used-up model, and in one to a merge, has Pomade make a new project, and looks at
+which instructions and models each agent had. `folders` has crewmates work in a
+project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
+which Crew's card then names. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not. A third runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
+it starts are not. A fourth runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
 that a development Pomade has open, to see what Pomade's search, local history and main process make of it.
 
 `npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills
@@ -561,6 +604,9 @@ orderly end takes with 1, 4 and 8 crewmates in mid-turn (`--crewmates`).
 `npm run engine:pages` has a crewmate use web pages the same way: it opens one, clicks, puts a picture of it on a card, asks the
 Owner for help twice, the second time over a restart of Crew, and its page closes with its task. The fake host's pages are made
 up, so a page drawn by a browser is seen only in a development Pomade.
+
+`npm run engine:cuts` kills the built engine in the middle of a landing and of a discard, after one run of git and another, starts it
+again and looks at the project; the push and the end of a working copy are killed after every run of git they make.
 
 ### Names the word map leaves
 

@@ -1,5 +1,5 @@
 // The round trip itself, in the box: Crew's own manager runs three groups' engines side by side from the built files.
-// In each the Owner asks for a change, which a crewmate commits and pushes; one is merged, and one group gets a new
+// In each the Owner asks for a change, which a crewmate commits; one is merged, and one group gets a new
 // project of Pomade's. The crewmates' model is used up at first, and each agent's instructions and model are looked at. Talks to the engines as Crew's backend does, through their contract.
 
 import { execFileSync } from "node:child_process";
@@ -13,7 +13,7 @@ import type { ScreenTaskList, ScreenTaskRead } from "../../../src/tasks/onScreen
 import type { Engine, EngineLimit, EngineModels, EngineRoom } from "../../../src/engine/contract.ts";
 import { answerBy, api, cardsOf, claudeFolder, connectionsTried, engineCode, expect, finish, home, megabytes, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { screensOf } from "./screens.ts";
-import { asked, crewScript, documentOf, LINE, PUSHED, WANTS_PROJECT } from "./script.ts";
+import { asked, crewScript, documentOf, LINE, WANTS_PROJECT } from "./script.ts";
 
 const GROUPS = { "g-one": "QuizLab", "g-two": "Bakery", "g-three": "Garden" } as const;
 const groups = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
@@ -90,15 +90,8 @@ expect("no crewmate works while the model is used up", ![...ranOn].some((each) =
 room = { used: [] };
 for (const hear of roomHeard) hear();
 // The engine starts work that found room again in its look at the queue, once a minute.
-await until("once there is room, each crewmate pushed its line to its own project's remote", 120, () =>
-  groups.every((group) => {
-    try {
-      return inRemote(group, "show", `${PUSHED}:README.md`) === `# ${GROUPS[group]}\n${LINE}` && inRemote(group, "show", "main:README.md") === `# ${GROUPS[group]}`;
-    } catch {
-      return false;
-    }
-  }),
-);
+const branchesOf = (group: string): string[] => (gitIn.get(group)?.("for-each-ref", "--format=%(refname)", "refs/heads") ?? "").split("\n").filter((ref) => ref !== "refs/heads/main");
+await until("once there is room, each crewmate committed its line on its own branch", 120, () => groups.every((group) => branchesOf(group).some((ref) => gitIn.get(group)?.("show", `${ref}:README.md`) === `# ${GROUPS[group]}\n${LINE}`)));
 for (const group of groups) {
   const at = join(workspace, "Apps/pomade-crew/engine", group);
   const copies = join(at, ".pomade/worktrees");
@@ -109,6 +102,7 @@ for (const group of groups) {
 const one = engineOf("g-one");
 const git = gitIn.get("g-one") ?? (() => "");
 await until("the crewmate's merge card is up in each and can be answered", 40, async () => (await Promise.all(groups.map((group) => readyCard(engineOf(group), /merge/i)))).every(Boolean));
+expect("local work was sent nowhere", groups.every((group) => inRemote(group, "for-each-ref", "--format=%(refname)") === "refs/heads/main" && inRemote(group, "rev-list", "--count", "main") === "1"));
 const merge = await readyCard(one, /merge/i);
 if (merge) {
   // The Owner reads and presses on Crew's own screens.

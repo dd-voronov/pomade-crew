@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import type { EngineWork } from "../../engine/contract.ts";
 import { BUILT_POMADE_GIT, type GitWorld, gitWorld } from "../git.fixture.ts";
 import { tempFolder } from "../tasks.fixture.ts";
+import { killer } from "./killed.fixture.ts";
 import { engineLanding } from "./landing.ts";
 
 const TIMER = "fm/task-timer";
@@ -27,7 +28,8 @@ async function world() {
   const work: EngineWork = { repoDir: repo, branch: TIMER, into: "main", head, title: "Add a timer", message: STORY };
   const count = (): number => Number(run(["rev-list", "--count", "main"]));
   const notes = (): string[] => (existsSync(state) ? readdirSync(state) : []);
-  return { ...at, worktree, head, from, state, said, start, work, count, notes };
+  const env = { PATH: process.env.PATH ?? "", HOME: at.home, POMADE_HOME: at.home, POMADE_USER_DATA: join(root, "ud"), GIT_CONFIG_GLOBAL: join(at.home, "gitconfig") };
+  return { ...at, root, env, worktree, head, from, state, said, start, work, count, notes };
 }
 
 const CUT = "Crew ended here";
@@ -160,6 +162,34 @@ describe("cut off, and started again", () => {
     await expect(start().land(work)).rejects.toThrow("A merge of this work was cut off");
     expect(run(["diff", "--name-only"])).toBe("timer.md");
     expect(notes()).toHaveLength(1);
+  });
+});
+
+describe("killed for real after each run of git", () => {
+  test.each(["all", "alone"] as const)("%s: the next start lands it once, and main's files are whole", { timeout: 180_000 }, async (how) => {
+    const { root, env, work, run, count, from, head, state, repo } = await world();
+    const { run: child } = killer(root, env);
+    const whole = child("land", { state, work });
+    expect(whole.said).toContain('"sha"');
+    const steps: string[] = [];
+    for (let after = 1; ; after++) {
+      // As before the landing, but for the notes.
+      run(["update-ref", "-d", `refs/pomade-crew/landed/${run(["rev-parse", "main"])}/${head}`]);
+      run(["reset", "-q", "--hard", from]);
+      rmSync(join(repo, ".git/pomade-landings.json"), { force: true });
+      rmSync(state, { recursive: true, force: true });
+      const cut = child("land", { state, work }, after, how);
+      // It came to its end before that many runs: every step was one to be killed after.
+      if (cut.ended) break;
+      const step = `after ${after}, ${cut.runs[after - 1]}`;
+      steps.push(step);
+      expect(run(["rev-parse", TIMER]), step).toBe(head);
+      const again = child("land", { state, work });
+      expect(again.ended, `${step}: ${again.said}`).toBe(true);
+      expect([count(), run(["status", "--porcelain"]), run(["show", "main:sound.md"])], step).toEqual([2, "", "Tock"]);
+      expect(run(["for-each-ref", "refs/pomade-crew/landed"]).split("\n"), step).toHaveLength(1);
+    }
+    expect(steps.some((step) => / commit /.test(step)), steps.join("\n")).toBe(true);
   });
 });
 

@@ -48,6 +48,7 @@ writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "
 const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
 writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
 
+const MOST_CREWMATES = Math.max(...crewmates.split(",").map(Number));
 /** What the crewmates do when asked: run the long command, or end their turn. */
 let crewmatesWork = true;
 /** How many the first mate has still to start. */
@@ -103,7 +104,7 @@ class World {
     const project = join(this.workspace, "Projects/QuizLab");
     const agent = join(this.workspace, "Agents/Crew-agent");
     for (const folder of [project, agent, join(this.workspace, "Apps/pomade-crew")]) mkdirSync(folder, { recursive: true });
-    writeFileSync(join(this.workspace, "Apps/pomade-crew/settings.json"), '{"sessions":"own"}');
+    writeFileSync(join(this.workspace, "Apps/pomade-crew/settings.json"), JSON.stringify({ sessions: "own", crewmates: MOST_CREWMATES }));
     seedClaudeFolderLogin(agent, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
     writeFileSync(join(project, "README.md"), "# QuizLab\n");
     for (const args of [["init", "--quiet", "-b", "main"], ["add", "-A"], ["commit", "--quiet", "-m", "Start"]]) execFileSync("git", ["-C", project, ...args]);

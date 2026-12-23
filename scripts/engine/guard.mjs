@@ -10,6 +10,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const MB = 1024 ** 2;
 /** What all processes of one run may hold together. */
 const RUN_LIMIT_MB = 6144;
+/** What a light run may hold. */
+const LIGHT_LIMIT_MB = 1024;
 /** The swap in use over which a run neither starts nor goes on. Free swap tells nothing: macOS makes more as it needs it. */
 const USED_SWAP_MB = 12288;
 /** macOS's own word for memory that is about to run out (`kern.memorystatus_vm_pressure_level`). */
@@ -218,9 +220,10 @@ function nameOf(program, args) {
 
 /**
  * Runs a heavy program when its turn comes, under the limits, and gives its exit code; 1 when it was ended. `quick` is
- * for one that takes a few seconds: it waits for the run under way and for no other.
+ * for one that takes a few seconds: it waits for the run under way and for no other. `light` is for a long one that holds
+ * little: it takes no turn, and is ended over 1 GB.
  */
-export async function runGuarded(program, args, options, { quick = false, ...limits } = {}) {
+export async function runGuarded(program, args, options, { quick = false, light = false, ...limits } = {}) {
   const run = {
     asked: new Date().toISOString(),
     started: null,
@@ -247,7 +250,7 @@ export async function runGuarded(program, args, options, { quick = false, ...lim
   };
   process.on("exit", finish);
   try {
-    const turn = await takeTurn(quick);
+    const turn = light ? { done: () => {} } : await takeTurn(quick);
     stopWaiting();
     try {
       run.started = new Date().toISOString();
@@ -257,7 +260,7 @@ export async function runGuarded(program, args, options, { quick = false, ...lim
         child.once("exit", (code) => resolve(code ?? 1));
       });
       if (child.pid === undefined) return await exit;
-      const watch = guard(child.pid, limits);
+      const watch = guard(child.pid, light ? { limitMb: LIGHT_LIMIT_MB, ...limits } : limits);
       const code = await exit.finally(watch.stop);
       Object.assign(run, watch.held());
       run.exit = watch.ended() ? 1 : code;

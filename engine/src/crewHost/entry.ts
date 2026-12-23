@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostPrograms } from "@core/hostPrograms";
+import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
@@ -11,6 +13,7 @@ import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
+import { raiseNote } from "./notes";
 import { crewPages } from "./browserPages";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
@@ -37,7 +40,10 @@ export const startEngine: StartEngine = async ({
   restartHold,
   landing,
   browsers,
+  clearing,
+  pushes,
   folders,
+  readOnly,
   projects,
   instructions,
   models,
@@ -65,6 +71,9 @@ export const startEngine: StartEngine = async ({
   const core: Core = await own.run(async () => {
     hostPrograms.set(programs);
     firstStart(dataDir, claudeFolder);
+    nameReadOnlyFolders(
+      readOnly && { ...readOnly, shellPrograms: join(BUILT, "resources", "axi-bin") },
+    );
     const host = crewHost({
       dataDir,
       copiesDir,
@@ -79,6 +88,8 @@ export const startEngine: StartEngine = async ({
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(pages ? { browserPages: pages.pages } : {}),
+      ...(clearing ? { clearing } : {}),
+      ...(pushes ? { pushes } : {}),
       ...(folders ? { folders } : {}),
       ...(projects ? { projects } : {}),
       ...(account || choice ? { account: limits.host } : {}),
@@ -150,6 +161,7 @@ export const startEngine: StartEngine = async ({
           }
         );
       }),
+    note: (note) => own.run(() => raiseNote(core, note)),
     account: {
       hear: (limit) => own.run(() => limits.take(limit)),
       loginReplaced: () => own.run(() => loginReplaced(services)),

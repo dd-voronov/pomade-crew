@@ -27,7 +27,10 @@
     "engine:install": "node scripts/engine/install.mjs",
     "engine:packages": "node scripts/engine/packages.mjs",
     "engine:typecheck": "node scripts/engine/typecheck.mjs",
-    "engine:test": "node scripts/engine/test.mjs"
+    "engine:test": "node scripts/engine/test.mjs",
+    "engine:suite": "node scripts/engine/suite.mjs",
+    "engine:build": "node scripts/engine/build.mjs",
+    "engine:roundtrip": "node scripts/engine/roundtrip.mjs"
   },
   "dependencies": {
     "pomade-kit": "github:dd-voronov/pomade-kit#a89013cdbb95f431382be9d3d8e3ed42f7acd5a5",

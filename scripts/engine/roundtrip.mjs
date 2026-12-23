@@ -5,11 +5,11 @@
 // connection out, and the run fails when one was tried. `npm run build` goes first. --keep leaves the box to look at.
 
 import { cpSync, existsSync, mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { openBox } from "./box.mjs";
+import { bundle } from "./bundle.mjs";
 import { ENGINE, mainCheckout, readArgs, root } from "./tree.mjs";
 
 const args = process.argv.filter((each) => each !== "--keep");
@@ -24,16 +24,7 @@ try {
   mkdirSync(join(copy, ".."), { recursive: true });
   cpSync(built, copy, { recursive: true });
   // The script stands on helpers of the engine's own tests, so it is bundled as they are.
-  const { build } = await import(pathToFileURL(createRequire(join(ENGINE, "package.json")).resolve("vite")).href);
-  await build({
-    configFile: false,
-    root: ENGINE,
-    publicDir: false,
-    logLevel: "error",
-    resolve: { alias: { "@core": join(ENGINE, "src/core"), "@shared": join(ENGINE, "src/shared") } },
-    ssr: { noExternal: true, target: "node" },
-    build: { ssr: fileURLToPath(new URL("./roundtrip/inside.ts", import.meta.url)), outDir: join(box.dir, "script"), minify: false, target: "node22", rollupOptions: { external: ["better-sqlite3", "koffi", "typescript", "electron", "original-fs", "@grpc/grpc-js"], output: { format: "es", entryFileNames: "inside.mjs" } } },
-  });
+  await bundle({ inside: fileURLToPath(new URL("./roundtrip/inside.ts", import.meta.url)) }, join(box.dir, "script"), ["better-sqlite3", "koffi", "typescript", "@grpc/grpc-js"]);
   const watch = fileURLToPath(new URL("./roundtrip/watchNetwork.cjs", import.meta.url));
   const client = join(ENGINE, `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
   process.exitCode = await box.run(resolve(electron), ["--require", watch, join(box.dir, "script/inside.mjs"), copy, client], {

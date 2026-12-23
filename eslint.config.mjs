@@ -50,6 +50,8 @@ export default tseslint.config(
       "**/*.d.ts",
       // Infinitary's files as they are at the pin: a reference copy, never compiled or run.
       "upstream/**",
+      // Made by a script from Infinitary's files and the patches over them, with a type check of its own.
+      "engine/**",
     ],
   },
   tseslint.configs.base,

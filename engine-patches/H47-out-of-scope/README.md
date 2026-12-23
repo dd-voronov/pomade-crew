@@ -6,4 +6,4 @@
 
 **Infinitary's files it changes:** `src/core/host.ts`, `src/core/accounts/ownAccounts.ts`, `src/core/homeAccountStartup.ts`, `src/core/update/homeUpdateChecker.ts`.
 
-**Its test:** `src/core/asksNobody.test.ts`, and the round trip (`npm run engine:trip`), which lists every connection tried.
+**Its test:** `src/core/asksNobody.test.ts`, and the round trip (`npm run engine:roundtrip`), which lists every connection tried.

@@ -5,12 +5,11 @@
 // packages that can't be bundled. The native parts are for the Mac's own chip.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join, resolve } from "node:path";
 
+import { bundle } from "./bundle.mjs";
 import { installEngine } from "./install.mjs";
 import { ENGINE, root } from "./tree.mjs";
 
@@ -38,13 +37,6 @@ const SHIPPED = {
 /** Loaded only by parts Crew leaves off: the compiler of a person's panels, and an organization's collector. */
 const LEFT_OUT = ["typescript", "@grpc/grpc-js"];
 
-const listed = (folder) =>
-  readdirSync(join(ENGINE, folder))
-    .filter((name) => name.endsWith(".md") && name !== "README.md")
-    .map((name) => name.slice(0, -3))
-    .sort()
-    .map((name) => `${name}.md`);
-
 function shipPackage(out, name, keep) {
   const from = join(ENGINE, "node_modules", name);
   cpSync(from, join(out, "node_modules", name), { recursive: true, filter: (path) => path === from || keep(path.slice(from.length + 1)) });
@@ -65,35 +57,7 @@ function compileLoadSupervisor(out) {
 export async function buildEngine(out) {
   installEngine();
   rmSync(out, { recursive: true, force: true });
-  const { build } = await import(pathToFileURL(createRequire(join(ENGINE, "package.json")).resolve("vite")).href);
-  await build({
-    configFile: false,
-    root: ENGINE,
-    publicDir: false,
-    logLevel: "error",
-    define: {
-      // Files counted at build time: an installed copy has no source folder to count.
-      __FM_CONTRACT_REVISIONS__: JSON.stringify(listed("src/core/prompts/contract-revisions")),
-      __INF_CONTRACT_CHANGES__: JSON.stringify(listed("src/shared/contract-changes")),
-      // No address of Infinitary's for diagnostics.
-      "process.env.INFINITARY_BUILD_UMAMI_HOST": '""',
-      "process.env.INFINITARY_BUILD_UMAMI_WEBSITE_ID": '""',
-    },
-    resolve: { alias: { "@core": join(ENGINE, "src/core"), "@shared": join(ENGINE, "src/shared") } },
-    ssr: { noExternal: true, target: "node", external: [...Object.keys(SHIPPED), ...LEFT_OUT] },
-    build: {
-      ssr: true,
-      outDir: out,
-      emptyOutDir: false,
-      minify: false,
-      target: "node22",
-      rollupOptions: {
-        input: Object.fromEntries(Object.entries(PROGRAMS).map(([name, source]) => [name, join(ENGINE, source)])),
-        external: [...Object.keys(SHIPPED), ...LEFT_OUT, "electron", "original-fs"],
-        output: { format: "es", entryFileNames: "[name].mjs", chunkFileNames: "parts/[name]-[hash].mjs" },
-      },
-    },
-  });
+  await bundle(Object.fromEntries(Object.entries(PROGRAMS).map(([name, source]) => [name, join(ENGINE, source)])), out, [...Object.keys(SHIPPED), ...LEFT_OUT]);
   for (const [name, keep] of Object.entries(SHIPPED)) shipPackage(out, name, keep);
   cpSync(join(ENGINE, "resources"), join(out, "resources"), { recursive: true });
   compileLoadSupervisor(out);

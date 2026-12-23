@@ -71,7 +71,7 @@ index 976e839a7388a88dcec97fee11cb52d546896dce..f43739ae5793e53e8baa07c15587006c
      availableModels,
 diff --git a/src/core/routing/hostRouting.test.ts b/src/core/routing/hostRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c25a1911e8422126d4f5a6fa8ae3908b09c5c56d
+index 0000000000000000000000000000000000000000..299fb0c37284af4a5de763eafd2c3555a38d0826
 --- /dev/null
 +++ b/src/core/routing/hostRouting.test.ts
 @@ -0,0 +1,103 @@
@@ -93,7 +93,7 @@ index 0000000000000000000000000000000000000000..c25a1911e8422126d4f5a6fa8ae3908b
 +const OPUS = { provider: CLAUDE, id: "claude-opus-5-5" };
 +const FABLE = { provider: CLAUDE, id: "claude-fable-5-2" };
 +const HAIKU = { provider: CLAUDE, id: "claude-haiku-5-5" };
-+const WORK: WorkShape = { kind: "unclear", kind_source: "none" };
++const WORK: WorkShape = { kind: "implement", intelligence: "medium" };
 +
 +/** Opus at medium, Fable at high, Haiku at low, each with what is left of it. */
 +function routerWith(left: { opus: number; fable: number; haiku: number }, host?: HostRouting) {
@@ -169,7 +169,7 @@ index 0000000000000000000000000000000000000000..c25a1911e8422126d4f5a6fa8ae3908b
 +      { opus: 80, fable: 80, haiku: 80 },
 +      { ...HOST, refuses: () => refusal },
 +    );
-+    const { supervisor } = setup(fakeCrewmate(), { router });
++    const { supervisor } = setup(fakeCrewmate(), { realRouter: () => router });
 +    const place = () => supervisor.placement.routeTask("task-1", "add a row", WORK, null);
 +    await expect(place()).rejects.toThrow("Automatic starts are off.");
 +    refusal = undefined;

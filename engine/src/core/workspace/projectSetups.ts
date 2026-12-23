@@ -402,7 +402,13 @@ export class ProjectSetups {
           (checked.origin ? "direct-pr" : "local-only"),
         autonomy: autonomy ?? false,
         rigor: rigor ?? checked.hosted?.proposed.rigor ?? "standard",
-        runsOn: runsOn === undefined ? (checked.origin ? AUTOMATIC_COMPUTER : null) : runsOn,
+        runsOn: checked.hosted
+          ? null
+          : runsOn === undefined
+            ? checked.origin
+              ? AUTOMATIC_COMPUTER
+              : null
+            : runsOn,
       },
     };
     return { item, computers };

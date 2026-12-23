@@ -57,6 +57,9 @@ const CREWMATE = [
   { say: "Done." },
 ];
 
+/** Closes an id that reads as a number: the engine's lists write such a one in quotes. */
+const QUOTED = '(?:\\\\*")?';
+
 /** One group's agents. */
 function groupScript(project: string): (request: StubRequest) => Answer {
   let started = false;
@@ -75,8 +78,8 @@ function groupScript(project: string): (request: StubRequest) => Answer {
       }
       if (started || !said.includes(LINE)) return { role, say: "Noted." };
       started = true;
-      const repo = new RegExp(`([0-9a-f]{8}),${project}`).exec(said)?.[1];
-      const ask = [...said.matchAll(/([0-9a-f]{8}),\\"20/g)].at(-1)?.[1];
+      const repo = new RegExp(`([0-9a-f]{8})${QUOTED},${project}`).exec(said)?.[1];
+      const ask = [...said.matchAll(new RegExp(`([0-9a-f]{8})${QUOTED},\\\\"20`, "g"))].at(-1)?.[1];
       return {
         role,
         call: {

@@ -965,7 +965,9 @@ export class RepoRegistry {
             origin && repo.kind === "project"
               ? repo.origin
                 ? repo.runsOn
-                : AUTOMATIC_COMPUTER
+                : this.options.hostProjects
+                  ? null
+                  : AUTOMATIC_COMPUTER
               : null,
             JSON.stringify(
               changes.placementRequirements === undefined
@@ -1663,7 +1665,12 @@ export class RepoRegistry {
   }): RepoView {
     const repo = saveNewRepo(
       this.db,
-      { ...spec, id: randomUUID().slice(0, 8) },
+      {
+        ...spec,
+        id: randomUUID().slice(0, 8),
+        // A host's projects run where the host does.
+        ...(this.options.hostProjects ? { runsOn: null } : {}),
+      },
       this.options.knownHosts?.() ?? [],
     );
     this.projection?.delete(repo.id);

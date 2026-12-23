@@ -149,6 +149,24 @@ describe("a project where the host keeps the list", () => {
     expect(at.presses.size).toBe(0);
   });
 
+  it("runs a project with an address on this computer, also when it gets one later", async () => {
+    const { registry, root } = world();
+    const setUp = async (name: string, address: string | undefined) => {
+      const path = join(root, name);
+      mkdirSync(path, { recursive: true });
+      await git(path, ["init", "-q", "-b", "main"]);
+      if (address) await git(path, ["remote", "add", "origin", address]);
+      return { path, repo: (await registry.setup({ kind: "adopt", path, name })).repo };
+    };
+    const one = await setUp("one", "https://example.com/one.git");
+    expect(one.repo.origin).toBe("https://example.com/one.git");
+    expect(one.repo.runsOn).toBeNull();
+    const two = await setUp("two", undefined);
+    const later = await registry.configure(two.repo.id, { origin: "https://example.com/two.git" });
+    expect(later.origin).toBe("https://example.com/two.git");
+    expect(later.runsOn).toBeNull();
+  });
+
   it("offers no settings for a folder that stays without git", async () => {
     const at = world();
     mkdirSync(join(at.root, "recipes"));

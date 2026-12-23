@@ -7,12 +7,13 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { answerBy, connectionsTried, expect, finish, projectFolder, projects, reposOf, running, say, seen, startEngines, until, workspace } from "./place.ts";
 
+const REMOTE = "https://github.com/nora/bakery.git";
 const DAY = 24 * 60 * 60_000;
 const jumpClock = (globalThis as unknown as { jumpClock: (ms: number, stepMs: number) => Promise<{ fired: Record<string, number>; waiting: { from: string; delay: number }[] }> }).jumpClock;
 
 projectFolder("Projects/QuizLab");
 // Where the project lives is a project's own matter; the engine may ask there, and nowhere else.
-projectFolder("Projects/Bakery")("remote", "add", "origin", "https://github.com/nora/bakery.git");
+projectFolder("Projects/Bakery")("remote", "add", "origin", REMOTE);
 projects.push({ id: "p-quiz", name: "QuizLab", root: "Projects/QuizLab", groupId: "g-one" }, { id: "p-bakery", name: "Bakery", root: "Projects/Bakery", groupId: "g-two" });
 answerBy(() => ({ role: "other", say: "Noted." }));
 
@@ -29,7 +30,7 @@ const tried = connectionsTried();
 const unlike = [...new Map(tried.map((each) => [`${each.how} ${each.host} ${each.from[0]}`, each])).values()];
 say(`${tried.length} connections beyond this Mac were tried and refused${unlike.length > 0 ? ":" : ""}`);
 for (const { how, host, from } of unlike) say(`   ${how} ${host}  ${from.join("  ")}`);
-expect("none was tried but where a project lives", tried.every(({ host }) => /(^|[/.])github\.com(\/|$)/.test(host)));
+expect("none was tried but where a project lives", tried.every(({ how, host }) => how === "git" && host === REMOTE));
 
 const listens = seen("listen");
 say(`it listens at: ${listens.join(", ") || "nothing"}`);

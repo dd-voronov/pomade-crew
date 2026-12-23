@@ -110,10 +110,10 @@ index 35a93593ca0380cb89c181f8fc173f01446574e5..419267ddfe7266e1f651c4e433e22138
    // The wait before an act that cannot be taken back, which the copies on
 diff --git a/src/core/workspace/hostProjects.test.ts b/src/core/workspace/hostProjects.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3996455777f7aa83f09d794cab1165dc903f8134
+index 0000000000000000000000000000000000000000..0a37cb279f86325568aded274ca3a1f63a077133
 --- /dev/null
 +++ b/src/core/workspace/hostProjects.test.ts
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,251 @@
 +/**
 + * Projects where the host keeps the list (`HostProjects`): the first mate's
 + * card asks for a project of the host's, the press makes it there once, over a
@@ -261,6 +261,24 @@ index 0000000000000000000000000000000000000000..3996455777f7aa83f09d794cab1165dc
 +    });
 +    expect(at.told).toMatchObject([{ outcome: "added", repoId: repo?.id, work: "a quiz page" }]);
 +    expect(at.presses.size).toBe(0);
++  });
++
++  it("runs a project with an address on this computer, also when it gets one later", async () => {
++    const { registry, root } = world();
++    const setUp = async (name: string, address: string | undefined) => {
++      const path = join(root, name);
++      mkdirSync(path, { recursive: true });
++      await git(path, ["init", "-q", "-b", "main"]);
++      if (address) await git(path, ["remote", "add", "origin", address]);
++      return { path, repo: (await registry.setup({ kind: "adopt", path, name })).repo };
++    };
++    const one = await setUp("one", "https://example.com/one.git");
++    expect(one.repo.origin).toBe("https://example.com/one.git");
++    expect(one.repo.runsOn).toBeNull();
++    const two = await setUp("two", undefined);
++    const later = await registry.configure(two.repo.id, { origin: "https://example.com/two.git" });
++    expect(later.origin).toBe("https://example.com/two.git");
++    expect(later.runsOn).toBeNull();
 +  });
 +
 +  it("offers no settings for a folder that stays without git", async () => {
@@ -444,7 +462,7 @@ index 0000000000000000000000000000000000000000..096aad333e0feaa11b3ca32eeb933c62
 +  return changes?.name === undefined && changes?.path === undefined ? undefined : host?.words.fixed;
 +}
 diff --git a/src/core/workspace/projectSetups.ts b/src/core/workspace/projectSetups.ts
-index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542fb3293c4 100644
+index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..b6223e516945716dad68275f9b57c09680febf28 100644
 --- a/src/core/workspace/projectSetups.ts
 +++ b/src/core/workspace/projectSetups.ts
 @@ -25,7 +25,6 @@ import {
@@ -571,7 +589,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
          ? // A clone picked instead keeps the name and task key the card shows.
            {
              clone: {
-@@ -372,9 +396,12 @@ export class ProjectSetups {
+@@ -372,10 +396,19 @@ export class ProjectSetups {
            }
          : {}),
        proposed: {
@@ -582,11 +600,19 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
 +          (checked.origin ? "direct-pr" : "local-only"),
          autonomy: autonomy ?? false,
 -        rigor: rigor ?? "standard",
+-        runsOn: runsOn === undefined ? (checked.origin ? AUTOMATIC_COMPUTER : null) : runsOn,
 +        rigor: rigor ?? checked.hosted?.proposed.rigor ?? "standard",
-         runsOn: runsOn === undefined ? (checked.origin ? AUTOMATIC_COMPUTER : null) : runsOn,
++        runsOn: checked.hosted
++          ? null
++          : runsOn === undefined
++            ? checked.origin
++              ? AUTOMATIC_COMPUTER
++              : null
++            : runsOn,
        },
      };
-@@ -424,7 +451,13 @@ export class ProjectSetups {
+     return { item, computers };
+@@ -424,7 +457,13 @@ export class ProjectSetups {
    /** The captain's Start / Add project / Add projects: sets up each ticked row, then the Firstmate hears once. */
    async add(arg: string | undefined, answers?: readonly CardAnswer[]): Promise<void> {
      const parsed = readOffer(arg);
@@ -601,7 +627,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
      if (parsed.kind === "batch") {
        await this.addBatch(parsed.offer, answers);
        return;
-@@ -622,9 +655,13 @@ export class ProjectSetups {
+@@ -622,9 +661,13 @@ export class ProjectSetups {
      const key = specKey(choice.spec);
      this.waitingForSignIn.delete(key);
      let repo: RepoView;
@@ -616,7 +642,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
          return { outcome: "already", name: result.repo.name, repoId: result.repo.id };
        }
        repo = result.repo;
-@@ -672,8 +709,12 @@ export class ProjectSetups {
+@@ -672,8 +715,12 @@ export class ProjectSetups {
        repoId: repo.id,
        settings: setupSettingsWords(repo, this.options.devices()),
        ...(unsaved.length > 0
@@ -631,7 +657,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
      };
    }
  
-@@ -816,7 +857,7 @@ function errorText(error: unknown): string {
+@@ -816,7 +863,7 @@ function errorText(error: unknown): string {
    return error instanceof Error ? error.message : String(error);
  }
  
@@ -640,7 +666,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
  
  export type BatchSetupRow = {
    item: ProjectSetupBatchItemOffer;
-@@ -868,10 +909,11 @@ function setupFacts(
+@@ -868,10 +915,11 @@ function setupFacts(
  ): string[] {
    const { setup } = offer;
    const left = checked.leftFolder;
@@ -653,7 +679,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
      folder !== undefined
        ? [
            fact("Folder", folder, true),
-@@ -887,6 +929,9 @@ function setupFacts(
+@@ -887,6 +935,9 @@ function setupFacts(
              fact("From", NEW_PROJECT_LABEL),
              fact(`On ${HERE.this}`, "Started in your projects folder"),
            ];
@@ -663,7 +689,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
    // The project it joins (INF-4220), or the key Firstmate asked for, as the
    // check normalized it; neither, and the app derives a key.
    const into = checked.project;
-@@ -905,6 +950,8 @@ function settingRows(
+@@ -905,6 +956,8 @@ function settingRows(
    fieldName: (field: SettingField) => string,
  ): string[] {
    const { proposed } = offer;
@@ -672,7 +698,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
    // The deliveries Settings would offer this project, which are exactly the
    // suggestions `buildItemOffer` accepts, so a suggestion always arrives
    // selected and stays pickable after the captain changes it.
-@@ -934,7 +981,7 @@ function settingRows(
+@@ -934,7 +987,7 @@ function settingRows(
    // The approved sketch's order: where it runs first, then its row's settings.
    return [
      landing,
@@ -682,7 +708,7 @@ index bb41ce3ff4fde4046dee675f3fed8d7639b9e264..fa44d1823267dcfbd4f15284528b3542
        WORDS.delivery,
        fieldName(FIELDS.delivery),
 diff --git a/src/core/workspace/repoRegistry.ts b/src/core/workspace/repoRegistry.ts
-index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..d72e679aadbd7138a552c9a0bcfa62ee1e58f538 100644
+index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..bb41f4a9211a64aaf36156367d60735e3cb6cdd5 100644
 --- a/src/core/workspace/repoRegistry.ts
 +++ b/src/core/workspace/repoRegistry.ts
 @@ -114,6 +114,8 @@ export type RepoRegistryOptions = {
@@ -715,6 +741,31 @@ index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..d72e679aadbd7138a552c9a0bcfa62ee
      key?: string;
      project?: { key: string; name: string };
    } {
+@@ -935,7 +942,9 @@ export class RepoRegistry {
+             origin && repo.kind === "project"
+               ? repo.origin
+                 ? repo.runsOn
+-                : AUTOMATIC_COMPUTER
++                : this.options.hostProjects
++                  ? null
++                  : AUTOMATIC_COMPUTER
+               : null,
+             JSON.stringify(
+               changes.placementRequirements === undefined
+@@ -1608,7 +1617,12 @@ export class RepoRegistry {
+   }): RepoView {
+     const repo = saveNewRepo(
+       this.db,
+-      { ...spec, id: randomUUID().slice(0, 8) },
++      {
++        ...spec,
++        id: randomUUID().slice(0, 8),
++        // A host's projects run where the host does.
++        ...(this.options.hostProjects ? { runsOn: null } : {}),
++      },
+       this.options.knownHosts?.() ?? [],
+     );
+     this.projection?.delete(repo.id);
 diff --git a/src/shared/projectSetup.ts b/src/shared/projectSetup.ts
 index 317948c995c1ab3aad493f6ebb5ede0e9104ec06..188682750e31d15ad2607cca648ec2fccf2b9773 100644
 --- a/src/shared/projectSetup.ts

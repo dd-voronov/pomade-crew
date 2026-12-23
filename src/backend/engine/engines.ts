@@ -10,7 +10,7 @@ import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, Eng
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
-import { gitOf } from "../git.ts";
+import { type Git, gitOf } from "../git.ts";
 import { accessFolderOf } from "../projectAccess.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
@@ -56,7 +56,8 @@ export type EnginesOptions = {
   /** What an engine asks of a project's folder. */
   folders?: EngineFolders;
   /** Pomade's projects, which the engines' lists follow; without it each engine keeps a list of its own. */
-  projects?: Pick<EngineNewProjectsOptions, "git" | "host" | "list"> & {
+  projects?: Pick<EngineNewProjectsOptions, "host" | "list"> & {
+    git: EngineNewProjectsOptions["git"] & Pick<Git, "main">;
     /** Reads Pomade's groups and has the engines `follow` them. */
     follow: () => Promise<void>;
   };

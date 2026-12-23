@@ -151,7 +151,7 @@ export function readOnlyLock({ workspace, engineFolder, state, projects, git, sa
       failed = true;
       say(`the lock of the read-only projects was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (failed && !stopped) retry = setTimeout(() => void refresh(), RETRY_MS).unref();
+    if (failed) retry = setTimeout(() => void refresh(), RETRY_MS).unref();
   };
 
   /** The project whose folder, or whose worktree, `cwd` is in. */

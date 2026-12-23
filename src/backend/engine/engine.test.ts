@@ -141,7 +141,7 @@ describe("the engines of the groups", () => {
     const quizlab = { id: "p-1", name: "QuizLab", root: "Projects/QuizLab" };
     mkdirSync(join(workspace, quizlab.root), { recursive: true });
     const asked: string[] = [];
-    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
+    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined), main: () => Promise.reject(new Error("no work goes on here")) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
     const { engines, starts } = standIn(undefined, { projects }, (dataDir, request) => {
       asked.push(`${dataDir.includes("g-quiz") ? "quiz" : "shop"} ${request}`);
       return request === "inf:repos:list" ? [] : { repo: { id: "r", name: "QuizLab", path: join(workspace, quizlab.root), kind: "project", delivery: "local-only" } };

@@ -39,6 +39,13 @@ const byCrew = (date: string): NodeJS.ProcessEnv => ({
 
 const same = (a: FileState["blob"], b: FileState["blob"]): boolean => a?.hash === b?.hash && a?.mode === b?.mode;
 
+const NAMED = 5;
+/** The files of `git status --porcelain -z`; the old name of a renamed one is an entry with no state before it. */
+const namesOf = (changed: readonly string[]): string => {
+  const paths = changed.flatMap((entry) => (/^[ A-Z?!]{2} (.+)$/s.exec(entry)?.[1] ?? []));
+  return `${paths.slice(0, NAMED).join(", ")}${paths.length > NAMED ? ` and ${paths.length - NAMED} more` : ""}`;
+};
+
 /** The files of a commit by their paths. */
 export async function filesAt(worktree: string, commit: string): Promise<Map<string, NonNullable<FileState["blob"]>>> {
   const files = new Map<string, NonNullable<FileState["blob"]>>();
@@ -61,7 +68,7 @@ export async function crewCommit(worktree: string, head: string, files: readonly
   try {
     // Untracked files are looked for whatever the project's settings say.
     const changed = entries(await git(worktree, ["status", "--porcelain", "-z", "--untracked-files=normal"]));
-    if (changed.length > 0) return { ok: false, cause: "busy", reason: `${worktree} has uncommitted work.` };
+    if (changed.length > 0) return { ok: false, cause: "busy", reason: `${worktree} has uncommitted work: ${namesOf(changed)}.` };
     if ((await git(worktree, ["rev-parse", "--symbolic-full-name", "HEAD"])).toString().trim() === "HEAD") return { ok: false, cause: "busy", reason: `${worktree} is on no branch.` };
     const now = await commitOf(worktree, "HEAD");
     const commit = await made(worktree, index, head, files, message);

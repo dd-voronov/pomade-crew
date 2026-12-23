@@ -70,6 +70,9 @@ export const clearedLanding = (landing: EngineLanding, { refusal }: Pick<Clearin
   },
 });
 
+/** A file the crewmate made only to hand something to the app must not be committed for this. */
+const TRY_AGAIN = "Commit what belongs to the change, move every other file out of the worktree, and try again.";
+
 export function engineClearing({ state, workspace, git }: EngineClearingOptions): Clearing {
   const paths = pathsIn(workspace);
   const fileOf = (repo: string, branch: string): string => join(state, `${createHash("sha256").update(`${repo}\0${branch}`).digest("hex").slice(0, 24)}.json`);
@@ -141,7 +144,7 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
       const missing = owed.filter(({ path, hash }) => there.get(path)?.hash !== hash);
       if (missing.length > 0) {
         const made = await putFilesBack(worktree, head, missing);
-        if (!made.ok) throw new Error(`Crew could not put back the files the captain wants in your branch. ${made.reason} Commit your work and try again.`);
+        if (!made.ok) throw new Error(`Crew could not put back the files the captain wants in your branch. ${made.reason} ${TRY_AGAIN}`);
         head = made.head;
       }
       // Read anew at each write: the Owner may have chosen meanwhile.
@@ -163,7 +166,7 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
         put(known);
       },
     });
-    if (!taken.ok) throw new Error(taken.why === "look" ? `Crew could not check the branch for copies of private files, and goes on with none it has not checked. ${taken.reason}` : `The branch has copies of private files, and Crew could not take them out. ${taken.reason} Commit your work and try again.`);
+    if (!taken.ok) throw new Error(taken.why === "look" ? `Crew could not check the branch for copies of private files, and goes on with none it has not checked. ${taken.reason}` : `The branch has copies of private files, and Crew could not take them out. ${taken.reason} ${TRY_AGAIN}`);
     if (work.published) await foldHistory(work, taken.head, known.putBack);
     if (isLeaving || (known.putBack ?? []).length > 0) {
       const [main, there] = [await filesAt(worktree, taken.from), await filesAt(worktree, taken.head)];

@@ -142,6 +142,8 @@ export const ENGINE_PARTS = `
   .inf-asks-buttons dd { margin: 0; color: var(--fg-2); }
   .inf-asks-buttons > div { display: contents; }
 
+  /* The short options of a setting stand in one line as far as they fit. */
+  fieldset > .inf-row { flex-wrap: wrap; }
   /* The box that lets an ask through stands in its row's corner, and is no option row of a question. */
   .inf-ask .inf-ask-head > .inf-ask-out { margin: 0; padding: 0; border: 0; background: none; }
   .inf-ask-head > .inf-ask-out > input { float: none; margin: 0; }

@@ -1,6 +1,6 @@
 // The engine's work on main as one commit, on a real repository, with the landing cut off at every step.
 
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, test } from "vitest";
@@ -26,7 +26,7 @@ async function world() {
   const start = (merge: GitWorld["git"]["merge"] = at.git.merge) => engineLanding({ state, say: (words) => said.push(words), git: { ...at.git, merge }, busyMs: 1500 });
   const work: EngineWork = { repoDir: repo, branch: TIMER, into: "main", head, title: "Add a timer", message: STORY };
   const count = (): number => Number(run(["rev-list", "--count", "main"]));
-  const notes = (): string[] => readdirSync(state);
+  const notes = (): string[] => (existsSync(state) ? readdirSync(state) : []);
   return { ...at, worktree, head, from, state, said, start, work, count, notes };
 }
 
@@ -172,9 +172,8 @@ describe("work that can't land leaves everything as it was", () => {
 
   test("a conflict names the files, before main's folder is touched", async () => {
     const at = await world();
-    const { start, work, repo, commit, run, state } = at;
+    const { start, work, repo, commit, run } = at;
     const from = commit(repo, "timer.md", "Other\n");
-    mkdirSync(state, { recursive: true });
     await expect(start(cut).land(work)).rejects.toThrow("The branch and main changed the same lines of timer.md.");
     expect(run(["status", "--porcelain"])).toBe("");
     nothingMoved({ ...at, from });

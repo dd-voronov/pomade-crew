@@ -113,8 +113,9 @@ describe("a merge the first mate names a direction for", () => {
   });
 
   it("is refused under a line of another project, of another matter, that keeps merges, and under one that is gone", () => {
-    expect(under(saved("Merge docs without asking.", { reach: { to: "project", name: "QuizLab", path: project() } }))).toBeUndefined();
-    expect(under(saved("Merge docs without asking.", { reach: { to: "project", name: "QuizLab", path: project() } }), { project: join(workspace, "apps/bakery") })).toContain("not for this task's project");
+    const quizlab = saved("Merge docs without asking.", { reach: { to: "project", name: "QuizLab", path: project() } });
+    expect(under(quizlab)).toBeUndefined();
+    expect(under(quizlab, { project: join(workspace, "apps/bakery") })).toContain("not for this task's project");
     expect(under(saved("Keep questions short."))).toContain("does not speak of merges");
     expect(under(saved("Merges are my call."))).toContain("keeps merges for the captain");
     expect(under("nowhere")).toContain("no direction d:nowhere exists now");

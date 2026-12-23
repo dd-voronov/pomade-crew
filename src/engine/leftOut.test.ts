@@ -98,7 +98,7 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
   // The first mate's, and those a crewmate's tools are built from.
   const all = [...named("src/core/session/tools.ts", /\{ name: "(\w+)", module: /g), ...named("src/core/axi/appToolRegistry.ts", /\btool: "(\w+)"/g), ...named("src/core/pi/crewmateTaskTools.ts", /^ {4,6}name: "([a-z_]+)"/gm),
     // Their code names them by a constant.
-    "web_search", "generate_image"];
+    "web_search", "generate_image", "read_project_file", "search_project"];
   expect(listed(tools)).toEqual(has(LEFT_OUT.tools, all));
   const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox", "pomade-crew-browser"].includes(name));
   expect(listed(commands)).toEqual(has(LEFT_OUT.commands, launchers));

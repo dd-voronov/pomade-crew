@@ -29,33 +29,22 @@ export type Doing = {
   cutOff: boolean;
   /** Its crew has news that only the Owner's next act takes to it. */
   newsWaits: boolean;
-  /** A new conversation is on its way: the one there is writes its summary, the new one opens, or both wait for the Owner's next act. */
-  fresh?: "summary" | "opens" | "held" | undefined;
-  /** Why the last Start fresh came to nothing. */
-  notFresh?: string | undefined;
 };
 
-export function doingWords({ known, state, opening, cutOff, newsWaits, fresh, notFresh }: Doing): string {
-  if (fresh === "opens") return "starting a new conversation";
-  if (fresh === "summary") return "writing a summary for a new conversation";
+export function doingWords({ known, state, opening, cutOff, newsWaits }: Doing): string {
   if (opening) return "starting";
   const doing = cutOff ? "cut off when Pomade quit" : state !== undefined ? DOING[state] : known ? "not running" : "starts with your first message";
-  if (fresh === "held") return `${doing} · starts fresh with your next message`;
-  const words = newsWaits ? `${doing} · reads the news of its crew with your next message` : doing;
-  return notFresh === undefined ? words : `${words} · did not start fresh: ${notFresh}`;
+  return newsWaits ? `${doing} · reads the news of its crew with your next message` : doing;
 }
 
 /** Before why it has not got what sends it on, for the Owner. */
 export const NOT_SENT_ON = "The first mate was not sent on yet.";
 
-/** Why what comes meanwhile has not gone. */
-export const FRESH_WAITS = "It goes to the new conversation, once the first mate has written its summary.";
-
 export const MATE_REFUSALS = {
   blank: "The message is blank.",
   tooLong: (most: number): string => `The message is longer than ${most} characters. Put the long part in a file and name the file.`,
   noGroup: "Pomade does not have this group any more.",
-  nothingToFold: "The first mate has no conversation to start fresh from yet.",
-  freshAlready: "The first mate is starting a new conversation already.",
+  nothingToEnd: "The first mate has no conversation to put away yet.",
+  onTurn: "The first mate is in the middle of a turn. Try again when it is done.",
   noPomade: "Crew is not connected to Pomade. Try again in a moment.",
 } as const;

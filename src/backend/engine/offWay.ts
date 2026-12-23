@@ -1,26 +1,33 @@
 // The other way the crew can work, as a screen that asks for one of its cards or tasks hears of it: a tab left from that
 // way says that its card is kept, and not that it is gone.
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import type { ApiHandler } from "pomade-kit/sdk";
 
 import { CARD_METHODS, type MissingAnswer } from "../../cards/api.ts";
 import type { Sessions } from "../../engine/api.ts";
 import { SCREEN_METHODS } from "../../tasks/onScreen.ts";
+import { CARD_FILE_END, cardFiles } from "../cardFiles.ts";
 import { asJson, neededText, paramsOf } from "../params.ts";
+import { taskFiles } from "../taskFiles.ts";
+import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 
 export const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 
-/** Which way that is off has a card or a task, by the id the call gives, or may have it. */
+/** Which way that is off has a card or a task, by the id the call gives. */
 export type OffWay = { card: (cardId: string) => Sessions | undefined; task: (task: string) => Sessions | undefined };
 
-/** With the crew in terminals: only an engine can read what is in the engines' data. */
-export const ownMayHave = (workspace: string): OffWay => {
-  const may = (): Sessions | undefined => (existsSync(join(workspace, ENGINES_FOLDER)) ? "own" : undefined);
-  return { card: may, task: may };
-};
+/** With the crew in terminals: what the files of its own sessions have, open or closed. */
+export function ownHas(workspace: string): OffWay {
+  const cards = cardFiles(join(workspace, OWN_CARDS_FOLDER));
+  const tasks = taskFiles(join(workspace, OWN_TASKS_FOLDER));
+  return {
+    card: (cardId) => (cards.paths().some((path) => path.endsWith(`/${cardId}${CARD_FILE_END}`)) ? "own" : undefined),
+    // A folder's name is the task's key and id.
+    task: (task) => (tasks.folders().some((folder) => folder.endsWith(`-${task}`) || basename(folder).toLowerCase().startsWith(`${task.toLowerCase()}-`)) ? "own" : undefined),
+  };
+}
 
 /** `handlers` whose `missing` says which way that is off has it. */
 export function tellingOffWay(handlers: Record<string, ApiHandler>, off: OffWay): Record<string, ApiHandler> {

@@ -10,6 +10,8 @@ import type { Engine } from "../../engine/contract.ts";
 import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
 import type { Group } from "../../groups/api.ts";
 import { MATE_METHODS, type MateSend, type PastConversations } from "../../mates/api.ts";
+import type { Conversations } from "../mates/conversations.ts";
+import { MATE_REFUSALS } from "../../mates/words.ts";
 import { sessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
@@ -28,6 +30,10 @@ export type SessionViewOptions = {
   engineOf: (groupId: string) => RunningEngine | undefined;
   /** The groups whose engines run, and whether others are still to come. */
   engines: () => { running: string[]; starting: boolean };
+  /** The conversations with first mates that are written down, of both ways of working. */
+  written: Pick<Conversations, "list" | "sessions">;
+  /** The Owner started the first mate of the group fresh. */
+  ended: (groupId: string) => void;
   say: (words: string) => void;
 };
 export type SessionView = {
@@ -94,7 +100,7 @@ function filesIn(params: JsonValue): SessionFile[] {
 }
 const isUnknown = (error: unknown): boolean => error instanceof Error && error.message.startsWith("Unknown task");
 
-export function sessionView({ workspace, engineOf, engines, say }: SessionViewOptions): SessionView {
+export function sessionView({ workspace, engineOf, engines, written, ended, say }: SessionViewOptions): SessionView {
   let pomade: Pick<HostClient, "events"> | undefined;
   /** The sessions read lately, by group and lane: when last, and the word of a change that is on its way. */
   const watched = new Map<string, { at: number; telling?: NodeJS.Timeout }>();
@@ -190,9 +196,13 @@ export function sessionView({ workspace, engineOf, engines, say }: SessionViewOp
     }
     return { status: starting ? "starting" : "missing" };
   };
-  const past = (groupId: string): PastConversations => ({
-    conversations: (engineOf(groupId)?.engine.sessions.mate.past() ?? []).map(({ id, ...times }) => ({ path: "", session: id, ...times })),
-  });
+  /** One that is written down has its summary there; any other is read from the engine. */
+  const past = (groupId: string): PastConversations => {
+    const { mate } = engineOf(groupId)?.engine.sessions ?? {};
+    const inFiles = written.sessions(groupId);
+    const others = (mate?.past() ?? []).filter(({ id }) => !inFiles.includes(id)).map(({ id, ...times }) => ({ path: "", session: id, ...times }));
+    return { conversations: [...written.list(groupId, mate?.present()), ...others].sort((a, b) => b.endedAt - a.endedAt) };
+  };
 
   const asPicture = (found: { mimeType?: string; data?: string } | null): SessionPicture | null => (found?.data !== undefined && found.mimeType !== undefined ? { type: found.mimeType, data: found.data } : null);
   const picture = async (key: SessionKey, ref: string): Promise<SessionPicture | null> => {
@@ -231,8 +241,11 @@ export function sessionView({ workspace, engineOf, engines, say }: SessionViewOp
       [MATE_METHODS.past]: (params) => Promise.resolve(past(textIn(params, "groupId")) as unknown as JsonValue),
       [MATE_METHODS.fresh]: async (params) => {
         const key = { groupId: textIn(params, "groupId"), lane: MATE_LANE };
-        const done: MateSend = (await running(key).engine.sessions.mate.fresh()) ? { status: "done" } : { status: "refused", reason: "The first mate is in the middle of a turn. Try again when it is done." };
-        if (done.status === "done") tell(nameOf(key.groupId, key.lane), key);
+        const done: MateSend = (await running(key).engine.sessions.mate.fresh()) ? { status: "done" } : { status: "refused", reason: MATE_REFUSALS.onTurn };
+        if (done.status === "done") {
+          ended(key.groupId);
+          tell(nameOf(key.groupId, key.lane), key);
+        }
         return done as unknown as JsonValue;
       },
       [SESSION_METHODS.read]: serve((key, params) => read(key, fields(params).held === undefined ? undefined : textIn(params, "held"))),

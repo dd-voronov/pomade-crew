@@ -6,26 +6,25 @@ import { answerFold } from "./foldCli.ts";
 import { type Call, Unreachable } from "./line.ts";
 
 const caller = { tabId: "tab-1", projectId: "__workspace__" };
-const input = () => Promise.resolve('{"session_id":"m-1","compact_summary":"<analysis>Hm.</analysis>\\n<summary>\\nAll of it.\\n</summary>"}');
 
 describe("pomade-crew-fold", () => {
-  it("prints what Crew answers, and hands over the summary once it is written", async () => {
+  it("prints what Crew answers", async () => {
     const asked: unknown[] = [];
     const connect = () => Promise.resolve<Call>((method, params) => Promise.resolve({ text: `${asked.push([method, params])}` }));
-    expect(await answerFold(["after"], { caller, connect }, input)).toEqual({ exitCode: 0, stdout: "1" });
-    await answerFold(["done"], { caller, connect }, input);
+    expect(await answerFold(["after"], { caller, connect })).toEqual({ exitCode: 0, stdout: "1" });
+    await answerFold(["done"], { caller, connect });
     expect(asked).toEqual([
       ["mates.fold", { caller, moment: "after" }],
-      ["mates.fold", { caller, moment: "done", summary: "All of it." }],
+      ["mates.fold", { caller, moment: "done" }],
     ]);
   });
 
   it("never fails, and gives the instructions also when Crew cannot be asked", async () => {
     const connect = () => Promise.reject(new Unreachable("Pomade is not open"));
-    expect(await answerFold(["before"], { caller, connect }, input)).toEqual({ exitCode: 0, stdout: FIRSTMATE_SUMMARY_INSTRUCTIONS });
-    expect(await answerFold(["after"], { caller, connect }, input)).toEqual({ exitCode: 0, stdout: "" });
-    expect(await answerFold(["done"], { caller, connect }, () => Promise.resolve("no json"))).toEqual({ exitCode: 0, stdout: "" });
-    expect(await answerFold(["before"], { caller: undefined, connect }, input)).toEqual({ exitCode: 0, stdout: "" });
+    expect(await answerFold(["before"], { caller, connect })).toEqual({ exitCode: 0, stdout: FIRSTMATE_SUMMARY_INSTRUCTIONS });
+    expect(await answerFold(["after"], { caller, connect })).toEqual({ exitCode: 0, stdout: "" });
+    expect(await answerFold(["done"], { caller, connect })).toEqual({ exitCode: 0, stdout: "" });
+    expect(await answerFold(["before"], { caller: undefined, connect })).toEqual({ exitCode: 0, stdout: "" });
   });
 });
 

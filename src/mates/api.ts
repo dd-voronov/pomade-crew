@@ -8,7 +8,7 @@ export const MATE_METHODS = {
   read: "mates.read",
   /** `MateSendRequest` → `MateSend`: the Owner's message, kept and on its way. */
   send: "mates.send",
-  /** `MateRequest` → `MateSend`: a new conversation from a summary the one there is writes. */
+  /** `MateRequest` → `MateSend`: the conversation there is ends and is put away; the next message begins another, which knows nothing of it. */
   fresh: "mates.fresh",
   /** `MateRequest` → `PastConversations`. */
   past: "mates.past",
@@ -48,6 +48,6 @@ export type PastConversations = { conversations: PastConversation[] };
 
 /** Before a conversation folds, after it did, and once its summary is written. */
 export type FoldMoment = "before" | "after" | "done";
-export type FoldRequest = { caller: Caller; moment: FoldMoment; summary?: string };
+export type FoldRequest = { caller: Caller; moment: FoldMoment };
 /** What the folding conversation is given to read. Blank in a terminal that is no first mate's. */
 export type FoldAnswer = { text: string };

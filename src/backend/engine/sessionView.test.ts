@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
 import type { EngineSessions } from "../../engine/contract.ts";
+import type { PastConversation } from "../../mates/api.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 import { sessionView } from "./sessionView.ts";
 
@@ -23,14 +24,16 @@ function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIO
     "inf:task:interrupt": { ok: true },
   };
   const said: string[] = [];
+  const ended: string[] = [];
+  const inFiles = new Map<string, PastConversation>();
   const ask = (request: string, args: readonly unknown[]): Promise<unknown> => {
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions } } : undefined), engines: () => ({ running: [GROUP.id], starting }), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (groupId) => void ended.push(groupId), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
-  return { view, asked, said, call, read };
+  return { view, asked, said, ended, inFiles, call, read };
 }
 
 describe("a crewmate's session", () => {
@@ -114,8 +117,18 @@ describe("a first mate's session", () => {
     expect(await stand(undefined, sessions).call("mates.past", { groupId: "g-quiz" })).toEqual({ conversations: [{ path: "", session: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] });
   });
 
+  it("is there once when it was written down too: the file, which has its summary, among those of the other way", async () => {
+    const { call, inFiles } = stand(undefined, { ...sessions, mate: { ...sessions.mate, past: () => [{ id: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }, { id: "s-older", startedAt: 0, endedAt: 1, about: "Hello" }] } });
+    inFiles.set("s-old", { path: "groups/g-quiz/conversations/a.md", startedAt: 1, endedAt: 2, about: "Plan the shelf" });
+    inFiles.set("m-1", { path: "groups/g-quiz/conversations/b.md", startedAt: 3, endedAt: 4, about: "In a terminal" });
+    const { conversations } = (await call("mates.past", { groupId: "g-quiz" })) as { conversations: PastConversation[] };
+    expect(conversations.map(({ path, session, about }) => [path, session, about])).toEqual([["groups/g-quiz/conversations/b.md", undefined, "In a terminal"], ["groups/g-quiz/conversations/a.md", undefined, "Plan the shelf"], ["", "s-older", "Hello"]]);
+  });
+
   it("starts a new conversation, and not in the middle of a turn", async () => {
-    expect(await stand(undefined, sessions).call("mates.fresh", { groupId: "g-quiz" })).toEqual({ status: "done" });
+    const { call, ended } = stand(undefined, sessions);
+    expect(await call("mates.fresh", { groupId: "g-quiz" })).toEqual({ status: "done" });
+    expect(ended).toEqual(["g-quiz"]);
     const busy = { ...sessions, mate: { ...sessions.mate, fresh: () => Promise.resolve(false) } };
     expect(await stand(undefined, busy).call("mates.fresh", { groupId: "g-quiz" })).toMatchObject({ status: "refused" });
   });

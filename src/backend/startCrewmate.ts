@@ -103,6 +103,8 @@ export type Starts = {
   startFiled(asked: FiledTask): Promise<StartAnswer>;
   /** Whether a start of this task is on its way: until it has come about or is undone nothing changes the task. */
   isStarting(id: string): boolean;
+  /** The tasks whose start is on its way: noted, and their crewmate has no tab on record yet. */
+  underWay(): Pick<TaskRecord, "id" | "key" | "title" | "projectId" | "groupId">[];
   /** The folder of every task and of every start on its way: a new task's number is taken among them. */
   taskFolders(): string[];
   /** Finishes or undoes every start that was cut short. */
@@ -581,6 +583,7 @@ export function crewmateStarts({ files, index, state, workspace, git, pullReques
     taskFolders,
     start,
     isStarting,
+    underWay: () => [...pending.values()],
     async startFiled(asked) {
       const { task } = asked;
       const waits = queue.why(taskFolderOf(task));

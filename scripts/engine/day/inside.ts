@@ -3,6 +3,7 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { answerText, beginAnthropicStream, finishAnthropicStream, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import type { BringBackAnswer, KeptWorkAnswer } from "../../../src/engine/workApi.ts";
@@ -10,21 +11,27 @@ import type { ScreenTask } from "../../../src/tasks/onScreen.ts";
 import { expect, failures, say } from "../parts/report.ts";
 import { writeUsedUp } from "../parts/standIn.ts";
 import { dayScript, type Work } from "./agents.ts";
-import { endOfDay } from "./end.ts";
-import { api, ask, bakeryOnGitHub, box, buttonOf, call, cardsIn, close, crash, folderOf, git, github, gitOr, type GroupId, now, pass, pomade, press, start, stop, until, wholeLog } from "./world.ts";
+import { copiesOf, endOfDay } from "./end.ts";
+import { api, ask, bakeryOnGitHub, box, buttonOf, call, cardsIn, close, crash, folderOf, git, github, gitOr, type GroupId, GROUPS, now, pass, pomade, press, start, stop, until, wholeLog } from "./world.ts";
 import { BAGS, BREAD, COLOUR, DRAFT, FINDING, GREETING, GUIDE, LIST, LIST_CARD, SCORE, SEEDS, SHELF, SHELF_CARD, SIGN, TIMER, WATER, WORKS } from "./works.ts";
 
 const [killedAfter = "0"] = process.argv.slice(5);
+const HOUR = 60;
 const LAST = join(box, "last-steps.jsonl");
 
 /** What was asked of the model and answered, for a look at a failure. */
 const trace: string[] = [];
 const answerOf = dayScript(WORKS, FINDING);
-/** Until when the allowance is used up; the one crewmate that meets it is that of the seeds. */
+/** Until when the account's allowance is used up, for whoever asks. The first request of the seeds' crewmate uses it up, and is kept open until the Owner has said all of that step. */
 let spentUntil = 0;
-api.answer((request, res) => {
+let mayRunOut = false;
+api.answer(async (request, res) => {
   const answer = answerOf(request);
-  if (now() < spentUntil && answer.role.startsWith("crewmate")) {
+  if (spentUntil === 0 && answer.role.endsWith(SEEDS.title)) {
+    while (!mayRunOut) await wait(50);
+    spentUntil = now() + 2 * HOUR * 60_000;
+  }
+  if (now() < spentUntil) {
     trace.push(JSON.stringify({ role: answer.role, refused: "used up" }));
     return writeUsedUp(res, spentUntil);
   }
@@ -50,7 +57,6 @@ const isUp = (group: GroupId, title: string, button: RegExp) => until(`the card 
 const closed = (group: GroupId, work: Work, minutes?: number) => until(`“${work.title}” is closed`, async () => (await taskOf(group, work))?.status === "done", minutes);
 const NOTE = /Got it|Done/;
 const MERGE = /^merge/;
-const HOUR = 60;
 
 const DAY: DayStep[] = [
   ["the Owner asks for a timer, and for a list in the project without git", async () => {
@@ -148,11 +154,12 @@ const DAY: DayStep[] = [
   }],
 
   ["the allowance is used up as the Owner asks for the seeds, and a sign in the other group waits for them", async () => {
-    spentUntil = now() + 2 * HOUR * 60_000;
     await tell("g-home", SEEDS.words);
-    await until("the seeds' crewmate met the limit", () => trace.some((line) => line.includes("used up")));
+    await until("the seeds are a task", async () => (await taskOf("g-home", SEEDS)) !== undefined);
     await tell("g-apps", `After ${(await taskOf("g-home", SEEDS))?.key} of Home, ${SIGN.words}`);
-    await until("the sign waits", async () => (await taskOf("g-apps", SIGN)) !== undefined && pomade.workingAgents.length === 0);
+    await until("the sign is a task, and only the seeds' crewmate asks", async () => (await taskOf("g-apps", SIGN)) !== undefined && api.openRequests() === 1);
+    mayRunOut = true;
+    await until("the seeds' crewmate met the limit", () => spentUntil > 0 && pomade.workingAgents.length === 0);
   }],
   ["the allowance is back, and the seeds are up", () => until("the seeds are up", async () => (await buttonOf("g-home", SEEDS.title, MERGE)) !== undefined && pomade.workingAgents.length === 0, 3 * HOUR)],
   ["the Owner merges the seeds", async () => {
@@ -182,6 +189,7 @@ const DAY: DayStep[] = [
     await landed("Garden", "bags.md", "Blue");
     for (const work of [SEEDS, BAGS]) await closed("g-home", work);
     for (const work of [SHELF, SIGN]) await closed("g-apps", work);
+    await until("no task has a working copy any more", () => GROUPS.every(({ id }) => copiesOf(id).length === 0) && pomade.workingAgents.length === 0);
   }],
 ];
 

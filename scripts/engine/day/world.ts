@@ -183,6 +183,8 @@ const isQuiet = (): boolean => api.openRequests() === 0 && pomade.workingAgents.
 const STILL_MS = 1200;
 /** Looks until it holds. While nobody works, minutes pass, `minutes` of them at most. Gives how many did. */
 export async function until(what: string, look: () => Promise<boolean> | boolean, minutes = 20): Promise<number> {
+  // Where hours are to pass, they do in larger steps.
+  const step = minutes > 60 ? 10 : 1;
   let passed = 0;
   let still = Date.now();
   let asked = api.requests.length;
@@ -198,8 +200,8 @@ export async function until(what: string, look: () => Promise<boolean> | boolean
     }
     if (Date.now() - still > STILL_MS) {
       if (passed >= minutes || Date.now() > end) break;
-      await pass(1);
-      passed++;
+      await pass(step);
+      passed += step;
       still = Date.now() - STILL_MS / 2;
     }
     if (Date.now() > end) break;

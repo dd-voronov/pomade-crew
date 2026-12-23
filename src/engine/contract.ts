@@ -53,25 +53,41 @@ export type EngineDirections = {
   words: string;
 };
 
-/** A lane that waits for the Owner after a restart: a crewmate's task, or `firstmate`. */
+/** How the Owner keeps a lane still: its turn ended after the present step, or at once with all it had running. */
+export type LaneHeld = "paused" | "stopped";
+
+/** A lane that waits for the Owner: a crewmate's task, or `firstmate`. */
 export type WaitingLane = {
   lane: string;
   title?: string;
   /** Crew stopped under its turn twice in a row: "Continue all" leaves it out, its own Continue does not. */
   crashed: boolean;
+  /** The Owner paused or stopped it; absent, it waits since a restart. */
+  held?: LaneHeld;
+  /** Its turn has not ended yet. */
+  ending?: true;
 };
 
-/** What of a group's work waits for the Owner after a restart. Crew decides and remembers; the engine asks before it starts anything. */
+/**
+ * What of a group's work waits for the Owner: after a restart, or because they paused or stopped it. Crew decides and
+ * remembers; the engine asks before it starts anything.
+ */
 export type RestartHold = {
   /** The engine starts, and these are its lanes: `firstmate`, and each task that is not closed. */
   begin: (lanes: readonly string[]) => void;
   holds: (lane: string) => boolean;
+  /** For a lane that is held: the Owner's own pause or stop, or undefined for a restart's. */
+  heldAs?: (lane: string) => LaneHeld | undefined;
   /** The Owner wrote to this one, or answered its card. */
   release: (lane: string) => void;
   attach: (engine: {
     /** Sets going what was just released: one lane, or all. */
     goOn: (lane?: string) => void;
     waiting: () => WaitingLane[];
+    /** `firstmate`, and each task that is not closed. */
+    lanes: () => string[];
+    /** Ends the crewmates' turns on lanes just held. The first mate's own turn is short, and ends by itself. */
+    halt: (lanes: readonly string[], as: LaneHeld) => void;
   }) => void;
 };
 
@@ -99,6 +115,25 @@ export type EngineLanding = {
   landed: (repoDir: string) => Promise<EngineLanded[]>;
 };
 
+/** What goes on in an engine at the moment. */
+export type EngineAtWork = {
+  /** Who is in mid-turn: `firstmate`, or a task's crewmate with its project's folder. */
+  turns: { lane: string; project?: string }[];
+  /** A crewmate's command goes on between its turns. */
+  background: boolean;
+};
+
+/** What Crew adds to the looks that keep a waiting crewmate's cache warm. */
+export type EngineLooks = {
+  /** Also while it waits for the Owner's answer. */
+  forCaptain: boolean;
+  /** None while a limit of the account is used to this share of one. */
+  restAtUse: number;
+};
+
+/** Hears of each `claude` the engine starts, by its process id, from its start to its exit. */
+export type EnginePrograms = { began: (pid: number) => void; ended: (pid: number) => void };
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -117,6 +152,11 @@ export type EngineStart = {
   directions?: EngineDirections;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
+  /** Hears who works whenever that changed, and once at the start. */
+  atWork?: (now: EngineAtWork) => void;
+  /** Without it a crewmate has looks only while it waits for a time. */
+  quietLooks?: EngineLooks;
+  programs?: EnginePrograms;
 };
 
 /** What the engine asks of a project's folder, by its path. Each answer is a sentence an agent reads, or undefined. */

@@ -1,8 +1,10 @@
 import { fileURLToPath } from "node:url";
+import { hostPrograms } from "@core/hostPrograms";
 import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
+import { tellAtWork } from "./atWork";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewPolicy } from "./policy";
@@ -22,6 +24,9 @@ export const startEngine: StartEngine = async ({
   restartHold,
   landing,
   folders,
+  atWork,
+  quietLooks,
+  programs,
 }) => {
   readyProcess(claudeFolder);
   const own = new OwnCore();
@@ -31,6 +36,7 @@ export const startEngine: StartEngine = async ({
     onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
   };
   const core: Core = await own.run(async () => {
+    hostPrograms.set(programs);
     firstStart(dataDir, claudeFolder);
     const host = crewHost({
       dataDir,
@@ -41,6 +47,7 @@ export const startEngine: StartEngine = async ({
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(folders ? { folders } : {}),
+      ...(quietLooks ? { quietLooks } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },
@@ -48,6 +55,7 @@ export const startEngine: StartEngine = async ({
     );
   });
   const { services, events, dispatch } = core;
+  const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>
       own.run(() => ({
@@ -59,6 +67,9 @@ export const startEngine: StartEngine = async ({
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
-    stop: () => own.run(() => core.dispose()),
+    stop: () => {
+      noMoreWork?.();
+      return own.run(() => core.dispose());
+    },
   };
 };

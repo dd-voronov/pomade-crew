@@ -1,0 +1,44 @@
+diff --git a/src/core/claude/claudeClientProcess.ts b/src/core/claude/claudeClientProcess.ts
+index 6598a29f7ae56a7108a4f5737f9d11b4261d7c4f..a0173633034cfd30a954b029e8942b6100a07055 100644
+--- a/src/core/claude/claudeClientProcess.ts
++++ b/src/core/claude/claudeClientProcess.ts
+@@ -1,5 +1,6 @@
+ import { type ChildProcess, spawn } from "node:child_process";
+ import type { Options } from "@anthropic-ai/claude-agent-sdk";
++import { tellHostOf } from "../hostPrograms";
+ import { processRoots } from "../placed/processRoots";
+ import { asTaskProgram } from "../taskPrograms";
+ 
+@@ -74,6 +75,7 @@ export function claudeClientSpawn(input: {
+       stdio: ["pipe", "pipe", "pipe"],
+     });
+     input.exit?.watch(child);
++    tellHostOf(child);
+     if (input.owner !== undefined && child.pid) {
+       const release = processRoots.add(child.pid, input.owner, true);
+       child.once("exit", release);
+diff --git a/src/core/hostPrograms.ts b/src/core/hostPrograms.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..16fb43ab0809483b60e601d80a77a4770f495331
+--- /dev/null
++++ b/src/core/hostPrograms.ts
+@@ -0,0 +1,19 @@
++import type { ChildProcess } from "node:child_process";
++import { OwnCoreValue } from "./ownCore";
++
++/**
++ * A host that ends what outlives the core hears of each Claude client, by its
++ * process id, from its start to its exit. The shell jobs have a record of
++ * their own (`JobManager`).
++ */
++export type HostPrograms = { began(pid: number): void; ended(pid: number): void };
++
++export const hostPrograms = new OwnCoreValue<HostPrograms>();
++
++export function tellHostOf(child: ChildProcess): void {
++  const { pid } = child;
++  const programs = hostPrograms.get();
++  if (pid === undefined || !programs) return;
++  programs.began(pid);
++  child.once("exit", () => programs.ended(pid));
++}

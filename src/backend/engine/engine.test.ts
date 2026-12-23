@@ -126,6 +126,24 @@ describe("the engines of the groups", () => {
     expect(held()).toEqual([false, false, false, false]);
   });
 
+  it("pauses and stops one lane, a group or all, and says when there is none", async () => {
+    const { engines, starts } = standIn(({ restartHold }) => {
+      restartHold?.begin([]);
+      restartHold?.attach({ goOn: () => {}, waiting: () => [], lanes: () => ["firstmate", "t-1"], halt: () => {} });
+      return Promise.resolve();
+    });
+    await engines.follow([QUIZ, SHOP]);
+    const held = (): unknown[] => starts.flatMap(({ restartHold }) => ["firstmate", "t-1"].map((lane) => restartHold?.heldAs?.(lane)));
+    expect(engines.halt("paused", "g-quiz", "t-1")).toBe(true);
+    expect(held()).toEqual([undefined, "paused", undefined, undefined]);
+    expect(engines.halt("stopped", "g-shop")).toBe(true);
+    expect(held()).toEqual([undefined, "paused", "stopped", "stopped"]);
+    expect(engines.halt("paused", "g-gone")).toBe(false);
+    expect(engines.halt("paused", "g-quiz", "t-9")).toBe(false);
+    expect(engines.halt("stopped")).toBe(true);
+    expect(held()).toEqual(["stopped", "stopped", "stopped", "stopped"]);
+  });
+
   it("keeps the others when one does not start, and tells why", async () => {
     const { engines } = standIn(({ dataDir }) => (dataDir.endsWith("g-quiz") ? Promise.reject(new Error("the disk is full")) : Promise.resolve()));
     await engines.follow([QUIZ, SHOP]);

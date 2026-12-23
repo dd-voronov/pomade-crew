@@ -375,6 +375,17 @@ export class IdleLadder {
   }
 
   /**
+   * The captain's answer is what the task goes on with: a card of its own is
+   * up, or its crewmate said that it waits for them. Not one they put off or
+   * keep in the backlog, whose answer they have said comes later.
+   */
+  waitsForAnswer(taskId: string): boolean {
+    const facts = this.witnesses(taskId, this.host.now());
+    if (facts.inBacklog || facts.putOff) return false;
+    return facts.decisionCardOpen || facts.finishedCardUp || facts.captainGateOwed;
+  }
+
+  /**
    * A delivery child still has a turn to run. An idle reviewer has handed
    * work back to its builder, including proof after a code pass: keeping
    * that reader open is not evidence that the builder is moving.

@@ -1109,7 +1109,7 @@ export class CrewWatch {
    * no look goes.
    */
   sendQuietLooks(): void {
-    const readings = this.core.options.cacheReadings;
+    const { cacheReadings: readings, quietLooks, limitUsed } = this.core.options;
     if (!readings || this.core.disposed()) return;
     sendQuietLooks({
       now: () => this.core.now(),
@@ -1120,6 +1120,17 @@ export class CrewWatch {
       laneHeld: (taskId) => this.core.facts.laneHeld(taskId),
       rests: (taskId) => this.core.facts.laneRest(taskId)?.rest.rests === true,
       bypassesSupervision: (taskId) => this.core.bypassesSupervision(taskId),
+      ...(quietLooks?.forCaptain
+        ? { waitsForCaptain: (taskId: string) => this.core.ladder.waitsForAnswer(taskId) }
+        : {}),
+      ...(quietLooks && limitUsed
+        ? {
+            limitNear: (taskId: string) => {
+              const account = this.core.ladder.accountOf(taskId);
+              return account !== undefined && limitUsed(account) >= quietLooks.restAtUse;
+            },
+          }
+        : {}),
       steer: (taskId, wake) => this.core.steer.steerInternal(taskId, wake, SUPERVISOR_STEER),
     });
   }

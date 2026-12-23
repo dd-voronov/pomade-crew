@@ -177,6 +177,17 @@ export class PushedQuotaStore {
   }
 }
 
+/** The largest share used of any window that has not reset, `1` for one the provider refused; 0 with none. */
+export function limitUsed(readings: readonly PushedWindow[], now: number): number {
+  return Math.max(
+    0,
+    ...readings
+      // One that names no reset counts while it is current.
+      .filter(({ resetsAt, at }) => now < (resetsAt ?? at + PUSHED_STALE_AFTER_MS))
+      .map(({ status, utilization }) => (status === "rejected" ? 1 : (utilization ?? 0))),
+  );
+}
+
 /**
  * Render pushed readings as the same QuotaProviderView the sensor produces,
  * so one account row looks the same whichever way its quota was measured.

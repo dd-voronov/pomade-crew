@@ -586,6 +586,10 @@ export type CrewSupervisorOptions = {
     taskId: string,
     limit: number,
   ) => readonly import("../storage/usageStore").CacheReading[];
+  /** What the host adds to the quiet looks (`HostCapabilities.quietLooks`). */
+  quietLooks?: import("./quietLook").HostQuietLooks;
+  /** The largest share used of any limit of the account that has not reset, as its sessions last said. */
+  limitUsed?: (accountId: string) => number;
   /**
    * Each task's cost limit below the app's, the holds it placed, and the
    * app's own limit (docs/usage.md, "The cost limit"); absent, no task is

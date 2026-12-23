@@ -39,7 +39,16 @@ export type QuietLookWait =
   /** Its own check-back, whose time the at-time gate keeps. */
   | { kind: "check-back"; waitingFor: string; until: number }
   /** The first mate's hold on it until a time. */
-  | { kind: "hold"; reason?: string; until: number };
+  | { kind: "hold"; reason?: string; until: number }
+  /** The captain's answer, where the host wants the conversation ready for it (`HostQuietLooks`). */
+  | { kind: "captain" };
+
+/**
+ * What a host adds to the looks: they also go while a crewmate waits for the
+ * captain, and none goes once a limit of the account it runs on is used to
+ * `restAtUse`, a share of one. Absent, only a wait the app times has them.
+ */
+export type HostQuietLooks = { forCaptain: boolean; restAtUse: number };
 
 export type QuietLookFacts = {
   /** The wait the app times, if the record holds one. */
@@ -188,6 +197,8 @@ function lookFills(facts: QuietLookFactsKind): { what: string; when: string } {
         what: `the first mate's hold${wait.reason ? `: "${wait.reason}"` : ""}`,
         when: `in about ${minutes} minutes, when the hold ends`,
       };
+    case "captain":
+      return { what: "the captain's answer", when: "when it comes" };
   }
 }
 
@@ -222,6 +233,10 @@ export type QuietLookHost = {
    * no wake is coming that a look could keep the cache for.
    */
   rests(taskId: string): boolean;
+  /** It waits for the captain's answer, and the host wants looks for that. */
+  waitsForCaptain?(taskId: string): boolean;
+  /** A limit of its account is used so far that looks rest (`HostQuietLooks.restAtUse`). */
+  limitNear?(taskId: string): boolean;
   /** A review task bypasses supervision and keeps no wait of its own. */
   bypassesSupervision(taskId: string): boolean;
   /** The host's own steer on the task's lane. */
@@ -230,7 +245,11 @@ export type QuietLookHost = {
 
 /** The facts `quietLookDue` reads for one task, from its record, lane and ledger. */
 export function quietLookFacts(host: QuietLookHost, record: TaskRecord): QuietLookFacts {
-  const wait = quietLookWait(record);
+  const wait =
+    quietLookWait(record) ??
+    (record.status === "active" && host.waitsForCaptain?.(record.id)
+      ? { kind: "captain" as const }
+      : undefined);
   const runtime = host.runtime(record.id);
   const held =
     record.kind !== "work" ||
@@ -241,6 +260,7 @@ export function quietLookFacts(host: QuietLookHost, record: TaskRecord): QuietLo
     (runtime?.unreadSteers.length ?? 0) > 0 ||
     host.inbox.allFor(record.id).length > 0 ||
     host.laneHeld(record.id) ||
+    host.limitNear?.(record.id) === true ||
     host.rests(record.id);
   let readings: readonly CacheReading[] | undefined;
   return {

@@ -6,20 +6,28 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineFolders, EngineTexts, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineFolders, EngineLooks, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { engineLanding } from "./landing.ts";
+import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 const AGENT_FOLDER = "Agents/Crew-agent";
 /** In the engine's own folder, which goes with the group's work. */
 const HOLD_FILE = "crew-restart.json";
+const PROGRAMS_FILE = "crew-programs.json";
 
-type Kept = { group: Group; directions: GroupDirections; hold?: GroupHold; engine?: Engine; failed?: string };
+/** The looks that keep a waiting crewmate's cache warm, about four hours: none once the account is this near a limit. */
+const LOOKS: EngineLooks = { forCaptain: true, restAtUse: 0.9 };
+/** An engine has this long to stop by itself, and its `claude` programs as long again to go. Pomade gives a backend ten seconds in all. */
+const STOP_WITHIN_MS = 4000;
+const GONE_WITHIN_MS = 2000;
+
+type Kept = { group: Group; directions: GroupDirections; hold?: GroupHold; programs?: GroupPrograms; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -32,6 +40,8 @@ export type EnginesOptions = {
   pomadeRun: () => string;
   /** What an engine asks of a project's folder. */
   folders?: EngineFolders;
+  /** Hears who works in a group, and `undefined` once its engine ended. */
+  atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
   say: (words: string) => void;
 };
 
@@ -39,14 +49,16 @@ export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
-  /** The Owner's Continue after a restart: one lane of a group, a group, or all. False when no such engine runs. */
+  /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
+  /** Their Pause and Stop, the same way. False also when the group has no such lane. */
+  halt: (as: LaneHeld, groupId?: string, lane?: string) => boolean;
   stop: () => Promise<void>;
 };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, atWork, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -75,11 +87,15 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
 
   const end = async (each: Kept): Promise<void> => {
     each.directions.close();
+    let late: ReturnType<typeof setTimeout> | undefined;
     try {
-      await each.engine?.stop();
+      await Promise.race([each.engine?.stop(), new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`not within ${STOP_WITHIN_MS} ms`)), STOP_WITHIN_MS)))]);
     } catch (error) {
       say(`${each.group.name}: the engine did not stop cleanly: ${reasonOf(error)}`);
     }
+    clearTimeout(late);
+    await each.programs?.end(GONE_WITHIN_MS);
+    atWork?.(() => each.group, undefined);
   };
 
   const start = async (each: Kept): Promise<void> => {
@@ -91,7 +107,9 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
+      const programs = (each.programs = groupPrograms({ file: join(dataDir, PROGRAMS_FILE), say: told }));
+      await programs.endLeft();
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
       each.engine = engine;
       each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
@@ -147,6 +165,11 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
       for (const { hold } of chosen) hold?.goOn(lane);
       return groupId === undefined || chosen.length > 0;
+    },
+    halt(as, groupId, lane) {
+      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+      const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
+      return groupId === undefined || done.includes(true);
     },
     async stop() {
       stopped = true;

@@ -247,6 +247,8 @@ export type EngineStart = {
   leftOut?: import("./leftOut.ts").EngineLeftOut;
   /** Without them the engine keeps the switches itself, and serves no runbook of the Owner's own. */
   runbooks?: EngineRunbooks;
+  /** The crewmates' web pages; without it they have no browser. */
+  browsers?: import("./browsers.ts").EngineBrowsers;
 };
 
 /** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */

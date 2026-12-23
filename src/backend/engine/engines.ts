@@ -12,6 +12,7 @@ import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
+import type { CrewBrowsers } from "./browsers.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { engineLanding } from "./landing.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
@@ -61,6 +62,8 @@ export type EnginesOptions = {
   runbooks?: () => EngineRunbooks;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
+  /** The crewmates' web pages. */
+  browsers?: Pick<CrewBrowsers, "ofGroup" | "stopped" | "gone">;
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
   /** Hears what a group's engine tells its views. */
@@ -87,7 +90,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, browsers, atWork, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -177,7 +180,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       if (news) engine.onNews((channel, payload) => news(id, channel, payload));
@@ -199,6 +202,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       if (order.includes(id) && !stopped) continue;
       kept.delete(id);
       await end(each);
+      // At a stop of Crew's they stay: it may be back within the minute that Pomade keeps them.
+      if (!stopped) browsers?.gone(id);
     }
     for (const each of kept.values()) if (!stopped && !each.engine && each.failed === undefined) await start(each);
     // A stop that came while the last one started finds it here.
@@ -246,8 +251,9 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     },
     halt(as, groupId, lane) {
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
-      const done = chosen.map(({ hold }) => hold?.halt(as, lane) ?? false);
-      return groupId === undefined || done.includes(true);
+      const done = chosen.filter(({ hold }) => hold?.halt(as, lane) ?? false);
+      if (as === "stopped") for (const { group } of done) browsers?.stopped(group.id, lane);
+      return groupId === undefined || done.length > 0;
     },
     ask: (request, args) => [...kept.values()].find(({ engine }) => engine)?.engine?.ask(request, args),
     loginReplaced() {

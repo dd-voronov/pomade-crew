@@ -19,6 +19,7 @@ import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import { atWork } from "./atWork.ts";
+import { crewBrowsers } from "./browsers.ts";
 import { crewAgent } from "./crewAgent.ts";
 import { enginesOf } from "./engines.ts";
 import { engineFolders } from "./folders.ts";
@@ -49,6 +50,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
   let pomadeRun = "";
   let connected: HostClient | undefined;
   const working = atWork({ workspace, say });
+  const browsers = crewBrowsers({ workspace, say });
   const git = gitOf();
   const listed = async (): Promise<GroupList> => {
     if (!connected) throw new Error("Pomade is away");
@@ -62,7 +64,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
   const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: sessions.heard, say });
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, browsers, atWork: working.heard, news: sessions.heard, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -99,6 +101,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
         };
         await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers }, []));
         await agent.connected(host);
+        await browsers.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
         follow();
         say("connected to Pomade; the crew works in its own sessions");
@@ -107,6 +110,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
         connected = undefined;
         working.connected(undefined);
         sessions.connected(undefined);
+        void browsers.connected(undefined);
       },
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },

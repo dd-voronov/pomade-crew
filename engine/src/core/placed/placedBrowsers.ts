@@ -30,6 +30,7 @@ import { askedFromAView, askingView, askingViewLists } from "../askedFromAView";
 import { browserPolicyRefusal, browserPolicyResult } from "../browser/browserPolicy";
 import { siteNamed } from "../browser/browserRecord";
 import type { BrowserAnswer } from "../browser/crewmateCommands";
+import type { LocalBrowsers, OpenedPage } from "../browser/hostPages";
 import type { PrivateSites } from "../browser/privateSites";
 import { offeredSignIn } from "../browser/savedSignInGrants";
 import type {
@@ -39,7 +40,6 @@ import type {
   CrewmateBrowser,
   PageUnanswered,
   ProjectPage,
-  TaskBrowsers,
 } from "../browser/taskBrowsers";
 import { signInSite } from "../browser/webSignIns";
 import { DeviceOutOfReachError } from "../connection/connection";
@@ -1300,7 +1300,7 @@ function captainShowsDialogs(): boolean {
 
 export class HomeBrowsers {
   constructor(
-    private readonly local: TaskBrowsers,
+    private readonly local: LocalBrowsers,
     /** The browsers of tasks on other computers, which hear what those computers say. */
     readonly there: PlacedBrowsers,
     /** The captain's private sites list, which every computer's task browsers read. */
@@ -1380,7 +1380,7 @@ export class HomeBrowsers {
   async openPage(
     taskId: string,
     page: ProjectPage,
-  ): Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }> {
+  ): Promise<OpenedPage> {
     if (this.there.holds(taskId)) {
       return {
         ok: false,
@@ -1400,8 +1400,8 @@ export class HomeBrowsers {
 
   requestHelp(
     taskId: string,
-    request: TaskBrowserRequest & { site: string },
-  ): Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }> {
+    request: Parameters<LocalBrowsers["requestHelp"]>[1],
+  ): ReturnType<LocalBrowsers["requestHelp"]> {
     return this.there.holds(taskId)
       ? this.there.requestHelp(taskId, request)
       : this.local.requestHelp(taskId, request);

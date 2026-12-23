@@ -1,0 +1,941 @@
+diff --git a/src/core/browser/homeBrowsers.ts b/src/core/browser/homeBrowsers.ts
+index e1eee87a79e0799055af6ae1ccdc020501bc894d..38d9e7c911ad0300c57148cee7e39accc413e2ff 100644
+--- a/src/core/browser/homeBrowsers.ts
++++ b/src/core/browser/homeBrowsers.ts
+@@ -9,6 +9,7 @@ import type { SaidPolicies } from "../policy/computerPolicies";
+ import type { ManagedPolicyOwner } from "../policy/managedPolicy";
+ import type { LateTaskFacts } from "../tasks/homeTaskProtocol";
+ import type { TaskService } from "../tasks/taskService";
++import type { RepoRegistry } from "../workspace/repoRegistry";
+ import {
+   createHomeBrowserStores,
+   type HomeBrowserAudit,
+@@ -24,6 +25,7 @@ export function startHomeBrowsers({
+   host,
+   paths,
+   tasks,
++  repos,
+   workDevices,
+   devices,
+   taskFacts,
+@@ -34,9 +36,10 @@ export function startHomeBrowsers({
+   emit,
+   audit,
+ }: {
+-  host: Pick<HostCapabilities, "app" | "browser">;
++  host: Pick<HostCapabilities, "app" | "browser" | "browserPages">;
+   paths: AppPaths;
+   tasks: Pick<TaskService, "get" | "note" | "listActive" | "onChange">;
++  repos?: Pick<RepoRegistry, "get">;
+   workDevices: HomeDevices["work"];
+   devices: HomeDevices["pairing"];
+   taskFacts: LateTaskFacts;
+@@ -59,6 +62,7 @@ export function startHomeBrowsers({
+     host,
+     paths,
+     tasks,
++    ...(repos ? { repos } : {}),
+     workDevices,
+     devices,
+     cardStack: () => taskFacts.cardStack,
+diff --git a/src/core/browser/homeTaskBrowsers.ts b/src/core/browser/homeTaskBrowsers.ts
+index 27cd1554538694f8b6e9499e977cdc3b208debfc..257dd5a52869267160a02b9dac86bedd714a1af3 100644
+--- a/src/core/browser/homeTaskBrowsers.ts
++++ b/src/core/browser/homeTaskBrowsers.ts
+@@ -6,7 +6,7 @@ import { browserRuleValues, type ManagedPolicy } from "@shared/managedPolicy";
+ import { canOpenAgain } from "@shared/taskBrowser";
+ import { AxiChannel } from "../axi/channel";
+ import type { DevicePairing } from "../devices/pairing";
+-import type { HostCapabilities } from "../host";
++import type { HostCapabilities, HostTaskBrowser } from "../host";
+ import type { JobManager } from "../jobs/jobManager";
+ import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
+ import { type AppPaths, crewmateEvidenceDir } from "../paths";
+@@ -19,8 +19,10 @@ import {
+ import type { ShellGroups } from "../placed/shellGroups";
+ import type { TaskService } from "../tasks/taskService";
+ import type { OrgTelemetry } from "../usageReport/orgTelemetry";
++import type { RepoRegistry } from "../workspace/repoRegistry";
+ import { computerSizeStandIn, taskBrowserLimit, thisComputerSize } from "./browserLimit";
+ import { browserLookup } from "./connectionGuard";
++import { type HostBrowserPages, HostPages } from "./hostPages";
+ import { keptPagesIn } from "./keptPages";
+ import { PageStarts } from "./pageStarts";
+ import { PrivateSites } from "./privateSites";
+@@ -36,9 +38,11 @@ export type HomeBrowserAudit = Pick<OrgTelemetry, "audit" | "auditFrom" | "audit
+  * another computer"), wherever this Mac keeps task browsers of its own.
+  */
+ type HomeBrowserOptions = {
+-  host: Pick<HostCapabilities, "app" | "browser">;
++  host: Pick<HostCapabilities, "app" | "browser" | "browserPages">;
+   paths: AppPaths;
+   tasks: Pick<TaskService, "get" | "note" | "listActive" | "onChange">;
++  /** Whose folder a page the host keeps belongs to. */
++  repos?: Pick<RepoRegistry, "get">;
+   /** The computers that run work, which hold the browsers of their tasks. */
+   workDevices: PlacedBrowsersOptions["devices"];
+   devices: Pick<DevicePairing, "list">;
+@@ -66,16 +70,16 @@ export function startTaskBrowsers(options: HomeBrowserOptions): HomeBrowsers | u
+   return options.stores ?? createHomeBrowserStores(options);
+ }
+ 
+-/** Keeps management of saved data available without granting browser access. */
+-export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowsers | undefined {
++/** The browsers this computer opens itself. */
++function ownBrowsers(
++  options: HomeBrowserOptions,
++  browser: HostTaskBrowser,
++  webSignIns: WebSignIns,
++  privateSites: PrivateSites,
++): TaskBrowsers {
+   const { host, paths, tasks, broadcastEvent, cardStack } = options;
+-  if (!host.browser) return undefined;
+-  const webSignIns = new WebSignIns(paths.webSignInsDir);
+-  // The captain's private sites list (docs/task-browser.md, "Private sites"):
+-  // read here as a browser opens a page, and lent to every computer that runs work.
+-  const privateSites = new PrivateSites(paths.privateSitesFile);
+-  const localBrowsers = new TaskBrowsers({
+-    host: host.browser,
++  return new TaskBrowsers({
++    host: browser,
+     max: taskBrowserLimit(
+       computerSizeStandIn(process.env, host.app.packaged) ?? thisComputerSize(),
+     ),
+@@ -118,6 +122,48 @@ export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowse
+     signIns: webSignIns,
+     privateSites: () => privateSites.list(),
+   });
++}
++
++/** The browsers whose pages the host keeps. */
++function hostPages(options: HomeBrowserOptions, pages: HostBrowserPages): HostPages {
++  const { paths, tasks, broadcastEvent, cardStack } = options;
++  return new HostPages({
++    pages,
++    task: (id) => {
++      const record = tasks.get(id);
++      if (!record) return undefined;
++      const project = record.repoId ? options.repos?.get(record.repoId)?.path : undefined;
++      return {
++        id,
++        title: record.title,
++        ...(project ? { project } : {}),
++        saveTo: crewmateEvidenceDir(paths, id),
++        ...(record.worktreeDir ? { uploadFrom: record.worktreeDir } : {}),
++      };
++    },
++    isOpen: (id) => {
++      const status = tasks.get(id)?.status;
++      return status !== undefined && status !== "done" && status !== "dropped";
++    },
++    note: (taskId, text) => tasks.note(taskId, text, { news: true }),
++    onChange: (taskId) => broadcastEvent({ type: "task_browser", taskId }),
++    onReturned: (taskId, returned) => cardStack()?.cardActions.browserReturned(taskId, returned),
++    onUnanswered: (taskId, page) => cardStack()?.cardActions.pageUnanswered(taskId, page),
++    onSlotFree: (taskId, free) => cardStack()?.cardActions.browserSlotFree(taskId, free),
++  });
++}
++
++/** Keeps management of saved data available without granting browser access. */
++export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowsers | undefined {
++  const { host, paths, tasks, broadcastEvent, cardStack } = options;
++  if (!host.browser && !host.browserPages) return undefined;
++  const webSignIns = new WebSignIns(paths.webSignInsDir);
++  // The captain's private sites list (docs/task-browser.md, "Private sites"):
++  // read here as a browser opens a page, and lent to every computer that runs work.
++  const privateSites = new PrivateSites(paths.privateSitesFile);
++  const localBrowsers = host.browserPages
++    ? hostPages(options, host.browserPages)
++    : ownBrowsers(options, host.browser as HostTaskBrowser, webSignIns, privateSites);
+   const placedBrowsers = new PlacedBrowsers({
+     devices: options.workDevices,
+     homeDisabled: () => options.policy().disableBrowser === true,
+diff --git a/src/core/browser/hostPages.test.ts b/src/core/browser/hostPages.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e12468f370e813ee420115ac4d3d04dbfd345f1
+--- /dev/null
++++ b/src/core/browser/hostPages.test.ts
+@@ -0,0 +1,244 @@
++import type { TaskBrowserFact } from "@shared/taskBrowser";
++import { describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { EMIT_CARD_TOOL } from "../pi/cardTool";
++import type { CrewmateSpec } from "../orchestrator/crewSession";
++import { bindTool } from "../session/tools";
++import { HomeBrowsers, type PlacedBrowsers } from "../placed/placedBrowsers";
++import type { BrowserAnswer } from "./crewmateCommands";
++import { type BrowserPagesNews, type HostBrowserPages, HostPages } from "./hostPages";
++import type { PrivateSites } from "./privateSites";
++
++/**
++ * Tasks' browsers whose pages the host keeps: a crewmate's steps go to it as
++ * they came, its cards pause and name the host's browser, and what the host
++ * says of a page is the task's history and its crewmate's wakes.
++ */
++const HANDLE = { session: "run-1", generation: 1 };
++const OPEN: Extract<TaskBrowserFact, { state: "open" }> = {
++  state: "open",
++  site: "quiz.example",
++  url: "https://quiz.example/login",
++  title: "Quiz",
++  ...HANDLE,
++};
++
++function hosted() {
++  const shown: { fact: TaskBrowserFact | undefined; stands: boolean } = {
++    fact: OPEN,
++    stands: true,
++  };
++  let news: BrowserPagesNews | undefined;
++  const run = vi.fn(async (): Promise<BrowserAnswer> => ({ text: "done" }));
++  const request = vi.fn(
++    async (): ReturnType<HostBrowserPages["request"]> => ({ ok: true, handle: HANDLE }),
++  );
++  const pages = {
++    run,
++    request,
++    fact: () => shown.fact,
++    stands: vi.fn(async () => shown.stands),
++    waits: () => false,
++    turn: vi.fn(),
++    stop: vi.fn(),
++    close: vi.fn(),
++    attach: (given: BrowserPagesNews) => {
++      news = given;
++    },
++  } satisfies HostBrowserPages;
++  const notes: string[] = [];
++  const task = {
++    id: "t1",
++    title: "Fix the quiz",
++    project: "/projects/quiz",
++    saveTo: "/data/t1/evidence",
++    uploadFrom: "/copies/t1",
++  };
++  const back = vi.fn();
++  const options = {
++    pages,
++    task: (id: string) => (id === "t1" ? task : undefined),
++    isOpen: (id: string) => id === "t1",
++    note: (_task: string, text: string) => void notes.push(text),
++    onChange: vi.fn(),
++    onReturned: back,
++    onUnanswered: vi.fn(),
++    onSlotFree: vi.fn(),
++  };
++  const browsers = new HostPages(options);
++  return { browsers, pages, shown, notes, task, back, options, news: () => news as BrowserPagesNews };
++}
++
++describe("a crewmate's steps on a page the host keeps", () => {
++  it("go to the host as they came, with the task they are of", async () => {
++    const { browsers, pages, task } = hosted();
++    const browser = browsers.forTask("t1");
++    expect(await browser.navigate({ url: "http://localhost:5173/" })).toEqual({ text: "done" });
++    await browser.act({ action: "click", ref: "g1:e1" });
++    await browser.pages();
++    expect(pages.run.mock.calls).toEqual([
++      [task, "navigate", { url: "http://localhost:5173/" }],
++      [task, "act", { action: "click", ref: "g1:e1" }],
++      [task, "pages", {}],
++    ]);
++  });
++
++  it("are refused in words for a start command and for a task that is gone", async () => {
++    const { browsers, pages } = hosted();
++    const start = { command: "pnpm dev", withinSeconds: 30 };
++    const saved = await browsers.forTask("t1").navigate({ url: "http://localhost:5173/", start });
++    expect(saved).toMatchObject({ refused: "invalid" });
++    expect(await browsers.forTask("t2").inspect({})).toMatchObject({ refused: "invalid" });
++    expect(pages.run).not.toHaveBeenCalled();
++  });
++
++  it("leave a line on the task when a page with the captain's account is photographed", async () => {
++    const { browsers, pages, notes } = hosted();
++    pages.run.mockResolvedValueOnce({
++      text: "Saved.",
++      picture: { path: "/data/t1/evidence/a.png", width: 1, height: 1, what: "the visible page" },
++      page: { title: "", url: "", refs: "g1", errors: 0, did: "", signedIn: true },
++    });
++    await browsers.forTask("t1").capture({ reason: "the score is on the card" });
++    expect(notes).toEqual([
++      "photographed its browser's page, which may show your account: the score is on the card",
++    ]);
++  });
++});
++
++describe("what the host says of a page", () => {
++  it("is the task's history, each step once", () => {
++    const { news, notes } = hosted();
++    const waiting = { ...OPEN, control: "waiting" as const };
++    const held = { ...OPEN, control: "captain" as const };
++    const steps: (TaskBrowserFact | undefined)[] = [
++      undefined,
++      OPEN,
++      { ...OPEN, did: "read the page" },
++      waiting,
++      held,
++      { ...held, title: "Home" },
++      OPEN,
++      { state: "stopped", site: OPEN.site, url: OPEN.url, stopped: "captain", at: 1, ...HANDLE },
++      { ...OPEN, generation: 2 },
++      undefined,
++    ];
++    for (const [at, now] of steps.entries())
++      if (at > 0) news().changed("t1", now, steps[at - 1]);
++    news().changed("t1", OPEN, OPEN);
++    expect(notes).toEqual([
++      "opened its browser at quiz.example",
++      "asked you to take over its browser at quiz.example",
++      "you took control of its browser",
++      "you stopped its browser",
++      "opened its browser at quiz.example",
++    ]);
++  });
++
++  it("wakes through the same calls as a browser of this computer", () => {
++    const { news, back, options } = hosted();
++    news().returned("t1", { site: "quiz.example", once: "w1" });
++    news().slotFree("t1", { once: "w2" });
++    news().unanswered("t1", { site: "localhost:1", url: "http://localhost:1/", once: "w3" });
++    expect(back).toHaveBeenCalledWith("t1", { site: "quiz.example", once: "w1" });
++    expect(options.onSlotFree).toHaveBeenCalledWith("t1", { once: "w2" });
++    expect(options.onUnanswered).toHaveBeenCalledTimes(1);
++  });
++});
++
++describe("the captain's steps", () => {
++  it("find the browser the card named, or that it is gone", async () => {
++    const { browsers, shown } = hosted();
++    expect(await browsers.takeControl("t1", HANDLE)).toEqual({ ok: true });
++    shown.stands = false;
++    expect(await browsers.takeControl("t1", HANDLE)).toMatchObject({ ok: false });
++    expect(await browsers.grantSavedSignIn("t1", HANDLE)).toMatchObject({ ok: false });
++  });
++
++  it("stop and close it at the host, and leave the pages when the app quits", () => {
++    const { browsers, pages } = hosted();
++    browsers.closeAll();
++    expect(pages.stop).not.toHaveBeenCalled();
++    expect(pages.close).not.toHaveBeenCalled();
++    browsers.stopByCaptain("t1");
++    browsers.closeTask("t1");
++    expect(pages.stop).toHaveBeenCalledWith("t1");
++    expect(pages.close).toHaveBeenCalledWith("t1");
++  });
++});
++
++describe("a crewmate's cards", () => {
++  fakeCrewTimersEachTest();
++
++  async function onACard() {
++    const host = hosted();
++    const crewmate = fakeCrewmate();
++    const browsers = new HomeBrowsers(
++      host.browsers,
++      { holds: () => false } as unknown as PlacedBrowsers,
++      {} as PrivateSites,
++    );
++    const h = setup(crewmate, { browsers });
++    const { taskId } = await h.supervisor.intake.commission({
++      title: "Fix the quiz",
++      intent: intentOf("fix the quiz"),
++    });
++    await tick();
++    const emitCard = bindTool(EMIT_CARD_TOOL, h.specs.at(-1) as CrewmateSpec);
++    const handoff = (more: object) =>
++      emitCard.run({
++        title: "Sign in to quiz.example",
++        body: "<p>I need your account.</p>",
++        browser_handoff: {
++          site: "quiz.example",
++          reason: "The quiz needs your account",
++          after: "check the score",
++          ...more,
++        },
++        actions: [
++          { id: "leave", label: "Leave waiting" },
++          {
++            id: "open",
++            label: "Open browser and sign in",
++            default: true,
++            effect: { kind: "open", target: "browser" },
++          },
++        ],
++      });
++    const card = () => h.cardStore.listOpen().find((each) => each.taskId === taskId);
++    return { ...host, h, taskId, handoff, card };
++  }
++
++  it("pause the host's browser and offer the sign-in it keeps", async () => {
++    const { pages, taskId, shown, handoff, card } = await onACard();
++    shown.fact = { ...OPEN, offer: { site: "quiz.example", savedAt: 0 } };
++    await handoff({});
++    expect(pages.request).toHaveBeenCalledWith(taskId, {
++      site: "quiz.example",
++      reason: "The quiz needs your account",
++      after: "check the score",
++    });
++    expect(card()?.attachment).toMatchObject({ kind: "browser", ...HANDLE, handoff: true });
++    expect(card()?.actions).toContainEqual(
++      expect.objectContaining({ effect: { kind: "open", target: "browser", savedSignIn: true } }),
++    );
++  });
++
++  it("say that no kept sign-in was marked once the host has answered the request", async () => {
++    const { pages, handoff, taskId } = await onACard();
++    pages.request.mockResolvedValueOnce({ ok: true, handle: HANDLE, marked: false });
++    expect((await handoff({ saved_failed: true })).text).toContain("saved_failed marked nothing");
++    expect(pages.request).toHaveBeenLastCalledWith(
++      taskId,
++      expect.objectContaining({ savedFailed: true }),
++    );
++    pages.request.mockResolvedValueOnce({ ok: true, handle: HANDLE, marked: true });
++    expect((await handoff({ saved_failed: true })).text).not.toContain("marked nothing");
++  });
++});
+diff --git a/src/core/browser/hostPages.ts b/src/core/browser/hostPages.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..149a454081029c4a76c7cd934204cf44989eea31
+--- /dev/null
++++ b/src/core/browser/hostPages.ts
+@@ -0,0 +1,342 @@
++import type {
++  TaskBrowserCommandResult,
++  TaskBrowserFact,
++  TaskBrowserHandle,
++  TaskBrowserRequest,
++} from "@shared/taskBrowser";
++import type { BrowserOp, BrowserOpInput } from "../axi/protocol";
++import { type BrowserAnswer, invalid } from "./crewmateCommands";
++import type {
++  BrowserReturned,
++  BrowserSlotFree,
++  CrewmateBrowser,
++  PageUnanswered,
++} from "./taskBrowserOptions";
++import type { TaskBrowsers } from "./taskBrowsers";
++
++/** The task a step on a page is of. */
++export type BrowserTask = {
++  id: string;
++  title: string;
++  /** Its project's folder. */
++  project?: string;
++  /** Its evidence folder. */
++  saveTo: string;
++  /** Its working copy, the one place an upload comes from. */
++  uploadFrom?: string;
++};
++
++/** What the core hears of the pages the host keeps. */
++export type BrowserPagesNews = {
++  /** `before` is what `fact` gave until now; the same as `now` when only the reading is new. */
++  changed: (
++    taskId: string,
++    now: TaskBrowserFact | undefined,
++    before: TaskBrowserFact | undefined,
++  ) => void;
++  returned: (taskId: string, returned: BrowserReturned) => void;
++  slotFree: (taskId: string, free: BrowserSlotFree) => void;
++  unanswered: (taskId: string, page: PageUnanswered) => void;
++  /** Whether the task is still open; a browser of any other goes. */
++  isOpen: (taskId: string) => boolean;
++};
++
++/**
++ * The tasks' browsers, kept by the host: it opens the pages, keeps the rules
++ * for addresses, room and sign-ins, and shows a page to the captain, who takes
++ * it over there. The core keeps the crewmate's command, its cards and its wakes.
++ */
++export type HostBrowserPages = {
++  run: <Op extends BrowserOp>(
++    task: BrowserTask,
++    op: Op,
++    input: BrowserOpInput[Op],
++  ) => Promise<BrowserAnswer>;
++  request: (taskId: string, ask: BrowserAsk) => Promise<BrowserAsked>;
++  fact: (taskId: string) => TaskBrowserFact | undefined;
++  /** Whether exactly this browser is open now. */
++  stands: (taskId: string, handle: TaskBrowserHandle) => Promise<boolean>;
++  /** It was refused a browser for want of room. */
++  waits: (taskId: string) => boolean;
++  turn: (taskId: string, running: boolean) => void;
++  stop: (taskId: string) => void;
++  close: (taskId: string) => void;
++  attach: (news: BrowserPagesNews) => void;
++};
++
++type BrowserAsk = TaskBrowserRequest & { site: string; savedFailed?: true };
++type BrowserAsked =
++  /** `marked`: with `savedFailed`, whether there was a kept sign-in to mark. */
++  { ok: true; handle: TaskBrowserHandle; marked?: boolean } | { ok: false; text: string };
++
++/** What `HomeBrowsers` asks of the browsers on this computer. */
++export type LocalBrowsers = Pick<
++  TaskBrowsers,
++  | "isOpen"
++  | "fact"
++  | "lifecycleFact"
++  | "waits"
++  | "forgetWait"
++  | "withCaptain"
++  | "watch"
++  | "sizeView"
++  | "stopByCaptain"
++  | "reopen"
++  | "unstarted"
++  | "turn"
++  | "captainAt"
++  | "forTask"
++  | "takeControl"
++  | "returnControl"
++  | "captainInput"
++  | "places"
++  | "answerAsk"
++  | "savedSignIns"
++  | "savedSignInFor"
++  | "markSavedSignInFailed"
++  | "grantSavedSignIn"
++  | "allowAutomaticSignIn"
++  | "removeSavedSignIn"
++  | "removeAllSavedSignIns"
++  | "closeTask"
++  | "policyChanged"
++  | "privateSitesChanged"
++  | "closeAll"
++> & {
++  openPage: (...page: Parameters<TaskBrowsers["openPage"]>) => Promise<OpenedPage>;
++  requestHelp: (taskId: string, ask: BrowserAsk) => Promise<BrowserAsked>;
++};
++
++/** `file`: the page is a file for the host to show, and no browser was opened. */
++export type OpenedPage =
++  | { ok: true; handle: TaskBrowserHandle }
++  | { ok: true; file: string }
++  | { ok: false; text: string };
++
++/** The captain's own steps on a page, which the host's view of it takes. */
++const IN_THE_VIEW = "The page is shown and used in the host's own view of it.";
++const GONE = "This browser is no longer running.";
++
++export type HostPagesOptions = {
++  pages: HostBrowserPages;
++  /** What a step says of its task; none when the task is gone. */
++  task: (taskId: string) => BrowserTask | undefined;
++  isOpen: (taskId: string) => boolean;
++  /** One line on the task's own timeline. */
++  note: (taskId: string, text: string) => void;
++  onChange: (taskId: string) => void;
++  onReturned: (taskId: string, returned: BrowserReturned) => void;
++  onUnanswered: (taskId: string, page: PageUnanswered) => void;
++  onSlotFree: (taskId: string, free: BrowserSlotFree) => void;
++};
++
++/** The browsers of this computer's tasks where the host keeps the pages. */
++export class HostPages implements LocalBrowsers {
++  constructor(private readonly options: HostPagesOptions) {
++    options.pages.attach({
++      changed: (taskId, now, before) => {
++        for (const line of historyOf(now, before)) options.note(taskId, line);
++        options.onChange(taskId);
++      },
++      returned: (taskId, returned) => {
++        if (!returned.cancelled)
++          options.note(
++            taskId,
++            returned.saved
++              ? `you let it use your sign-in at ${returned.kept ?? returned.site}`
++              : "you returned control of its browser",
++          );
++        options.onReturned(taskId, returned);
++      },
++      unanswered: (taskId, page) => options.onUnanswered(taskId, page),
++      slotFree: (taskId, free) => options.onSlotFree(taskId, free),
++      isOpen: (taskId) => options.isOpen(taskId),
++    });
++  }
++
++  forTask(taskId: string): CrewmateBrowser {
++    const run = async <Op extends BrowserOp>(
++      op: Op,
++      input: BrowserOpInput[Op],
++    ): Promise<BrowserAnswer> => {
++      const task = this.options.task(taskId);
++      if (!task) return invalid("This task is closed, so it has no browser.");
++      return this.options.pages.run(task, op, input);
++    };
++    return {
++      navigate: async (input) =>
++        input.start
++          ? invalid(
++              "A start command cannot be saved with a page here, so nothing was opened. Start the project's server yourself, in the background, then open the address alone.",
++            )
++          : run("navigate", input),
++      inspect: (input) => run("inspect", input),
++      act: (input) => run("act", input),
++      capture: async (input) => {
++        const answer = await run("capture", input);
++        const reason = input.reason?.trim();
++        if (answer.picture && answer.page?.signedIn && reason)
++          this.options.note(
++            taskId,
++            `photographed its browser's page, which may show your account: ${reason.slice(0, 200)}`,
++          );
++        return answer;
++      },
++      close: async (input = {}) => {
++        const site = this.fact(taskId)?.site;
++        const answer = await run("close", input);
++        if (input.withdraw && !answer.refused)
++          this.options.note(
++            taskId,
++            `withdrew its request for you to take over its browser${site ? ` at ${site}` : ""}`,
++          );
++        return answer;
++      },
++      pages: () => run("pages", {}),
++    };
++  }
++
++  fact(taskId: string): TaskBrowserFact | undefined {
++    return this.options.pages.fact(taskId);
++  }
++
++  lifecycleFact(taskId: string): TaskBrowserFact | undefined {
++    return this.fact(taskId);
++  }
++
++  isOpen(taskId: string): boolean {
++    return this.fact(taskId)?.state === "open";
++  }
++
++  withCaptain(taskId: string): boolean {
++    const fact = this.fact(taskId);
++    return fact?.state === "open" && fact.control !== undefined;
++  }
++
++  waits(taskId: string): boolean {
++    return this.options.pages.waits(taskId);
++  }
++
++  requestHelp(taskId: string, ask: BrowserAsk): Promise<BrowserAsked> {
++    return this.options.pages.request(taskId, ask);
++  }
++
++  /** The captain's press took the page in the host's view already, unless that browser is gone. */
++  async takeControl(taskId: string, handle?: TaskBrowserHandle): Promise<TaskBrowserCommandResult> {
++    const stands = handle ? await this.options.pages.stands(taskId, handle) : this.isOpen(taskId);
++    return stands ? { ok: true } : { ok: false, text: GONE };
++  }
++
++  grantSavedSignIn(taskId: string, handle: TaskBrowserHandle): Promise<TaskBrowserCommandResult> {
++    return this.takeControl(taskId, handle);
++  }
++
++  savedSignInFor(taskId: string): ReturnType<TaskBrowsers["savedSignInFor"]> {
++    const fact = this.fact(taskId);
++    return fact?.state === "open" ? fact.offer : undefined;
++  }
++
++  /** The request that follows carries the mark, and its answer says whether there was one to make. */
++  markSavedSignInFailed(): boolean {
++    return true;
++  }
++
++  stopByCaptain(taskId: string): TaskBrowserCommandResult {
++    if (!this.isOpen(taskId)) return { ok: false, text: GONE };
++    this.options.pages.stop(taskId);
++    return { ok: true };
++  }
++
++  turn(taskId: string, running: boolean): void {
++    this.options.pages.turn(taskId, running);
++  }
++
++  closeTask(taskId: string): void {
++    this.options.pages.close(taskId);
++  }
++
++  async openPage(_taskId: string, page: { folder: string; path: string }): Promise<OpenedPage> {
++    return { ok: true, file: `${page.folder}/${page.path}` };
++  }
++
++  // The host keeps sign-ins, private sites and its own policy, and its view takes the captain's input.
++
++  async reopen(): Promise<TaskBrowserCommandResult> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  async returnControl(): Promise<TaskBrowserCommandResult> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  async captainInput(): ReturnType<TaskBrowsers["captainInput"]> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  async places(): ReturnType<TaskBrowsers["places"]> {
++    return { ok: false };
++  }
++
++  async answerAsk(): Promise<TaskBrowserCommandResult> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  watch(): () => void {
++    return () => {};
++  }
++
++  savedSignIns(): ReturnType<TaskBrowsers["savedSignIns"]> {
++    return [];
++  }
++
++  allowAutomaticSignIn(): TaskBrowserCommandResult {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  async removeSavedSignIn(): Promise<TaskBrowserCommandResult> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  async removeAllSavedSignIns(): Promise<TaskBrowserCommandResult> {
++    return { ok: false, text: IN_THE_VIEW };
++  }
++
++  unstarted(): boolean {
++    return false;
++  }
++
++  sizeView(): void {}
++  captainAt(): void {}
++  forgetWait(): void {}
++  policyChanged(): void {}
++  privateSitesChanged(): void {}
++  /** The pages outlive this process for as long as the host keeps them. */
++  closeAll(): void {}
++}
++
++/** What a change of the page adds to the task's timeline. */
++function historyOf(now: TaskBrowserFact | undefined, before: TaskBrowserFact | undefined): string[] {
++  if (!now || now === before) return [];
++  const same = before?.session === now.session && before?.generation === now.generation;
++  if (now.state === "stopped") {
++    if (same && before?.state === "stopped") return [];
++    switch (now.stopped) {
++      case "captain":
++        return ["you stopped its browser"];
++      case "idle":
++        return ["its browser stopped, unused for a while"];
++      case "gone":
++        return now.quit ? [] : ["its browser stopped working and was closed"];
++      default:
++        return [];
++    }
++  }
++  const was = same && before?.state === "open" ? before.control : undefined;
++  return [
++    ...(same && before?.state === "open" ? [] : [`opened its browser at ${now.site}`]),
++    ...(now.control === "waiting" && was === undefined
++      ? [`asked you to take over its browser at ${now.site}`]
++      : []),
++    ...(now.control === "captain" && was !== "captain" ? ["you took control of its browser"] : []),
++  ];
++}
+diff --git a/src/core/dispatcher.ts b/src/core/dispatcher.ts
+index 287187b275237f8f4ae3ece321a90c189633ff11..edea4b24b89495db834c2bb15ffb72aafb22a61d 100644
+--- a/src/core/dispatcher.ts
++++ b/src/core/dispatcher.ts
+@@ -857,7 +857,8 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
+         folder: repo.path,
+         path: page.path,
+       });
+-      return opened.ok ? { browser: opened.handle } : { refusal: opened.text };
++      if (!opened.ok) return { refusal: opened.text };
++      return "file" in opened ? { file: opened.file } : { browser: opened.handle };
+     },
+ 
+     "inf:cards:file": (cardId, fileId, offset) => services.cardFiles.piece(cardId, fileId, offset),
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 7e3778f72f73c2e2c266b6fac18924863d591a54..e8cf6e473e6ecb4f51c56c9d1128379c92d9bbde 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -935,6 +935,12 @@ export type HostCapabilities = {
+    * have no browser tools.
+    */
+   readonly browser?: HostTaskBrowser;
++  /**
++   * The tasks' browsers where the host keeps the pages and shows them itself,
++   * in place of `browser`: the core has only the crewmate's command, its cards
++   * and its wakes (`browser/hostPages.ts`).
++   */
++  readonly browserPages?: import("./browser/hostPages").HostBrowserPages;
+   /**
+    * Starts the query process behind the `sql` read (src/core/sql/): a real
+    * process, because a runaway SQLite statement is stopped only by killing
+diff --git a/src/core/orchestrator/cardBrowserActions.ts b/src/core/orchestrator/cardBrowserActions.ts
+index 6d27afe9b031425359f7620342a98278366c5416..cec641bf1a0b520e1db6eb1f7bb59fd524e1df2a 100644
+--- a/src/core/orchestrator/cardBrowserActions.ts
++++ b/src/core/orchestrator/cardBrowserActions.ts
+@@ -153,13 +153,15 @@ export class CardBrowserActions {
+     );
+   }
+ 
++  /** Gives whether the request found no kept sign-in that failed, where its pause is what says so. */
+   async pauseForCaptain(
+     taskId: string,
+-    handoff: { site: string; reason: string; after: string; signIn?: true },
+-  ): Promise<void> {
++    handoff: { site: string; reason: string; after: string; signIn?: true; savedFailed?: true },
++  ): Promise<{ unmarked: boolean }> {
+     const answer = await this.options.browsers?.requestHelp(taskId, handoff);
+     if (!answer) throw new Error("Card refused: this task has no browser to hand over.");
+     if (!answer.ok) throw new Error(`Card refused: ${answer.text}`);
++    return { unmarked: answer.marked === false };
+   }
+ 
+   /**
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index 9893cc6612b48af915cb8dd8746a3c81c31c14c6..1655699defd149adce6906e15b1fea5bfe75aab0 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -975,8 +975,11 @@ export type CrewSupervisorOptions = {
+         /** A crewmate's card asks the captain to take over (docs/task-browser.md, "Asking for help"). */
+         requestHelp: (
+           taskId: string,
+-          request: TaskBrowserRequest & { site: string },
+-        ) => Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }>;
++          request: TaskBrowserRequest & { site: string; savedFailed?: true },
++          /** `marked`: with `savedFailed`, whether there was a kept sign-in to mark. */
++        ) => Promise<
++          { ok: true; handle: TaskBrowserHandle; marked?: boolean } | { ok: false; text: string }
++        >;
+         /** The captain's click on a request card's open-browser action. */
+         takeControl: (
+           taskId: string,
+diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
+index ad8ad649946e3df0f00b20054dfde92666e890e2..714263070e2d41c1f6311a6c8b947d28e2144063 100644
+--- a/src/core/orchestrator/crewmateCards.ts
++++ b/src/core/orchestrator/crewmateCards.ts
+@@ -913,10 +913,9 @@ export class CrewmateCards {
+     // The crewmate says the saved sign-in its browser was given did not
+     // sign the page in: that save keeps the mark before anything is offered
+     // (docs/task-browser.md, "Signed-in sites").
+-    const unmarked =
+-      handoff?.savedFailed && !this.options.browsers?.markSavedSignInFailed?.(task.id, handoff.site)
+-        ? ` Your browser uses no saved sign-in for ${handoff.site}, so saved_failed marked nothing.`
+-        : "";
++    let unmarked =
++      handoff?.savedFailed === true &&
++      !this.options.browsers?.markSavedSignInFailed?.(task.id, handoff.site);
+     // A saved sign-in is offered after the lint: the crewmate never learns
+     // which sites are saved, so it is never counted for an action it could
+     // not declare.
+@@ -1174,8 +1173,13 @@ export class CrewmateCards {
+         : "";
+     const placeWords = captainPlaceWords(this.options.captainPlaces?.latest(), this.host.now());
+     const startLine = this.browser.startReminder(task.id, attachment);
+-    const answer = (text: string) =>
+-      `${text}${advisory}${unmarked}${pausedWords}${placeWords}${startLine}`;
++    const answer = (text: string) => {
++      const mark =
++        handoff && unmarked
++          ? ` Your browser uses no saved sign-in for ${handoff.site}, so saved_failed marked nothing.`
++          : "";
++      return `${text}${advisory}${mark}${pausedWords}${placeWords}${startLine}`;
++    };
+     // A revision that went up while the checks run says what still holds
+     // the merge, and what to do once they pass.
+     const decideThenPublish = (
+@@ -1216,7 +1220,10 @@ export class CrewmateCards {
+       });
+     const show = (risk?: RiskAssessment) => (gate ? gated(risk) : decideThenPublish(false, risk));
+     const result = paused
+-      ? paused.then(() => show())
++      ? paused.then((request) => {
++          unmarked ||= request.unmarked;
++          return show();
++        })
+       : show(riskDeclaration ? { declared: riskDeclaration } : undefined);
+     return typeof result === "string" ? answer(result) : result.then(answer);
+   }
+diff --git a/src/core/placed/placedBrowsers.ts b/src/core/placed/placedBrowsers.ts
+index 18bf6d293cf87b18b78eb0588472508507f1e600..11f15a5564ed0cccd6dbf2db76a106bdfa1f5da9 100644
+--- a/src/core/placed/placedBrowsers.ts
++++ b/src/core/placed/placedBrowsers.ts
+@@ -30,6 +30,7 @@ import { askedFromAView, askingView, askingViewLists } from "../askedFromAView";
+ import { browserPolicyRefusal, browserPolicyResult } from "../browser/browserPolicy";
+ import { siteNamed } from "../browser/browserRecord";
+ import type { BrowserAnswer } from "../browser/crewmateCommands";
++import type { LocalBrowsers, OpenedPage } from "../browser/hostPages";
+ import type { PrivateSites } from "../browser/privateSites";
+ import { offeredSignIn } from "../browser/savedSignInGrants";
+ import type {
+@@ -39,7 +40,6 @@ import type {
+   CrewmateBrowser,
+   PageUnanswered,
+   ProjectPage,
+-  TaskBrowsers,
+ } from "../browser/taskBrowsers";
+ import { signInSite } from "../browser/webSignIns";
+ import { DeviceOutOfReachError } from "../connection/connection";
+@@ -1300,7 +1300,7 @@ function captainShowsDialogs(): boolean {
+ 
+ export class HomeBrowsers {
+   constructor(
+-    private readonly local: TaskBrowsers,
++    private readonly local: LocalBrowsers,
+     /** The browsers of tasks on other computers, which hear what those computers say. */
+     readonly there: PlacedBrowsers,
+     /** The captain's private sites list, which every computer's task browsers read. */
+@@ -1380,7 +1380,7 @@ export class HomeBrowsers {
+   async openPage(
+     taskId: string,
+     page: ProjectPage,
+-  ): Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }> {
++  ): Promise<OpenedPage> {
+     if (this.there.holds(taskId)) {
+       return {
+         ok: false,
+@@ -1400,8 +1400,8 @@ export class HomeBrowsers {
+ 
+   requestHelp(
+     taskId: string,
+-    request: TaskBrowserRequest & { site: string },
+-  ): Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }> {
++    request: Parameters<LocalBrowsers["requestHelp"]>[1],
++  ): ReturnType<LocalBrowsers["requestHelp"]> {
+     return this.there.holds(taskId)
+       ? this.there.requestHelp(taskId, request)
+       : this.local.requestHelp(taskId, request);
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 244b1732ff87b36c54348a8cbd14df948912b696..d42d1c2af302ebbe1857cb1832237056a02b07e7 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -811,6 +811,7 @@ export async function createServices(
+     host,
+     paths,
+     tasks,
++    repos,
+     workDevices,
+     devices,
+     taskFacts,
+diff --git a/src/shared/channels/cards.ts b/src/shared/channels/cards.ts
+index a76a050941fc826849b74f145e6b43f08f349364..e0dab0f3b42794cbc04e94c1d3edbe62b562af0f 100644
+--- a/src/shared/channels/cards.ts
++++ b/src/shared/channels/cards.ts
+@@ -407,6 +407,8 @@ export const cardChannels = {
+     response: z.object({
+       refusal: z.string().optional(),
+       browser: taskBrowserHandleSchema.optional(),
++      /** The page's file, for a host that shows it itself. */
++      file: z.string().optional(),
+     }),
+   },
+   // The captain's reply, verbatim. The core decides where it goes - a

@@ -979,8 +979,11 @@ export type CrewSupervisorOptions = {
         /** A crewmate's card asks the captain to take over (docs/task-browser.md, "Asking for help"). */
         requestHelp: (
           taskId: string,
-          request: TaskBrowserRequest & { site: string },
-        ) => Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }>;
+          request: TaskBrowserRequest & { site: string; savedFailed?: true },
+          /** `marked`: with `savedFailed`, whether there was a kept sign-in to mark. */
+        ) => Promise<
+          { ok: true; handle: TaskBrowserHandle; marked?: boolean } | { ok: false; text: string }
+        >;
         /** The captain's click on a request card's open-browser action. */
         takeControl: (
           taskId: string,

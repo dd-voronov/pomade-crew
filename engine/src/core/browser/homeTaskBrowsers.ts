@@ -6,7 +6,7 @@ import { browserRuleValues, type ManagedPolicy } from "@shared/managedPolicy";
 import { canOpenAgain } from "@shared/taskBrowser";
 import { AxiChannel } from "../axi/channel";
 import type { DevicePairing } from "../devices/pairing";
-import type { HostCapabilities } from "../host";
+import type { HostCapabilities, HostTaskBrowser } from "../host";
 import type { JobManager } from "../jobs/jobManager";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
 import { type AppPaths, crewmateEvidenceDir } from "../paths";
@@ -19,8 +19,10 @@ import {
 import type { ShellGroups } from "../placed/shellGroups";
 import type { TaskService } from "../tasks/taskService";
 import type { OrgTelemetry } from "../usageReport/orgTelemetry";
+import type { RepoRegistry } from "../workspace/repoRegistry";
 import { computerSizeStandIn, taskBrowserLimit, thisComputerSize } from "./browserLimit";
 import { browserLookup } from "./connectionGuard";
+import { type HostBrowserPages, HostPages } from "./hostPages";
 import { keptPagesIn } from "./keptPages";
 import { PageStarts } from "./pageStarts";
 import { PrivateSites } from "./privateSites";
@@ -36,9 +38,11 @@ export type HomeBrowserAudit = Pick<OrgTelemetry, "audit" | "auditFrom" | "audit
  * another computer"), wherever this Mac keeps task browsers of its own.
  */
 type HomeBrowserOptions = {
-  host: Pick<HostCapabilities, "app" | "browser">;
+  host: Pick<HostCapabilities, "app" | "browser" | "browserPages">;
   paths: AppPaths;
   tasks: Pick<TaskService, "get" | "note" | "listActive" | "onChange">;
+  /** Whose folder a page the host keeps belongs to. */
+  repos?: Pick<RepoRegistry, "get">;
   /** The computers that run work, which hold the browsers of their tasks. */
   workDevices: PlacedBrowsersOptions["devices"];
   devices: Pick<DevicePairing, "list">;
@@ -66,16 +70,16 @@ export function startTaskBrowsers(options: HomeBrowserOptions): HomeBrowsers | u
   return options.stores ?? createHomeBrowserStores(options);
 }
 
-/** Keeps management of saved data available without granting browser access. */
-export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowsers | undefined {
+/** The browsers this computer opens itself. */
+function ownBrowsers(
+  options: HomeBrowserOptions,
+  browser: HostTaskBrowser,
+  webSignIns: WebSignIns,
+  privateSites: PrivateSites,
+): TaskBrowsers {
   const { host, paths, tasks, broadcastEvent, cardStack } = options;
-  if (!host.browser) return undefined;
-  const webSignIns = new WebSignIns(paths.webSignInsDir);
-  // The captain's private sites list (docs/task-browser.md, "Private sites"):
-  // read here as a browser opens a page, and lent to every computer that runs work.
-  const privateSites = new PrivateSites(paths.privateSitesFile);
-  const localBrowsers = new TaskBrowsers({
-    host: host.browser,
+  return new TaskBrowsers({
+    host: browser,
     max: taskBrowserLimit(
       computerSizeStandIn(process.env, host.app.packaged) ?? thisComputerSize(),
     ),
@@ -118,6 +122,48 @@ export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowse
     signIns: webSignIns,
     privateSites: () => privateSites.list(),
   });
+}
+
+/** The browsers whose pages the host keeps. */
+function hostPages(options: HomeBrowserOptions, pages: HostBrowserPages): HostPages {
+  const { paths, tasks, broadcastEvent, cardStack } = options;
+  return new HostPages({
+    pages,
+    task: (id) => {
+      const record = tasks.get(id);
+      if (!record) return undefined;
+      const project = record.repoId ? options.repos?.get(record.repoId)?.path : undefined;
+      return {
+        id,
+        title: record.title,
+        ...(project ? { project } : {}),
+        saveTo: crewmateEvidenceDir(paths, id),
+        ...(record.worktreeDir ? { uploadFrom: record.worktreeDir } : {}),
+      };
+    },
+    isOpen: (id) => {
+      const status = tasks.get(id)?.status;
+      return status !== undefined && status !== "done" && status !== "dropped";
+    },
+    note: (taskId, text) => tasks.note(taskId, text, { news: true }),
+    onChange: (taskId) => broadcastEvent({ type: "task_browser", taskId }),
+    onReturned: (taskId, returned) => cardStack()?.cardActions.browserReturned(taskId, returned),
+    onUnanswered: (taskId, page) => cardStack()?.cardActions.pageUnanswered(taskId, page),
+    onSlotFree: (taskId, free) => cardStack()?.cardActions.browserSlotFree(taskId, free),
+  });
+}
+
+/** Keeps management of saved data available without granting browser access. */
+export function createHomeBrowserStores(options: HomeBrowserOptions): HomeBrowsers | undefined {
+  const { host, paths, tasks, broadcastEvent, cardStack } = options;
+  if (!host.browser && !host.browserPages) return undefined;
+  const webSignIns = new WebSignIns(paths.webSignInsDir);
+  // The captain's private sites list (docs/task-browser.md, "Private sites"):
+  // read here as a browser opens a page, and lent to every computer that runs work.
+  const privateSites = new PrivateSites(paths.privateSitesFile);
+  const localBrowsers = host.browserPages
+    ? hostPages(options, host.browserPages)
+    : ownBrowsers(options, host.browser as HostTaskBrowser, webSignIns, privateSites);
   const placedBrowsers = new PlacedBrowsers({
     devices: options.workDevices,
     homeDisabled: () => options.policy().disableBrowser === true,

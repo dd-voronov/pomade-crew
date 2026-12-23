@@ -857,7 +857,8 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
         folder: repo.path,
         path: page.path,
       });
-      return opened.ok ? { browser: opened.handle } : { refusal: opened.text };
+      if (!opened.ok) return { refusal: opened.text };
+      return "file" in opened ? { file: opened.file } : { browser: opened.handle };
     },
 
     "inf:cards:file": (cardId, fileId, offset) => services.cardFiles.piece(cardId, fileId, offset),

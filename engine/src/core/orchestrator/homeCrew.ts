@@ -310,6 +310,7 @@ export function startHomeCrew({
         forgeSignIns.commitIdentity(host),
       );
     },
+    ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
     mergeDecision: {
       models: decisions,
       ledger,

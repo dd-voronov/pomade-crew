@@ -184,10 +184,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04be7a75a5
+index 0000000000000000000000000000000000000000..40972e86bc7b100e01799c891947d363c57648db
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,104 @@
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -216,6 +216,7 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +  texts,
 +  say,
 +  directions,
++  mergeRules,
 +  restartHold,
 +  landing,
 +  folders,
@@ -247,6 +248,7 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +      built: BUILT,
 +      say,
 +      ...(heard ? { directions: heard } : {}),
++      ...(mergeRules ? { mergeRules } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
 +      ...(folders ? { folders } : {}),
@@ -346,10 +348,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c9494839575e
+index 0000000000000000000000000000000000000000..53fbbc83c110b144e3a3bb7e0ff15314b714fe19
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,83 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -370,6 +372,7 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +  landing,
 +  say,
 +  directions,
++  mergeRules,
 +  restartHold,
 +  folders,
 +  projects,
@@ -385,6 +388,7 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +  landing?: HostCapabilities["landing"];
 +  say: (words: string) => void;
 +  directions?: HostDirections;
++  mergeRules?: HostCapabilities["mergeRules"];
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
 +  projects?: HostCapabilities["projects"] | undefined;
@@ -407,6 +411,7 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +    },
 +    asksNobody: true,
 +    ...(directions ? { directions } : {}),
++    ...(mergeRules ? { mergeRules } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
 +    ...(folders ? { folders } : {}),

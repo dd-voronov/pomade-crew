@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { allowanceOfferOf } from "@shared/captainAllowances";
+import { escapeHtml } from "@shared/cardBodyMarkup";
 import { cardPictureFiles } from "@shared/cardPictures";
 import {
   type Card,
@@ -92,6 +93,7 @@ import { checkPlanDeclaration, keepPlanSteps, type PlanEventCheck } from "./plan
 import { skipRulesStrip, writeAskStrip } from "./requestStrips";
 import type { MergeBehind } from "./settleCardFacts";
 import type { SettleOwners } from "./settleOwners";
+import { hostAsks, type MergeScope } from "./settleRefusals";
 import { contributionStatusLine, pendingMergeLine } from "./settleWords";
 import { seenBefore, sinceSeenNotice, sinceSeenSection } from "./sinceSeen";
 import { stepsMomentUnsaidWake } from "./startWakes";
@@ -1011,7 +1013,13 @@ export class CrewmateCards {
           declaredMerge,
           // A start-set task merges on its setting, never on a grant of the answer's.
           decision?.choice.startsWith("merge:") && !decision.start ? decision.row : undefined,
+          { risk: riskDeclaration },
         );
+      // A merge the host's rules took from the app says why on its card.
+      const ruled =
+        !!declaredMerge && !appMerges && this.host.taskAutonomy(task.id)
+          ? hostAsks(this.options, current, { risk: riskDeclaration })
+          : undefined;
       // An unsure answer tells the captain nothing they can act on, so the
       // card says nothing about it; Activity still records it.
       const reason =
@@ -1024,7 +1032,9 @@ export class CrewmateCards {
           : undefined;
       const withReason = reason
         ? { ...card, body: `<p>${saidMark(reason)}</p>${card.body}` }
-        : card;
+        : ruled
+          ? { ...card, body: `<p>${escapeHtml(ruled.card)}</p>${card.body}` }
+          : card;
       const id = this.host.cards.emitCrewmateCard(
         task.id,
         withPlanCritique(
@@ -1227,7 +1237,12 @@ export class CrewmateCards {
    * no asks-first declaration on the card. A review the app cannot keep -
    * one that merges past the branch rules - stays the captain's click.
    */
-  private appMergesFromCard(taskId: string, merge: MergeEffect, decision?: number | null): boolean {
+  private appMergesFromCard(
+    taskId: string,
+    merge: MergeEffect,
+    decision?: number | null,
+    offer?: Pick<MergeScope, "risk">,
+  ): boolean {
     const record = this.options.tasks.get(taskId);
     if (!record) return false;
     const target = merge.review
@@ -1239,6 +1254,7 @@ export class CrewmateCards {
       this.host.settling.settle.mergeRefusal(record, mode, "app", merge.asksFirst, {
         review: merge.review,
         decision,
+        ...offer,
       }) === undefined
     );
   }
@@ -1348,7 +1364,8 @@ export class CrewmateCards {
     const current = this.host.cards.get(shown.id);
     if (!record || TaskService.isClosed(record) || !current || current.actions.length > 0) return;
     if (current.lifecycleId !== shown.lifecycleId) return;
-    this.host.cards.put(shown);
+    const rule = this.host.taskAutonomy(taskId) ? hostAsks(this.options, record) : undefined;
+    this.host.cards.put(rule ? { ...shown, body: `<p>${escapeHtml(rule.card)}</p>${shown.body}` } : shown);
     if (!this.host.settling.locks.working(taskId)) this.host.cards.releaseHeld(shown.id);
     const offerId = this.host.cards.get(shown.id)?.offerId;
     const offers = this.options.tasks.get(taskId)?.delivery?.completionOffers ?? [];

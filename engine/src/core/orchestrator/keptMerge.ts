@@ -23,6 +23,7 @@ import { approvalOwner, offerHead } from "./mergeIssuerWords";
 import { pinnedRequestRepo } from "./publicationRepo";
 import type { SettleOutcome, SettleServiceHost } from "./settleHost";
 import type { SettleLocks } from "./settleLocks";
+import { hostAsks } from "./settleRefusals";
 import { describeStatus, type SettleService } from "./settleService";
 import { changeName, placeOf } from "./settleWords";
 import type { TaskClosing } from "./taskClose";
@@ -238,7 +239,12 @@ export class KeptMerge {
         decision: authorization.direction?.row,
       });
       if (held) {
-        this.approvals.endAuthorization(taskId, "revoked", "this task no longer merges on its own");
+        const rule = hostAsks(this.host, record);
+        this.approvals.endAuthorization(
+          taskId,
+          "revoked",
+          rule?.agent ?? "this task no longer merges on its own",
+        );
         this.reportEnded(taskId, title);
         return true;
       }

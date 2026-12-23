@@ -18,6 +18,7 @@ export function crewHost({
   landing,
   say,
   directions,
+  mergeRules,
   restartHold,
   folders,
   projects,
@@ -34,6 +35,7 @@ export function crewHost({
   landing?: HostCapabilities["landing"];
   say: (words: string) => void;
   directions?: HostDirections;
+  mergeRules?: HostCapabilities["mergeRules"];
   restartHold?: HostCapabilities["restartHold"];
   folders?: HostCapabilities["folders"] | undefined;
   projects?: HostCapabilities["projects"] | undefined;
@@ -57,6 +59,7 @@ export function crewHost({
     },
     asksNobody: true,
     ...(directions ? { directions } : {}),
+    ...(mergeRules ? { mergeRules } : {}),
     ...(restartHold ? { restartHold } : {}),
     ...(landing ? { landing } : {}),
     ...(folders ? { folders } : {}),

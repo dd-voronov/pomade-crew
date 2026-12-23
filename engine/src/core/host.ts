@@ -875,6 +875,8 @@ export type HostCapabilities = {
      */
     approver?: SecretCustody;
   };
+  /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
+  readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
   /**
    * The frame realm's library this build made (docs/ui-plugins.md, "The
    * frame realm"): where its files are and the pins they must match. The

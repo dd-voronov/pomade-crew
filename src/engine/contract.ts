@@ -53,6 +53,22 @@ export type EngineDirections = {
   words: string;
 };
 
+/** A merge that nobody pressed: the engine's own on a project that merges automatically, or the first mate's. */
+export type EngineMerge = {
+  /** The project's folder; empty for work with none. */
+  project: string;
+  /** What its crewmate rated the change. */
+  ratings?: Readonly<Record<string, { level: "low" | "medium" | "high"; why: string }>>;
+  /** The Owner said of this one task that it merges on its own. */
+  chosen: boolean;
+};
+
+/** When such a merge is the Owner's after all. Asked at every look before it is sent; never throws. */
+export type EngineMergeRules = {
+  /** Why the Owner decides, for their card and for an agent; undefined lets it be. */
+  asks: (merge: EngineMerge) => { card: string; agent: string } | undefined;
+};
+
 /** How the Owner keeps a lane still: its turn ended after the present step, or at once with all it had running. */
 export type LaneHeld = "paused" | "stopped";
 
@@ -228,6 +244,8 @@ export type EngineStart = {
   say: (words: string) => void;
   /** Without them the engine keeps directions of its own. */
   directions?: EngineDirections;
+  /** Without them a small model reads the directions at each merge. */
+  mergeRules?: EngineMergeRules;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */

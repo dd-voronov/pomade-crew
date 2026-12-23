@@ -38,6 +38,7 @@ export { settleFeedLine, settleFeedSaid } from "./settleReports";
 import {
   closeGateRefusal,
   type MergeActor,
+  type MergeScope,
   mergeGate,
   notSignedInRefusal,
   openCurrentMerge,
@@ -112,7 +113,7 @@ export class SettleService {
     mode: "merge-pr" | "land",
     actor: MergeActor,
     asksFirst?: string,
-    scope?: { review?: string; head?: string; decision?: number | null },
+    scope?: MergeScope,
   ): SettleRefusal | undefined {
     return mergeGate(this.host, record, mode, actor, asksFirst, scope);
   }

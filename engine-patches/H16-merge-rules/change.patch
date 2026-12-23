@@ -1,0 +1,474 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index f37c21f19ad65d1a6c531ee9a2520a6d818f0e46..18ed4015cdb51ae7593cbf462d28c1d097988f81 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -850,6 +850,8 @@ export type HostCapabilities = {
+      */
+     approver?: SecretCustody;
+   };
++  /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
++  readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+   /**
+    * The frame realm's library this build made (docs/ui-plugins.md, "The
+    * frame realm"): where its files are and the pins they must match. The
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..6f3e9d8545b5fdc4f146aecb66ba752704a223b8 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -221,7 +221,7 @@ export class CrewSupervisor {
+   private ruleNotes: RuleNotes | undefined;
+ 
+   constructor(private readonly options: CrewSupervisorOptions) {
+-    this.mergeDirections = options.mergeDecision
++    this.mergeDirections = options.mergeDecision && !options.mergeRules
+       ? new MergeDirections(options, {
+           ...options.mergeDecision,
+           rule: (ruleId) => {
+@@ -639,6 +639,7 @@ export class CrewSupervisor {
+       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
+       taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
+       mergeDecision: (record, review, head) => this.mergeDirections?.current(record, review, head),
++      ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
+       ...(this.mergeDirections
+         ? { recheckMergeDecision: this.mergeDirections.recheck.bind(this.mergeDirections) }
+         : {}),
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index 8d5583603e7623f4443c2ba46455edc649a8e518..eed5b684bcab44d388875ab07e7ca1a822d347ed 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -451,6 +451,8 @@ export type CrewSupervisorOptions = {
+    */
+   crewApproval?: (machineId: string) => import("@shared/approvalMode").CrewApproval;
+   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
++  /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
++  mergeRules?: import("./hostMerges").HostMergeRules;
+   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
+   actionGate?: (
+     taskId: string,
+diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
+index ad8ad649946e3df0f00b20054dfde92666e890e2..f1350adef6ef9a4b819b27329ddad1fd7ce3516b 100644
+--- a/src/core/orchestrator/crewmateCards.ts
++++ b/src/core/orchestrator/crewmateCards.ts
+@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
+ import { basename, dirname, extname } from "node:path";
+ import { isDeepStrictEqual } from "node:util";
+ import { allowanceOfferOf } from "@shared/captainAllowances";
++import { escapeHtml } from "@shared/cardBodyMarkup";
+ import { cardPictureFiles } from "@shared/cardPictures";
+ import {
+   type Card,
+@@ -92,6 +93,7 @@ import { checkPlanDeclaration, keepPlanSteps, type PlanEventCheck } from "./plan
+ import { skipRulesStrip, writeAskStrip } from "./requestStrips";
+ import type { MergeBehind } from "./settleCardFacts";
+ import type { SettleOwners } from "./settleOwners";
++import { hostAsks, type MergeScope } from "./settleRefusals";
+ import { contributionStatusLine, pendingMergeLine } from "./settleWords";
+ import { seenBefore, sinceSeenNotice, sinceSeenSection } from "./sinceSeen";
+ import { stepsMomentUnsaidWake } from "./startWakes";
+@@ -1011,7 +1013,13 @@ export class CrewmateCards {
+           declaredMerge,
+           // A start-set task merges on its setting, never on a grant of the answer's.
+           decision?.choice.startsWith("merge:") && !decision.start ? decision.row : undefined,
++          { risk: riskDeclaration },
+         );
++      // A merge the host's rules took from the app says why on its card.
++      const ruled =
++        !!declaredMerge && !appMerges && this.host.taskAutonomy(task.id)
++          ? hostAsks(this.options, current, { risk: riskDeclaration })
++          : undefined;
+       // An unsure answer tells the captain nothing they can act on, so the
+       // card says nothing about it; Activity still records it.
+       const reason =
+@@ -1024,7 +1032,9 @@ export class CrewmateCards {
+           : undefined;
+       const withReason = reason
+         ? { ...card, body: `<p>${saidMark(reason)}</p>${card.body}` }
+-        : card;
++        : ruled
++          ? { ...card, body: `<p>${escapeHtml(ruled.card)}</p>${card.body}` }
++          : card;
+       const id = this.host.cards.emitCrewmateCard(
+         task.id,
+         withPlanCritique(
+@@ -1227,7 +1237,12 @@ export class CrewmateCards {
+    * no asks-first declaration on the card. A review the app cannot keep -
+    * one that merges past the branch rules - stays the captain's click.
+    */
+-  private appMergesFromCard(taskId: string, merge: MergeEffect, decision?: number | null): boolean {
++  private appMergesFromCard(
++    taskId: string,
++    merge: MergeEffect,
++    decision?: number | null,
++    offer?: Pick<MergeScope, "risk">,
++  ): boolean {
+     const record = this.options.tasks.get(taskId);
+     if (!record) return false;
+     const target = merge.review
+@@ -1239,6 +1254,7 @@ export class CrewmateCards {
+       this.host.settling.settle.mergeRefusal(record, mode, "app", merge.asksFirst, {
+         review: merge.review,
+         decision,
++        ...offer,
+       }) === undefined
+     );
+   }
+@@ -1348,7 +1364,8 @@ export class CrewmateCards {
+     const current = this.host.cards.get(shown.id);
+     if (!record || TaskService.isClosed(record) || !current || current.actions.length > 0) return;
+     if (current.lifecycleId !== shown.lifecycleId) return;
+-    this.host.cards.put(shown);
++    const rule = this.host.taskAutonomy(taskId) ? hostAsks(this.options, record) : undefined;
++    this.host.cards.put(rule ? { ...shown, body: `<p>${escapeHtml(rule.card)}</p>${shown.body}` } : shown);
+     if (!this.host.settling.locks.working(taskId)) this.host.cards.releaseHeld(shown.id);
+     const offerId = this.host.cards.get(shown.id)?.offerId;
+     const offers = this.options.tasks.get(taskId)?.delivery?.completionOffers ?? [];
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index d8a7d5cfca55112f49ab9dddc46a7faf143ea771..facf11f952a9bd697d29680e0f4c1b1d9ac58d6f 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -307,6 +307,7 @@ export function startHomeCrew({
+         forgeSignIns.commitIdentity(host),
+       );
+     },
++    ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
+     mergeDecision: {
+       models: decisions,
+       ledger,
+diff --git a/src/core/orchestrator/hostMerges.test.ts b/src/core/orchestrator/hostMerges.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f301f979de475b8b19185e952a0dda486c73a2f1
+--- /dev/null
++++ b/src/core/orchestrator/hostMerges.test.ts
+@@ -0,0 +1,117 @@
++/**
++ * Crew's rules for a merge nobody pressed, behind the engine's one merge gate: the module Crew's backend gives an engine
++ * (`src/backend/engine/mergeRules.ts`) over real files of standing directions, a real CrewSupervisor and change
++ * delivery. The stand-in GitHub counts what was merged.
++ */
++import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { pathToFileURL } from "node:url";
++import { beforeAll, describe, expect, it, vi } from "vitest";
++import { fakeCrewTimersEachTest, tick } from "../../../tests/helpers/crewHarness";
++import { APPROVED, approved, editPolicies } from "../../../tests/helpers/crewHarnessGit";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { HostMergeRules } from "./hostMerges";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++type Project = { id: string; name: string; root: string };
++type Directions = (options: {
++  workspace: string;
++  group: () => { id: string; name: string; projects: Project[] };
++  say: (words: string) => void;
++}) => object;
++
++// Read by Node itself: Crew's code is no part of the engine's type check or bundle.
++let groupDirections: Directions;
++let mergeRules: (directions: object) => HostMergeRules;
++beforeAll(async () => {
++  const load = (name: string) =>
++    import(
++      /* @vite-ignore */ pathToFileURL(
++        join(import.meta.dirname, "../../../../src/backend/engine", name),
++      ).href
++    );
++  ({ groupDirections } = (await load("directions.ts")) as { groupDirections: Directions });
++  ({ mergeRules } = (await load("mergeRules.ts")) as { mergeRules: typeof mergeRules });
++});
++
++/** A group's list of directions, and the rules over it. */
++function lists(text = "") {
++  const workspace = realpathSync(scratchDir("crew-merge-rules-"));
++  const path = join(workspace, "Apps/pomade-crew/groups/g-quiz/DIRECTIONS.md");
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(path, text);
++  const group = { id: "g-quiz", name: "Quiz", projects: [] };
++  return {
++    write: (words: string) => writeFileSync(path, words),
++    lock: () => chmodSync(path, 0),
++    unlock: () => chmodSync(path, 0o600),
++    rules: mergeRules(groupDirections({ workspace, group: () => group, say: () => {} })),
++  };
++}
++
++const TITLE = "Ready to merge the meter";
++
++/** The project merges automatically, and its crewmate shows its merge card. */
++async function shown(at: ReturnType<typeof lists>) {
++  const h = await approved({ mergeRules: at.rules });
++  h.repos.configure(h.repos.list()[0]?.id ?? "", { autonomy: true });
++  h.supervisor.closeCard(h.card.id, { kind: "crewmate", taskId: h.taskId }, "replaced");
++  await h.supervisor.steer.steerCrewmate(h.taskId, "show the merge card again");
++  await h.emit(TITLE);
++  h.crewmate.finishPrompt();
++  await tick();
++  return { h, card: () => h.cards().find((entry) => entry.title === TITLE) };
++}
++
++describe("a project that merges automatically", () => {
++  it("merges when no direction says to ask", async () => {
++    const { h } = await shown(lists("- Keep questions short.\n- Ask me when unsure.\n"));
++    await vi.waitFor(() => expect(h.forge.merges).toEqual([APPROVED]));
++    await h.supervisor.disposeAll();
++  });
++
++  it("merges nothing while the directions cannot be read, and the card says why", async () => {
++    const at = lists("- Ask me first before you merge.\n");
++    at.lock();
++    const { h, card } = await shown(at);
++    expect(card()?.actions.some(({ effect }) => effect?.kind === "merge")).toBe(true);
++    expect(card()?.body).toContain("Your standing directions cannot be read now");
++    const settled = await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr");
++    expect(settled.refusal?.refused).toBe("autonomy-off");
++    expect(settled.text).toContain("directions cannot be read now");
++    expect(h.forge.merges).toEqual([]);
++    at.unlock();
++    await h.supervisor.disposeAll();
++  });
++
++  it("leaves a merge to the captain under a line that says to ask first, and names the line", async () => {
++    const { h, card } = await shown(lists("- Ask me first before you merge.\n"));
++    expect(card()?.actions.some(({ effect }) => effect?.kind === "merge")).toBe(true);
++    expect(card()?.body).toContain("Your direction “Ask me first before you merge.” leaves this");
++    expect(h.forge.merges).toEqual([]);
++    const merge = card()?.actions.find(({ effect }) => effect?.kind === "merge");
++    h.supervisor.cardActions.act(card()?.id ?? "", merge?.id ?? "");
++    await vi.waitFor(() => expect(h.forge.merges).toEqual([APPROVED]));
++    await h.supervisor.disposeAll();
++  });
++
++  it("looks again before a kept merge is sent: the directions went unreadable while it waited", async () => {
++    const at = lists("- Keep questions short.\n");
++    const h = await approved({ mergeRules: at.rules });
++    const held = h.supervisor.settling.locks.claim(h.taskId, "merge-pr");
++    await editPolicies(h, { autonomy: true });
++    expect(h.authorization()).toMatchObject({ status: "standing", issuer: "autonomy" });
++    at.lock();
++    held.release();
++    await vi.waitFor(() => expect(h.authorization()?.status).toBe("revoked"));
++    expect(h.authorization()?.reason).toContain("directions cannot be read now");
++    expect(h.forge.merges).toEqual([]);
++    at.unlock();
++    await h.supervisor.disposeAll();
++  });
++});
+diff --git a/src/core/orchestrator/hostMerges.ts b/src/core/orchestrator/hostMerges.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..939610d98d20a817813c7935754d9aaf14bfe04e
+--- /dev/null
++++ b/src/core/orchestrator/hostMerges.ts
+@@ -0,0 +1,27 @@
++import type { RiskDeclaration } from "@shared/cards";
++import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
++
++/** A merge nobody pressed: the app's own on a task that merges on its own, or the first mate's. */
++export type HostMerge = {
++  /** The project's folder; empty for work with none. */
++  project: string;
++  /** What its crewmate rated the change; absent, it rated nothing. */
++  ratings?: RiskDeclaration;
++  /** The captain said of this one task that it merges on its own. */
++  chosen: boolean;
++};
++
++/**
++ * The host's rules for merges without the captain's click. With them the merge
++ * question is asked of no model, and the one merge gate (`mergeGate`) asks here
++ * at every look: as the card goes up, on each run of a kept approval, and last
++ * before the merge is sent.
++ */
++export type HostMergeRules = {
++  /** Why the captain decides this merge, in words for their card and for an agent; undefined lets it be. */
++  asks: (merge: HostMerge) => { card: string; agent: string } | undefined;
++};
++
++/** Whether the captain's own words set this task to merge, rather than its project or a direction. */
++export const chosenByCaptain = (autonomy: EffectiveTaskPolicies["autonomy"] | undefined): boolean =>
++  autonomy?.source === "task" && autonomy.value && !autonomy.direction;
+diff --git a/src/core/orchestrator/keptMerge.ts b/src/core/orchestrator/keptMerge.ts
+index faa22f4c4ceba87023c18e2679456f5f24a1a91a..f4764c265cc126a418e6ea9e6d07803cc3abeab0 100644
+--- a/src/core/orchestrator/keptMerge.ts
++++ b/src/core/orchestrator/keptMerge.ts
+@@ -23,6 +23,7 @@ import { approvalOwner, offerHead } from "./mergeIssuerWords";
+ import { pinnedRequestRepo } from "./publicationRepo";
+ import type { SettleOutcome, SettleServiceHost } from "./settleHost";
+ import type { SettleLocks } from "./settleLocks";
++import { hostAsks } from "./settleRefusals";
+ import { describeStatus, type SettleService } from "./settleService";
+ import { changeName, placeOf } from "./settleWords";
+ import type { TaskClosing } from "./taskClose";
+@@ -237,7 +238,12 @@ export class KeptMerge {
+         decision: authorization.direction?.row,
+       });
+       if (held) {
+-        this.approvals.endAuthorization(taskId, "revoked", "this task no longer merges on its own");
++        const rule = hostAsks(this.host, record);
++        this.approvals.endAuthorization(
++          taskId,
++          "revoked",
++          rule?.agent ?? "this task no longer merges on its own",
++        );
+         this.reportEnded(taskId, title);
+         return true;
+       }
+diff --git a/src/core/orchestrator/settleHost.ts b/src/core/orchestrator/settleHost.ts
+index d35ba3b43a49621e06d69106e8b397e5450e2128..c3ebd7e9aa0245f360f569b514f625272be1eb55 100644
+--- a/src/core/orchestrator/settleHost.ts
++++ b/src/core/orchestrator/settleHost.ts
+@@ -290,6 +290,8 @@ export type SettleServiceHost = {
+   taskDelivery(taskId: string): RepoDelivery | undefined;
+   taskAutonomy(taskId: string): boolean;
+   mergeDecision?: import("./mergeDirections").MergeDirections["current"];
++  /** The host's rules, asked at each look of the merge gate. */
++  mergeRules?: import("./hostMerges").HostMergeRules;
+   /** Asks the merge question again for a direction-issued approval whose facts changed. */
+   recheckMergeDecision?: import("./mergeDirections").MergeDirections["recheck"];
+   resolveTaskRef(ref: string, param: string): TaskRecord;
+diff --git a/src/core/orchestrator/settleRefusals.ts b/src/core/orchestrator/settleRefusals.ts
+index 9f31bebb019d1af934409ff631af001f7ea8c537..8afbac6592f5cee03851a1efb9ddaa93546c6830 100644
+--- a/src/core/orchestrator/settleRefusals.ts
++++ b/src/core/orchestrator/settleRefusals.ts
+@@ -1,3 +1,4 @@
++import type { RiskDeclaration } from "@shared/cards";
+ import { HERE } from "@shared/deviceNames";
+ import { fixedHoldWords, overridePasses, softHoldWords } from "@shared/holds";
+ import { inLanguage } from "@shared/i18n/current";
+@@ -10,6 +11,7 @@ import { answerAsks } from "../storage/decisionStore";
+ import type { MergeAuthorization, TaskRecord } from "../storage/taskRecords";
+ import type { SettleRefusal, SettleWay } from "../tasks/taskGraph";
+ import { draftMergeHoldWords, mergeHandoff } from "./draftHandoff";
++import { chosenByCaptain, type HostMergeRules } from "./hostMerges";
+ import {
+   approvableOffer,
+   candidateHead,
+@@ -25,9 +27,32 @@ import { mergesInOwnBatch } from "./workShape";
+ 
+ type RefusalHost = Pick<
+   SettleServiceHost,
+-  "tasks" | "taskDelivery" | "taskAutonomy" | "mergeDecision" | "repos" | "cards"
++  "tasks" | "taskDelivery" | "taskAutonomy" | "mergeDecision" | "mergeRules" | "repos" | "cards"
+ >;
+ 
++/** What a look of the merge gate is about, beside the task: `risk` is the newest offer's, before its card keeps it. */
++export type MergeScope = {
++  review?: string;
++  head?: string;
++  decision?: number | null;
++  risk?: RiskDeclaration;
++};
++
++/** Why the host's rules leave this merge to the captain (`HostMergeRules`). */
++export function hostAsks(
++  host: Pick<RefusalHost, "tasks" | "repos" | "mergeRules">,
++  record: TaskRecord,
++  scope?: Pick<MergeScope, "risk">,
++): ReturnType<HostMergeRules["asks"]> {
++  if (!host.mergeRules) return undefined;
++  const ratings = scope && "risk" in scope ? scope.risk : record.delivery?.risk?.declared;
++  return host.mergeRules.asks({
++    project: (record.repoId && host.repos.get(record.repoId)?.path) || "",
++    ...(ratings ? { ratings } : {}),
++    chosen: chosenByCaptain(host.tasks.policiesOf(record)?.autonomy),
++  });
++}
++
+ /**
+  * What forbids this task's record from closing (WI-12): an open child (the
+  * parent close rule) or live work it waits on (the blocks rule), as a
+@@ -202,7 +227,7 @@ export function mergeGate(
+   mode: "merge-pr" | "land",
+   actor: MergeActor,
+   asksFirst?: string,
+-  scope?: { review?: string; head?: string; decision?: number | null },
++  scope?: MergeScope,
+ ): SettleRefusal | undefined {
+   if (actor === "captain") return undefined;
+   const handoff = !scope?.review && mergeHandoff(record.delivery);
+@@ -275,7 +300,8 @@ export function mergeGate(
+     scope?.decision === decision.row;
+   const asks = asksFirst ?? open?.asksFirst ?? (ask ? `d:${ask}` : undefined);
+   const permitted = typeof scope?.decision === "number" ? grant : host.taskAutonomy(record.id);
+-  if (!hold && !asks && !open?.held && permitted) return undefined;
++  const rule = hostAsks(host, record, scope);
++  if (!hold && !asks && !rule && !open?.held && permitted) return undefined;
+   const task = { id: record.id, key: record.key || record.id, title: record.title };
+   const verb = mode === "merge-pr" ? "Merging the pull request for" : "Merging";
+   const repo = record.repoId ? host.repos.get(record.repoId) : undefined;
+@@ -290,7 +316,9 @@ export function mergeGate(
+     ? `${approvalOwner(record.delivery?.mergeAuthorization?.issuer)} merge approval ended because ${hold}, so the captain decides the merge`
+     : asks
+       ? `its crewmate asked the captain to decide this merge: ${asks}`
+-      : `autonomy is off for this task (${standing})`;
++      : rule && permitted
++        ? rule.agent
++        : `autonomy is off for this task (${standing})`;
+   // The captain's click already approved this merge (INF-4525): the host
+   // runs it, so no card is owed, and the click passes no hold.
+   const kept = !hold && !open && actor === "firstmate" ? keptByCaptain(record, scope) : undefined;
+diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
+index bf1096221e7ddabfd9c8bca83292ed209962447d..8765ef8089d850b15177215f08e260c671cb41a2 100644
+--- a/src/core/orchestrator/settleService.ts
++++ b/src/core/orchestrator/settleService.ts
+@@ -38,6 +38,7 @@ export { settleFeedLine, settleFeedSaid } from "./settleReports";
+ import {
+   closeGateRefusal,
+   type MergeActor,
++  type MergeScope,
+   mergeGate,
+   notSignedInRefusal,
+   openCurrentMerge,
+@@ -112,7 +113,7 @@ export class SettleService {
+     mode: "merge-pr" | "land",
+     actor: MergeActor,
+     asksFirst?: string,
+-    scope?: { review?: string; head?: string; decision?: number | null },
++    scope?: MergeScope,
+   ): SettleRefusal | undefined {
+     return mergeGate(this.host, record, mode, actor, asksFirst, scope);
+   }
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index 53f700c8e7de1f27e476ecb7fc69746eb83f7804..0da9bc0b27fd25fcf2710ceef38e1d1695875b64 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -348,6 +348,8 @@ export type SetupExtras = {
+   mergeDecision?: (
+     db: ReturnType<typeof openInMemoryDatabase>,
+   ) => CrewSupervisorOptions["mergeDecision"];
++  /** The host's rules in place of the merge question. */
++  mergeRules?: CrewSupervisorOptions["mergeRules"];
+   /** Each computer's copies of task work, as the merge question reads committed file counts there. */
+   copiesOf?: CrewSupervisorOptions["copiesOf"];
+   reviewGate?: CrewSupervisorOptions["reviewGate"];
+@@ -760,6 +762,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.mergePullRequest ? { mergePullRequest: extras.mergePullRequest } : {}),
+     ...(extras.mergeReview ? { mergeReview: extras.mergeReview } : {}),
+     ...(extras.mergeDecision ? { mergeDecision: extras.mergeDecision(db) } : {}),
++    ...(extras.mergeRules ? { mergeRules: extras.mergeRules } : {}),
+     ...(extras.copiesOf ? { copiesOf: extras.copiesOf } : {}),
+     ...(extras.reviewGate ? { reviewGate: extras.reviewGate } : {}),
+     ...(extras.closePullRequest ? { closePullRequest: extras.closePullRequest } : {}),
+diff --git a/tests/helpers/crewHarnessGit.ts b/tests/helpers/crewHarnessGit.ts
+index f9e9ba9af8cac7e4615cec848fbb918f69949235..7f870255e3d88ed10cb3b6081d74e2fcc3f7c169 100644
+--- a/tests/helpers/crewHarnessGit.ts
++++ b/tests/helpers/crewHarnessGit.ts
+@@ -319,6 +319,7 @@ export async function approved(
+     /** The decision model's merge question and the files it reads (INF-15301). */
+     mergeDecision?: import("./crewHarness").SetupExtras["mergeDecision"];
+     copiesOf?: import("./crewHarness").SetupExtras["copiesOf"];
++    mergeRules?: import("./crewHarness").SetupExtras["mergeRules"];
+   } = {},
+ ) {
+   const forge = new KeptForge(where.kind);
+@@ -413,6 +414,7 @@ export async function approved(
+     ...(where.guidance ? { runbooks: bundledRunbooks() } : {}),
+     ...(where.hasRunningJobs ? { hasRunningJobs: where.hasRunningJobs } : {}),
+     ...(where.mergeDecision ? { mergeDecision: where.mergeDecision } : {}),
++    ...(where.mergeRules ? { mergeRules: where.mergeRules } : {}),
+     ...(where.copiesOf ? { copiesOf: where.copiesOf } : {}),
+   });
+   delivery = createChangeDelivery({

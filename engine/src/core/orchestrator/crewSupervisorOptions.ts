@@ -451,6 +451,8 @@ export type CrewSupervisorOptions = {
    */
   crewApproval?: (machineId: string) => import("@shared/approvalMode").CrewApproval;
   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
+  /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
+  mergeRules?: import("./hostMerges").HostMergeRules;
   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
   actionGate?: (
     taskId: string,

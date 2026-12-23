@@ -225,7 +225,7 @@ export class CrewSupervisor {
   private ruleNotes: RuleNotes | undefined;
 
   constructor(private readonly options: CrewSupervisorOptions) {
-    this.mergeDirections = options.mergeDecision
+    this.mergeDirections = options.mergeDecision && !options.mergeRules
       ? new MergeDirections(options, {
           ...options.mergeDecision,
           rule: (ruleId) => {
@@ -654,6 +654,7 @@ export class CrewSupervisor {
       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
       taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
       mergeDecision: (record, review, head) => this.mergeDirections?.current(record, review, head),
+      ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
       ...(this.mergeDirections
         ? { recheckMergeDecision: this.mergeDirections.recheck.bind(this.mergeDirections) }
         : {}),

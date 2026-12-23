@@ -633,25 +633,27 @@ export function CardView({
 
 const sizeWords = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 
-/** The room the chart takes from the body: from the body's top to the chart's foot, however tall the title is. */
+/** The room the chart takes from the body: as wide as beside the title, and from the body's top to the chart's foot, however tall the title is. */
 function useChartInset(charted: boolean) {
   const title = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(riskBodyInset().height);
+  const [inset, setInset] = useState(riskBodyInset);
   useLayoutEffect(() => {
     if (!charted || !title.current) return;
     const measure = () => {
       if (!title.current || !body.current) return;
-      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(getComputedStyle(title.current).paddingTop) + riskChartBox().height;
-      setHeight(Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top)));
+      const row = getComputedStyle(title.current);
+      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(row.paddingTop) + riskChartBox().height;
+      const width = parseFloat(row.paddingRight) - parseFloat(row.paddingLeft);
+      const height = Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top));
+      setInset((now) => (now.width === width && now.height === height ? now : { width, height }));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(title.current);
     return () => observer.disconnect();
   }, [charted]);
-  const { width } = riskBodyInset();
-  return { title, body, inset: charted ? { width, height } : undefined };
+  return { title, body, inset: charted ? inset : undefined };
 }
 
 /** Whether the body goes on below what is seen: then its last lines fade out. The body starts at `place` and keeps it. */

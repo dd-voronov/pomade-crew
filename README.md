@@ -124,7 +124,7 @@ npm run engine:roundtrip                 # after a build: three groups from word
 `engine:take`, `engine:check`, `engine:patch` and `engine:refit` read a checkout of Infinitary beside this repo, or the one
 `--repo` names. The type check, the tests, the build and the round trip wait for each other and need no more than 8 GB of swap in use.
 
-The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4337 by default); give a second checkout another base.
+The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4347 by default); give a second checkout another base.
 
 ## License
 

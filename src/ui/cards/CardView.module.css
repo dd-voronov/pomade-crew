@@ -270,6 +270,17 @@
   padding: 2px var(--side) 0;
 }
 
+.titleRow[data-charted] {
+  padding-right: calc(var(--side) + var(--chart));
+}
+
+/* The names of the chart's axes, which show under the pointer, then lie over the title's end. */
+@container card (max-width: 439px) {
+  .titleRow[data-charted] {
+    padding-right: calc(var(--side) + var(--rings));
+  }
+}
+
 .title {
   margin: 0;
   font-size: var(--fs-lg);

@@ -383,6 +383,16 @@ test("a long conversation scrolls by itself: it follows new lines, and stays whe
   await expect(list).toHaveJSProperty("scrollTop", 0);
 });
 
+test("in a narrow card the title keeps its words whole beside the risk chart", async ({ crew, page }) => {
+  await page.setViewportSize({ width: 284 + 340, height: 760 });
+  await crew.put(MERGE);
+  const card = await openCard(crew, /order form/);
+  const [title, chart] = [await boxOf(card.getByRole("heading", { level: 1 })), await boxOf(card.locator("[data-risk-chart]"))];
+  expect(title.width).toBeGreaterThan(130);
+  // The rings stand in the middle of the chart's box, 80 px wide.
+  expect(title.x + title.width).toBeLessThanOrEqual(chart.x + chart.width / 2 - 40);
+});
+
 test("in a narrow tab the conversation is under the card's text, and hiding it gives the text its room", async ({ crew, page }) => {
   await page.setViewportSize({ width: 800, height: 760 });
   await crew.put(MERGE);

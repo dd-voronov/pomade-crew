@@ -2,7 +2,7 @@
 
 import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
-import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
@@ -148,6 +148,10 @@ const CLOSED = { answered: "This card is answered", withdrawn: "This card was wi
 /** The most a card's answers may weigh: Infinitary's. */
 const ANSWERS_MAX_BYTES = 64 * 1024;
 
+/** Half the width of the chart's rings, which stand in the middle of its box; the rest is room for the names of its axes. */
+const RINGS = 40;
+/** What a title keeps clear of the chart: all of its box, and in a narrow card its rings alone. */
+const CHART_ROOM = { "--chart": `${riskChartBox().width + RISK_CHART_GAP}px`, "--rings": `${riskChartBox().width / 2 + RINGS + RISK_CHART_GAP}px` } as CSSProperties;
 /** The empty band under the chart's lowest dot, which the kit's own inset also lets the body use. */
 const CHART_FOOT = 8;
 /** The space over the body's first line, which an outline of a part takes (`body/style.ts`). */
@@ -468,7 +472,7 @@ export function CardView({
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>
-              <div ref={title} className={styles.titleRow} style={charted ? { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP } : undefined}>
+              <div ref={title} className={styles.titleRow} data-charted={charted || undefined} style={charted ? CHART_ROOM : undefined}>
                 <h1 className={styles.title}>
                   <Linked text={card.title} links={links} onOpenFile={pressFile} />
                 </h1>

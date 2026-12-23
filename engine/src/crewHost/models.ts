@@ -190,7 +190,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
     follow(services, hear, inside) {
       core = { services, hear };
       look();
-      models.onChange(() => inside(look));
+      models.onChange(() => inside(() => void ready()));
       again = setInterval(() => {
         if (held.size > 0 || closed !== undefined) void ready();
       }, ASK_AGAIN_MS);

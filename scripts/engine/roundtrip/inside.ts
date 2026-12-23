@@ -12,7 +12,8 @@ import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, 
 import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
 import { groupDirections } from "../../../src/backend/engine/directions.ts";
 import { engineLanding } from "../../../src/backend/engine/landing.ts";
-import type { Engine, StartEngine } from "../../../src/engine/contract.ts";
+import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
+import type { Engine, EngineCode, EngineLimit, EngineModels, EngineRoom } from "../../../src/engine/contract.ts";
 import { ASKED, crewScript, LINE } from "./script.ts";
 
 const [built = "", client = ""] = process.argv.slice(2);
@@ -33,11 +34,14 @@ const megabytes = (bytes: number): number => Math.round(bytes / 1048576);
 
 for (const folder of [project, claudeFolder]) mkdirSync(folder, { recursive: true });
 writeFileSync(join(claudeFolder, "CLAUDE.md"), "The crew's own instructions.\n");
+writeFileSync(join(workspace, "CLAUDE.md"), "The workspace's instructions.\n@more.md\n");
+writeFileSync(join(workspace, "more.md"), "What the workspace's instructions import.\n");
 const git = (...args: string[]): string => execFileSync("git", ["-C", project, ...args], { encoding: "utf8" }).trim();
 execFileSync("git", ["config", "--global", "user.name", "Nora"]);
 execFileSync("git", ["config", "--global", "user.email", "user@example.com"]);
 git("init", "--quiet", "-b", "main");
 writeFileSync(join(project, "README.md"), "# QuizLab\n");
+writeFileSync(join(project, "CLAUDE.md"), "The project's instructions.\n");
 git("add", "-A");
 git("commit", "--quiet", "-m", "Start");
 // `pomade-git` where Crew looks for it: the specs' stand-in, or the built one `CREW_E2E_POMADE_GIT` names.
@@ -63,9 +67,15 @@ const answerOf = crewScript();
 const told = new Set<string>();
 const documentOf = (group: string, wording: string): string => `The ${wording} document of ${group}.`;
 let wording = "first";
+/** Who read which instructions, and on which models each worked. */
+const INSTRUCTIONS = ["The crew's own instructions.", "The workspace's instructions.", "What the workspace's instructions import.", "The project's instructions."];
+const read = new Set<string>();
+const ranOn = new Set<string>();
 api.answer((request, res) => {
   const answer = answerOf(request);
   for (const about of ["first", "second"]) if (JSON.stringify(request.body.messages ?? "").includes(documentOf("g-one", about))) told.add(`${answer.role}: ${about}`);
+  for (const text of INSTRUCTIONS) if (JSON.stringify(request.body).includes(text)) read.add(`${answer.role}: ${text}`);
+  ranOn.add(`${answer.role}: ${String((request.body as { model?: unknown }).model)}`);
   if (JSON.stringify(request.body).includes(DIRECTION)) directed.add(answer.role);
   appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
   if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
@@ -74,9 +84,22 @@ api.answer((request, res) => {
   finishAnthropicStream(res, "tool_use", 9);
 });
 
-const { startEngine } = (await import(pathToFileURL(join(built, "entry.mjs")).href)) as { startEngine: StartEngine };
+const { startEngine, openLogin } = (await import(pathToFileURL(join(built, "entry.mjs")).href)) as EngineCode;
 say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
+const login = openLogin({ claudeFolder, dataDir: join(workspace, "Apps/pomade-crew/engine/.login") });
+expect("Claude Code says who is signed in to the crew's folder", (await login.read())?.email === "user@example.com");
 const engines: Engine[] = [];
+const instructions = crewInstructions({ workspace, agentFolder: claudeFolder, say, home }).forFolder;
+// Crew's choice: a crewmate's model is used up at first, and nothing stands in for it.
+const opus = { model: "opus", effort: "medium" };
+let room: EngineRoom = { used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] };
+const roomHeard: (() => void)[] = [];
+const choice: EngineModels = {
+  table: () => ({ levels: { low: opus, medium: opus, high: opus, premium: opus }, firstmate: { model: "haiku", effort: "low" }, fallback: { low: [], medium: [], high: [], premium: [] } }),
+  room: () => Promise.resolve(room),
+  onChange: (hear) => void roomHeard.push(hear),
+};
+const limits: EngineLimit[] = [];
 for (const group of ["g-one", "g-two", "g-three"]) {
   const at = Date.now();
   const folder = join(workspace, "Apps/pomade-crew/groups", group);
@@ -85,7 +108,7 @@ for (const group of ["g-one", "g-two", "g-three"]) {
   const directions = groupDirections({ workspace, group: () => ({ id: group, name: group, projects: [] }), say });
   const dataDir = join(workspace, "Apps/pomade-crew/engine", group);
   const tell = (words: string): void => say(`${group}: ${words}`);
-  engines.push(await startEngine({ directions, texts: { firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }, dataDir, claudeFolder, version: "0.0.1", landing: engineLanding({ state: join(dataDir, "landings"), say: tell }), say: tell }));
+  engines.push(await startEngine({ directions, instructions, models: choice, account: { heard: (limit) => void limits.push(limit) }, texts: { firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }, dataDir, claudeFolder, version: "0.0.1", landing: engineLanding({ state: join(dataDir, "landings"), say: tell }), say: tell }));
   say(`${group} started in ${((Date.now() - at) / 1000).toFixed(2)} s; ${megabytes(process.memoryUsage().rss)} MB in all`);
 }
 const [one, two, three] = engines as [Engine, Engine, Engine];
@@ -121,6 +144,11 @@ const until = async (what: string, seconds: number, look: () => Promise<boolean>
 };
 // A card is in the list before its crewmate has reported; the Owner sees and answers it from then on (`onStage`).
 let merge: Card | undefined;
+await until("the task is there", 25, () => one.facts().openTasks === 1);
+await wait(3000);
+expect("its crewmate waits while the model is used up", ![...ranOn].some((each) => each.startsWith("crewmate")));
+room = { used: [] };
+for (const hear of roomHeard) hear();
 const mergeOf = ({ actions = [] }: Card) => actions.find((action) => /merge/i.test(`${action.id} ${action.label}`));
 await until("the crewmate's merge card is up and can be answered", 25, async () => (merge = (await cardsOf(one)).find((card) => onStage(card) && card.status === "ready" && mergeOf(card))) !== undefined);
 if (merge) {
@@ -133,6 +161,8 @@ if (merge) {
   await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
 expect("the first mate and the crewmate were given their group's document", told.has("first mate: first") && told.has("crewmate: first"));
+expect(`each works on the model of Crew's table: ${[...ranOn].join(", ")}`, ranOn.has("first mate: claude-haiku-4-5") && ranOn.has("crewmate: claude-opus-4-8"));
+expect(`the crewmate read all instructions, imports too: ${[...read].join(" ")}`, INSTRUCTIONS.every((text) => read.has(`crewmate: ${text}`)));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("first mate: second"));
@@ -141,6 +171,13 @@ expect("the other groups have no task and no card", [two, three].every((each) =>
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
 const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));
 for (const found of programs) say(`   beside it: ${megabytes(Number(found?.[2]) * 1024)} MB  ${found?.[3]?.slice(0, 120)}`);
+
+const signedOut: EngineLimit = { kind: "cut-off", about: "signed_out", refused: true, whole: { accountId: "acct_crew", cutOff: { class: "signed_out" } } };
+one.account?.hear(signedOut);
+await until("an engine told of a lost login serves no model", 10, () => one.facts().models === 0);
+await one.account?.loginReplaced();
+await until("and serves them again after a sign-in", 25, () => one.facts().models > 0);
+say(`${limits.length} words on the account's limits were heard`);
 
 for (const engine of engines) await engine.stop();
 say("all three are stopped");

@@ -57,7 +57,7 @@ describe("Crew as the core's host", () => {
     expect(crewHost(given)).not.toHaveProperty("restartHold");
   });
 
-  it("offers the core no window, no Keychain, no browser and no update", async () => {
+  it("offers the core no window, no browser, no update, and in another home no Keychain", async () => {
     const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
     expect(host.asksNobody).toBe(true);
     expect(host.app.resourcesDir).toBe(join("/built", "resources"));

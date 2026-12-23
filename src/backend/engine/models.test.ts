@@ -62,7 +62,10 @@ describe("what the Agents app says before a start", () => {
     at.now = 5000;
     await models.room();
     expect(call).toHaveBeenCalledTimes(8);
+    const heard = vi.fn();
+    models.onChange(heard);
     models.forget();
+    expect(heard).toHaveBeenCalledTimes(1);
     await models.room();
     expect(call).toHaveBeenCalledTimes(12);
   });

@@ -28,7 +28,7 @@ export type CrewModelsOptions = {
 export type CrewModels = EngineModels & {
   /** Reads the table anew, and tells the engines when it is another one. */
   look: () => Promise<void>;
-  /** What the Agents app said may be out of date. */
+  /** What the Agents app said is out of date: the engines ask again, so that work waiting for a limit starts. */
   forget: () => void;
 };
 
@@ -51,6 +51,11 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
     lastSaid = words;
   };
 
+  const forget = (): void => {
+    answer = undefined;
+    for (const hear of hearers) hear();
+  };
+
   const look = async (): Promise<void> => {
     const pomade = host();
     if (!pomade) return;
@@ -58,8 +63,7 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
     const read = tableOf(levels, firstMate);
     if (JSON.stringify(read) === JSON.stringify(table)) return;
     table = read;
-    answer = undefined;
-    for (const hear of hearers) hear();
+    forget();
   };
 
   const ask = async (): Promise<EngineRoom | undefined> => {
@@ -89,7 +93,7 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
     table: () => table,
     onChange: (hear) => void hearers.push(hear),
     look,
-    forget: () => (answer = undefined),
+    forget,
     async room() {
       // A frame's change is heard as well; this one is for a change that was missed.
       await look().catch((error: unknown) => sayOnce(`the table of models was not read: ${String(error)}`));

@@ -176,6 +176,20 @@ describe("Crew's choice of models in a core", () => {
     models.stop();
   });
 
+  it("asks again at once when Crew says something changed", async () => {
+    const { models, room, heard, set } = made();
+    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
+    await models.routing.ready();
+    heard.length = 0;
+    room.mockResolvedValue({ used: [] });
+    set(TABLE);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heard.map((limit) => "reading" in limit && limit.reading.windowId)).toEqual([
+      "model:opus",
+    ]);
+    models.stop();
+  });
+
   it("leaves a model alone for a while when nobody knows its reset", async () => {
     const { models, room, heard } = made();
     room.mockResolvedValue({ used: [{ model: "opus", resetsAt: null }] });

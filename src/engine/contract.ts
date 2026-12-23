@@ -122,6 +122,7 @@ export type EngineModels = {
   };
   /** Asked before each start; undefined when nobody can tell now. Never rejects, and answers within seconds. */
   room: () => Promise<EngineRoom | undefined>;
+  /** Hears that the table is another one, or that `room` may answer differently now. */
   onChange: (hear: () => void) => void;
 };
 

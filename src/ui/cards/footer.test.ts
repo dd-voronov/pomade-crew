@@ -24,6 +24,13 @@ describe("a card's buttons", () => {
     expect(buttons.filter(({ waits }) => waits).map(({ id }) => id)).toEqual(["a"]);
   });
 
+  it("tells the app's ways out from the author's choices", () => {
+    const waysOut = (actions: CardAction[]) => footerButtons({ author: "crewmate", actions }).flatMap(({ label, wayOut }) => (wayOut ? [label] : []));
+    expect(waysOut([{ id: "a", label: "Flour", default: true }, { id: "b", label: "Butter" }])).toEqual(["Decline"]);
+    expect(waysOut([{ id: "merge", label: "Merge", default: true }, { id: "discard", label: "Discard", danger: true, effect: { kind: "settle", mode: "discard" } }])).toContain("Discard");
+    expect(waysOut([{ id: "a", label: "Throw it away", danger: true }, { id: "not-now", label: "Not now" }])).not.toContain("Throw it away");
+  });
+
   it("gives a note one button", () => {
     expect(looks([])).toBe("Got it:primary");
     expect(looks([], { noteDone: { closesTask: true } as NonNullable<Card["noteDone"]> })).toBe("Done:primary");

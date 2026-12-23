@@ -3,6 +3,7 @@ import { type ReactElement, useId } from "react";
 import { type Level, LEVEL_NAMES, LEVELS, type ModelPick, type ModelTable } from "../../tasks/models";
 import { effortName } from "../../tasks/modelTexts";
 import { effortFor, modelsToChoose, type ProjectRoster } from "../../tasks/projectRoster";
+import { SelectIcon } from "../core/icons";
 import { useNow } from "../core/useNow";
 import { modelName } from "./choices";
 import page from "./SettingsPage.module.css";
@@ -113,9 +114,7 @@ function Select({ label, value, name, options, missing, state, onChange }: Selec
           </option>
         ))}
       </select>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-        <path d="M3 4.5 6 7.5 9 4.5" />
-      </svg>
+      <SelectIcon />
     </span>
   );
 }

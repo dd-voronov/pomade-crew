@@ -28,8 +28,10 @@ export type Crewmate = {
   card: MateCard | undefined;
   /** Whether its session is open in a tab. */
   isOpen: boolean;
-  /** Whether it has a tab, also one whose agent does not run, as after a restart of Pomade: going to that tab brings it back. */
+  /** Whether it has a tab, also one whose agent does not run, as after a restart of Pomade: going to that tab, or its terminal in a popup, brings it back. */
   hasTab: boolean;
+  /** Whether it was ever given a crewmate. */
+  started: boolean;
 };
 
 export type Crew = {
@@ -72,7 +74,7 @@ async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject
   const facts = { task: task.status, held, queued: await queuedWords(host, read), now: crewmate, card: decides(card), history };
   const state = crewState(facts);
   const isOpen = crewmate === "working" || crewmate === "needs-you" || crewmate === "idle";
-  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: isOpen || crewmate === "exited" };
+  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: isOpen || crewmate === "exited", started: task.crewmate !== undefined };
 }
 
 async function readCrew(host: HostClient, groupId: string): Promise<Crew | "missing"> {

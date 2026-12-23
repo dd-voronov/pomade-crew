@@ -5,6 +5,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 
 import type { Access, GroupProject, ProjectAccess } from "../../groups/api";
 import { Button } from "../core/Button";
+import { SelectIcon } from "../core/icons";
 import { act, makeDocument, setAccess, writeDocument } from "./crewCalls";
 import { blocksOf, runsOf } from "./document";
 import styles from "./GroupCard.module.css";
@@ -143,16 +144,19 @@ const OPEN: Readonly<Record<ProjectAccess["worksIn"], string>> = { worktree: "Op
 
 function AccessChoice({ project: { name, access, worksIn }, off, onChoose }: { project: GroupProject & ProjectAccess; off: boolean; onChoose: (access: Access) => void }): ReactElement {
   return (
-    <select
-      aria-label={name}
-      title={worksIn === "folder" ? "It has no git repository of its own: a crewmate works in its folder itself, one at a time, with no undo" : undefined}
-      disabled={off}
-      value={access}
-      onChange={({ target }) => onChoose(target.value === "open" ? "open" : "read-only")}
-    >
-      <option value="open">{OPEN[worksIn]}</option>
-      <option value="read-only">Read-only</option>
-    </select>
+    <span className={styles.select}>
+      <select
+        aria-label={name}
+        title={worksIn === "folder" ? "It has no git repository of its own: a crewmate works in its folder itself, one at a time, with no undo" : undefined}
+        disabled={off}
+        value={access}
+        onChange={({ target }) => onChoose(target.value === "open" ? "open" : "read-only")}
+      >
+        <option value="open">{OPEN[worksIn]}</option>
+        <option value="read-only">Read-only</option>
+      </select>
+      <SelectIcon />
+    </span>
   );
 }
 

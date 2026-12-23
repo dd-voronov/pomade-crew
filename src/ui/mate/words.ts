@@ -20,6 +20,12 @@ export function fullModelName(id: string): string {
   return `${family.slice(0, 1).toUpperCase()}${family.slice(1)} ${major}${minor === undefined ? "" : `.${minor}`}`;
 }
 
+/** Why there is no terminal of an agent's to show; undefined with a tab, also one whose agent does not run: Pomade brings a tab that waits after a restart back when a popup shows it. */
+export function noTerminal({ hasTab, started }: { hasTab: boolean; started: boolean }): string | undefined {
+  if (hasTab) return undefined;
+  return started ? "Its session is not open in any tab" : "It has not started";
+}
+
 /** Two letters of a project's name: of its first two words, else its first two. */
 export function lettersOf(name: string): string {
   const words = name.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "");

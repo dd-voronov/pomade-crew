@@ -11,10 +11,14 @@ const DRAG_FROM = 6;
 /** Of the width of both: this far, and the two swap. */
 const SWAP_AT = 0.25;
 /**
- * The pointer may go on over a popup Pomade draws without a word to this frame, not even of the drag's end. So a card
- * that is held still this long goes back to its place, and follows again with the next move.
+ * A card stays under the pointer while the press is held. Should the drag's end not be told to this frame, the next move
+ * without a press ends it, or the keyboard's going elsewhere; and after this long without a word the card goes back to its
+ * place by itself, and follows again with the next move.
  */
-const REST_MS = 800;
+const UNHEARD_MS = 10_000;
+
+/** The ground around the popups, where a press puts them away. */
+const isGround = (target: EventTarget): boolean => target instanceof Element && !target.closest("[data-popup], button");
 
 export type PopupPlaceProps = {
   /** Names the main popup: another takes the keyboard. Undefined for one that Pomade draws, which has it. */
@@ -45,6 +49,8 @@ export function PopupPlace({ mainKey, main, at, covered, two, nav, onSwap, onCle
     if (mainKey !== undefined) place.current?.focus({ preventScroll: true });
   }, [mainKey]);
   const { by, onPointerDown } = useSwap(area, two, onSwap);
+  /** Whether a press began on the ground, and ended there: a drag out of the card, or into it, is a click on what holds both, the ground. */
+  const onGround = useRef(false);
 
   return (
     <div
@@ -53,8 +59,10 @@ export function PopupPlace({ mainKey, main, at, covered, two, nav, onSwap, onCle
       tabIndex={-1}
       role="group"
       aria-label="Open popups"
+      onPointerDownCapture={({ target }) => (onGround.current = isGround(target))}
+      onPointerUpCapture={({ target }) => (onGround.current &&= isGround(target))}
       onClick={({ target }) => {
-        if (target instanceof Element && !target.closest("[data-popup], button")) onClear();
+        if (onGround.current && isGround(target)) onClear();
       }}
     >
       <div ref={area} className={styles.area} data-moving={by !== undefined || undefined}>
@@ -83,13 +91,13 @@ function useSwap(area: { readonly current: HTMLElement | null }, two: boolean, o
   useEffect(() => () => end.current?.(), [two]);
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!two || event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button")) return;
+    if (!two || event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button:not([data-drags])")) return;
     const head = event.target.closest("header");
     if (!head) return;
     end.current?.();
     const { pointerId, clientX: from } = event;
-    // The head takes it, so the click that ends a drag is one on the popup, not on the ground around it.
-    head.setPointerCapture(pointerId);
+    // A press on the task's name is the name's until it moves. Then the head takes the pointer, and so the click at the end.
+    (event.target.closest("button") ?? head).setPointerCapture(pointerId);
     const heard = new AbortController();
     let rest: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
@@ -106,18 +114,21 @@ function useSwap(area: { readonly current: HTMLElement | null }, two: boolean, o
     on("pointermove", (at, pressed) => {
       // Its end was not told: it came over what Pomade draws.
       if (!pressed) return stop();
-      moves ||= Math.abs(at - from) > DRAG_FROM;
-      if (!moves) return;
+      if (!moves && Math.abs(at - from) <= DRAG_FROM) return;
+      if (!moves) head.setPointerCapture(pointerId);
+      moves = true;
       setBy(at - from);
       clearTimeout(rest);
-      rest = setTimeout(() => setBy(undefined), REST_MS);
+      rest = setTimeout(() => setBy(undefined), UNHEARD_MS);
     });
     on("pointerup", (at) => {
       if (moves && Math.abs(at - from) > (area.current?.clientWidth ?? Infinity) * SWAP_AT) onSwap();
       stop();
     });
     on("pointercancel", stop);
-    on("lostpointercapture", stop);
+    // Not when the head takes it from the name.
+    on("lostpointercapture", () => head.hasPointerCapture(pointerId) || stop());
+    window.addEventListener("blur", stop, { signal: heard.signal });
   };
   return { by, onPointerDown };
 }

@@ -86,7 +86,7 @@ What a press brings up often stands where the pressed button was, so `src/ui/cor
 Crew's and before the page hears of it:
 
 - **A press that goes on from the one before:** a click within half a second at the same place, or one the system counts to a
-  double-click; Enter or Space on a button while it is held, or within half a second of the last. So a double-click on Discard
+  double-click, which then selects no text of what came up either; Enter or Space on a button while it is held, or within half a second of the last. So a double-click on Discard
   shows its warning and does not confirm it. The two steps `‹ ›` through a first mate's cards are meant to be pressed in a row.
 - **A press on a card that came by itself,** for 0.7 seconds after it is drawn, and until the presses before it have been over
   for half a second. By itself came the card that opens after an answer, and a new version of the card on the screen.
@@ -185,10 +185,12 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
 - **The conversation** (`cards/Conversation.tsx`) is there once a line was said or a comment waits: "Comments and the
   conversation" below.
 - **The foot** (`cards/CardFoot.tsx`) of an open card is the field "Anything to add?" on its own line, growing with the
-  text, then the card's buttons, the quiet ones first, and "Chat" last. A closed card has what became of it instead
+  text, then the card's buttons, the quiet ones first, and "Chat" last. Where one line has no room
+  for them (`cards/footLines.ts`), the author's stand together, then Decline or Discard with what sends; there are as few
+  lines as can be, and no button is alone in one that need not be. A closed card has what became of it instead
   (`cards/Outcome.tsx`).
 - **In a popup** the caller says why there is no terminal to open (`popup.terminalOff`): the button is off and says it. The
-  head is dragged by its empty part, beside the task's name.
+  head is dragged by its task's name too.
 - **Left and opened again,** a card has the answer half given, and in the same tab the place it was scrolled to, until
   it is answered.
 - **Unread.** An open card's row is unread until its revision has been on the screen.
@@ -275,7 +277,7 @@ The Owner can write to the card's agent without a choice; the card stays open. T
   mode stays on until "Done", "Comment" or Esc.
 - **Selecting in the mode** is Crew's (`body/selectWords.ts`), before the kit's script in the same element: the kit's cover
   takes a drag for an area. The kit's script is changed for a card by whole strings (`IN_A_CARD` in `body/pageScript.ts`):
-  the accent colour, no name on a part, the scroll of the card and not of the frame. A kit without one of them fails the
+  the accent colour, 2 px between a part's words and its outline, no name on a part, the scroll of the card and not of the frame. A kit without one of them fails the
   build of the script, so a unit test meets it first.
 - **The box** lies in the card, under the part, and moves with the card. Enter adds, Shift+Enter breaks the line,
   Cmd+Enter sends all.
@@ -495,6 +497,7 @@ is closed are not told: a frame reads when it connects.
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
+| `e2e/card-foot.spec.ts` | the lines the foot's buttons stand in, in the column and beside a terminal, for one to four buttons; the outline of a part, by its pixels |
 | `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |

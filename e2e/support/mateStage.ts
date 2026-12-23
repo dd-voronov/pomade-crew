@@ -154,7 +154,7 @@ Each agent's row gets one number: how much of its limit is used today.
 A page of its own for the limits, and a limit for each project.
 `;
 
-type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
+export type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
 
 const low = (why: string) => ({ level: "low" as const, why });
 const RISK: NonNullable<EmitCardParams["risk"]> = {
@@ -241,7 +241,7 @@ type StageCard = { projectId: string; saved: SavedCard };
 
 function cardOf({ key, projectId, time, params, pressed }: CardSketch): StageCard {
   const taskId = `t-${key.toLowerCase()}`;
-  const made = createCard({ params, writer: { role: "crewmate", session: `s-${key.toLowerCase()}`, scope: key.toLowerCase(), taskId, meta: key }, owner: { kind: "project", id: projectId }, now: time, newId: params.id ?? key });
+  const made = createCard({ params, writer: { role: "crewmate", session: `s-${key.toLowerCase()}`, scope: key.toLowerCase(), taskId, meta: key }, owner: { kind: "project", id: projectId }, now: time, newId: params.id ?? key, facts: { ownCopy: true } });
   if (!made.ok) throw new Error(made.refusal);
   if (made.kind !== "card") throw new Error("a reply, not a card");
   if (pressed === undefined) return { projectId, saved: made.saved };
@@ -280,15 +280,17 @@ export type StageOptions = {
   /** That restart cut the first mate off too, or it alone. */
   mateCutOff?: "too" | "alone";
   empty?: boolean;
+  /** Cards beside the usual ones; the newest is the first in the list. */
+  more?: readonly CardSketch[];
   /** By the project's id. */
   icons?: Readonly<Record<string, ProjectIcon>>;
 };
 
 /** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
-export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, mateCutOff, empty = false, icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, mateCutOff, empty = false, more = [], icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted && mateCutOff !== "alone") for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
-  const cards = empty ? [] : CARDS().map(cardOf);
+  const cards = empty ? [] : [...more, ...CARDS()].map(cardOf);
   const asked: MateStage["asked"] = [];
   const access = new Map<string, ProjectAccess>(PROJECTS.map(({ id }) => [id, id === "planner" ? { access: "read-only", worksIn: "folder", noGit: "It is in no git repository." } : { access: "open", worksIn: "worktree" }]));
   let document = { text: GROUP_MD, version: "v1" };
@@ -471,7 +473,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
     groups: [{ id: GROUP, name: "Pomade" }],
     agentTabs: [
       { tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "First mate" },
-      ...tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", projectId, agentId: "claude", title: `${task.key} ${task.title}` })),
+      ...tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", sessionId: task.crewmate?.sessionId ?? null, projectId, agentId: "claude", title: `${task.key} ${task.title}` })),
     ],
     apps: {
       "pomade-agents": {

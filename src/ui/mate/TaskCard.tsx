@@ -17,7 +17,7 @@ import { PopupFrame } from "./PopupFrame";
 import styles from "./TaskCard.module.css";
 import { type Crewmate, type CrewProject, useTask } from "./useCrew";
 import { type SessionFacts, useSession } from "./useSession";
-import { fullModelName, timeWords, tokenWords } from "./words";
+import { fullModelName, noTerminal, timeWords, tokenWords } from "./words";
 
 export type TaskCardProps = {
   host: HostClient;
@@ -96,7 +96,7 @@ function Shown({ host, crewmate, now, tools, width, confirming, onConfirm, onOpe
       <Button look="ghost" hint={crewmate.hasTab ? "Go to its tab in the project" : "Its session is not open in any tab"} onPress={crewmate.hasTab ? () => run(() => onOpenInProject(crewmate)) : undefined}>
         Open in project
       </Button>
-      <Button look="primary" hint={crewmate.isOpen ? undefined : crewmate.hasTab ? "Its agent is not running in its tab" : task.crewmate ? "Its session is not open in any tab" : "It has not started"} onPress={crewmate.isOpen ? onOpenTerminal : undefined}>
+      <Button look="primary" hint={noTerminal(crewmate)} onPress={crewmate.hasTab ? onOpenTerminal : undefined}>
         Open terminal
       </Button>
     </>

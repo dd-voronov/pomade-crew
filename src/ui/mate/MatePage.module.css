@@ -91,9 +91,15 @@
   color: var(--text);
 }
 
+.foot {
+  position: relative;
+  flex: none;
+}
+
+/* Over the last words with the first mate: the popups and the row under them stay clear. */
 .told {
   position: absolute;
-  bottom: 120px;
+  top: 2px;
   left: 50%;
   z-index: var(--z-toast);
   transform: translateX(-50%);
@@ -103,4 +109,5 @@
   background: var(--text);
   color: var(--bg);
   font-size: var(--fs-sm);
+  pointer-events: none;
 }

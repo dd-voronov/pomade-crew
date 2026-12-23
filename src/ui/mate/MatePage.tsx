@@ -8,7 +8,6 @@ import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, us
 import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
-import { isWaiting } from "../../cards/ofCrew";
 import { Button } from "../core/Button";
 import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
@@ -29,8 +28,9 @@ import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
 import { type Crew, type Crewmate, type CrewProject, type MateCard, useCrew } from "./useCrew";
 import { usePopups } from "./usePopups";
-import { useTaskThatLeft } from "./useTaskThatLeft";
+import { tabOfTask, useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
+import { noTerminal } from "./words";
 
 /** In less room a card's conversation has no column beside its text, and the list gives way. */
 const CONVERSATION_FITS = 680;
@@ -137,11 +137,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
         (read) => (read.status === "ok" ? read.task : undefined),
         () => undefined,
       ));
-    await openTerminal(task?.crewmate?.tabId);
+    await openTerminal(task && (await tabOfTask(host, task).catch(() => task.crewmate?.tabId)));
   };
   const openInProject = async ({ task }: Crewmate): Promise<string | undefined> => {
     try {
-      if (task.crewmate) await host.agentTabs.focus(task.crewmate.tabId);
+      const tabId = await tabOfTask(host, task);
+      if (tabId !== undefined) await host.agentTabs.focus(tabId);
       return undefined;
     } catch (error) {
       console.error("Crew: the crewmate's tab was not opened", error);
@@ -188,7 +189,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       case "card": {
         const card = shownCard;
         const taskId = card?.taskId ?? undefined;
-        const agentIsOpen = taskId === undefined ? crew.mate.tabId !== undefined : (crewmateOf(taskId) ?? left)?.isOpen;
+        const agent = taskId === undefined ? { hasTab: crew.mate.tabId !== undefined, started: true } : (crewmateOf(taskId) ?? left);
         return (
           <CardPage
             key={item.cardId}
@@ -214,7 +215,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
               onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
               onConversation: () => alone && (area.current?.clientWidth ?? Infinity) < CONVERSATION_FITS && setList(false),
-              terminalOff: card && !isWaiting(card) && agentIsOpen === false ? "Its session is not open in any tab" : undefined,
+              terminalOff: card && agent && noTerminal(agent),
               tools: toolsFor("Put aside"),
               fill: !alone,
             }}
@@ -332,14 +333,21 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               }}
             />
           )}
-          <MateBox
-            mate={crew.mate}
-            onSend={async (text) => {
-              const said = await tellMate(host, groupId, text);
-              reload();
-              return said;
-            }}
-          />
+          <div className={styles.foot}>
+            <MateBox
+              mate={crew.mate}
+              onSend={async (text) => {
+                const said = await tellMate(host, groupId, text);
+                reload();
+                return said;
+              }}
+            />
+            {told !== undefined && (
+              <div className={styles.told} role="status">
+                {told}
+              </div>
+            )}
+          </div>
         </main>
         <WaitingPlace shown={list}>
           <CardList
@@ -358,11 +366,6 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           />
         </WaitingPlace>
       </div>
-      {told !== undefined && (
-        <div className={styles.told} role="status">
-          {told}
-        </div>
-      )}
     </div>
   );
 }

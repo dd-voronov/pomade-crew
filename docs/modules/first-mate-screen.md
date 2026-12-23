@@ -82,18 +82,24 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
   in its body reaches the page too. While the popup beside covers it, or another card is there, its time does not count.
 - **After an answer** the next waiting card opens in its place, and takes no press until the Owner can have seen it
   ([cards](cards.md), "A press that is not meant"). `‹ 1 / 4 ›` steps through them.
-- **A card of a finished task** has the task's key in its head. The terminal of an answered card is off when its session is
-  open in no tab.
-- **Put aside, Clear,** a press on the empty ground and Esc close popups and stop nothing. Esc goes one step: the popup
+- **A card of a finished task** has the task's key in its head.
+- **"Open terminal"** is on, alike on a card and in the task popup, whenever the agent has a tab, also one whose agent
+  does not run; else it is off and says why (`noTerminal` in `words.ts`). After a restart Pomade brings a tab that waits
+  back when a popup shows it, with its agent. That sends nothing: a crewmate that was cut off stays so until Continue.
+- **What a press did** ("Answer sent") is told for a moment over the last words with the first mate, under the popups and
+  their row.
+- **Put aside, Clear,** a press on the empty ground and Esc close popups and stop nothing. The press has to begin and end
+  on the ground: selecting text out of a card closes nothing. Esc goes one step: the popup
   that covers the other gives way, then the open one beside closes, then the main one. With the keyboard in a terminal Esc is
   the agent's; in a file it closes the file.
 - **Each popup keeps** what was beside it, the width of the two and their sides, until its card is answered
   (`popups.forget`) or Pomade quits.
 - **The list gives way** when something opens beside, or when a conversation would leave the card under 680 px, into its button; only a press on the button brings it back.
 - **The sides swap** by a drag of a head, past a quarter of the width: Pomade's heads are Pomade's, the card's is Crew's.
-  Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew. A card held still for
-  0.8 seconds goes back to its place and follows the next move: when the pointer goes on over a popup of Pomade's, this
-  frame may hear no more of the drag, not even its end.
+  Crew's popup is one element wherever it stands, so the frame of a card's body is never loaded anew. The task's
+  name is a part of the head that also takes a press. A card stays under the pointer while it is held. Should the drag's
+  end not be told to this frame, the card goes back with the next move without a press, when the keyboard goes elsewhere,
+  or after 10 seconds without a move.
 
 "Stop" asks once, then ends the session at once through `tasks.stop`, also in the middle of a turn. When the session
 cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
@@ -158,7 +164,7 @@ crew waits for the Owner's next message. Of Start fresh it says:
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
-| `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
+| `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; what a double-click selects; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
 | `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
 | `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count; the menu, Start fresh and a past conversation opened ([first mate](first-mate.md)) |
 | `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |

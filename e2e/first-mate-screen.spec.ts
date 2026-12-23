@@ -442,7 +442,7 @@ test("two popups share the room by the divider, swap by a drag of a head, and on
   await expect(left.locator("iframe[data-first]")).toHaveCount(1);
 });
 
-test("a card held still in a drag goes back to its place, follows the pointer again, and is not left aside when its end is not told", async ({ stage: { screen, page } }) => {
+test("a card held still in a drag stays under the pointer until it is released, and is not left aside when its end is not told", async ({ stage: { screen, page } }) => {
   await inList(screen, /How should the roster page/).click();
   await screen.getByRole("button", { name: "Open terminal" }).click();
   await expect(over(page, /^Terminal /)).toBeVisible();
@@ -454,8 +454,8 @@ test("a card held still in a drag goes back to its place, follows the pointer ag
   await page.mouse.down();
   await page.mouse.move(x + 114, y + 14, { steps: 4 });
   await expect.poll(shift).toBe(100);
-  // As when the pointer goes on over Pomade's popup and this frame hears no more of it.
-  await expect.poll(shift).toBe(0);
+  await aMoment(page, 2000);
+  expect(await shift()).toBe(100);
   await page.mouse.move(x + 134, y + 14);
   await expect.poll(shift).toBe(120);
   // The button was let go there: the next the frame hears is a pointer with nothing pressed.
@@ -464,6 +464,108 @@ test("a card held still in a drag goes back to its place, follows the pointer ag
   await page.mouse.move(x + 500, y + 14);
   await page.mouse.up();
   await expect.poll(shift).toBe(0);
+  // Or the next thing the Owner does is a press in Pomade's popup, which takes the keyboard.
+  await page.mouse.move(x + 14, y + 14);
+  await page.mouse.down();
+  await page.mouse.move(x + 114, y + 14, { steps: 4 });
+  await expect.poll(shift).toBe(100);
+  await over(page, /^Terminal /).focus();
+  await expect.poll(shift).toBe(0);
+  await page.mouse.up();
+  await expect(left).toBeVisible();
+});
+
+test("a drag from the task's name swaps like one from the rest of the head and selects nothing; a press on the name opens the task", async ({ stage: { screen, page } }) => {
+  await inList(screen, /How should the roster page/).click();
+  const left = card(screen, /How should the roster page/);
+  const name = left.getByRole("button", { name: "AGNT-31 · Pm-Agents" });
+  const terminal = over(page, /^Terminal /);
+  const dragName = async (by: number): Promise<void> => {
+    await aMoment(page);
+    const at = await boxOf(name);
+    await page.mouse.move(at.x + 20, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 20 + by, at.y + 30, { steps: 8 });
+    await page.mouse.up();
+    expect(await left.evaluate(() => getSelection()?.toString())).toBe("");
+  };
+  // Alone it has nobody to swap with, and stays.
+  await dragName(-300);
+  await expect(left).toBeVisible();
+  await left.getByRole("button", { name: "Open terminal" }).click();
+  await expect(terminal).toBeVisible();
+  await dragName(420);
+  await expect.poll(async () => (await boxOf(terminal)).x < (await boxOf(left)).x).toBe(true);
+  await dragName(-420);
+  await expect.poll(async () => (await boxOf(left)).x < (await boxOf(terminal)).x).toBe(true);
+  // Too short to swap: the card is back, and the task is not opened.
+  await dragName(60);
+  await expect(left).toBeVisible();
+  await expect(terminal).toBeVisible();
+
+  await aMoment(page);
+  await name.click();
+  await expect(popup(screen, /^Task: AGNT-31/)).toBeVisible();
+});
+
+test("selecting text from the card out to the ground leaves the popups open", async ({ stage: { screen, page } }) => {
+  await inList(screen, /How should the roster page/).click();
+  const shown = card(screen, /How should the roster page/);
+  await aMoment(page);
+  const title = await boxOf(shown.getByRole("heading", { name: /How should the roster page/ }));
+  const whole = await boxOf(shown);
+  await page.mouse.move(title.x + 40, title.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(whole.x - 40, title.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await aMoment(page);
+  await expect(shown).toBeVisible();
+  // And the other way, from the ground into the card.
+  await page.mouse.move(whole.x - 40, title.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(title.x + 40, title.y + 8, { steps: 6 });
+  await page.mouse.up();
+  await aMoment(page);
+  await expect(shown).toBeVisible();
+  await page.mouse.click(whole.x - 40, title.y + 60);
+  await expect(shown).toBeHidden();
+});
+
+test("what is told after an answer covers neither the card nor the row under it", async ({ stage: { screen } }) => {
+  await inList(screen, /Which columns does the roster/).click();
+  await screen.getByRole("button", { name: "Keep three" }).click();
+  const told = await boxOf(screen.getByText("Answer sent", { exact: true }));
+  const row = await boxOf(screen.getByRole("button", { name: "Next card" }));
+  expect(told.y).toBeGreaterThanOrEqual(row.y + row.height);
+  expect(told.y).toBeGreaterThan((await screen.getByRole("article").boundingBox())?.y ?? Infinity);
+});
+
+/** Whether the longest choice of a select is whole in it. */
+const hasRoomForItsWords = (select: Locator): Promise<boolean> =>
+  select.evaluate((element: HTMLSelectElement) => {
+    const pen = document.createElement("canvas").getContext("2d");
+    if (!pen) return false;
+    pen.font = getComputedStyle(element).font;
+    return [...element.options].every(({ text }) => pen.measureText(text).width <= element.clientWidth - 32);
+  });
+
+test("a popup's foot begins and ends where its text does, and its selects keep their words off the edge", async ({ stage: { screen, page } }) => {
+  await crewmate(screen, /^Comments on a card/).click();
+  const task = popup(screen, /^Task: /);
+  const whole = await boxOf(task);
+  const first = await boxOf(task.getByRole("button", { name: "Pause" }));
+  const last = await boxOf(task.getByRole("button", { name: "Open terminal" }));
+  const edges = { left: first.x - whole.x, right: whole.x + whole.width - last.x - last.width };
+  expect({ left: Math.round(edges.left), right: Math.round(edges.right) }).toEqual({ left: 19, right: 19 });
+  await aMoment(page);
+  await screen.getByRole("button", { name: /^Directions/ }).click();
+  const foot = popup(screen, /^Directions: /).locator("footer");
+  await expect(foot).toHaveCSS("padding-left", "18px");
+  await aMoment(page);
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
+  const select = popup(screen, /^Group: /).getByRole("combobox").first();
+  await expect(select).toHaveCSS("padding-left", "8px");
+  expect(await hasRoomForItsWords(select)).toBe(true);
 });
 
 test("GROUP.md is drawn with its words in backticks as code", async ({ stage: { screen, page } }) => {
@@ -482,6 +584,15 @@ test("the card of a finished task has the task's key, and its terminal is off on
   const pictures = card(screen, /Cards keep their pictures/);
   await expect(pictures.getByRole("button", { name: "CREW-12 · Pm-Crew" })).toBeVisible();
   await expect(pictures.getByRole("button", { name: "Open terminal" })).toBeEnabled();
+  // With a tab, also one whose agent does not run.
+  fake.updateAgentTab("tab-crew-12", { state: "exited" });
+  await aMoment(page);
+  await expect(pictures.getByRole("button", { name: "Open terminal" })).toBeEnabled();
+  // Its record names the tab of an earlier run of Pomade: its session finds the one of now.
+  for (const { task } of tasks.filter(({ task: { key } }) => key === "CREW-12")) Object.assign(task.crewmate ?? {}, { tabId: "tab-before" });
+  tell();
+  await pictures.getByRole("button", { name: "Open terminal" }).click();
+  await expect.poll(() => fake.screenPopups("g-pomade").beside).toEqual([{ kind: "terminal", tabId: "tab-crew-12" }]);
   fake.closeAgentTab("tab-crew-12");
   await expect(pictures.getByRole("button", { name: "Open terminal" })).toBeDisabled();
   await expect(pictures.getByRole("button", { name: "Open terminal" })).toHaveAttribute("title", "Its session is not open in any tab");

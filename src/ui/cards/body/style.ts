@@ -29,7 +29,8 @@ const MARKUP = `
   * { box-sizing: border-box; }
   html { overflow: hidden; }
   body {
-    display: flow-root; margin: 0; padding: 0; overflow-wrap: break-word;
+    /* Room for the outline of a part at its edge; the frame is that much larger (CardBody.module.css). */
+    display: flow-root; margin: 0; padding: 4px; overflow-wrap: break-word;
     font: var(--fs-base) / 20px var(--font-ui); color: var(--text-muted); background: transparent;
     -webkit-font-smoothing: antialiased;
   }

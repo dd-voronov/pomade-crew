@@ -90,3 +90,10 @@ export const CaretIcon = (): ReactElement => (
     <path d="M2 .5 6 4 2 7.5Z" />
   </svg>
 );
+
+/** At the right of a select. */
+export const SelectIcon = (): ReactElement => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+    <path d="M3 4.5 6 7.5 9 4.5" />
+  </svg>
+);

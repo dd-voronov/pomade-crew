@@ -120,6 +120,8 @@ const ANSWERS_MAX_BYTES = 64 * 1024;
 
 /** The empty band under the chart's lowest dot, which the kit's own inset also lets the body use. */
 const CHART_FOOT = 8;
+/** The space over the body's first line, which an outline of a part takes (`body/style.ts`). */
+const BODY_AIR = 4;
 /** What is kept clear around a part of the body that is scrolled to: the fade's height. */
 const REVEAL_AIR = 40;
 
@@ -274,11 +276,12 @@ export function CardView({
     const held = shown.waits === true && reading.unanswered > 0;
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
-    return (
-      <Button key={shown.id} look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : shown.hint} onPress={done || sending ? undefined : () => press(shown)}>
+    const button = (
+      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : shown.hint} onPress={done || sending ? undefined : () => press(shown)}>
         {shown.label}
       </Button>
     );
+    return { id: shown.id, wayOut: shown.wayOut === true, button };
   });
   const toAnswer = reading.unanswered > 0 && shownButtons.some(({ waits }) => waits) ? `${plural(reading.unanswered, "question")} to answer` : "";
   const cue = hasTalk && !talk && <Cue last={lines.at(-1)} unsent={open ? notes.notes : NO_NOTES} isMates={isMates} onShow={() => fold(false)} />;
@@ -319,7 +322,7 @@ export function CardView({
           <KindChip kind={shownKind(card)} size={popup ? "medium" : "large"} />
           <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
             {popup?.onOpenTask ? (
-              <button type="button" title="Open the task" onClick={popup.onOpenTask}>
+              <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
                 {popup.name} · {projectName}
               </button>
             ) : (
@@ -525,7 +528,7 @@ function useChartInset(charted: boolean) {
     const measure = () => {
       if (!title.current || !body.current) return;
       const chartFoot = title.current.getBoundingClientRect().top + parseFloat(getComputedStyle(title.current).paddingTop) + riskChartBox().height;
-      setHeight(Math.max(0, Math.ceil(chartFoot - CHART_FOOT - body.current.getBoundingClientRect().top)));
+      setHeight(Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top)));
     };
     measure();
     const observer = new ResizeObserver(measure);

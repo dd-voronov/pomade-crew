@@ -1,7 +1,7 @@
 // What an open card ends in: the field for the user's words on a line of its own, the card's buttons, and Chat, which
 // sends without a choice. It is under the card's text, or at the foot of the conversation.
 
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import type { CardLine } from "../../cards/api";
 import { COMMENT_MAX, type CardNote, saidPieces } from "../../cards/notes";
@@ -9,11 +9,15 @@ import { Button } from "../core/Button";
 import { ChatIcon } from "../core/icons";
 import styles from "./CardFoot.module.css";
 import { whoSaid } from "./Conversation";
+import { footLines } from "./footLines";
 
 export const plural = (count: number, what: string): string => `${count} ${what}${count === 1 ? "" : "s"}`;
 
 /** What goes along whichever button is pressed. */
 const carryWords = (typed: boolean, unsent: number): string => (unsent === 0 ? "" : `${typed ? "Your message and " : ""}${plural(unsent, "comment")} ${typed || unsent > 1 ? "go" : "goes"} with any button`);
+
+/** `wayOut`: with what sends when there is no room for one line. */
+export type FootButton = { id: string; wayOut: boolean; button: ReactElement };
 
 export type CardFootProps = {
   field: { current: HTMLTextAreaElement | null };
@@ -25,7 +29,7 @@ export type CardFootProps = {
   unsent: number;
   /** What holds a button back; "" for nothing. */
   note: string;
-  buttons: readonly ReactElement[];
+  buttons: readonly FootButton[];
   onSend: () => void;
 };
 
@@ -52,10 +56,9 @@ export function CardFoot({ field, above, words, onWrite, off, unsent, note, butt
       <p className={styles.line} role="status">
         {[carryWords(typed, unsent), note].filter((part) => part !== "").join(" · ")}
       </p>
-      <div className={styles.actions}>
-        {buttons.slice(0, -1)}
-        <span>
-          {buttons.at(-1)}
+      <Actions
+        buttons={buttons}
+        send={
           <Button look={unsent > 0 ? "primary" : typed ? "lit" : "ghost"} hint="Send without choosing" onPress={off ? undefined : onSend}>
             {unsent > 0 ? (
               `Send ${plural(unsent, "comment")}`
@@ -66,9 +69,46 @@ export function CardFoot({ field, above, words, onWrite, off, unsent, note, butt
               </>
             )}
           </Button>
-        </span>
-      </div>
+        }
+      />
     </footer>
+  );
+}
+
+/** The buttons on one line, or parted as `footLines` says: the author's, then the ways out and what sends. */
+function Actions({ buttons, send }: { buttons: readonly FootButton[]; send: ReactElement }): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    const observer = new ResizeObserver(([entry]) => setRoom(entry?.contentRect.width ?? 0));
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
+  // A button is as wide wherever it stands. One that is not shown has no width.
+  useLayoutEffect(() => {
+    if (!box.current || box.current.clientWidth === 0) return;
+    const found = Object.fromEntries([...box.current.querySelectorAll<HTMLElement>("[data-foot]")].map((each) => [each.dataset.foot ?? "", each.getBoundingClientRect().width]));
+    setWidths((had) => (JSON.stringify(found) === JSON.stringify(had) ? had : found));
+    setRoom(box.current.getBoundingClientRect().width);
+  }, [buttons, send]);
+
+  const sends: FootButton = { id: "", wayOut: true, button: send };
+  const inOneLine = [...buttons, sends];
+  const authors = buttons.filter(({ wayOut }) => !wayOut);
+  const parted = [...authors, ...buttons.filter(({ wayOut }) => wayOut), sends];
+  const lines = room === 0 ? [parted.length] : footLines(parted.map(({ id }) => widths[id] ?? 0), authors.length, room);
+  const ends = new Set(lines.slice(0, -1).map((_, at) => lines.slice(0, at + 1).reduce((sum, count) => sum + count, 0)));
+  return (
+    <div ref={box} className={styles.actions}>
+      {(lines.length > 1 ? parted : inOneLine).flatMap(({ id, button }, at) => [
+        ...(ends.has(at) ? [<i key={`before ${id}`} />] : []),
+        <span key={id} data-foot={id}>
+          {button}
+        </span>,
+      ])}
+    </div>
   );
 }
 

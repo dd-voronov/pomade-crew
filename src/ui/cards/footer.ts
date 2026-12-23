@@ -1,4 +1,4 @@
-import type { Card } from "pomade-kit/cards";
+import { type Card, settleEffectOf } from "pomade-kit/cards";
 
 import { heldMerges } from "../../process/ported/shared/mergeHeld";
 import { declineButtonOf, noteButtonOf } from "../../cards/answerButtons";
@@ -10,6 +10,8 @@ export type FooterButton = {
   hint?: string;
   /** It sends nothing while a question the card needs answered has no answer. */
   waits?: boolean;
+  /** The app's way out, Decline or Discard: in a foot of two lines it stands with what sends, and the author's stand together. */
+  wayOut?: boolean;
 };
 
 const DECLINE_HINT = "Answer that you will not decide this now; the agent goes on without it";
@@ -24,13 +26,14 @@ export function footerButtons(card: Pick<Card, "author" | "actions" | "noteDone"
   if (done) return [{ ...done, look: "primary" }];
   // A merge card whose Merge is held is asked for no other choice meanwhile.
   const decline = heldMerges(card.body) ? undefined : declineButtonOf(card);
-  const quiet: FooterButton[] = decline ? [{ ...decline, look: "plain", hint: DECLINE_HINT }] : [];
+  const quiet: FooterButton[] = decline ? [{ ...decline, look: "plain", hint: DECLINE_HINT, wayOut: true }] : [];
   const own: FooterButton[] = [];
   let recommended: FooterButton | undefined;
-  for (const { id, label, variant, danger, default: isDefault } of card.actions) {
+  for (const action of card.actions) {
+    const { id, label, variant, danger, default: isDefault } = action;
     const destroys = danger === true || variant === "danger";
     const main = isDefault === true || variant === "primary";
-    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}) };
+    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}), ...(settleEffectOf(action) ? { wayOut: true } : {}) };
     if (main && !recommended) recommended = button;
     else (variant === "ghost" ? quiet : own).push(button);
   }

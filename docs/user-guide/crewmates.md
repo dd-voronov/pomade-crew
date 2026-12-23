@@ -89,6 +89,8 @@ compares that branch with the one on GitHub:
 **First mate**, the first row in each top-level group of the Projects panel, opens the group's screen: its crewmates at
 work, and the cards that wait on you. The number on the row is how many wait. A press on a crewmate opens its task;
 "Open terminal" there and on a card shows the crewmate's terminal beside it, and you can type in it.
+After a restart of Pomade it also brings the crewmate's session back. A crewmate that was cut off goes on only when you
+press "Continue", answer its card or write to it.
 
 For the rest ask the agent, or type in a Pomade terminal:
 

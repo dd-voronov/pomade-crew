@@ -36,7 +36,8 @@ function seen(target: Element): void {
 
 /** Holds back such presses in the whole page. */
 export function holdPresses(page: Window): void {
-  let last: { at: number; x: number; y: number; row: Element | null } | undefined;
+  /** `began`: what the first press of the series was on. */
+  let last: { at: number; x: number; y: number; row: Element | null; began: Element } | undefined;
   let lastKey: { at: number; key: string } | undefined;
   /** Whether the press of the pointer that is under way is held back. */
   let held = false;
@@ -53,11 +54,12 @@ export function holdPresses(page: Window): void {
       const row = target.closest("[data-in-a-row]");
       const goesOn = last !== undefined && (detail > 1 || (at - last.at < SERIES_MS && Math.hypot(x - last.x, y - last.y) <= SAME_PLACE)) && !(row && row === last.row);
       held = target.closest(TEXT) === null && (goesOn || isUnseen(target, at, pressedAt));
-      last = { at, x, y, row };
+      const began = goesOn && last ? last.began : target;
+      last = { at, x, y, row, began };
       pressedAt = at;
       if (!held) seen(target);
-      // Elsewhere a double-click still selects a word.
-      else if (target.closest(CONTROL)) drop(event);
+      // A double-click on a text selects a word, but not in what the first press of it brought up.
+      else if (target.closest(CONTROL) || target !== began) drop(event);
     },
     true,
   );

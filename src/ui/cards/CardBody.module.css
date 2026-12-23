@@ -1,5 +1,7 @@
 .frame {
+  /* The body has 4 px around its words (`body/style.ts`), which lie in the space around the frame. */
   display: block;
-  width: 100%;
+  width: calc(100% + 8px);
+  margin: -4px;
   border: 0;
 }

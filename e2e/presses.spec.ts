@@ -75,6 +75,25 @@ for (const [what, count, ms, counted] of [
   });
 }
 
+test("a double-click selects a word of a text, and nothing of the card that its first press brought up", async ({ stage }) => {
+  const { page, screen } = stage;
+  const selected = () => screen.locator("html").evaluate(() => getSelection()?.toString().trim());
+  const next = card(screen, /Follow-up filed/);
+  await inList(screen, /Which columns/).click();
+  const answer = await card(screen, /Which columns/).getByRole("button", { name: "Keep three" }).boundingBox();
+  // On this answer, and left of the only one that the next card has.
+  const at = { x: (answer?.x ?? 0) + 8, y: (answer?.y ?? 0) + 14 };
+  await aMoment(page);
+  await clicks(page, at, 2, DOUBLE_MS);
+  await expect(next).toBeVisible();
+  expect((await next.getByRole("button", { name: "Got it" }).boundingBox())?.x).toBeGreaterThan(at.x);
+  expect(await selected()).toBe("");
+  await aMoment(page);
+  const title = await next.getByRole("heading", { name: /Follow-up filed/ }).boundingBox();
+  await clicks(page, { x: (title?.x ?? 0) + 82, y: (title?.y ?? 0) + 10 }, 2, DOUBLE_MS);
+  expect(await selected()).toBe("filed");
+});
+
 test("the next card takes no press in its first moment wherever it is, and nor does its body", async ({ stage }) => {
   const { page, screen } = stage;
   await clicks(page, await beforeMerge(stage), 1, 0);

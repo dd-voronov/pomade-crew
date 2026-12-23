@@ -13,11 +13,13 @@ export function crewHost({
   version,
   built,
   say,
+  folders,
 }: {
   dataDir: string;
   version: string;
   built: string;
   say: (words: string) => void;
+  folders?: HostCapabilities["folders"] | undefined;
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -31,6 +33,7 @@ export function crewHost({
       resourcesDir: join(built, "resources"),
     },
     asksNobody: true,
+    ...(folders ? { folders } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

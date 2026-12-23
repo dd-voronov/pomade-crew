@@ -10,6 +10,7 @@ import { operationRefs } from "../forge/gitEndpoint/appOperation";
 import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv } from "../hostEnv";
 import { atUtilityQos } from "../utilityQos";
 import { fetchFailureKind } from "./fetchFailure";
+import { refuseGitInFolderProject } from "./folderProjects";
 import { GitCleanups } from "./gitCleanup";
 import { removeLeftOverLocks } from "./gitLeftOverLocks";
 import { runGitProcess } from "./gitProcess";
@@ -441,6 +442,7 @@ async function startGit(
     ownGroup?: boolean;
   },
 ): Promise<string> {
+  refuseGitInFolderProject(repoDir);
   const app = bundledGit();
   // Checkouts and removals can touch tens of thousands of files: below the UI.
   const command = atUtilityQos(app?.binary ?? "git", ["-C", repoDir, ...args]);

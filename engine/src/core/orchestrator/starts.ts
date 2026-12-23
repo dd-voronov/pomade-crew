@@ -42,6 +42,7 @@ import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import { CrewTurn } from "./crewTurn";
 import { handToFirstmate } from "./firstmateHandoff";
+import { heldByFolderTask, heldForFolder, stampFolderWork } from "./folderProjectWork";
 import type { RunningJob } from "./idleLadder";
 import { levelGateEnd } from "./intake";
 import {
@@ -1130,7 +1131,11 @@ export class CrewStarts {
     // later refusal may have moved the version the folder must reach.
     const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
     if (shape.in_place && repo) {
-      const where = { project: repo.name, folder: repo.path };
+      const where = {
+        project: repo.name,
+        folder: repo.path,
+        ...(repo.kind === "folder" ? { noGit: true as const } : {}),
+      };
       // Folder work (INF-567) is the first mate's intent, told the folder.
       if (isFolderWork(shape.in_place)) {
         return record.intent
@@ -1231,6 +1236,7 @@ export class CrewStarts {
     if (assignedToFirstmate(record))
       return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
     if (heldForGo(this.core, record, options.requested)) return;
+    record = stampFolderWork(this.core, record);
     // A start that lost a computer it needs waits for that computer to be
     // back, and its next start is a recovery nobody needs to hear of
     // (INF-5142 part 4). One whose computer is gone from the list waits no more.
@@ -1285,6 +1291,9 @@ export class CrewStarts {
       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
       // Nor for one whose source's work is still on its way home.
       if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
+      // Nor in a project without git whose folder is closed or taken.
+      if (await heldForFolder(this.core, record, options.requested !== undefined, ignoreAsk))
+        return;
       const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
       // The captain's pictures its brief will carry: a model that takes text only is skipped.
       const images = briefCarriesPictures(
@@ -1463,6 +1472,7 @@ export class CrewStarts {
       // again once a matching tag holds its merged work.
       const standing = this.core.options.tasks.get(taskId);
       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
+      if (heldByFolderTask(this.core, record, ignoreAsk)) return;
       if (
         !this.core.options.tasks.starts.claimForDispatch(
           taskId,

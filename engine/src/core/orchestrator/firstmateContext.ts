@@ -853,6 +853,11 @@ export class FirstmateContext {
             ...this.placesFact(repo),
             ...(repo.kind === "personal"
               ? { delivery: "builds in place" }
+              : repo.kind === "folder"
+                ? {
+                    delivery:
+                      "no git: a task works in the folder itself, one at a time, with no undo; it ships nothing and closes on its report. The crew only reads there until the captain opens it",
+                  }
               : {
                   delivery: repo.delivery,
                   autonomy: repo.autonomy,

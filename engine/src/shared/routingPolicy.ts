@@ -528,7 +528,11 @@ export const workShapeSchema = z.object({
         after: z.string().optional(),
         after_id: z.string(),
       }),
-      z.object({ folder: z.literal(true) }),
+      z.object({
+        folder: z.literal(true),
+        /** The project has no git, so all its work is in its folder, answers too. */
+        only: z.literal(true).optional(),
+      }),
     ])
     .optional(),
 });

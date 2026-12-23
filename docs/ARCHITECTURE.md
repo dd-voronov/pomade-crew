@@ -113,7 +113,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), what they are told of a project's folder (`folders.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -178,6 +178,9 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   connection, diagnostics, personal resources.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
 - Several cores share one process, each with its own values (patch `H49`).
+- The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
+  opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
+  answers are `src/backend/engine/folders.ts`).
 
 ### Packages and build
 

@@ -68,6 +68,7 @@ import { CrewmatePrograms } from "./crewmatePrograms";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
 import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
+import { folderProjectOf, withoutOuterGit } from "./folderProjectWork";
 import { readerReport, readerReportRefusal } from "./readerData";
 import { servedNewestBody, servedNewestWords, servedResolutionForTask } from "./readerResolution";
 import { deliverableOf } from "./workShape";
@@ -492,6 +493,7 @@ export class CrewToolHooks {
     // Its git reaches a code host only through the app's endpoint, with this
     // task's own key (docs/forge.md, "Crew git through the app").
     shell = withTaskGitKey(shell, taskId);
+    if (folderProjectOf(this.core, taskId)) return withoutOuterGit(shell, spec.cwd);
     return commitName ? withCommitName(shell, await commitName(spec.cwd, taskId)) : shell;
   }
 

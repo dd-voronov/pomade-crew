@@ -393,6 +393,11 @@ export function placementDirectedHoldWait(computer: string, direction?: string):
     : waitSaid("other", saidPart("placeHoldWait", { computer }));
 }
 
+/** A project without git whose folder a start waits for; the host's own sentence is in the words. */
+export function placementFolderWait(words: string): PlacementWait {
+  return { kind: "other", words };
+}
+
 /**
  * What a wait waits for, as Activity tells waits apart: a model, room on a
  * computer, or each computer's other reasons. Room covers spare processing

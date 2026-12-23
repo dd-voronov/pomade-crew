@@ -12,7 +12,9 @@ import { ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
 import type { StartEngine } from "../../engine/contract.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
+import { gitOf } from "../git.ts";
 import { enginesOf } from "./engines.ts";
+import { engineFolders } from "./folders.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
@@ -22,7 +24,9 @@ const STOP_WITHIN_MS = 2500;
 
 export function startOwn(root: string, say: (words: string) => void): void {
   const load = async (): Promise<StartEngine> => ((await import(/* @vite-ignore */ ENTRY)) as { startEngine: StartEngine }).startEngine;
-  const engines = enginesOf({ workspace: realpathSync(root), version: APP_VERSION, load, say });
+  const workspace = realpathSync(root);
+  let connected: HostClient | undefined;
+  const engines = enginesOf({ workspace, version: APP_VERSION, load, folders: engineFolders({ workspace, git: gitOf(), host: () => connected }), say });
   const follow = (host: Pick<HostClient, "project">): void => {
     host.project
       .list()
@@ -33,13 +37,14 @@ export function startOwn(root: string, say: (words: string) => void): void {
     { role: "backend" },
     {
       async onConnect(host) {
+        connected = host;
         const state = (): EngineStates => ({ engines: engines.states() });
         await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue) }, []));
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, () => follow(host));
         follow(host);
         say("connected to Pomade; the crew works in its own sessions");
       },
-      onDisconnect() {},
+      onDisconnect: () => void (connected = undefined),
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
   );

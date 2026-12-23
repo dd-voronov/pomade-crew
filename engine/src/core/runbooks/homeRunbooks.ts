@@ -30,7 +30,7 @@ export async function startHomeRunbooks({
   startTimings,
 }: {
   db: AppDatabase;
-  host: Pick<HostCapabilities, "app">;
+  host: Pick<HostCapabilities, "app" | "folders">;
   paths: Pick<
     AppPaths,
     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
@@ -103,6 +103,7 @@ export async function startHomeRunbooks({
     appDataDir: paths.userData,
     knownHosts,
     readSshHosts: readSshHostNames,
+    ...(host.folders ? { folders: host.folders } : {}),
     batchesOffered: () => runbooks.offers().has(BATCHED_PULL_REQUESTS_OFFER),
   });
   // Before the forges below stamp the projects already here.

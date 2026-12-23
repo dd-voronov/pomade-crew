@@ -129,7 +129,7 @@ export function startHomeAutomation({
   const changes = new ChangeStore(db);
   projectFiles = new ProjectFileRules({
     scheduler,
-    repositories: () => repos.list().filter((repo) => repo.kind !== "personal"),
+    repositories: () => repos.list().filter((repo) => repo.kind === "project"),
     projectOf: (repoId) => repos.projectOf(repoId),
     head: defaultBranchHead,
     captainMerges: (repoId) => captainMergeCommits(changes.list(), repoId),

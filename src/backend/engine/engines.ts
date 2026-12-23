@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineFolders, StartEngine } from "../../engine/contract.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 const AGENT_FOLDER = "Agents/Crew-agent";
@@ -18,6 +18,8 @@ export type EnginesOptions = {
   version: string;
   /** Loads the engine's code, at the first group that needs it. */
   load: () => Promise<StartEngine>;
+  /** What an engine asks of a project's folder. */
+  folders?: EngineFolders;
   say: (words: string) => void;
 };
 
@@ -30,7 +32,7 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, folders, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -58,7 +60,7 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
     const since = Date.now();
     try {
       const startEngine = await (loaded ??= load());
-      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, say: (words) => say(`${name}: ${words}`) });
+      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, say: (words) => say(`${name}: ${words}`), ...(folders ? { folders } : {}) });
       each.engine = engine;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {

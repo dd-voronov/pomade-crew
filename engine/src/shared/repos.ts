@@ -77,9 +77,11 @@ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;
  * report closes the task - nothing to merge, land, or discard. The kind is
  * the workspace's nature, never a delivery: delivery says only where a
  * change lands, and a personal task lands nowhere because it is already
- * there.
+ * there. `folder` is a project without a git repository of its own, on a
+ * host that says so (`FolderRules`): its tasks work in the folder itself,
+ * one at a time, and ship nothing.
  */
-export const repoKindSchema = z.enum(["project", "personal"]);
+export const repoKindSchema = z.enum(["project", "personal", "folder"]);
 export type RepoKind = z.infer<typeof repoKindSchema>;
 
 /**

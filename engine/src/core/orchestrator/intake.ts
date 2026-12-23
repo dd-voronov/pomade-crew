@@ -192,6 +192,9 @@ export function reasoningWaitGate(bucket: string): TaskGate {
   return { kind: "quota-reset", ref: `bucket:${bucket}` };
 }
 
+/** The shape of all work in a project without git (`folderProjectWork.ts`). */
+const FOLDER_ONLY = { folder: true, only: true } as const;
+
 /**
  * How the crew takes in new work (docs/task-record.md, docs/task-graph.md,
  * docs/programs.md "Filing a program"): a commission, which starts a
@@ -450,6 +453,7 @@ export class TaskIntake {
     const shape = withDeliverable(
       {
         ...workShape(this.options.tasks, input.shape, escalation),
+        ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
         ...crewStarted,
         ...handOff,
         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
@@ -596,7 +600,11 @@ export class TaskIntake {
       // i18n-exempt: served to the first mate's tool, never shown to a person
       throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
     const program = input.shape?.program
-      ? programShape(input.shape, placement.personal, this.options.programProcess)
+      ? programShape(
+          input.shape,
+          placement.personal || placement.folder?.noGit === true,
+          this.options.programProcess,
+        )
       : undefined;
     if (typeof program === "string") throw new TaskGraphRefusal(`Nothing was filed. ${program}`);
     const startAt = this.startAtApproval(input.shape?.start_at_approval, placement.blockedBy);
@@ -643,6 +651,7 @@ export class TaskIntake {
     const crewStarted = this.crewStarted(input.shape, input.origin);
     const planned = {
       ...workShape(this.options.tasks, input.shape),
+      ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
       ...crewStarted,
       ...handOff,
       ...(startAt ? { start_at_approval: startAt } : {}),
@@ -813,7 +822,11 @@ export class TaskIntake {
       repoId = repo.id;
     }
     const repo = repoId ? this.options.repos.get(repoId) : undefined;
-    const folder = input.shape?.in_folder ? this.folderWorkOf(repo, input.shape) : undefined;
+    // All work in a project without git is folder work, asked for or not.
+    const folder =
+      input.shape?.in_folder || repo?.kind === "folder"
+        ? this.folderWorkOf(repo, input.shape ?? {})
+        : undefined;
     const delivery = this.resolveSpawnDelivery(repo, input.intent, input.shape);
     const blockedBy = [
       ...new Set([
@@ -861,7 +874,11 @@ export class TaskIntake {
         `${NOTHING_SPAWNED} Folder work runs on the computer keeping ${repo.name}'s folder and ships nothing; omit ${clash}.`,
       );
     }
-    return { project: repo.name, folder: repo.path };
+    return {
+      project: repo.name,
+      folder: repo.path,
+      ...(repo.kind === "folder" ? { noGit: true as const } : {}),
+    };
   }
 
   /**

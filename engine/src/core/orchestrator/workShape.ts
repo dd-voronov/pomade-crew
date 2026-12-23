@@ -379,7 +379,7 @@ function classifierInput(
     ...(repo
       ? {
           repoName: repo.name,
-          ...(repo.kind === "personal"
+          ...(repo.kind !== "project"
             ? {}
             : {
                 delivery: deliveryForRecord({ shape }, repo.delivery, repo),
@@ -407,12 +407,13 @@ function classifierInput(
  * kind either way.
  */
 export function withDeliverable(shape: WorkShape, intent: SpawnIntent | undefined): WorkShape {
-  assertDeliverableConstraints(
-    intent,
-    isFolderWork(shape.in_place) || shape.deliverable === "operation",
-  );
+  // In a project without git an answer is found in the folder too.
+  const folder =
+    isFolderWork(shape.in_place) &&
+    !(shape.in_place.only && deliverableFor(intent, shape.kind) === "answer");
+  assertDeliverableConstraints(intent, folder || shape.deliverable === "operation");
   const deliverable =
-    isFolderWork(shape.in_place) || shape.deliverable === "operation"
+    folder || shape.deliverable === "operation"
       ? "operation"
       : deliverableFor(intent, shape.kind);
   // A typed result would reach the first mate as the reader's unmarked words.

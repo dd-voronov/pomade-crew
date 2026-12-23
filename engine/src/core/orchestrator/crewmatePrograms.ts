@@ -135,7 +135,8 @@ export function programsWithheld(
   options: Pick<CrewSupervisorOptions, "repos" | "runbooks">,
   record: Pick<TaskRecord, "repoId">,
 ): "personal" | "off" | undefined {
-  if (record.repoId && options.repos.get(record.repoId)?.kind === "personal") return "personal";
+  const kind = record.repoId ? options.repos.get(record.repoId)?.kind : undefined;
+  if (kind === "personal" || kind === "folder") return "personal";
   // Asked for every crew brief and session, so from the last walk.
   const books = options.runbooks?.list({ kept: true });
   if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";

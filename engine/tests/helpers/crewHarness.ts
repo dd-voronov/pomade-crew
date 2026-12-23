@@ -407,6 +407,8 @@ export type SetupExtras = {
   crewmates?: FakeCrewmate[];
   /** A real workspace service over real git, in place of the mocked one. */
   realWorkspace?: boolean;
+  /** What the host says of folders without git. */
+  folders?: import("@core/workspace/folderProjects").FolderRules;
   /** Each task's own browser (docs/task-browser.md). */
   browsers?: CrewSupervisorOptions["browsers"];
   /** The task channel; a stand-in that grants a key path when the app has browsers, or this one whenever given. */
@@ -584,7 +586,11 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
   });
   const db = openInMemoryDatabase();
   const clock = extras.now ? { now: extras.now } : {};
-  const repos = new RepoRegistry(db, paths.fleetDir);
+  const repos = new RepoRegistry(
+    db,
+    paths.fleetDir,
+    extras.folders ? { folders: extras.folders } : {},
+  );
   const tasks = new TaskService({ db, repos, strict: true, ...clock });
   const cardStore = new CardStore(db);
   const cardDrafts = new CardDrafts(db, () => {});

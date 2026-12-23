@@ -297,6 +297,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
     walks: ["SCAN repos", "USE TEMP B-TREE FOR ORDER BY"],
     reason: "one row per project the captain adds",
   },
+  "SELECT path FROM repos WHERE kind = 'folder'": {
+    walks: ["SCAN repos"],
+    reason: "repos holds one row per project the captain adds",
+  },
   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
     walks: ["SCAN repos"],
     reason:

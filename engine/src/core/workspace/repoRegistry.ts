@@ -74,6 +74,7 @@ import type { SettingsStore } from "../storage/settingsStore";
 import { prepared } from "../storage/statements";
 import { branchWhereProjectLives } from "./branchWhereProjectLives";
 import { cloneProject } from "./clone";
+import { type FolderRules, nameFolderProjects } from "./folderProjects";
 import { APP_GIT_IDENTITY, git, isGitRepo } from "./git";
 import {
   appliedFileSettingsOf,
@@ -132,6 +133,8 @@ export type RepoRegistryOptions = {
    * (`Runbooks.offers`); absent, the deliveries follow the host alone.
    */
   batchesOffered?: () => boolean;
+  /** What the host says of folders without git; absent, adding one starts a repository in it. */
+  folders?: FolderRules;
 };
 
 export type { RepoSetupResult, RepoSetupSpec } from "@shared/repos";
@@ -413,6 +416,17 @@ export class RepoRegistry {
   ) {
     this.projects = new ProjectStore(db);
     this.costLimits = new CostLimitStore(db);
+    // i18n-exempt: a database statement, read by no person
+    const paths = "SELECT path FROM repos WHERE kind = 'folder'";
+    if (options.folders)
+      nameFolderProjects(() =>
+        (prepared(db, paths).all() as { path: string }[]).map(({ path }) => path),
+      );
+  }
+
+  /** What the host says of folders without git, when it says anything. */
+  get folderRules(): FolderRules | undefined {
+    return this.options.folders;
   }
 
   projectsFolder(): ProjectsFolderView {
@@ -766,6 +780,15 @@ export class RepoRegistry {
     const left = this.inFleetRoot(abs);
     const here = left ? this.ownerOf(left) : this.atPath(abs);
     if (here) return { existing: here };
+    if (await this.options.folders?.withoutGit(left ?? abs))
+      return {
+        name: this.uniqueName(spec.name ?? basename(abs), undefined, left && realPath(left)),
+        origin: null,
+        host: null,
+        startsGit: false,
+        ...(left ? { leftFolder: left } : {}),
+        ...this.chosenPlace(spec),
+      };
     const top = await this.insideCheckout(left ?? abs);
     if (top) return { existing: top };
     const startsGit = !(await isGitRepo(abs));
@@ -1035,6 +1058,10 @@ export class RepoRegistry {
           ? "The personal workspace builds in place; its details and settings cannot change."
           : "The personal workspace builds in place; its delivery, autonomy and rigor cannot change.",
       );
+    if (repo.kind === "folder" && FOLDER_FIXED.some((key) => changes[key] !== undefined))
+      throw new Error(
+        `${repo.name} has no git repository of its own: a crewmate works in its folder itself and ships nothing, so it has no address, delivery, autonomy, rigor, checks or branch.`,
+      );
     if (changes.workingBranch && !workingBranchSchema.safeParse(changes.workingBranch).success)
       throw new Error(m.settingsProjectsWorkingBranchInvalid());
     const fromFile = fileSettingsRefusal(repo, changes);
@@ -1099,6 +1126,11 @@ export class RepoRegistry {
     if (changes.origin !== undefined) await this.options.readSshHosts?.([changes.origin]);
     const repo = this.checkConfigure(id, changes);
     const path = changes.path ?? repo.path;
+    if (repo.kind === "folder") {
+      if (changes.path !== undefined && !(await this.options.folders?.withoutGit(path)))
+        throw new Error(`${path} has a git repository of its own. Add it as a project instead.`);
+      return;
+    }
     if (changes.path !== undefined) {
       if (
         !(await isGitRepo(path)) ||
@@ -1473,10 +1505,26 @@ export class RepoRegistry {
     const left = this.inFleetRoot(abs);
     const existing = left ? this.ownerOf(left) : this.atPath(abs);
     if (existing) return { repo: existing, created: false };
-    const top = await this.insideCheckout(left ?? abs);
+    const plain = (await this.options.folders?.withoutGit(left ?? abs)) !== undefined;
+    const top = plain ? undefined : await this.insideCheckout(left ?? abs);
     if (top) return { repo: top, created: false };
     const place = this.placeOf(into);
     const path = left ?? abs;
+    if (plain) {
+      const folderName = this.uniqueName(name ?? basename(path), undefined, left && realPath(left));
+      if (path !== join(this.fleetRoot, folderName))
+        linkFolder(path, join(this.fleetRoot, folderName));
+      const repo = this.insert({
+        name: folderName,
+        path,
+        setupKind: "adopt",
+        kind: "folder",
+        origin: null,
+        delivery: "local-only",
+        ...place,
+      });
+      return { repo, created: true, ...(left ? { leftFolder: left } : {}) };
+    }
 
     const initializedGit = !(await isGitRepo(path));
     if (initializedGit) await git(path, ["init", "-b", "main"]);
@@ -1700,6 +1748,20 @@ export class RepoRegistry {
     }
   }
 }
+
+/** What a project without git does not have (`checkConfigure`). */
+const FOLDER_FIXED = [
+  "origin",
+  "delivery",
+  "autonomy",
+  "rigor",
+  "requireChecks",
+  "reviewGate",
+  "batchGap",
+  "contributorDisclosure",
+  "workingBranch",
+  "placementRequirements",
+] as const satisfies readonly (keyof RepoPolicyPatch)[];
 
 function cleanName(base: string): string {
   return base.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "repo";

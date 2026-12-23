@@ -39,6 +39,7 @@ import { CrewServing } from "./crewServing";
 import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
 import { isSignInFailure } from "./crewTurnSignIn";
 import { updatePauseLine } from "./crewUpdates";
+import { closeOnReport } from "./folderProjectWork";
 import { HeldWords } from "./heldWords";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { type BriefPart, briefText } from "./intentBrief";
@@ -1328,15 +1329,14 @@ export class CrewTurns {
       void saved.then((committed) => {
         const record = this.core.options.tasks.get(task.id);
         if (committed && record && !TaskService.isClosed(record))
-          this.sorting.sortReport(
-            task,
-            report,
-            { filed, withdrawn, relayed, closingText },
-            declared,
-          );
+          void this.sorting
+            .sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared)
+            .then(() => closeOnReport(this.core, task, report, declared));
       });
     } else if (report) {
-      this.sorting.sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared);
+      void this.sorting
+        .sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared)
+        .then(() => closeOnReport(this.core, task, report, declared));
     }
     if (!turnError && !options.interrupted && !paused && !quiet)
       this.askForCheckBack(task, declared);

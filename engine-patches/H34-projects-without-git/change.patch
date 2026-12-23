@@ -1,0 +1,1076 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..dd644f2f6195a3bae69586cf19a2f698d07795d7 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
+ import type { FreshAuthentication } from "./secrets/approvals";
+ import type { SecretCustody } from "./secrets/custody";
+ import type { MacUpdateDriver } from "./update/macUpdates";
++import type { FolderRules } from "./workspace/folderProjects";
+ /**
+  * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
+  * sections 1.6 and 4.5).
+@@ -955,6 +956,8 @@ export type HostCapabilities = {
+    * Node. Absent, a file is set aside in the core's own process.
+    */
+   readonly setAsideProcess?: HostChildSpawner;
++  /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
++  readonly folders?: FolderRules;
+ };
+ 
+ /** A child process the core talks to by messages and may kill at any moment. */
+diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
+index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..63a92d803ecc622850ed5b9b90f2b75d46a1d246 100644
+--- a/src/core/orchestrator/crewFacts.ts
++++ b/src/core/orchestrator/crewFacts.ts
+@@ -937,7 +937,7 @@ export class CrewFacts {
+       // saying "local-only" here would be a posture the Firstmate could
+       // act on. The brief omits the line for the same reason.
+       const delivery =
+-        repo?.kind === "personal" ? undefined : deliveryForRecord(record, repo?.delivery, repo);
++        repo && repo.kind !== "project" ? undefined : deliveryForRecord(record, repo?.delivery, repo);
+       // Where its proposed change goes, in the person's word for the host
+       // (git integration PR 1.3) - only where one goes somewhere.
+       const goesIn =
+diff --git a/src/core/orchestrator/crewToolHooks.ts b/src/core/orchestrator/crewToolHooks.ts
+index 0d4280946896f317ebaaac39f7b88fea78350b0d..ef0e70801e8813cd0928b67b84cbda1820cc171f 100644
+--- a/src/core/orchestrator/crewToolHooks.ts
++++ b/src/core/orchestrator/crewToolHooks.ts
+@@ -68,6 +68,7 @@ import { CrewmatePrograms } from "./crewmatePrograms";
+ import type { TaskRuntime } from "./crewRuntime";
+ import type { CrewmateSpec } from "./crewSession";
+ import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
++import { folderProjectOf, withoutOuterGit } from "./folderProjectWork";
+ import { readerReport, readerReportRefusal } from "./readerData";
+ import { servedNewestBody, servedNewestWords, servedResolutionForTask } from "./readerResolution";
+ import { deliverableOf } from "./workShape";
+@@ -492,6 +493,7 @@ export class CrewToolHooks {
+     // Its git reaches a code host only through the app's endpoint, with this
+     // task's own key (docs/forge.md, "Crew git through the app").
+     shell = withTaskGitKey(shell, taskId);
++    if (folderProjectOf(this.core, taskId)) return withoutOuterGit(shell, spec.cwd);
+     return commitName ? withCommitName(shell, await commitName(spec.cwd, taskId)) : shell;
+   }
+ 
+diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
+index f7fefad7ea728286d1aa06fb4fc646c423a19cdb..1b85623b828d5a8efa968b108aea791421212fd9 100644
+--- a/src/core/orchestrator/crewTurns.ts
++++ b/src/core/orchestrator/crewTurns.ts
+@@ -39,6 +39,7 @@ import { CrewServing } from "./crewServing";
+ import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
+ import { isSignInFailure } from "./crewTurnSignIn";
+ import { updatePauseLine } from "./crewUpdates";
++import { closeOnReport } from "./folderProjectWork";
+ import { HeldWords } from "./heldWords";
+ import { JOB_BOUND_MS } from "./idleLadder";
+ import { type BriefPart, briefText } from "./intentBrief";
+@@ -1328,15 +1329,14 @@ export class CrewTurns {
+       void saved.then((committed) => {
+         const record = this.core.options.tasks.get(task.id);
+         if (committed && record && !TaskService.isClosed(record))
+-          this.sorting.sortReport(
+-            task,
+-            report,
+-            { filed, withdrawn, relayed, closingText },
+-            declared,
+-          );
++          void this.sorting
++            .sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared)
++            .then(() => closeOnReport(this.core, task, report, declared));
+       });
+     } else if (report) {
+-      this.sorting.sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared);
++      void this.sorting
++        .sortReport(task, report, { filed, withdrawn, relayed, closingText }, declared)
++        .then(() => closeOnReport(this.core, task, report, declared));
+     }
+     if (!turnError && !options.interrupted && !paused && !quiet)
+       this.askForCheckBack(task, declared);
+diff --git a/src/core/orchestrator/crewmatePrograms.ts b/src/core/orchestrator/crewmatePrograms.ts
+index 0514ecd08950fd237026ce5e1d1ab342d81288a2..0301ab29d35d3aa2e7164a6b703a14a52a14d3d7 100644
+--- a/src/core/orchestrator/crewmatePrograms.ts
++++ b/src/core/orchestrator/crewmatePrograms.ts
+@@ -135,7 +135,8 @@ export function programsWithheld(
+   options: Pick<CrewSupervisorOptions, "repos" | "runbooks">,
+   record: Pick<TaskRecord, "repoId">,
+ ): "personal" | "off" | undefined {
+-  if (record.repoId && options.repos.get(record.repoId)?.kind === "personal") return "personal";
++  const kind = record.repoId ? options.repos.get(record.repoId)?.kind : undefined;
++  if (kind === "personal" || kind === "folder") return "personal";
+   // Asked for every crew brief and session, so from the last walk.
+   const books = options.runbooks?.list({ kept: true });
+   if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index 3eeef9f9963ce3efef67ae1c55b0583b257d2681..404aeef4d4827edb13b79cd781f23cb67fbf16af 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -853,6 +853,11 @@ export class FirstmateContext {
+             ...this.placesFact(repo),
+             ...(repo.kind === "personal"
+               ? { delivery: "builds in place" }
++              : repo.kind === "folder"
++                ? {
++                    delivery:
++                      "no git: a task works in the folder itself, one at a time, with no undo; it ships nothing and closes on its report. The crew only reads there until the captain opens it",
++                  }
+               : {
+                   delivery: repo.delivery,
+                   autonomy: repo.autonomy,
+diff --git a/src/core/orchestrator/folderProjectWork.test.ts b/src/core/orchestrator/folderProjectWork.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc823721b050e2
+--- /dev/null
++++ b/src/core/orchestrator/folderProjectWork.test.ts
+@@ -0,0 +1,237 @@
++/**
++ * Projects without git (`FolderRules`): the host says a folder has no
++ * repository of its own, whether the person opened it and who works there.
++ * Each case drives a real CrewSupervisor and RepoRegistry over real folders
++ * and real git, and reads the record, the brief and the disk.
++ */
++
++import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { FolderRules } from "../workspace/folderProjects";
++import { git } from "../workspace/git";
++import { withoutOuterGit } from "./folderProjectWork";
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++const WAIT = { timeout: 8_000, interval: 25 };
++
++/** Every file under a folder with its bytes and time, git's own too. */
++function everything(root: string): Record<string, string> {
++  const found: Record<string, string> = {};
++  for (const name of readdirSync(root, { recursive: true, encoding: "utf8" })) {
++    const path = join(root, name);
++    const info = statSync(path);
++    found[name] = info.isFile()
++      ? `${info.mtimeMs} ${readFileSync(path).toString("base64")}`
++      : "folder";
++  }
++  return found;
++}
++
++const intent = (goal: string, readOnly = false) => ({
++  goal,
++  userWords: goal,
++  constraints: readOnly ? [{ kind: "read-only" as const, text: "Change nothing." }] : [],
++});
++
++describe("a project without git", { timeout: 60_000 }, () => {
++  beforeEach(() => {
++    vi.useRealTimers();
++  });
++
++  /** A folder with recipes inside another repository, as the host tells of it. */
++  async function world({ open = true } = {}) {
++    const outer = join(scratchDir("folder-project-"), "workspace");
++    const folder = join(outer, "bakery");
++    mkdirSync(folder, { recursive: true });
++    writeFileSync(join(folder, "recipe.md"), "Flour and water\n");
++    await git(dirname(outer), ["init", "-q", "-b", "main", outer]);
++    await git(outer, ["add", "."]);
++    await git(outer, ["-c", "user.name=T", "-c", "user.email=t@l", "commit", "-qm", "start"]);
++    const said = {
++      closed: open ? undefined : "Ask the captain to open it.",
++      taken: undefined as string | undefined,
++    };
++    const folders: FolderRules = {
++      withoutGit: async (path) =>
++        path.endsWith("bakery") ? "It is inside the repository of workspace." : undefined,
++      closed: async () => said.closed,
++      takenBy: async () => said.taken,
++    };
++    const crewmate = fakeCrewmate();
++    const h = setup(crewmate, { realWorkspace: true, folders });
++    const before = everything(outer);
++    const { repo } = await h.repos.setup({ kind: "adopt", path: folder });
++    const spawn = async (title: string, readOnly = false) => {
++      const task = await h.supervisor.intake.commission({
++        title,
++        intent: intent(title, readOnly),
++        repoId: repo.id,
++      });
++      await task.started;
++      return task.taskId;
++    };
++    const at = (taskId: string) => h.tasks.get(taskId);
++    const report = async (words: string, finished: boolean) => {
++      h.specs.at(-1)?.onReport?.(words, undefined, { finished });
++      crewmate.finishPrompt();
++    };
++    const sweep = () => h.supervisor.watch.sweepGates(Date.now());
++    return { ...h, crewmate, outer, folder, before, repo, said, spawn, at, report, sweep };
++  }
++
++  it("is added with no repository started and nothing written, also inside another repository", async () => {
++    const h = await world();
++    expect(h.repo).toMatchObject({
++      kind: "folder",
++      path: h.folder,
++      origin: null,
++      delivery: "local-only",
++    });
++    expect(everything(h.outer)).toEqual(h.before);
++    // The folder is the project, never the repository around it.
++    expect(h.repos.list().map(({ path }) => path)).toEqual([h.folder]);
++    await h.supervisor.disposeAll();
++  });
++
++  it("runs no git command of the app's in the folder, and has no delivery to set", async () => {
++    const h = await world();
++    await expect(git(h.folder, ["status"])).rejects.toThrow("project without git");
++    await expect(git(h.outer, ["rev-parse", "HEAD"])).resolves.toMatch(/^[0-9a-f]{40}/);
++    for (const change of [
++      { origin: "https://github.com/nora/bakery" },
++      { delivery: "direct-pr" as const },
++      { workingBranch: "main" },
++    ])
++      expect(() => h.repos.configure(h.repo.id, change)).toThrow("no git repository of its own");
++    expect(everything(h.outer)).toEqual(h.before);
++    await h.supervisor.disposeAll();
++  });
++
++  it("is read-only until it is opened: a start is refused with whom to ask, and runs once it is open", async () => {
++    const h = await world({ open: false });
++    const taskId = await h.spawn("Write the bread recipe");
++    expect(h.at(taskId)?.status).toBe("open");
++    expect(h.crewmate.promptCalls).toEqual([]);
++    expect(h.ops.join("\n")).toContain("bakery is read-only for the crew. Ask the captain");
++    await h.sweep();
++    expect(h.crewmate.promptCalls).toEqual([]);
++    expect(everything(h.outer)).toEqual(h.before);
++
++    h.said.closed = undefined;
++    await h.supervisor.starts.dispatchQueuedTask(taskId, { requested: { by: "firstmate" } });
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    expect(h.at(taskId)?.status).toBe("active");
++    await h.supervisor.disposeAll();
++  });
++
++  it("works in the folder itself, with no worktree, no branch and nothing to land", async () => {
++    const h = await world();
++    const taskId = await h.spawn("Write the bread recipe");
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    expect(h.at(taskId)).toMatchObject({ status: "active", worktreeDir: "", branch: "" });
++    expect(h.at(taskId)?.shape?.in_place).toEqual({ folder: true, only: true });
++    expect(h.sessionSpecs.at(-1)?.cwd).toBe(h.folder);
++    expect(h.specs.at(-1)?.procedure).toEqual({ delivery: "none", rigor: "none" });
++    const brief = h.crewmate.promptCalls[0] ?? "";
++    expect(brief).toContain("has no git repository of its own");
++    expect(brief).toContain("Never start a git repository there");
++    expect(brief).not.toContain("Delivery:");
++    expect(everything(h.outer)).toEqual(h.before);
++    await h.supervisor.disposeAll();
++  });
++
++  it("has one task at a time: the next waits, between the first one's turns too, and starts once that closed on its report", async () => {
++    const h = await world();
++    const first = await h.spawn("Write the bread recipe");
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    const second = await h.spawn("Write the cake recipe");
++    expect(h.at(second)?.status).toBe("open");
++    expect(h.at(second)?.shape?.placement_wait?.words).toContain("Write the bread recipe");
++
++    await h.report("Half of it is written.", false);
++    await vi.waitFor(() => expect(h.supervisor.facts.crewStatus(first)[0]?.status).toBe("idle"), WAIT);
++    await h.sweep();
++    expect(h.at(first)?.status).toBe("active");
++    expect(h.at(second)?.status).toBe("open");
++
++    await h.supervisor.steer.steerCrewmate(first, "Write the rest");
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(2), WAIT);
++    await h.report("The bread recipe is written.", true);
++    await vi.waitFor(() => expect(h.at(first)?.status).toBe("done"), WAIT);
++    expect(h.at(first)?.closedReason).toBe("finished");
++    await vi.waitFor(() => expect(h.at(second)?.status).toBe("active"), WAIT);
++    expect(everything(h.outer)).toEqual(h.before);
++    await h.supervisor.disposeAll();
++  });
++
++  it("lets one of two starts made together have the folder", async () => {
++    const h = await world();
++    const both = await Promise.all([h.spawn("Write the bread recipe"), h.spawn("Write the cake recipe")]);
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    await h.sweep();
++    expect(both.map((id) => h.at(id)?.status).sort()).toEqual(["active", "open"]);
++    expect(h.crewmate.promptCalls).toHaveLength(1);
++    await h.supervisor.disposeAll();
++  });
++
++  it("waits while the host says somebody else works there", async () => {
++    const h = await world();
++    h.said.taken = 'Nora\'s agent "Count the shelf" works there.';
++    const taskId = await h.spawn("Write the bread recipe");
++    expect(h.at(taskId)?.status).toBe("open");
++    expect(h.at(taskId)?.shape?.placement_wait?.words).toContain("Count the shelf");
++    await h.sweep();
++    expect(h.at(taskId)?.status).toBe("open");
++    h.said.taken = undefined;
++    await h.sweep();
++    await vi.waitFor(() => expect(h.at(taskId)?.status).toBe("active"), WAIT);
++    await h.supervisor.disposeAll();
++  });
++
++  it("answers a question from the folder too, told to change nothing", async () => {
++    const h = await world();
++    const taskId = await h.spawn("Which recipes are there?", true);
++    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
++    expect(h.at(taskId)?.shape?.deliverable).toBe("answer");
++    expect(h.sessionSpecs.at(-1)?.cwd).toBe(h.folder);
++    expect(h.crewmate.promptCalls[0]).toContain("You only read there");
++    await h.supervisor.disposeAll();
++  });
++
++  it("keeps the crewmate's own git from the repository around the folder", async () => {
++    const h = await world();
++    const { env } = withoutOuterGit(undefined, h.folder);
++    const { execFileSync } = await import("node:child_process");
++    const found = () =>
++      execFileSync("git", ["rev-parse", "--show-toplevel"], {
++        cwd: h.folder,
++        env: { PATH: process.env.PATH, ...env },
++        stdio: "pipe",
++      });
++    expect(found).toThrow("not a git repository");
++    await h.supervisor.disposeAll();
++  });
++});
++
++describe("a host that says nothing of folders", { timeout: 60_000 }, () => {
++  it("has a plain folder get a repository, as before", async () => {
++    vi.useRealTimers();
++    const folder = join(scratchDir("folder-plain-"), "bakery");
++    mkdirSync(folder, { recursive: true });
++    const h = setup(fakeCrewmate(), { realWorkspace: true });
++    const { repo } = await h.repos.setup({ kind: "adopt", path: folder });
++    expect(repo.kind).toBe("project");
++    expect(readdirSync(folder)).toContain(".git");
++    await h.supervisor.disposeAll();
++  });
++});
+diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b16407afed94229dab6235e5086a215048fbbed
+--- /dev/null
++++ b/src/core/orchestrator/folderProjectWork.ts
+@@ -0,0 +1,133 @@
++import { existsSync, realpathSync } from "node:fs";
++import { dirname } from "node:path";
++import { type PlacementWait, placementFolderWait } from "@shared/placement";
++import type { RepoView } from "@shared/repos";
++import type { TaskShell } from "../session/session";
++import type { TaskRecord } from "../storage/taskRecords";
++import type { ReportDeclaration } from "../tasks/taskTurns";
++import type { CrewCore } from "./crewCore";
++import type { TaskRuntime } from "./crewRuntime";
++import { deliverableOf } from "./workShape";
++
++/**
++ * Work in a project without git (`FolderRules`): each of its tasks works in
++ * the project's folder itself, one at a time, once the person opened it, and
++ * ships nothing. A task has the folder from its start until it closes,
++ * between its turns and over a restart too.
++ */
++
++/** The project without git a task belongs to. */
++export function folderProjectOf(core: CrewCore, taskId: string): RepoView | undefined {
++  const repoId = core.options.tasks.get(taskId)?.repoId;
++  const repo = repoId ? core.options.repos.get(repoId) : undefined;
++  return repo?.kind === "folder" ? repo : undefined;
++}
++
++/** Every start of such a task says so on its shape, however the task was filed. */
++export function stampFolderWork(core: CrewCore, record: TaskRecord): TaskRecord {
++  if (!folderProjectOf(core, record.id) || record.shape?.in_place) return record;
++  core.options.tasks.placement.recordShape(
++    record.id,
++    { in_place: { folder: true, only: true } },
++    record.difficulty,
++  );
++  return core.options.tasks.get(record.id) ?? record;
++}
++
++/** The task that has the folder now. */
++function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord | undefined {
++  return core.options.tasks
++    .listActive()
++    .find((task) => task.id !== taskId && task.repoId === repo.id && task.kind === "work");
++}
++
++function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
++  const wait: PlacementWait = placementFolderWait(words);
++  core.options.tasks.placement.waitForPlacement(before.id, ignoreAsk, wait);
++  core.options.tasks.placement.setPlacementWait(before.id, wait);
++  if (before.shape?.placement_wait?.words !== wait.words)
++    core.options.broadcastEvent({
++      type: "firstmate_note",
++      taskId: before.id,
++      text: `"${before.title}": ${wait.words}`,
++    });
++  core.facts.broadcastCrewCounts();
++  return true;
++}
++
++/**
++ * Whether a start waits because another task has the folder. Nothing is
++ * awaited here: called right before the start claims its task, it lets no
++ * two starts find the same folder free.
++ */
++export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: boolean): boolean {
++  const repo = folderProjectOf(core, before.id);
++  const holder = repo && holderOf(core, repo, before.id);
++  if (!holder) return false;
++  return waitFor(
++    core,
++    before,
++    ignoreAsk,
++    `It waits for the folder of ${repo.name}, where one task works at a time: ${holder.key || holder.id} "${holder.title}" has it until it closes.`,
++  );
++}
++
++/**
++ * Whether a start waits for the project's folder: until the person opens it,
++ * for the task that has it, or for whoever the host says works there. A start
++ * somebody asked for in a folder that is not open is refused with whom to
++ * ask; the ready sweep's own waits, and looks again each minute and at every
++ * close.
++ */
++export async function heldForFolder(
++  core: CrewCore,
++  before: TaskRecord,
++  asked: boolean,
++  ignoreAsk: boolean,
++): Promise<boolean> {
++  const repo = folderProjectOf(core, before.id);
++  if (!repo) return false;
++  // A folder that is gone is refused by the start itself, in its own words.
++  if (!existsSync(repo.path)) return false;
++  const rules = core.options.repos.folderRules;
++  const closed = rules
++    ? await rules.closed(repo.path)
++    : "Nothing here can say that the captain opened it.";
++  if (closed !== undefined) {
++    const words = `${repo.name} is read-only for the crew. ${closed}`;
++    if (asked) throw new Error(words);
++    return waitFor(core, before, ignoreAsk, words);
++  }
++  if (heldByFolderTask(core, before, ignoreAsk)) return true;
++  const taken = await rules?.takenBy(repo.path);
++  if (taken === undefined) return false;
++  return waitFor(core, before, ignoreAsk, `It waits for the folder of ${repo.name}. ${taken}`);
++}
++
++/**
++ * A report that says the work is finished closes the task: nothing is merged,
++ * and the next task may have the folder. It is the one close as done, with
++ * the report as its evidence, so what holds that close (a card waiting for
++ * the person, an open part, a running job) leaves the task to the first mate.
++ * An answer closes with its card, as any answer does.
++ */
++export async function closeOnReport(
++  core: CrewCore,
++  task: TaskRuntime,
++  report: string,
++  declared: ReportDeclaration | undefined,
++): Promise<void> {
++  if (declared?.finished !== true || declared.needsFirstmate) return;
++  const record = core.options.tasks.get(task.id);
++  if (!record || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
++  const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
++  if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
++}
++
++/** The crewmate's own git finds no repository above the folder either. */
++export function withoutOuterGit(shell: TaskShell | undefined, cwd: string): TaskShell {
++  return {
++    env: { ...shell?.env, GIT_CEILING_DIRECTORIES: dirname(realpathSync(cwd)) },
++    path: shell?.path ?? [],
++  };
++}
+diff --git a/src/core/orchestrator/homeAutomation.ts b/src/core/orchestrator/homeAutomation.ts
+index ad5d25a5840aa9b66b2d9b62651da7528626c3e0..a14f52291b0c441e97281d82fcbaa7a746ef5fdc 100644
+--- a/src/core/orchestrator/homeAutomation.ts
++++ b/src/core/orchestrator/homeAutomation.ts
+@@ -129,7 +129,7 @@ export function startHomeAutomation({
+   const changes = new ChangeStore(db);
+   projectFiles = new ProjectFileRules({
+     scheduler,
+-    repositories: () => repos.list().filter((repo) => repo.kind !== "personal"),
++    repositories: () => repos.list().filter((repo) => repo.kind === "project"),
+     projectOf: (repoId) => repos.projectOf(repoId),
+     head: defaultBranchHead,
+     captainMerges: (repoId) => captainMergeCommits(changes.list(), repoId),
+diff --git a/src/core/orchestrator/inPlaceWork.ts b/src/core/orchestrator/inPlaceWork.ts
+index e4ce14fc65b1ebd164aad3dbfd95601e972be258..de8f7b8b77d2cf522f7279c79f5f8cd8e230aa74 100644
+--- a/src/core/orchestrator/inPlaceWork.ts
++++ b/src/core/orchestrator/inPlaceWork.ts
+@@ -112,6 +112,8 @@ export class InPlaceWork {
+   folderMissing(repoId: string, noticed: FolderNoticed, by?: TaskRecord): string {
+     const repo = this.options.repos.get(repoId);
+     if (!repo) return "The project's folder is missing.";
++    // A repair brings back a git checkout, which a project without git never had.
++    if (repo.kind === "folder") return folderMissingText(repo.path, noticed, undefined);
+     let repair: { record: TaskRecord; filed: boolean } | undefined;
+     try {
+       repair = this.fileRepairFor(
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 2b9949e3382633bc70dccd1c659095f855942ed3..83c5ef54e67fffac2641a7374780132ee07867b8 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -192,6 +192,9 @@ export function reasoningWaitGate(bucket: string): TaskGate {
+   return { kind: "quota-reset", ref: `bucket:${bucket}` };
+ }
+ 
++/** The shape of all work in a project without git (`folderProjectWork.ts`). */
++const FOLDER_ONLY = { folder: true, only: true } as const;
++
+ /**
+  * How the crew takes in new work (docs/task-record.md, docs/task-graph.md,
+  * docs/programs.md "Filing a program"): a commission, which starts a
+@@ -450,6 +453,7 @@ export class TaskIntake {
+     const shape = withDeliverable(
+       {
+         ...workShape(this.options.tasks, input.shape, escalation),
++        ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
+         ...crewStarted,
+         ...handOff,
+         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
+@@ -596,7 +600,11 @@ export class TaskIntake {
+       // i18n-exempt: served to the first mate's tool, never shown to a person
+       throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
+     const program = input.shape?.program
+-      ? programShape(input.shape, placement.personal, this.options.programProcess)
++      ? programShape(
++          input.shape,
++          placement.personal || placement.folder?.noGit === true,
++          this.options.programProcess,
++        )
+       : undefined;
+     if (typeof program === "string") throw new TaskGraphRefusal(`Nothing was filed. ${program}`);
+     const startAt = this.startAtApproval(input.shape?.start_at_approval, placement.blockedBy);
+@@ -643,6 +651,7 @@ export class TaskIntake {
+     const crewStarted = this.crewStarted(input.shape, input.origin);
+     const planned = {
+       ...workShape(this.options.tasks, input.shape),
++      ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
+       ...crewStarted,
+       ...handOff,
+       ...(startAt ? { start_at_approval: startAt } : {}),
+@@ -813,7 +822,11 @@ export class TaskIntake {
+       repoId = repo.id;
+     }
+     const repo = repoId ? this.options.repos.get(repoId) : undefined;
+-    const folder = input.shape?.in_folder ? this.folderWorkOf(repo, input.shape) : undefined;
++    // All work in a project without git is folder work, asked for or not.
++    const folder =
++      input.shape?.in_folder || repo?.kind === "folder"
++        ? this.folderWorkOf(repo, input.shape ?? {})
++        : undefined;
+     const delivery = this.resolveSpawnDelivery(repo, input.intent, input.shape);
+     const blockedBy = [
+       ...new Set([
+@@ -861,7 +874,11 @@ export class TaskIntake {
+         `${NOTHING_SPAWNED} Folder work runs on the computer keeping ${repo.name}'s folder and ships nothing; omit ${clash}.`,
+       );
+     }
+-    return { project: repo.name, folder: repo.path };
++    return {
++      project: repo.name,
++      folder: repo.path,
++      ...(repo.kind === "folder" ? { noGit: true as const } : {}),
++    };
+   }
+ 
+   /**
+diff --git a/src/core/orchestrator/intentBrief.ts b/src/core/orchestrator/intentBrief.ts
+index 015485514f5999583b5f2ba5b3150e3e599ca408..65ce014930beb8cf24d903d00056053c2a7e7568 100644
+--- a/src/core/orchestrator/intentBrief.ts
++++ b/src/core/orchestrator/intentBrief.ts
+@@ -179,7 +179,12 @@ export type PersonalBriefFacts = {
+  * written.
+  */
+ /** The project whose own folder declared folder work works in (INF-567). */
+-export type FolderBriefFacts = { project: string; folder: string };
++export type FolderBriefFacts = {
++  project: string;
++  folder: string;
++  /** The project has no git repository of its own. */
++  noGit?: true;
++};
+ 
+ /**
+  * How a brief opens when its task records no words of the captain's
+@@ -266,7 +271,8 @@ export function renderIntentBrief(
+   }
+   if (folder) {
+     if (lines.at(-1) !== "") lines.push("");
+-    lines.push(...renderFolderFacts(folder));
++    const answers = intent.constraints?.some(({ kind }) => kind === "read-only");
++    lines.push(...renderFolderFacts(folder, answers));
+   }
+   return lines.join("\n");
+ }
+@@ -276,7 +282,18 @@ export function renderIntentBrief(
+  * directory, on the computer that keeps it, and it ships nothing. The
+  * captain's edits there are his, as in the folder repair's brief.
+  */
+-function renderFolderFacts(folder: FolderBriefFacts): string[] {
++function renderFolderFacts(folder: FolderBriefFacts, answers = false): string[] {
++  if (folder.noGit)
++    return [
++      `${IN_PLACE_OPENING}: your working directory is the folder of ${folder.project} at ${folder.folder} itself. This project has no git repository of its own: there is no working copy, no branch, no merge card and no undo. What you change is changed for the captain at once.`,
++      "Never start a git repository there. If the folder is inside another repository, or is another repository's worktree, that repository is not yours: no commit, stash, checkout or any other git command that changes it.",
++      ...(answers
++        ? ["You only read there: change, add and delete nothing in the folder."]
++        : [
++            "Before you replace or delete something your goal does not name, ask the captain on a card.",
++            "Your completion is a report, finished, of what you changed and what shows that it works, never a merge card. It closes this task and frees the folder for the next one, so report finished only when nothing is left to do there.",
++          ]),
++    ];
+   return [
+     `${IN_PLACE_OPENING}: your working directory is the folder of ${folder.project} at ${folder.folder} itself, on the computer that keeps it, not a working copy of your own. This task has no branch, no pull request and no merge card, and it ships nothing.`,
+     "Uncommitted edits, unpushed commits and stashes in the folder are the captain's. Never discard or overwrite them, switch the folder's branch, push, or open a pull request without their word on a card; setting edits aside on a backup branch or a stash with a message naming this task is allowed.",
+diff --git a/src/core/orchestrator/leftoverBranches.ts b/src/core/orchestrator/leftoverBranches.ts
+index b34509015f80c3302bcd5dd68085c9c42e9b1073..c6d548a1bfd4424bab1ccc79614ac8b89d163828 100644
+--- a/src/core/orchestrator/leftoverBranches.ts
++++ b/src/core/orchestrator/leftoverBranches.ts
+@@ -17,7 +17,8 @@ export async function retireLeftoverBranches(core: CrewCore): Promise<string[]>
+   const repoDirs = new Map<string, string>();
+   if (existsSync(join(core.options.paths.defaultWorkspaceDir, ".git")))
+     repoDirs.set(core.options.paths.defaultWorkspaceDir, "default workspace");
+-  for (const repo of core.options.repos.list()) repoDirs.set(repo.path, repo.name);
++  for (const repo of core.options.repos.list())
++    if (repo.kind !== "folder") repoDirs.set(repo.path, repo.name);
+   const kept: string[] = [];
+   for (const [repoDir, repoName] of repoDirs) {
+     for (const { branch, taskId } of await core.options.workspace.listTaskBranches(repoDir)) {
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index a72542afa22735bc642d3566a49ab1455c713589..a059b3343d582a5124ad31410687b089cfe49a3e 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -42,6 +42,7 @@ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
+ import { CrewTurn } from "./crewTurn";
+ import { handToFirstmate } from "./firstmateHandoff";
++import { heldByFolderTask, heldForFolder, stampFolderWork } from "./folderProjectWork";
+ import type { RunningJob } from "./idleLadder";
+ import { levelGateEnd } from "./intake";
+ import {
+@@ -1130,7 +1131,11 @@ export class CrewStarts {
+     // later refusal may have moved the version the folder must reach.
+     const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
+     if (shape.in_place && repo) {
+-      const where = { project: repo.name, folder: repo.path };
++      const where = {
++        project: repo.name,
++        folder: repo.path,
++        ...(repo.kind === "folder" ? { noGit: true as const } : {}),
++      };
+       // Folder work (INF-567) is the first mate's intent, told the folder.
+       if (isFolderWork(shape.in_place)) {
+         return record.intent
+@@ -1231,6 +1236,7 @@ export class CrewStarts {
+     if (assignedToFirstmate(record))
+       return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
+     if (heldForGo(this.core, record, options.requested)) return;
++    record = stampFolderWork(this.core, record);
+     // A start that lost a computer it needs waits for that computer to be
+     // back, and its next start is a recovery nobody needs to hear of
+     // (INF-5142 part 4). One whose computer is gone from the list waits no more.
+@@ -1285,6 +1291,9 @@ export class CrewStarts {
+       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
+       // Nor for one whose source's work is still on its way home.
+       if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
++      // Nor in a project without git whose folder is closed or taken.
++      if (await heldForFolder(this.core, record, options.requested !== undefined, ignoreAsk))
++        return;
+       const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
+       // The captain's pictures its brief will carry: a model that takes text only is skipped.
+       const images = briefCarriesPictures(
+@@ -1463,6 +1472,7 @@ export class CrewStarts {
+       // again once a matching tag holds its merged work.
+       const standing = this.core.options.tasks.get(taskId);
+       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
++      if (heldByFolderTask(this.core, record, ignoreAsk)) return;
+       if (
+         !this.core.options.tasks.starts.claimForDispatch(
+           taskId,
+diff --git a/src/core/orchestrator/workShape.ts b/src/core/orchestrator/workShape.ts
+index aa555af52bbad9843026d7bf4bcf316449fed4c9..5128ffb39b0b249379c4401b0200ac4d6899f87c 100644
+--- a/src/core/orchestrator/workShape.ts
++++ b/src/core/orchestrator/workShape.ts
+@@ -379,7 +379,7 @@ function classifierInput(
+     ...(repo
+       ? {
+           repoName: repo.name,
+-          ...(repo.kind === "personal"
++          ...(repo.kind !== "project"
+             ? {}
+             : {
+                 delivery: deliveryForRecord({ shape }, repo.delivery, repo),
+@@ -407,12 +407,13 @@ function classifierInput(
+  * kind either way.
+  */
+ export function withDeliverable(shape: WorkShape, intent: SpawnIntent | undefined): WorkShape {
+-  assertDeliverableConstraints(
+-    intent,
+-    isFolderWork(shape.in_place) || shape.deliverable === "operation",
+-  );
++  // In a project without git an answer is found in the folder too.
++  const folder =
++    isFolderWork(shape.in_place) &&
++    !(shape.in_place.only && deliverableFor(intent, shape.kind) === "answer");
++  assertDeliverableConstraints(intent, folder || shape.deliverable === "operation");
+   const deliverable =
+-    isFolderWork(shape.in_place) || shape.deliverable === "operation"
++    folder || shape.deliverable === "operation"
+       ? "operation"
+       : deliverableFor(intent, shape.kind);
+   // A typed result would reach the first mate as the reader's unmarked words.
+diff --git a/src/core/runbooks/homeRunbooks.ts b/src/core/runbooks/homeRunbooks.ts
+index 5bcff39df83a9fe0680c6b71ef2934afe76354df..75e283165e3a1336e5228ce07228245e73cebf2a 100644
+--- a/src/core/runbooks/homeRunbooks.ts
++++ b/src/core/runbooks/homeRunbooks.ts
+@@ -30,7 +30,7 @@ export async function startHomeRunbooks({
+   startTimings,
+ }: {
+   db: AppDatabase;
+-  host: Pick<HostCapabilities, "app">;
++  host: Pick<HostCapabilities, "app" | "folders">;
+   paths: Pick<
+     AppPaths,
+     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
+@@ -103,6 +103,7 @@ export async function startHomeRunbooks({
+     appDataDir: paths.userData,
+     knownHosts,
+     readSshHosts: readSshHostNames,
++    ...(host.folders ? { folders: host.folders } : {}),
+     batchesOffered: () => runbooks.offers().has(BATCHED_PULL_REQUESTS_OFFER),
+   });
+   // Before the forges below stamp the projects already here.
+diff --git a/src/core/storage/projectStore.ts b/src/core/storage/projectStore.ts
+index 8d1cede3d11a9d48b99b850dc287cda379d1baf2..82c7b49712224fd5142b843e19f2715a6421cd4e 100644
+--- a/src/core/storage/projectStore.ts
++++ b/src/core/storage/projectStore.ts
+@@ -65,7 +65,7 @@ function fromRow(row: Row): ProjectRecord {
+   };
+ }
+ 
+-export type ProjectRepository = { id: string; name: string; kind: "project" | "personal" };
++export type ProjectRepository = { id: string; name: string; kind: "project" | "personal" | "folder" };
+ 
+ /** The id a repo's own project carries; deterministic so migrations and runtime agree. */
+ export function repoProjectId(repoId: string): string {
+diff --git a/src/core/workspace/folderProjects.ts b/src/core/workspace/folderProjects.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a00159fa9deae2aa6eefce8caab42276317e1c5
+--- /dev/null
++++ b/src/core/workspace/folderProjects.ts
+@@ -0,0 +1,44 @@
++import { realpathSync } from "node:fs";
++import { basename, resolve } from "node:path";
++import { OwnCoreValue } from "../ownCore";
++
++/**
++ * What the host says of a project's folder that has no git repository of its
++ * own. With it, such a folder is added as a project of the kind `folder`:
++ * nothing is written there, no git runs there, and its tasks work in the
++ * folder itself, one at a time, once the person opened it. Without it, a
++ * plain folder gets a repository (`RepoRegistry.adopt`).
++ */
++export type FolderRules = {
++  /** Why the folder has no repository of its own, a sentence; undefined when it has one. */
++  withoutGit: (path: string) => Promise<string | undefined>;
++  /** Why the crew may not work there now, a sentence that says whom to ask; undefined once the person opened it. */
++  closed: (path: string) => Promise<string | undefined>;
++  /** Who works there beside the crew, a sentence; undefined when nobody does. */
++  takenBy: (path: string) => Promise<string | undefined>;
++};
++
++/** The folders of this core's projects without git, as its registry reads them. */
++const folders = new OwnCoreValue<() => readonly string[]>();
++
++export const nameFolderProjects = (read: () => readonly string[]): void => folders.set(read);
++
++const realPath = (path: string): string => {
++  try {
++    return realpathSync(path);
++  } catch {
++    return resolve(path);
++  }
++};
++
++/**
++ * Stops every git command of the app's in such a folder: git would look
++ * upwards and act on whatever repository holds it.
++ */
++export function refuseGitInFolderProject(dir: string): void {
++  const all = folders.get()?.() ?? [];
++  if (all.length === 0) return;
++  const real = realPath(dir);
++  if (all.some((folder) => realPath(folder) === real))
++    throw new Error(`${basename(real)} is a project without git; no git command runs there.`);
++}
+diff --git a/src/core/workspace/git.ts b/src/core/workspace/git.ts
+index 48bc7697bdeea7e266dd0937f664c739ca61ae7e..683f269509809eb752ac731ca188cb27e88a54b6 100644
+--- a/src/core/workspace/git.ts
++++ b/src/core/workspace/git.ts
+@@ -10,6 +10,7 @@ import { operationRefs } from "../forge/gitEndpoint/appOperation";
+ import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv } from "../hostEnv";
+ import { atUtilityQos } from "../utilityQos";
+ import { fetchFailureKind } from "./fetchFailure";
++import { refuseGitInFolderProject } from "./folderProjects";
+ import { GitCleanups } from "./gitCleanup";
+ import { removeLeftOverLocks } from "./gitLeftOverLocks";
+ import { runGitProcess } from "./gitProcess";
+@@ -441,6 +442,7 @@ async function startGit(
+     ownGroup?: boolean;
+   },
+ ): Promise<string> {
++  refuseGitInFolderProject(repoDir);
+   const app = bundledGit();
+   // Checkouts and removals can touch tens of thousands of files: below the UI.
+   const command = atUtilityQos(app?.binary ?? "git", ["-C", repoDir, ...args]);
+diff --git a/src/core/workspace/projectChanges.ts b/src/core/workspace/projectChanges.ts
+index a5e6a7013f9dcb4d59f1c1f934921d4e83001641..799974f7091fd6694bfa7424e005b5776a12dac6 100644
+--- a/src/core/workspace/projectChanges.ts
++++ b/src/core/workspace/projectChanges.ts
+@@ -208,7 +208,7 @@ export class ProjectChanges {
+   /** Notice only: git never changes the saved address or the API write fence. */
+   async inspect(repoId: string): Promise<void> {
+     const repo = this.options.repos.get(repoId);
+-    if (!repo || repo.kind === "personal") return;
++    if (repo?.kind !== "project") return;
+     // A missing folder says nothing about the address, and a task bound for
+     // another computer needs no folder here (INF-572). The look is never
+     // made on the main thread: a folder on a volume that stopped answering
+diff --git a/src/core/workspace/repoRegistry.ts b/src/core/workspace/repoRegistry.ts
+index 5c383c93fe5acfd8c7ccbf05686d397f99081d8d..2cf5ebff9114147828badbf891cbe6035884b5a9 100644
+--- a/src/core/workspace/repoRegistry.ts
++++ b/src/core/workspace/repoRegistry.ts
+@@ -74,6 +74,7 @@ import type { SettingsStore } from "../storage/settingsStore";
+ import { prepared } from "../storage/statements";
+ import { branchWhereProjectLives } from "./branchWhereProjectLives";
+ import { cloneProject } from "./clone";
++import { type FolderRules, nameFolderProjects } from "./folderProjects";
+ import { APP_GIT_IDENTITY, git, isGitRepo } from "./git";
+ import {
+   appliedFileSettingsOf,
+@@ -132,6 +133,8 @@ export type RepoRegistryOptions = {
+    * (`Runbooks.offers`); absent, the deliveries follow the host alone.
+    */
+   batchesOffered?: () => boolean;
++  /** What the host says of folders without git; absent, adding one starts a repository in it. */
++  folders?: FolderRules;
+ };
+ 
+ export type { RepoSetupResult, RepoSetupSpec } from "@shared/repos";
+@@ -413,6 +416,17 @@ export class RepoRegistry {
+   ) {
+     this.projects = new ProjectStore(db);
+     this.costLimits = new CostLimitStore(db);
++    // i18n-exempt: a database statement, read by no person
++    const paths = "SELECT path FROM repos WHERE kind = 'folder'";
++    if (options.folders)
++      nameFolderProjects(() =>
++        (prepared(db, paths).all() as { path: string }[]).map(({ path }) => path),
++      );
++  }
++
++  /** What the host says of folders without git, when it says anything. */
++  get folderRules(): FolderRules | undefined {
++    return this.options.folders;
+   }
+ 
+   projectsFolder(): ProjectsFolderView {
+@@ -766,6 +780,15 @@ export class RepoRegistry {
+     const left = this.inFleetRoot(abs);
+     const here = left ? this.ownerOf(left) : this.atPath(abs);
+     if (here) return { existing: here };
++    if (await this.options.folders?.withoutGit(left ?? abs))
++      return {
++        name: this.uniqueName(spec.name ?? basename(abs), undefined, left && realPath(left)),
++        origin: null,
++        host: null,
++        startsGit: false,
++        ...(left ? { leftFolder: left } : {}),
++        ...this.chosenPlace(spec),
++      };
+     const top = await this.insideCheckout(left ?? abs);
+     if (top) return { existing: top };
+     const startsGit = !(await isGitRepo(abs));
+@@ -1035,6 +1058,10 @@ export class RepoRegistry {
+           ? "The personal workspace builds in place; its details and settings cannot change."
+           : "The personal workspace builds in place; its delivery, autonomy and rigor cannot change.",
+       );
++    if (repo.kind === "folder" && FOLDER_FIXED.some((key) => changes[key] !== undefined))
++      throw new Error(
++        `${repo.name} has no git repository of its own: a crewmate works in its folder itself and ships nothing, so it has no address, delivery, autonomy, rigor, checks or branch.`,
++      );
+     if (changes.workingBranch && !workingBranchSchema.safeParse(changes.workingBranch).success)
+       throw new Error(m.settingsProjectsWorkingBranchInvalid());
+     const fromFile = fileSettingsRefusal(repo, changes);
+@@ -1099,6 +1126,11 @@ export class RepoRegistry {
+     if (changes.origin !== undefined) await this.options.readSshHosts?.([changes.origin]);
+     const repo = this.checkConfigure(id, changes);
+     const path = changes.path ?? repo.path;
++    if (repo.kind === "folder") {
++      if (changes.path !== undefined && !(await this.options.folders?.withoutGit(path)))
++        throw new Error(`${path} has a git repository of its own. Add it as a project instead.`);
++      return;
++    }
+     if (changes.path !== undefined) {
+       if (
+         !(await isGitRepo(path)) ||
+@@ -1473,10 +1505,26 @@ export class RepoRegistry {
+     const left = this.inFleetRoot(abs);
+     const existing = left ? this.ownerOf(left) : this.atPath(abs);
+     if (existing) return { repo: existing, created: false };
+-    const top = await this.insideCheckout(left ?? abs);
++    const plain = (await this.options.folders?.withoutGit(left ?? abs)) !== undefined;
++    const top = plain ? undefined : await this.insideCheckout(left ?? abs);
+     if (top) return { repo: top, created: false };
+     const place = this.placeOf(into);
+     const path = left ?? abs;
++    if (plain) {
++      const folderName = this.uniqueName(name ?? basename(path), undefined, left && realPath(left));
++      if (path !== join(this.fleetRoot, folderName))
++        linkFolder(path, join(this.fleetRoot, folderName));
++      const repo = this.insert({
++        name: folderName,
++        path,
++        setupKind: "adopt",
++        kind: "folder",
++        origin: null,
++        delivery: "local-only",
++        ...place,
++      });
++      return { repo, created: true, ...(left ? { leftFolder: left } : {}) };
++    }
+ 
+     const initializedGit = !(await isGitRepo(path));
+     if (initializedGit) await git(path, ["init", "-b", "main"]);
+@@ -1701,6 +1749,20 @@ export class RepoRegistry {
+   }
+ }
+ 
++/** What a project without git does not have (`checkConfigure`). */
++const FOLDER_FIXED = [
++  "origin",
++  "delivery",
++  "autonomy",
++  "rigor",
++  "requireChecks",
++  "reviewGate",
++  "batchGap",
++  "contributorDisclosure",
++  "workingBranch",
++  "placementRequirements",
++] as const satisfies readonly (keyof RepoPolicyPatch)[];
++
+ function cleanName(base: string): string {
+   return base.replace(/[^\w.-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "repo";
+ }
+diff --git a/src/shared/placement.ts b/src/shared/placement.ts
+index 461f5b98a7339f2cd34f784d58aa971dc6e492de..c49dba76af9091f89f3ee496a8792e28e16d751f 100644
+--- a/src/shared/placement.ts
++++ b/src/shared/placement.ts
+@@ -393,6 +393,11 @@ export function placementDirectedHoldWait(computer: string, direction?: string):
+     : waitSaid("other", saidPart("placeHoldWait", { computer }));
+ }
+ 
++/** A project without git whose folder a start waits for; the host's own sentence is in the words. */
++export function placementFolderWait(words: string): PlacementWait {
++  return { kind: "other", words };
++}
++
+ /**
+  * What a wait waits for, as Activity tells waits apart: a model, room on a
+  * computer, or each computer's other reasons. Room covers spare processing
+diff --git a/src/shared/repos.ts b/src/shared/repos.ts
+index 7c1b82f033450d8d074526a36c04c5b17db2b2bb..e0250b902a699505054302c9c8c4b48ae5eab86c 100644
+--- a/src/shared/repos.ts
++++ b/src/shared/repos.ts
+@@ -77,9 +77,11 @@ export type RepoSetupSpec = z.infer<typeof repoSetupSpecSchema>;
+  * report closes the task - nothing to merge, land, or discard. The kind is
+  * the workspace's nature, never a delivery: delivery says only where a
+  * change lands, and a personal task lands nowhere because it is already
+- * there.
++ * there. `folder` is a project without a git repository of its own, on a
++ * host that says so (`FolderRules`): its tasks work in the folder itself,
++ * one at a time, and ship nothing.
+  */
+-export const repoKindSchema = z.enum(["project", "personal"]);
++export const repoKindSchema = z.enum(["project", "personal", "folder"]);
+ export type RepoKind = z.infer<typeof repoKindSchema>;
+ 
+ /**
+diff --git a/src/shared/routingPolicy.ts b/src/shared/routingPolicy.ts
+index 0370849b3e33d037ece21d44c2c31037e25eb9b6..da59d50d3b3d3f9ff72a34847ce5ff106fac5784 100644
+--- a/src/shared/routingPolicy.ts
++++ b/src/shared/routingPolicy.ts
+@@ -528,7 +528,11 @@ export const workShapeSchema = z.object({
+         after: z.string().optional(),
+         after_id: z.string(),
+       }),
+-      z.object({ folder: z.literal(true) }),
++      z.object({
++        folder: z.literal(true),
++        /** The project has no git, so all its work is in its folder, answers too. */
++        only: z.literal(true).optional(),
++      }),
+     ])
+     .optional(),
+ });
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index cd3536d4e369d6a28ad3373e336a01a9fd132959..eea7293792ac33b8f9b7b768e1dc316d4aed039a 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -407,6 +407,8 @@ export type SetupExtras = {
+   crewmates?: FakeCrewmate[];
+   /** A real workspace service over real git, in place of the mocked one. */
+   realWorkspace?: boolean;
++  /** What the host says of folders without git. */
++  folders?: import("@core/workspace/folderProjects").FolderRules;
+   /** Each task's own browser (docs/task-browser.md). */
+   browsers?: CrewSupervisorOptions["browsers"];
+   /** The task channel; a stand-in that grants a key path when the app has browsers, or this one whenever given. */
+@@ -584,7 +586,11 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+   });
+   const db = openInMemoryDatabase();
+   const clock = extras.now ? { now: extras.now } : {};
+-  const repos = new RepoRegistry(db, paths.fleetDir);
++  const repos = new RepoRegistry(
++    db,
++    paths.fleetDir,
++    extras.folders ? { folders: extras.folders } : {},
++  );
+   const tasks = new TaskService({ db, repos, strict: true, ...clock });
+   const cardStore = new CardStore(db);
+   const cardDrafts = new CardDrafts(db, () => {});
+diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
+index aea8cb9b0dc69fcd851ca7485afeafc8bfb39d12..c9384100978db5e9853a3691e29cefaa3ff49452 100644
+--- a/tests/helpers/statementWalks.ts
++++ b/tests/helpers/statementWalks.ts
+@@ -297,6 +297,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
+     walks: ["SCAN repos", "USE TEMP B-TREE FOR ORDER BY"],
+     reason: "one row per project the captain adds",
+   },
++  "SELECT path FROM repos WHERE kind = 'folder'": {
++    walks: ["SCAN repos"],
++    reason: "repos holds one row per project the captain adds",
++  },
+   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
+     walks: ["SCAN repos"],
+     reason:

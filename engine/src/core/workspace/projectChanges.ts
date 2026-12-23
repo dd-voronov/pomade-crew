@@ -208,7 +208,7 @@ export class ProjectChanges {
   /** Notice only: git never changes the saved address or the API write fence. */
   async inspect(repoId: string): Promise<void> {
     const repo = this.options.repos.get(repoId);
-    if (!repo || repo.kind === "personal") return;
+    if (repo?.kind !== "project") return;
     // A missing folder says nothing about the address, and a task bound for
     // another computer needs no folder here (INF-572). The look is never
     // made on the main thread: a folder on a volume that stopped answering

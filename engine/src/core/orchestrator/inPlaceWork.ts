@@ -112,6 +112,8 @@ export class InPlaceWork {
   folderMissing(repoId: string, noticed: FolderNoticed, by?: TaskRecord): string {
     const repo = this.options.repos.get(repoId);
     if (!repo) return "The project's folder is missing.";
+    // A repair brings back a git checkout, which a project without git never had.
+    if (repo.kind === "folder") return folderMissingText(repo.path, noticed, undefined);
     let repair: { record: TaskRecord; filed: boolean } | undefined;
     try {
       repair = this.fileRepairFor(

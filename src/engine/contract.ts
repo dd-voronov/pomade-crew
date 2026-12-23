@@ -10,6 +10,18 @@ export type EngineStart = {
   /** Crew's version. */
   version: string;
   say: (words: string) => void;
+  /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
+  folders?: EngineFolders;
+};
+
+/** What the engine asks of a project's folder, by its path. Each answer is a sentence an agent reads, or undefined. */
+export type EngineFolders = {
+  /** Why it has no git repository of its own. */
+  withoutGit: (path: string) => Promise<string | undefined>;
+  /** Why the crew may not work there now. */
+  closed: (path: string) => Promise<string | undefined>;
+  /** Who works there beside the crew. */
+  takenBy: (path: string) => Promise<string | undefined>;
 };
 
 export type EngineFacts = {

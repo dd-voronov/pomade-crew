@@ -65,7 +65,7 @@ function fromRow(row: Row): ProjectRecord {
   };
 }
 
-export type ProjectRepository = { id: string; name: string; kind: "project" | "personal" };
+export type ProjectRepository = { id: string; name: string; kind: "project" | "personal" | "folder" };
 
 /** The id a repo's own project carries; deterministic so migrations and runtime agree. */
 export function repoProjectId(repoId: string): string {

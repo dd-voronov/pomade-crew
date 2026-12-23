@@ -17,7 +17,8 @@ export async function retireLeftoverBranches(core: CrewCore): Promise<string[]> 
   const repoDirs = new Map<string, string>();
   if (existsSync(join(core.options.paths.defaultWorkspaceDir, ".git")))
     repoDirs.set(core.options.paths.defaultWorkspaceDir, "default workspace");
-  for (const repo of core.options.repos.list()) repoDirs.set(repo.path, repo.name);
+  for (const repo of core.options.repos.list())
+    if (repo.kind !== "folder") repoDirs.set(repo.path, repo.name);
   const kept: string[] = [];
   for (const [repoDir, repoName] of repoDirs) {
     for (const { branch, taskId } of await core.options.workspace.listTaskBranches(repoDir)) {

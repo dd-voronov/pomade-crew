@@ -179,7 +179,12 @@ export type PersonalBriefFacts = {
  * written.
  */
 /** The project whose own folder declared folder work works in (INF-567). */
-export type FolderBriefFacts = { project: string; folder: string };
+export type FolderBriefFacts = {
+  project: string;
+  folder: string;
+  /** The project has no git repository of its own. */
+  noGit?: true;
+};
 
 /**
  * How a brief opens when its task records no words of the captain's
@@ -266,7 +271,8 @@ export function renderIntentBrief(
   }
   if (folder) {
     if (lines.at(-1) !== "") lines.push("");
-    lines.push(...renderFolderFacts(folder));
+    const answers = intent.constraints?.some(({ kind }) => kind === "read-only");
+    lines.push(...renderFolderFacts(folder, answers));
   }
   return lines.join("\n");
 }
@@ -276,7 +282,18 @@ export function renderIntentBrief(
  * directory, on the computer that keeps it, and it ships nothing. The
  * captain's edits there are his, as in the folder repair's brief.
  */
-function renderFolderFacts(folder: FolderBriefFacts): string[] {
+function renderFolderFacts(folder: FolderBriefFacts, answers = false): string[] {
+  if (folder.noGit)
+    return [
+      `${IN_PLACE_OPENING}: your working directory is the folder of ${folder.project} at ${folder.folder} itself. This project has no git repository of its own: there is no working copy, no branch, no merge card and no undo. What you change is changed for the captain at once.`,
+      "Never start a git repository there. If the folder is inside another repository, or is another repository's worktree, that repository is not yours: no commit, stash, checkout or any other git command that changes it.",
+      ...(answers
+        ? ["You only read there: change, add and delete nothing in the folder."]
+        : [
+            "Before you replace or delete something your goal does not name, ask the captain on a card.",
+            "Your completion is a report, finished, of what you changed and what shows that it works, never a merge card. It closes this task and frees the folder for the next one, so report finished only when nothing is left to do there.",
+          ]),
+    ];
   return [
     `${IN_PLACE_OPENING}: your working directory is the folder of ${folder.project} at ${folder.folder} itself, on the computer that keeps it, not a working copy of your own. This task has no branch, no pull request and no merge card, and it ships nothing.`,
     "Uncommitted edits, unpushed commits and stashes in the folder are the captain's. Never discard or overwrite them, switch the folder's branch, push, or open a pull request without their word on a card; setting edits aside on a backup branch or a stash with a message naming this task is allowed.",

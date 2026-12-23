@@ -93,7 +93,7 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57cdb0946b
+index 0000000000000000000000000000000000000000..188a3aacda00db235bb0023a67cf9604ff6fe7e8
 --- /dev/null
 +++ b/src/crewHost/entry.ts
 @@ -0,0 +1,39 @@
@@ -111,12 +111,12 @@ index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
 +
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
++export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say, folders }) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
 +  const core: Core = await own.run(async () => {
 +    firstStart(dataDir, claudeFolder);
-+    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
++    return startCore(crewHost({ dataDir, version, built: BUILT, say, folders }), {
 +      policy: await crewPolicy(dataDir),
 +      startedByCommand: true,
 +    });
@@ -191,10 +191,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a360572c972a0
+index 0000000000000000000000000000000000000000..0269f1bc893827f9acb909ee03104556d741f26c
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,51 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import { forkChildProcess } from "@core/sql/forkChildProcess";
@@ -210,11 +210,13 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +  version,
 +  built,
 +  say,
++  folders,
 +}: {
 +  dataDir: string;
 +  version: string;
 +  built: string;
 +  say: (words: string) => void;
++  folders?: HostCapabilities["folders"] | undefined;
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -228,6 +230,7 @@ index 0000000000000000000000000000000000000000..70dee90f58169620c8089b99d69a3605
 +      resourcesDir: join(built, "resources"),
 +    },
 +    asksNobody: true,
++    ...(folders ? { folders } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

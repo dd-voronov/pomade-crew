@@ -74,6 +74,18 @@ test("2,000 lines draw only those in sight, and new ones wait for a reader who w
   await expect(log).toContainText("One more step.");
   expect(await fromEnd(log)).toBeLessThanOrEqual(1);
   await expect(view.getByRole("button", { name: "New lines" })).toBeHidden();
+
+  // What it is writing grows below the place too.
+  session.answer = { ...session.answer, live: "Now the last" };
+  await told();
+  await expect(log).toContainText("Now the last");
+  await log.hover();
+  await open.stage.page.mouse.wheel(0, -4000);
+  await expect(log).not.toContainText("One more step.");
+  await expect(view.getByRole("button", { name: "New lines" })).toBeHidden();
+  session.answer = { ...session.answer, live: "Now the last step" };
+  await told();
+  await expect(view.getByRole("button", { name: "New lines" })).toBeVisible();
 });
 
 test("earlier lines come above the one that is read, which stays", async ({ open, session }) => {

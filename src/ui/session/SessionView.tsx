@@ -139,12 +139,11 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   );
 
   const last = lines.at(-1)?.id;
-  const isLive = live !== "";
   const seenLast = useRef(last);
   useEffect(() => {
     if (seenLast.current !== undefined && !atEnd.current) setNews(true);
     seenLast.current = last;
-  }, [last, isLive]);
+  }, [last, live]);
   const toEnd = () => {
     const box = log.current;
     if (!box) return;

@@ -324,6 +324,10 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     now,
   });
   const reports = agentsReports({ host, facts: sessionFacts({ index, sessions, mates }), say, ...(reportsPace ? { pace: reportsPace } : {}) });
+  const startedAnew = (taskId: string): void => {
+    sessions.startedAnew(crewmateOf(taskId));
+    reports.look();
+  };
   const names = tabNames({
     host,
     titleOf(tab) {
@@ -419,7 +423,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     landings,
     steering,
     starts,
-    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew: (taskId) => sessions.startedAnew(crewmateOf(taskId)), admit: callers.admit, workspace, git, host, say, now }),
+    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit: callers.admit, workspace, git, host, say, now }),
     queued,
     directions,
     directionMethods,

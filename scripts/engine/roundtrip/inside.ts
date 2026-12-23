@@ -7,8 +7,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 
 import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
+import type { AnswerAnswer, CardList, ReadAnswer } from "../../../src/cards/api.ts";
+import type { MateAnswer } from "../../../src/mates/api.ts";
+import type { ScreenTaskList, ScreenTaskRead } from "../../../src/tasks/onScreen.ts";
 import type { Engine, EngineLimit, EngineModels, EngineRoom } from "../../../src/engine/contract.ts";
 import { answerBy, api, cardsOf, claudeFolder, connectionsTried, engineCode, expect, finish, home, megabytes, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
+import { screensOf } from "./screens.ts";
 import { asked, crewScript, documentOf, LINE, PUSHED, WANTS_PROJECT } from "./script.ts";
 
 const GROUPS = { "g-one": "QuizLab", "g-two": "Bakery", "g-three": "Garden" } as const;
@@ -107,11 +111,28 @@ const git = gitIn.get("g-one") ?? (() => "");
 await until("the crewmate's merge card is up in each and can be answered", 40, async () => (await Promise.all(groups.map((group) => readyCard(engineOf(group), /merge/i)))).every(Boolean));
 const merge = await readyCard(one, /merge/i);
 if (merge) {
-  await one.ask("inf:cards:act", [merge.card.id, merge.action, "chrome"]);
+  // The Owner reads and presses on Crew's own screens.
+  const screens = screensOf(engines);
+  const { cards } = await screens.ask<CardList>("cards.list", { projectId: "p-QuizLab" });
+  const row = cards.find(({ cardId }) => cardId === merge.card.id);
+  expect("Crew's list has the merge card, under its project and no other", row?.status === "ok" && !(await screens.ask<CardList>("cards.list", { projectId: "p-Bakery" })).cards.some(({ cardId }) => cardId === merge.card.id));
+  const card = await screens.ask<ReadAnswer>("cards.read", { projectId: "p-QuizLab", cardId: merge.card.id });
+  expect("the card is read whole", card.status === "ok" && card.saved.card.body !== "" && card.own?.replies === true);
+  const { tasks } = await screens.ask<ScreenTaskList>("tasks.list", { projectId: "p-QuizLab", state: "active" });
+  const crewmate = await screens.ask<ScreenTaskRead>("tasks.read", { task: tasks[0]?.id ?? "" });
+  expect("its crewmate is on the first mate's screen, with its time and what it runs on", tasks.length === 1 && crewmate.status === "ok" && crewmate.times !== null && crewmate.session?.model?.includes("opus") === true);
+  const mate = await screens.ask<MateAnswer>("mates.read", { groupId: "g-one" });
+  expect(`the first mate's last exchange is there: ${JSON.stringify(mate.exchange)}`, mate.own === true && mate.exchange.some(({ who, text }) => who === "you" && text.includes("QuizLab")));
+  const press = { projectId: "p-QuizLab", cardId: merge.card.id, revision: row?.status === "ok" ? row.revision : 0, button: merge.action };
+  const pressed = await screens.ask<AnswerAnswer>("cards.answer", press);
+  expect(`the press is taken: ${JSON.stringify(pressed).slice(0, 300)}`, pressed.status === "answered");
+  expect("a second press is not", (await screens.ask<AnswerAnswer>("cards.answer", press)).status !== "answered");
   say("the Owner pressed merge in g-one");
   // One wait too long is enough to know: what comes after it is not waited for.
   if (await until("main has the line, once", 25, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`)) await until("the task is closed", 10, () => one.facts().openTasks === 0);
   expect("it landed as one commit of Crew's", git("rev-list", "--count", "main") === "2" && git("for-each-ref", "refs/pomade-crew/landed").split("\n").length === 1);
+  await until("the answered card stands under Answered", 10, async () => (await screens.ask<CardList>("cards.list", { projectId: "p-QuizLab", state: "answered" })).cards.some(({ cardId }) => cardId === merge.card.id));
+  screens.stop();
   await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
 expect("nothing landed in the other groups' projects", ["g-two", "g-three"].every((group) => gitIn.get(group)?.("rev-list", "--count", "main") === "1"));

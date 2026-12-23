@@ -154,6 +154,9 @@ Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always 
 3. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
    that says what, why, and which of Infinitary's files. There is no list of them, so branches that add patches merge.
 
+Some words stay Infinitary's because another program holds them too, such as what a phone's letters are sealed with; a changed
+one would break only when that program answers. `KEPT` in `engineWords.ts` and `TEXT_AS_WRITTEN` in `taken.mjs` name them.
+
 `npm run engine:check` fails when `engine/` is anything else. To change the engine:
 
 ```sh

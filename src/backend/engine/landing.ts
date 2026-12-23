@@ -190,10 +190,13 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
     }
   };
 
-  const reasonOf = ({ why, reason, files }: NotDone, into: string): string => {
+  /** The engine knows a conflict, and changes that are not committed, by these words, and tells the Owner in plain ones. */
+  const conflictOf = (branch: string, into: string, files: readonly string[]): string => `Merging ${branch} into ${into} hit a conflict; resolve it manually. Both changed the same lines of ${files.join(", ")}.`;
+
+  const reasonOf = ({ why, reason, files }: NotDone, branch: string, into: string): string => {
     if (why === "agents") return "An agent is at work in a folder Git would change. Merge again when it is done.";
     if (why === "busy") return "Another Git operation is running in the project.";
-    return why === "conflict" ? `The branch and ${into} changed the same lines of ${files.join(", ")}.` : reason;
+    return why === "conflict" ? conflictOf(branch, into, files) : reason;
   };
 
   const land = async ({ repoDir: repo, branch, into, head, title, message }: EngineWork): Promise<Landed> => {
@@ -213,7 +216,7 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
     if ((await read(repo, "rev-parse", `refs/heads/${branch}^{commit}`)) !== head) throw new Error(`The branch ${branch} is no longer at ${head.slice(0, 7)}.`);
     const from = await read(repo, "rev-parse", main);
     const made = await together(repo, from, head);
-    if ("conflicts" in made) throw new Error(`The branch and ${into} changed the same lines of ${made.conflicts.join(", ")}.`);
+    if ("conflicts" in made) throw new Error(conflictOf(branch, into, made.conflicts));
     if (made.tree === (await read(repo, "rev-parse", `${from}^{tree}`))) {
       // Nothing in it that main lacks: squashed there by hand, or changed back.
       const there = { sha: from, from };
@@ -221,7 +224,7 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
       return there;
     }
     // Pomade refuses it too. Here it makes sure that whatever a note finds in main's files later came from the landing.
-    if ((await read(repo, "status", "--porcelain")) !== "") throw new Error(`There are uncommitted changes on ${into} in ${repo}. Commit or discard them first.`);
+    if ((await read(repo, "status", "--porcelain")) !== "") throw new Error(`The repository has uncommitted changes on ${into} in ${repo}. Commit or discard them first.`);
     const { subject, body } = message === undefined ? messageOf(title ?? branch, await git.messages(repo, branch)) : { subject: message, body: "" };
     const words = [subject, body].filter((part) => part !== "").join("\n\n");
     const note: Note = { repo, branch, head, from };
@@ -232,7 +235,7 @@ export function engineLanding({ state, say, env = process.env, git = gitOf(env),
     // Its answer may be missing though it landed, so what counts is what is there.
     const after = await settle(note);
     if (after.landed) return after.landed;
-    throw new Error(after.unclear ?? (merged.ok ? "pomade-git said that it landed, and it is not on main." : reasonOf(merged, into)));
+    throw new Error(after.unclear ?? (merged.ok ? "pomade-git said that it landed, and it is not on main." : reasonOf(merged, branch, into)));
   };
 
   /** What the last run left is looked at first: before that nobody can say what is on main. */

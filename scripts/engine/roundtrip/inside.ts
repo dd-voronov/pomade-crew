@@ -40,9 +40,10 @@ writeFileSync(join(project, "README.md"), "# QuizLab\n");
 git("add", "-A");
 git("commit", "--quiet", "-m", "Start");
 // `pomade-git` where Crew looks for it: the specs' stand-in, or the built one `CREW_E2E_POMADE_GIT` names.
+// The engine takes ELECTRON_RUN_AS_NODE out of its process, and without it Electron comes up as an app here, which macOS ends with a crash report.
 const pomade = join(home, "pomade");
 mkdirSync(join(pomade, "bin"), { recursive: true });
-writeFileSync(join(pomade, "bin/pomade-git"), `#!/bin/sh\nexec "${process.execPath}" "${process.env.CREW_TRIP_POMADE_GIT ?? ""}" "$@"\n`, { mode: 0o755 });
+writeFileSync(join(pomade, "bin/pomade-git"), `#!/bin/sh\nexec env ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${process.env.CREW_TRIP_POMADE_GIT ?? ""}" "$@"\n`, { mode: 0o755 });
 Object.assign(process.env, { POMADE_HOME: pomade, POMADE_USER_DATA: join(home, "pomade-data") });
 
 const api = await startStubApi(() => true);

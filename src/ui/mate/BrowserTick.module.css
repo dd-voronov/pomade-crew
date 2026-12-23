@@ -1,0 +1,62 @@
+/* A class is doubled where the popup's own rules for lists and texts give way to it. */
+
+.row.row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* A long name breaks, and the choice stays beside it. */
+.row > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tick {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.tick:has(:disabled) {
+  cursor: default;
+}
+
+.tick input {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
+.tick span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.refusal.refusal {
+  flex: 1 0 100%;
+  margin-bottom: 6px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.note.note {
+  margin-top: 10px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}

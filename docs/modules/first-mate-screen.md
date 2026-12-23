@@ -28,8 +28,8 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 |---|---|---|
 | the crew | `useCrew.ts`, `Stage.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
 | "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the first mate's own ([first mate](first-mate.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
-| the task card | `TaskCard.tsx` | the task, its times and history; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
-| the Group popup | `GroupCard.tsx` | `groups.access` and `groups.document` ([groups](groups.md)) |
+| the task card | `TaskCard.tsx`, `KeptWork.tsx` | the task, its times and history; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
+| the Group popup | `GroupCard.tsx`, `BrowserTick.tsx`, `KeptWork.tsx` | `groups.access` and `groups.document` ([groups](groups.md)); with sessions of Crew's own also `work.projects` and `work.kept` (`workCalls.ts`) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
 | the Past conversations popup | `PastCard.tsx` | `mates.past` ([first mate](first-mate.md), "Past conversations") |
 | the message box | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
@@ -112,6 +112,12 @@ bar over the message box, sends on the group's crewmates and the first mate that
 
 Each project has its choice, open for work or read-only; "in a worktree" or "in the folder" says where a crewmate would
 work. A change is `groups.setAccess`.
+
+With sessions of Crew's own it has two parts more ([the engine](../ARCHITECTURE.md#discarded-work)):
+
+- **"Its checks start a browser or an app",** a tick under each project that is open for work, while the group has a read-only one. It
+  takes the guard on the read-only projects off for work in that project; one note under the list says what stands in for it.
+- **"Discarded work that is kept",** the newest first, each with "Bring it back", then "Copy its name". With none there is no list.
 
 GROUP.md is shown with its headings, lists and code in backticks, and changed as plain text. "Write it" makes the first one. What was typed and not saved stays while
 the popup is closed. A save names the version that was read; when the document is another one by then, nothing is written:

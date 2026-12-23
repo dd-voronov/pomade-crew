@@ -4,7 +4,7 @@
 import type { Access, ProjectAccess } from "../groups/api.ts";
 
 export const WORK_METHODS = {
-  /** `KeptWorkParams` → `KeptWorkAnswer`: what is kept in the projects of a group, or in one; the newest first. */
+  /** `KeptWorkParams` → `KeptWorkAnswer`: what is kept in the projects of a group, or in one, of one task or of all; the newest first. */
   kept: "work.kept",
   /** `BringBackParams` → `BringBackAnswer`: puts kept work on a branch of the project. Asked again, it names the same branch. */
   bringBack: "work.bringBack",
@@ -20,10 +20,14 @@ export const WORK_METHODS = {
   choose: "work.choose",
 } as const;
 
+/** Published when work may have been kept, or was brought back; the payload is `{}`. */
+export const WORK_CHANGED = "work.changed";
+
 /** No more than these are named, the newest. The others stay kept. */
 export const KEPT_SHOWN = 100;
 
-export type KeptWorkParams = { groupId: string; projectId?: string };
+/** `task`: what is kept of that one alone. */
+export type KeptWorkParams = { groupId: string; projectId?: string; task?: string };
 /** The work of a task that ended without landing: its commits, and all that was not committed as one more on top. */
 export type KeptWork = {
   projectId: string;

@@ -492,6 +492,9 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       return answer(await links.fileAt(file, taskId === undefined ? undefined : tasks.named(taskId, place.owner.id)));
     },
 
+    // Only a card of the crew's own sessions has such a button.
+    [CARD_METHODS.openPage]: () => Promise.resolve(answer({ status: "missing" })),
+
     [CARD_METHODS.openAgent]: async (raw) => {
       const place = await placeOf(paramsOf(raw));
       if (!place) return answer({ status: "unavailable", reason: "There is no such card." });

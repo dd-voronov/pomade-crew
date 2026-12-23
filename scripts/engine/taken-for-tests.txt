@@ -10,6 +10,7 @@ ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhonePush.json
 ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhonePushLetters.json
 packaging/build/icon.png
 packaging/linux
+packaging/app-store/pictures/iphone-hero.png
 release-notes/pictures/action-reply-line-dark.webp
 release-notes/pictures/action-reply-line-light.webp
 release-notes/pictures/activity-settles-setting-runs-light.png

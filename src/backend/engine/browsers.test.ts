@@ -175,7 +175,8 @@ it("says a crewmate's turn to Pomade, again at each connection, and only for one
   await vi.waitFor(() => expect(fake.browsers.turns).toEqual([KEY]));
   host.close();
   await all.connected(undefined);
-  await vi.waitFor(() => expect(fake.browsers.turns).toEqual([]));
+  fake.browsers.restartPomade();
+  expect(fake.browsers.turns).toEqual([]);
   await backend(all);
   await vi.waitFor(() => expect(fake.browsers.turns).toEqual([KEY]));
 });

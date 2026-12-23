@@ -33,10 +33,10 @@ index 5aeb00690140482d7de1c541b35af24f1165aa01..91ef62207a31379fdf134ab3dc85876d
      onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
 diff --git a/src/crewHost/records.test.ts b/src/crewHost/records.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..149fd1b51106702711416bb7a2ef892a06d585e9
+index 0000000000000000000000000000000000000000..4c37e97ac0b9bfc439063a9a8a6d1dfdf373a35a
 --- /dev/null
 +++ b/src/crewHost/records.test.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,111 @@
 +import { CardStore } from "@core/storage/cardStore";
 +import { seedTask } from "@core/tasks/seedTask";
 +import { TaskService } from "@core/tasks/taskService";
@@ -73,10 +73,19 @@ index 0000000000000000000000000000000000000000..149fd1b51106702711416bb7a2ef892a
 +      repoDir: "/work/shop",
 +      worktreeDir: "/copies/b",
 +      branch: "crew/fee",
-+      sessionFile: "s-1",
 +      blockedBy: ["aaaaaaaa"],
 +      outcome: "It is in.",
 +    });
++    for (const file of ["s-1", "s-2"])
++      tasks.turns.setSessionFile("bbbbbbbb", file, {
++        file,
++        computer: null,
++        device_id: null,
++        provider: "anthropic",
++        model: null,
++        account_id: null,
++        began: "start",
++      });
 +    expect(records.tasks()).toEqual(expect.arrayContaining(["aaaaaaaa", "bbbbbbbb"]));
 +    const task = records.task("bbbbbbbb");
 +    expect(task).toMatchObject({
@@ -91,7 +100,7 @@ index 0000000000000000000000000000000000000000..149fd1b51106702711416bb7a2ef892a
 +      worktreeDir: "/copies/b",
 +      branch: "crew/fee",
 +      waitsOn: ["aaaaaaaa"],
-+      sessions: ["s-1"],
++      sessions: ["s-1", "s-2"],
 +    });
 +    expect(task?.events.map(({ kind }) => kind)).toEqual(
 +      expect.arrayContaining(["created", "dispatched", "report"]),

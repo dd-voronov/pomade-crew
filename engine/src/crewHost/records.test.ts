@@ -34,10 +34,19 @@ describe("the records of the crew's work for its files", () => {
       repoDir: "/work/shop",
       worktreeDir: "/copies/b",
       branch: "crew/fee",
-      sessionFile: "s-1",
       blockedBy: ["aaaaaaaa"],
       outcome: "It is in.",
     });
+    for (const file of ["s-1", "s-2"])
+      tasks.turns.setSessionFile("bbbbbbbb", file, {
+        file,
+        computer: null,
+        device_id: null,
+        provider: "anthropic",
+        model: null,
+        account_id: null,
+        began: "start",
+      });
     expect(records.tasks()).toEqual(expect.arrayContaining(["aaaaaaaa", "bbbbbbbb"]));
     const task = records.task("bbbbbbbb");
     expect(task).toMatchObject({
@@ -52,7 +61,7 @@ describe("the records of the crew's work for its files", () => {
       worktreeDir: "/copies/b",
       branch: "crew/fee",
       waitsOn: ["aaaaaaaa"],
-      sessions: ["s-1"],
+      sessions: ["s-1", "s-2"],
     });
     expect(task?.events.map(({ kind }) => kind)).toEqual(
       expect.arrayContaining(["created", "dispatched", "report"]),

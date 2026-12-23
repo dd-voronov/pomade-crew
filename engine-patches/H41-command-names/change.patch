@@ -57,3 +57,25 @@ index ad52fce12de09d2cc840f19d9fca74e3a3dfb170..be6b3c124b13ae107fc037eb6353773a
  }
  
  /**
+diff --git a/src/core/axi/seatCommands.test.ts b/src/core/axi/seatCommands.test.ts
+index 81c49627e423feb500d3fa8f1c46c690fa9e58a5..832c61daace9fa355f9ef4e52062410a2c06ebd2 100644
+--- a/src/core/axi/seatCommands.test.ts
++++ b/src/core/axi/seatCommands.test.ts
+@@ -553,7 +553,7 @@ describe("a line with a quote that never closes", () => {
+       (error: Error) => error.message,
+     );
+     expect(refusal).toMatch(
+-      /^This line has an unterminated quote, so nothing ran: the " at character 111 opens text that never closes, in /,
++      /^This line has an unterminated quote, so nothing ran: the " at character 103 opens text that never closes, in /,
+     );
+     expect(refusal).toContain("the apostrophe in captain's ended it early");
+     expect(ran).toEqual([]);
+@@ -565,7 +565,7 @@ describe("a line with a quote that never closes", () => {
+       (error: Error) => error.message,
+     );
+     expect(refusal).toMatch(
+-      /^This line has an unterminated quote, so nothing ran: the " at character 37 /,
++      /^This line has an unterminated quote, so nothing ran: the " at character 34 /,
+     );
+     expect(refusal).not.toContain("apostrophe");
+   });

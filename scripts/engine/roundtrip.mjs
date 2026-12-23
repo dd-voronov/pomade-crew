@@ -44,7 +44,15 @@ async function runInBox({ file, preload }) {
     const client = join(ENGINE, `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
     return await box.run(resolve(electron), [...["watchNetwork.cjs", ...preload].flatMap((each) => ["--require", at(each)]), join(box.dir, `script/${file}.mjs`), copy, client], {
       cwd: box.dir,
-      env: { ELECTRON_RUN_AS_NODE: "1", ...(workspace ? { CREW_TRIP_WORKSPACE: workspace } : {}), CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"), CREW_TRIP_NETWORK: join(box.dir, "network.jsonl"), NODE_OPTIONS: `--require ${watch}` },
+      env: {
+        ELECTRON_RUN_AS_NODE: "1",
+        CREW_TRIP_HOME: box.home,
+        // The stand-in for Claude Code serves no folder outside its home.
+        ...(workspace ? { CREW_TRIP_WORKSPACE: workspace, HOME: workspace } : {}),
+        CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"),
+        CREW_TRIP_NETWORK: join(box.dir, "network.jsonl"),
+        NODE_OPTIONS: `--require ${watch}`,
+      },
     });
   } finally {
     if (process.argv.includes("--keep")) console.log(`left: ${box.dir}`);

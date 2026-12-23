@@ -19,7 +19,8 @@ import type { Engine, EngineTexts, StartEngine } from "../../../src/engine/contr
 import type { GroupList, GroupProject } from "../../../src/groups/api.ts";
 
 const [built = "", client = ""] = process.argv.slice(2);
-export const home = process.env.HOME ?? "";
+/** The box's home: what the scripts themselves need lies there. */
+export const home = process.env.CREW_TRIP_HOME ?? "";
 /** `--workspace` names one that a Pomade has open; else it is made in the box. */
 export const workspace = process.env.CREW_TRIP_WORKSPACE ?? join(home, "workspace");
 export const claudeFolder = join(workspace, "Agents/Crew-agent");
@@ -62,7 +63,7 @@ Object.assign(process.env, { POMADE_HOME: pomade, POMADE_USER_DATA: join(home, "
 export const api = await startStubApi(() => true);
 const models = join(home, "models.json");
 writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "Opus" }, { value: "claude-haiku-4-5", displayName: "Haiku" }]));
-const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
+const standIn = writeMockClaudeClient(process.env.HOME ?? home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
 // It lists the models on the Node that wrote it, which here is Electron and needs to be told to be Node.
 writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
 process.env.INFINITARY_CLAUDE_CLI = standIn;

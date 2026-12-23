@@ -29,7 +29,8 @@ const copiesOf = (group: string): string[] => {
 };
 if (await until("a crewmate of each group writes in its working copy", 60, () => groups.every((group) => copiesOf(group).some((copy) => existsSync(join(copy, "notes-1.md")))))) {
   say(`for ${SECONDS / 60} minutes three files a second get a line with the word "${WORD}". In Pomade now:`);
-  say(`   search the files for "${WORD}", and for the name notes-1.md: nothing may be found`);
+  say(`   search for a file named notes-1.md, and the files for "${WORD}": no working copy may come up`);
+  say("   (the word is in the sessions' own records, in Agents/Crew-agent/projects/)");
   say("   look at the processor time of its main process: it stays low");
   for (const group of groups) say(`   the copy of ${group}: ${copiesOf(group).join(", ")}`);
   await wait(SECONDS * 1000);

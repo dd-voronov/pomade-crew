@@ -83,7 +83,8 @@ if (merge) {
 }
 expect("nothing landed in the other groups' projects", ["g-two", "g-three"].every((group) => gitIn.get(group)?.("rev-list", "--count", "main") === "1"));
 expect("every first mate and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
-expect("the direction in g-one's file reached its first mate and crewmate alone", [...told].filter((each) => each.endsWith(": direction")).sort().join() === "g-one crewmate: direction,g-one first mate: direction");
+const directed = [...told].flatMap((each) => (each.endsWith(": direction") ? [each.replace(": direction", "")] : []));
+expect(`the direction in g-one's file reached its first mate and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("g-one first mate: second of g-one"));

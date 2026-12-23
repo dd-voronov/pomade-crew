@@ -116,7 +116,7 @@ if (merge) {
   // One wait too long is enough to know: what comes after it is not waited for.
   if (await until("main has the line, once", 25, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`)) await until("the task is closed", 10, () => one.facts().openTasks === 0);
 }
-expect(`the direction in the group's file reached the first mate and its crewmate; it reached: ${[...directed].join(", ")}`, directed.size === 2);
+expect(`the direction in the group's file reached the first mate and its crewmate; it reached: ${[...directed].join(", ")}`, ["first mate", "crewmate"].every((role) => directed.has(role)));
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
 const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));

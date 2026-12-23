@@ -251,5 +251,118 @@
     "upstream": ", and Settings → Projects names each fault and the commit.",
     "crew": ".",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/core.projects.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings.",
+    "crew": "This action stays with the captain.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.actionAuthority.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings\\.",
+    "crew": "This action stays with the captain\\.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.mcpOffers.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings\\.",
+    "crew": "This action stays with the captain\\.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changeChecks.watch.test.ts"
+    ],
+    "upstream": "signs in to GitHub in the app's Settings.",
+    "crew": "signs in to GitHub on this Mac.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/tasks/crewActions.test.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "target settings|subscriptions|projects",
+    "crew": "target projects",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/routing/modelWhy.test.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/routing/modelReason.test.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/helper/besideWebSearch.test.ts"
+    ],
+    "upstream": "Brave Search refused the key in Settings",
+    "crew": "Brave Search refused the key",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "times": 2,
+    "upstream": "runs_on_ask: Before start, for task",
+    "crew": "in_folder: Operate in the project",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "runs_on_ask: \"this-mac\"",
+    "crew": "in_folder: true",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "\"runs_on_ask\" at its top, but spawn takes it inside shape, as shape.runs_on_ask",
+    "crew": "\"in_folder\" at its top, but spawn takes it inside shape, as shape.in_folder",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "{\"runs_on_ask\":…}",
+    "crew": "{\"in_folder\":…}",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "sign_in naming the host whose sign-in the projects section starts",
+    "crew": "sign_in naming the host whose sign-in it starts",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

@@ -177,7 +177,7 @@ describe("Why this model over the eight real routing rows (INF-11730)", () => {
   });
 
   it("says a pinned model was pinned, with what the work still asked for", () => {
-    expect(drawn(row("INF-8132"))?.line).toBe("You pinned this model in Settings");
+    expect(drawn(row("INF-8132"))?.line).toBe("You pinned this model");
     expect(seen(drawn(row("INF-8132")))).toMatchObject({
       kind: { used: true, word: "Review" },
       level: { used: true, asked: "high", served: "high" },

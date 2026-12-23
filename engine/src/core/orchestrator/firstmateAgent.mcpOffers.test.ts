@@ -26,7 +26,7 @@ afterEach(closeOpened);
 const VIEW = { integrations: [], addable: [{ kind: "mcp", name: "MCP server" }] };
 const EU = { kind: "mcp", name: "Acme EU", runs: "https://eu.mcp.acme.example/mcp" };
 const US = { kind: "mcp", name: "Acme US", runs: "https://us.mcp.acme.example/mcp" };
-const REFUSED = /^This action stays with the captain in Settings\./;
+const REFUSED = /^This action stays with the captain\./;
 
 /** A crewmate's report on t1 as the host relays it, with the captain's words it read where the crewmate said they were typed. */
 function report(captainWords?: { text: string; at: number }): TypedWake {

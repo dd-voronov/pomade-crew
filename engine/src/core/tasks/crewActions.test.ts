@@ -494,7 +494,7 @@ describe("a crewmate's pictures in its actions", () => {
         piAnswer(
           4,
           "c3",
-          "generate_image made nothing: Image generation is off in Settings > Intelligence.",
+          "generate_image made nothing: Making pictures is off.",
         ),
         piCall(5, "generate_image", { prompt: "A bear", path: "art/bear.png" }),
       ]),

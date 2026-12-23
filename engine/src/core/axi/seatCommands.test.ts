@@ -256,7 +256,7 @@ describe("the first mate's commands", () => {
     expect(helps.get("pomade-crew spawn")).toMatch(
       /--short-title".*at most 3 words and 24/,
     );
-    expect(helps.get("pomade-crew spawn")).toMatch(/^runs_on_ask: Before start, for task/m);
+    expect(helps.get("pomade-crew spawn")).toMatch(/^in_folder: Operate in the project/m);
     expect(helps.get("pomade-crew-task update")).toMatch(
       /--short-title".*A new title without one drops the old.*at most 3 words and 24/,
     );
@@ -479,17 +479,17 @@ describe("the first mate's commands", () => {
   // name where that field goes. The key is the one the first mate wrote.
   it("name the field and flag an --input key belongs in when it is a field inside one", async () => {
     const { ran, run } = await recording();
-    const misplaced = { ...WRITTEN, runs_on_ask: "this-mac" };
+    const misplaced = { ...WRITTEN, in_folder: true };
     const refusal = await run(
       `pomade-crew spawn --input ${bashQuote(JSON.stringify(misplaced))}`,
     ).catch((error: Error) => error.message);
     expect(refusal).toContain(
-      '--input names "runs_on_ask" at its top, but spawn takes it inside shape, as shape.runs_on_ask',
+      '--input names "in_folder" at its top, but spawn takes it inside shape, as shape.in_folder',
     );
     expect(refusal).toContain(
-      `Give --shape '{"runs_on_ask":…}', or that object as --input's "shape"`,
+      `Give --shape '{"in_folder":…}', or that object as --input's "shape"`,
     );
-    expect(refusal).toMatch(/^shape\.runs_on_ask: Before start, for task/m);
+    expect(refusal).toMatch(/^shape\.in_folder: Operate in the project/m);
     expect(ran).toEqual([]);
   });
 

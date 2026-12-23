@@ -120,8 +120,13 @@ export async function closeOnReport(
   if (declared?.finished !== true || declared.needsFirstmate) return;
   const record = core.options.tasks.get(task.id);
   if (!record || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
-  const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
-  if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
+  try {
+    const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
+    if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
+  } catch (caught) {
+    // Nobody waits for this answer, so a throw here would end the process.
+    console.warn(`[crew] ${record.key || record.id} could not close:`, caught);
+  }
 }
 
 /** The crewmate's own git finds no repository above the folder either. */

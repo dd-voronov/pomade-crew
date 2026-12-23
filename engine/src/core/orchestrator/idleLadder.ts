@@ -206,6 +206,8 @@ export type IdleLadderHost = Pick<
    * its provider. Absent = no task waits so.
    */
   waitsForUpdate?: (taskId: string) => boolean;
+  /** A task's lane, or the first mate's, waits for the captain to go on with it (`RestartHold`). */
+  waitsForCaptain?: (lane: string) => boolean;
   /** Deliver a task lane's due rows now, resuming the task when no runtime holds it. */
   deliverLane(taskId: string): void;
   /**
@@ -806,7 +808,7 @@ export class IdleLadder {
         // ahead, so the check after it would read every open part again row
         // by row (INF-15995). The check reads no idle clock, so it sees the
         // same record either way.
-        this.nextMove.reconcile(now);
+        if (!this.host.waitsForCaptain?.(FIRSTMATE_RECIPIENT)) this.nextMove.reconcile(now);
       } finally {
         this.clocksToStart = undefined;
         // A turn that began later in the pass ended the stretch a clock would
@@ -828,6 +830,7 @@ export class IdleLadder {
     if (!record || TaskService.isClosed(record) || record.kind !== "work") return;
     // A review task bypasses supervision, as the sort does.
     if (this.host.bypassesSupervision(taskId)) return;
+    if (this.host.waitsForCaptain?.(taskId)) return;
     this.checkStillDown(record, now);
     const runtime = this.host.runtime(taskId);
     if (runtime ? runtime.turn.busy : !TaskService.isResumable(record)) return;

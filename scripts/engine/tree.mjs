@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { engineWords } from "./engineWords.ts";
-import { AS_WRITTEN, LEFT_OUT, TAKEN } from "./taken.mjs";
+import { AS_WRITTEN, LEFT_OUT, TAKEN, TEXT_AS_WRITTEN } from "./taken.mjs";
 
 export const root = fileURLToPath(new URL("../..", import.meta.url));
 export const ENGINE = join(root, "engine");
@@ -75,7 +75,7 @@ function inCrewsWords(dir) {
     const bytes = readFileSync(from);
     const text = bytes.toString("utf8");
     const { mode } = statSync(from);
-    const mapped = engineWords(text);
+    const mapped = TEXT_AS_WRITTEN.includes(path) ? text : engineWords(text);
     // Not text: a picture, a sound, an archive.
     if (mapped !== text && !bytes.includes(0) && Buffer.from(text, "utf8").equals(bytes)) {
       writeFileSync(from, mapped);

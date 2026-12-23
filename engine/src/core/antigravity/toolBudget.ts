@@ -143,7 +143,7 @@ export function agyFieldGuide(tools: readonly BoundTool[]): string {
 /**
  * The tool a program answer names as cut, when it is one of `own`: the
  * program names the tool with or without its server's prefix
- * (`mcp_infinitary_emit_card`) in "tool X is not enabled for server Y".
+ * (`mcp_crew_emit_card`) in "tool X is not enabled for server Y".
  */
 export function agyNotEnabled(
   text: string,

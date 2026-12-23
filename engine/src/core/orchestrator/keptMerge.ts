@@ -143,6 +143,7 @@ export class KeptMerge {
    * It reads no review (INF-1876).
    */
   async runMergeAuthorization(taskId: string): Promise<void> {
+    if (this.host.waitsForCaptain?.(taskId)) return;
     await this.approvals.queueMarksSettled(taskId);
     // Each approved pull request on the task goes ahead on its own
     // (INF-2746): the one in front runs, and when it did not merge or end
@@ -776,6 +777,14 @@ export class KeptMerge {
           console.warn("[settle] a kept merge approval could not run:", caught);
         });
     }
+  }
+
+  /** A task a restart held goes on: a settle the quit cut off, and its approval, which waited with it. */
+  goOn(taskId: string): void {
+    this.settle.resumePendingSettles(taskId);
+    void this.runMergeAuthorization(taskId).catch((caught: unknown) => {
+      console.warn("[settle] a kept merge approval could not go on:", caught);
+    });
   }
 
   /**

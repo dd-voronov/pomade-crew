@@ -26,7 +26,6 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
-import { renderDirections } from "../knowledge/directions";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -799,18 +798,16 @@ export class FirstmateContext {
     const captainAt = this.captainAtLine(captainPlace, this.now());
     // The first mate reads every standing direction whoever's words the turn
     // carries: reading one grants nothing.
-    const standing = this.options.knowledge?.directions.standing({
-      kind: "firstmate",
-      origin: "agent",
-      canCreate: false,
-    });
+    const reader = { kind: "firstmate", origin: "agent", canCreate: false } as const;
+    const standing = this.options.knowledge?.directions.standing(reader);
+    const block = this.options.knowledge?.directions.block(reader);
     const readsNoHours =
       standing !== undefined &&
       standing.length > 0 &&
       this.options.automaticReadsHours?.() === false;
     const directions =
-      standing &&
-      [renderDirections(standing), ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
+      block &&
+      [block, ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
     const surfaces = this.renderSurfaces();
     const integrations = this.options.integrations?.rosterLine();
     const { lines: captainResolutions, told } = this.renderCaptainResolutions(Date.now());
@@ -832,6 +829,13 @@ export class FirstmateContext {
     // once (`contextText`). No section concatenates its own syntax into the
     // envelope.
     const saved: Record<string, ContextSection> = {
+      // The host's own come first, so none stands in for one of the app's.
+      ...Object.fromEntries(
+        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
+          name,
+          whole(text),
+        ]),
+      ),
       project_scopes: whole({
         note: "Project scopes: use these to choose where new work goes. Not repeated until a project or scope changes, or this context is lost.",
         projects: this.projectScopes(repos, projects),

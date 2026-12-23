@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TASK_CARD_VIA } from "@shared/provenance";
 import { assignedToFirstmate } from "@shared/routingPolicy";
 import type { BacklogStart } from "@shared/taskQueue";
+import { ownerHoldWords } from "../restartHold";
 import type { TaskRecord } from "../storage/taskRecords";
 import { isBuildRowShape } from "./buildRows";
 import type { CrewCore } from "./crewCore";
@@ -79,6 +80,9 @@ export class RequestedStarts {
   ): Promise<string> {
     const audience = options.audience;
     let { from, panel } = options;
+    if (audience === "captain") this.core.facts.captainActed(record.id);
+    const kept = audience === "captain" ? undefined : this.core.facts.ownerHold(record.id);
+    if (kept) return ownerHoldWords(record.id, kept.crashed);
     if (record.status === "active" && record.backlogSince != null) {
       const waits =
         audience === "captain" ? undefined : this.core.hostOps.backlogStartRefusal(record, handle);

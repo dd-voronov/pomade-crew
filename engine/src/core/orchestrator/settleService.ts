@@ -264,9 +264,11 @@ export class SettleService {
    * A merge or land the captain asked for that a quit interrupted: resumed
    * once the Firstmate's wake path is attached, so its outcome is not lost.
    */
-  resumePendingSettles(): void {
+  resumePendingSettles(only?: string): void {
     for (const record of this.host.tasks.listLive()) {
-      if (!record.pendingSettle) continue;
+      if (!record.pendingSettle || (only !== undefined && record.id !== only)) continue;
+      // One a restart holds waits with its task (`KeptMerge.goOn`); one that runs is not asked twice.
+      if (this.host.waitsForCaptain?.(record.id) || this.locks.holder(record.id)) continue;
       // The quit came after the merge left: the click is not sent again,
       // whether its approval still stands or ended since. A standing one's
       // kept run reads that merge back at boot; an ended one keeps it for
@@ -337,12 +339,16 @@ export class SettleService {
         story?.squash && story.head === storyHead
           ? { ...story.squash, head: story.head }
           : undefined;
+      const { landsByHost } = this.host.workspace;
+      // The host's git leaves a working copy alone while an agent's program runs in it.
+      if (landsByHost) await this.host.restConversation?.(taskId);
       const { mode, into, landed } = await this.host.workspace.landTaskWork(
         {
           taskId,
           cwd: record.worktreeDir,
           branch: record.branch,
           repoDir,
+          title: record.title,
           ...(authored ? { authored } : {}),
         },
         beforeDispatch,
@@ -368,6 +374,15 @@ export class SettleService {
           ...receipt,
           ciAt: this.host.now(),
         });
+        if (landsByHost && landed)
+          await this.host.workspace
+            .goOnFrom(
+              { taskId, cwd: record.worktreeDir, branch: record.branch, repoDir },
+              landed.sha,
+            )
+            .catch((caught: unknown) => {
+              console.warn(`[settle] ${taskId} goes on from its own commits:`, caught);
+            });
         const continued = {
           ok: true,
           text: `Merged "${record.title}" into ${into}.`,
@@ -1194,18 +1209,19 @@ export class SettleService {
           destination && !hostedPresentation(destination)
             ? readyPresentation(presentation)
             : undefined;
-        const waited = await lease.waitForTurnEnd(
-          existing ?? {
-            mode,
-            actor,
-            requestedAt: this.host.now(),
-            proceedWithOpen,
-            ...(direction ? { direction } : {}),
-            ...(questionHead ? { questionHead } : {}),
-            ...(after === "continue" ? { continues: true as const } : {}),
-            ...(story ? { story } : {}),
-          },
-        );
+        const intent = existing ?? {
+          mode,
+          actor,
+          requestedAt: this.host.now(),
+          proceedWithOpen,
+          ...(direction ? { direction } : {}),
+          ...(questionHead ? { questionHead } : {}),
+          ...(after === "continue" ? { continues: true as const } : {}),
+          ...(story ? { story } : {}),
+        };
+        if (mode === "land" && this.host.workspace.landsByHost)
+          lease.keep(intent, Boolean(existing) || actor !== "firstmate");
+        const waited = await lease.waitForTurnEnd(intent);
         if (!waited.ended)
           return {
             ok: false,

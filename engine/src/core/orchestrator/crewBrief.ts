@@ -348,7 +348,11 @@ export class CrewBrief {
         // A part closed here whose copy is still being retired names its
         // branch; one with no commit past where this task starts saves
         // nothing when it retires, so it is left out as it will be then.
-        if (record.worktreeDir && (await isAncestor(record.worktreeDir, sha, "HEAD"))) {
+        if (
+          record.worktreeDir &&
+          ((await isAncestor(record.worktreeDir, sha, "HEAD")) ||
+            (await this.options.workspace.holdsWork?.(record.worktreeDir, sha, "HEAD")))
+        ) {
           leftOut.push({ task: source.task, why: "nothing-saved" });
           continue;
         }
@@ -676,6 +680,8 @@ export class CrewBrief {
     // data for an unsafe data reader, which can read no hand-over file.
     const notes = await this.host.ruleNotesSection?.(taskId);
     if (notes) sections.push([notes]);
+    const hosts = this.options.hostBriefSection?.();
+    if (hosts) sections.push([hosts]);
     const knowledge = this.host.knowledgeFor(taskId);
     if (knowledge) {
       // Only how much is saved, never a saved word (docs/knowledge.md,

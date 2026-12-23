@@ -25,8 +25,11 @@ export const TAKEN = [
   ...FOR_TESTS,
 ];
 
-/** Under a path above, and left where it is: the voice's model and the pictures of Infinitary's README. */
-export const LEFT_OUT = ["resources/silero-vad", "resources/readme"];
+/** Under a path above, and left where it is: the voice's model, the pictures of Infinitary's README, and the largest fixtures, which no test of the core reads. */
+export const LEFT_OUT = ["resources/silero-vad", "resources/readme", "tests/fixtures/phone-changes", "tests/fixtures/journey-timing"];
+
+/** Records a phone made, whose names stand in its sealed letters too: the file goes to its place, the text stays. */
+export const TEXT_AS_WRITTEN = ["PhonePush.json", "PhoneProjectFocus.generated.json"].map((name) => `ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/${name}`);
 
 /** Whose code this is, and data that names packages: never in Crew's words. */
 export const AS_WRITTEN = (path) => ["LICENSE", "NOTICE", "pnpm-lock.yaml"].includes(path) || path.startsWith("patches/");

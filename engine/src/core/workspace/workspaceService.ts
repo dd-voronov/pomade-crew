@@ -40,6 +40,7 @@ import {
   releaseTaskRemote,
   taskRemoteName,
 } from "./git";
+import type { HostLanding } from "./hostLanding";
 import { countChangeLines, type LineTotals } from "./lineCount";
 import {
   headLandedIn,
@@ -181,6 +182,8 @@ export type WorkspaceServiceOptions = {
    * as one refused by github.com does.
    */
   knownHosts?: () => readonly KnownForgeHost[];
+  /** The host lands local work itself, and says what of it is in (`hostLanding.ts`). */
+  landing?: HostLanding;
 };
 
 /** A fetch overtaken by another fetch of the same ref runs again, this many times in all. */
@@ -1150,7 +1153,10 @@ export class WorkspaceService {
    * and leaves the project exactly as found.
    */
   async landTaskWork(
-    workspace: TaskWorkspace & { authored?: { head: string; subject: string; body: string } },
+    workspace: TaskWorkspace & {
+      authored?: { head: string; subject: string; body: string };
+      title?: string;
+    },
     beforeDispatch?: (head?: string) => string | undefined,
   ): Promise<{ mode: "fast-forward" | "merge"; into: string; landed?: LocalLanding }> {
     const { repoDir, branch, authored } = workspace;
@@ -1178,6 +1184,20 @@ export class WorkspaceService {
     if (base === head) {
       check();
       return { mode: "fast-forward", into };
+    }
+    if (this.options.landing) {
+      check();
+      const landed = await this.options.landing.land({
+        repoDir,
+        branch,
+        into,
+        head,
+        ...(workspace.title ? { title: workspace.title } : {}),
+        ...(authored
+          ? { message: [authored.subject, authored.body].filter(Boolean).join("\n\n") }
+          : {}),
+      });
+      return { mode: "merge", into, landed };
     }
     const message = authored
       ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
@@ -1233,7 +1253,60 @@ export class WorkspaceService {
     const { repoDir, taskId } = workspace;
     const working = this.options.workingBranch?.(repoDir, taskId || undefined);
     const into = await landingBranch(repoDir, working).catch(() => "");
-    return headLandedIn(repoDir, workspace.branch, into);
+    const head = await headLandedIn(repoDir, workspace.branch, into);
+    if (head || !this.landsByHost) return head;
+    const tip = await resolveCommit(repoDir, `refs/heads/${workspace.branch}`);
+    return tip && (await this.landedByHost(repoDir, tip, `refs/heads/${into}`)) ? tip : undefined;
+  }
+
+  /** Whether the host lands local work itself, each as one commit. */
+  get landsByHost(): boolean {
+    return this.options.landing !== undefined;
+  }
+
+  /** Whether `commit` is in `ref` by a commit the host landed it as. */
+  private async landedByHost(repoDir: string, commit: string, ref: string): Promise<boolean> {
+    for (const { head, sha } of (await this.options.landing?.landed(repoDir)) ?? [])
+      if ((await isAncestor(repoDir, commit, head)) && (await isAncestor(repoDir, sha, ref)))
+        return true;
+    return false;
+  }
+
+  /** Whether `ref` holds the work of `commit`: its history does, or the commit the host landed it as. */
+  async holdsWork(repoDir: string, commit: string, ref: string): Promise<boolean> {
+    return (
+      (await isAncestor(repoDir, commit, ref)) || (await this.landedByHost(repoDir, commit, ref))
+    );
+  }
+
+  /** What counts as merged when a task's commits are counted: the main line, and what the host landed on it. */
+  private async mergedRefs(
+    workspace: TaskWorkspace,
+    workingBranch?: string | null,
+  ): Promise<string[]> {
+    const landed = (await this.options.landing?.landed(workspace.repoDir)) ?? [];
+    return [
+      ...(await trackedIntegrationRefs(workspace, workingBranch)),
+      ...new Set(landed.map(({ head }) => head)),
+    ];
+  }
+
+  /**
+   * A task that goes on after the host landed its branch stands on `landed`
+   * from here: the branch's own commits are not in the main line's history,
+   * so its next merge would bring them a second time and conflict with them.
+   * Its branch or its files left the landed version: nothing moves.
+   */
+  async goOnFrom(workspace: TaskWorkspace, landed: string): Promise<boolean> {
+    const { cwd, repoDir, branch } = workspace;
+    if (!cwd || !existsSync(cwd)) return false;
+    await assertCheckoutRoot(cwd);
+    if ((await git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"])) !== branch) return false;
+    const head = await git(cwd, ["rev-parse", "HEAD"]);
+    if (!(await this.landedByHost(repoDir, head, landed))) return false;
+    if (await git(cwd, ["status", "--porcelain"])) return false;
+    await git(cwd, ["reset", "--quiet", "--keep", landed]);
+    return true;
   }
 
   /**
@@ -1254,6 +1327,9 @@ export class WorkspaceService {
       this.options.workingBranch?.(repoDir, taskId),
     );
     for (const ref of ["HEAD", ...refs]) if (await isAncestor(repoDir, sha, ref)) return true;
+    // Without a place to look: what the host names as landed is on the main line.
+    for (const { head } of (await this.options.landing?.landed(repoDir)) ?? [])
+      if (await isAncestor(repoDir, sha, head)) return true;
     return false;
   }
 
@@ -1272,7 +1348,7 @@ export class WorkspaceService {
   ): Promise<UnmergedWork> {
     let mainLine: string[];
     try {
-      mainLine = await trackedIntegrationRefs(
+      mainLine = await this.mergedRefs(
         workspace,
         this.options.workingBranch?.(workspace.repoDir, workspace.taskId || undefined),
       );
@@ -1345,7 +1421,7 @@ export class WorkspaceService {
     const dirty =
       cwd && existsSync(cwd) ? (await git(cwd, ["status", "--porcelain"])) !== "" : false;
     if (!tip) return null;
-    const integrationRefs = await trackedIntegrationRefs(
+    const integrationRefs = await this.mergedRefs(
       workspace,
       this.options.workingBranch?.(repoDir, taskId),
     );

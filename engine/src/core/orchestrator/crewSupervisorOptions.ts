@@ -296,6 +296,8 @@ export type AccountAttachment = {
 };
 
 export type CrewSupervisorOptions = {
+  /** The host's own section of a fresh brief (`HostAgentTexts.crewmate`); absent, none. */
+  hostBriefSection?: import("../host").HostAgentTexts["crewmate"];
   /**
    * The rules a repository's own files declare, for a merge card's line on
    * what merging changes (docs/project-files.md, "On a merge card"), which
@@ -590,6 +592,8 @@ export type CrewSupervisorOptions = {
    * held.
    */
   costLimits?: import("./costLimits").CostLimitFacts;
+  /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
   /** Records per-turn usage for burn tracking (D-18), per account. */
   recordUsage?: (input: {
     taskId: string;

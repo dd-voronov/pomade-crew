@@ -21,6 +21,7 @@ import { resolveFirstmateCardId } from "../pi/cardTool";
 import type { PlacedHost } from "../placed/crewMachines";
 import type { HoursEnd } from "../placed/hoursEnd";
 import { CrewPrograms, ProgramRunner } from "../program/programRunner";
+import { ownerHoldWords } from "../restartHold";
 import { JobEnds, memoryJobRows } from "../session/conversationRules";
 import type { WritingModel } from "../session/session";
 import { LOCAL_MACHINE_ID } from "../session/session";
@@ -528,6 +529,11 @@ export class CrewSupervisor {
       modelName: (model) => this.turns.modelName(model),
       beingUpdated: (deviceId) => this.updates.isUpdating(deviceId),
       laneHeld: (taskId) => this.facts.laneHeld(taskId),
+      ownerKeeps: (taskId, by) => {
+        if (by === "captain") this.facts.captainActed(taskId);
+        const waits = by === "captain" ? undefined : this.facts.ownerHold(taskId);
+        return waits && ownerHoldWords(taskId, waits.crashed);
+      },
       clearSignInCard: (taskId) =>
         this.cards.hostCards.clearAuthDecisionCard(crewSignInCardId(taskId)),
       disposed: () => this.disposed,
@@ -550,11 +556,13 @@ export class CrewSupervisor {
         options.cardStore.offer(cardId, offerId)?.payload.afterMerge ?? [],
       askEnding: this.askEnding,
       asksMoved: () => this.hooks.asksMoved?.(),
+      waitsForCaptain: (taskId) => options.restartHold?.holds(taskId) === true,
       runtimeState: (taskId) => {
         const turn = this.tasks.get(taskId)?.turn;
         return !turn ? undefined : !turn.busy ? "idle" : turn.running ? "streaming" : "starting";
       },
       stopRuntime: (taskId) => this.sessions.stopRuntime(taskId),
+      restConversation: (taskId) => this.sessions.releaseConversation(taskId),
       hasRunningJobs: (taskId) =>
         options.hasRunningJobs?.(taskId) === true ||
         this.starts.clientJobStart(taskId) !== undefined,
@@ -867,6 +875,10 @@ export class CrewSupervisor {
       threadsAwaitingAuthor: (taskId) => this.cards.threadsAwaitingAuthor(taskId),
       ownMergeCard: (cardId) => ownMergeThread(this.cards.get(cardId), options.cardStore),
       bypassesSupervision: (taskId) => this.bypassesSupervision(taskId),
+      waitsForCaptain: (lane) =>
+        lane === FIRSTMATE_RECIPIENT
+          ? options.restartHold?.holds(lane) === true
+          : this.facts.ownerHold(lane) !== undefined,
       notifyOp: (wake, origin, taskId) => this.hooks.notifyOp(wake, origin, taskId),
       premiumCanServe: () => this.facts.premiumCanServe(),
       recordSort: (taskId, title, wake, verdict, reason, rule, effect) =>

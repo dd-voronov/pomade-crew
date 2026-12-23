@@ -87,6 +87,7 @@ export class SettleLease {
   /** A kept merge approval to run once this settle ends. */
   retryKept = false;
   private waiter?: (outcome: TurnEndWait) => void;
+  private kept?: PendingSettleIntent;
 
   constructor(
     private readonly taskId: string,
@@ -118,8 +119,19 @@ export class SettleLease {
     return true;
   }
 
+  /**
+   * Keep a land the host carries out in steps on the record until the settle
+   * ends, so one a crash cuts off is asked again at the next start: a click's
+   * and the app's `now`, the first mate's once its last look let it through.
+   */
+  keep(intent: PendingSettleIntent, now: boolean): void {
+    this.kept = intent;
+    if (now) this.host.tasks.delivery.setPendingSettle(this.taskId, intent);
+  }
+
   sent(): void {
     this.phase = "sent";
+    if (this.kept) this.host.tasks.delivery.setPendingSettle(this.taskId, this.kept);
   }
 }
 

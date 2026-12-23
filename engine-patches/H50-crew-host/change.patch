@@ -22,10 +22,10 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..626e4490427d5d185c7abafd16f4be030e370631
+index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38a6c892be
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,88 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
@@ -73,6 +73,18 @@ index 0000000000000000000000000000000000000000..626e4490427d5d185c7abafd16f4be03
 +    expect(readFileSync(join(data, "accounts", "registry.json"), "utf8")).toBe(registry);
 +  });
 +
++  it("hands the core Crew's word on what a restart holds, when there is one", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const restartHold = {
++      begin: () => {},
++      holds: () => false,
++      release: () => {},
++      attach: () => {},
++    };
++    expect(crewHost({ ...given, restartHold }).restartHold).toBe(restartHold);
++    expect(crewHost(given)).not.toHaveProperty("restartHold");
++  });
++
 +  it("offers the core no window, no Keychain, no browser and no update", async () => {
 +    const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
 +    expect(host.asksNobody).toBe(true);
@@ -104,10 +116,10 @@ index 0000000000000000000000000000000000000000..626e4490427d5d185c7abafd16f4be03
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..188a3aacda00db235bb0023a67cf9604ff6fe7e8
+index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe618f410877
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,64 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -122,15 +134,40 @@ index 0000000000000000000000000000000000000000..188a3aacda00db235bb0023a67cf9604
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
 +
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-+export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say, folders }) => {
++export const startEngine: StartEngine = async ({
++  dataDir,
++  claudeFolder,
++  version,
++  texts,
++  say,
++  directions,
++  restartHold,
++  landing,
++  folders,
++}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
++  // A change of a file comes from outside the core, and is heard inside it.
++  const heard = directions && {
++    ...directions,
++    onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
++  };
 +  const core: Core = await own.run(async () => {
 +    firstStart(dataDir, claudeFolder);
-+    return startCore(crewHost({ dataDir, version, built: BUILT, say, folders }), {
-+      policy: await crewPolicy(dataDir),
-+      startedByCommand: true,
++    const host = crewHost({
++      dataDir,
++      version,
++      built: BUILT,
++      say,
++      ...(heard ? { directions: heard } : {}),
++      ...(restartHold ? { restartHold } : {}),
++      ...(landing ? { landing } : {}),
++      ...(folders ? { folders } : {}),
 +    });
++    return startCore(
++      { ...host, agentTexts: texts },
++      { policy: await crewPolicy(dataDir), startedByCommand: true },
++    );
 +  });
 +  const { services, events, dispatch } = core;
 +  return {
@@ -202,12 +239,13 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0269f1bc893827f9acb909ee03104556d741f26c
+index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2ed29eef59
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,61 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
++import type { HostDirections } from "@core/knowledge/hostDirections";
 +import { forkChildProcess } from "@core/sql/forkChildProcess";
 +import { asNode } from "./process";
 +
@@ -220,13 +258,19 @@ index 0000000000000000000000000000000000000000..0269f1bc893827f9acb909ee03104556
 +  dataDir,
 +  version,
 +  built,
++  landing,
 +  say,
++  directions,
++  restartHold,
 +  folders,
 +}: {
 +  dataDir: string;
 +  version: string;
 +  built: string;
++  landing?: HostCapabilities["landing"];
 +  say: (words: string) => void;
++  directions?: HostDirections;
++  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
@@ -241,6 +285,9 @@ index 0000000000000000000000000000000000000000..0269f1bc893827f9acb909ee03104556
 +      resourcesDir: join(built, "resources"),
 +    },
 +    asksNobody: true,
++    ...(directions ? { directions } : {}),
++    ...(restartHold ? { restartHold } : {}),
++    ...(landing ? { landing } : {}),
 +    ...(folders ? { folders } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },

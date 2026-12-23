@@ -49,8 +49,8 @@ describe("the setting `sessions`", () => {
 
 describe("the engines of the groups", () => {
   const FACTS = { models: 2, openTasks: 0, openCards: 0 };
-  const QUIZ = { id: "g-quiz", name: "Quiz" };
-  const SHOP = { id: "g-shop", name: "Shop" };
+  const QUIZ = { id: "g-quiz", name: "Quiz", projects: [] };
+  const SHOP = { id: "g-shop", name: "Shop", projects: [] };
 
   /** A stand-in for the engine that writes down what runs. */
   const standIn = (over: (start: EngineStart) => Promise<void> = () => Promise.resolve()) => {
@@ -63,7 +63,7 @@ describe("the engines of the groups", () => {
       return { facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
-    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, say }) };
+    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say }) };
   };
 
   it("loads no engine code while there is no group", async () => {
@@ -79,11 +79,12 @@ describe("the engines of the groups", () => {
     const data = join(workspace, "Apps/pomade-crew/engine");
     expect(starts.map(({ dataDir }) => dataDir)).toEqual([join(data, "g-quiz"), join(data, "g-shop")]);
     expect(new Set(starts.map(({ claudeFolder }) => claudeFolder))).toEqual(new Set([join(workspace, "Agents/Crew-agent")]));
+    expect(starts.map(({ texts }) => texts.crewmate())).toEqual(["g-quiz", "g-shop"]);
     expect(load).toHaveBeenCalledTimes(1);
     expect(readFileSync(join(data, ".gitignore"), "utf8")).toBe("*\n");
     expect(engines.states()).toEqual([
-      { groupId: "g-quiz", name: "Quiz", status: "running", ...FACTS },
-      { groupId: "g-shop", name: "Shop", status: "running", ...FACTS },
+      { groupId: "g-quiz", name: "Quiz", status: "running", waiting: [], ...FACTS },
+      { groupId: "g-shop", name: "Shop", status: "running", waiting: [], ...FACTS },
     ]);
   });
 
@@ -110,6 +111,21 @@ describe("the engines of the groups", () => {
     expect(running).toEqual(new Set([join(workspace, "Apps/pomade-crew/engine/g-shop")]));
   });
 
+  it("goes on with one lane, a group or all, and says when no such engine runs", async () => {
+    const { engines, starts } = standIn();
+    await engines.follow([QUIZ, SHOP]);
+    for (const { restartHold } of starts) restartHold?.begin(["firstmate", "t-1"]);
+    const held = (): boolean[] => starts.flatMap(({ restartHold }) => ["firstmate", "t-1"].map((lane) => restartHold?.holds(lane) ?? false));
+    expect(held()).toEqual([true, true, true, true]);
+    expect(engines.goOn("g-quiz", "t-1")).toBe(true);
+    expect(held()).toEqual([true, false, true, true]);
+    expect(engines.goOn("g-shop")).toBe(true);
+    expect(held()).toEqual([true, false, false, false]);
+    expect(engines.goOn("g-gone")).toBe(false);
+    expect(engines.goOn()).toBe(true);
+    expect(held()).toEqual([false, false, false, false]);
+  });
+
   it("keeps the others when one does not start, and tells why", async () => {
     const { engines } = standIn(({ dataDir }) => (dataDir.endsWith("g-quiz") ? Promise.reject(new Error("the disk is full")) : Promise.resolve()));
     await engines.follow([QUIZ, SHOP]);
@@ -120,7 +136,7 @@ describe("the engines of the groups", () => {
   it("stops them all, one that was still starting too, and starts no more", async () => {
     let go = (): void => {};
     const { engines, starts, running } = standIn(({ dataDir }) => (dataDir.endsWith("g-shop") ? new Promise((resolve) => (go = resolve)) : Promise.resolve()));
-    void engines.follow([QUIZ, SHOP, { id: "g-ios", name: "iOS" }]);
+    void engines.follow([QUIZ, SHOP, { id: "g-ios", name: "iOS", projects: [] }]);
     await vi.waitFor(() => expect(starts).toHaveLength(2));
     const stopped = engines.stop();
     await vi.waitFor(() => expect(running.size).toBe(0));

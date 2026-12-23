@@ -733,7 +733,7 @@ export function buildFirstmateSystemPrompt(
   // INF-3718: on Claude the first mate's tools exist only by their full
   // names, while everything it reads names them short; the crewmates'
   // sentence says how the two match. Antigravity names them its own way
-  // (`mcp_infinitary_<name>` on the program served now), so its sentence
+  // (`mcp_crew_<name>` on the program served now), so its sentence
   // points at the tool list rather than a spelling the program may change.
   if (commandsNote !== undefined) {
     const listed = `${inSeatCommands(prompt)}\n\n${commandsNote}`;

@@ -1,6 +1,104 @@
 // All that Crew knows of the engine: what it gives one to start, and what it may ask of one that runs. The engine's
 // entry (`engine/src/crewHost/entry.ts`) is typed by this file, and nothing else of either side crosses.
 
+/** Crew's words for the group's agents. The engine asks anew each time it serves them; neither may throw. */
+export type EngineTexts = {
+  /** Sections of the first mate's context, by name: whole at first and after its conversation folds, then when one changed. */
+  firstmate: () => Readonly<Record<string, string | undefined>>;
+  /** A section of every new crewmate's brief. */
+  crewmate: () => string | undefined;
+};
+
+/** Where the Owner's own words for a direction were heard, as the engine tells it. */
+export type EngineHeard = { from: "turn" | "card" | "crewmate-tab" | "standing" | "window"; card?: string; title?: string; task?: string };
+
+export type EngineReach =
+  | { to: "everywhere" }
+  | { to: "group" }
+  | { to: "first-mate" }
+  /** `path` is absolute; null for a project that is not there. */
+  | { to: "project"; path: string | null; name: string };
+
+/** A standing direction as Crew's files have it, for the engine's agents. */
+export type EngineDirection = {
+  /** Stays through a change made by the engine, and never names another direction later. */
+  id: string;
+  text: string;
+  reach: EngineReach;
+  isNew: boolean;
+  /** By Crew's own record; an approval that stands in the file alone has none. */
+  heard?: EngineHeard;
+  /** Another number whenever its words, reach or approval changed. */
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+  /** Newest first. */
+  history: { revision: number; op: "publish" | "revise"; text: string; reason: string; at: number; heard?: EngineHeard }[];
+};
+
+export type EngineDirectionChange = { reason: string; heard?: EngineHeard } & (
+  | { op: "add"; id?: string; text: string; reach: EngineReach }
+  | { op: "revise"; id: string; text: string; reach?: EngineReach }
+  | { op: "retire"; id: string }
+);
+
+/** Crew's standing directions for one group's engine. */
+export type EngineDirections = {
+  /** Read afresh; throws when a list cannot be read. */
+  read: () => EngineDirection[];
+  change: (change: EngineDirectionChange) => { id: string } | { refusal: string };
+  /** Hears that they may have changed, by whatever hand. */
+  onChange: (hear: () => void) => void;
+  /** What the first mate is told with them of how they are kept. */
+  words: string;
+};
+
+/** A lane that waits for the Owner after a restart: a crewmate's task, or `firstmate`. */
+export type WaitingLane = {
+  lane: string;
+  title?: string;
+  /** Crew stopped under its turn twice in a row: "Continue all" leaves it out, its own Continue does not. */
+  crashed: boolean;
+};
+
+/** What of a group's work waits for the Owner after a restart. Crew decides and remembers; the engine asks before it starts anything. */
+export type RestartHold = {
+  /** The engine starts, and these are its lanes: `firstmate`, and each task that is not closed. */
+  begin: (lanes: readonly string[]) => void;
+  holds: (lane: string) => boolean;
+  /** The Owner wrote to this one, or answered its card. */
+  release: (lane: string) => void;
+  attach: (engine: {
+    /** Sets going what was just released: one lane, or all. */
+    goOn: (lane?: string) => void;
+    waiting: () => WaitingLane[];
+  }) => void;
+};
+
+/** A task's approved work: the branch `branch` of the repository `repoDir`, which stands at `head`. */
+export type EngineWork = {
+  repoDir: string;
+  branch: string;
+  /** The branch it lands on, by name. */
+  into: string;
+  head: string;
+  /** The task's title. */
+  title?: string;
+  /** The whole commit message; without one Crew writes it. */
+  message?: string;
+};
+
+/** The version `head` is on main as the commit `sha`, whose one parent is `from`. */
+export type EngineLanded = { head: string; sha: string; from: string };
+
+/** Crew's hand in landing local work. */
+export type EngineLanding = {
+  /** Puts it on main as one commit, once however often it is asked. Rejects with the reason; then nothing changed. */
+  land: (work: EngineWork) => Promise<{ sha: string; from: string }>;
+  /** What landed so and is on main now. */
+  landed: (repoDir: string) => Promise<EngineLanded[]>;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -9,7 +107,14 @@ export type EngineStart = {
   claudeFolder: string;
   /** Crew's version. */
   version: string;
+  texts: EngineTexts;
+  /** Without it all work goes on by itself after a restart. */
+  restartHold?: RestartHold;
+  /** Lands local work; without it the engine merges as Infinitary does. */
+  landing?: EngineLanding;
   say: (words: string) => void;
+  /** Without them the engine keeps directions of its own. */
+  directions?: EngineDirections;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
 };

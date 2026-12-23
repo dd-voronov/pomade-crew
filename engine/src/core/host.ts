@@ -756,11 +756,15 @@ export type HostCapabilities = {
   processesGone?: (hear: (gone: ProcessGone) => void) => void;
   /** Opens an already-vetted url in the user's default browser. */
   openExternal: (url: string) => Promise<void>;
+  /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
+  readonly landing?: import("./workspace/hostLanding").HostLanding;
   /**
    * The folder the host keeps temporary files in, read when it is asked:
    * the app's own, which can differ from the system's. Absent, the system's.
    */
   temporaryDir?: () => string;
+  /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
+  readonly restartHold?: import("./restartHold").RestartHold;
   /**
    * Opens a sign-in's already-vetted page whose provider sends the browser
    * back to this computer's loopback address, at the port `to` names
@@ -968,8 +972,29 @@ export type HostCapabilities = {
    * Node. Absent, a file is set aside in the core's own process.
    */
   readonly setAsideProcess?: HostChildSpawner;
+  /** Absent, the agents are served the app's words alone. */
+  readonly agentTexts?: HostAgentTexts;
+  /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+  readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
   readonly folders?: FolderRules;
+};
+
+/**
+ * The host's own words for the agents, asked for each time they are served,
+ * so what the host reads from a file is never older than the turn. Neither
+ * may throw: a turn or a start would fail with it.
+ */
+export type HostAgentTexts = {
+  /**
+   * Saved facts of the first mate's context beside the app's own, by
+   * section: each goes whole into a complete context and again when its
+   * words change (`ContextDelivery`); undefined is an empty section. A
+   * section of the app's own name is not served.
+   */
+  firstmate?: () => Readonly<Record<string, string | undefined>>;
+  /** A section of every fresh crewmate's brief; undefined adds none. */
+  crewmate?: () => string | undefined;
 };
 
 /** A child process the core talks to by messages and may kill at any moment. */

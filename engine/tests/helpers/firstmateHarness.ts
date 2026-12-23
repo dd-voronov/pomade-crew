@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { z } from "zod";
 import { heardFromActor } from "../../src/core/dispatcher/catalogDispatch";
 import type { IntegrationBinding, IntegrationsService } from "../../src/core/integrations";
+import type { HostDirections } from "../../src/core/knowledge/hostDirections";
 import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
 import { CrewSupervisor } from "../../src/core/orchestrator/crewSupervisor";
 import { emoteMark } from "../../src/core/orchestrator/emoteMarks";
@@ -332,7 +333,10 @@ export function setup(
   options: {
     session?: FakeSession;
     computerVersions?: ConstructorParameters<typeof FirstmateAgent>[0]["computerVersions"];
+    hostSections?: ConstructorParameters<typeof FirstmateAgent>[0]["hostSections"];
     scheduler?: ConstructorParameters<typeof FirstmateAgent>[0]["scheduler"];
+    /** What a restart holds until the captain goes on with it; absent, nothing. */
+    restartHold?: ConstructorParameters<typeof FirstmateAgent>[0]["restartHold"];
     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
     checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
@@ -391,6 +395,8 @@ export function setup(
     silent?: boolean;
     /** Knowledge (docs/knowledge.md), in memory for this fixture. */
     knowledge?: boolean;
+    /** The host's own standing directions, in place of the collection's. */
+    directions?: HostDirections;
     /**
      * The crew reads the same knowledge, as the app's own crew does
      * (`startHomeCrew`): an override citing a direction reads it there.
@@ -431,6 +437,7 @@ export function setup(
     options.knowledge !== false
       ? new KnowledgeService({
           projects: { get: (id) => repos.get(id), list: () => repos.list() },
+          ...(options.directions ? { directions: options.directions } : {}),
         })
       : undefined;
   const supervisor = new CrewSupervisor({
@@ -493,6 +500,7 @@ export function setup(
     {
       paths,
       ...(options.computerVersions ? { computerVersions: options.computerVersions } : {}),
+      ...(options.hostSections ? { hostSections: options.hostSections } : {}),
       inbox: new InboxStore(db),
       settings,
       ...(options.appToolCommands ? { appToolCommands: options.appToolCommands } : {}),
@@ -530,6 +538,7 @@ export function setup(
       tasks,
       ...(knowledge ? { knowledge } : {}),
       ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+      ...(options.restartHold ? { restartHold: options.restartHold } : {}),
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),
       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),

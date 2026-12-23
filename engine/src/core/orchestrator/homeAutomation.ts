@@ -48,6 +48,7 @@ export function startHomeAutomation({
   repos,
   defaultBranchHead,
   offerAnswers,
+  held,
 }: {
   db: AppDatabase;
   decisions: DecisionModels;
@@ -77,6 +78,8 @@ export function startHomeAutomation({
   /** A repository folder's default-branch commit, fetched first when asked. */
   defaultBranchHead: (repoDir: string, fetch: boolean) => Promise<string>;
   offerAnswers?: Pick<OfferAnswers, "isDeclined">;
+  /** The rules wait with the first mate they wake (`RestartHold`). */
+  held?: () => boolean;
 }) {
   const scheduleStore = new ScheduleStore(db);
   // A reader over the usage ledger, whose one writer is `homeUsage`'s store.
@@ -97,6 +100,7 @@ export function startHomeAutomation({
     inbox,
     broadcastEvent,
     now,
+    ...(held ? { held } : {}),
     events: withTaskEvents(tasks, integrationEvents(integrations), supervisor.inPlaceWork.tagWaits),
     raise: (cardId) => void supervisor.cards.putOffs.raiseCard(cardId),
     // A hold's event rule ends its task's hold (docs/automation.md, "A rule that ends a hold").

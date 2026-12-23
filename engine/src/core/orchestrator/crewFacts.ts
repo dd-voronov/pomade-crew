@@ -616,11 +616,35 @@ export class CrewFacts {
   }
 
   /**
+   * What keeps a lane until the captain goes on with it: a restart the host
+   * holds it after (`RestartHold`), or, under such a host, the app's stop
+   * under its turn twice, which the first mate then cannot answer.
+   */
+  ownerHold(taskId: string): Extract<LaneHold, { kind: "owner" }> | undefined {
+    const hold = this.core.options.restartHold;
+    if (!hold) return undefined;
+    if (this.core.options.inbox.stuck(taskId)?.crashes !== undefined)
+      return { kind: "owner", crashed: true };
+    return hold.holds(taskId) ? { kind: "owner", crashed: false } : undefined;
+  }
+
+  /** The captain's own act on a lane ends what a restart holds there. */
+  captainActed(lane: string): void {
+    const hold = this.core.options.restartHold;
+    if (!hold?.holds(lane)) return;
+    hold.release(lane);
+    // An approval they gave before the restart waited with it.
+    if (this.core.options.tasks.get(lane)) this.core.settling.kept.goOn(lane);
+  }
+
+  /**
    * What holds the lane (`laneHeld`), or undefined when nothing does, so
    * steer_crewmate answers a kept message with its real hold. A cost limit
    * comes first: only the captain's answer on its card ends it.
    */
   laneHold(taskId: string): LaneHold | undefined {
+    const owner = this.ownerHold(taskId);
+    if (owner) return owner;
     const record = this.core.options.tasks.get(taskId);
     // The task, or a task above it, passed its cost limit: nothing starts
     // until the captain answers its card (docs/usage.md, "The cost limit").

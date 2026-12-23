@@ -132,6 +132,7 @@ export class FirstmateLane {
 
   private async drainInWords(): Promise<void> {
     if (this.host.disposed() || this.host.running()) return;
+    if (this.host.options.restartHold?.holds(FIRSTMATE_RECIPIENT)) return;
     const now = this.host.now();
     const rows = this.host.options.inbox.pending(FIRSTMATE_RECIPIENT, now, { limit: 20 });
     const oldest = rows[0];
@@ -234,7 +235,7 @@ export class FirstmateLane {
           : undefined,
       )
       .find((typed) => typed !== undefined && typed.cardId === aboutCardId);
-    const unavailable = this.host.options.knowledge?.availability();
+    const unavailable = this.host.options.knowledge?.directionsAvailability();
     if (unavailable?.state === "unavailable") {
       if (!this.directionsBlocked) {
         this.host.options.broadcastEvent({

@@ -1,5 +1,5 @@
 diff --git a/src/core/host.ts b/src/core/host.ts
-index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..dd644f2f6195a3bae69586cf19a2f698d07795d7 100644
+index e6adc7ef5ad2ede3bd6590f69e2032f7d2935be3..4671c63477e84c1e62e48a4147f125dc29d68ef2 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
@@ -10,20 +10,20 @@ index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..dd644f2f6195a3bae69586cf19a2f698
  /**
   * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
   * sections 1.6 and 4.5).
-@@ -955,6 +956,8 @@ export type HostCapabilities = {
-    * Node. Absent, a file is set aside in the core's own process.
-    */
-   readonly setAsideProcess?: HostChildSpawner;
+@@ -963,6 +964,8 @@ export type HostCapabilities = {
+   readonly agentTexts?: HostAgentTexts;
+   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+   readonly directions?: import("./knowledge/hostDirections").HostDirections;
 +  /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
 +  readonly folders?: FolderRules;
  };
  
- /** A child process the core talks to by messages and may kill at any moment. */
+ /**
 diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
-index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..63a92d803ecc622850ed5b9b90f2b75d46a1d246 100644
+index 69ec1616996a8209ee6de041bb620c0b80940853..bd35d8f2c6e09dbdf4ad5215fd7c395a36592d58 100644
 --- a/src/core/orchestrator/crewFacts.ts
 +++ b/src/core/orchestrator/crewFacts.ts
-@@ -937,7 +937,7 @@ export class CrewFacts {
+@@ -961,7 +961,7 @@ export class CrewFacts {
        // saying "local-only" here would be a posture the Firstmate could
        // act on. The brief omits the line for the same reason.
        const delivery =
@@ -101,10 +101,10 @@ index 0514ecd08950fd237026ce5e1d1ab342d81288a2..0301ab29d35d3aa2e7164a6b703a14a5
    const books = options.runbooks?.list({ kept: true });
    if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";
 diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
-index 3eeef9f9963ce3efef67ae1c55b0583b257d2681..404aeef4d4827edb13b79cd781f23cb67fbf16af 100644
+index bb761f5c9263a6adfcfa197def0ccac856ab49f2..5b29d7135f35873cd1b7ecce406867a926a5c66b 100644
 --- a/src/core/orchestrator/firstmateContext.ts
 +++ b/src/core/orchestrator/firstmateContext.ts
-@@ -853,6 +853,11 @@ export class FirstmateContext {
+@@ -857,6 +857,11 @@ export class FirstmateContext {
              ...this.placesFact(repo),
              ...(repo.kind === "personal"
                ? { delivery: "builds in place" }
@@ -361,10 +361,10 @@ index 0000000000000000000000000000000000000000..90f2b9c4bbef65f0122f807551dc8237
 +});
 diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b16407afed94229dab6235e5086a215048fbbed
+index 0000000000000000000000000000000000000000..1ec441a17eb06103480c44e7de5feb17fce14cef
 --- /dev/null
 +++ b/src/core/orchestrator/folderProjectWork.ts
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,138 @@
 +import { existsSync, realpathSync } from "node:fs";
 +import { dirname } from "node:path";
 +import { type PlacementWait, placementFolderWait } from "@shared/placement";
@@ -487,8 +487,13 @@ index 0000000000000000000000000000000000000000..9b16407afed94229dab6235e5086a215
 +  if (declared?.finished !== true || declared.needsFirstmate) return;
 +  const record = core.options.tasks.get(task.id);
 +  if (!record || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
-+  const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
-+  if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
++  try {
++    const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
++    if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
++  } catch (caught) {
++    // Nobody waits for this answer, so a throw here would end the process.
++    console.warn(`[crew] ${record.key || record.id} could not close:`, caught);
++  }
 +}
 +
 +/** The crewmate's own git finds no repository above the folder either. */
@@ -499,10 +504,10 @@ index 0000000000000000000000000000000000000000..9b16407afed94229dab6235e5086a215
 +  };
 +}
 diff --git a/src/core/orchestrator/homeAutomation.ts b/src/core/orchestrator/homeAutomation.ts
-index ad5d25a5840aa9b66b2d9b62651da7528626c3e0..a14f52291b0c441e97281d82fcbaa7a746ef5fdc 100644
+index 3bd1332363800f03f725dcc0bcf84c7356a096f5..857815491ef1c8a387a982d1dfb4ce87321f4458 100644
 --- a/src/core/orchestrator/homeAutomation.ts
 +++ b/src/core/orchestrator/homeAutomation.ts
-@@ -129,7 +129,7 @@ export function startHomeAutomation({
+@@ -133,7 +133,7 @@ export function startHomeAutomation({
    const changes = new ChangeStore(db);
    projectFiles = new ProjectFileRules({
      scheduler,
@@ -656,7 +661,7 @@ index b34509015f80c3302bcd5dd68085c9c42e9b1073..c6d548a1bfd4424bab1ccc79614ac8b8
    for (const [repoDir, repoName] of repoDirs) {
      for (const { branch, taskId } of await core.options.workspace.listTaskBranches(repoDir)) {
 diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
-index a72542afa22735bc642d3566a49ab1455c713589..a059b3343d582a5124ad31410687b089cfe49a3e 100644
+index 9910b54659ff5fc96042d4f96aa28c536a90a5c3..84a4d74b234027e58041bd966a3dd213ac74ccba 100644
 --- a/src/core/orchestrator/starts.ts
 +++ b/src/core/orchestrator/starts.ts
 @@ -42,6 +42,7 @@ import type { CrewCore } from "./crewCore";
@@ -680,7 +685,7 @@ index a72542afa22735bc642d3566a49ab1455c713589..a059b3343d582a5124ad31410687b089
        // Folder work (INF-567) is the first mate's intent, told the folder.
        if (isFolderWork(shape.in_place)) {
          return record.intent
-@@ -1231,6 +1236,7 @@ export class CrewStarts {
+@@ -1234,6 +1239,7 @@ export class CrewStarts {
      if (assignedToFirstmate(record))
        return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
      if (heldForGo(this.core, record, options.requested)) return;
@@ -688,7 +693,7 @@ index a72542afa22735bc642d3566a49ab1455c713589..a059b3343d582a5124ad31410687b089
      // A start that lost a computer it needs waits for that computer to be
      // back, and its next start is a recovery nobody needs to hear of
      // (INF-5142 part 4). One whose computer is gone from the list waits no more.
-@@ -1285,6 +1291,9 @@ export class CrewStarts {
+@@ -1288,6 +1294,9 @@ export class CrewStarts {
        if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
        // Nor for one whose source's work is still on its way home.
        if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
@@ -698,7 +703,7 @@ index a72542afa22735bc642d3566a49ab1455c713589..a059b3343d582a5124ad31410687b089
        const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
        // The captain's pictures its brief will carry: a model that takes text only is skipped.
        const images = briefCarriesPictures(
-@@ -1463,6 +1472,7 @@ export class CrewStarts {
+@@ -1466,6 +1475,7 @@ export class CrewStarts {
        // again once a matching tag holds its merged work.
        const standing = this.core.options.tasks.get(taskId);
        if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
@@ -1047,7 +1052,7 @@ index 0370849b3e33d037ece21d44c2c31037e25eb9b6..da59d50d3b3d3f9ff72a34847ce5ff10
      .optional(),
  });
 diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
-index cd3536d4e369d6a28ad3373e336a01a9fd132959..eea7293792ac33b8f9b7b768e1dc316d4aed039a 100644
+index 53f700c8e7de1f27e476ecb7fc69746eb83f7804..da32e9a1ea478e3ce5b34d382c1c1e063987cb7e 100644
 --- a/tests/helpers/crewHarness.ts
 +++ b/tests/helpers/crewHarness.ts
 @@ -407,6 +407,8 @@ export type SetupExtras = {
@@ -1059,7 +1064,7 @@ index cd3536d4e369d6a28ad3373e336a01a9fd132959..eea7293792ac33b8f9b7b768e1dc316d
    /** Each task's own browser (docs/task-browser.md). */
    browsers?: CrewSupervisorOptions["browsers"];
    /** The task channel; a stand-in that grants a key path when the app has browsers, or this one whenever given. */
-@@ -584,7 +586,11 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+@@ -586,7 +588,11 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
    });
    const db = openInMemoryDatabase();
    const clock = extras.now ? { now: extras.now } : {};

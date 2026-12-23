@@ -67,7 +67,7 @@ describe("the project a freeze's fix goes to", () => {
     ["crew-apps", "infinitary"],
   ])("matches %s over %s when it is the active release source", (active, inactive) => {
     const other = project("other", `https://github.com/infinitary-labs/${inactive}`);
-    const own = project("inf", `git@github.com:Crew-Labs/${active}.git`);
+    const own = project("inf", `git@github.com:Infinitary-Labs/${active}.git`);
     const repository = `infinitary-labs/${active}`;
     expect(infinitaryProject([other, own], repository)).toBe(own);
     expect(infinitaryProject([other], repository)).toBeUndefined();

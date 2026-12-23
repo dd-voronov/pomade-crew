@@ -83,7 +83,8 @@ export const startEngine: StartEngine = async ({
     );
   });
   const { services, events, dispatch } = core;
-  pages?.up();
+  // A page wakes its crewmate, which is opened on its own model only once the account's models were read.
+  if (pages) void own.run(() => services.servedModels.refreshAll()).then(pages.up, pages.up);
   own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
   const unlook = events.subscribe((channel) => {
     if (channel === "inf:models:changed") own.run(() => choice?.look());
@@ -119,6 +120,7 @@ export const startEngine: StartEngine = async ({
       unlook();
       choice?.stop();
       noMoreWork?.();
+      pages?.down();
       return own.run(() => core.dispose());
     },
   };

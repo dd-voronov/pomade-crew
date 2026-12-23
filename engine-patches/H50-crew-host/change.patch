@@ -76,10 +76,10 @@ index 0000000000000000000000000000000000000000..02e646614b48cd3c28cea131e12c5560
 +}
 diff --git a/src/crewHost/browserPages.test.ts b/src/crewHost/browserPages.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..870ea06c2add4328d21aa2472d8f668d15ebb323
+index 0000000000000000000000000000000000000000..ceec5eeb63e05c060a12786d7b62e6ffc440b842
 --- /dev/null
 +++ b/src/crewHost/browserPages.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,53 @@
 +import type { BrowserPagesNews } from "@core/browser/hostPages";
 +import { expect, it, vi } from "vitest";
 +import type { EngineBrowserNews, EngineBrowsers } from "../../../src/engine/browsers";
@@ -92,7 +92,7 @@ index 0000000000000000000000000000000000000000..870ea06c2add4328d21aa2472d8f668d
 +    attach: vi.fn((news: EngineBrowserNews) => void (told = news)),
 +  } as unknown as EngineBrowsers;
 +  let inside = false;
-+  const { pages, up } = crewPages(browsers, (work) => {
++  const { pages, up, down } = crewPages(browsers, (work) => {
 +    inside = true;
 +    try {
 +      return work();
@@ -122,6 +122,9 @@ index 0000000000000000000000000000000000000000..870ea06c2add4328d21aa2472d8f668d
 +    ["unanswered", true],
 +  ]);
 +  expect(told?.isOpen("t1")).toBe(true);
++  down();
++  expect(() => told?.returned("t1", { site: "quiz.example", once: "pomade:4" })).toThrow();
++  expect(heard).toHaveLength(4);
 +});
 +
 +it("hands the core Crew's pages, and none when Crew has none", () => {
@@ -132,22 +135,28 @@ index 0000000000000000000000000000000000000000..870ea06c2add4328d21aa2472d8f668d
 +});
 diff --git a/src/crewHost/browserPages.ts b/src/crewHost/browserPages.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..74fae303bda0d2820bfffccaec06291994d00c08
+index 0000000000000000000000000000000000000000..549a17eaee52ba29a8d018434734ddab8f65495d
 --- /dev/null
 +++ b/src/crewHost/browserPages.ts
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,45 @@
 +import type { HostBrowserPages } from "@core/browser/hostPages";
 +import type { EngineBrowsers } from "../../../src/engine/browsers";
 +
 +/**
 + * Crew's pages as the core's host has them. What Crew says of them is heard
 + * once the core is up, inside it: a wake that came earlier finds its card.
++ * From `down` on each is refused, so Crew keeps the wake for the next start.
 + */
 +export function crewPages(
 +  browsers: EngineBrowsers,
 +  inCore: <T>(work: () => T) => T,
-+): { pages: HostBrowserPages; up: () => void } {
++): { pages: HostBrowserPages; up: () => void; down: () => void } {
 +  let attach: (() => void) | undefined;
++  let ended = false;
++  const hear = <T>(work: () => T): T => {
++    if (ended) throw new Error("the engine ends");
++    return inCore(work);
++  };
 +  return {
 +    pages: {
 +      run: (task, op, input) => browsers.run(task, op, input),
@@ -161,15 +170,18 @@ index 0000000000000000000000000000000000000000..74fae303bda0d2820bfffccaec062919
 +      attach: (news) => {
 +        attach = () =>
 +          browsers.attach({
-+            changed: (...now) => inCore(() => news.changed(...now)),
-+            returned: (...back) => inCore(() => news.returned(...back)),
-+            slotFree: (...free) => inCore(() => news.slotFree(...free)),
-+            unanswered: (...page) => inCore(() => news.unanswered(...page)),
-+            isOpen: (task) => inCore(() => news.isOpen(task)),
++            changed: (...now) => hear(() => news.changed(...now)),
++            returned: (...back) => hear(() => news.returned(...back)),
++            slotFree: (...free) => hear(() => news.slotFree(...free)),
++            unanswered: (...page) => hear(() => news.unanswered(...page)),
++            isOpen: (task) => hear(() => news.isOpen(task)),
 +          });
 +      },
 +    },
 +    up: () => attach?.(),
++    down: () => {
++      ended = true;
++    },
 +  };
 +}
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
@@ -282,10 +294,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f35915332ea3d2bbfa16b250ff3a50ca0f3b96e7
+index 0000000000000000000000000000000000000000..fd908b4cf64a23d9050399a04fd06f59de1fb59d
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,109 @@
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -364,7 +376,8 @@ index 0000000000000000000000000000000000000000..f35915332ea3d2bbfa16b250ff3a50ca
 +    );
 +  });
 +  const { services, events, dispatch } = core;
-+  pages?.up();
++  // A page wakes its crewmate, which is opened on its own model only once the account's models were read.
++  if (pages) void own.run(() => services.servedModels.refreshAll()).then(pages.up, pages.up);
 +  own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
 +  const unlook = events.subscribe((channel) => {
 +    if (channel === "inf:models:changed") own.run(() => choice?.look());
@@ -389,6 +402,7 @@ index 0000000000000000000000000000000000000000..f35915332ea3d2bbfa16b250ff3a50ca
 +      unlook();
 +      choice?.stop();
 +      noMoreWork?.();
++      pages?.down();
 +      return own.run(() => core.dispose());
 +    },
 +  };

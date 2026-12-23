@@ -10,7 +10,7 @@ it("tells the core of its pages once it is up, and inside it", () => {
     attach: vi.fn((news: EngineBrowserNews) => void (told = news)),
   } as unknown as EngineBrowsers;
   let inside = false;
-  const { pages, up } = crewPages(browsers, (work) => {
+  const { pages, up, down } = crewPages(browsers, (work) => {
     inside = true;
     try {
       return work();
@@ -40,6 +40,9 @@ it("tells the core of its pages once it is up, and inside it", () => {
     ["unanswered", true],
   ]);
   expect(told?.isOpen("t1")).toBe(true);
+  down();
+  expect(() => told?.returned("t1", { site: "quiz.example", once: "pomade:4" })).toThrow();
+  expect(heard).toHaveLength(4);
 });
 
 it("hands the core Crew's pages, and none when Crew has none", () => {

@@ -10,9 +10,12 @@ import type { HostClient } from "pomade-kit/sdk";
 import { APP_VERSION } from "../../app.ts";
 import { ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
 import type { StartEngine } from "../../engine/contract.ts";
+import type { Group } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
+import { groupDocuments } from "../groupDocuments.ts";
 import { enginesOf } from "./engines.ts";
+import { groupTexts } from "./groupTexts.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
@@ -22,11 +25,23 @@ const STOP_WITHIN_MS = 2500;
 
 export function startOwn(root: string, say: (words: string) => void): void {
   const load = async (): Promise<StartEngine> => ((await import(/* @vite-ignore */ ENTRY)) as { startEngine: StartEngine }).startEngine;
-  const engines = enginesOf({ workspace: realpathSync(root), version: APP_VERSION, load, say });
+  const workspace = realpathSync(root);
+  const documents = groupDocuments(workspace);
+  const engines = enginesOf({ workspace, version: APP_VERSION, load, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), say });
+  /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
+  const withDocuments = (groups: readonly Group[]): readonly Group[] => {
+    for (const group of groups)
+      try {
+        documents.make(group);
+      } catch (error) {
+        say(`${group.name}: its GROUP.md was not made: ${String(error)}`);
+      }
+    return groups;
+  };
   const follow = (host: Pick<HostClient, "project">): void => {
     host.project
       .list()
-      .then((listed) => engines.follow(groupList(listed).groups))
+      .then((listed) => engines.follow(withDocuments(groupList(listed).groups)))
       .catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
   };
   const pomade = stayConnected(

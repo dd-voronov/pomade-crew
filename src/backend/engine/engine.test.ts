@@ -63,7 +63,7 @@ describe("the engines of the groups", () => {
       return { facts: () => FACTS, ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
-    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, say }) };
+    return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say }) };
   };
 
   it("loads no engine code while there is no group", async () => {
@@ -79,6 +79,7 @@ describe("the engines of the groups", () => {
     const data = join(workspace, "Apps/pomade-crew/engine");
     expect(starts.map(({ dataDir }) => dataDir)).toEqual([join(data, "g-quiz"), join(data, "g-shop")]);
     expect(new Set(starts.map(({ claudeFolder }) => claudeFolder))).toEqual(new Set([join(workspace, "Agents/Crew-agent")]));
+    expect(starts.map(({ texts }) => texts.crewmate())).toEqual(["g-quiz", "g-shop"]);
     expect(load).toHaveBeenCalledTimes(1);
     expect(readFileSync(join(data, ".gitignore"), "utf8")).toBe("*\n");
     expect(engines.states()).toEqual([

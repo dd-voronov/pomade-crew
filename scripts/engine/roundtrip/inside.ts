@@ -48,8 +48,13 @@ writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.ex
 process.env.INFINITARY_CLAUDE_CLI = standIn;
 seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
 const answerOf = crewScript();
+/** Which group's document reached whom, and at which wording. */
+const told = new Set<string>();
+const documentOf = (group: string, wording: string): string => `The ${wording} document of ${group}.`;
+let wording = "first";
 api.answer((request, res) => {
   const answer = answerOf(request);
+  for (const about of ["first", "second"]) if (JSON.stringify(request.body.messages ?? "").includes(documentOf("g-one", about))) told.add(`${answer.role}: ${about}`);
   appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
   if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
   beginAnthropicStream(res, 42, request.n);
@@ -62,7 +67,7 @@ say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
 const engines: Engine[] = [];
 for (const group of ["g-one", "g-two", "g-three"]) {
   const at = Date.now();
-  engines.push(await startEngine({ dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", say: (words) => say(`${group}: ${words}`) }));
+  engines.push(await startEngine({ dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", texts: { firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }, say: (words) => say(`${group}: ${words}`) }));
   say(`${group} started in ${((Date.now() - at) / 1000).toFixed(2)} s; ${megabytes(process.memoryUsage().rss)} MB in all`);
 }
 const [one, two, three] = engines as [Engine, Engine, Engine];
@@ -107,6 +112,10 @@ if (merge) {
   // One wait too long is enough to know: what comes after it is not waited for.
   if (await until("main has the line, once", 25, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`)) await until("the task is closed", 10, () => one.facts().openTasks === 0);
 }
+expect("the first mate and the crewmate were given their group's document", told.has("first mate: first") && told.has("crewmate: first"));
+wording = "second";
+await one.ask("inf:converse", ["Thank you."]);
+await until("the first mate is given the document's new words", 25, () => told.has("first mate: second"));
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);
 const programs = execFileSync("ps", ["-axo", "ppid=,rss=,command="], { encoding: "utf8" }).split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => found?.[1] === String(process.pid));

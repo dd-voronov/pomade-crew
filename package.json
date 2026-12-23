@@ -1,6 +1,6 @@
 {
   "name": "pomade-crew",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Crew — the Pomade app that runs work hands-off: first mates, team leads and crewmates",
   "private": true,
   "license": "MIT",
@@ -22,7 +22,7 @@
     "process:pages": "CREW_WRITE_PAGES=1 vitest run src/process/pages"
   },
   "dependencies": {
-    "pomade-kit": "github:dd-voronov/pomade-kit#626fadeb0d430566b47cac70f43e3cdf7d83efbb",
+    "pomade-kit": "github:dd-voronov/pomade-kit#v0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1419,7 +1419,9 @@ export class WorkspaceService {
     const tips = await workTips(workspace);
     const tip = tips[0];
     const dirty =
-      cwd && existsSync(cwd) ? (await git(cwd, ["status", "--porcelain"])) !== "" : false;
+      cwd && existsSync(cwd)
+        ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
+        : false;
     if (!tip) return null;
     const integrationRefs = await this.mergedRefs(
       workspace,

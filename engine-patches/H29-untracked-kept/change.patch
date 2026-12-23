@@ -1,0 +1,78 @@
+diff --git a/src/core/workspace/keptUntracked.git.test.ts b/src/core/workspace/keptUntracked.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8162960f7c23f6e1673f6c3e1bc75ab67c58916f
+--- /dev/null
++++ b/src/core/workspace/keptUntracked.git.test.ts
+@@ -0,0 +1,44 @@
++/**
++ * What an ended task leaves uncommitted is kept whole, also in a project
++ * whose git is told not to look for untracked files.
++ */
++import { existsSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { expect, it, vi } from "vitest";
++import { service } from "../../../tests/helpers/workspaceServices";
++import { git } from "./git";
++import { keptRefFor, WorkspaceService } from "./workspaceService";
++
++vi.setConfig({ testTimeout: 20_000 });
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++it("keeps commits, edits, removals and untracked files, and removes the copy", async () => {
++  const { paths } = await service();
++  const workspace = new WorkspaceService(paths, { pool: false });
++  const task = await workspace.createTaskWorktree("kept1111");
++  await git(task.repoDir, ["config", "status.showUntrackedFiles", "no"]);
++  const write = (file: string, text: string) => writeFileSync(join(task.cwd, file), text);
++  for (const file of ["timer.txt", "old.txt"]) write(file, "first\n");
++  await git(task.cwd, ["add", "-A"]);
++  await git(task.cwd, ["commit", "-m", "feat: a timer"]);
++  const commit = await git(task.cwd, ["rev-parse", "HEAD"]);
++  // The same with untracked files alone: git's own status shows none of them here.
++  write("only.txt", "untracked\n");
++  expect((await workspace.taskWorkStatus(task)).dirty).toBe(true);
++  write("timer.txt", "second\n");
++  rmSync(join(task.cwd, "old.txt"));
++
++  expect(await workspace.retireTaskWorktree(task)).toMatchObject({
++    outcome: "removed",
++    kept: { ref: keptRefFor("kept1111"), dirty: true, unlandedCommits: 1 },
++  });
++  expect(existsSync(task.cwd)).toBe(false);
++  const kept = keptRefFor("kept1111");
++  expect(await git(task.repoDir, ["show", `${kept}:timer.txt`])).toBe("second");
++  expect(await git(task.repoDir, ["show", `${kept}:only.txt`])).toBe("untracked");
++  expect(await git(task.repoDir, ["ls-tree", "--name-only", kept, "old.txt"])).toBe("");
++  expect(await git(task.repoDir, ["show", `${kept}^:timer.txt`])).toBe("first");
++  expect(await git(task.repoDir, ["rev-parse", `${kept}^`])).toBe(commit);
++});
+diff --git a/src/core/workspace/unmergedWork.ts b/src/core/workspace/unmergedWork.ts
+index 7b342c1d1b34cd0d2025dd57fa0b6f97a6447a60..6eedcef36e2255d22836e0b577a0d73a8f300e2d 100644
+--- a/src/core/workspace/unmergedWork.ts
++++ b/src/core/workspace/unmergedWork.ts
+@@ -49,7 +49,7 @@ export async function unmergedWork(
+     // No folder is no working copy here: `git -C ""` would read the
+     // process's own folder instead.
+     if (!copy.cwd) throw new Error(`The task has no working copy on ${HERE.this}.`);
+-    dirty = (await git(copy.cwd, ["status", "--porcelain"])) !== "";
++    dirty = (await git(copy.cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== "";
+   } catch (caught) {
+     if (strict) throw caught;
+   }
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index 154d78eed865b7c2a65bb3891e486886d3cb6a31..12ce2817f717722fae646e554799d5c624cb7774 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -1419,7 +1419,9 @@ export class WorkspaceService {
+     const tips = await workTips(workspace);
+     const tip = tips[0];
+     const dirty =
+-      cwd && existsSync(cwd) ? (await git(cwd, ["status", "--porcelain"])) !== "" : false;
++      cwd && existsSync(cwd)
++        ? (await git(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== ""
++        : false;
+     if (!tip) return null;
+     const integrationRefs = await this.mergedRefs(
+       workspace,

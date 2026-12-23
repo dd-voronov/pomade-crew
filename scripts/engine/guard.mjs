@@ -2,7 +2,7 @@
 // all worktrees, and an end to a run whose processes together, or the machine, pass a limit.
 
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -17,6 +17,8 @@ const CRITICAL = 4;
 const LOOK_EVERY_MS = 1000;
 
 const LOCK = join(tmpdir(), "crew-engine-run.lock");
+/** A file for each run of a few seconds that waits, named by its process: the others let it go first. */
+const QUICK = join(tmpdir(), "crew-engine-run.quick");
 /** One line for each run, of every session that takes the lock: how long it waited, ran and what it held. */
 const LOG = join(tmpdir(), "heavy-runs.jsonl");
 
@@ -45,6 +47,14 @@ function holder() {
   }
 }
 
+function quickOnesWait() {
+  try {
+    return readdirSync(QUICK).some((pid) => Number(pid) !== process.pid && alive(Number(pid)));
+  } catch {
+    return false;
+  }
+}
+
 /** How long the turn must have been free before a run that lets others go first takes it: longer than others take to see it. */
 const LET_GO_FIRST_MS = 5000;
 /** How long it lets others go first; then it takes its turn like any other run. */
@@ -52,9 +62,25 @@ const LET_GO_FIRST_FOR_MS = 15 * 60_000;
 
 /**
  * Waits until no other run is under way, then holds the turn until `done`. With CREW_RUN_LETS_GO_FIRST set, as by the
- * suite for each of its parts, every run that waits goes before this one, for a quarter of an hour.
+ * suite for each of its parts, every run that waits goes before this one, for a quarter of an hour. A `quick` run goes
+ * before all that are not.
  */
-async function takeTurn() {
+async function takeTurn(quick) {
+  const mark = join(QUICK, String(process.pid));
+  if (!quick) return waitForTurn(quick);
+  mkdirSync(QUICK, { recursive: true });
+  writeFileSync(mark, "");
+  const forget = () => rmSync(mark, { force: true });
+  process.on("exit", forget);
+  try {
+    return await waitForTurn(quick);
+  } finally {
+    process.off("exit", forget);
+    forget();
+  }
+}
+
+async function waitForTurn(quick) {
   const letsGoFirst = Boolean(process.env.CREW_RUN_LETS_GO_FIRST);
   const asked = Date.now();
   let freeSince = asked;
@@ -68,6 +94,10 @@ async function takeTurn() {
         await sleep(LOOK_EVERY_MS / 2);
         continue;
       }
+    }
+    if (!quick && quickOnesWait()) {
+      await sleep(LOOK_EVERY_MS / 2);
+      continue;
     }
     try {
       mkdirSync(LOCK);
@@ -85,7 +115,7 @@ async function takeTurn() {
     }
     if (!told) console.error(`waiting for another engine run (process ${pid ?? "unknown"})`);
     told = true;
-    await sleep(LOOK_EVERY_MS);
+    await sleep(quick ? LOOK_EVERY_MS / 4 : LOOK_EVERY_MS);
   }
 }
 
@@ -179,8 +209,11 @@ function nameOf(program, args) {
   return [basename(what), ...rest].join(" ").slice(0, 120);
 }
 
-/** Runs a heavy program when its turn comes, under the limits, and gives its exit code; 1 when it was ended. */
-export async function runGuarded(program, args, options, limits) {
+/**
+ * Runs a heavy program when its turn comes, under the limits, and gives its exit code; 1 when it was ended. `quick` is
+ * for one that takes a few seconds: it waits for the run under way and for no other.
+ */
+export async function runGuarded(program, args, options, { quick = false, ...limits } = {}) {
   const run = {
     asked: new Date().toISOString(),
     started: null,
@@ -207,7 +240,7 @@ export async function runGuarded(program, args, options, limits) {
   };
   process.on("exit", finish);
   try {
-    const turn = await takeTurn();
+    const turn = await takeTurn(quick);
     stopWaiting();
     try {
       run.started = new Date().toISOString();

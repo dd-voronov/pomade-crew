@@ -34,7 +34,8 @@ Merge on its card → backend → the crewmate ends (agentTabs.close) → the me
 | `report-<n>.md` | a report with what it declares, whole, for reading; the history has the same as data |
 
 The files are the truth and travel with the workspace. Only the backend writes them
-(`src/backend/taskFiles.ts`).
+(`src/backend/taskFiles.ts`). Of a crew that works in Crew's own sessions they are written from its engine's database
+([its files](../ARCHITECTURE.md#cards-and-tasks-as-files)); such a record has `own`, and the index passes it by.
 
 **The record** (`src/tasks/record.ts`) has Infinitary's field names, those Crew has something behind:
 
@@ -44,6 +45,7 @@ The files are the truth and travel with the workspace. Only the backend writes t
 | `id`, `key`, `seq` | eight hex characters; the project's key and the task's number in it, `QUIZ-3`; the number |
 | `projectId`, `title`, `ticket?` | the ticket is the Owner's, as the project names it |
 | `groupId?`, `inFolder?` | the group it was started for, or filed in while nobody has started it; it works in the project's folder itself ([groups](groups.md)) |
+| `own?` | `true` for a task of the crew's own sessions |
 | `intent` | `goal`, `userWords`, `constraints?`, `deliveryNote?` |
 | `shortTitle?` | up to three words |
 | `resultSchema?` | the JSON Schema a report's `result` must fit |

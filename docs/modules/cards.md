@@ -28,6 +28,9 @@ it. `<owner>` is `project-<id>` or `__workspace__`. The files are the truth and 
 one module that imports `pomade-kit/cards/node`. Lint refuses that import elsewhere, and any import of the
 backend's modules from the command, the UI or `src/cards/`.
 
+A card of a crew that works in Crew's own sessions is written from its engine's database
+([its files](../ARCHITECTURE.md#cards-and-tasks-as-files)); its `session` is `<group>/<lane>`, and the index passes it by.
+
 Beside it are also the Owner's reviews, `<card-id>.reviews.<mac>.jsonl`, a file a Mac ("The times of a card"). The index
 and the watch pass them by.
 

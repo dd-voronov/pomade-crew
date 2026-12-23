@@ -75,7 +75,7 @@ export function claudeClientSpawn(input: {
       stdio: ["pipe", "pipe", "pipe"],
     });
     input.exit?.watch(child);
-    tellHostOf(child);
+    tellHostOf(child, options.args);
     if (input.owner !== undefined && child.pid) {
       const release = processRoots.add(child.pid, input.owner, true);
       child.once("exit", release);

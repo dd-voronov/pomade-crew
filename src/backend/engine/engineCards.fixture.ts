@@ -5,9 +5,11 @@ import type { AccountState } from "../../engine/api.ts";
 import type { Engine, EngineCardTask, EngineClosedCard, LaneHeld, WaitingLane } from "../../engine/contract.ts";
 import type { EngineCard, EngineMessage, EnginePast } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
+import { NO_SESSIONS } from "./sessions.fixture.ts";
 import type { EngineTaskWhole } from "./taskShapes.ts";
 
 export const NO_CARDS: Engine["cards"] = { closed: () => [], whole: () => undefined, taskOf: () => undefined };
+export const NO_RECORDS: Engine["records"] = { tasks: () => [], task: () => undefined, cards: () => [], onChange: () => () => {} };
 
 /** A quarter past nine. */
 export const AT = 1_790_000_000_000;
@@ -113,9 +115,12 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
           whole: (id) => fake.closed.find((each) => each.id === id),
           taskOf: (id) => fake.tasks[id],
         },
+        records: NO_RECORDS,
+        sessions: NO_SESSIONS,
       },
       waiting: () => fake.waiting,
       projectOf: (repoId) => ({ "r-shop": "p-shop", "r-quiz": "p-quiz" })[repoId],
+      pidsOf: () => [],
       data: `Apps/pomade-crew/engine/${groupId}/.pomade/data`,
       goOn: (lane) => {
         fake.held.push(["on", lane]);

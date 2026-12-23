@@ -116,7 +116,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`; `sessionApi.ts` for the session view) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -170,8 +170,9 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 
 | Apart | `terminals` | `own` |
 |---|---|---|
-| tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine |
-| the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine |
+| tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/tasks/` |
+| the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/cards/` |
+| what the Agents app hears of the crew's sessions | from `src/backend/provider/` | from `sessionReports.ts` |
 | the first mate's conversations and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
 | who is held, and work that waits for its turn | `holds.json`, `folder-queue.json` | `crew-restart.json` in the engine's data |
 | answers and messages on their way, presses not finished | the app's state | the engine, `engine-card-presses.json` |
@@ -183,7 +184,11 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 The number on a group's row, the notices and the badge are made from the cards of the way that is on; at its first connection it
 sets every group's number and takes back the other's notices.
 
-A card file is of the terminals' crew when its owner is a group, or when it names a task (`terminalsCrew.ts`); with `own` it is as
+A file's place says whose it is: all below `Apps/pomade-crew/own-sessions/` is the engines', and the terminals' crew reads nothing
+there (`ownFolders.ts`). So a key such as SHOP-12 may be on both sides. Only the way that is on reports to the Agents app, which
+takes the sessions Crew reported as running for ended when Crew's backend stops.
+
+A card file in `Apps/pomade-crew/cards/` is of the terminals' crew when its owner is a group, or when it names a task (`terminalsCrew.ts`); with `own` it is as
 if it were not there. A page left open on a card or a task of the way that is off says that it is kept (`off` in the answer
 `missing`), and a session's page the same.
 
@@ -245,6 +250,35 @@ its own store alone. An agent of the terminals' crew is refused ("Both ways side
 - **After a restart** the bar of `src/ui/mate/CutOff.tsx` stands on the first mate's screen and, for that project's crewmates alone, in
   the side panel.
 - **Not told by the engine:** how full a crewmate's context is, and how long the Owner had its cards open. The task card says so.
+
+### Cards and tasks as files
+
+The engine's database is the truth, and `src/backend/engine/files.ts` writes from it, right after each save, files of the shapes a crew in
+terminals has, in a folder of their own, `Apps/pomade-crew/own-sessions/`: `tasks/<owner>/<key>-<id>/` with `task.json`,
+`history.jsonl` and `brief.md`, and in `cards/<owner>/` the card, its thread and its pictures. `taskFileShapes.ts` and `cardFileShapes.ts` make them,
+from the engine's saved records (patch `H81`) and the shapes the screens read.
+
+- **They are never read back as commands.** A file that was deleted or changed by hand is written again at the engine's next
+  start, when all are compared, and at its task's or card's next change.
+- **Nothing of the engine waits for the disk.** What is due is noted by its name and written one after the other. A write that
+  failed is said once in Crew's log and tried again.
+- **What is gone.** A task whose start did not come about loses its folder. An open card whose task is gone becomes withdrawn. No
+  other file is deleted: tasks that are not in the database, as after a lost one, are said in the log and stay.
+- **The files name their crew too**, for one read away from its folder: a task's record has `"own": true`, and a card's `session` is
+  `<group>/<lane>`.
+- A step only the engine knows is a `changed` line of the history in the engine's words. The lines on the crewmate's state, a report's
+  readable copy and a card's earlier versions are not written.
+
+### Its sessions in the Agents app
+
+`src/backend/engine/sessionReports.ts` reports every session of the crew, those that are over and past conversations too
+(patch `H80`), through `src/backend/provider/reports.ts`, which sends in batches only what changed and all of it to an Agents app
+that started anew. That app reads the transcripts in `Agents/Crew-agent/` and counts the cost from them.
+
+- A session is `live` while its own `claude` runs, whose process id is in `pids` (patch `H52` tells which session a process works in).
+  `cwd` is a crewmate's folder; a first mate changes none and has no `cwd`.
+- Each has its `page`: a crewmate's the tab `session-of:<id>` with the route `session-of/<id>`, a first mate's its group's screen.
+- When a group's engine ends, its sessions are reported once more as not running.
 
 ### While the crew works
 

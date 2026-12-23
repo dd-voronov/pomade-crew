@@ -21,11 +21,13 @@ import { AGENT_FOLDER } from "./agentFolder.ts";
 import { atWork } from "./atWork.ts";
 import { crewAgent } from "./crewAgent.ts";
 import { enginesOf } from "./engines.ts";
+import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { ownersFiles } from "./ownersFiles.ts";
 import { crewRunbooks } from "./runbooks.ts";
 import { crewScreens } from "./screens.ts";
+import { sessionReports } from "./sessionReports.ts";
 import { sessionView } from "./sessionView.ts";
 import { runsOf } from "./sessions.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
@@ -75,11 +77,18 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
   const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: working.heard, news: (groupId, channel, payload) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, atWork: (group, now) => {
+    working.heard(group, now);
+    reports.look();
+  }, news: (groupId, channel, payload) => {
     sessions.heard(groupId, channel, payload);
     screens.heard(groupId, channel, payload);
+    written.heard(groupId, channel, payload);
+    reports.heard(groupId, channel, payload);
   }, say });
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
+  const written = engineFiles({ workspace, running: engines.running, say });
+  const reports = sessionReports({ running: engines.running, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -119,6 +128,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         await host.api.serve({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers }, []), ...screens.handlers });
         await agent.connected(host);
         await screens.connected(host);
+        await reports.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
         follow();
         const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
@@ -133,6 +143,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         sessions.connected(undefined);
         files.connected(undefined);
         screens.away();
+        void reports.connected(undefined);
       },
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
@@ -146,6 +157,8 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     agent.stop();
     files.stop();
     screens.stop();
+    written.stop();
+    reports.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };

@@ -78,3 +78,15 @@ it("at the end waits for those that go by themselves, and ends the rest", async 
   expect(quick.exitCode).toBe(0);
   expect(said).toEqual(["ended 1 claude that did not go by itself"]);
 });
+
+it("knows the processes of a Claude session while they run, and tells when one began or ended", () => {
+  let told = 0;
+  const mine = groupPrograms({ file: file(), changed: () => (told += 1), say: () => {} });
+  mine.began(11, "s-1");
+  mine.began(12);
+  expect(mine.pidsOf("s-1")).toEqual([11]);
+  mine.ended(11);
+  mine.ended(11);
+  expect(mine.pidsOf("s-1")).toEqual([]);
+  expect(told).toBe(3);
+});

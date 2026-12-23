@@ -248,8 +248,8 @@ export type EngineLooks = {
   restAtUse: number;
 };
 
-/** Hears of each `claude` the engine starts, by its process id, from its start to its exit. */
-export type EnginePrograms = { began: (pid: number) => void; ended: (pid: number) => void };
+/** Hears of each `claude` the engine starts, by its process id, from its start to its exit. `session`: the Claude session it works in; absent for one that keeps none. */
+export type EnginePrograms = { began: (pid: number, session?: string) => void; ended: (pid: number) => void };
 
 /** The runbooks' switches and the Owner's own runbooks, one choice for all groups. */
 export type EngineRunbooks = {
@@ -380,6 +380,8 @@ export type EngineConversation = { id: string; startedAt: number; endedAt: numbe
 
 /** The agents' own sessions, where no request of the engine's answers. A transcript and its parts are in the engine's form. */
 export type EngineSessions = {
+  /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
+  all: () => { id: string; lane: string; past?: true }[];
   /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the first mate's, with `past` when it ended. */
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
   /** `past`: the id of a conversation that ended; undefined: the present one. */
@@ -424,8 +426,63 @@ export type EngineCards = {
   whole: (id: string) => { card: unknown; past: unknown } | undefined;
 };
 
+/** A task as it is saved, for its files. A field that is not set is absent; paths are absolute. */
+export type EngineTaskRecord = {
+  id: string;
+  key: string;
+  seq: number;
+  title: string;
+  shortTitle?: string;
+  goal: string;
+  userWords: string;
+  constraints?: { kind: string; text?: string }[];
+  deliveryNote?: string;
+  /** All its crewmate was given to read at the start. */
+  prompt: string;
+  /** The engine's id of its project. */
+  project?: string;
+  status: "open" | "active" | "done" | "dropped";
+  startsByItself: boolean;
+  level?: EngineLevel;
+  model?: string;
+  effort?: string;
+  rigor: "quick" | "standard" | "reviewed";
+  delivery: "local-only" | "direct-pr" | "queue-pr";
+  repoDir?: string;
+  worktreeDir?: string;
+  branch?: string;
+  testPath?: string;
+  pullRequest?: { number: number; url: string };
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  closedAt?: number;
+  /** Ids of tasks, as in the next three. */
+  waitsOn: string[];
+  relatedTo: string[];
+  discoveredFrom?: string;
+  replacedBy?: string;
+  /** Its crewmate's Claude sessions, the oldest first. */
+  sessions: string[];
+  /** What happened, the oldest first. `kind` and `data` are the engine's own. */
+  events: { at: number; actor: "captain" | "firstmate" | "crewmate" | "supervisor" | "host"; kind: string; text: string; data: Record<string, unknown> | null }[];
+};
+
+/** What Crew writes into files, read as it is saved. */
+export type EngineRecords = {
+  /** The id of everything on the engine's list of tasks. */
+  tasks: () => string[];
+  /** Undefined also for a row that is no work of a crewmate's, such as a question of the Owner's. */
+  task: (id: string) => EngineTaskRecord | undefined;
+  /** Every card there is; `closedAt` for one that is off the stage. */
+  cards: () => { id: string; task?: string; closedAt?: number }[];
+  /** Hears of each change of tasks once it is saved, in the middle of the engine's own work: it may only note it. `all`: every task went. */
+  onChange: (hear: (change: { tasks: readonly string[]; removed: readonly string[]; all: boolean }) => void) => () => void;
+};
+
 export type Engine = {
   facts: () => EngineFacts;
+  records: EngineRecords;
   /** The group's task of this id or key. */
   task: (ref: string) => EngineTask | undefined;
   sessions: EngineSessions;

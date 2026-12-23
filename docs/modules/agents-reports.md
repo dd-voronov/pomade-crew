@@ -31,6 +31,10 @@ were refused. The calls, their shapes and what a report means are pomade-kit's (
   Of a filed task that is the session that queued it, or a later one that starts it.
 - There is no `own`: these are Claude Code's or Codex's sessions, and the Agents app reads their transcripts.
 
+With the setting `sessions: own` the facts are the engines' and are made in `src/backend/engine/sessionReports.ts`; when they are sent and what
+stays due is as below. A crewmate's session then has a `page` too, a running one `live`, and no `startedBy`
+([its sessions in the Agents app](../ARCHITECTURE.md#its-sessions-in-the-agents-app)).
+
 ## When
 
 - **Everything,** the agent and all sessions with the past ones: when Crew's backend connects to Pomade, which is at each start of

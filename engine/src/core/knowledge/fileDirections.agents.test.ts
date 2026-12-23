@@ -6,8 +6,6 @@
 import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { HostDirections } from "@core/knowledge/hostDirections";
-import { KnowledgeService } from "@core/knowledge/knowledgeService";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   fakeCrewmate,
@@ -15,10 +13,17 @@ import {
   intentOf,
   setup as crewSetup,
   tick as crewTick,
-} from "../../tests/helpers/crewHarness";
-import { gitRepo } from "../../tests/helpers/crewHarnessGit";
-import { decodeContext, fakeClockEachTest, setup, tick } from "../../tests/helpers/firstmateHarness";
-import { scratchDir } from "../../tests/helpers/scratchDirs";
+} from "../../../tests/helpers/crewHarness";
+import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
+import {
+  decodeContext,
+  fakeClockEachTest,
+  setup,
+  tick,
+} from "../../../tests/helpers/firstmateHarness";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import type { HostDirections } from "./hostDirections";
+import { KnowledgeService } from "./knowledgeService";
 
 type Made = HostDirections & { changed: () => void };
 type Make = (options: {
@@ -31,7 +36,7 @@ type Make = (options: {
 let groupDirections: Make;
 beforeAll(async () => {
   const module = pathToFileURL(
-    join(import.meta.dirname, "../../../src/backend/engine/directions.ts"),
+    join(import.meta.dirname, "../../../../src/backend/engine/directions.ts"),
   ).href;
   ({ groupDirections } = (await import(/* @vite-ignore */ module)) as { groupDirections: Make });
 });

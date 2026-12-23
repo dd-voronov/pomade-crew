@@ -21,7 +21,7 @@ import { resolveFirstmateCardId } from "../pi/cardTool";
 import type { PlacedHost } from "../placed/crewMachines";
 import type { HoursEnd } from "../placed/hoursEnd";
 import { CrewPrograms, ProgramRunner } from "../program/programRunner";
-import { ownerHoldWords } from "../restartHold";
+import { ownerHoldWords } from "../restartHoldWords";
 import { JobEnds, memoryJobRows } from "../session/conversationRules";
 import type { WritingModel } from "../session/session";
 import { LOCAL_MACHINE_ID } from "../session/session";

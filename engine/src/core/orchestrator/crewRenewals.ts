@@ -1,6 +1,6 @@
 import { englishOf, said } from "@shared/i18n/said";
 import { capWithOverflow } from "../overflow";
-import { ownerHoldWords } from "../restartHold";
+import { ownerHoldWords } from "../restartHoldWords";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";

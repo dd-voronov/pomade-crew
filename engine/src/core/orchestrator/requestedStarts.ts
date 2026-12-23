@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TASK_CARD_VIA } from "@shared/provenance";
 import { assignedToFirstmate } from "@shared/routingPolicy";
 import type { BacklogStart } from "@shared/taskQueue";
-import { ownerHoldWords } from "../restartHold";
+import { ownerHoldWords } from "../restartHoldWords";
 import type { TaskRecord } from "../storage/taskRecords";
 import { isBuildRowShape } from "./buildRows";
 import type { CrewCore } from "./crewCore";

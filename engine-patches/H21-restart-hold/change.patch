@@ -90,13 +90,13 @@ index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..69ec1616996a8209ee6de041bb620c0b
      // The task, or a task above it, passed its cost limit: nothing starts
      // until the captain answers its card (docs/usage.md, "The cost limit").
 diff --git a/src/core/orchestrator/crewRenewals.ts b/src/core/orchestrator/crewRenewals.ts
-index 9bc38a7d91bc52b81ef2072c846d8fae5342cf61..c96283c39e8e15c0dc21f946ba257a5881c0c747 100644
+index 9bc38a7d91bc52b81ef2072c846d8fae5342cf61..ef7d9e68f5f0967aa5df59d6a478a4825cd9a6aa 100644
 --- a/src/core/orchestrator/crewRenewals.ts
 +++ b/src/core/orchestrator/crewRenewals.ts
 @@ -1,5 +1,6 @@
  import { englishOf, said } from "@shared/i18n/said";
  import { capWithOverflow } from "../overflow";
-+import { ownerHoldWords } from "../restartHold";
++import { ownerHoldWords } from "../restartHoldWords";
  import { LOCAL_MACHINE_ID } from "../session/session";
  import type { TaskRecord } from "../storage/taskRecords";
  import { TaskService } from "../tasks/taskService";
@@ -134,14 +134,14 @@ index b84e633cfd7727a7446ec027b40a0a1a6071756f..72d08e19df034b2a83d9b0971241f59b
  /** Who issued a steer, how it arrived, and the decision behind it (R2 capture). */
  export type SteerSource = {
 diff --git a/src/core/orchestrator/crewSessions.ts b/src/core/orchestrator/crewSessions.ts
-index 0b160f11cdda99f2e60b7c565454b837e4e5ec43..002657cd10f1dedf3526b83c0cf0c2e4ba9af877 100644
+index 0b160f11cdda99f2e60b7c565454b837e4e5ec43..078b5febec35efc5ef640f293082540eacdbba8c 100644
 --- a/src/core/orchestrator/crewSessions.ts
 +++ b/src/core/orchestrator/crewSessions.ts
 @@ -16,6 +16,7 @@ import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines
  import { parseAccountKey } from "../placed/placedAccounts";
  import { sameModel } from "../placed/placedSpecs";
  import { runbooksUnder, sessionPolicy } from "../policy/sessionPolicy";
-+import { ownerHoldWords } from "../restartHold";
++import { ownerHoldWords } from "../restartHoldWords";
  import { crewRunbookText, crewServing } from "../runbooks/runbooks";
  import { compactionNow, SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
  import {
@@ -172,14 +172,14 @@ index 7ac3ada2b86e8b1cda22d196ed81d8b62b36f902..b82228c92aa63f9536608f77f92a3666
        actor,
        via: source.via ?? "tool",
 diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
-index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..5dbb5764734d85516a790aa94e2e1b19441c256c 100644
+index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..901a4cf6a792e6d366091e79e62c4950d1204a3d 100644
 --- a/src/core/orchestrator/crewSupervisor.ts
 +++ b/src/core/orchestrator/crewSupervisor.ts
 @@ -21,6 +21,7 @@ import { resolveFirstmateCardId } from "../pi/cardTool";
  import type { PlacedHost } from "../placed/crewMachines";
  import type { HoursEnd } from "../placed/hoursEnd";
  import { CrewPrograms, ProgramRunner } from "../program/programRunner";
-+import { ownerHoldWords } from "../restartHold";
++import { ownerHoldWords } from "../restartHoldWords";
  import { JobEnds, memoryJobRows } from "../session/conversationRules";
  import type { WritingModel } from "../session/session";
  import { LOCAL_MACHINE_ID } from "../session/session";
@@ -474,14 +474,14 @@ index faa22f4c4ceba87023c18e2679456f5f24a1a91a..e5177e1256f0b855243ab4ee6eb88fa2
     * At boot: contract 4.66's unversioned kept click names no approved head,
     * so it is retired and said, never carried forward; every standing
 diff --git a/src/core/orchestrator/requestedStarts.ts b/src/core/orchestrator/requestedStarts.ts
-index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..9401c5d181b952e79a7bd94d412dfc09414833c3 100644
+index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..c3827ba5d18096e925c4dd7cd29afc696db9f91e 100644
 --- a/src/core/orchestrator/requestedStarts.ts
 +++ b/src/core/orchestrator/requestedStarts.ts
 @@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
  import { TASK_CARD_VIA } from "@shared/provenance";
  import { assignedToFirstmate } from "@shared/routingPolicy";
  import type { BacklogStart } from "@shared/taskQueue";
-+import { ownerHoldWords } from "../restartHold";
++import { ownerHoldWords } from "../restartHoldWords";
  import type { TaskRecord } from "../storage/taskRecords";
  import { isBuildRowShape } from "./buildRows";
  import type { CrewCore } from "./crewCore";
@@ -955,14 +955,14 @@ index 1f424d28aadab36f758ed4067f84be2a57fccecc..693552a6db2efa2c5702893e32ed2d21
    }
  
 diff --git a/src/core/pi/crewTools.ts b/src/core/pi/crewTools.ts
-index d18c3072bf9bd851ada493d1b55cd36c40b84fb8..767bfe0011586d7608509a3df74b1b0565e1973b 100644
+index d18c3072bf9bd851ada493d1b55cd36c40b84fb8..954a3137b85c3bc30fa40dc4d4b0349288faab5b 100644
 --- a/src/core/pi/crewTools.ts
 +++ b/src/core/pi/crewTools.ts
 @@ -13,6 +13,7 @@ import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
  import { crewHoldWays, type HoldRefusal, renderHold } from "../orchestrator/holds";
  import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
  import { formatServedLocalTime } from "../prompts/timeZone";
-+import { ownerHoldWords } from "../restartHold";
++import { ownerHoldWords } from "../restartHoldWords";
  import { boundTool, stringEnum } from "../session/tools";
  import type { CardRefusalReason } from "../storage/taskRecords";
  import type { SettleRefusal } from "../tasks/taskGraph";
@@ -1045,10 +1045,10 @@ index 0000000000000000000000000000000000000000..21010535c970452cbc5a8b10154a9317
 +});
 diff --git a/src/core/restartHold.ts b/src/core/restartHold.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..691e139a60d59ff5ce2c2947294801d61f690d55
+index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f964694f04f4d
 --- /dev/null
 +++ b/src/core/restartHold.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,83 @@
 +import { AsyncResource } from "node:async_hooks";
 +import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 +import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
@@ -1091,13 +1091,6 @@ index 0000000000000000000000000000000000000000..691e139a60d59ff5ce2c2947294801d6
 +  }): void;
 +};
 +
-+/** What the first mate is told of a task only the captain can set going. i18n-exempt: served to the agent */
-+export function ownerHoldWords(taskId: string, crashed: boolean): string {
-+  return crashed
-+    ? `Task ${taskId} is stopped, because the app ended unexpectedly twice in a row during its turn, and only the captain can set it going again.`
-+    : `Task ${taskId} is stopped since the app was closed, until the captain continues it or writes to its crewmate.`;
-+}
-+
 +export function attachRestartHold(
 +  hold: RestartHold,
 +  core: {
@@ -1138,6 +1131,18 @@ index 0000000000000000000000000000000000000000..691e139a60d59ff5ce2c2947294801d6
 +  };
 +  // The host calls from outside this core: each call runs as this core's own (`OwnCore`).
 +  hold.attach({ goOn: AsyncResource.bind(goOn), waiting: AsyncResource.bind(waiting) });
++}
+diff --git a/src/core/restartHoldWords.ts b/src/core/restartHoldWords.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7266957b8fa31de7f6adc0f6f38fe8aa2314c149
+--- /dev/null
++++ b/src/core/restartHoldWords.ts
+@@ -0,0 +1,6 @@
++/** What the first mate is told of a task only the captain can set going. It imports nothing: the tools stand on it. i18n-exempt: served to the agent */
++export function ownerHoldWords(taskId: string, crashed: boolean): string {
++  return crashed
++    ? `Task ${taskId} is stopped, because the app ended unexpectedly twice in a row during its turn, and only the captain can set it going again.`
++    : `Task ${taskId} is stopped since the app was closed, until the captain continues it or writes to its crewmate.`;
 +}
 diff --git a/src/core/services.ts b/src/core/services.ts
 index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61f6737205 100644

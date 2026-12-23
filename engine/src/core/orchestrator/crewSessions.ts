@@ -16,7 +16,7 @@ import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines
 import { parseAccountKey } from "../placed/placedAccounts";
 import { sameModel } from "../placed/placedSpecs";
 import { runbooksUnder, sessionPolicy } from "../policy/sessionPolicy";
-import { ownerHoldWords } from "../restartHold";
+import { ownerHoldWords } from "../restartHoldWords";
 import { crewRunbookText, crewServing } from "../runbooks/runbooks";
 import { compactionNow, SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
 import {

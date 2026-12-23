@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
 import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
+import { engineLanding } from "../../../src/backend/engine/landing.ts";
 import type { Engine, StartEngine } from "../../../src/engine/contract.ts";
 import { ASKED, crewScript, LINE } from "./script.ts";
 
@@ -38,6 +39,11 @@ git("init", "--quiet", "-b", "main");
 writeFileSync(join(project, "README.md"), "# QuizLab\n");
 git("add", "-A");
 git("commit", "--quiet", "-m", "Start");
+// `pomade-git` where Crew looks for it: the specs' stand-in, or the built one `CREW_E2E_POMADE_GIT` names.
+const pomade = join(home, "pomade");
+mkdirSync(join(pomade, "bin"), { recursive: true });
+writeFileSync(join(pomade, "bin/pomade-git"), `#!/bin/sh\nexec "${process.execPath}" "${process.env.CREW_TRIP_POMADE_GIT ?? ""}" "$@"\n`, { mode: 0o755 });
+Object.assign(process.env, { POMADE_HOME: pomade, POMADE_USER_DATA: join(home, "pomade-data") });
 
 const api = await startStubApi(() => true);
 const models = join(home, "models.json");
@@ -62,7 +68,9 @@ say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
 const engines: Engine[] = [];
 for (const group of ["g-one", "g-two", "g-three"]) {
   const at = Date.now();
-  engines.push(await startEngine({ dataDir: join(workspace, "Apps/pomade-crew/engine", group), claudeFolder, version: "0.0.1", say: (words) => say(`${group}: ${words}`) }));
+  const dataDir = join(workspace, "Apps/pomade-crew/engine", group);
+  const tell = (words: string): void => say(`${group}: ${words}`);
+  engines.push(await startEngine({ dataDir, claudeFolder, version: "0.0.1", landing: engineLanding({ state: join(dataDir, "landings"), say: tell }), say: tell }));
   say(`${group} started in ${((Date.now() - at) / 1000).toFixed(2)} s; ${megabytes(process.memoryUsage().rss)} MB in all`);
 }
 const [one, two, three] = engines as [Engine, Engine, Engine];
@@ -106,6 +114,8 @@ if (merge) {
   say(`the Owner pressed "${button?.label ?? button?.id}": ${JSON.stringify(answer)}`);
   // One wait too long is enough to know: what comes after it is not waited for.
   if (await until("main has the line, once", 25, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`)) await until("the task is closed", 10, () => one.facts().openTasks === 0);
+  expect("it landed as one commit of Crew's", git("rev-list", "--count", "main") === "2" && git("for-each-ref", "refs/pomade-crew/landed").split("\n").length === 1);
+  await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);

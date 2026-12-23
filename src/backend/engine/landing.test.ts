@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import type { EngineWork } from "../../engine/contract.ts";
-import { type GitWorld, gitWorld } from "../git.fixture.ts";
+import { BUILT_POMADE_GIT, type GitWorld, gitWorld } from "../git.fixture.ts";
 import { tempFolder } from "../tasks.fixture.ts";
 import { engineLanding } from "./landing.ts";
 
@@ -187,13 +187,17 @@ describe("work that can't land leaves everything as it was", () => {
     expect(run(["diff", "--cached", "--name-only"])).toBe("sound.md\ntimer.md");
   });
 
-  test("an agent at work in the project, another branch than main, a branch that moved", async () => {
+  test.skipIf(BUILT_POMADE_GIT)("an agent at work in the project", async () => {
     const at = await world();
-    const { start, work, home, worktree, commit } = at;
+    const { start, work, home } = at;
     writeFileSync(join(home, "agent-at-work"), "nora-agent");
     await expect(start().land(work)).rejects.toThrow("An agent is at work");
-    rmSync(join(home, "agent-at-work"));
     nothingMoved(at);
+  });
+
+  test("another branch than main, and a branch that moved", async () => {
+    const at = await world();
+    const { start, work, worktree, commit } = at;
     await expect(start().land({ ...work, into: "next" })).rejects.toThrow("Crew lands work on main alone, not on next.");
     commit(worktree, "late.md", "Late\n");
     await expect(start().land(work)).rejects.toThrow("is no longer at");

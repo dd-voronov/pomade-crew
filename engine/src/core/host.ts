@@ -747,8 +747,6 @@ export type HostCapabilities = {
    * An allowance is then what the account's own sessions say of it.
    */
   readonly asksNobody?: true;
-  /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
-  readonly landing?: import("./workspace/hostLanding").HostLanding;
   /**
    * Hands the listener each process of the app's own that ends: every
    * window's and task browser's renderer and every utility or GPU process
@@ -757,6 +755,8 @@ export type HostCapabilities = {
   processesGone?: (hear: (gone: ProcessGone) => void) => void;
   /** Opens an already-vetted url in the user's default browser. */
   openExternal: (url: string) => Promise<void>;
+  /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
+  readonly landing?: import("./workspace/hostLanding").HostLanding;
   /**
    * The folder the host keeps temporary files in, read when it is asked:
    * the app's own, which can differ from the system's. Absent, the system's.

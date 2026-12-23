@@ -171,7 +171,10 @@ describe("Crew's choice of models in a core", () => {
       { status: "allowed", windowId: "model:fable" },
     ]);
     const asked = room.mock.calls.length;
+    // Once more after a lift, for a start that was being weighed at that moment.
+    refresh.mockClear();
     await vi.advanceTimersByTimeAsync(180_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(room).toHaveBeenCalledTimes(asked);
     models.stop();
   });
@@ -187,6 +190,32 @@ describe("Crew's choice of models in a core", () => {
     expect(heard.map((limit) => "reading" in limit && limit.reading.windowId)).toEqual([
       "model:opus",
     ]);
+    models.stop();
+  });
+
+  it("holds back whoever weighs the models until the readings have what was laid", async () => {
+    const { models, room, refresh } = made();
+    let read: () => void = () => {};
+    refresh.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          read = () => resolve(undefined);
+        }),
+    );
+    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
+    const first = models.routing.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    let weighed = false;
+    const second = models.routing.ready().then(() => {
+      weighed = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(weighed).toBe(false);
+    read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(weighed).toBe(false);
+    read();
+    await Promise.all([first, second]);
     models.stop();
   });
 

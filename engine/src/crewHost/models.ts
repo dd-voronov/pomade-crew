@@ -75,6 +75,10 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
   const held = new Map<string, number>();
   const told = new Set<string>();
   let again: ReturnType<typeof setInterval> | undefined;
+  /** Settles once the readings have all that was laid. */
+  let laid: Promise<void> = Promise.resolve();
+  /** A limit was lifted, and whoever weighed the models at that moment may have missed it. */
+  let lifted = false;
   let lastSaid = "";
 
   const tellOnce = (words: string): void => {
@@ -157,10 +161,16 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
     for (const windowId of new Set([...held.keys(), ...all.filter((each) => !told.has(each))])) {
       told.add(windowId);
       if (used.has(windowId)) continue;
-      held.delete(windowId);
+      if (held.delete(windowId)) lifted = true;
       tell(windowId, {});
     }
     return changed;
+  };
+
+  const readAgain = async (quota: Services["quota"]): Promise<void> => {
+    // The first may have been under way before; the second reads what was laid.
+    await quota.refresh("pushed");
+    await quota.refresh("pushed");
   };
 
   const ready = async (): Promise<void> => {
@@ -170,11 +180,9 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
       // With nobody to tell, the table alone holds.
       closed = room?.closed;
       if (!room || !core) return;
-      if (lay(room, core.hear)) {
-        // The first may have been under way before; the second reads what was laid.
-        await core.services.quota.refresh("pushed");
-        await core.services.quota.refresh("pushed");
-      }
+      if (lay(room, core.hear)) laid = readAgain(core.services.quota);
+      // Also for one that laid nothing: the readings may not have yet what another did.
+      await laid;
     } catch (error) {
       say(`the models were not looked at: ${String(error)}`);
     }
@@ -192,6 +200,10 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
       look();
       models.onChange(() => inside(() => void ready()));
       again = setInterval(() => {
+        if (lifted) {
+          lifted = false;
+          void services.quota.refresh("pushed");
+        }
         if (held.size > 0 || closed !== undefined) void ready();
       }, ASK_AGAIN_MS);
       again.unref();

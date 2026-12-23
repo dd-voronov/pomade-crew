@@ -732,10 +732,10 @@ index 0000000000000000000000000000000000000000..41f706d965ab9ebb70110ea77cf156ea
 +}
 diff --git a/src/crewHost/models.test.ts b/src/crewHost/models.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb262360d7abec73f1975fbb46338ad1886d0270
+index 0000000000000000000000000000000000000000..f7f962943a9b73252b6c1d4069f6ca796bdb3506
 --- /dev/null
 +++ b/src/crewHost/models.test.ts
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,273 @@
 +import type { AccountLimit } from "@core/accounts/hostAccount";
 +import { ModelSlots } from "@core/routing/modelSlots";
 +import { openInMemoryDatabase } from "@core/storage/db";
@@ -909,7 +909,10 @@ index 0000000000000000000000000000000000000000..cb262360d7abec73f1975fbb46338ad1
 +      { status: "allowed", windowId: "model:fable" },
 +    ]);
 +    const asked = room.mock.calls.length;
++    // Once more after a lift, for a start that was being weighed at that moment.
++    refresh.mockClear();
 +    await vi.advanceTimersByTimeAsync(180_000);
++    expect(refresh).toHaveBeenCalledTimes(1);
 +    expect(room).toHaveBeenCalledTimes(asked);
 +    models.stop();
 +  });
@@ -925,6 +928,32 @@ index 0000000000000000000000000000000000000000..cb262360d7abec73f1975fbb46338ad1
 +    expect(heard.map((limit) => "reading" in limit && limit.reading.windowId)).toEqual([
 +      "model:opus",
 +    ]);
++    models.stop();
++  });
++
++  it("holds back whoever weighs the models until the readings have what was laid", async () => {
++    const { models, room, refresh } = made();
++    let read: () => void = () => {};
++    refresh.mockImplementation(
++      () =>
++        new Promise((resolve) => {
++          read = () => resolve(undefined);
++        }),
++    );
++    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
++    const first = models.routing.ready();
++    await vi.advanceTimersByTimeAsync(0);
++    let weighed = false;
++    const second = models.routing.ready().then(() => {
++      weighed = true;
++    });
++    await vi.advanceTimersByTimeAsync(0);
++    expect(weighed).toBe(false);
++    read();
++    await vi.advanceTimersByTimeAsync(0);
++    expect(weighed).toBe(false);
++    read();
++    await Promise.all([first, second]);
 +    models.stop();
 +  });
 +
@@ -982,10 +1011,10 @@ index 0000000000000000000000000000000000000000..cb262360d7abec73f1975fbb46338ad1
 +});
 diff --git a/src/crewHost/models.ts b/src/crewHost/models.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..481bf4128ff0af5a4d27df3d2f348c0547943bf2
+index 0000000000000000000000000000000000000000..7dac9dd739eba845ba172dd8386bf346fe542a66
 --- /dev/null
 +++ b/src/crewHost/models.ts
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,217 @@
 +import type { HostAccount } from "@core/accounts/hostAccount";
 +import type { CoreServices } from "@core/coreServices";
 +import type { HostRouting } from "@core/routing/hostRouting";
@@ -1063,6 +1092,10 @@ index 0000000000000000000000000000000000000000..481bf4128ff0af5a4d27df3d2f348c05
 +  const held = new Map<string, number>();
 +  const told = new Set<string>();
 +  let again: ReturnType<typeof setInterval> | undefined;
++  /** Settles once the readings have all that was laid. */
++  let laid: Promise<void> = Promise.resolve();
++  /** A limit was lifted, and whoever weighed the models at that moment may have missed it. */
++  let lifted = false;
 +  let lastSaid = "";
 +
 +  const tellOnce = (words: string): void => {
@@ -1145,10 +1178,16 @@ index 0000000000000000000000000000000000000000..481bf4128ff0af5a4d27df3d2f348c05
 +    for (const windowId of new Set([...held.keys(), ...all.filter((each) => !told.has(each))])) {
 +      told.add(windowId);
 +      if (used.has(windowId)) continue;
-+      held.delete(windowId);
++      if (held.delete(windowId)) lifted = true;
 +      tell(windowId, {});
 +    }
 +    return changed;
++  };
++
++  const readAgain = async (quota: Services["quota"]): Promise<void> => {
++    // The first may have been under way before; the second reads what was laid.
++    await quota.refresh("pushed");
++    await quota.refresh("pushed");
 +  };
 +
 +  const ready = async (): Promise<void> => {
@@ -1158,11 +1197,9 @@ index 0000000000000000000000000000000000000000..481bf4128ff0af5a4d27df3d2f348c05
 +      // With nobody to tell, the table alone holds.
 +      closed = room?.closed;
 +      if (!room || !core) return;
-+      if (lay(room, core.hear)) {
-+        // The first may have been under way before; the second reads what was laid.
-+        await core.services.quota.refresh("pushed");
-+        await core.services.quota.refresh("pushed");
-+      }
++      if (lay(room, core.hear)) laid = readAgain(core.services.quota);
++      // Also for one that laid nothing: the readings may not have yet what another did.
++      await laid;
 +    } catch (error) {
 +      say(`the models were not looked at: ${String(error)}`);
 +    }
@@ -1180,6 +1217,10 @@ index 0000000000000000000000000000000000000000..481bf4128ff0af5a4d27df3d2f348c05
 +      look();
 +      models.onChange(() => inside(() => void ready()));
 +      again = setInterval(() => {
++        if (lifted) {
++          lifted = false;
++          void services.quota.refresh("pushed");
++        }
 +        if (held.size > 0 || closed !== undefined) void ready();
 +      }, ASK_AGAIN_MS);
 +      again.unref();

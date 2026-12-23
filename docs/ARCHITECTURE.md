@@ -222,8 +222,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
 - **Models** (`models.ts`; patch `H07`): the table of Settings, and a row for the first mates (`firstMateModel` in Crew's state)
   that follows Hard until it is saved. Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
   Crew finds the account by its e-mail in `limits.list` and calls `models.choose` with the agents on it. A used-up model
-  counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself at the
-  reset or when the limit is lifted. When that app is off, silent or does not know the account, the table alone holds.
+  counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself within
+  two minutes of the reset or of the limit's lift. When that app is off, silent or does not know the account, the table alone holds.
 - **Limits** (patch `H08`): what a session is told of the account goes to the engines of all groups, also to one that
   starts later, and stands once in `account.read` until its reset or another login.
 
@@ -261,7 +261,7 @@ parts, for a quarter of an hour. `heavy-runs.jsonl` in the system's temporary fo
 started and ended, and what it held.
 
 The round trip starts three groups on the built engine with a stand-in for Anthropic's API, takes one change from the
-Owner's words to a merge, and fails when any connection beyond the Mac was tried.
+Owner's words to a merge, by way of a wait for a used-up model, looks at which instructions and models each agent had, and fails when any connection beyond the Mac was tried.
 
 ### Names the word map leaves
 

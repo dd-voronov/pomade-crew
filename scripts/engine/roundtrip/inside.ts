@@ -144,13 +144,13 @@ const until = async (what: string, seconds: number, look: () => Promise<boolean>
 };
 // A card is in the list before its crewmate has reported; the Owner sees and answers it from then on (`onStage`).
 let merge: Card | undefined;
-await until("the task is there", 25, () => one.facts().openTasks === 1);
-await wait(3000);
+await until("a card says that the task waits for its model", 25, async () => (await cardsOf(one)).some(({ id }) => id.startsWith("card-spent-start")));
 expect("its crewmate waits while the model is used up", ![...ranOn].some((each) => each.startsWith("crewmate")));
 room = { used: [] };
 for (const hear of roomHeard) hear();
 const mergeOf = ({ actions = [] }: Card) => actions.find((action) => /merge/i.test(`${action.id} ${action.label}`));
-await until("the crewmate's merge card is up and can be answered", 25, async () => (merge = (await cardsOf(one)).find((card) => onStage(card) && card.status === "ready" && mergeOf(card))) !== undefined);
+// The engine starts work that found room again in its look at the queue, once a minute.
+await until("the crewmate's merge card is up and can be answered, once there is room", 90, async () => (merge = (await cardsOf(one)).find((card) => onStage(card) && card.status === "ready" && mergeOf(card))) !== undefined);
 if (merge) {
   const button = mergeOf(merge);
   const answer = await one.ask("inf:cards:act", [merge.id, button?.id, "chrome"]);

@@ -340,8 +340,10 @@ export class CrewTurns {
       }
       // This computer is being updated: the turn never reaches its model,
       // and its rows go again once the update is over (`saveForUpdate`).
-      if (this.core.updates.heldForUpdate(task.id)) {
-        if (!task.turn.pause) task.turn.hold({});
+      // Nor does one the captain paused or stopped while it was prepared (`CaptainHalts`).
+      const halted = this.core.facts.ownerHold(task.id) !== undefined;
+      if (halted || this.core.updates.heldForUpdate(task.id)) {
+        if (!task.turn.pause) task.turn.hold(halted ? { halted } : {});
         throw new StoppedBeforeStartError();
       }
       // Held once the session reads this input (`heardDirections`).
@@ -743,6 +745,7 @@ export class CrewTurns {
     this.beginTurn(task, inboxIds, true);
     // Its computer is being updated: the turn it began there stops too.
     this.core.updates.turnBegan(task);
+    this.core.halts.turnBegan(task);
   }
 
   /**
@@ -1302,6 +1305,8 @@ export class CrewTurns {
     } else if (paused?.cost && !report) {
       // Its cost limit stopped it: the hold's card already asks the
       // captain, and the lane carries it on once they answer.
+    } else if (paused?.halted && !report) {
+      // The captain did it themselves, and its timeline says so.
     } else if (paused?.notOpen && !report) {
       // Its conversation did not open there again, or its computer waits for
       // its person's yes: the let-go, the wait for a model or the task's

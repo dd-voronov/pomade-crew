@@ -667,7 +667,7 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
       // i18n-exempt: served to the first mate, never shown to a person
       return `Task ${taskId} is paused on ${hold.computer}, because the standing directions keep it off that computer now, ${kept} once they let a computer take it, read again each quarter hour. Moving it with ${seatTool("move_task")} on the captain's word also ends the pause. ${tail}`;
     case "owner":
-      return `${ownerHoldWords(taskId, hold.crashed)} Your message is kept and goes out then. ${tail}`;
+      return `${ownerHoldWords(taskId, hold)} Your message is kept and goes out then. ${tail}`;
     default:
       return `Task ${taskId} cannot take messages right now, ${kept} when it can. ${tail}`;
   }

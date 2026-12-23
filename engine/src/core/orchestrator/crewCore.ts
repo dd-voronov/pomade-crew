@@ -5,6 +5,7 @@ import type { CrewPrograms, ProgramRunner } from "../program/programRunner";
 import type { JobEnds } from "../session/conversationRules";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { BuildRows } from "./buildRows";
+import type { CaptainHalts } from "./captainHalts";
 import type { CaptainOverrides } from "./captainOverrides";
 import type { CardActions } from "./cardActions";
 import type { CardService } from "./cardService";
@@ -84,6 +85,7 @@ export type CrewCore = {
   readonly ladder: IdleLadder;
   readonly moves: TaskMoves;
   readonly hoursEnd: HoursEnd | undefined;
+  readonly halts: CaptainHalts;
   readonly overrides: CaptainOverrides;
   readonly placement: TaskPlacement;
   readonly postures: WorkPostures;

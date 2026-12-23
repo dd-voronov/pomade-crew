@@ -12,7 +12,14 @@ export type WaitingLane = {
   title?: string;
   /** The app stopped unexpectedly under its turn twice in a row: going on with all leaves it out. */
   crashed: boolean;
+  /** The captain paused or stopped it; absent, a restart holds it. */
+  held?: CaptainHeld;
+  /** Its turn has not ended yet. */
+  ending?: true;
 };
+
+/** How the captain keeps a lane still: its turn ended at a safe point, or at once with its client. */
+export type CaptainHeld = "paused" | "stopped";
 
 /**
  * The host's word on what a restart holds until the captain goes on with it.
@@ -26,6 +33,8 @@ export type RestartHold = {
   /** Once at the start, before anything can move: every lane there is. */
   begin(lanes: readonly string[]): void;
   holds(lane: string): boolean;
+  /** For a lane it holds: the captain's own pause or stop; undefined, a restart's. */
+  heldAs?(lane: string): CaptainHeld | undefined;
   /** The captain acted on this lane: it waits no more. */
   release(lane: string): void;
   /** The core's side of the captain's Continue, once the crew and the first mate exist. */
@@ -35,6 +44,10 @@ export type RestartHold = {
      * all of them. One lane named also answers its crash hold.
      */
     goOn(lane?: string): void;
+    /** Every lane there is now: `firstmate`, and each task that is not closed. */
+    lanes(): string[];
+    /** Ends the crewmates' turns on lanes the host has just begun to hold (`CaptainHalts`). */
+    halt(lanes: readonly string[], as: CaptainHeld): void;
     /** The lanes that wait and have something to go on with. */
     waiting(): WaitingLane[];
   }): void;
@@ -52,6 +65,7 @@ export function attachRestartHold(
 ): void {
   const { supervisor, firstmate, inbox, tasks, now } = core;
   const goOn = (lane?: string): void => {
+    supervisor.halts.letGo();
     if (lane === undefined || lane === FIRSTMATE_RECIPIENT) firstmate.pokeInbox();
     if (lane === FIRSTMATE_RECIPIENT) return;
     if (lane === undefined) void supervisor.watch.sweepInbox(now());
@@ -69,15 +83,33 @@ export function attachRestartHold(
   const waiting = (): WaitingLane[] => {
     const lanes = new Set(inbox.recipientsWithRows().filter((lane) => tasks.get(lane)));
     for (const { id } of tasks.graph.listReady()) lanes.add(id);
+    for (const { id } of tasks.listLive()) if (hold.heldAs?.(id)) lanes.add(id);
     const found = [...lanes].flatMap((lane): WaitingLane[] => {
       const held = supervisor.facts.ownerHold(lane);
+      if (!held) return [];
       const title = tasks.get(lane)?.title;
-      return held ? [{ lane, ...(title ? { title } : {}), crashed: held.crashed }] : [];
+      return [
+        {
+          lane,
+          ...(title ? { title } : {}),
+          crashed: held.crashed,
+          ...(held.as ? { held: held.as } : {}),
+          ...(supervisor.halts.ending(lane) ? { ending: true as const } : {}),
+        },
+      ];
     });
-    const firstmateWaits =
-      hold.holds(FIRSTMATE_RECIPIENT) && inbox.allFor(FIRSTMATE_RECIPIENT).length > 0;
-    return firstmateWaits ? [{ lane: FIRSTMATE_RECIPIENT, crashed: false }, ...found] : found;
+    if (!hold.holds(FIRSTMATE_RECIPIENT)) return found;
+    const held = hold.heldAs?.(FIRSTMATE_RECIPIENT);
+    if (!held && inbox.allFor(FIRSTMATE_RECIPIENT).length === 0) return found;
+    return [{ lane: FIRSTMATE_RECIPIENT, crashed: false, ...(held ? { held } : {}) }, ...found];
   };
   // The host calls from outside this core: each call runs as this core's own (`OwnCore`).
-  hold.attach({ goOn: AsyncResource.bind(goOn), waiting: AsyncResource.bind(waiting) });
+  hold.attach({
+    goOn: AsyncResource.bind(goOn),
+    waiting: AsyncResource.bind(waiting),
+    lanes: AsyncResource.bind(() => [FIRSTMATE_RECIPIENT, ...tasks.listLive().map(({ id }) => id)]),
+    halt: AsyncResource.bind((lanes: readonly string[], as: CaptainHeld) =>
+      supervisor.halts.halt(lanes, as),
+    ),
+  });
 }

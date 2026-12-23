@@ -33,6 +33,7 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { type AskEnding, askEndingOf } from "./askEnding";
 import { BuildRows } from "./buildRows";
+import { CaptainHalts } from "./captainHalts";
 import { CaptainOverrides } from "./captainOverrides";
 import { CardActions } from "./cardActions";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
@@ -156,6 +157,8 @@ export class CrewSupervisor {
   readonly updates: CrewUpdates;
   /** Each task's cost limit: the hold a task past it meets, and the captain's answer. */
   readonly costLimits: CostLimits;
+  /** The turns the captain's own pause or stop ends (`RestartHold`). */
+  readonly halts: CaptainHalts;
   /** The crew a restart or an update cut, watched until each carries on or stops. */
   private readonly restarts: RestartWatch;
   private readonly placedSessions: CrewSessionPlacement;
@@ -322,6 +325,9 @@ export class CrewSupervisor {
       get hoursEnd() {
         return supervisor.hoursEnd;
       },
+      get halts() {
+        return supervisor.halts;
+      },
       get overrides() {
         return supervisor.overrides;
       },
@@ -385,6 +391,7 @@ export class CrewSupervisor {
     this.placedSessions = new CrewSessionPlacement(core, (taskId, held) =>
       this.placedLetGo(taskId, held),
     );
+    this.halts = new CaptainHalts(core);
     this.costLimits = new CostLimits(options, {
       now: this.now,
       runtimes: () => this.tasks.values(),
@@ -532,7 +539,7 @@ export class CrewSupervisor {
       ownerKeeps: (taskId, by) => {
         if (by === "captain") this.facts.captainActed(taskId);
         const waits = by === "captain" ? undefined : this.facts.ownerHold(taskId);
-        return waits && ownerHoldWords(taskId, waits.crashed);
+        return waits && ownerHoldWords(taskId, waits);
       },
       clearSignInCard: (taskId) =>
         this.cards.hostCards.clearAuthDecisionCard(crewSignInCardId(taskId)),

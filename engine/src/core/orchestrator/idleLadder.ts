@@ -350,7 +350,10 @@ export class IdleLadder {
       askedFirstmate: record ? this.unansweredAsk(record) !== undefined : false,
       captainGateOwed: gate?.kind === "captain" && !screen.decision && !captainWait && !answerReady,
       deliverable:
-        this.host.runtime(taskId)?.turn.stage !== "stopped" && this.host.servesTurn(taskId, now),
+        this.host.runtime(taskId)?.turn.stage !== "stopped" &&
+        // Nothing is served while the lane waits for the captain (`RestartHold`).
+        !this.host.waitsForCaptain?.(taskId) &&
+        this.host.servesTurn(taskId, now),
       jobsRunning: this.jobInBound(taskId, now),
       pendingSettle: Boolean(record?.pendingSettle),
       // A due one is the sweep's, on this same tick: counting it until then

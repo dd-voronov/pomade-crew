@@ -23,7 +23,7 @@ export function killer(root: string, env: Record<string, string>) {
     `#!/bin/sh
 "${real}" "$@"
 code=$?
-echo "$*" >> "${runs}"
+echo "$(echo "$*" | tr '\\n' ' ')" >> "${runs}"
 if [ -n "$CREW_CUT_AFTER" ] && [ "$(wc -l < "${runs}")" -eq "$CREW_CUT_AFTER" ]; then
   if [ "$CREW_CUT" = all ]; then kill -9 -"$CREW_CUT_PID"; else kill -9 "$CREW_CUT_PID"; fi
 fi

@@ -5,6 +5,7 @@ import type { RepoView } from "@shared/repos";
 import type { TaskShell } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { ReportDeclaration } from "../tasks/taskTurns";
+import { lockedFolderOf } from "../workspace/readOnlyFolders";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import { deliverableOf } from "./workShape";
@@ -23,9 +24,27 @@ export function folderProjectOf(core: CrewCore, taskId: string): RepoView | unde
   return repo?.kind === "folder" ? repo : undefined;
 }
 
-/** Every start of such a task says so on its shape, however the task was filed. */
+/** Whether a task's project is one the crew only reads (`readOnlyFolders.ts`). */
+function readOnlyProjectOf(core: CrewCore, record: TaskRecord): RepoView | undefined {
+  const repo = record.repoId ? core.options.repos.get(record.repoId) : undefined;
+  return repo && lockedFolderOf(repo.path) !== undefined ? repo : undefined;
+}
+
+/** Whether a task only reads: it answers a question and leaves nothing in a folder. */
+const onlyReads = (record: TaskRecord): boolean => deliverableOf(record) === "answer";
+
+/** Work that only reads there, which the lock lets any number of tasks do at once. */
+const readsThere = (core: CrewCore, record: TaskRecord): boolean =>
+  onlyReads(record) && readOnlyProjectOf(core, record) !== undefined;
+
+/**
+ * Every start of such a task says so on its shape, however the task was
+ * filed. One that reads a read-only project works in its folder too: a
+ * working copy of its own would be made in the project's repository.
+ */
 export function stampFolderWork(core: CrewCore, record: TaskRecord): TaskRecord {
-  if (!folderProjectOf(core, record.id) || record.shape?.in_place) return record;
+  if (record.shape?.in_place || record.shape?.kind === "review") return record;
+  if (!folderProjectOf(core, record.id) && !readsThere(core, record)) return record;
   core.options.tasks.placement.recordShape(
     record.id,
     { in_place: { folder: true, only: true } },
@@ -38,7 +57,13 @@ export function stampFolderWork(core: CrewCore, record: TaskRecord): TaskRecord 
 function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord | undefined {
   return core.options.tasks
     .listActive()
-    .find((task) => task.id !== taskId && task.repoId === repo.id && task.kind === "work");
+    .find(
+      (task) =>
+        task.id !== taskId &&
+        task.repoId === repo.id &&
+        task.kind === "work" &&
+        !readsThere(core, task),
+    );
 }
 
 /** Files the words a start waits with, said once on the task's feed. */
@@ -62,7 +87,7 @@ export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, 
  * two starts find the same folder free.
  */
 export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: boolean): boolean {
-  const repo = folderProjectOf(core, before.id);
+  const repo = readsThere(core, before) ? undefined : folderProjectOf(core, before.id);
   const holder = repo && holderOf(core, repo, before.id);
   if (!holder) return false;
   return waitFor(
@@ -86,7 +111,9 @@ export async function heldForFolder(
   asked: boolean,
   ignoreAsk: boolean,
 ): Promise<boolean> {
-  const repo = folderProjectOf(core, before.id);
+  if (readsThere(core, before)) return false;
+  const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
+  const repo = folderProjectOf(core, before.id) ?? locked;
   if (!repo) return false;
   // A folder that is gone is refused by the start itself, in its own words.
   if (!existsSync(repo.path)) return false;
@@ -95,10 +122,11 @@ export async function heldForFolder(
     ? await rules.closed(repo.path)
     : "Nothing here can say that the captain opened it.";
   if (closed !== undefined) {
-    const words = `${repo.name} is read-only for the crew. ${closed}`;
+    const words = `${repo.name} is read-only for the crew. ${closed}${locked ? " A task that only answers, with a read-only constraint in its intent, may read there now." : ""}`;
     if (asked) throw new Error(words);
     return waitFor(core, before, ignoreAsk, words);
   }
+  if (repo.kind !== "folder") return false;
   if (heldByFolderTask(core, before, ignoreAsk)) return true;
   const taken = await rules?.takenBy(repo.path);
   if (taken === undefined) return false;

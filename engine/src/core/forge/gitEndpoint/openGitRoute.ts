@@ -78,6 +78,8 @@ export async function openGitRoute(options: {
    * (`githubApiBaseUrl`); a packaged app reaches only the host itself.
    */
   packaged: boolean;
+  /** A crewmate's key pushes nothing: the app sends each task's branch itself (`pushVersion.ts`). */
+  onlyAppPushes?: true;
   upstream?: GitEndpointOptions["upstream"];
 }): Promise<GitRouteHandle> {
   let reads: Parameters<GitRouteHandle["attach"]>[0] = { ownedBranches: () => [] };
@@ -89,6 +91,7 @@ export async function openGitRoute(options: {
     signInFor: (owner, host) => signInServing(signIns, owner, host),
     ownedBranches: (taskId) => reads.ownedBranches(taskId),
     workingBranches: (host, repository) => reads.workingBranches?.(host, repository) ?? [],
+    ...(options.onlyAppPushes ? { onlyAppPushes: options.onlyAppPushes } : {}),
     log: (line) => signIns.noteGit(line),
     onRejected: (host) => signIns.rejected(host),
     upstream: options.upstream ?? ((host) => standInUpstream(options.packaged, host)),

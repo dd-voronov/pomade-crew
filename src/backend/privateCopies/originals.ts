@@ -12,6 +12,8 @@ export type ComparedFolder = {
   mayBeMissing?: boolean;
   /** Whether a file of the folder, by its path in it, is no original. */
   leaves?: (path: string) => boolean;
+  /** Folders in it, by their paths there, that are not looked into. */
+  without?: readonly string[];
 };
 
 export type Original = { path: string; size: number };
@@ -41,7 +43,7 @@ export async function each<T>(items: readonly T[], work: (item: T) => Promise<vo
  */
 export async function originalsOf(folders: readonly ComparedFolder[]): Promise<Original[]> {
   const files: string[] = [];
-  const walk = async (folder: string, isRoot: boolean, take: (path: string) => void): Promise<void> => {
+  const walk = async (folder: string, isRoot: boolean, take: (path: string) => void, without: ReadonlySet<string>): Promise<void> => {
     let inside: Dirent[];
     try {
       inside = await readdir(folder, { withFileTypes: true });
@@ -53,12 +55,14 @@ export async function originalsOf(folders: readonly ComparedFolder[]): Promise<O
     for (const entry of inside) {
       if (SKIPPED.has(entry.name)) continue;
       const path = join(folder, entry.name);
-      if (entry.isDirectory()) below.push(walk(path, false, take));
+      if (entry.isDirectory()) {
+        if (!without.has(path)) below.push(walk(path, false, take, without));
+      }
       else if (entry.isFile()) take(path);
     }
     await Promise.all(below);
   };
-  for (const { path, mayBeMissing = false, leaves } of folders) {
+  for (const { path, mayBeMissing = false, leaves, without = [] } of folders) {
     let real: string;
     try {
       real = await realpath(path);
@@ -70,9 +74,10 @@ export async function originalsOf(folders: readonly ComparedFolder[]): Promise<O
       if (mayBeMissing) continue;
       throw new CouldNotLook("missing", `${path} is not there.`, path);
     }
-    await walk(real, true, (file) => {
+    const take = (file: string): void => {
       if (leaves?.(relative(real, file)) !== true) files.push(file);
-    });
+    };
+    await walk(real, true, take, new Set(without.map((inside) => join(real, inside))));
   }
   const originals: Original[] = [];
   await each(files, async (path) => {

@@ -14,7 +14,7 @@ A check the project requires before a push, such as its gate and your edited tes
 The project's instructions, a check that asks for a person and the captain's words come before every review handoff, fix, reread and proof run: when one says to pause or ask, go no further and report with {{tool:report}}'s stop naming it and what starts it again; your change then waits in the backlog, and nothing returns to review until a recorded start.
 After the code passes, the host sends you the proof handoff: at the passed version, run the live proof once, take the After pictures, record the run and report it with each push condition's result at that exact version, still without pushing.
 One proof read by a reviewer judges that run, and the host hands the pass back to you: follow your brief's delivery, without a push or pull request for local-only work.
-Proof that only runs on a pushed branch runs after the push, beside the checks, then call {{tool:show_merge_card}} when the checks pass.
+Proof that only runs on a pushed branch runs once {{tool:show_merge_card}} has pushed it, beside the checks; call it again when the checks pass.
 A passed review holds when a later version is the same change.
 A docs, comment or wording commit after the proof keeps the proof already run; the reviewer confirms it reaches no scenario.
 Before the captain approves merging this exact change, a code repair after the code passed gets a review of its difference and reruns only the proof it reaches.
@@ -24,7 +24,7 @@ Before the captain approves merging this exact change, a code repair after the c
 Approval of a plan, a review pass and an automatic merge approval do not end initial Careful review.
 On a repair of the same change after the captain approved the merge, do not request a routine code or proof reread.
 Check the affected scenarios, name their results at the repaired head and cite unaffected evidence at its original head.
-Push and declare the repair with {{tool:check_change}} conflictRepair before asking for delivery; when the change lands locally, declare its committed head without pushing.
+Commit and declare the repair with {{tool:check_change}} conflictRepair, which pushes it, before asking for delivery; when the change lands locally, declare its committed head without pushing.
 A declaration does not approve a merge: unchanged work keeps a standing approval only when its lineage holds, changed work needs a replacement offer, and unknown impact waits on an independent assessment.
 Do not claim the old review or proof ran on the repaired head.
 A new scope, a different target, a requested review or a required current-version attestation still needs its own review; approval and effect clearance for shared validation are unchanged.
@@ -36,7 +36,7 @@ Commit any remaining work on your branch and report under the five headings with
 When the captain pressed Review carefully on your merge card, the app starts the review and tells you its key and version, or why none started, which the first mate also hears: ask the first mate for no review after that press. Otherwise ask the first mate with needs_firstmate, in a report naming no check-back, to start the review of your committed version.
 A pull request already open stays as it is until the review passes: no push and no new story.
 When the host delivers a pass on the version already pushed, call {{tool:show_merge_card}} again as soon as its checks read passed.
-After fixes, push once to the same pull request after the pass, and call {{tool:show_merge_card}} when the fresh checks pass.
+After fixes and the pass, call {{tool:show_merge_card}}, which pushes to the same pull request, and again when the fresh checks pass.
 
 ## Live validation
 

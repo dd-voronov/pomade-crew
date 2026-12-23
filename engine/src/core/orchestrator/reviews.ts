@@ -17,6 +17,7 @@ import {
 import type { Slot } from "@shared/modelSlots";
 import { isHostAssessment } from "@shared/planCritique";
 import type { RoundLines } from "@shared/provenance";
+import { deliveryForRecord } from "@shared/repos";
 import { REVIEW_VERDICT_OF_CODE, renderFinding } from "@shared/rigor";
 import { RISK_DIMENSIONS, RISK_WORDS } from "@shared/risk";
 import { shortTaskTitle } from "@shared/taskTitle";
@@ -183,6 +184,16 @@ export class Reviews {
       base = read.base;
       evidenceDir = folders.evidence;
     } else {
+      const project = builder.repoId ? this.options.repos.get(builder.repoId) : undefined;
+      await this.options.workspace.clearVersion?.(
+        {
+          taskId: builder.id,
+          cwd: builder.worktreeDir,
+          repoDir: builder.repoDir,
+          branch: builder.branch,
+        },
+        deliveryForRecord(builder, project?.delivery, project) !== "local-only",
+      );
       headSha = builder.branch
         ? ((await checkedOutHead(this.options, builder)) ??
           (await this.options.workspace.branchHead(builder.repoDir, builder.branch)))

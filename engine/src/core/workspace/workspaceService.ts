@@ -40,6 +40,7 @@ import {
   releaseTaskRemote,
   taskRemoteName,
 } from "./git";
+import type { ClearVersion } from "./hostClearing";
 import type { HostLanding } from "./hostLanding";
 import { countChangeLines, type LineTotals } from "./lineCount";
 import {
@@ -184,6 +185,10 @@ export type WorkspaceServiceOptions = {
   knownHosts?: () => readonly KnownForgeHost[];
   /** The host lands local work itself, and says what of it is in (`hostLanding.ts`). */
   landing?: HostLanding;
+  /** The host looks through a branch before a version of it is fixed (`hostClearing.ts`). */
+  clearing?: ClearVersion;
+  /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). */
+  pushes?: true;
 };
 
 /** A fetch overtaken by another fetch of the same ref runs again, this many times in all. */
@@ -1259,6 +1264,11 @@ export class WorkspaceService {
     return tip && (await this.landedByHost(repoDir, tip, `refs/heads/${into}`)) ? tip : undefined;
   }
 
+  /** Whether the app sends each task's branch where its project lives, in place of its crewmate. */
+  get pushesByApp(): boolean {
+    return this.options.pushes === true;
+  }
+
   /** Whether the host lands local work itself, each as one commit. */
   get landsByHost(): boolean {
     return this.options.landing !== undefined;
@@ -1289,6 +1299,20 @@ export class WorkspaceService {
       ...(await trackedIntegrationRefs(workspace, workingBranch)),
       ...new Set(landed.map(({ head }) => head)),
     ];
+  }
+
+  /**
+   * Has the host look through a task's branch before a version of it is
+   * read for a review, a story or a merge card (`hostClearing.ts`), and
+   * answers with its words for the crewmate. `published` says that the
+   * branch's commits go where the project lives. Nothing to look at, or no
+   * host that does: nothing happens.
+   */
+  async clearVersion(workspace: TaskWorkspace, published: boolean): Promise<string | undefined> {
+    const { cwd, repoDir, branch, taskId } = workspace;
+    if (!this.options.clearing || !branch || !cwd || cwd === repoDir || !existsSync(cwd))
+      return undefined;
+    return this.options.clearing({ taskId, repoDir, worktreeDir: cwd, branch, published });
   }
 
   /**

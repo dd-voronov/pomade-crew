@@ -274,6 +274,8 @@ export async function createServices(
     () => tasks,
     () => repos,
     host.landing,
+    host.clearing,
+    host.pushes,
   );
   const {
     settings,
@@ -308,7 +310,7 @@ export async function createServices(
   });
   startTimings.mark("forges");
   const forgeSignIns = forges.signIns;
-  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns);
+  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns, host.pushes);
   const forgeFor = forges.forgeFor;
   knownForgeHosts = () => forgeSignIns.knownHosts();
   // The host's one clock and one interval (P5, docs/architecture.md §17):

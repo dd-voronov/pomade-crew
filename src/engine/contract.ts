@@ -115,6 +115,23 @@ export type EngineLanding = {
   landed: (repoDir: string) => Promise<EngineLanded[]>;
 };
 
+/** A task's branch that is looked through before a version of it is fixed. */
+export type EngineBranch = {
+  taskId: string;
+  repoDir: string;
+  /** Where it is checked out. */
+  worktreeDir: string;
+  branch: string;
+  /** Whether each of its commits is to be sent where the project lives. */
+  published: boolean;
+};
+
+/**
+ * Crew's look at a branch before a review reads it, its story names it or its merge card offers it. It may commit there,
+ * so what is reviewed is what lands. Gives what the crewmate is told of that; rejects with why the branch can't be shown.
+ */
+export type EngineClearing = (work: EngineBranch) => Promise<string | undefined>;
+
 export type EngineLevel = "low" | "medium" | "high" | "premium";
 /** A model as `claude --model` takes it, and an effort as `claude --effort` does. */
 export type EnginePick = { model: string; effort: string };
@@ -225,11 +242,17 @@ export type EngineStart = {
   restartHold?: RestartHold;
   /** Lands local work; without it the engine merges as Infinitary does. */
   landing?: EngineLanding;
+  /** Without it no branch is looked through. */
+  clearing?: EngineClearing;
+  /** The engine sends each task's branch where its project lives, once `clearing` looked at it; no crewmate pushes. */
+  pushes?: true;
   say: (words: string) => void;
   /** Without them the engine keeps directions of its own. */
   directions?: EngineDirections;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
+  /** Without it no folder is locked. */
+  readOnly?: EngineReadOnly;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
   projects?: EngineProjects;
   /** What a crewmate reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
@@ -306,6 +329,24 @@ export type EngineFolders = {
   takenBy: (path: string) => Promise<string | undefined>;
 };
 
+/** The folders the crew only reads. The engine's file tools ask `lockOf`; its shells run under the profile in the file. */
+export type EngineReadOnly = {
+  /** The locked folder that holds an absolute path, or undefined. */
+  lockOf: (path: string) => string | undefined;
+  /** The file with the sandbox profile for the commands of a session in `cwd`; an empty file is no lock. Undefined: no macOS here. */
+  shellLock: (cwd: string) => string | undefined;
+};
+
+/** A card of Crew's own, with nothing to choose. The same `id` again changes the card that is there. */
+export type EngineNote = {
+  id: string;
+  title: string;
+  /** Plain text, a paragraph each. */
+  paragraphs: string[];
+  /** The task's id, when it is about one. */
+  task?: string;
+};
+
 export type EngineFacts = {
   /** The models its account may use now; none while nobody is signed in. */
   models: number;
@@ -338,6 +379,8 @@ export type Engine = {
   sessions: EngineSessions;
   /** One of the engine's own requests, `inf:…`, with its arguments; the engine checks them. */
   ask: (request: string, args: readonly unknown[]) => Promise<unknown>;
+  /** Puts up a card of Crew's own. */
+  note: (note: EngineNote) => void;
   /** Hears what the engine tells its views; gives the end of it. */
   onNews: (hear: (channel: string, payload: unknown) => void) => () => void;
   /** With `account` given. */

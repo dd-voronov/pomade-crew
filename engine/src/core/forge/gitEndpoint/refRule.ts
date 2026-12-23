@@ -10,7 +10,8 @@ import { isZeroOid, type RefCommand } from "./pktLine";
  *   branch it declared through the app, or one it created through the
  *   endpoint in this repository; a branch that does not exist yet may be
  *   created.
- * - A key that only fetches pushes nothing.
+ * - A key that only fetches pushes nothing, and neither does a crewmate's
+ *   where the app sends each task's branch itself (`pushVersion.ts`).
  * - The app's own git pushes the refs its one operation names.
  * - A push moves nothing unless every ref it names may move: each refused
  *   ref says why, and the rest say another ref was refused. A rule that
@@ -25,6 +26,8 @@ export type PushRights =
       owned: ReadonlySet<string>;
       /** Branch names the task created through the endpoint in this repository. */
       createdHere: ReadonlySet<string>;
+      /** The app sends the task's branch itself, so this key moves nothing. */
+      onlyAppPushes?: true;
     }
   | { kind: "app"; refs: ReadonlySet<string> | "any" }
   | { kind: "fetch" };
@@ -58,6 +61,9 @@ function refusalOf(
       : // i18n-exempt: git's report for a refused ref, read by crewmates and in English
         "refused: not a ref this operation of the app pushes";
   }
+  if (rights.onlyAppPushes)
+    // i18n-exempt: git's report for a refused ref, read by crewmates and in English
+    return "refused: the app pushes this task's branch itself; commit your work and show its merge card";
   if (command.ref.startsWith("refs/tags/"))
     // i18n-exempt: git's report for a refused ref, read by crewmates and in English
     return "refused: a tag is made through a write the person approves, never a crewmate's push";

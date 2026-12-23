@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostPrograms } from "@core/hostPrograms";
 import { type Core, startCore } from "@core/index";
@@ -10,8 +11,10 @@ import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
+import { raiseNote } from "./notes";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
+import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 
 export { openLogin } from "./login";
 
@@ -29,7 +32,10 @@ export const startEngine: StartEngine = async ({
   directions,
   restartHold,
   landing,
+  clearing,
+  pushes,
   folders,
+  readOnly,
   projects,
   instructions,
   models,
@@ -56,6 +62,9 @@ export const startEngine: StartEngine = async ({
   const core: Core = await own.run(async () => {
     hostPrograms.set(programs);
     firstStart(dataDir, claudeFolder);
+    nameReadOnlyFolders(
+      readOnly && { ...readOnly, shellPrograms: join(BUILT, "resources", "axi-bin") },
+    );
     const host = crewHost({
       dataDir,
       copiesDir,
@@ -65,6 +74,8 @@ export const startEngine: StartEngine = async ({
       ...(heard ? { directions: heard } : {}),
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
+      ...(clearing ? { clearing } : {}),
+      ...(pushes ? { pushes } : {}),
       ...(folders ? { folders } : {}),
       ...(projects ? { projects } : {}),
       ...(account || choice ? { account: limits.host } : {}),
@@ -106,6 +117,7 @@ export const startEngine: StartEngine = async ({
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+    note: (note) => own.run(() => raiseNote(core, note)),
     account: {
       hear: (limit) => own.run(() => limits.take(limit)),
       loginReplaced: () => own.run(() => loginReplaced(services)),

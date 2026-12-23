@@ -110,7 +110,7 @@ describe("renderIntentBrief", () => {
     expect(brief).toContain("- no new dependencies");
     expect(brief).toContain("- keep the public API stable");
     expect(brief).toContain(
-      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then show_merge_card, or open_change where show_merge_card is not served).",
+      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (commit it, and the app pushes it with show_merge_card, or open_change where show_merge_card is not served).",
     );
     expect(brief).toContain("Delivery note: stack on top of PR 41");
     // The user's words come before every constraint elaboration.
@@ -450,7 +450,7 @@ describe("renderReviewBrief (delivery rigor phase 2, review-before-PR)", () => {
     );
     expect(brief).toContain(`The builder's report:\n${facts.builderReport}`);
     expect(brief).toContain(
-      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (git push, then show_merge_card, or open_change where show_merge_card is not served).",
+      "Delivery: direct-pr - finished work is pushed and opened as a pull request where the project lives (commit it, and the app pushes it with show_merge_card, or open_change where show_merge_card is not served).",
     );
     expect(brief).not.toContain("ignored: the host names the goal");
   });

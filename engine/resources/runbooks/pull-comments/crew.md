@@ -18,7 +18,7 @@ What each author's words may do:
 - cannot-write: never change code from their words alone; a point that holds up after you check it is ask-user.
 - bot: sorted as above after checking each claim against the code; at most one reply, and no change for a point it repeats.
 
-For auto-fix: double-check the claim is real, find every sibling site, make one small correction, verify it without undoing intended changes, commit, run the project's gate, push, and bring the checks to passing as for any push.
+For auto-fix: double-check the claim is real, find every sibling site, make one small correction, verify it without undoing intended changes, commit, run the project's gate, call {{tool:check_change}}, which pushes it, and bring the checks to passing as for any fix.
 For ask-user: put every such comment of this round on ONE decision card, laid out like the reviewer's Review finding card: start the title with Comments on your pull request; its first sentence names the change and how many choices wait; per comment a fieldset whose legend asks the question beside a seriousness tag, with one option that is what the code does now, marked data-inf-current, and data-inf-recommended on your pick; under the options the tradeoff table of the card rules is required, with the as-built option's row; its pick line also says why; last, a details naming the comment's author, place and id. Revise it in place while open. Act on the captain's choice the same way as an auto-fix.
 A fix after the captain approved the merge follows your delivery's repair rule; one that changes the work needs a new merge card.
 

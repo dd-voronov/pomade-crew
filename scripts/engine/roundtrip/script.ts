@@ -1,5 +1,5 @@
 // What the stand-in for Anthropic's API answers: in each group, a first mate that starts one crewmate on the Owner's
-// words, and a crewmate that commits a line, pushes it, puts up its merge card and reports; and a first mate that asks
+// words, and a crewmate that commits a line, puts up its merge card and reports; and a first mate that asks
 // for a new project.
 
 import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect.ts";
@@ -9,13 +9,11 @@ import type { Answer } from "./place.ts";
 export const LINE = "Hello from Crew";
 export const asked = (project: string): string => `Add a line '${LINE}' to ${project}'s README.`;
 export const WANTS_PROJECT = "Start a project for our recipes.";
-/** The branch a crewmate pushes to its project's remote. */
-export const PUSHED = "hello-line";
 /** The group a request is of, by the document its agents were given. */
 export const documentOf = (group: string, wording: string): string => `The ${wording} document of ${group}.`;
 
-type Step = Omit<Answer, "role">;
-const shell = (command: string, more: object = {}): Step => ({ call: { name: "Bash", args: { command, description: "A step of the round trip", ...more } } });
+export type Step = Omit<Answer, "role">;
+export const shell = (command: string, more: object = {}): Step => ({ call: { name: "Bash", args: { command, description: "A step of the round trip", ...more } } });
 const low = (why: string) => ({ level: "low", why });
 
 const STORY = {
@@ -45,18 +43,20 @@ const STORY = {
   unfinished: [],
 };
 
-const CREWMATE: Step[] = [
-  shell(`printf '${LINE}\\n' >> README.md && git add -A && git commit -q -m 'Add a hello line to the README' && git log --oneline -2`),
-  shell(`git push -q origin HEAD:refs/heads/${PUSHED} && git ls-remote origin`),
+/** A crewmate's change: `write` in its working copy, the commit, the merge card `id`, then `after`, and its report. */
+export const changes = (id: string, write: string, after: Step[] = []): Step[] => [
+  shell(`${write} && git add -A && git commit -q -m '${STORY.title}' && git log --oneline -2`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
   shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
-  shell("pomade-crew-change merge-card --id hello-line --story @story.json"),
+  shell(`pomade-crew-change merge-card --id ${id} --story @story.json`),
   shell("rm -f story.json; git status --short"),
+  ...after,
   shell(
-    `pomade-crew-task report --text 'The README now has the line ${LINE}. I read the file after the commit and the merge card is up.' --summary 'The README has the hello line and its merge card is up.' --waiting-on-captain-reason 'The merge card' --waiting-on-captain-card-id hello-line`,
+    `pomade-crew-task report --text 'The README now has the line ${LINE}. I read the file after the commit and the merge card is up.' --summary 'The README has the hello line and its merge card is up.' --waiting-on-captain-reason 'The merge card' --waiting-on-captain-card-id ${id}`,
   ),
   { say: "Done." },
 ];
+const CREWMATE = changes("hello-line", `printf '${LINE}\\n' >> README.md`);
 
 /** A crewmate that writes files with `word` in them for so many seconds, and commits as it goes. */
 export const writes = (word: string, seconds: number): Step[] => [

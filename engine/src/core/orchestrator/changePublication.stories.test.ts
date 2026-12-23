@@ -435,7 +435,7 @@ describe("shared story delivery boundaries", () => {
     const unpushed = "63fd25b591c30c1761c6d6c2d43e5b9585a9884e";
     at.readHead.mockResolvedValue(unpushed);
     const push = (committed: string, pushed: string, revision: number) =>
-      `The current code changed before the merge card: the branch is at ${committed}, and the pushed branch at ${pushed}. Push it; the app republishes the published story at the pushed version. Then show the merge card again with presentation ${revision}.`;
+      `The current code changed before the merge card: the branch is at ${committed}, and the pushed branch at ${pushed}. The app pushes it with show_merge_card and republishes the published story at the pushed version. Then show the merge card again with presentation ${revision}.`;
     await expect(at.service.publication.completionPresentation("ab12cd34", 1)).rejects.toThrow(
       push(unpushed, repaired, 1),
     );

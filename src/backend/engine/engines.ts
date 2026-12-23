@@ -10,13 +10,18 @@ import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, Eng
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
+import { gitOf } from "../git.ts";
+import { accessFolderOf } from "../projectAccess.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
+import { clearedLanding, type Clearing, engineClearing } from "./clearing.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
+import { type FolderChanges, folderChanges } from "./folderChanges.ts";
 import { engineLanding } from "./landing.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
 import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { groupProjects, type GroupProjects } from "./projects.ts";
+import { type ReadOnlyLock, readOnlyLock, realOf } from "./readOnlyFolders.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
@@ -37,7 +42,7 @@ const LOOKS: EngineLooks = { forCaptain: true, restAtUse: 0.9 };
 const STOP_WITHIN_MS = 4000;
 const GONE_WITHIN_MS = 2000;
 
-type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; engine?: Engine; failed?: string };
+type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; clearing?: Clearing; lock?: ReadOnlyLock; changes?: FolderChanges; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -73,7 +78,7 @@ export type Engines = {
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   /** The engine that runs for a group. */
-  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions"> } | undefined;
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions">; clearing: Pick<Clearing, "leftOut" | "putBack">; lock: ReadOnlyLock } | undefined;
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
   /** Their Pause and Stop, the same way. False also when the group has no such lane. */
@@ -90,6 +95,7 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
+  const git = projects?.git ?? gitOf();
   let stopped = false;
   let work: Promise<void> = Promise.resolve();
   let loaded: Promise<StartEngine> | undefined;
@@ -115,8 +121,16 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     for (const { directions } of kept.values()) directions.changed();
   };
   let watching: { stop(): void } | undefined;
+  let watchingAccess: { stop(): void } | undefined;
   /** Follows the lists of every group, each in a folder of its own below the common one, and Crew's record of them. */
   const watchLists = (): void => {
+    // The Owner's choices come with the workspace from another Mac too.
+    watchingAccess ??= watchFolder(accessFolderOf(workspace), {
+      heard: () => true,
+      read() {
+        for (const { lock } of kept.values()) void lock?.refresh();
+      },
+    });
     watching ??= watchFolder(join(workspace, dirname(listPathOf(null))), {
       heard: (path) => path === null || basename(path) === DIRECTIONS_FILE || (path.startsWith("directions/") && path.endsWith(".jsonl")),
       read: directionsChanged,
@@ -146,6 +160,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     each.directions.close();
     each.projects?.list.stop();
     each.projects?.added.stop();
+    each.lock?.stop();
     let late: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([each.engine?.stop(), new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`not within ${STOP_WITHIN_MS} ms`)), STOP_WITHIN_MS)))]);
@@ -172,12 +187,18 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const dataDir = join(folder, DATA);
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
-      const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
+      const clearing = (each.clearing = engineClearing({ state: join(dataDir, "left-out"), workspace, git }));
+      const lock = (each.lock = readOnlyLock({ workspace, engineFolder: folder, state: join(dataDir, "read-only"), projects: () => each.group.projects, git, say: told }));
+      // Before anybody works.
+      await lock.refresh();
+      const nameOf = (path: string): string => each.group.projects.find(({ root }) => realOf(join(workspace, root)) === realOf(path))?.name ?? basename(path);
+      const changes = (each.changes = folderChanges({ folders: lock.folders, isUnlockedIn: lock.isUnlockedIn, nameOf, tell: (note) => each.engine?.note(note), say: told }));
+      const landing = clearedLanding(engineLanding({ state: join(dataDir, "landings"), say: told }), clearing, (repo) => (lock.lockOf(repo) === undefined ? undefined : "The project is read-only for the crew, so nothing lands there. Open it for work first."));
       const programs = (each.programs = groupPrograms({ file: join(dataDir, PROGRAMS_FILE), say: told }));
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => (changes.heard(now), atWork?.(() => each.group, now)), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       if (news) engine.onNews((channel, payload) => news(id, channel, payload));
@@ -219,6 +240,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
           // A line may name a project that came or went.
           each.directions.changed();
           void each.projects?.list.settle();
+          void each.lock?.refresh();
           continue;
         }
         const made: Kept = { group, directions: groupDirections({ workspace, group: () => made.group, say: (words) => say(`${made.group.name}: ${words}`) }) };
@@ -236,8 +258,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
         return [engine ? { ...named, status: "running", waiting: hold?.waiting() ?? [], ...engine.facts() } : { ...named, status: "starting" }];
       }),
     engineOf(groupId) {
-      const { group, engine } = kept.get(groupId) ?? {};
-      return group && engine && { group, engine };
+      const { group, engine, clearing, lock } = kept.get(groupId) ?? {};
+      return group && engine && clearing && lock && { group, engine, clearing, lock };
     },
     goOn(groupId, lane) {
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
@@ -256,6 +278,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     async stop() {
       stopped = true;
       watching?.stop();
+      watchingAccess?.stop();
       // Those that run end together: Pomade gives its apps few seconds.
       const running = [...kept.values()].filter(({ engine }) => engine);
       for (const { group } of running) kept.delete(group.id);

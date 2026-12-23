@@ -184,10 +184,11 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04be7a75a5
+index 0000000000000000000000000000000000000000..17e2114834e138680a7f627aa90865fbd1a31229
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,114 @@
++import { join } from "node:path";
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
 +import { type Core, startCore } from "@core/index";
@@ -199,8 +200,10 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +import { crewHost } from "./host";
 +import { crewLimits, loginReplaced } from "./limits";
 +import { crewModels } from "./models";
++import { raiseNote } from "./notes";
 +import { crewPolicy } from "./policy";
 +import { readyProcess } from "./process";
++import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 +
 +export { openLogin } from "./login";
 +
@@ -218,7 +221,10 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +  directions,
 +  restartHold,
 +  landing,
++  clearing,
++  pushes,
 +  folders,
++  readOnly,
 +  projects,
 +  instructions,
 +  models,
@@ -240,6 +246,9 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +  const core: Core = await own.run(async () => {
 +    hostPrograms.set(programs);
 +    firstStart(dataDir, claudeFolder);
++    nameReadOnlyFolders(
++      readOnly && { ...readOnly, shellPrograms: join(BUILT, "resources", "axi-bin") },
++    );
 +    const host = crewHost({
 +      dataDir,
 +      copiesDir,
@@ -249,6 +258,8 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +      ...(heard ? { directions: heard } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
++      ...(clearing ? { clearing } : {}),
++      ...(pushes ? { pushes } : {}),
 +      ...(folders ? { folders } : {}),
 +      ...(projects ? { projects } : {}),
 +      ...(account || choice ? { account: limits.host } : {}),
@@ -278,6 +289,7 @@ index 0000000000000000000000000000000000000000..db4332f7d531de252504490b95bbef04
 +    ask: (request, args) =>
 +      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
 +    onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
++    note: (note) => own.run(() => raiseNote(core, note)),
 +    account: {
 +      hear: (limit) => own.run(() => limits.take(limit)),
 +      loginReplaced: () => own.run(() => loginReplaced(services)),
@@ -346,10 +358,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c9494839575e
+index 0000000000000000000000000000000000000000..0c90ae28f52c126b7d8b4b257953e074bb93e5d0
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,86 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -368,6 +380,8 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +  version,
 +  built,
 +  landing,
++  clearing,
++  pushes,
 +  say,
 +  directions,
 +  restartHold,
@@ -383,6 +397,8 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +  version: string;
 +  built: string;
 +  landing?: HostCapabilities["landing"];
++  clearing?: HostCapabilities["clearing"];
++  pushes?: HostCapabilities["pushes"];
 +  say: (words: string) => void;
 +  directions?: HostDirections;
 +  restartHold?: HostCapabilities["restartHold"];
@@ -409,6 +425,8 @@ index 0000000000000000000000000000000000000000..75598fbf2d4315e8e09233e678f2c949
 +    ...(directions ? { directions } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
++    ...(clearing ? { clearing } : {}),
++    ...(pushes ? { pushes } : {}),
 +    ...(folders ? { folders } : {}),
 +    ...(projects ? { projects } : {}),
 +    ...(account ? { account } : {}),
@@ -1291,6 +1309,33 @@ index 0000000000000000000000000000000000000000..7dac9dd739eba845ba172dd8386bf346
 +      core = undefined;
 +    },
 +  };
++}
+diff --git a/src/crewHost/notes.ts b/src/crewHost/notes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa8514d59f590284823516f5294815130b32f331
+--- /dev/null
++++ b/src/crewHost/notes.ts
+@@ -0,0 +1,21 @@
++import type { Core } from "@core/index";
++import { escapeHtml } from "@shared/cardBodyMarkup";
++import type { EngineNote } from "../../../src/engine/contract";
++
++/** A card of the host's own, in plain words. */
++export function raiseNote(
++  { services }: Core,
++  { id, title, paragraphs, task }: EngineNote,
++): void {
++  services.supervisor.cards.hostCards.raiseHostCard(
++    {
++      id,
++      title,
++      meta: "Crew",
++      body: paragraphs.map((words) => `<p>${escapeHtml(words)}</p>`).join(""),
++      actions: [],
++      ...(task === undefined ? {} : { taskId: task }),
++    },
++    { note: true },
++  );
 +}
 diff --git a/src/crewHost/policy.ts b/src/crewHost/policy.ts
 new file mode 100644

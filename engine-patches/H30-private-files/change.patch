@@ -1,0 +1,309 @@
+diff --git a/src/core/computers/computers.ts b/src/core/computers/computers.ts
+index a408cfb56ac02b62275d4673fc02ea0a6e68ddfd..0f81d31a706b96e94f7dd5b6502c84535f915c75 100644
+--- a/src/core/computers/computers.ts
++++ b/src/core/computers/computers.ts
+@@ -30,6 +30,7 @@ import { LOCAL_MACHINE_ID } from "../session/session";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { copyKeeper } from "../workspace/copyKeeper";
++import type { ClearVersion } from "../workspace/hostClearing";
+ import type { HostLanding } from "../workspace/hostLanding";
+ import { REMOTE_TIMEOUT_MS } from "../workspace/git";
+ import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
+@@ -281,6 +282,7 @@ export function homeCopyKeeper(
+   knownHosts: () => readonly KnownForgeHost[],
+   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
+   landing?: HostLanding,
++  clearing?: ClearVersion,
+ ): WorkspaceService {
+   return copyKeeper(paths, {
+     knownHosts,
+@@ -288,6 +290,7 @@ export function homeCopyKeeper(
+     fetchTimeoutMs: REMOTE_TIMEOUT_MS,
+     ...(workingBranch ? { workingBranch } : {}),
+     ...(landing ? { landing } : {}),
++    ...(clearing ? { clearing } : {}),
+   });
+ }
+ 
+diff --git a/src/core/homeProjectGit.ts b/src/core/homeProjectGit.ts
+index 1b7773592f938e53d5d7570325446a80c76dce84..43ccff8882021d4ccaf5b4c98ec322e3c89ed15d 100644
+--- a/src/core/homeProjectGit.ts
++++ b/src/core/homeProjectGit.ts
+@@ -7,6 +7,7 @@ import type { ForgeSignIns } from "./forge/signIns";
+ import type { HostAppInfo } from "./host";
+ import type { AppPaths } from "./paths";
+ import type { TaskService } from "./tasks/taskService";
++import type { ClearVersion } from "./workspace/hostClearing";
+ import type { HostLanding } from "./workspace/hostLanding";
+ import type { RepoRegistry } from "./workspace/repoRegistry";
+ 
+@@ -16,6 +17,7 @@ export function homeProjectWorkspace(
+   tasks: () => TaskService,
+   repos: () => RepoRegistry,
+   landing?: HostLanding,
++  clearing?: ClearVersion,
+ ) {
+   return homeCopyKeeper(
+     paths,
+@@ -28,6 +30,7 @@ export function homeProjectWorkspace(
+           .find((repo) => resolve(repo.path) === resolve(repoDir)),
+       ),
+     landing,
++    clearing,
+   );
+ }
+ 
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 636b096c3f8a9685a9cd821ffd8e79716b19819d..f3d80b3a827b5ed2e050c85015a73be269c5f482 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -745,6 +745,8 @@ export type HostCapabilities = {
+   openExternal: (url: string) => Promise<void>;
+   /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
+   readonly landing?: import("./workspace/hostLanding").HostLanding;
++  /** Looks through a task's branch before a version of it is fixed (`hostClearing.ts`). Absent, nobody does. */
++  readonly clearing?: import("./workspace/hostClearing").ClearVersion;
+   /**
+    * The folder the host keeps temporary files in, read when it is asked:
+    * the app's own, which can differ from the system's. Absent, the system's.
+diff --git a/src/core/orchestrator/changeContext.ts b/src/core/orchestrator/changeContext.ts
+index 1af8b51de9085afdd2177a713162ec527c8ba579..bce5e267484f4cf1a78fb9045c80b1e9be047c8b 100644
+--- a/src/core/orchestrator/changeContext.ts
++++ b/src/core/orchestrator/changeContext.ts
+@@ -62,7 +62,8 @@ export type ChangeDeliveryOptions = {
+    * branch up to date first when it may be stale (`taskChangeReader`);
+    * absent in tests, which read as last fetched.
+    */
+-  workspace?: Pick<WorkspaceService, "reviewChangeReading">;
++  workspace?: Pick<WorkspaceService, "reviewChangeReading"> &
++    Partial<Pick<WorkspaceService, "clearVersion">>;
+   presentations?: ChangePresentations;
+   /**
+    * The line and open batch of projects whose approved changes combine in
+diff --git a/src/core/orchestrator/changePublication.ts b/src/core/orchestrator/changePublication.ts
+index 91325d4fcb7e39eff14506a375f5ca3f9028c09c..41a43dfa78c86e6a7a77d91a907207a80215ed49 100644
+--- a/src/core/orchestrator/changePublication.ts
++++ b/src/core/orchestrator/changePublication.ts
+@@ -125,6 +125,8 @@ function reconciledMessage(forge: Forge, change: ForgeChange): string {
+ 
+ export class ChangePublication {
+   private readonly options: ChangeDeliveryOptions;
++  /** By task, what the host said of the branch it last looked through (`clearVersion`). */
++  private readonly cleared = new Map<string, string>();
+ 
+   constructor(
+     private readonly context: ChangeContext,
+@@ -274,6 +276,11 @@ export class ChangePublication {
+       : undefined;
+   }
+ 
++  /** What the host did to the task's branch before its version was last read, in words for its crewmate. */
++  clearedWords(taskId: string): string | undefined {
++    return this.cleared.get(taskId);
++  }
++
+   async presentationHead(taskId: string): Promise<string> {
+     const record = this.options.tasks.get(taskId);
+     if (!record?.branch) throw new Error("The task has no committed branch.");
+@@ -288,6 +295,13 @@ export class ChangePublication {
+       throw new Error(
+         "Commit the task's changes before preparing or publishing its demonstrated version.",
+       );
++    } else if (dir) {
++      const words = await this.options.workspace?.clearVersion?.(
++        { taskId, cwd: dir, repoDir: record.repoDir, branch: record.branch },
++        this.localStoryDestination(taskId) === undefined,
++      );
++      if (words) this.cleared.set(taskId, words);
++      else this.cleared.delete(taskId);
+     }
+     if (!dir) throw new Error("The current code version is unavailable.");
+     // Here the demonstrated version is the commit the working copy has
+diff --git a/src/core/orchestrator/hostClearing.test.ts b/src/core/orchestrator/hostClearing.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1cc63788096660fd58ea1ea82af7a56d70b2813b
+--- /dev/null
++++ b/src/core/orchestrator/hostClearing.test.ts
+@@ -0,0 +1,59 @@
++/**
++ * The host looks through a branch before a review reads its version
++ * (`HostCapabilities.clearing`), so the version reviewed is the one it left.
++ */
++import { execFileSync } from "node:child_process";
++import { existsSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { expect, it, vi } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { HostClearing } from "../workspace/hostClearing";
++import { WorkspaceService } from "../workspace/workspaceService";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++function world(clearing?: (work: HostClearing) => Promise<string | undefined>) {
++  const root = scratchDir("crew-clearing-");
++  const workspace = new WorkspaceService({ worktreesDir: root } as never, {
++    pool: false,
++    ...(clearing ? { clearing } : {}),
++  });
++  const copy = join(root, "copy");
++  execFileSync("git", ["init", "--quiet", copy]);
++  writeFileSync(join(copy, "timer.txt"), "Tick");
++  return { workspace, copy };
++}
++
++it("gives the host the branch and answers with its words", async () => {
++  const seen: HostClearing[] = [];
++  const at = world(async (work) => {
++    seen.push(work);
++    return "Left out: a file.";
++  });
++  const task = { taskId: "ab12cd34", cwd: at.copy, repoDir: "/project", branch: "crew/timer" };
++  expect(await at.workspace.clearVersion(task, true)).toBe("Left out: a file.");
++  expect(seen).toEqual([
++    {
++      taskId: "ab12cd34",
++      repoDir: "/project",
++      worktreeDir: at.copy,
++      branch: "crew/timer",
++      published: true,
++    },
++  ]);
++});
++
++it("asks nothing for work with no copy of its own, or with no such host", async () => {
++  const look = vi.fn(async () => "words");
++  const at = world(look);
++  expect(existsSync(at.copy)).toBe(true);
++  const base = { taskId: "ab12cd34", repoDir: at.copy, branch: "crew/timer" };
++  expect(await at.workspace.clearVersion({ ...base, cwd: at.copy }, false)).toBeUndefined();
++  expect(await at.workspace.clearVersion({ ...base, cwd: "/gone" }, false)).toBeUndefined();
++  expect(await at.workspace.clearVersion({ ...base, cwd: at.copy, branch: "" }, false)).toBeUndefined();
++  expect(look).not.toHaveBeenCalled();
++  const task = { ...base, cwd: at.copy, repoDir: "/project" };
++  expect(await world().workspace.clearVersion(task, false)).toBeUndefined();
++});
+diff --git a/src/core/orchestrator/mergeCardSteps.ts b/src/core/orchestrator/mergeCardSteps.ts
+index 928f51ecdf872e1a1a2ac3ccab2dad397aff71b8..c345bdbd933b7eb28ab13bde008cd9caa34febf8 100644
+--- a/src/core/orchestrator/mergeCardSteps.ts
++++ b/src/core/orchestrator/mergeCardSteps.ts
+@@ -161,6 +161,8 @@ export class MergeCardSteps {
+     } catch (caught) {
+       return stop("commit", wordsOf(caught), "crewmate");
+     }
++    const cleared = this.publication.clearedWords(taskId);
++    if (cleared) did.push(cleared);
+     // A takeover at the very commit an earlier task's review passed shows
+     // that pass, and the proof accepted with it (INF-6536 finding 3).
+     const carried = options.proofDir
+diff --git a/src/core/orchestrator/reviews.ts b/src/core/orchestrator/reviews.ts
+index d6327b81e38f604063967aef23f67278633ea509..fa825786aa653c90dea1dabb2a4fe2f806197896 100644
+--- a/src/core/orchestrator/reviews.ts
++++ b/src/core/orchestrator/reviews.ts
+@@ -17,6 +17,7 @@ import {
+ import type { Slot } from "@shared/modelSlots";
+ import { isHostAssessment } from "@shared/planCritique";
+ import type { RoundLines } from "@shared/provenance";
++import { deliveryForRecord } from "@shared/repos";
+ import { REVIEW_VERDICT_OF_CODE, renderFinding } from "@shared/rigor";
+ import { RISK_DIMENSIONS, RISK_WORDS } from "@shared/risk";
+ import { shortTaskTitle } from "@shared/taskTitle";
+@@ -183,6 +184,16 @@ export class Reviews {
+       base = read.base;
+       evidenceDir = folders.evidence;
+     } else {
++      const project = builder.repoId ? this.options.repos.get(builder.repoId) : undefined;
++      await this.options.workspace.clearVersion?.(
++        {
++          taskId: builder.id,
++          cwd: builder.worktreeDir,
++          repoDir: builder.repoDir,
++          branch: builder.branch,
++        },
++        deliveryForRecord(builder, project?.delivery, project) !== "local-only",
++      );
+       headSha = builder.branch
+         ? ((await checkedOutHead(this.options, builder)) ??
+           (await this.options.workspace.branchHead(builder.repoDir, builder.branch)))
+diff --git a/src/core/services.ts b/src/core/services.ts
+index c8ab734c153c3d008f9a67912fea584e9aeb9efb..a9e5a48852e88e8531245c6af5b612572f4daa58 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -274,6 +274,7 @@ export async function createServices(
+     () => tasks,
+     () => repos,
+     host.landing,
++    host.clearing,
+   );
+   const {
+     settings,
+diff --git a/src/core/workspace/hostClearing.ts b/src/core/workspace/hostClearing.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..52a8e8094c9d01c7bdee107550348e6bb0ccf23e
+--- /dev/null
++++ b/src/core/workspace/hostClearing.ts
+@@ -0,0 +1,20 @@
++/** A task's branch, as the host is given it to look through. */
++export type HostClearing = {
++  taskId: string;
++  repoDir: string;
++  /** Where the branch is checked out. */
++  worktreeDir: string;
++  branch: string;
++  /** Whether its commits are to be sent where the project lives, each of them. */
++  published: boolean;
++};
++
++/**
++ * The host's look at a task's branch before a version of it is fixed: before
++ * a review reads it, its story names it and its merge card offers it
++ * (`HostCapabilities.clearing`). The host may commit on the branch, so that
++ * what is reviewed and shown is what lands. Answers with what the crewmate is
++ * told of that, if anything; throws the reason when the branch cannot be
++ * shown as it is.
++ */
++export type ClearVersion = (work: HostClearing) => Promise<string | undefined>;
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index 12ce2817f717722fae646e554799d5c624cb7774..37bdbec2701b2b26fdf62afcadc6bf8f2ff450dd 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -40,6 +40,7 @@ import {
+   releaseTaskRemote,
+   taskRemoteName,
+ } from "./git";
++import type { ClearVersion } from "./hostClearing";
+ import type { HostLanding } from "./hostLanding";
+ import { countChangeLines, type LineTotals } from "./lineCount";
+ import {
+@@ -184,6 +185,8 @@ export type WorkspaceServiceOptions = {
+   knownHosts?: () => readonly KnownForgeHost[];
+   /** The host lands local work itself, and says what of it is in (`hostLanding.ts`). */
+   landing?: HostLanding;
++  /** The host looks through a branch before a version of it is fixed (`hostClearing.ts`). */
++  clearing?: ClearVersion;
+ };
+ 
+ /** A fetch overtaken by another fetch of the same ref runs again, this many times in all. */
+@@ -1291,6 +1294,20 @@ export class WorkspaceService {
+     ];
+   }
+ 
++  /**
++   * Has the host look through a task's branch before a version of it is
++   * read for a review, a story or a merge card (`hostClearing.ts`), and
++   * answers with its words for the crewmate. `published` says that the
++   * branch's commits go where the project lives. Nothing to look at, or no
++   * host that does: nothing happens.
++   */
++  async clearVersion(workspace: TaskWorkspace, published: boolean): Promise<string | undefined> {
++    const { cwd, repoDir, branch, taskId } = workspace;
++    if (!this.options.clearing || !branch || !cwd || cwd === repoDir || !existsSync(cwd))
++      return undefined;
++    return this.options.clearing({ taskId, repoDir, worktreeDir: cwd, branch, published });
++  }
++
+   /**
+    * A task that goes on after the host landed its branch stands on `landed`
+    * from here: the branch's own commits are not in the main line's history,

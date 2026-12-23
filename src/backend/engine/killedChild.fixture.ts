@@ -4,24 +4,31 @@ import { registerHooks } from "node:module";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import type { EngineWork } from "../../engine/contract.ts";
+import type { EngineBranch, EngineWork } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 
-// The sources as they are: Node takes a JSON file only by name, and the engine's texts name each other without an ending.
+// The sources as they are: Node takes a JSON file only by name, and the ported texts name each other without an ending,
+// some by the short name `vitest.config.ts` gives them.
+const SHARED = new URL("../../process/ported/shared/", import.meta.url).href;
 registerHooks({
-  resolve: (name, context, next) => next(/^\.{1,2}\/.*\/?[^./]+$/.test(name) ? `${name}.ts` : name, context),
+  resolve: (name, context, next) => name.startsWith("@shared/") ? next(`${SHARED}${name.slice("@shared/".length)}.ts`, context) : next(/^\..*\/[^./]+$/.test(name) ? `${name}.ts` : name, context),
   load: (url, context, next) => next(url, url.endsWith(".json") ? { ...context, importAttributes: { type: "json" } } : context),
 });
 // The `git` in front finds whom to end here.
 process.env.CREW_CUT_PID = String(process.pid);
 
 const [operation = "", args = "{}"] = process.argv.slice(2);
-type Given = { state: string; work: EngineWork; workspace: string; group: Group; params: JsonValue };
+type Given = { state: string; work: EngineWork; branchWork: EngineBranch; workspace: string; group: Group; params: JsonValue };
 const given = JSON.parse(args) as Given;
 const say = (words: string): void => console.log(words);
 
 const operations: Record<string, () => Promise<unknown>> = {
   land: async () => (await import("./landing.ts")).engineLanding({ state: given.state, say }).land(given.work),
+  clear: async () => {
+    const { engineClearing } = await import("./clearing.ts");
+    const { gitOf } = await import("../git.ts");
+    return engineClearing({ state: given.state, workspace: given.workspace, git: gitOf() }).clear(given.branchWork);
+  },
   bringBack: async () => {
     const { keptWorks } = await import("./keptWork.ts");
     const { gitOf } = await import("../git.ts");

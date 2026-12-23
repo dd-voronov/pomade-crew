@@ -32,6 +32,7 @@ import { currentChange, storyNeverSent } from "../storage/changeProjection";
 import type { TaskRecord } from "../storage/taskRecords";
 import { earlyPublication, unresolvedPublication } from "../tasks/liveValidation";
 import { git, gitFailure, renamedFrom } from "../workspace/git";
+import { pushVersion, type SentVersion } from "../workspace/pushVersion";
 import { checkedOutRefFor } from "../workspace/workspaceService";
 import type { ChangeChecks } from "./changeChecks";
 import {
@@ -125,6 +126,8 @@ function reconciledMessage(forge: Forge, change: ForgeChange): string {
 
 export class ChangePublication {
   private readonly options: ChangeDeliveryOptions;
+  /** By task, what the host said of the branch it last looked through (`clearVersion`). */
+  private readonly cleared = new Map<string, string>();
 
   constructor(
     private readonly context: ChangeContext,
@@ -274,6 +277,79 @@ export class ChangePublication {
       : undefined;
   }
 
+  /** What the host did to the task's branch before its version was last read, in words for its crewmate. */
+  clearedWords(taskId: string): string | undefined {
+    return this.cleared.get(taskId);
+  }
+
+  /**
+   * Sends the version `head` of the branch the working copy has checked out
+   * where the project lives (`pushVersion.ts`); undefined where crewmates
+   * push. The version is read once more as a story's is, so nothing the
+   * host would leave out goes, and never to a branch work goes into.
+   */
+  async sendVersion(
+    taskId: string,
+    branch: string,
+    head: string,
+    forge: Forge,
+    there: string | undefined,
+  ): Promise<SentVersion | undefined> {
+    if (!this.options.workspace?.pushesByApp) return undefined;
+    // i18n-exempt: every reason is a tool refusal served to the crewmate
+    const refused = (reason: string): SentVersion => ({ sent: false, reason });
+    const record = this.options.tasks.get(taskId);
+    const dir = record?.worktreeDir;
+    if (!record || !dir)
+      return refused(`The working copy that holds ${branch} is gone, so it cannot be pushed.`);
+    if ((await git(dir, ["branch", "--show-current"])) !== branch)
+      return refused(`The app pushes the branch your working copy is on. Check out ${branch}.`);
+    const repo = record.repoId ? this.options.repos.get(record.repoId) : undefined;
+    const into = [await forge.defaultBranch(), repo?.workingBranch, record.shape?.into ?? undefined];
+    if (into.includes(branch))
+      return refused(`${branch} is a branch work goes into, which only a merge moves.`);
+    if ((await this.presentationHead(taskId)) !== head)
+      return refused("Your branch moved while it was read. Call this again.");
+    try {
+      return await pushVersion({ dir, branch, head, there });
+    } catch (caught) {
+      return refused(
+        `The app could not push ${branch}: ${caught instanceof Error ? caught.message : String(caught)}`,
+      );
+    }
+  }
+
+  /**
+   * Before check_change reads or records anything: sends what the crewmate
+   * committed since its branch was sent, where the app pushes in its place.
+   * A branch's first version goes with its story, and a Careful change waits
+   * for its review there, except a repair declared here. Undefined when the
+   * reading can go on, else why it cannot.
+   */
+  async sendRepair(taskId: string, declared: boolean): Promise<string | undefined> {
+    const record = this.options.tasks.get(taskId);
+    if (!this.options.workspace?.pushesByApp || !record?.branch) return undefined;
+    if ((await this.presentationBranch(taskId, "own").catch(() => undefined)) !== record.branch)
+      return undefined;
+    const repo = record.repoId ? this.options.repos.get(record.repoId) : undefined;
+    if (!declared && effectiveTaskPolicies(record, repo)?.rigor.value === "reviewed")
+      return undefined;
+    const located = this.context.locate(taskId);
+    if ("said" in located || !located.forge.branchHead) return undefined;
+    const there = await located.forge.branchHead(record.branch).catch(() => undefined);
+    if (!there) return undefined;
+    let head: string;
+    try {
+      head = await this.presentationHead(taskId);
+    } catch (caught) {
+      if (!declared) return undefined;
+      return caught instanceof Error ? caught.message : String(caught);
+    }
+    if (head === there) return undefined;
+    const sent = await this.sendVersion(taskId, record.branch, head, located.forge, there);
+    return sent && !sent.sent ? sent.reason : undefined;
+  }
+
   async presentationHead(taskId: string): Promise<string> {
     const record = this.options.tasks.get(taskId);
     if (!record?.branch) throw new Error("The task has no committed branch.");
@@ -288,6 +364,13 @@ export class ChangePublication {
       throw new Error(
         "Commit the task's changes before preparing or publishing its demonstrated version.",
       );
+    } else if (dir) {
+      const words = await this.options.workspace?.clearVersion?.(
+        { taskId, cwd: dir, repoDir: record.repoDir, branch: record.branch },
+        this.localStoryDestination(taskId) === undefined,
+      );
+      if (words) this.cleared.set(taskId, words);
+      else this.cleared.delete(taskId);
     }
     if (!dir) throw new Error("The current code version is unavailable.");
     // Here the demonstrated version is the commit the working copy has
@@ -629,6 +712,20 @@ export class ChangePublication {
       // branch from the computer that runs the task at the task's own ref
       // for it (INF-2490).
       const read = own || !record.deviceId ? branch : await this.otherBranchHome(record, branch);
+      const checkedOut = await this.presentationBranch(taskId, "own").catch(() => undefined);
+      if (this.options.workspace?.pushesByApp && forge.branchHead && checkedOut === branch) {
+        const there = await forge.branchHead(branch).catch((caught: unknown) => {
+          // The host's refusal is its answer for a branch that is not there yet.
+          if (caught instanceof ForgeError && caught.failure === "refused") return undefined;
+          throw caught;
+        });
+        const head = await this.presentationHead(taskId);
+        const sent =
+          there === head
+            ? undefined
+            : await this.sendVersion(taskId, branch, head, forge, there);
+        if (sent && !sent.sent) return sent.reason;
+      }
       const batched = own && !base ? this.context.ownBatch(taskId, "own") : undefined;
       const dir = this.context.projectDir(record.repoId, record.repoDir);
       // One branch can be open onto several bases (#354): a named base is that pair's request

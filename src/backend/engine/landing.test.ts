@@ -171,21 +171,25 @@ describe("killed for real after each run of git", () => {
     const { run: child } = killer(root, env);
     const whole = child("land", { state, work });
     expect(whole.said).toContain('"sha"');
-    expect(whole.runs.some((ran) => / commit /.test(ran))).toBe(true);
-    for (let after = 1; after <= whole.runs.length; after++) {
+    const steps: string[] = [];
+    for (let after = 1; ; after++) {
       // As before the landing, but for the notes.
       run(["update-ref", "-d", `refs/pomade-crew/landed/${run(["rev-parse", "main"])}/${head}`]);
       run(["reset", "-q", "--hard", from]);
       rmSync(join(repo, ".git/pomade-landings.json"), { force: true });
       rmSync(state, { recursive: true, force: true });
-      const step = `after ${after}, ${whole.runs[after - 1]}`;
-      expect(child("land", { state, work }, after, how).ended, step).toBe(false);
+      const cut = child("land", { state, work }, after, how);
+      // It came to its end before that many runs: every step was one to be killed after.
+      if (cut.ended) break;
+      const step = `after ${after}, ${cut.runs[after - 1]}`;
+      steps.push(step);
       expect(run(["rev-parse", TIMER]), step).toBe(head);
       const again = child("land", { state, work });
       expect(again.ended, `${step}: ${again.said}`).toBe(true);
       expect([count(), run(["status", "--porcelain"]), run(["show", "main:sound.md"])], step).toEqual([2, "", "Tock"]);
       expect(run(["for-each-ref", "refs/pomade-crew/landed"]).split("\n"), step).toHaveLength(1);
     }
+    expect(steps.some((step) => / commit /.test(step)), steps.join("\n")).toBe(true);
   });
 });
 

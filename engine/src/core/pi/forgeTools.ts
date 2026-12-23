@@ -47,7 +47,7 @@ export const OPEN_CHANGE_TOOL_NAME = "open_change";
 export const CHECK_CHANGE_TOOL_NAME = "check_change";
 
 export const OPEN_CHANGE_TOOL_DESCRIPTION = [
-  "Offer your branch as a GitHub PR, GitLab MR, or pushed branch on a plain Git host. On GitHub or GitLab, push first; the app's sign-in answers the host.",
+  "Offer your branch as a GitHub PR, GitLab MR, or pushed branch on a plain Git host. Commit first: the app pushes the branch itself, with its own sign-in.",
   "Native-media hosts upload inspected media before opening or replacing a story, unless card-only. A failed or uncertain upload opens no PR (even a draft): report the blocker, never omit evidence. Other hosts publish text; plain Git keeps the story on its card.",
   "body replaces the description and is read back. Saved-story replacement preserves surrounding text (edit with around). Held writes are read first; a closed story PR stops publication.",
 ].join(" ");

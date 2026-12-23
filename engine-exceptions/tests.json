@@ -429,5 +429,54 @@
     "upstream": "    // The self-source path rides the context block, referenced abstractly.\n    expect(core).toContain(\"the self-source path in the context block\");\n",
     "crew": "",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changePublication.stories.test.ts"
+    ],
+    "upstream": "${pushed}. Push it; the app republishes",
+    "crew": "${pushed}. The app pushes it with show_merge_card and republishes",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "pushing your branch, opening the pull request and",
+    "crew": "opening the pull request and",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/intentBrief.test.ts"
+    ],
+    "upstream": "(git push, then show_merge_card",
+    "crew": "(commit it, and the app pushes it with show_merge_card",
+    "reason": "Infinitary's test of a text that has an exception.",
+    "times": 2
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "      expect(prompt).toContain(\"git push --dry-run\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/openRefusal.test.ts"
+    ],
+    "upstream": "Failed. Push your branch first (git push)",
+    "crew": "Failed. Commit your work first, for the app to push",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/openRefusal.test.ts"
+    ],
+    "upstream": "blank. Push your branch first",
+    "crew": "blank. Commit your work first, for the app to push",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

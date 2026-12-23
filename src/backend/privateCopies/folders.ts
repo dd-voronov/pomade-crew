@@ -7,6 +7,8 @@ import type { ComparedFolder } from "./originals.ts";
 
 /** Everything Crew keeps in the workspace: the cards and the tasks. */
 const CREW_FILES = "Apps/pomade-crew";
+/** In it: the engines' data, and the working copies the branches themselves are checked out in. */
+const ENGINE_FILES = "engine";
 
 /**
  * The project's `private/`, the workspace's `Knowledge/`, and Crew's own files. A project or a workspace may have
@@ -26,6 +28,7 @@ export function privateFoldersOf(workspace: string, { id, repoDir }: Pick<TaskRe
         const parts = path.split(sep);
         return isOwnPicture(parts) || isInstructions(parts);
       },
+      without: [ENGINE_FILES],
     },
   ];
 }

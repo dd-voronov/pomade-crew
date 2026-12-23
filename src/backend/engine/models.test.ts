@@ -98,6 +98,9 @@ describe("what the Agents app says before a start", () => {
     agents.answers = { opus: [{ chosen: "yes" }] };
     models.forget();
     expect(await models.room()).toBeUndefined();
+    agents.answers = {};
+    models.forget();
+    expect(await models.room()).toEqual({ used: [] });
     const nobody = [undefined, "else@example.com"];
     for (const email of nobody) {
       at.email = email;

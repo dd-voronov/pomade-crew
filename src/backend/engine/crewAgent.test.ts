@@ -83,11 +83,16 @@ it("gives the first mate the common instructions, and a crewmate those of its fo
 });
 
 it("follows the table a screen changes, opens the login only when asked, and tells of a new one without a name", async () => {
-  const { agent, host, openLogin, loginReplaced } = await world();
+  const { agent, fake, host, openLogin, loginReplaced } = await world();
   const publish = vi.spyOn(host.events, "publish");
   await host.state.set(MODEL_TABLE_KEY, { low: [{ model: "haiku", effort: "low" }] });
   await agent.connected(host);
   await vi.waitFor(() => expect(agent.start.models.table().levels.low.model).toBe("haiku"));
+  const screen = await connect({ transport: fake.createTransport() });
+  if (screen.status !== "connected") throw new Error(screen.status);
+  onTestFinished(() => screen.host.close());
+  await screen.host.state.set(MODEL_TABLE_KEY, { low: [{ model: "opus", effort: "low" }] });
+  await vi.waitFor(() => expect(agent.start.models.table().levels.low.model).toBe("opus"));
   expect(openLogin).not.toHaveBeenCalled();
   await agent.handlers[ENGINE_METHODS.signIn]?.(null, { from: "pomade-crew" });
   expect(openLogin).toHaveBeenCalledWith({ claudeFolder: join(workspace, "Agents/Crew-agent"), dataDir: join(workspace, "Apps/pomade-crew/engine/.login") });

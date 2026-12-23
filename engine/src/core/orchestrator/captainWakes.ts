@@ -592,7 +592,7 @@ export const BROWSER_RETURNED_OPENING = "The captain returned control of this ta
 function renderBrowserReturned(facts: Extract<WakeFacts, { kind: "browser-returned" }>): string {
   if (facts.cancelled)
     // i18n-exempt: a wake spoken only to the model.
-    return "The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.";
+    return `This task's browser ended while it was paused for the captain, so control does not come back and your request for help is withdrawn. Nothing says that the captain did what you asked. If you still need the page, open its address again, look at what it shows, and ask anew on a card. ${UNKNOWN_OUTCOME_WORDS}`;
   const after = facts.after
     ? ` You said that next you would: ${facts.after.replace(/\.$/, "")}.`
     : "";

@@ -56,14 +56,26 @@ A reader is a crewmate whose task reads what strangers wrote. It has no shell: i
 |---|---|---|
 | `pomade-crew-task` | crewmate | its report, progress, follow-ups and programs; the tasks |
 | `pomade-crew-card` | crewmate | its cards |
+| `pomade-crew-browser` | crewmate | opens and uses web pages in Pomade's browser |
 | `pomade-crew-change` | crewmate with a change | its merge card and its pull request |
 | `pomade-crew-forge` | crewmate | where its project lives |
 | `pomade-crew-load` | crewmate, when this Mac's load is measured | takes its turn for a heavy run |
 | `pomade-crew-stops` | crewmate | says how to stop what it leaves running |
+
+### What a crewmate can do in its browser
+
+- It opens public sites over https and what a project serves on this Mac, reads a page as an outline, clicks, fills in and
+  uploads from its working copy, reads the console and the requests, and takes pictures for its cards. One browser per task,
+  two pages at most.
+- It needs the Owner for a sign-in, a code or a payment: a card asks, its browser waits, and the crewmate is woken once when
+  the Owner gives the page back or lets it use a sign-in kept in Pomade.
+- Nobody can sign in with Google there, the Owner neither.
+- It can't have a server started for a page (`open --start`). It starts one itself.
+- A card's button for an HTML file of the project opens the file in Pomade. The page loads only what lies in its own folder and below.
+- The pages close when the task ends; the Owner's Stop stops them. After Pomade was closed, a page is gone.
 
 ## Named already, and not there yet
 
 | Name | Comes with |
 |---|---|
 | `read_project_file`, `search_project` (`pomade-crew-project`) | the first mate's reading of its group's projects |
-| `pomade-crew-browser` | a crewmate's pages in Pomade's browser |

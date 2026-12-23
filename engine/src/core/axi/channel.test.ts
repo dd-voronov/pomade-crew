@@ -101,29 +101,6 @@ function fetchRun(port: number, headers: Record<string, string>): Promise<string
 }
 
 describe("the task channel and the pomade-crew-browser launcher", () => {
-  it("hands a saved start the folder its command's shell was in", async () => {
-    const channel = await openChannel();
-    const mine = standIn("Mine");
-    const granted = channel.grant("task-a", { browser: mine });
-    const folder = scratchDir("crew-axi-start-folder-");
-    const opened = await shell(
-      granted,
-      ["open", "http://127.0.0.1:5555/", "--start", "pnpm dev", "--within", "45"],
-      {},
-      `cd ${JSON.stringify(folder)} && pomade-crew-browser`,
-    );
-    expect(opened.exitCode).toBe(0);
-    expect(mine.calls).toEqual([
-      {
-        op: "navigate",
-        input: {
-          url: "http://127.0.0.1:5555/",
-          start: { command: "pnpm dev", withinSeconds: 45, cwd: folder },
-        },
-      },
-    ]);
-  });
-
   it("reaches only the browser its key names, with the key never on a command line or in the environment", async () => {
     const channel = await openChannel();
     const mine = standIn("Mine");

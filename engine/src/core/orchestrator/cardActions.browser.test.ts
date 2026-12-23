@@ -887,7 +887,7 @@ describe('the captain takes a task\'s browser over (docs/task-browser.md, "Takin
     await tick();
     expect(h.cardStore.listOpen().some((card) => card.taskId === h.taskId)).toBe(false);
     expect(h.crewmate.promptCalls.slice(prompts)).toEqual([
-      "The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.",
+      expect.stringContaining("control does not come back and your request for help is withdrawn"),
     ]);
   });
 

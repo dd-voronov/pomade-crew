@@ -100,7 +100,7 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
     // Their code names them by a constant.
     "web_search", "generate_image"];
   expect(listed(tools)).toEqual(has(LEFT_OUT.tools, all));
-  const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox", "pomade-crew-browser"].includes(name));
+  const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox"].includes(name));
   expect(listed(commands)).toEqual(has(LEFT_OUT.commands, launchers));
 });
 

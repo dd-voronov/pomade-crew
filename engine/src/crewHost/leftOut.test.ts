@@ -26,7 +26,6 @@ const WAITING: Record<string, string> = {
   read_project_file: "T-048: the first mate opens a file of its group's projects.",
   search_project: "T-048: the first mate searches them.",
   "pomade-crew-project": "T-048: the same two, as a command.",
-  "pomade-crew-browser": "T-053: a crewmate's pages in Pomade's browser.",
 };
 
 /** Another agent's, or of another kind of task, which a text may name all the same. */
@@ -151,7 +150,15 @@ describe.each([false, true])("with commands: %s", (commands) => {
     dump(served);
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
     expect(wrongIn(served)).toEqual([]);
+    expect(Object.values(served.texts).join("\n")).not.toMatch(/--start <|--start '|--within/);
   });
+});
+
+it("a crewmate has pages of its own, and reads what they can't do", async () => {
+  const served = await servedCrewmate({ name: "a fix", shape: { kind: "fix" } });
+  expect(served.commands).toContain("pomade-crew-browser");
+  expect(served.texts.prompt).toContain("`pomade-crew-browser`");
+  expect(served.texts["browser help"]).toContain("Google refuses a sign-in");
 });
 
 it("the first mate here has something of each left-out part to be sent", async () => {

@@ -5,6 +5,7 @@ import { noRequest } from "./host";
 import { createServedStarters, servedStartersFile } from "./models/servedStarters";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 import type { ManagedPolicyOwner } from "./policy/managedPolicy";
+import { createQuotaHttp } from "./quota/http";
 import { startHomeUpdateChecker } from "./update/homeUpdateChecker";
 
 describe("a host that asks nobody", () => {
@@ -37,6 +38,15 @@ describe("a host that asks nobody", () => {
       } as unknown as ManagedPolicyOwner,
     });
     expect((await checker.checkNow()).updateAvailable).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("asks no vendor for an allowance and takes it as no connection", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    await expect(
+      createQuotaHttp(noRequest)("https://api.anthropic.com/api/oauth/usage", { headers: {} }),
+    ).rejects.toMatchObject({ failure: "network" });
     expect(fetched).not.toHaveBeenCalled();
   });
 

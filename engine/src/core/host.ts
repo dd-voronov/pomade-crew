@@ -742,8 +742,9 @@ export type HostCapabilities = {
   readonly app: HostAppInfo;
   /**
    * This host updates the core itself and wants nothing asked of the
-   * internet for it: neither the published starting levels nor the releases
-   * are read (`noRequest`), at the start or later.
+   * internet for it: the published starting levels, the releases and the
+   * accounts' allowances are not read (`noRequest`), at the start or later.
+   * An allowance is then what the account's own sessions say of it.
    */
   readonly asksNobody?: true;
   /**

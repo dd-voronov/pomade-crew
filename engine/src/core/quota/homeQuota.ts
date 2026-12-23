@@ -157,6 +157,8 @@ export function claudeLoginFoldersOf(vault: AccountVault): string[] {
 
 export function startHomeQuota(options: {
   standIns: Pick<StandIns, "quotaFixtureDir" | "quotaEndpoints">;
+  /** What the sensor asks the vendors through; the platform's own fetch without one. */
+  fetchImpl?: typeof fetch;
   db: AppDatabase;
   /** This computer's own sign-ins (`createOwnAccounts`), as every computer builds them. */
   own: Pick<OwnAccounts, "vault" | "served" | "allowance">;
@@ -342,7 +344,7 @@ export function startHomeQuota(options: {
   const quotaRefresh: QuotaRefresh = fixtureDir
     ? createFixtureRefresh(fixtureDir)
     : allowance.sensor({
-        http: createQuotaHttp(),
+        http: createQuotaHttp(options.fetchImpl),
         // Dev/e2e only, exactly like the fixture seam above: a packaged app
         // never reads it, so the real endpoints cannot be redirected in a
         // build anyone runs.

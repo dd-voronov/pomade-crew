@@ -20,10 +20,10 @@ index f6079953dc5080a692f29fc86e52301bbd6a9fbf..081c2bb42c5b1a954213580b2fd22af6
    });
 diff --git a/src/core/asksNobody.test.ts b/src/core/asksNobody.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..71fea495f013ff503d4deef4a3d932fc69ba1526
+index 0000000000000000000000000000000000000000..dbd03b4aa71ab6bda5beb2745d86d53e790148e1
 --- /dev/null
 +++ b/src/core/asksNobody.test.ts
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,62 @@
 +import { join } from "node:path";
 +import { afterEach, describe, expect, it, vi } from "vitest";
 +import { scratchDir } from "../../tests/helpers/scratchDirs";
@@ -31,6 +31,7 @@ index 0000000000000000000000000000000000000000..71fea495f013ff503d4deef4a3d932fc
 +import { createServedStarters, servedStartersFile } from "./models/servedStarters";
 +import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 +import type { ManagedPolicyOwner } from "./policy/managedPolicy";
++import { createQuotaHttp } from "./quota/http";
 +import { startHomeUpdateChecker } from "./update/homeUpdateChecker";
 +
 +describe("a host that asks nobody", () => {
@@ -63,6 +64,15 @@ index 0000000000000000000000000000000000000000..71fea495f013ff503d4deef4a3d932fc
 +      } as unknown as ManagedPolicyOwner,
 +    });
 +    expect((await checker.checkNow()).updateAvailable).toBe(false);
++    expect(fetched).not.toHaveBeenCalled();
++  });
++
++  it("asks no vendor for an allowance and takes it as no connection", async () => {
++    const fetched = vi.fn();
++    vi.stubGlobal("fetch", fetched);
++    await expect(
++      createQuotaHttp(noRequest)("https://api.anthropic.com/api/oauth/usage", { headers: {} }),
++    ).rejects.toMatchObject({ failure: "network" });
 +    expect(fetched).not.toHaveBeenCalled();
 +  });
 +
@@ -113,7 +123,7 @@ index 380d57c25d4f545e077fc19fae7f1cd1e3837ea5..b026ca90feb560b6c77510afc93dd1e7
        pi: piBackend,
        backends: [claudeBackend],
 diff --git a/src/core/host.ts b/src/core/host.ts
-index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..1478c62876f544326d1f923447255bac9b07a761 100644
+index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..9b4496738f730b5ea6da73b958fdca430ae0d681 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -163,6 +163,11 @@ export type HostKeychain = {
@@ -128,19 +138,63 @@ index 1b5dedd7396c434a51df70a7fdadbd997121dd9c..1478c62876f544326d1f923447255bac
  /** A host with no Keychain: Linux, tests, or a shell that cannot reach one. */
  export const absentKeychain: HostKeychain = {
    findGenericPassword: async () => ({ kind: "absent" }),
-@@ -735,6 +740,12 @@ export type ProcessGone = {
+@@ -735,6 +740,13 @@ export type ProcessGone = {
  
  export type HostCapabilities = {
    readonly app: HostAppInfo;
 +  /**
 +   * This host updates the core itself and wants nothing asked of the
-+   * internet for it: neither the published starting levels nor the releases
-+   * are read (`noRequest`), at the start or later.
++   * internet for it: the published starting levels, the releases and the
++   * accounts' allowances are not read (`noRequest`), at the start or later.
++   * An allowance is then what the account's own sessions say of it.
 +   */
 +  readonly asksNobody?: true;
    /**
     * Hands the listener each process of the app's own that ends: every
     * window's and task browser's renderer and every utility or GPU process
+diff --git a/src/core/quota/homeQuota.ts b/src/core/quota/homeQuota.ts
+index b2e88eeab996e7510acdd1c2aefb5426925058b7..46276e2290dcdac3694de6a0471f33a3d2565588 100644
+--- a/src/core/quota/homeQuota.ts
++++ b/src/core/quota/homeQuota.ts
+@@ -157,6 +157,8 @@ export function claudeLoginFoldersOf(vault: AccountVault): string[] {
+ 
+ export function startHomeQuota(options: {
+   standIns: Pick<StandIns, "quotaFixtureDir" | "quotaEndpoints">;
++  /** What the sensor asks the vendors through; the platform's own fetch without one. */
++  fetchImpl?: typeof fetch;
+   db: AppDatabase;
+   /** This computer's own sign-ins (`createOwnAccounts`), as every computer builds them. */
+   own: Pick<OwnAccounts, "vault" | "served" | "allowance">;
+@@ -342,7 +344,7 @@ export function startHomeQuota(options: {
+   const quotaRefresh: QuotaRefresh = fixtureDir
+     ? createFixtureRefresh(fixtureDir)
+     : allowance.sensor({
+-        http: createQuotaHttp(),
++        http: createQuotaHttp(options.fetchImpl),
+         // Dev/e2e only, exactly like the fixture seam above: a packaged app
+         // never reads it, so the real endpoints cannot be redirected in a
+         // build anyone runs.
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 0b2b4ff155797fef92a49c3f082be097906bbca2..81c382acf8f0306f5df8374c602c799d22fc4229 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -44,7 +44,7 @@ import { startHomeNotifier } from "./homeNotifier";
+ import { attachHomeProjectGit, homeProjectWorkspace, openHomeProjectGit } from "./homeProjectGit";
+ import { startHomeProjects } from "./homeProjects";
+ import { openHomeHooks } from "./hooks/openHomeHooks";
+-import type { HostCapabilities } from "./host";
++import { type HostCapabilities, noRequest } from "./host";
+ import { captureLoginPath } from "./hostEnv";
+ import { HomeImages } from "./image/homeImages";
+ import type { IntegrationKeys } from "./integrations";
+@@ -468,6 +468,7 @@ export async function createServices(
+   // The quota sensor, its catalog and the readings sessions push (docs/quota.md).
+   const homeQuota = startHomeQuota({
+     standIns,
++    ...(host.asksNobody ? { fetchImpl: noRequest } : {}),
+     db,
+     own,
+     auth,
 diff --git a/src/core/update/homeUpdateChecker.ts b/src/core/update/homeUpdateChecker.ts
 index efa1d3fedbaa527c954a43d1f0178bb7d0b17089..85abaf85b2d8b7a3ac0ad22bdf324c4a709bc02b 100644
 --- a/src/core/update/homeUpdateChecker.ts

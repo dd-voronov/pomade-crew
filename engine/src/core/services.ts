@@ -44,7 +44,7 @@ import { startHomeNotifier } from "./homeNotifier";
 import { attachHomeProjectGit, homeProjectWorkspace, openHomeProjectGit } from "./homeProjectGit";
 import { startHomeProjects } from "./homeProjects";
 import { openHomeHooks } from "./hooks/openHomeHooks";
-import type { HostCapabilities } from "./host";
+import { type HostCapabilities, noRequest } from "./host";
 import { captureLoginPath } from "./hostEnv";
 import { HomeImages } from "./image/homeImages";
 import type { IntegrationKeys } from "./integrations";
@@ -468,6 +468,7 @@ export async function createServices(
   // The quota sensor, its catalog and the readings sessions push (docs/quota.md).
   const homeQuota = startHomeQuota({
     standIns,
+    ...(host.asksNobody ? { fetchImpl: noRequest } : {}),
     db,
     own,
     auth,

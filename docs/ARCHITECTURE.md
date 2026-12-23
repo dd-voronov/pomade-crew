@@ -176,7 +176,7 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   Keychain, updates.
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
-- The two readers with no switch, published starting levels and news of releases, ask nobody (patch `H47`).
+- The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
 - Several cores share one process, each with its own values (patch `H49`).
 
 ### Packages and build

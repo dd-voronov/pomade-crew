@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
+import { onStage } from "@shared/cards";
 import type { StartEngine } from "../../../src/engine/contract";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
@@ -28,7 +29,7 @@ export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version,
         models: services.availableModels().length,
         openTasks: services.tasks.list().filter(({ status }) => status !== "done" && status !== "dropped")
           .length,
-        openCards: services.supervisor.cards.snapshot().length,
+        openCards: services.supervisor.cards.snapshot().filter(onStage).length,
       })),
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),

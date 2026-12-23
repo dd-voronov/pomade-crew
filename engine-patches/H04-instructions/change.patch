@@ -1,0 +1,121 @@
+diff --git a/src/core/session/hostResources.test.ts b/src/core/session/hostResources.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..35ad02ec7499c148da5f423c003c31e794baf213
+--- /dev/null
++++ b/src/core/session/hostResources.test.ts
+@@ -0,0 +1,53 @@
++import { mkdirSync, writeFileSync } from "node:fs";
++import { readdir } from "node:fs/promises";
++import { join } from "node:path";
++import { afterEach, describe, expect, it } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { CLAUDE_PROJECT_SKILLS_DIR, claudeProjectResources } from "../claude/claudeProjectResources";
++import { nameHostResources } from "./hostResources";
++import { projectInstructions, projectSkillFolders } from "./projectResources";
++
++const skill = (root: string, name: string) => {
++  mkdirSync(join(root, name), { recursive: true });
++  writeFileSync(join(root, name, "SKILL.md"), `---\nname: ${name}\ndescription: made up\n---\n`);
++};
++
++describe("what the host gives a coding session to read", () => {
++  afterEach(() => nameHostResources(undefined));
++
++  it("stands in place of the working copy's own file, and is asked at each attach", () => {
++    const cwd = scratchDir("crew-host-resources-");
++    writeFileSync(join(cwd, "AGENTS.md"), "the copy's own");
++    expect(projectInstructions(cwd)?.content).toBe("the copy's own");
++    let words = "first";
++    nameHostResources({ instructions: (path) => ({ path, content: words }), skillRoots: [] });
++    expect(projectInstructions(cwd)).toEqual({ path: cwd, content: "first" });
++    words = "second";
++    expect(projectInstructions(cwd)?.content).toBe("second");
++    nameHostResources({ instructions: () => undefined, skillRoots: [] });
++    expect(projectInstructions(cwd)).toBeUndefined();
++  });
++
++  it("brings the host's skills to a Claude session, ahead of the working copy's", async () => {
++    const cwd = scratchDir("crew-host-resources-");
++    const own = join(scratchDir("crew-host-skills-"), "skills");
++    skill(own, "shared");
++    skill(own, "extra");
++    skill(join(cwd, ".claude", "skills"), "shared");
++    skill(join(cwd, ".claude", "skills"), "local");
++    nameHostResources({ instructions: () => undefined, skillRoots: [own] });
++    expect(projectSkillFolders({ cwd })).toEqual([
++      { name: "extra", dir: join(own, "extra") },
++      { name: "shared", dir: join(own, "shared") },
++      { name: "local", dir: join(cwd, ".claude", "skills", "local") },
++    ]);
++    expect(projectSkillFolders({ cwd, noRepositorySkills: true }).map(({ name }) => name)).toEqual([
++      "extra",
++      "shared",
++    ]);
++    const staged = scratchDir("crew-host-staged-");
++    await claudeProjectResources({ cwd }, undefined, staged, () => {});
++    const listed = await readdir(join(staged, CLAUDE_PROJECT_SKILLS_DIR, "skills"));
++    expect(listed.sort()).toEqual(["extra", "local", "shared"]);
++  });
++});
+diff --git a/src/core/session/hostResources.ts b/src/core/session/hostResources.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dce33395d20c1bd127beb62d83f91d525fc3bbcb
+--- /dev/null
++++ b/src/core/session/hostResources.ts
+@@ -0,0 +1,24 @@
++import type { ProjectInstructions } from "./projectResources";
++
++/**
++ * What the host gives every coding session in place of what it would read of
++ * its working copy by itself. One for the process, as the Claude Code folder
++ * it names (`claude/hostFolder.ts`): every core in it works for one person.
++ */
++export type HostResources = {
++  /** What a session in `cwd` reads as its project's instructions; asked at each attach. */
++  instructions: (cwd: string) => ProjectInstructions | undefined;
++  /** Folders of skills every session has, ahead of the working copy's own. */
++  skillRoots: readonly string[];
++};
++
++let given: HostResources | undefined;
++
++/** Named before the first core starts; with nothing named a session reads its working copy alone. */
++export function nameHostResources(resources: HostResources | undefined): void {
++  given = resources;
++}
++
++export function hostResources(): HostResources | undefined {
++  return given;
++}
+diff --git a/src/core/session/projectResources.ts b/src/core/session/projectResources.ts
+index a072af0b092f737035265b9ccc8715601d7165b0..16ed5bff1eb737212147b87eb6bc82babff2970a 100644
+--- a/src/core/session/projectResources.ts
++++ b/src/core/session/projectResources.ts
+@@ -1,5 +1,6 @@
+ import { readdirSync, readFileSync, statSync } from "node:fs";
+ import { join } from "node:path";
++import { hostResources } from "./hostResources";
+ 
+ /**
+  * A working copy's own instructions and skills, which every crewmate's
+@@ -25,6 +26,8 @@ export const PROJECT_SKILL_DIRS = [join(".claude", "skills"), join(".agents", "s
+ export type ProjectInstructions = { path: string; content: string };
+ 
+ export function projectInstructions(cwd: string): ProjectInstructions | undefined {
++  const host = hostResources();
++  if (host) return host.instructions(cwd);
+   for (const name of PROJECT_INSTRUCTION_FILES) {
+     const path = join(cwd, name);
+     try {
+@@ -47,8 +50,9 @@ export type SkillPlace = { cwd: string; noRepositorySkills?: true };
+ 
+ /** The working copy's skill folders, in the order a name is decided; none under the policy. */
+ export function projectSkillRoots(place: SkillPlace): string[] {
+-  if (place.noRepositorySkills) return [];
+-  return PROJECT_SKILL_DIRS.map((dir) => join(place.cwd, dir));
++  const host = hostResources()?.skillRoots ?? [];
++  if (place.noRepositorySkills) return [...host];
++  return [...host, ...PROJECT_SKILL_DIRS.map((dir) => join(place.cwd, dir))];
+ }
+ 
+ /**

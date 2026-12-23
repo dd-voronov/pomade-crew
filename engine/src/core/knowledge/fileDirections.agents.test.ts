@@ -72,7 +72,7 @@ describe("a first mate over Crew's files", () => {
   it("is given what the file says, again after a person changed it, and works on when it cannot be read", async () => {
     const at = files();
     writeFileSync(at.path, "- Keep questions short.\n- Run slow tests last. [new]\n");
-    const mate = setup({ silent: true, directions: at.directions });
+    const mate = setup({ directions: at.directions });
     const first = await turn(mate, "hello");
     expect(first).toContain("Keep questions short.");
     expect(first).toMatch(/"authority":"advice".*Run slow tests last\./);

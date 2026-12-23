@@ -61,7 +61,7 @@ index 472eb9d82f676c50cb7eaa7bf0606a055ae7ca59..c740ff39ecf94648cfbc15052fc1a0ed
      return {
 diff --git a/src/core/knowledge/fileDirections.agents.test.ts b/src/core/knowledge/fileDirections.agents.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..29cc20bcdc74e736f2b241dc0ca50d41ba6146c0
+index 0000000000000000000000000000000000000000..8c77223ee9f4a5eb82d93eaf6a1d2eca91e50e86
 --- /dev/null
 +++ b/src/core/knowledge/fileDirections.agents.test.ts
 @@ -0,0 +1,206 @@
@@ -139,7 +139,7 @@ index 0000000000000000000000000000000000000000..29cc20bcdc74e736f2b241dc0ca50d41
 +  it("is given what the file says, again after a person changed it, and works on when it cannot be read", async () => {
 +    const at = files();
 +    writeFileSync(at.path, "- Keep questions short.\n- Run slow tests last. [new]\n");
-+    const mate = setup({ silent: true, directions: at.directions });
++    const mate = setup({ directions: at.directions });
 +    const first = await turn(mate, "hello");
 +    expect(first).toContain("Keep questions short.");
 +    expect(first).toMatch(/"authority":"advice".*Run slow tests last\./);

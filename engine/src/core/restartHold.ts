@@ -1,4 +1,5 @@
 import { AsyncResource } from "node:async_hooks";
+import { isStandingNotice } from "./orchestrator/crewFacts";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import { standingAuthorization } from "./orchestrator/mergeAuthorization";
@@ -82,7 +83,11 @@ export function attachRestartHold(
     void supervisor.watch.sweepGates(now());
   };
   const waiting = (): WaitingLane[] => {
-    const lanes = new Set(inbox.recipientsWithRows().filter((lane) => tasks.get(lane)));
+    // A standing notice alone starts no turn: a lane with nothing else has nothing to go on with.
+    const goesOn = (lane: string) => !inbox.allFor(lane).every(isStandingNotice);
+    const lanes = new Set(
+      inbox.recipientsWithRows().filter((lane) => tasks.get(lane) && goesOn(lane)),
+    );
     for (const { id } of tasks.graph.listReady()) lanes.add(id);
     for (const { id } of tasks.listLive()) if (hold.heldAs?.(id)) lanes.add(id);
     const found = [...lanes].flatMap((lane): WaitingLane[] => {

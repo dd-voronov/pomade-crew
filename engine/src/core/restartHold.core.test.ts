@@ -26,14 +26,31 @@ describe("a core whose host holds what a restart left", () => {
     quotaFixture("restart-hold-quota-");
     process.env.PI_OFFLINE = "1";
     const db = openDatabase(userDataDir);
-    const { id } = new TaskService({ db, strict: true }).create({
+    const service = new TaskService({ db, strict: true });
+    const { id } = service.create({
       id: "later",
       repoId: null,
       title: "Later",
       kind: "work",
       prompt: "Start Later",
     });
-    new InboxStore(db).enqueue(FIRSTMATE_RECIPIENT, "The build on main is red.");
+    const inbox = new InboxStore(db);
+    inbox.enqueue(FIRSTMATE_RECIPIENT, "The build on main is red.");
+    // Neither starts by itself: each waits for Later. One has a word to go on with, one a standing notice alone.
+    for (const [title, wake] of [
+      ["Told", "Use the new list."],
+      ["Quiet", { facts: { kind: "task-allowed-changed", task: { id: "quiet", key: null, title: "Quiet" } } }],
+    ] as const) {
+      const task = service.create({
+        id: title.toLowerCase(),
+        repoId: null,
+        title,
+        kind: "work",
+        prompt: title,
+        blockedBy: [id],
+      });
+      inbox.enqueue(task.id, wake as never);
+    }
     db.close();
 
     const held = new Set<string>();
@@ -51,11 +68,12 @@ describe("a core whose host holds what a restart left", () => {
         },
       },
     });
-    expect([...held]).toEqual([FIRSTMATE_RECIPIENT, id]);
+    expect([...held]).toEqual([FIRSTMATE_RECIPIENT, id, "told", "quiet"]);
     await core.services.supervisor.watch.sweepGates(Date.now() + 60 * 60_000);
     expect(core.services.tasks.get(id)?.status).toBe("open");
     expect(side?.waiting()).toEqual([
       { lane: FIRSTMATE_RECIPIENT, crashed: false },
+      { lane: "told", title: "Told", crashed: false },
       { lane: id, title: "Later", crashed: false },
     ]);
   });

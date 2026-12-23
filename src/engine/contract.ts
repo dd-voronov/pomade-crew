@@ -248,8 +248,8 @@ export type EngineLooks = {
   restAtUse: number;
 };
 
-/** Hears of each `claude` the engine starts, by its process id, from its start to its exit. */
-export type EnginePrograms = { began: (pid: number) => void; ended: (pid: number) => void };
+/** Hears of each `claude` the engine starts, by its process id, from its start to its exit. `session`: the Claude session it works in; absent for one that keeps none. */
+export type EnginePrograms = { began: (pid: number, session?: string) => void; ended: (pid: number) => void };
 
 /** The runbooks' switches and the Owner's own runbooks, one choice for all groups. */
 export type EngineRunbooks = {

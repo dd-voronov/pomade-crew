@@ -22,10 +22,10 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
        let stopped = false;
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b9adac0c4
+index 0000000000000000000000000000000000000000..adbee07cb2d3532db6f2f0d3cf9fefcc8d25c2f8
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,77 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
@@ -73,6 +73,18 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +    expect(readFileSync(join(data, "accounts", "registry.json"), "utf8")).toBe(registry);
 +  });
 +
++  it("hands the core Crew's word on what a restart holds, when there is one", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const restartHold = {
++      begin: () => {},
++      holds: () => false,
++      release: () => {},
++      attach: () => {},
++    };
++    expect(crewHost({ ...given, restartHold }).restartHold).toBe(restartHold);
++    expect(crewHost(given)).not.toHaveProperty("restartHold");
++  });
++
 +  it("offers the core no window, no Keychain, no browser and no update", async () => {
 +    const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
 +    expect(host.asksNobody).toBe(true);
@@ -93,10 +105,10 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b112ba862114c46b6fa7f571898bd85525b4c16
+index 0000000000000000000000000000000000000000..575874f2794bc4b1473ebf4b6a2a0e421f964f9f
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,60 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
@@ -118,6 +130,7 @@ index 0000000000000000000000000000000000000000..7b112ba862114c46b6fa7f571898bd85
 +  texts,
 +  say,
 +  directions,
++  restartHold,
 +}) => {
 +  readyProcess(claudeFolder);
 +  const own = new OwnCore();
@@ -134,6 +147,7 @@ index 0000000000000000000000000000000000000000..7b112ba862114c46b6fa7f571898bd85
 +      built: BUILT,
 +      say,
 +      ...(heard ? { directions: heard } : {}),
++      ...(restartHold ? { restartHold } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -210,10 +224,10 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c172a30edec4e923f3e556680c9ec5e8d3a05e9
+index 0000000000000000000000000000000000000000..ad8bc6b75453795e50def8aaab444494f1317063
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,55 @@
 +import { join } from "node:path";
 +import { absentKeychain, type HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -231,12 +245,14 @@ index 0000000000000000000000000000000000000000..1c172a30edec4e923f3e556680c9ec5e
 +  built,
 +  say,
 +  directions,
++  restartHold,
 +}: {
 +  dataDir: string;
 +  version: string;
 +  built: string;
 +  say: (words: string) => void;
 +  directions?: HostDirections;
++  restartHold?: HostCapabilities["restartHold"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -251,6 +267,7 @@ index 0000000000000000000000000000000000000000..1c172a30edec4e923f3e556680c9ec5e
 +    },
 +    asksNobody: true,
 +    ...(directions ? { directions } : {}),
++    ...(restartHold ? { restartHold } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {

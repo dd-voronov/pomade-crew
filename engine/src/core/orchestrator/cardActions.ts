@@ -47,6 +47,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
 import type { IntegrationAskTaken } from "../integrations";
 import { type MessageFile, withKeptFiles, withPastedFiles } from "../overflow";
 import { SECRETS_FROM_A_VIEW } from "../secrets/fromAWindow";
+import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import { checklistApprovesNothing, StaleValidationDecisionError } from "../tasks/liveValidation";
 import { TaskService } from "../tasks/taskService";
 import { answerTaskChoice } from "./answerTaskResponse";
@@ -1074,6 +1075,11 @@ export class CardActions {
           console.warn("[crew] stale validation notice not delivered:", caught);
         });
       throw new CardChoiceUnavailableError("action-changed");
+    }
+    // The captain's own press goes on with whoever put the card up, if a restart holds them.
+    if (captains) {
+      if (cardId.startsWith(FIRSTMATE_CARD_PREFIX)) this.core.facts.captainActed(FIRSTMATE_RECIPIENT);
+      else if (card.taskId) this.core.facts.captainActed(card.taskId);
     }
     // The yes waits on the crewmate's lane ahead of the choice, as the
     // whole list it now reads; a yes to a check joins that list (INF-4446).

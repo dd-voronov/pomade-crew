@@ -339,6 +339,7 @@ export function startHomeCrew({
       directions: (repo) => knowledge.directions.applying(repo).map((row) => row.text),
       computers: () => automaticPlacement.hoursComputers(),
     },
+    ...(host.restartHold ? { restartHold: host.restartHold } : {}),
     // A program's script runs in a process of its own; its ask() is one typed read.
     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
     ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),

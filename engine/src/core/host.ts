@@ -760,6 +760,8 @@ export type HostCapabilities = {
    * the app's own, which can differ from the system's. Absent, the system's.
    */
   temporaryDir?: () => string;
+  /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
+  readonly restartHold?: import("./restartHold").RestartHold;
   /**
    * Opens a sign-in's already-vetted page whose provider sends the browser
    * back to this computer's loopback address, at the port `to` names

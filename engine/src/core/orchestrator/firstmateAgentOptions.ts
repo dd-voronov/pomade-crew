@@ -60,6 +60,8 @@ export type FirstmateAgentOptions = {
   answerDelivery?: "observe";
   /** The durable inbox; the agent drains its own "firstmate" lane. */
   inbox: InboxStore;
+  /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
   /**
    * The host's one clock (the ticker's): what the lane's drains read the
    * inbox's due rows and the coalescing window against. Absent reads

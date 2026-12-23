@@ -11,11 +11,14 @@ import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
+import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 const AGENT_FOLDER = "Agents/Crew-agent";
+/** In the engine's own folder, which goes with the group's work. */
+const HOLD_FILE = "crew-restart.json";
 
-type Kept = { group: Group; directions: GroupDirections; engine?: Engine; failed?: string };
+type Kept = { group: Group; directions: GroupDirections; hold?: GroupHold; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -24,6 +27,8 @@ export type EnginesOptions = {
   load: () => Promise<StartEngine>;
   /** What the agents of a group are given to read of Crew's own. */
   textsOf: (groupId: string) => EngineTexts;
+  /** Pomade's present run (its `startId`), known before the first group is. */
+  pomadeRun: () => string;
   say: (words: string) => void;
 };
 
@@ -31,12 +36,14 @@ export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
+  /** The Owner's Continue after a restart: one lane of a group, a group, or all. False when no such engine runs. */
+  goOn: (groupId?: string, lane?: string) => boolean;
   stop: () => Promise<void>;
 };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -77,8 +84,12 @@ export function enginesOf({ workspace, version, load, textsOf, say }: EnginesOpt
     const since = Date.now();
     try {
       const startEngine = await (loaded ??= load());
-      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, say: (words) => say(`${name}: ${words}`) });
+      const dataDir = folderOf(id);
+      const told = (words: string): void => say(`${name}: ${words}`);
+      const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, say: told });
       each.engine = engine;
+      each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
@@ -123,11 +134,16 @@ export function enginesOf({ workspace, version, load, textsOf, say }: EnginesOpt
       order.flatMap((id): EngineState[] => {
         const each = kept.get(id);
         if (!each) return [];
-        const { group, engine, failed } = each;
+        const { group, hold, engine, failed } = each;
         const named = { groupId: group.id, name: group.name };
         if (failed !== undefined) return [{ ...named, status: "failed", reason: failed }];
-        return [engine ? { ...named, status: "running", ...engine.facts() } : { ...named, status: "starting" }];
+        return [engine ? { ...named, status: "running", waiting: hold?.waiting() ?? [], ...engine.facts() } : { ...named, status: "starting" }];
       }),
+    goOn(groupId, lane) {
+      const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
+      for (const { hold } of chosen) hold?.goOn(lane);
+      return groupId === undefined || chosen.length > 0;
+    },
     async stop() {
       stopped = true;
       watching?.stop();

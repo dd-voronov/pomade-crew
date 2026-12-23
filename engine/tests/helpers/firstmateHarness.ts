@@ -335,6 +335,8 @@ export function setup(
     computerVersions?: ConstructorParameters<typeof FirstmateAgent>[0]["computerVersions"];
     hostSections?: ConstructorParameters<typeof FirstmateAgent>[0]["hostSections"];
     scheduler?: ConstructorParameters<typeof FirstmateAgent>[0]["scheduler"];
+    /** What a restart holds until the captain goes on with it; absent, nothing. */
+    restartHold?: ConstructorParameters<typeof FirstmateAgent>[0]["restartHold"];
     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
     checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
@@ -536,6 +538,7 @@ export function setup(
       tasks,
       ...(knowledge ? { knowledge } : {}),
       ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+      ...(options.restartHold ? { restartHold: options.restartHold } : {}),
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),
       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),

@@ -15,12 +15,14 @@ export function crewHost({
   built,
   say,
   directions,
+  restartHold,
 }: {
   dataDir: string;
   version: string;
   built: string;
   say: (words: string) => void;
   directions?: HostDirections;
+  restartHold?: HostCapabilities["restartHold"];
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -35,6 +37,7 @@ export function crewHost({
     },
     asksNobody: true,
     ...(directions ? { directions } : {}),
+    ...(restartHold ? { restartHold } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

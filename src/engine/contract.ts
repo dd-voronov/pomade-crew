@@ -53,6 +53,28 @@ export type EngineDirections = {
   words: string;
 };
 
+/** A lane that waits for the Owner after a restart: a crewmate's task, or `firstmate`. */
+export type WaitingLane = {
+  lane: string;
+  title?: string;
+  /** Crew stopped under its turn twice in a row: "Continue all" leaves it out, its own Continue does not. */
+  crashed: boolean;
+};
+
+/** What of a group's work waits for the Owner after a restart. Crew decides and remembers; the engine asks before it starts anything. */
+export type RestartHold = {
+  /** The engine starts, and these are its lanes: `firstmate`, and each task that is not closed. */
+  begin: (lanes: readonly string[]) => void;
+  holds: (lane: string) => boolean;
+  /** The Owner wrote to this one, or answered its card. */
+  release: (lane: string) => void;
+  attach: (engine: {
+    /** Sets going what was just released: one lane, or all. */
+    goOn: (lane?: string) => void;
+    waiting: () => WaitingLane[];
+  }) => void;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -62,6 +84,8 @@ export type EngineStart = {
   /** Crew's version. */
   version: string;
   texts: EngineTexts;
+  /** Without it all work goes on by itself after a restart. */
+  restartHold?: RestartHold;
   say: (words: string) => void;
   /** Without them the engine keeps directions of its own. */
   directions?: EngineDirections;

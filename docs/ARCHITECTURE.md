@@ -136,12 +136,19 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves one method, `engine.state`. Crew's screens and commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves two methods, `engine.state` and `engine.continue`. Crew's screens and commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/`, which git leaves out. When its group is gone it is
 stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`, which
 the engine never deletes: signing out clears the login alone (patch `H03`).
+
+When Pomade was closed, all of a group's work waits for the Owner: no turn, no wake, no timer, nothing delivered to its
+first mate, until `engine.continue` (all groups, one group, or one crewmate or first mate) or the Owner's own message to
+that one. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate
+whose turn Crew stopped under unexpectedly twice in a row waits also then, and only its own Continue or the Owner's
+message ends that. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in the group's
+`crew-restart.json`; the engine asks it before it starts anything (patch `H21`). `engine.state` lists what waits.
 
 ### How the tree is made
 

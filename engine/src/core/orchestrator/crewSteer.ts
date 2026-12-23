@@ -398,7 +398,10 @@ export class CrewSteer {
   ): Promise<SteerDelivery> {
     // A steer answers a lane stuck at its provider: what it kept goes again
     // with the new words (docs/inbox.md, "Stuck at its provider").
-    this.core.options.inbox.unstick(taskId);
+    // Only the captain's answers a lane that waits for them (`CrewFacts.ownerHold`).
+    if (actor === "captain") this.core.facts.captainActed(taskId);
+    if (actor === "captain" || !this.core.facts.ownerHold(taskId))
+      this.core.options.inbox.unstick(taskId);
     const steer: SteerSource = {
       actor,
       via: source.via ?? "tool",

@@ -578,6 +578,8 @@ export class FirstmateAgent {
       this.context.captainFilter = turn.projectFilter ?? undefined;
     const trimmed = text.trim();
     if (!trimmed && !images) return;
+    // The captain speaks: what a restart held on this lane goes with their words.
+    this.options.restartHold?.release(FIRSTMATE_RECIPIENT);
     // An accepted turn owns copies of its pictures before anything records
     // or acknowledges it, so a parked or retried turn still has its bytes.
     const attachments =
@@ -979,6 +981,8 @@ export class FirstmateAgent {
    */
   private cannotAnswerNow(): string | undefined {
     if (this.seat.paused) return "your first mate is paused";
+    if (this.options.restartHold?.holds(FIRSTMATE_RECIPIENT))
+      return "your first mate is stopped until you continue it";
     if (this.options.inbox.outage(FIRSTMATE_RECIPIENT).failures > 0)
       return "your first mate is waiting out a provider outage";
     return undefined;

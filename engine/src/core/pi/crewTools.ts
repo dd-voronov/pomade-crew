@@ -13,6 +13,7 @@ import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
 import { crewHoldWays, type HoldRefusal, renderHold } from "../orchestrator/holds";
 import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
 import { formatServedLocalTime } from "../prompts/timeZone";
+import { ownerHoldWords } from "../restartHold";
 import { boundTool, stringEnum } from "../session/tools";
 import type { CardRefusalReason } from "../storage/taskRecords";
 import type { SettleRefusal } from "../tasks/taskGraph";
@@ -665,6 +666,8 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
     case "hours":
       // i18n-exempt: served to the first mate, never shown to a person
       return `Task ${taskId} is paused on ${hold.computer}, because the standing directions keep it off that computer now, ${kept} once they let a computer take it, read again each quarter hour. Moving it with ${seatTool("move_task")} on the captain's word also ends the pause. ${tail}`;
+    case "owner":
+      return `${ownerHoldWords(taskId, hold.crashed)} Your message is kept and goes out then. ${tail}`;
     default:
       return `Task ${taskId} cannot take messages right now, ${kept} when it can. ${tail}`;
   }

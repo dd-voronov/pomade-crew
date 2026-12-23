@@ -83,6 +83,8 @@ export type TaskMovesHost = {
   beingUpdated(deviceId: string): boolean;
   /** Something holds the task's lane now (`CrewFacts.laneHeld`), so it takes no new turn. */
   laneHeld(taskId: string): boolean;
+  /** Why a move is refused while the task waits for the captain, whose own move ends that wait. */
+  ownerKeeps(taskId: string, by: MoveAsk["by"]): string | undefined;
   clearSignInCard(taskId: string): void;
   /** The app is quitting: no move starts now. */
   disposed(): boolean;
@@ -352,6 +354,8 @@ export class TaskMoves {
   }
 
   async requestMove(taskId: string, ask: MoveAsk) {
+    const refused = this.host.ownerKeeps(taskId, ask.by);
+    if (refused) return { ok: false, text: refused };
     return this.requestPreparedMove(taskId, ask, await this.planMove(taskId, ask.model, ask.level));
   }
 

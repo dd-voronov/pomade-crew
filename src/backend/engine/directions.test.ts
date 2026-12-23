@@ -197,7 +197,7 @@ describe("the engines", () => {
       directions?.onChange(() => heard.push(`${dataDir.slice(-6)}: ${directions.read().map(({ text }) => text).join(" ")}`));
       return Promise.resolve({ facts: () => ({ models: 0, openTasks: 0, openCards: 0 }), ask: () => Promise.resolve(null), onNews: () => () => {}, stop: () => Promise.resolve() });
     };
-    const engines = enginesOf({ workspace, version: "1.0.0", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), load: () => Promise.resolve(startEngine), say: () => {} });
+    const engines = enginesOf({ workspace, version: "1.0.0", pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), load: () => Promise.resolve(startEngine), say: () => {} });
     await engines.follow([GROUP, { id: "g-shop", name: "Shop", projects: [] }]);
     write("- Keep questions short.\n");
     await vi.waitFor(() => expect(heard).toContain("g-quiz: Keep questions short."), 5000);

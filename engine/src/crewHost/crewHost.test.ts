@@ -45,6 +45,18 @@ describe("Crew as the core's host", () => {
     expect(readFileSync(join(data, "accounts", "registry.json"), "utf8")).toBe(registry);
   });
 
+  it("hands the core Crew's word on what a restart holds, when there is one", () => {
+    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+    const restartHold = {
+      begin: () => {},
+      holds: () => false,
+      release: () => {},
+      attach: () => {},
+    };
+    expect(crewHost({ ...given, restartHold }).restartHold).toBe(restartHold);
+    expect(crewHost(given)).not.toHaveProperty("restartHold");
+  });
+
   it("offers the core no window, no Keychain, no browser and no update", async () => {
     const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
     expect(host.asksNobody).toBe(true);

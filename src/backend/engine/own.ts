@@ -5,10 +5,10 @@ import { realpathSync } from "node:fs";
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { stayConnected } from "pomade-kit/node";
-import type { HostClient } from "pomade-kit/sdk";
+import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { APP_VERSION } from "../../app.ts";
-import { ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
+import { type ContinueParams, ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
 import type { StartEngine } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
@@ -23,11 +23,19 @@ const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
 /** Pomade ends a backend three seconds after it asked it to stop. */
 const STOP_WITHIN_MS = 2500;
 
+function continueParams(params: JsonValue): ContinueParams {
+  const { groupId, lane } = (params ?? {}) as { groupId?: unknown; lane?: unknown };
+  const text = (value: unknown): value is string | undefined => value === undefined || (typeof value === "string" && value !== "");
+  if (!text(groupId) || !text(lane) || (lane !== undefined && groupId === undefined)) throw new HostError("invalid-params", "Give no group, a `groupId`, or a `groupId` with a `lane`.");
+  return { ...(groupId === undefined ? {} : { groupId }), ...(lane === undefined ? {} : { lane }) };
+}
+
 export function startOwn(root: string, say: (words: string) => void): void {
   const load = async (): Promise<StartEngine> => ((await import(/* @vite-ignore */ ENTRY)) as { startEngine: StartEngine }).startEngine;
   const workspace = realpathSync(root);
   const documents = groupDocuments(workspace);
-  const engines = enginesOf({ workspace, version: APP_VERSION, load, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), say });
+  let pomadeRun = "";
+  const engines = enginesOf({ workspace, version: APP_VERSION, load, pomadeRun: () => pomadeRun, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -48,8 +56,14 @@ export function startOwn(root: string, say: (words: string) => void): void {
     { role: "backend" },
     {
       async onConnect(host) {
+        pomadeRun = (await host.info()).startId;
         const state = (): EngineStates => ({ engines: engines.states() });
-        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue) }, []));
+        const goOn = (params: JsonValue): Promise<JsonValue> => {
+          const { groupId, lane } = continueParams(params);
+          if (!engines.goOn(groupId, lane)) throw new HostError("not-found", `No engine runs for the group ${groupId}.`);
+          return Promise.resolve(null);
+        };
+        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn }, []));
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, () => follow(host));
         follow(host);
         say("connected to Pomade; the crew works in its own sessions");

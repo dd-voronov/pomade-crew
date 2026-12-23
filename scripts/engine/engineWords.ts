@@ -24,6 +24,12 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
     crew: "%2Fcrew%2F",
     why: "The same, inside an address.",
   },
+  {
+    kind: "app-name",
+    upstream: /(?<=\bmcp_)infinitary(?=_(?!_))|(?<![\w./-])infinitary(?=\/(?:report\b|[a-z]+_[a-z_]+)(?![/.-]))|(?<=")infinitary(?=(?:\.note_progress|:card)")|(?<=\b(?:serverName: |eagerMcpServers: \[)")infinitary(?=")|(?<=\btype: "http",\s+name: ")infinitary(?=")/g,
+    crew: "crew",
+    why: "The app's tool server, by which other programs than Claude Code name a tool (`mcp_infinitary_report`, `infinitary/report`) and a policy or a session names the server.",
+  },
 ];
 
 /** The company and its GitHub organisation: whose code this is, never Crew's name. */

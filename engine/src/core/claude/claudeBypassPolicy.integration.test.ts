@@ -754,7 +754,7 @@ describe("a Claude Code policy's MCP server lists", () => {
     const b = claudeSeatBox(api, undefined, {
       ...base,
       allowedMcpServers: [{ serverName: "another-server" }],
-      deniedMcpServers: [{ serverName: "infinitary" }],
+      deniedMcpServers: [{ serverName: "crew" }],
     });
     const result = await seatCallsCrewStatus(b);
     expect(result).toContain("No crew right now.");

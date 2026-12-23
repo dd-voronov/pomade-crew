@@ -3,6 +3,7 @@ import * as m from "@shared/i18n/messages.generated";
 import type { ReasoningCapabilities } from "@shared/modelSlots";
 import type { Reasoning } from "@shared/reasoning";
 import { openingReasoning, type ThinkingLevel } from "../session/session";
+import { CLAUDE_SEAT_TOOL_SERVER } from "../storage/sessionReader";
 import { isRecord } from "./acpConnection";
 
 /**
@@ -23,19 +24,19 @@ export function contentText(content: unknown): string {
 /**
  * The tool a call names, as the session's own tools name it when it is
  * one of them: the program may name an MCP tool with its server before it
- * (`infinitary/report`, `mcp_infinitary_report`). Any other call is named
+ * (`crew/report`, `mcp_crew_report`). Any other call is named
  * by its kind, in the Pi dialect's words where one matches (`bash`,
  * `read`, `edit`), so a crewmate's Activity reads it as it reads Pi's.
  */
 export function toolNameOf(update: Record<string, unknown>, own: ReadonlySet<string>): string {
   const title = typeof update.title === "string" ? update.title.trim() : "";
   const raw = isRecord(update.rawInput) ? update.rawInput : undefined;
-  // Longest first, so `mcp_infinitary_emit_card` is emit_card, never a shorter name it ends in.
+  // Longest first, so `mcp_crew_emit_card` is emit_card, never a shorter name it ends in.
   const names = [...own].sort((a, b) => b.length - a.length);
   for (const candidate of [title, raw?.name, raw?.tool, raw?.toolName]) {
     if (typeof candidate !== "string") continue;
     if (own.has(candidate)) return candidate;
-    if (!/infinitary/i.test(candidate)) continue;
+    if (!new RegExp(`(^|_)${CLAUDE_SEAT_TOOL_SERVER}[/_:.]`, "i").test(candidate)) continue;
     const named = names.find(
       (name) => /[/_:.]$/.test(candidate.slice(0, -name.length)) && candidate.endsWith(name),
     );

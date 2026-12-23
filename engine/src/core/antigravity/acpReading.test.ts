@@ -26,10 +26,10 @@ const OWN = new Set(["report", "emit_card", "card", "note_progress"]);
 
 describe("the tool a call names", () => {
   it("reads the app's tool through each prefix the program may give it, longest name first", () => {
-    expect(toolNameOf({ title: "infinitary/report" }, OWN)).toBe("report");
-    expect(toolNameOf({ title: "mcp_infinitary_emit_card" }, OWN)).toBe("emit_card");
-    expect(toolNameOf({ title: "infinitary.note_progress" }, OWN)).toBe("note_progress");
-    expect(toolNameOf({ title: "x", rawInput: { name: "infinitary:card" } }, OWN)).toBe("card");
+    expect(toolNameOf({ title: "crew/report" }, OWN)).toBe("report");
+    expect(toolNameOf({ title: "mcp_crew_emit_card" }, OWN)).toBe("emit_card");
+    expect(toolNameOf({ title: "crew.note_progress" }, OWN)).toBe("note_progress");
+    expect(toolNameOf({ title: "x", rawInput: { name: "crew:card" } }, OWN)).toBe("card");
     // A name that only ends in an app tool's name, with no server before it, is not one.
     expect(toolNameOf({ title: "postcard", kind: "other" }, OWN)).toBe("postcard");
   });

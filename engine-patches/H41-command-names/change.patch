@@ -1,3 +1,24 @@
+diff --git a/src/core/antigravity/acpReading.ts b/src/core/antigravity/acpReading.ts
+index 1ca417360ae60f6c13236d7d9be3d4019230c7d1..273c893372b61f861ce5802c570c277717e0682e 100644
+--- a/src/core/antigravity/acpReading.ts
++++ b/src/core/antigravity/acpReading.ts
+@@ -3,6 +3,7 @@ import * as m from "@shared/i18n/messages.generated";
+ import type { ReasoningCapabilities } from "@shared/modelSlots";
+ import type { Reasoning } from "@shared/reasoning";
+ import { openingReasoning, type ThinkingLevel } from "../session/session";
++import { CLAUDE_SEAT_TOOL_SERVER } from "../storage/sessionReader";
+ import { isRecord } from "./acpConnection";
+ 
+ /**
+@@ -35,7 +36,7 @@ export function toolNameOf(update: Record<string, unknown>, own: ReadonlySet<str
+   for (const candidate of [title, raw?.name, raw?.tool, raw?.toolName]) {
+     if (typeof candidate !== "string") continue;
+     if (own.has(candidate)) return candidate;
+-    if (!/infinitary/i.test(candidate)) continue;
++    if (!new RegExp(`(^|_)${CLAUDE_SEAT_TOOL_SERVER}[/_:.]`, "i").test(candidate)) continue;
+     const named = names.find(
+       (name) => /[/_:.]$/.test(candidate.slice(0, -name.length)) && candidate.endsWith(name),
+     );
 diff --git a/src/core/axi/appToolWords.ts b/src/core/axi/appToolWords.ts
 index 964acee747781e008ecae524f968c3cd9e152f2e..3da3039e96e031c1c3bbfdcfa4ec5da4d895f116 100644
 --- a/src/core/axi/appToolWords.ts

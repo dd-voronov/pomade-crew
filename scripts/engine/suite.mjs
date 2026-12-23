@@ -1,11 +1,13 @@
-// npm run engine:suite -- [--sum] [--only src/core/tasks] [--untouched] [--from <tree> --but <file,file>]
+// npm run engine:suite -- [--sum] [--only src/core/tasks,src/shared] [--on] [--untouched] [--from <tree> --but <file,file>]
 // The engine's whole suite, in runs of one folder's files and never two at once. Each run is an `engine:test` of
 // about two and a half minutes, with a pause after it in which another worktree's run gets its turn. Every file's
 // result is written down as its run ends, in `engine/node_modules/.cache/crew-suite/<tree>/`, so a suite that was
-// stopped goes on where it was. A run the guard ended (guard.mjs) is tried again in halves. A changed `engine/` is
+// stopped goes on where it was. The folders that tell most about Crew's crew come first, those of parts Crew has
+// switched off last. A run the guard ended (guard.mjs) is tried again in halves. A changed `engine/` is
 // another tree, with results of its own; the folder must be committed.
 //   --sum        runs nothing: the numbers by folder, and every test that failed
-//   --only       the files whose path starts so
+//   --only       the files whose path starts with one of these
+//   --on         without the folders of the parts Crew has switched off
 //   --untouched  runs the files with failures once more on Infinitary's own files, without Crew's words and patches
 //   --from       takes over the results of another tree, but for the files --but names, which run again: for a change
 //                that can reach no other file
@@ -29,7 +31,12 @@ const TRIES = 5;
 /** Of Crew's own making, which an untouched copy needs to be installed and run: H00. */
 const OWN_BUILD = ["package.json", "package-lock.json", "vitest.config.ts", "tsconfig.json", "types", "node_modules"];
 
-const { sum, only = "", untouched, from, but = "" } = readArgs(process.argv, ["sum", "untouched"]);
+/** What Crew's crew stands on. */
+const FIRST = ["orchestrator", "tasks", "storage", "knowledge", "workspace", "session", "claude", "runbooks", "decisions", "policy"].map((name) => `src/core/${name}`).concat("src/shared");
+/** Parts Crew has switched off, by its policy or by what its host does not give. */
+const OFF = ["devices", "connection", "placed", "homeMove", "call", "tailscale", "standby", "integrations", "secrets", "antigravity", "cardLinks", "usageReport"].map((name) => `src/core/${name}`);
+
+const { sum, on, only = "", untouched, from, but = "" } = readArgs(process.argv, ["sum", "on", "untouched"]);
 if (git(root, "status", "--porcelain", "--", "engine").trim()) throw new Error("engine/ has changes that are not committed: the results are kept by its tree");
 const cache = join(ENGINE, "node_modules/.cache/crew-suite");
 const results = join(cache, git(root, "rev-parse", "HEAD:engine").trim().slice(0, 12));
@@ -42,7 +49,11 @@ const folderOf = (path) => {
   const [, area, inside, deeper] = path.split("/");
   return area === "core" && deeper !== undefined ? `src/core/${inside}` : `src/${area}`;
 };
-const files = filesUnder(ENGINE, isTree).filter((path) => isTest(path) && path.startsWith(only));
+const place = (folder) => (FIRST.includes(folder) ? FIRST.indexOf(folder) : OFF.includes(folder) ? FIRST.length + 1 + OFF.indexOf(folder) : FIRST.length);
+const isChosen = (path) => only.split(",").some((start) => path.startsWith(start)) && !(on && OFF.includes(folderOf(path)));
+const files = filesUnder(ENGINE, isTree)
+  .filter((path) => isTest(path) && isChosen(path))
+  .sort((a, b) => place(folderOf(a)) - place(folderOf(b)));
 
 /** The last result written down of each file. */
 function read(ledger, folder = results) {
@@ -192,7 +203,7 @@ else if (from) {
   console.log(`${results} has the results of ${from} but for ${again.size} files`);
 } else if (untouched) {
   const plain = read(UNTOUCHED);
-  const again = [...read(LEDGER).values()].filter((row) => isBroken(row) && row.file.startsWith(only) && !plain.has(row.file)).map(({ file }) => file);
+  const again = [...read(LEDGER).values()].filter((row) => isBroken(row) && isChosen(row.file) && !plain.has(row.file)).map(({ file }) => file);
   if (again.length > 0) {
     const { dir, remove, names } = untouchedCopy();
     try {

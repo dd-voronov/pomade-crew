@@ -115,7 +115,7 @@ describe("acpPass", () => {
       ),
     ).toBeUndefined();
     expect(acpPass(cwd, { kind: "edit", locations: [] }, false)).toBeUndefined();
-    expect(acpPass(cwd, { name: "mcp_infinitary_report", kind: "other" }, true)).toBe("app");
+    expect(acpPass(cwd, { name: "mcp_crew_report", kind: "other" }, true)).toBe("app");
     expect(
       acpPass(cwd, { kind: "execute", rawInput: { CommandLine: "rm -rf /" } }, false),
     ).toBeUndefined();

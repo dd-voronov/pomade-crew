@@ -18,9 +18,10 @@ export type Step = Omit<Answer, "role">;
 export const shell = (command: string, more: object = {}): Step => ({ call: { name: "Bash", args: { command, description: "A step of the round trip", ...more } } });
 const low = (why: string) => ({ level: "low", why });
 
-const STORY = {
-  title: "Add a hello line to the README",
-  squash: { subject: "Add a hello line to the README", body: "The README greets readers." },
+const TITLE = "Add a hello line to the README";
+const storyOf = (title: string) => ({
+  title,
+  squash: { subject: title, body: "The README greets readers." },
   base: "BASE",
   head: "HEAD",
   publishable: true,
@@ -43,13 +44,16 @@ const STORY = {
   },
   requiredActions: [],
   unfinished: [],
-};
+});
 
-/** A crewmate's change: `write` in its working copy, the commit, the merge card `id`, then `after`, and its report. */
-export const changes = (id: string, write: string, after: Step[] = []): Step[] => [
-  shell(`${write} && git add -A && git commit -q -m '${STORY.title}' && git log --oneline -2`),
+/**
+ * A crewmate's change: `write` in its working copy, the commit, the merge card `id`, then `after`, and its report. Each
+ * step can be done again.
+ */
+export const changes = (id: string, write: string, after: Step[] = [], title = TITLE): Step[] => [
+  shell(`${write} && git add -A && { git diff --cached --quiet || git commit -q -m '${title}'; } && git log --oneline -2`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
-  shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
+  shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(storyOf(title))}\nSTORY`),
   shell(`pomade-crew-change merge-card --id ${id} --story @story.json`),
   shell("rm -f story.json; git status --short"),
   ...after,

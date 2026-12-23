@@ -112,7 +112,7 @@ export function noModelHere(routed: RouteResult): Error {
     spentStartError(routed, LOCAL_MACHINE_ID, HERE.This, m.cardSpentStartHere()) ??
     // i18n-exempt: a start's failure, served to the first mate's model and kept as the reason
     new NoModel(
-      "No signed-in model can take this task now. Check your accounts and their allowance in Settings → Intelligence.",
+      "No signed-in model can take this task now. Check the account of Crew and its allowance.",
       LOCAL_MACHINE_ID,
     )
   );

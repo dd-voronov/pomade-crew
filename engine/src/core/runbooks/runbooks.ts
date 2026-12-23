@@ -1082,7 +1082,7 @@ export function offerInUse(offer: RunbookOffer, projects: string[]): string {
     projects.length === 1
       ? projects[0]
       : `${projects.slice(0, -1).join(", ")} and ${projects[projects.length - 1]}`;
-  return `${names} still ${projects.length === 1 ? "uses" : "use"} ${OFFER_NAMES[offer]}. Choose another way for changes to go in Settings, under Projects, then turn this runbook off.`;
+  return `${names} still ${projects.length === 1 ? "uses" : "use"} ${OFFER_NAMES[offer]}. Choose another way for its changes to go, then turn this runbook off.`;
 }
 
 /** A runbook panel's title as its manifest names it, or its folder's name. */

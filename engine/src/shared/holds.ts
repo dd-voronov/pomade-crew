@@ -101,7 +101,7 @@ export const HOLDS = {
     level: "soft",
     restsOn: "record",
     name: "the model levels",
-    way: "the captain places a model that can take it on a level in Settings, names one for the task, or adds a sign-in that serves one where it runs",
+    way: "the captain has a model that can take it placed on a level, names one for the task, or adds a sign-in that serves one where it runs",
   },
   // i18n-exempt: hold words served to the agents in their soft-hold sentence, not shown to a person
   "kept-write": {

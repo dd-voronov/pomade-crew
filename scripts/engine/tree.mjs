@@ -1,5 +1,5 @@
-// Makes the engine's tree from Infinitary at the pinned commit: the files `taken.mjs` names, in Crew's words, with
-// the patches of `engine-patches/` over them in the order of their folders' names. The other commands of this folder
+// Makes the engine's tree from Infinitary at the pinned commit: the files `taken.mjs` names, with the
+// texts of `engine-exceptions/`, in Crew's words, with the patches of `engine-patches/` over them in the order of their folders' names. The other commands of this folder
 // work on what `makeTree` gives: a git repository of its own with a commit for the taken files and one per patch.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,11 +9,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { engineWords } from "./engineWords.ts";
+import { applyExceptions, readExceptions } from "./exceptions.mjs";
 import { AS_WRITTEN, LEFT_OUT, TAKEN, TEXT_AS_WRITTEN } from "./taken.mjs";
 
 export const root = fileURLToPath(new URL("../..", import.meta.url));
 export const ENGINE = join(root, "engine");
 export const PATCHES = join(root, "engine-patches");
+export const EXCEPTIONS = join(root, "engine-exceptions");
 export const PATCH_FILE = "change.patch";
 const PIN = readFileSync(join(root, "upstream/infinitary/PIN"), "utf8").trim();
 
@@ -111,7 +113,7 @@ export function commit(dir, name) {
 
 /**
  * Makes the tree in a temporary folder and gives its place, the commit after each step, and what removes it.
- * `skip` names a patch to leave out; `plain` takes the files as Infinitary has them, without words or patches.
+ * `skip` names a patch to leave out; `plain` takes the files as Infinitary has them, without exceptions, words or patches.
  */
 export function makeTree({ repo, skip, plain = false } = {}) {
   const from = upstreamRepo(repo);
@@ -120,7 +122,10 @@ export function makeTree({ repo, skip, plain = false } = {}) {
   try {
     const archive = execFileSync("git", ["-C", from, "archive", PIN, "--", ...TAKEN, ...LEFT_OUT.map((path) => `:(exclude)${path}`)], MOST);
     execFileSync("tar", ["-x", "-C", dir], { input: archive });
-    if (!plain) inCrewsWords(dir);
+    if (!plain) {
+      applyExceptions(dir, readExceptions(EXCEPTIONS));
+      inCrewsWords(dir);
+    }
     git(dir, "init", "--quiet", "--initial-branch=main");
     git(dir, "config", "core.autocrlf", "false");
     git(dir, "config", "gc.auto", "0");

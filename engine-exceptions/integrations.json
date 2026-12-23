@@ -1,0 +1,58 @@
+[
+  {
+    "files": [
+      "src/core/prompts/validationResources.ts"
+    ],
+    "upstream": " and integration approvals still apply: an integration's own approval card is the consent for using it, so ask on no card of yours for that use.",
+    "crew": " and its own approval card is the consent for it, so ask on no card of yours for that.",
+    "reason": "Crew connects no other services; a kept GitHub write has the same card."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "; section and item with target settings open one Settings row with its control ringed, such as integrations and inbox for the Infinitary command switch",
+    "crew": "",
+    "reason": "Crew has no page of settings to open."
+  },
+  {
+    "files": [
+      "src/core/pi/taskTools.ts"
+    ],
+    "upstream": "A side_effect task's outside event instead of a moment, such as a deploy run: {integration, event, filter?, why}, as a plan part's waits_for.",
+    "crew": "A side_effect task's event instead of a moment: {integration, event, filter?, why}, as a plan part's waits_for.",
+    "reason": "No outside service tells Crew of an event."
+  },
+  {
+    "files": [
+      "resources/runbooks/outside-work-items/crew.md"
+    ],
+    "upstream": "through the integration for its tracker, or where the project lives;",
+    "crew": "where the project lives;",
+    "reason": "Crew connects no trackers."
+  },
+  {
+    "files": [
+      "resources/runbooks/outside-work-items/guide.md"
+    ],
+    "upstream": "outside the app: where a project lives, or in a tracker an integration reaches.",
+    "crew": "outside the app, where a project lives. An item in any other tracker is out of your reach: say so.",
+    "reason": "Crew connects no trackers."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "an empty folder of its own), the integrations' reads the captain set to Always allow, and public web pages,",
+    "crew": "an empty folder of its own) and public web pages,",
+    "reason": "Crew connects no other services."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": " It has no folder for files, so it can never open an email's attachment or any other file an integration saves: a brief that needs one is not a reader's.",
+    "crew": " It has no folder for files.",
+    "reason": "Crew connects no other services."
+  }
+]

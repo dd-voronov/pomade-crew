@@ -294,7 +294,7 @@ export const NO_CHECKS_REFUSAL =
   "Require pull request checks can be turned off only for a project whose changes go through pull requests on GitHub, GitLab or Bitbucket. This project's changes do not, so no check holds its merge.";
 
 export const BATCHES_OFF_REFUSAL =
-  "Batched pull requests is off. Turn it on in Settings, under Runbooks, to choose it for a project.";
+  "Crew has no batched pull requests. Choose another delivery for the project.";
 
 /**
  * The deliveries a project may choose where it lives: a project kept only on

@@ -128,7 +128,7 @@ const SERVICE_NAMES: Record<ImageGenerationRow, string> = { codex: "Codex", grok
 // i18n-exempt: served to a crewmate model
 const REFUSAL_WORDS: Record<ImageGenerationRow, Record<ImageRefusal, string>> = {
   codex: {
-    off: "Codex is off under Image generation in Settings > Intelligence",
+    off: "Codex is off for pictures",
     none: "no Codex account is connected and on on this computer",
     format: "Codex cannot make this picture",
     free: "the Codex plan here is a Free plan, which makes no pictures",
@@ -137,7 +137,7 @@ const REFUSAL_WORDS: Record<ImageGenerationRow, Record<ImageRefusal, string>> = 
     spent: "the Codex allowance is spent and Keep going on credits is off",
   },
   grok: {
-    off: "Grok is off under Image generation in Settings > Intelligence",
+    off: "Grok is off for pictures",
     none: "no Grok subscription is connected and on on this computer",
     format:
       "Grok makes only JPEG pictures with no transparent background, so it can make this one only with a .jpg path and no transparent background",
@@ -158,7 +158,7 @@ function refusalWords(
   const reasons = imageRefusals(choice, accounts, needs);
   // i18n-exempt: served to a crewmate model
   if (reasons.every(({ reason }) => reason === "off"))
-    return "Image generation is off in Settings > Intelligence";
+    return "Making pictures is off";
   // i18n-exempt: served to a crewmate model
   if (reasons.every(({ reason }) => reason === "none"))
     return "no Codex account or Grok subscription is connected and on on this computer";

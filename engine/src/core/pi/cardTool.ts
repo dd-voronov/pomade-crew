@@ -521,13 +521,10 @@ const requestWriteEffectParam = Type.Object({
   ask: Type.String(),
 });
 
-const settingsPlaceParams = {
-  section: Type.Optional(Type.String()),
-  item: Type.Optional(Type.String()),
-};
+const settingsPlaceParams = {};
 const openEffectParam = Type.Object({
   kind: Type.Literal("open"),
-  target: stringEnum(["settings", "subscriptions", "projects"]),
+  target: stringEnum(["projects"]),
   sign_in: Type.Optional(Type.String()),
   ...settingsPlaceParams,
 });
@@ -536,10 +533,7 @@ const openEffectParam = Type.Object({
  * A crewmate's open effect: the same, and the reader it wrote for an
  * account's allowance reader sheet (`readerFill`).
  */
-const readerFillParams = {
-  reader_account: Type.Optional(Type.String()),
-  reader_command: Type.Optional(Type.String()),
-};
+const readerFillParams = {};
 const crewOpenEffectParam = Type.Object({
   ...openEffectParam.properties,
   ...readerFillParams,
@@ -553,7 +547,7 @@ const crewOpenEffectParam = Type.Object({
  */
 const firstmateOpenEffectParam = Type.Object({
   ...openEffectParam.properties,
-  target: stringEnum(["settings", "subscriptions", "projects", "wrapped"]),
+  target: stringEnum(["projects"]),
   folder: Type.Optional(Type.Boolean()),
 });
 
@@ -564,7 +558,7 @@ const firstmateOpenEffectParam = Type.Object({
  */
 const browserOpenEffectParam = Type.Object({
   kind: Type.Literal("open"),
-  target: stringEnum(["settings", "subscriptions", "projects", "browser"]),
+  target: stringEnum(["projects", "browser"]),
   sign_in: Type.Optional(Type.String()),
   ...settingsPlaceParams,
   ...readerFillParams,

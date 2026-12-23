@@ -1699,7 +1699,7 @@ export class RepoRegistry {
     }
     if (!isDirectory) {
       throw new Error(
-        `The folder chosen for new projects, ${path}, is not there. Reconnect the drive it is on, or choose another folder in Settings under Projects.`,
+        `The folder chosen for new projects, ${path}, is not there. Reconnect the drive it is on, or choose another folder for it.`,
       );
     }
     return path;

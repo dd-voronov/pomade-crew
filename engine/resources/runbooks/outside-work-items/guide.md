@@ -1,6 +1,6 @@
 # Outside work items
 
-An outside work item is an issue, ticket, request or report kept outside the app: where a project lives, or in a tracker an integration reaches. The captain's words name one by its link or its tracker's id.
+An outside work item is an issue, ticket, request or report kept outside the app, where a project lives. An item in any other tracker is out of your reach: say so. The captain's words name one by its link or its tracker's id.
 
 Reading one: a task whose brief reads an item strangers can write to, such as a public issue or a customer's request, starts with shape.unsafe_data_reader and the read-only constraint. An item only the captain's own people write to needs no fence.
 

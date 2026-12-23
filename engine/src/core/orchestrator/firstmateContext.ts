@@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
+import { isOffered } from "../leftOut";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -1008,7 +1009,7 @@ export class FirstmateContext {
    */
   private renderSurfaces(): Record<string, unknown> | undefined {
     const personalize = this.options.personalize;
-    if (!personalize) return undefined;
+    if (!personalize || !isOffered("tools", "personalize")) return undefined;
     const preferences = personalize.preferences.get();
     const personal = personalize.personal();
     const all = listSurfaces(preferences.layout, personal, personalize.gates());

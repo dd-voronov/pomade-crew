@@ -112,6 +112,6 @@ export function claudeAccessRefusedText(
 ): string {
   const there = where ? ` ${where}` : "";
   return source === "organization"
-    ? `${who} could not reach Claude because your organization's Claude sign-in was refused${there}. Renew it the way your organization asks, then press Try again on Claude in Settings → Intelligence.`
-    : `${who} could not reach Claude because the Claude sign-in in your Claude Code settings was refused${there}. Renew it, then press Try again on Claude in Settings → Intelligence.`;
+    ? `${who} could not reach Claude because your organization's Claude sign-in was refused${there}. Renew it the way your organization asks.`
+    : `${who} could not reach Claude because the Claude sign-in in your Claude Code settings was refused${there}. Renew it.`;
 }

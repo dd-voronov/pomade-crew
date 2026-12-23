@@ -32,9 +32,14 @@ export function offeredNames<N extends string>(
   return names.filter((name) => !out.includes(name));
 }
 
+/** Whether the host offers this one. */
+export function isOffered(part: Exclude<keyof LeftOut, "fields">, name: string): boolean {
+  return offeredNames(part, [name]).length > 0;
+}
+
 /** What a task's command reaches, or nothing when the host leaves the command out. */
 export function offeredCommand<T>(command: string, reached: T | undefined): T | undefined {
-  return offeredNames("commands", [command]).length > 0 ? reached : undefined;
+  return isOffered("commands", command) ? reached : undefined;
 }
 
 /** An agent's tools as the host offers them. */

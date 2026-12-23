@@ -334,7 +334,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
           type: "object",
           additionalProperties: true,
           description:
-            "A side_effect task's outside event instead of a moment, such as a deploy run: {integration, event, filter?, why}, as a plan part's waits_for.",
+            "A side_effect task's event instead of a moment: {integration, event, filter?, why}, as a plan part's waits_for.",
         }),
       ),
       moment_tag: Type.Optional(

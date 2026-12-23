@@ -101,7 +101,7 @@ export class WebSearchService {
     if (order.length === 0)
       return {
         // i18n-exempt: served to a crewmate model
-        text: `web_search ${asked} sent nothing: every source in Settings > Intelligence > Web search is off or not connected. Use addresses you know, and say in your report what you could not find.`,
+        text: `web_search ${asked} sent nothing: every source of web search is off or not connected. Use addresses you know, and say in your report what you could not find.`,
         isError: true,
       };
     const misses: string[] = [];

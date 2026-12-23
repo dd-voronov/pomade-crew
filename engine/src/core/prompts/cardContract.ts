@@ -522,14 +522,14 @@ function actionsEffects(mode?: AppToolWordsMode): string {
 }
 const ACTIONS_EFFECTS = actionsEffects("tools");
 const ACTIONS_OPEN_TARGETS =
-  " or kind open with target settings|subscriptions|projects and sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it; section and item with target settings open one Settings row with its control ringed, such as integrations and inbox for the Crew command switch";
+  " or kind open with target projects and sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it";
 /** A crewmate's reader for an account's allowance reader sheet (docs/quota.md, "Offering a reader"). */
-const ACTIONS_OPEN_READER = `${ACTIONS_OPEN_TARGETS}; reader_account (an account id) and reader_command with target subscriptions open that account's allowance reader sheet filled in, which only the captain's Save sets.`;
+const ACTIONS_OPEN_READER = `${ACTIONS_OPEN_TARGETS}.`;
 /**
  * The Firstmate's open effect also makes a Choose folder button (docs/fleet.md,
  * "A folder that is not there") and opens Wrapped (docs/usage.md, "The December door").
  */
-const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project; target wrapped opens the captain's Wrapped picture; an ask to see it gets a decision defaulting to Open Wrapped.`;
+const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project.`;
 
 /**
  * A put-off choice ("Not until…", INF-3846 piece 3): the app keeps the card

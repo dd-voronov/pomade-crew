@@ -171,7 +171,7 @@ export function tagIdsByName(
     throw new TaskTagRefusal(
       tags.length === 0
         ? // i18n-exempt: a refusal served to the first mate; Settings checks a tag in its own words first
-          `${record.key}'s project has no tags; Settings or ${seatTool("app_change")} project-tags adds them.`
+          `${record.key}'s project has no tags, and Crew makes none.`
         : // i18n-exempt: a refusal served to the first mate; Settings checks a tag in its own words first
           `${record.key}'s project has no tag ${unknown.join(", ")}. Its tags: ${tags.map((tag) => tag.name).join(", ")}.`,
     );

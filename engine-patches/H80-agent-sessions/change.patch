@@ -335,7 +335,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec
        own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
      onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
 diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
-index c9384100978db5e9853a3691e29cefaa3ff49452..89f122bc6eb1828eecc37585a72602dccf4f44ba 100644
+index c9384100978db5e9853a3691e29cefaa3ff49452..d88805efa3d7f22341ea042f7ea10906038a8957 100644
 --- a/tests/helpers/statementWalks.ts
 +++ b/tests/helpers/statementWalks.ts
 @@ -301,6 +301,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
@@ -343,7 +343,7 @@ index c9384100978db5e9853a3691e29cefaa3ff49452..89f122bc6eb1828eecc37585a72602dc
      reason: "repos holds one row per project the captain adds",
    },
 +  "SELECT task_id FROM task_sessions WHERE conversation = ?": {
-+    walks: ["SCAN task_sessions"],
++    walks: ["SCAN task_sessions USING COVERING INDEX sqlite_autoindex_task_sessions_1"],
 +    reason: "asked once when a person opens a session by its id (crewHost/agentSessions.ts); one short row per session",
 +  },
    "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {

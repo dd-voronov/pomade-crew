@@ -302,7 +302,7 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
     reason: "repos holds one row per project the captain adds",
   },
   "SELECT task_id FROM task_sessions WHERE conversation = ?": {
-    walks: ["SCAN task_sessions"],
+    walks: ["SCAN task_sessions USING COVERING INDEX sqlite_autoindex_task_sessions_1"],
     reason: "asked once when a person opens a session by its id (crewHost/agentSessions.ts); one short row per session",
   },
   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {

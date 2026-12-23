@@ -228,6 +228,11 @@ the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in u
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
 
+Crew's whole unit suite (`npm run test:unit`, `scripts/unit.mjs`) takes its turn there too; with files named it runs at once, in
+one process, unless more than 6 GB of swap is in use. The engine's suite lets every other waiting run go before each of its
+parts, for a quarter of an hour. `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
+started and ended, and what it held.
+
 The round trip starts three groups on the built engine with a stand-in for Anthropic's API, takes one change from the
 Owner's words to a merge, and fails when any connection beyond the Mac was tried.
 

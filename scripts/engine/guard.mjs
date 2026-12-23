@@ -47,18 +47,21 @@ function holder() {
 
 /** How long the turn must have been free before a run that lets others go first takes it: longer than others take to see it. */
 const LET_GO_FIRST_MS = 5000;
+/** How long it lets others go first; then it takes its turn like any other run. */
+const LET_GO_FIRST_FOR_MS = 15 * 60_000;
 
 /**
  * Waits until no other run is under way, then holds the turn until `done`. With CREW_RUN_LETS_GO_FIRST set, as by the
- * suite for each of its parts, every run that waits goes before this one.
+ * suite for each of its parts, every run that waits goes before this one, for a quarter of an hour.
  */
 async function takeTurn() {
   const letsGoFirst = Boolean(process.env.CREW_RUN_LETS_GO_FIRST);
-  let freeSince = Date.now();
+  const asked = Date.now();
+  let freeSince = asked;
   let told = false;
   let nameless = 0;
   for (;;) {
-    if (letsGoFirst) {
+    if (letsGoFirst && Date.now() - asked < LET_GO_FIRST_FOR_MS) {
       if (existsSync(LOCK) && alive(holder() ?? process.pid)) freeSince = Infinity;
       else if (freeSince === Infinity) freeSince = Date.now();
       if (!(Date.now() - freeSince >= LET_GO_FIRST_MS)) {
@@ -93,6 +96,8 @@ function machine() {
   if (used === undefined) throw new Error(`the swap in use can't be read: ${swap}`);
   return { usedMb: Number(used), pressure: Number(pressure) };
 }
+
+export const usedSwapMb = () => machine().usedMb;
 
 /** Every process below `root`, itself included, and those seen below it before that are still the same process. */
 function family(root, seen) {

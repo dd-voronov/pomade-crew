@@ -167,8 +167,9 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
     try {
       apply();
       const room = await models.room();
+      // With nobody to tell, the table alone holds.
+      closed = room?.closed;
       if (!room || !core) return;
-      closed = room.closed;
       if (lay(room, core.hear)) {
         // The first may have been under way before; the second reads what was laid.
         await core.services.quota.refresh("pushed");

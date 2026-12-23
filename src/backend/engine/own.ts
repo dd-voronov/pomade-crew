@@ -9,12 +9,13 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { APP_VERSION } from "../../app.ts";
 import { type ContinueParams, ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
-import type { StartEngine } from "../../engine/contract.ts";
+import type { EngineCode } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
+import { crewAgent } from "./crewAgent.ts";
 import { enginesOf } from "./engines.ts";
 import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
@@ -33,12 +34,13 @@ function continueParams(params: JsonValue): ContinueParams {
 }
 
 export function startOwn(root: string, say: (words: string) => void): void {
-  const load = async (): Promise<StartEngine> => ((await import(/* @vite-ignore */ ENTRY)) as { startEngine: StartEngine }).startEngine;
+  const code = async (): Promise<EngineCode> => (await import(/* @vite-ignore */ ENTRY)) as EngineCode;
   const workspace = realpathSync(root);
   const documents = groupDocuments(workspace);
   let pomadeRun = "";
   let connected: HostClient | undefined;
-  const engines = enginesOf({ workspace, version: APP_VERSION, load, pomadeRun: () => pomadeRun, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), folders: engineFolders({ workspace, git: gitOf(), host: () => connected }), say });
+  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), say });
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git: gitOf(), host: () => connected }), agent: agent.start, account: agent.account, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -67,7 +69,8 @@ export function startOwn(root: string, say: (words: string) => void): void {
           if (!engines.goOn(groupId, lane)) throw new HostError("not-found", `No engine runs for the group ${groupId}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn }, []));
+        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, ...agent.handlers }, []));
+        await agent.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, () => follow(host));
         follow(host);
         say("connected to Pomade; the crew works in its own sessions");
@@ -78,6 +81,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
   );
   const stop = (): void => {
     pomade.stop();
+    agent.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };

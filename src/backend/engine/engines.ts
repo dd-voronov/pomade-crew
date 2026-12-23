@@ -6,16 +6,16 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineFolders, EngineTexts, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineFolders, EngineLimit, EngineStart, EngineTexts, StartEngine } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
+import { AGENT_FOLDER } from "./agentFolder.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { engineLanding } from "./landing.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
-const AGENT_FOLDER = "Agents/Crew-agent";
 /** In the engine's own folder, which goes with the group's work. */
 const HOLD_FILE = "crew-restart.json";
 
@@ -32,6 +32,10 @@ export type EnginesOptions = {
   pomadeRun: () => string;
   /** What an engine asks of a project's folder. */
   folders?: EngineFolders;
+  /** What all engines take from the crew's own agent. */
+  agent?: Pick<EngineStart, "instructions" | "models">;
+  /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
+  account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   say: (words: string) => void;
 };
 
@@ -41,12 +45,14 @@ export type Engines = {
   states: () => EngineState[];
   /** The Owner's Continue after a restart: one lane of a group, a group, or all. False when no such engine runs. */
   goOn: (groupId?: string, lane?: string) => boolean;
+  /** Another login is in the crew's folder, or none. */
+  loginReplaced: () => void;
   stop: () => Promise<void>;
 };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, agent, account, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] = [];
   let stopped = false;
@@ -82,6 +88,12 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     }
   };
 
+  /** What one group's session was told holds for the others: they work on the same account. */
+  const heard = (from: Kept, limit: EngineLimit): void => {
+    account?.heard(limit);
+    for (const each of kept.values()) if (each !== from) each.engine?.account?.hear(limit);
+  };
+
   const start = async (each: Kept): Promise<void> => {
     const { id, name } = each.group;
     const since = Date.now();
@@ -91,7 +103,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), say: told });
+      const engine = await startEngine({ dataDir, claudeFolder: join(workspace, AGENT_FOLDER), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, ...(folders ? { folders } : {}), ...agent, ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), say: told });
+      for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
       each.hold = hold;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
@@ -147,6 +160,9 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       const chosen = [...kept.values()].filter(({ group, engine }) => engine && (groupId === undefined || group.id === groupId));
       for (const { hold } of chosen) hold?.goOn(lane);
       return groupId === undefined || chosen.length > 0;
+    },
+    loginReplaced() {
+      for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
     },
     async stop() {
       stopped = true;

@@ -37,6 +37,8 @@ export const STARTING_AGENTS: readonly string[] = ["claude"];
 /** Keys of Crew's state in Pomade. */
 export const MODEL_TABLE_KEY = "modelsByLevel";
 export const CREWMATE_AGENTS_KEY = "crewmateAgents";
+/** What the first mates run on; nothing saved: the model of Hard. */
+export const FIRST_MATE_MODEL_KEY = "firstMateModel";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -52,6 +54,9 @@ export function modelTableOf(saved: JsonValue | null | undefined): ModelTable {
   };
   return { low: of("low"), medium: of("medium"), high: of("high"), premium: of("premium") };
 }
+
+/** The first mates' own row. Until it is saved it follows Hard. */
+export const firstMatePickOf = (saved: JsonValue | null | undefined, table: ModelTable): ModelPick => (isPick(saved) ? { model: saved.model, effort: saved.effort } : table.high[0]);
 
 /** The agents as they were saved. An empty list is a choice: no agent may be a crewmate. */
 export function crewmateAgentsOf(saved: JsonValue | null | undefined): readonly string[] {

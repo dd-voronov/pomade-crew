@@ -197,7 +197,7 @@ describe("Crew's choice of models in a core", () => {
     room.mockResolvedValue({ used: [], closed: "Automatic starts are off." });
     await models.routing.ready();
     expect(models.routing.refuses()).toBe("Automatic starts are off.");
-    room.mockResolvedValue({ used: [] });
+    room.mockResolvedValue(undefined);
     await models.routing.ready();
     expect(models.routing.refuses()).toBeUndefined();
     models.stop();

@@ -4,7 +4,7 @@ import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, typ
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { type CardNote, ownWords } from "../../cards/notes";
+import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
 import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
 import { Button, IconButton } from "../core/Button";
@@ -12,6 +12,7 @@ import { KindChip } from "../core/Chip";
 import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
+import { withAnswer } from "./answerLine";
 import { afterMergeStrip } from "./body/afterMerge";
 import type { BodyReading } from "./body/bridge";
 import type { CardPictures } from "./body/document";
@@ -139,8 +140,6 @@ const NO_LINKS: [] = [];
 /** The space between a name and the menu of its files, in pixels. */
 const UNDER_NAME = 4;
 const NO_NOTES: [] = [];
-/** The thread numbers its messages from 1. */
-const ANSWER_LINE = 0;
 const NO_MARKS: [] = [];
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
@@ -215,7 +214,7 @@ export function CardView({
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
   const field = useRef<HTMLTextAreaElement>(null);
-  const lines = useMemo(() => withAnswer(thread, saved), [thread, saved]);
+  const lines = useMemo(() => withAnswer(thread, saved, own !== undefined), [thread, saved, own]);
   const waiting = open ? notes.notes.length : 0;
   const hasTalk = lines.length > 0 || waiting > 0;
   /** The conversation is a column of the card, and the card's foot is at its end. */
@@ -626,17 +625,6 @@ export function CardView({
       </article>
     </div>
   );
-}
-
-/** The words that came with an answer are the last thing said, before the comments that came with them. */
-function withAnswer(thread: readonly CardLine[], saved: SavedCard): readonly CardLine[] {
-  if (saved.state !== "answered" || !saved.answered.words) return thread;
-  const { words: text, at } = saved.answered;
-  // The crew's own sessions have them in the thread already.
-  if (thread.some((line) => line.who === "captain" && line.at >= at && line.text === text)) return thread;
-  const after = thread.findIndex((line) => line.at >= at);
-  const index = after < 0 ? thread.length : after;
-  return [...thread.slice(0, index), { number: ANSWER_LINE, who: "captain", text: ownWords(text), at }, ...thread.slice(index)];
 }
 
 const sizeWords = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);

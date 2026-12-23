@@ -25,6 +25,9 @@ import { enginesOf } from "./engines.ts";
 import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
 import { groupTexts } from "./groupTexts.ts";
+import { keptWorks } from "./keptWork.ts";
+import { leftOutWork } from "./leftOutWork.ts";
+import { projectChoices } from "./projectChoices.ts";
 import { ownersFiles } from "./ownersFiles.ts";
 import { crewRunbooks } from "./runbooks.ts";
 import { crewScreens } from "./screens.ts";
@@ -91,6 +94,9 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
+  const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git });
+  const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId) });
+  const choices = projectChoices({ workspace, git, engineOf: (groupId) => engines.engineOf(groupId) });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -127,7 +133,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
           if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers }, []), ...screens.handlers });
+        await host.api.serve({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers });
         await agent.connected(host);
         await screens.connected(host);
         await reports.connected(host);

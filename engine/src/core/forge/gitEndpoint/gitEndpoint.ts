@@ -79,6 +79,8 @@ export type GitEndpointOptions = {
     host: string,
     repository: string,
   ) => readonly string[] | Promise<readonly string[]>;
+  /** A crewmate's key pushes nothing: the app sends each task's branch itself. */
+  onlyAppPushes?: true;
   /** A refusal or failure, for the code-host health log; never holds the sign-in. */
   log: (line: string) => void;
   /** The host turned the sign-in away. */
@@ -799,6 +801,7 @@ export class GitEndpoint {
       kind: "task",
       owned: new Set(await this.options.ownedBranches(owner.taskId)),
       createdHere: new Set(this.created[owner.taskId]?.[repositoryKey(host, repository)] ?? []),
+      ...(this.options.onlyAppPushes ? { onlyAppPushes: this.options.onlyAppPushes } : {}),
     };
   }
 

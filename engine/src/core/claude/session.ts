@@ -13,6 +13,7 @@ import { SessionRecordStore } from "../storage/sessionRecordStore";
 import { assertClaudeWorkSettings } from "./claudeAccess";
 import { ClaudeCostReports } from "./claudeCostReports";
 import { withCrewShell } from "./claudeCrewShell";
+import { withShellLock } from "./claudeReadOnly";
 import { ClaudeOneShotSession } from "./claudeOneShotSession";
 import {
   CLAUDE_CONTROL_PROFILE,
@@ -249,9 +250,9 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
       // The session's own shell (its task's commands) rides the client's
       // environment, so every command the client runs carries it, through
       // the program that names each command's shell to the task channel.
-      const env = withCrewShell(
-        withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell),
-        spec.shell,
+      const env = withShellLock(
+        withCrewShell(withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell), spec.shell),
+        spec.cwd,
       );
       // The machine's own client (F14): a session whose client is gone or too
       // old fails its open with the client's sentence, as any attach does.

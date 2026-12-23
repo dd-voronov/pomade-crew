@@ -1,0 +1,696 @@
+diff --git a/src/core/computers/computers.ts b/src/core/computers/computers.ts
+index 0f81d31a706b96e94f7dd5b6502c84535f915c75..8b0f9eceb923d1fc7918bac5fc92d6a1e37ff224 100644
+--- a/src/core/computers/computers.ts
++++ b/src/core/computers/computers.ts
+@@ -283,6 +283,7 @@ export function homeCopyKeeper(
+   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
+   landing?: HostLanding,
+   clearing?: ClearVersion,
++  pushes?: true,
+ ): WorkspaceService {
+   return copyKeeper(paths, {
+     knownHosts,
+@@ -291,6 +292,7 @@ export function homeCopyKeeper(
+     ...(workingBranch ? { workingBranch } : {}),
+     ...(landing ? { landing } : {}),
+     ...(clearing ? { clearing } : {}),
++    ...(pushes ? { pushes } : {}),
+   });
+ }
+ 
+diff --git a/src/core/forge/gitEndpoint/gitEndpoint.ts b/src/core/forge/gitEndpoint/gitEndpoint.ts
+index 195af07fff064fbf1532594d894e1607a3ff2c23..8b35bd19233f559a7cbfbdd109d0537f01c41b3b 100644
+--- a/src/core/forge/gitEndpoint/gitEndpoint.ts
++++ b/src/core/forge/gitEndpoint/gitEndpoint.ts
+@@ -79,6 +79,8 @@ export type GitEndpointOptions = {
+     host: string,
+     repository: string,
+   ) => readonly string[] | Promise<readonly string[]>;
++  /** A crewmate's key pushes nothing: the app sends each task's branch itself. */
++  onlyAppPushes?: true;
+   /** A refusal or failure, for the code-host health log; never holds the sign-in. */
+   log: (line: string) => void;
+   /** The host turned the sign-in away. */
+@@ -799,6 +801,7 @@ export class GitEndpoint {
+       kind: "task",
+       owned: new Set(await this.options.ownedBranches(owner.taskId)),
+       createdHere: new Set(this.created[owner.taskId]?.[repositoryKey(host, repository)] ?? []),
++      ...(this.options.onlyAppPushes ? { onlyAppPushes: this.options.onlyAppPushes } : {}),
+     };
+   }
+ 
+diff --git a/src/core/forge/gitEndpoint/openGitRoute.ts b/src/core/forge/gitEndpoint/openGitRoute.ts
+index 94522ac4485ca7f62b05f86dd0846c7ccca5f61e..7fe866582f697c5706a3abe9b7266b7e8b29af8c 100644
+--- a/src/core/forge/gitEndpoint/openGitRoute.ts
++++ b/src/core/forge/gitEndpoint/openGitRoute.ts
+@@ -78,6 +78,8 @@ export async function openGitRoute(options: {
+    * (`githubApiBaseUrl`); a packaged app reaches only the host itself.
+    */
+   packaged: boolean;
++  /** A crewmate's key pushes nothing: the app sends each task's branch itself (`pushVersion.ts`). */
++  onlyAppPushes?: true;
+   upstream?: GitEndpointOptions["upstream"];
+ }): Promise<GitRouteHandle> {
+   let reads: Parameters<GitRouteHandle["attach"]>[0] = { ownedBranches: () => [] };
+@@ -89,6 +91,7 @@ export async function openGitRoute(options: {
+     signInFor: (owner, host) => signInServing(signIns, owner, host),
+     ownedBranches: (taskId) => reads.ownedBranches(taskId),
+     workingBranches: (host, repository) => reads.workingBranches?.(host, repository) ?? [],
++    ...(options.onlyAppPushes ? { onlyAppPushes: options.onlyAppPushes } : {}),
+     log: (line) => signIns.noteGit(line),
+     onRejected: (host) => signIns.rejected(host),
+     upstream: options.upstream ?? ((host) => standInUpstream(options.packaged, host)),
+diff --git a/src/core/forge/gitEndpoint/refRule.test.ts b/src/core/forge/gitEndpoint/refRule.test.ts
+index 1d4e42ee85f0bd5e34749c3d5a6cd8c71e725d15..a15853a61e9c55f5185901ce85fb843e6a970513 100644
+--- a/src/core/forge/gitEndpoint/refRule.test.ts
++++ b/src/core/forge/gitEndpoint/refRule.test.ts
+@@ -121,3 +121,18 @@ describe("the endpoint's push rule, every push of up to three refs", () => {
+     expect(reason("refs/heads/someone-else")).toContain("push a new branch");
+   });
+ });
++
++it("lets a crewmate's key move nothing where the app pushes, its own branch included", () => {
++  const rights: PushRights = {
++    kind: "task",
++    owned: new Set(["crew/recorded"]),
++    createdHere: new Set(),
++    onlyAppPushes: true,
++  };
++  const facts: RepositoryFacts = { defaultBranch: "main", workingBranches: new Set() };
++  for (const ref of REFS)
++    for (const { old, new: next } of MOVES)
++      expect(pushVerdicts([{ ref, old, new: next }], rights, facts)).toMatchObject([
++        { allowed: false, reason: expect.stringContaining("the app pushes this task's branch") },
++      ]);
++});
+diff --git a/src/core/forge/gitEndpoint/refRule.ts b/src/core/forge/gitEndpoint/refRule.ts
+index ec172cea6134f989c67ed9c8764647b166074d82..18f36ac5a14a2fc90d01fb6fd5cce5f782db8081 100644
+--- a/src/core/forge/gitEndpoint/refRule.ts
++++ b/src/core/forge/gitEndpoint/refRule.ts
+@@ -10,7 +10,8 @@ import { isZeroOid, type RefCommand } from "./pktLine";
+  *   branch it declared through the app, or one it created through the
+  *   endpoint in this repository; a branch that does not exist yet may be
+  *   created.
+- * - A key that only fetches pushes nothing.
++ * - A key that only fetches pushes nothing, and neither does a crewmate's
++ *   where the app sends each task's branch itself (`pushVersion.ts`).
+  * - The app's own git pushes the refs its one operation names.
+  * - A push moves nothing unless every ref it names may move: each refused
+  *   ref says why, and the rest say another ref was refused. A rule that
+@@ -25,6 +26,8 @@ export type PushRights =
+       owned: ReadonlySet<string>;
+       /** Branch names the task created through the endpoint in this repository. */
+       createdHere: ReadonlySet<string>;
++      /** The app sends the task's branch itself, so this key moves nothing. */
++      onlyAppPushes?: true;
+     }
+   | { kind: "app"; refs: ReadonlySet<string> | "any" }
+   | { kind: "fetch" };
+@@ -58,6 +61,9 @@ function refusalOf(
+       : // i18n-exempt: git's report for a refused ref, read by crewmates and in English
+         "refused: not a ref this operation of the app pushes";
+   }
++  if (rights.onlyAppPushes)
++    // i18n-exempt: git's report for a refused ref, read by crewmates and in English
++    return "refused: the app pushes this task's branch itself; commit your work and show its merge card";
+   if (command.ref.startsWith("refs/tags/"))
+     // i18n-exempt: git's report for a refused ref, read by crewmates and in English
+     return "refused: a tag is made through a write the person approves, never a crewmate's push";
+diff --git a/src/core/homeProjectGit.ts b/src/core/homeProjectGit.ts
+index 43ccff8882021d4ccaf5b4c98ec322e3c89ed15d..58a92d0c652b32028bb02781440e5d9d945ce25e 100644
+--- a/src/core/homeProjectGit.ts
++++ b/src/core/homeProjectGit.ts
+@@ -18,6 +18,7 @@ export function homeProjectWorkspace(
+   repos: () => RepoRegistry,
+   landing?: HostLanding,
+   clearing?: ClearVersion,
++  pushes?: true,
+ ) {
+   return homeCopyKeeper(
+     paths,
+@@ -31,10 +32,16 @@ export function homeProjectWorkspace(
+       ),
+     landing,
+     clearing,
++    pushes,
+   );
+ }
+ 
+-export function openHomeProjectGit(app: HostAppInfo, paths: AppPaths, forgeSignIns: ForgeSignIns) {
++export function openHomeProjectGit(
++  app: HostAppInfo,
++  paths: AppPaths,
++  forgeSignIns: ForgeSignIns,
++  pushes?: true,
++) {
+   // Every child's git reaches a host the app signs in to through the app's
+   // git endpoint, which alone adds the sign-in (docs/forge.md, "Crew git
+   // through the app"); opened before any child starts.
+@@ -46,6 +53,7 @@ export function openHomeProjectGit(app: HostAppInfo, paths: AppPaths, forgeSignI
+     signIns: forgeSignIns,
+     packaged: app.packaged,
+     resetHosts: () => forgeSignIns.gitHosts(),
++    ...(pushes ? { onlyAppPushes: pushes } : {}),
+   });
+ }
+ 
+diff --git a/src/core/host.ts b/src/core/host.ts
+index f3d80b3a827b5ed2e050c85015a73be269c5f482..339a57a0431a01e7a0b9d3f48453dbc05dfe251a 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -747,6 +747,8 @@ export type HostCapabilities = {
+   readonly landing?: import("./workspace/hostLanding").HostLanding;
+   /** Looks through a task's branch before a version of it is fixed (`hostClearing.ts`). Absent, nobody does. */
+   readonly clearing?: import("./workspace/hostClearing").ClearVersion;
++  /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). Absent, crewmates push. */
++  readonly pushes?: true;
+   /**
+    * The folder the host keeps temporary files in, read when it is asked:
+    * the app's own, which can differ from the system's. Absent, the system's.
+diff --git a/src/core/orchestrator/appPushes.git.test.ts b/src/core/orchestrator/appPushes.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6c1f58ef0aaaf7c210cd1886c6507b3758a2a09
+--- /dev/null
++++ b/src/core/orchestrator/appPushes.git.test.ts
+@@ -0,0 +1,217 @@
++/**
++ * With a host that looks through branches and has the app push them
++ * (`HostCapabilities.clearing`, `pushes`): what the crewmate committed goes
++ * where the project lives by the app's hand, after that look, and nothing
++ * else does. The remote is a bare repository here, and the forge reads it.
++ */
++import { execFileSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { expect, it, vi } from "vitest";
++import { FakeForge, insertTask } from "../../../tests/helpers/prCiHarness";
++import { freshDatabase } from "../../../tests/helpers/database";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { ForgeError } from "../forge";
++import { TaskService } from "../tasks/taskService";
++import type { HostClearing } from "../workspace/hostClearing";
++import { RepoRegistry } from "../workspace/repoRegistry";
++import { WorkspaceService } from "../workspace/workspaceService";
++import { createChangeDelivery } from "./changeDelivery";
++
++vi.setConfig({ testTimeout: 30_000 });
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++const TASK = "ab12cd34";
++const BRANCH = `fm/task-${TASK}`;
++
++const run = (dir: string, ...args: string[]) =>
++  execFileSync(
++    "git",
++    ["-C", dir, "-c", "user.name=Nora", "-c", "user.email=nora@example.com", ...args],
++    { encoding: "utf8" },
++  ).trim();
++
++async function world(
++  options: { rigor?: "reviewed"; clearing?: (work: HostClearing) => string } = {},
++) {
++  const { rigor, clearing } = options;
++  const db = freshDatabase();
++  const tasks = new TaskService({ db, strict: true });
++  const root = scratchDir("crew-app-pushes-");
++  const repos = new RepoRegistry(db, join(root, "fleet"));
++  const { repo } = await repos.setup({ kind: "init", name: "quizlab" });
++  repos.configure(repo.id, { delivery: "direct-pr", ...(rigor ? { rigor } : {}) });
++  const bare = join(root, "remote.git");
++  execFileSync("git", ["init", "--quiet", "--bare", bare]);
++  run(repo.path, "remote", "add", "origin", bare);
++  const main = run(repo.path, "branch", "--show-current");
++  run(repo.path, "push", "--quiet", "origin", main);
++  const worktree = join(root, "work");
++  run(repo.path, "worktree", "add", "--quiet", "-b", BRANCH, worktree);
++  insertTask(tasks, { repoId: repo.id, repoDir: repo.path, worktreeDir: worktree });
++  const there = (branch = BRANCH) => {
++    try {
++      return run(bare, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
++    } catch {
++      return undefined;
++    }
++  };
++  const forge = new FakeForge();
++  forge.change = null;
++  Object.assign(forge, {
++    defaultBranch: async () => main,
++    branchHead: async (branch: string) => {
++      const head = there(branch);
++      if (!head) throw new ForgeError("refused", "Branch not found");
++      return head;
++    },
++  });
++  const looked: HostClearing[] = [];
++  const workspace = new WorkspaceService({ worktreesDir: join(root, "copies") } as never, {
++    pool: false,
++    pushes: true,
++    clearing: async (work) => {
++      looked.push(work);
++      return clearing?.(work);
++    },
++  });
++  const service = createChangeDelivery({
++    tasks,
++    repos,
++    workspace,
++    forgeFor: () => forge,
++    validateRange: async () => {},
++  });
++  const commit = (file: string, text = file) => {
++    writeFileSync(join(worktree, file), text);
++    run(worktree, "add", "-A");
++    run(worktree, "commit", "--quiet", "-m", `feat: ${file}`);
++    return run(worktree, "rev-parse", "HEAD");
++  };
++  const send = async () => {
++    const head = await service.publication.presentationHead(TASK);
++    return service.publication.sendVersion(TASK, BRANCH, head, forge, there());
++  };
++  return { bare, commit, forge, looked, main, repo, root, run, send, service, there, worktree };
++}
++
++it("sends the committed version after the host's look, and again after a rebase of its own", async () => {
++  const at = await world();
++  const first = at.commit("timer.txt");
++  expect(await at.send()).toEqual({ sent: true });
++  expect(at.there()).toBe(first);
++  expect(at.looked[0]).toEqual({
++    taskId: TASK,
++    repoDir: at.repo.path,
++    worktreeDir: at.worktree,
++    branch: BRANCH,
++    published: true,
++  });
++  run(at.worktree, "commit", "--quiet", "--amend", "-m", "feat: a timer");
++  expect(await at.send()).toEqual({ sent: true });
++  expect(at.there()).toBe(run(at.worktree, "rev-parse", "HEAD"));
++});
++
++it("sends what the host left of the branch, never what was there before", async () => {
++  const at = await world({
++    clearing: ({ worktreeDir }) => {
++      if (run(worktreeDir, "ls-files", "secret.txt")) {
++        run(worktreeDir, "rm", "--quiet", "secret.txt");
++        run(worktreeDir, "commit", "--quiet", "--amend", "-m", "feat: work");
++      }
++      return "Left out: secret.txt";
++    },
++  });
++  writeFileSync(join(at.worktree, "timer.txt"), "Tick");
++  at.commit("secret.txt");
++  expect(await at.send()).toEqual({ sent: true });
++  expect(run(at.bare, "log", "--format=%H", BRANCH, "--", "secret.txt")).toBe("");
++  expect(run(at.bare, "ls-tree", "--name-only", BRANCH)).toContain("timer.txt");
++  expect(at.service.publication.clearedWords(TASK)).toBe("Left out: secret.txt");
++});
++
++it("sends nothing when the host's look stops it", async () => {
++  const at = await world({
++    clearing: () => {
++      throw new Error("could not look");
++    },
++  });
++  at.commit("timer.txt");
++  await expect(at.send()).rejects.toThrow("could not look");
++  expect(at.there()).toBeUndefined();
++});
++
++it("never writes over commits somebody else sent", async () => {
++  const at = await world();
++  at.commit("timer.txt");
++  await at.send();
++  const other = join(at.root, "other");
++  execFileSync("git", ["clone", "--quiet", "--branch", BRANCH, at.bare, other]);
++  writeFileSync(join(other, "theirs.txt"), "theirs");
++  run(other, "add", "-A");
++  run(other, "commit", "--quiet", "-m", "feat: theirs");
++  run(other, "push", "--quiet", "origin", BRANCH);
++  const theirs = at.there();
++  at.commit("sound.txt");
++  expect(await at.send()).toMatchObject({
++    sent: false,
++    reason: expect.stringContaining("Bring them in"),
++  });
++  expect(at.there()).toBe(theirs);
++});
++
++it("goes on after a push whose end the app did not see", async () => {
++  const at = await world();
++  const head = at.commit("timer.txt");
++  run(at.worktree, "push", "--quiet", "origin", `${head}:refs/heads/${BRANCH}`);
++  expect(await at.send()).toEqual({ sent: true });
++  run(at.worktree, "commit", "--quiet", "--amend", "-m", "feat: a timer");
++  expect(await at.send()).toEqual({ sent: true });
++});
++
++it("moves no branch work goes into", async () => {
++  const at = await world();
++  run(at.repo.path, "checkout", "--quiet", "--detach");
++  run(at.worktree, "checkout", "--quiet", at.main);
++  const before = at.there(at.main);
++  const head = at.commit("timer.txt");
++  expect(
++    await at.service.publication.sendVersion(TASK, at.main, head, at.forge, before),
++  ).toMatchObject({ sent: false, reason: expect.stringContaining("only a merge moves") });
++  expect(at.there(at.main)).toBe(before);
++});
++
++it("check_change sends a repair; a Careful one waits for its review unless it is declared", async () => {
++  const quick = await world();
++  quick.commit("timer.txt");
++  // The first version goes with its story, not with a reading.
++  expect(await quick.service.publication.sendRepair(TASK, false)).toBeUndefined();
++  expect(quick.there()).toBeUndefined();
++  await quick.send();
++  const fix = quick.commit("fix.txt");
++  expect(await quick.service.publication.sendRepair(TASK, false)).toBeUndefined();
++  expect(quick.there()).toBe(fix);
++
++  const careful = await world({ rigor: "reviewed" });
++  const reviewed = careful.commit("timer.txt");
++  await careful.send();
++  const repair = careful.commit("fix.txt");
++  await careful.service.publication.sendRepair(TASK, false);
++  expect(careful.there()).toBe(reviewed);
++  await careful.service.publication.sendRepair(TASK, true);
++  expect(careful.there()).toBe(repair);
++});
++
++it("without such a host pushes nothing", async () => {
++  const at = await world();
++  const plain = createChangeDelivery({
++    tasks: new TaskService({ db: freshDatabase(), strict: true }),
++    repos: new RepoRegistry(freshDatabase(), join(at.root, "none")),
++    forgeFor: () => at.forge,
++  });
++  const head = at.commit("timer.txt");
++  expect(await plain.publication.sendVersion(TASK, BRANCH, head, at.forge, undefined)).toBeUndefined();
++  expect(at.there()).toBeUndefined();
++});
+diff --git a/src/core/orchestrator/changeContext.ts b/src/core/orchestrator/changeContext.ts
+index bce5e267484f4cf1a78fb9045c80b1e9be047c8b..876e1804008b59a9af067a78f899e89c296e1519 100644
+--- a/src/core/orchestrator/changeContext.ts
++++ b/src/core/orchestrator/changeContext.ts
+@@ -63,7 +63,7 @@ export type ChangeDeliveryOptions = {
+    * absent in tests, which read as last fetched.
+    */
+   workspace?: Pick<WorkspaceService, "reviewChangeReading"> &
+-    Partial<Pick<WorkspaceService, "clearVersion">>;
++    Partial<Pick<WorkspaceService, "clearVersion" | "pushesByApp">>;
+   presentations?: ChangePresentations;
+   /**
+    * The line and open batch of projects whose approved changes combine in
+diff --git a/src/core/orchestrator/changeDelivery.ts b/src/core/orchestrator/changeDelivery.ts
+index a7003dcc99f2d227262c2e6cfd7cb71f25967838..8c06a29b43cd6d27da6ed0e6f2d600629fd35743 100644
+--- a/src/core/orchestrator/changeDelivery.ts
++++ b/src/core/orchestrator/changeDelivery.ts
+@@ -54,7 +54,7 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
+       removeQueuedApproval: merges.removeQueuedApproval.bind(merges),
+       mergeReview: reviews.mergeReview.bind(reviews),
+     },
+-    checkTool: new CheckChangeTool(context, checks, reviews),
++    checkTool: new CheckChangeTool(context, checks, reviews, publication),
+     publication,
+     mergeCard: new MergeCardSteps(context, publication),
+     comments: new PullComments(context, () => options.commentsWatched?.() === true),
+diff --git a/src/core/orchestrator/changePublication.ts b/src/core/orchestrator/changePublication.ts
+index 41a43dfa78c86e6a7a77d91a907207a80215ed49..10502693cb2ea1d03fe5b18265b221c0558faa38 100644
+--- a/src/core/orchestrator/changePublication.ts
++++ b/src/core/orchestrator/changePublication.ts
+@@ -32,6 +32,7 @@ import { currentChange, storyNeverSent } from "../storage/changeProjection";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { earlyPublication, unresolvedPublication } from "../tasks/liveValidation";
+ import { git, gitFailure, renamedFrom } from "../workspace/git";
++import { pushVersion, type SentVersion } from "../workspace/pushVersion";
+ import { checkedOutRefFor } from "../workspace/workspaceService";
+ import type { ChangeChecks } from "./changeChecks";
+ import {
+@@ -281,6 +282,74 @@ export class ChangePublication {
+     return this.cleared.get(taskId);
+   }
+ 
++  /**
++   * Sends the version `head` of the branch the working copy has checked out
++   * where the project lives (`pushVersion.ts`); undefined where crewmates
++   * push. The version is read once more as a story's is, so nothing the
++   * host would leave out goes, and never to a branch work goes into.
++   */
++  async sendVersion(
++    taskId: string,
++    branch: string,
++    head: string,
++    forge: Forge,
++    there: string | undefined,
++  ): Promise<SentVersion | undefined> {
++    if (!this.options.workspace?.pushesByApp) return undefined;
++    // i18n-exempt: every reason is a tool refusal served to the crewmate
++    const refused = (reason: string): SentVersion => ({ sent: false, reason });
++    const record = this.options.tasks.get(taskId);
++    const dir = record?.worktreeDir;
++    if (!record || !dir)
++      return refused(`The working copy that holds ${branch} is gone, so it cannot be pushed.`);
++    if ((await git(dir, ["branch", "--show-current"])) !== branch)
++      return refused(`The app pushes the branch your working copy is on. Check out ${branch}.`);
++    const repo = record.repoId ? this.options.repos.get(record.repoId) : undefined;
++    const into = [await forge.defaultBranch(), repo?.workingBranch, record.shape?.into ?? undefined];
++    if (into.includes(branch))
++      return refused(`${branch} is a branch work goes into, which only a merge moves.`);
++    if ((await this.presentationHead(taskId)) !== head)
++      return refused("Your branch moved while it was read. Call this again.");
++    try {
++      return await pushVersion({ dir, branch, head, there });
++    } catch (caught) {
++      return refused(
++        `The app could not push ${branch}: ${caught instanceof Error ? caught.message : String(caught)}`,
++      );
++    }
++  }
++
++  /**
++   * Before check_change reads or records anything: sends what the crewmate
++   * committed since its branch was sent, where the app pushes in its place.
++   * A branch's first version goes with its story, and a Careful change waits
++   * for its review there, except a repair declared here. Undefined when the
++   * reading can go on, else why it cannot.
++   */
++  async sendRepair(taskId: string, declared: boolean): Promise<string | undefined> {
++    const record = this.options.tasks.get(taskId);
++    if (!this.options.workspace?.pushesByApp || !record?.branch) return undefined;
++    if ((await this.presentationBranch(taskId, "own").catch(() => undefined)) !== record.branch)
++      return undefined;
++    const repo = record.repoId ? this.options.repos.get(record.repoId) : undefined;
++    if (!declared && effectiveTaskPolicies(record, repo)?.rigor.value === "reviewed")
++      return undefined;
++    const located = this.context.locate(taskId);
++    if ("said" in located || !located.forge.branchHead) return undefined;
++    const there = await located.forge.branchHead(record.branch).catch(() => undefined);
++    if (!there) return undefined;
++    let head: string;
++    try {
++      head = await this.presentationHead(taskId);
++    } catch (caught) {
++      if (!declared) return undefined;
++      return caught instanceof Error ? caught.message : String(caught);
++    }
++    if (head === there) return undefined;
++    const sent = await this.sendVersion(taskId, record.branch, head, located.forge, there);
++    return sent && !sent.sent ? sent.reason : undefined;
++  }
++
+   async presentationHead(taskId: string): Promise<string> {
+     const record = this.options.tasks.get(taskId);
+     if (!record?.branch) throw new Error("The task has no committed branch.");
+@@ -643,6 +712,20 @@ export class ChangePublication {
+       // branch from the computer that runs the task at the task's own ref
+       // for it (INF-2490).
+       const read = own || !record.deviceId ? branch : await this.otherBranchHome(record, branch);
++      const checkedOut = await this.presentationBranch(taskId, "own").catch(() => undefined);
++      if (this.options.workspace?.pushesByApp && forge.branchHead && checkedOut === branch) {
++        const there = await forge.branchHead(branch).catch((caught: unknown) => {
++          // The host's refusal is its answer for a branch that is not there yet.
++          if (caught instanceof ForgeError && caught.failure === "refused") return undefined;
++          throw caught;
++        });
++        const head = await this.presentationHead(taskId);
++        const sent =
++          there === head
++            ? undefined
++            : await this.sendVersion(taskId, branch, head, forge, there);
++        if (sent && !sent.sent) return sent.reason;
++      }
+       const batched = own && !base ? this.context.ownBatch(taskId, "own") : undefined;
+       const dir = this.context.projectDir(record.repoId, record.repoDir);
+       // One branch can be open onto several bases (#354): a named base is that pair's request
+diff --git a/src/core/orchestrator/checkChangeTool.ts b/src/core/orchestrator/checkChangeTool.ts
+index ef62186f33b9dcb43c8b67ae37eefcc2a2a68ff5..d0829884fbf08af94fdc660cead0566ce9611fea 100644
+--- a/src/core/orchestrator/checkChangeTool.ts
++++ b/src/core/orchestrator/checkChangeTool.ts
+@@ -18,6 +18,7 @@ import {
+   recordCarefulRepair,
+   requireRepairAttestation,
+ } from "./carefulRepair";
++import type { ChangePublication } from "./changePublication";
+ import type { ChangeChecks } from "./changeChecks";
+ import {
+   type ChangeContext,
+@@ -140,6 +141,7 @@ export class CheckChangeTool {
+     private readonly context: ChangeContext,
+     private readonly checks: ChangeChecks,
+     private readonly reviews: MergeReviews,
++    private readonly publication: Pick<ChangePublication, "sendRepair">,
+   ) {
+     this.options = context.options;
+   }
+@@ -272,6 +274,8 @@ export class CheckChangeTool {
+       return this.declareOwnAbsence(taskId, input.absentChecks);
+     }
+     const { conflictRepair: declaredRepair, captainGuidance, ...checkInput } = input;
++    const unsent = await this.publication.sendRepair(taskId, declaredRepair !== undefined);
++    if (unsent) return unsent;
+     let declared = "";
+     // The captain's guidance is declared first: it may ride beside a repair.
+     if (captainGuidance) {
+diff --git a/src/core/orchestrator/mergeCardSteps.ts b/src/core/orchestrator/mergeCardSteps.ts
+index c345bdbd933b7eb28ab13bde008cd9caa34febf8..8c08852a8737dbbf95c1716ee54863474f9f44d5 100644
+--- a/src/core/orchestrator/mergeCardSteps.ts
++++ b/src/core/orchestrator/mergeCardSteps.ts
+@@ -379,7 +379,13 @@ export class MergeCardSteps {
+         if (isSignInForgeFailure(caught)) return signIn(forge);
+         if (!(caught instanceof ForgeError)) return stop("push", wordsOf(caught), "app");
+       }
+-      if (pushed !== head)
++      const sent =
++        pushed === head
++          ? undefined
++          : await this.publication.sendVersion(taskId, branch, head, forge, pushed);
++      if (sent?.sent) did.push(`Pushed ${branch} at the committed version.`);
++      else if (sent) return stop("push", sent.reason, "crewmate");
++      else if (pushed !== head)
+         return stop(
+           "push",
+           pushed
+diff --git a/src/core/services.ts b/src/core/services.ts
+index a9e5a48852e88e8531245c6af5b612572f4daa58..a5b988804cdae465d469900697fa1cb4f2fff69f 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -275,6 +275,7 @@ export async function createServices(
+     () => repos,
+     host.landing,
+     host.clearing,
++    host.pushes,
+   );
+   const {
+     settings,
+@@ -309,7 +310,7 @@ export async function createServices(
+   });
+   startTimings.mark("forges");
+   const forgeSignIns = forges.signIns;
+-  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns);
++  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns, host.pushes);
+   const forgeFor = forges.forgeFor;
+   knownForgeHosts = () => forgeSignIns.knownHosts();
+   // The host's one clock and one interval (P5, docs/architecture.md §17):
+diff --git a/src/core/workspace/pushVersion.ts b/src/core/workspace/pushVersion.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0732d1b1059a44384e9f3015a97cc9c04f7a5a1
+--- /dev/null
++++ b/src/core/workspace/pushVersion.ts
+@@ -0,0 +1,70 @@
++import { git } from "./git";
++
++/** Longer than a fetch has: a first push takes all the branch's pictures. */
++const PUSH_TIMEOUT_MS = 5 * 60_000;
++
++/** The version of a branch the app sent last, kept in the project: what a rebuilt branch may replace there. */
++const SENT_REF_PREFIX = "refs/infinitary/sent/";
++
++/** What came of sending a version. `reason` is for the crewmate whose branch it is. */
++export type SentVersion = { sent: true } | { sent: false; reason: string };
++
++/**
++ * Sends one version of a task's branch where the project lives, for a host
++ * whose crewmates push nothing themselves (`HostCapabilities.pushes`).
++ * `there` is where the branch stands on the host, undefined for one that is
++ * not there. Only exactly that is replaced, and only by a version that has
++ * it in its history or in place of one the app sent itself, as a rebase
++ * leaves it; commits anybody else added are never overwritten. A push git
++ * cut off is asked again by the next call, which finds the version there or
++ * sends it.
++ */
++export async function pushVersion(input: {
++  dir: string;
++  branch: string;
++  head: string;
++  there: string | undefined;
++}): Promise<SentVersion> {
++  const { dir, branch, head, there } = input;
++  const sentRef = `${SENT_REF_PREFIX}${branch}`;
++  const known = there !== undefined && there !== "";
++  if (known && there !== head) {
++    const sent = await git(dir, ["rev-parse", "--verify", "--quiet", sentRef]).catch(() => "");
++    const builtOn = await git(dir, ["merge-base", "--is-ancestor", there, head]).then(
++      () => true,
++      () => false,
++    );
++    if (!builtOn && sent !== there)
++      return {
++        sent: false,
++        // i18n-exempt: a tool refusal served to the crewmate
++        reason: `${branch} has commits where the project lives (${there.slice(0, 7)}) that yours does not have, and the app did not send them. Bring them in: git fetch, then merge that version into your branch, and call this again.`,
++      };
++  }
++  if (there !== head) {
++    const remote = await remoteOf(dir, branch);
++    await git(
++      dir,
++      [
++        "push",
++        "--quiet",
++        "--no-follow-tags",
++        `--force-with-lease=refs/heads/${branch}:${there ?? ""}`,
++        remote,
++        `${head}:refs/heads/${branch}`,
++      ],
++      { env: { GIT_TERMINAL_PROMPT: "0" }, timeoutMs: PUSH_TIMEOUT_MS },
++    );
++  }
++  await git(dir, ["update-ref", sentRef, head]);
++  return { sent: true };
++}
++
++/** The remote the branch is bound to: a task's own, else the project's. */
++async function remoteOf(dir: string, branch: string): Promise<string> {
++  for (const key of ["pushRemote", "remote"]) {
++    const name = await git(dir, ["config", "--get", `branch.${branch}.${key}`]).catch(() => "");
++    if (name) return name;
++  }
++  return "origin";
++}
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index 37bdbec2701b2b26fdf62afcadc6bf8f2ff450dd..6621532a7c13bb42b53f13881bed1a2d78cd01ac 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -187,6 +187,8 @@ export type WorkspaceServiceOptions = {
+   landing?: HostLanding;
+   /** The host looks through a branch before a version of it is fixed (`hostClearing.ts`). */
+   clearing?: ClearVersion;
++  /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). */
++  pushes?: true;
+ };
+ 
+ /** A fetch overtaken by another fetch of the same ref runs again, this many times in all. */
+@@ -1262,6 +1264,11 @@ export class WorkspaceService {
+     return tip && (await this.landedByHost(repoDir, tip, `refs/heads/${into}`)) ? tip : undefined;
+   }
+ 
++  /** Whether the app sends each task's branch where its project lives, in place of its crewmate. */
++  get pushesByApp(): boolean {
++    return this.options.pushes === true;
++  }
++
+   /** Whether the host lands local work itself, each as one commit. */
+   get landsByHost(): boolean {
+     return this.options.landing !== undefined;

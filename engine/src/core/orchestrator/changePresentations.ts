@@ -1732,5 +1732,5 @@ function completionWayOut(
 
 /** The refusal when the committed code is ahead of the pushed branch. */
 function pushFirst(committed: string, pushed: string): string {
-  return `The current code changed before the merge card: the branch is at ${committed}, and the pushed branch at ${pushed}. Push it; the app republishes the published story at the pushed version.`;
+  return `The current code changed before the merge card: the branch is at ${committed}, and the pushed branch at ${pushed}. The app pushes it with ${appTool("show_merge_card")} and republishes the published story at the pushed version.`;
 }

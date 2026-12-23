@@ -131,7 +131,7 @@ describe("open_change after GitHub refuses to open a pull request (#1989)", () =
     });
     expect(error.facts).toEqual({ branchThere: false });
     expect(said).toBe(
-      "GitHub refused to open the change: GitHub answered 422 when opening the pull request. Nothing was written. Validation Failed. Push your branch first (git push), then call open_change again.",
+      "GitHub refused to open the change: GitHub answered 422 when opening the pull request. Nothing was written. Validation Failed. Commit your work first, for the app to push, then call open_change again.",
     );
   });
 
@@ -161,7 +161,7 @@ describe("open_change after GitHub refuses to open a pull request (#1989)", () =
       },
       branchPushed: false,
     });
-    expect(said).toContain("Head sha can't be blank. Push your branch first");
+    expect(said).toContain("Head sha can't be blank. Commit your work first, for the app to push");
     expect(said).not.toContain("..");
   });
 });

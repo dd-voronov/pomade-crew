@@ -1702,11 +1702,12 @@ export class CrewmateCards {
    * Whether a task's merge card offers Review carefully: pull-request work
    * the captain merges himself, below Careful. A card declaring asks_first
    * waits for the captain's click even where autonomy is on, so it counts
-   * as theirs (INF-11293). Local merges, work that merges on its own and a
-   * Careful task get no button.
+   * as theirs (INF-11293). Local merges a host does not land itself, work that
+   * merges on its own and a Careful task get no button.
    */
   private offersCareful(taskId: string, merge: MergeEffect): boolean {
-    if (this.host.mergeModeFor(taskId) !== "merge-pr") return false;
+    if (this.host.mergeModeFor(taskId) !== "merge-pr" && !this.options.workspace.landsByHost)
+      return false;
     const policies = this.options.tasks.policiesOf(this.options.tasks.get(taskId));
     return reviewCarefullyOffered({
       autonomy: policies?.autonomy.value,

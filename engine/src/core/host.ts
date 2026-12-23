@@ -764,6 +764,10 @@ export type HostCapabilities = {
   openExternal: (url: string) => Promise<void>;
   /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
   readonly landing?: import("./workspace/hostLanding").HostLanding;
+  /** Looks through a task's branch before a version of it is fixed (`hostClearing.ts`). Absent, nobody does. */
+  readonly clearing?: import("./workspace/hostClearing").ClearVersion;
+  /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). Absent, crewmates push. */
+  readonly pushes?: true;
   /**
    * The folder the host keeps temporary files in, read when it is asked:
    * the app's own, which can differ from the system's. Absent, the system's.

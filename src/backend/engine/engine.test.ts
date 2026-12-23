@@ -82,7 +82,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       await over(start);
       running.add(start.dataDir);
-      return { facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
+      return { facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, note: () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
     return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say, ...more }) };
@@ -176,7 +176,7 @@ describe("the engines of the groups", () => {
     const quizlab = { id: "p-1", name: "QuizLab", root: "Projects/QuizLab" };
     mkdirSync(join(workspace, quizlab.root), { recursive: true });
     const asked: string[] = [];
-    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
+    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined), main: () => Promise.reject(new Error("no work goes on here")) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
     const { engines, starts } = standIn(undefined, { projects }, (dataDir, request) => {
       asked.push(`${dataDir.includes("g-quiz") ? "quiz" : "shop"} ${request}`);
       return request === "inf:repos:list" ? [] : { repo: { id: "r", name: "QuizLab", path: join(workspace, quizlab.root), kind: "project", delivery: "local-only" } };
@@ -228,7 +228,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       const name = /g-\w+/.exec(start.dataDir)?.[0] ?? "";
       const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
-      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
+      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, note: () => {}, account, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", load: () => Promise.resolve(startEngine), pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), account: { heard: (each) => void kept.push(each), standing: () => kept }, say });
     await engines.follow([QUIZ, SHOP]);

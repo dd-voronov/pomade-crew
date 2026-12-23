@@ -10,6 +10,10 @@ ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhonePushLetters.
 packaging/build/icon.png
 packaging/linux
 release-notes/pictures/action-reply-line-dark.webp
+release-notes/pictures/action-reply-line-light.webp
+release-notes/pictures/advanced-architecture-dark.webp
+release-notes/releases/0.1.30.json
+release-notes/releases/0.5.0.json
 scripts/affected-probes.ts
 scripts/build-git-launcher.ts
 scripts/build-load-supervisor.ts

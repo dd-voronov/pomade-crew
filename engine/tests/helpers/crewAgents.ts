@@ -18,6 +18,7 @@ import type { SessionBinding, SessionSpec } from "../../src/core/session/session
 import type { BoundTool } from "../../src/core/session/tools";
 import { InboxStore } from "../../src/core/storage/inboxStore";
 import { SettingsStore } from "../../src/core/storage/settingsStore";
+import type { HostProjects } from "../../src/core/workspace/hostProjects";
 import type { RepoRegistry } from "../../src/core/workspace/repoRegistry";
 import { seedProject } from "../../src/core/workspace/seedProject";
 import {
@@ -64,6 +65,11 @@ async function commandHelp(tools: readonly BoundTool[]): Promise<string> {
 /** The first mate as the core serves it, with every side of the host there that Crew has. */
 export async function servedFirstmate(commands: boolean): Promise<Served> {
   const { paths, db, repos, supervisor, tasks } = toolsCrew();
+  // Crew has the list of projects, so the first mate reads their files itself.
+  vi.spyOn(repos, "hostProjects", "get").mockReturnValue({
+    closed: () => undefined,
+    words: { setup: "Propose a project.", fixed: "The list of projects is Pomade's." },
+  } as unknown as HostProjects);
   const settings = new SettingsStore(db);
   settings.setFirstRun({ ...settings.getFirstRun(), greetingState: "stage" });
   const knowledge = new KnowledgeService({

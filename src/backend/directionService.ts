@@ -14,14 +14,16 @@ import { type DirectionLists, type ListedLine, listPathOf } from "./directionLis
 import type { FirstMateDirections } from "./firstMateDirections.ts";
 import { asJson, callerOf, invalid, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
-export type DirectionServiceOptions = {
+export type OwnersDirectionsOptions = {
   lists: DirectionLists;
   /** The group with this id as Pomade has it now; undefined when there is none. */
   group: (groupId: string) => Promise<Group | undefined>;
+  changed: () => void;
+};
+export type DirectionServiceOptions = OwnersDirectionsOptions & {
   firstMate: FirstMateDirections;
   /** Pomade's agent tabs. */
   tabs: () => Promise<readonly AgentTabInfo[]>;
-  changed: () => void;
 };
 
 const answer = (value: DirectionsAnswer | ReviewedAnswer | CrewmateAnswer | ServedAnswer): JsonValue => asJson(value);
@@ -43,9 +45,8 @@ function changeIn(raw: unknown): DirectionChange {
   }
 }
 
-export function directionService({ lists, group, firstMate, tabs, changed }: DirectionServiceOptions): Record<string, ApiHandler> {
-  const caller = (params: Params) => callerOf(params) ?? invalid("caller is missing.");
-
+/** What the Owner reads and does on the screen. */
+export function ownersDirections({ lists, group, changed }: OwnersDirectionsOptions): Record<string, ApiHandler> {
   /** An act of the Owner's on one line. */
   const reviewing =
     (act: (line: ListedLine) => boolean | string): ApiHandler =>
@@ -75,6 +76,16 @@ export function directionService({ lists, group, firstMate, tabs, changed }: Dir
       [DIRECTION_METHODS.keep]: reviewing((line) => (!line.isNew && line.heard !== undefined) || lists.keep(line)),
       [DIRECTION_METHODS.dismiss]: reviewing((line) => (line.isNew ? lists.drop(line, "dismissed") : DIRECTION_REFUSALS.notNew)),
       [DIRECTION_METHODS.delete]: reviewing((line) => lists.drop(line, "deleted")),
+    },
+    [],
+  );
+}
+
+/** Those, and what a first mate in a terminal calls. */
+export function directionService({ firstMate, tabs, ...owners }: DirectionServiceOptions): Record<string, ApiHandler> {
+  const caller = (params: Params) => callerOf(params) ?? invalid("caller is missing.");
+  const mates = closedToOthers(
+    {
       [DIRECTION_METHODS.change]: async (raw) => {
         const params = paramsOf(raw);
         return answer(await firstMate.change(caller(params), changeIn(params.params), await tabs()));
@@ -83,4 +94,5 @@ export function directionService({ lists, group, firstMate, tabs, changed }: Dir
     },
     [],
   );
+  return { ...ownersDirections(owners), ...mates };
 }

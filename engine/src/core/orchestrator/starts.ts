@@ -39,6 +39,7 @@ import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
 import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
 import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
+import { heldForPlace } from "./crewPlaces";
 import type { TaskRuntime } from "./crewRuntime";
 import { CrewTurn } from "./crewTurn";
 import { handToFirstmate } from "./firstmateHandoff";
@@ -55,6 +56,7 @@ import {
 import { unnamedBackgroundWork } from "./jobWakes";
 import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
 import { heldForLeaving } from "./leavingProjects";
+import { heldForOutside } from "./outsideWaits";
 import { namedModelDiffers, namedModelServed } from "./namedModel";
 import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
 import { heldForGo, keepAskedGo } from "./readyGo";
@@ -1231,6 +1233,8 @@ export class CrewStarts {
     // holds its merged work; it is checked again just before the crewmate
     // starts, since a start can wait while the record changes.
     if (!this.core.options.tasks.graph.tagStartable(record)) return;
+    // Nor while it waits for a task of another crew.
+    if (heldForOutside(this.core, record)) return;
     // A program runs in the host's runner, never on a model; a running one is left alone.
     if (record.shape?.program) {
       this.core.programs.run(taskId);
@@ -1479,6 +1483,8 @@ export class CrewStarts {
       const standing = this.core.options.tasks.get(taskId);
       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
       if (heldByFolderTask(this.core, record, ignoreAsk)) return;
+      // Last, since a place given is a crewmate that starts.
+      if (heldForPlace(this.core, record, this.captainStarts.has(taskId), ignoreAsk)) return;
       if (
         !this.core.options.tasks.starts.claimForDispatch(
           taskId,

@@ -330,7 +330,10 @@ export type CrewDelegate = {
     confirm?: boolean,
     proceedWithOpen?: boolean,
     closingSentence?: string,
+    direction?: string,
   ): Promise<{ text: string; refusal?: SettleRefusal }>;
+  /** Whether a merge may name the standing direction it goes under (`NamedMerges`). */
+  mergesUnderDirections?: boolean;
   /**
    * settle_task done (INF-3169's plan, piece 2): the one close as done,
    * naming why, with the captain's words, when they ask it, passing every
@@ -1013,6 +1016,17 @@ export function createCrewTools(delegate: CrewDelegate) {
     },
   });
 
+  // Typed as no parameter: only a host with rules for merges has it.
+  const underDirection: Record<never, never> = delegate.mergesUnderDirections
+    ? {
+        direction: Type.Optional(
+          Type.String({
+            description:
+              "For merge-pr and land where the task does not merge on its own: the id of the captain's approved standing direction that covers this merge. The app checks it and merges from the crewmate's open merge card",
+          }),
+        ),
+      }
+    : {};
   const settle = boundTool({
     name: "settle_task",
     label: "Settle task",
@@ -1062,6 +1076,7 @@ export function createCrewTools(delegate: CrewDelegate) {
         }),
       ),
       closing_sentence: Type.Optional(Type.String({ description: CLOSING_SENTENCE_DESCRIPTION })),
+      ...underDirection,
     }),
     run: async (params) => {
       const sentence = params.closing_sentence?.trim();
@@ -1080,12 +1095,14 @@ export function createCrewTools(delegate: CrewDelegate) {
         return { text, ...(refusal ? { details: { refusal } } : {}) };
       }
       if (!sentence) return { text: closingSentenceMissing(params.mode) };
+      const named = "direction" in params ? String(params.direction ?? "").trim() : "";
       const { text, refusal } = await delegate.settleTask(
         params.task_id,
         params.mode,
         params.confirm,
         params.proceed_with_open,
         sentence,
+        ...(named ? [named] : []),
       );
       return { text, ...(refusal ? { details: { refusal } } : {}) };
     },

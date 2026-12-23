@@ -1,9 +1,11 @@
-// npm run engine:roundtrip -- [trip | alone | work --workspace <folder>] [--electron <program>] [--keep]
+// npm run engine:roundtrip -- [trip | alone | linked | work --workspace <folder>] [--electron <program>] [--keep]
 // Proves the built engine: from a copy of `dist/engine/` with nothing beside it, on Pomade's Electron as Node, under
-// Crew's own manager. Three scripts, each in a box (box.mjs) that lets no connection out; without a name the first two run:
+// Crew's own manager. Three scripts, each in a box (box.mjs) that lets no connection out; without a name the first three run:
 //   trip    three groups start in one process, and in each a change goes from the Owner's words to a push, in one to a
 //           merge; Pomade makes a new project (roundtrip/inside.ts)
 //   alone   two engines live through eight days of their own clocks with nobody there (roundtrip/alone.ts)
+//   linked  a task of one group waits for a task of another, over a restart, and one crewmate works at a time over all
+//           groups (roundtrip/linked.ts)
 //   work    in a workspace that a development Pomade has open, a crewmate of each of three groups writes files for five
 //           minutes, while somebody looks at what Pomade makes of them (roundtrip/work.ts)
 // Anthropic's API is a stand-in on this Mac, the sign-in and the projects are made up, and each script fails when a
@@ -24,7 +26,7 @@ const built = join(root, "dist/engine");
 for (const [path, how] of [[join(built, "entry.mjs"), "run npm run build"], [electron, "name Pomade's Electron with --electron"]])
   if (!existsSync(path)) throw new Error(`no ${path}: ${how}`);
 
-const SCRIPTS = { trip: { file: "inside", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] }, work: { file: "work", preload: [], onlyNamed: true } };
+const SCRIPTS = { trip: { file: "inside", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] }, linked: { file: "linked", preload: [] }, work: { file: "work", preload: [], onlyNamed: true } };
 const named = args.slice(2).filter((each) => each in SCRIPTS);
 if (named.includes("work") !== (workspace !== undefined)) throw new Error("`work` and --workspace go together");
 // The script writes a made-up sign-in there and starts engines on made-up groups.

@@ -420,6 +420,8 @@ export type CrewSupervisorOptions = {
   restartingOf?: (deviceId: string) => boolean;
   /** A task began waiting for that computer's update: its Update card returns, even after Not now. */
   recallUpdateCard?: (deviceId: string) => void;
+  /** Choices the host carries out (`HostCapabilities.cardChoices`). */
+  cardChoices?: import("./hostCardChoices").HostCardChoices;
   /**
    * An account's binding, through the one binder: no account binds to the
    * base runtime, and an account that cannot serve throws, so the spawn
@@ -451,6 +453,12 @@ export type CrewSupervisorOptions = {
    */
   crewApproval?: (machineId: string) => import("@shared/approvalMode").CrewApproval;
   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
+  /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
+  mergeRules?: import("./hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews (`HostCapabilities.outsideWaits`). */
+  outsideWaits?: import("./outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
+  crewPlaces?: import("./crewPlaces").HostCrewPlaces;
   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
   actionGate?: (
     taskId: string,

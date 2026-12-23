@@ -113,6 +113,12 @@ describe("a first mate's session", () => {
     expect(await stand(undefined, sessions).call("mates.past", { groupId: "g-quiz" })).toEqual({ conversations: [{ path: "", session: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] });
   });
 
+  it("starts a new conversation, and not in the middle of a turn", async () => {
+    expect(await stand(undefined, sessions).call("mates.fresh", { groupId: "g-quiz" })).toEqual({ status: "done" });
+    const busy = { ...sessions, mate: { ...sessions.mate, fresh: () => Promise.resolve(false) } };
+    expect(await stand(undefined, busy).call("mates.fresh", { groupId: "g-quiz" })).toMatchObject({ status: "refused" });
+  });
+
   it("is found by its Claude id, as a crewmate's is; an unknown one is missing once every engine runs", async () => {
     const { call } = stand(undefined, sessions);
     expect(await call(SESSION_METHODS.find, { session: "s-crew" })).toEqual({ status: "ok", key: KEY, title: "Theme toggle", project: { id: "quizlab", name: "QuizLab" } });

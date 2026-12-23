@@ -417,6 +417,8 @@ export function setup(
     machines?: CrewMachines;
     /** The captain's integrations, over this setup's supervisor (docs/integrations.md). */
     integrations?: (supervisor: CrewSupervisor) => IntegrationsService;
+    /** Choices on the first mate's cards the host carries out. */
+    cardChoices?: ConstructorParameters<typeof CrewSupervisor>[0]["cardChoices"];
     /** The home's system, whose words an offered card and a served line follow; a Mac's unless named. */
     platform?: string;
   } = {},
@@ -448,6 +450,7 @@ export function setup(
     ...(options.crewSource ? { source: options.crewSource } : {}),
     ...(options.captainPlaces ? { captainPlaces: options.captainPlaces } : {}),
     ...(options.lineRun ? { lineRun: options.lineRun } : {}),
+    ...(options.cardChoices ? { cardChoices: options.cardChoices } : {}),
     bind: async (accountId) => fakeBinding(accountId),
     workspace: {
       createTaskWorktree: vi.fn(async (taskId: string, repoDir?: string) => ({

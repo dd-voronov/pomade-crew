@@ -7,6 +7,8 @@
 - **Limits** (`limits.ts`, with patch `H08`): what crosses of the one account.
 - **The Keychain** (`keychain.ts`): only whether Claude Code keeps a login for the folder there and since when. The login itself is never read. In a process with another home than the person's there is none.
 
+- **A task by its id or key** (`task`): whether it is done and what it waits for, which other groups' waits need.
+
 **Why:** Infinitary's own host is its desktop app. What is absent in `host.ts` is off in the core; a capability a later part of Crew gives is added there. The entry is typed by Crew's `src/engine/contract.ts`, the one file both sides read.
 
 **Infinitary's files it changes:** `src/core/sql/forkChildProcess.ts`. New: `src/crewHost/`; the type check's settings of `H00` cover it.

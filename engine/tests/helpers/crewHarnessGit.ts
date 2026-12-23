@@ -319,6 +319,7 @@ export async function approved(
     /** The decision model's merge question and the files it reads (INF-15301). */
     mergeDecision?: import("./crewHarness").SetupExtras["mergeDecision"];
     copiesOf?: import("./crewHarness").SetupExtras["copiesOf"];
+    mergeRules?: import("./crewHarness").SetupExtras["mergeRules"];
   } = {},
 ) {
   const forge = new KeptForge(where.kind);
@@ -413,6 +414,7 @@ export async function approved(
     ...(where.guidance ? { runbooks: bundledRunbooks() } : {}),
     ...(where.hasRunningJobs ? { hasRunningJobs: where.hasRunningJobs } : {}),
     ...(where.mergeDecision ? { mergeDecision: where.mergeDecision } : {}),
+    ...(where.mergeRules ? { mergeRules: where.mergeRules } : {}),
     ...(where.copiesOf ? { copiesOf: where.copiesOf } : {}),
   });
   delivery = createChangeDelivery({

@@ -1329,6 +1329,9 @@ export class CardActions {
       return {};
     }
     if (cardId.startsWith(FIRSTMATE_CARD_PREFIX)) {
+      const hostSaid = captains
+        ? this.core.options.cardChoices?.chosen(chosen.id, card.body)
+        : undefined;
       const wake: TypedWake = {
         facts: {
           kind: "card-choice",
@@ -1343,6 +1346,7 @@ export class CardActions {
           ...(declinesStep && card.taskId
             ? { declinedStep: { waiting: this.waitingSteps(card.taskId) } }
             : {}),
+          ...(hostSaid ? { hostSaid } : {}),
           // A choice the captain's own command made says so (INF-3898 piece 2).
           ...(captains ? throughFact() : {}),
           ...(captains ? this.captainPlace() : {}),

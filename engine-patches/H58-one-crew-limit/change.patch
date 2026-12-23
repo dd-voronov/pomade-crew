@@ -1,0 +1,202 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 4e07d753ee372741f6dad29d50fad152880fa036..017cf426117d138da77e2b82e7d80aaeb54791f0 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -881,6 +881,8 @@ export type HostCapabilities = {
+   readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+   /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
+   readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
++  /** The one limit of crewmates over the person's crews; absent, there is none. */
++  readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
+   /**
+    * The frame realm's library this build made (docs/ui-plugins.md, "The
+    * frame realm"): where its files are and the pins they must match. The
+diff --git a/src/core/orchestrator/crewPlaces.test.ts b/src/core/orchestrator/crewPlaces.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5709185aaefb82875bbbfc934d53f3451f20109b
+--- /dev/null
++++ b/src/core/orchestrator/crewPlaces.test.ts
+@@ -0,0 +1,56 @@
++/** The host's one limit of crewmates (`HostCrewPlaces`), at a real CrewSupervisor's starts. */
++
++import { beforeEach, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++} from "../../../tests/helpers/crewHarness";
++import { followPlaces, type HostCrewPlaces } from "./crewPlaces";
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++beforeEach(() => {
++  vi.useRealTimers();
++});
++
++const WAIT = { timeout: 8_000, interval: 25 };
++
++it("starts a crewmate only with a place, and the rest as one is free", async () => {
++  const taken = new Set<string>();
++  let free: () => void = () => {};
++  const crewPlaces: HostCrewPlaces = {
++    take: (taskId, byCaptain) => {
++      if (!byCaptain && taken.size > 0 && !taken.has(taskId)) return "It waits for a place.";
++      taken.add(taskId);
++      return undefined;
++    },
++    onFree: (hear) => {
++      free = hear;
++    },
++  };
++  const h = setup(fakeCrewmate(), { realWorkspace: true, crewPlaces });
++  followPlaces({ crewPlaces }, () => void h.supervisor.watch.sweepGates(Date.now()));
++  const statusOf = (id: string) => h.tasks.get(id)?.status;
++  const spawn = async (title: string) =>
++    (await h.supervisor.intake.commission({ title, intent: intentOf(title) })).taskId;
++  const first = await spawn("Show the score");
++  await vi.waitFor(() => expect(statusOf(first)).toBe("active"), WAIT);
++  const second = await spawn("Draw the score");
++  await vi.waitFor(
++    () => expect(h.tasks.get(second)?.shape?.placement_wait?.words).toBe("It waits for a place."),
++    WAIT,
++  );
++  expect(statusOf(second)).toBe("open");
++
++  taken.clear();
++  free();
++  await vi.waitFor(() => expect(statusOf(second)).toBe("active"), WAIT);
++  await h.supervisor.disposeAll();
++}, 60_000);
+diff --git a/src/core/orchestrator/crewPlaces.ts b/src/core/orchestrator/crewPlaces.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac9010cb5eb9273fe11f14e0bf20e722c24a0391
+--- /dev/null
++++ b/src/core/orchestrator/crewPlaces.ts
+@@ -0,0 +1,32 @@
++import { AsyncResource } from "node:async_hooks";
++import type { TaskRecord } from "../storage/taskRecords";
++import type { CrewCore } from "./crewCore";
++import { waitFor } from "./folderProjectWork";
++
++/** The host's one limit of crewmates over all the person's crews (`HostCapabilities.crewPlaces`). */
++export type HostCrewPlaces = {
++  /** Gives the task a place, or says why it waits. The captain's own start always gets one. */
++  take(taskId: string, byCaptain: boolean): string | undefined;
++  /** Hears that a place is free which a start here was refused. */
++  onFree(hear: () => void): void;
++};
++
++/** Has the ready sweep look again once a place is free. */
++export function followPlaces(
++  { crewPlaces }: { crewPlaces?: HostCrewPlaces },
++  sweep: () => void,
++): void {
++  // The host calls from outside this core: the call runs as this core's own (`OwnCore`).
++  crewPlaces?.onFree(AsyncResource.bind(sweep));
++}
++
++/** Whether a start waits for a place. */
++export function heldForPlace(
++  core: CrewCore,
++  before: TaskRecord,
++  byCaptain: boolean,
++  ignoreAsk: boolean,
++): boolean {
++  const words = core.options.crewPlaces?.take(before.id, byCaptain);
++  return words !== undefined && waitFor(core, before, ignoreAsk, words);
++}
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index e106f13227e144d40c0b52f240e180492d07ab2c..d16ec978353aae6adbacff073fe42829432c4b37 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -457,6 +457,8 @@ export type CrewSupervisorOptions = {
+   mergeRules?: import("./hostMerges").HostMergeRules;
+   /** Waits on tasks of the person's other crews (`HostCapabilities.outsideWaits`). */
+   outsideWaits?: import("./outsideWaits").HostOutsideWaits;
++  /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
++  crewPlaces?: import("./crewPlaces").HostCrewPlaces;
+   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
+   actionGate?: (
+     taskId: string,
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index a8d270e24e0d504893abc737125a3035fad21cf6..6f18504cc0ccbddfa3b64c56ce12896cbdf0fa2a 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -313,6 +313,7 @@ export function startHomeCrew({
+     },
+     ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
+     ...(host.outsideWaits ? { outsideWaits: host.outsideWaits } : {}),
++    ...(host.crewPlaces ? { crewPlaces: host.crewPlaces } : {}),
+     mergeDecision: {
+       models: decisions,
+       ledger,
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index 6deadc0de0f30b871d1b246055e200519cf01423..8f4b1dba2761a27cc7236d6167344b914fd14e15 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -39,6 +39,7 @@ import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
+ import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
+ import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
+ import type { CrewCore } from "./crewCore";
++import { heldForPlace } from "./crewPlaces";
+ import type { TaskRuntime } from "./crewRuntime";
+ import { CrewTurn } from "./crewTurn";
+ import { handToFirstmate } from "./firstmateHandoff";
+@@ -1482,6 +1483,8 @@ export class CrewStarts {
+       const standing = this.core.options.tasks.get(taskId);
+       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
+       if (heldByFolderTask(this.core, record, ignoreAsk)) return;
++      // Last, since a place given is a crewmate that starts.
++      if (heldForPlace(this.core, record, this.captainStarts.has(taskId), ignoreAsk)) return;
+       if (
+         !this.core.options.tasks.starts.claimForDispatch(
+           taskId,
+diff --git a/src/core/services.ts b/src/core/services.ts
+index cc574f59a10ba8cc88082a2403ef3f88ed41e776..7098df0fe71d16abf4320183471af19613278f7f 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -62,6 +62,7 @@ import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
+ import { Flagship } from "./orchestrator/flagship";
+ import { startHomeAutomation } from "./orchestrator/homeAutomation";
+ import { startHomeChangeDelivery } from "./orchestrator/homeChangeDelivery";
++import { followPlaces } from "./orchestrator/crewPlaces";
+ import { startHomeCrew } from "./orchestrator/homeCrew";
+ import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
+ import { LocalOrchestratorService } from "./orchestrator/localOrchestrator";
+@@ -1531,6 +1532,7 @@ export async function createServices(
+     notify: (wake, origin, taskId) => firstmate.notifyOp(wake, origin, taskId),
+     sweep: () => void supervisor.watch.sweepGates(ticker.now()),
+   });
++  followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));
+   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
+   savedResets = credits.savedResets;
+   if (!host.account) onSpentAt = credits.onSpentAt;
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index cbdaf7259855991231e31029784a37970a55e4c7..3720b51ed695f326922725c7aee878f444fa0e13 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -354,8 +354,9 @@ export type SetupExtras = {
+   ) => CrewSupervisorOptions["mergeDecision"];
+   /** The host's rules in place of the merge question. */
+   mergeRules?: CrewSupervisorOptions["mergeRules"];
+-  /** The host's waits on tasks of other crews. */
++  /** The host's waits on tasks of other crews, and its limit of crewmates over all of them. */
+   outsideWaits?: CrewSupervisorOptions["outsideWaits"];
++  crewPlaces?: CrewSupervisorOptions["crewPlaces"];
+   /** Each computer's copies of task work, as the merge question reads committed file counts there. */
+   copiesOf?: CrewSupervisorOptions["copiesOf"];
+   reviewGate?: CrewSupervisorOptions["reviewGate"];
+@@ -778,6 +779,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.mergeDecision ? { mergeDecision: extras.mergeDecision(db) } : {}),
+     ...(extras.mergeRules ? { mergeRules: extras.mergeRules } : {}),
+     ...(extras.outsideWaits ? { outsideWaits: extras.outsideWaits } : {}),
++    ...(extras.crewPlaces ? { crewPlaces: extras.crewPlaces } : {}),
+     ...(extras.copiesOf ? { copiesOf: extras.copiesOf } : {}),
+     ...(extras.reviewGate ? { reviewGate: extras.reviewGate } : {}),
+     ...(extras.closePullRequest ? { closePullRequest: extras.closePullRequest } : {}),

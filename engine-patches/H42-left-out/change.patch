@@ -1,8 +1,8 @@
 diff --git a/src/core/host.ts b/src/core/host.ts
-index 2fd38c8341dc4703aec9e94075683996f014ba74..13713bebd3384678f5f2bd446c18b1a2ef3a00fd 100644
+index e8443ae3b19f314d3f371b6852cdd07c5c1ccab6..6dee5e01057ad19d13864e8526695229f9e47aef 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
-@@ -972,6 +972,8 @@ export type HostCapabilities = {
+@@ -974,6 +974,8 @@ export type HostCapabilities = {
     * Node. Absent, a file is set aside in the core's own process.
     */
    readonly setAsideProcess?: HostChildSpawner;
@@ -260,7 +260,7 @@ index 275cd03d4ada3903d0d52185d6367be6b4d0c95b..e86ca95be56bbe4321131a2f7a283b4f
  
    /**
 diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
-index c0166b594d85e2f0b3f7e91d6f3badadd1ae622a..8b5f0166debd51059ef76d620331a456fe41f573 100644
+index e2ed8dd1ce4e63070d2c54301d19a31d3f2d60ac..e0a86c6ebf124a05837bd84c9e599b1c0f08c132 100644
 --- a/src/core/orchestrator/firstmateTools.ts
 +++ b/src/core/orchestrator/firstmateTools.ts
 @@ -14,6 +14,7 @@ import {
@@ -271,7 +271,7 @@ index c0166b594d85e2f0b3f7e91d6f3badadd1ae622a..8b5f0166debd51059ef76d620331a456
  import { createAppTools } from "../pi/appTools";
  import { createSayOnCallTool } from "../pi/callTool";
  import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
-@@ -1169,7 +1170,7 @@ export function buildFirstmateTools(
+@@ -1177,7 +1178,7 @@ export function buildFirstmateTools(
      };
    });
    // Outermost, so a refusal pages like any other answer.
@@ -636,10 +636,10 @@ index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc095629
  /** An entry whose callbacks the caller always supplies. */
 diff --git a/src/crewHost/leftOut.test.ts b/src/crewHost/leftOut.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026c497867d
+index 0000000000000000000000000000000000000000..94ff4570efd934f768efe728e710452e96273734
 --- /dev/null
 +++ b/src/crewHost/leftOut.test.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,170 @@
 +/**
 + * What Crew's agents are given, whole, in every state that changes it: no text
 + * names a tool, a command or a screen that isn't there (`src/engine/leftOut.ts`).
@@ -665,9 +665,6 @@ index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026
 +
 +/** Named already, and served by a later ticket. */
 +const WAITING: Record<string, string> = {
-+  read_project_file: "T-048: the first mate opens a file of its group's projects.",
-+  search_project: "T-048: the first mate searches them.",
-+  "pomade-crew-project": "T-048: the same two, as a command.",
 +  "pomade-crew-browser": "T-053: a crewmate's pages in Pomade's browser.",
 +};
 +
@@ -717,6 +714,7 @@ index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026
 +const TOOL_NAMES = [
 +  ...FIRSTMATE_TOOLS.map(({ name }) => name),
 +  ...APP_TOOL_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
++  ...SEAT_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
 +  ...Object.keys(WAITING),
 +].filter((name) => name.includes("_") || name === "personalize");
 +
@@ -737,7 +735,7 @@ index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026
 +function commandsOf(tools: readonly string[]): string[] {
 +  const carried = [
 +    ...APP_TOOL_COMMANDS.filter(({ verbs }) => verbs.some(({ tool }) => tools.includes(tool))),
-+    ...SEAT_COMMANDS.filter(({ command }) => command !== "pomade-crew-project"),
++    ...SEAT_COMMANDS,
 +  ];
 +  return carried.map(({ command }) => command);
 +}
@@ -785,6 +783,7 @@ index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026
 +    dump(served);
 +    expect(partsOf(served)).toEqual([]);
 +    expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
++    expect(served.tools).toEqual(expect.arrayContaining(["read_project_file", "search_project"]));
 +    expect(wrongIn(served)).toEqual([]);
 +  });
 +
@@ -813,10 +812,10 @@ index 0000000000000000000000000000000000000000..3af3333b5a17aa3d3de88e21c969c026
 +});
 diff --git a/tests/helpers/crewAgents.ts b/tests/helpers/crewAgents.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..657b531c0d2c8a7aa76c2f686ebc02c4af2329cb
+index 0000000000000000000000000000000000000000..5baa45fea84f044bfb2230746c526a794733a49d
 --- /dev/null
 +++ b/tests/helpers/crewAgents.ts
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,288 @@
 +import { readdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { ACTIONS, type ActionName } from "@shared/actions";
@@ -837,6 +836,7 @@ index 0000000000000000000000000000000000000000..657b531c0d2c8a7aa76c2f686ebc02c4
 +import type { BoundTool } from "../../src/core/session/tools";
 +import { InboxStore } from "../../src/core/storage/inboxStore";
 +import { SettingsStore } from "../../src/core/storage/settingsStore";
++import type { HostProjects } from "../../src/core/workspace/hostProjects";
 +import type { RepoRegistry } from "../../src/core/workspace/repoRegistry";
 +import { seedProject } from "../../src/core/workspace/seedProject";
 +import {
@@ -883,6 +883,11 @@ index 0000000000000000000000000000000000000000..657b531c0d2c8a7aa76c2f686ebc02c4
 +/** The first mate as the core serves it, with every side of the host there that Crew has. */
 +export async function servedFirstmate(commands: boolean): Promise<Served> {
 +  const { paths, db, repos, supervisor, tasks } = toolsCrew();
++  // Crew has the list of projects, so the first mate reads their files itself.
++  vi.spyOn(repos, "hostProjects", "get").mockReturnValue({
++    closed: () => undefined,
++    words: { setup: "Propose a project.", fixed: "The list of projects is Pomade's." },
++  } as unknown as HostProjects);
 +  const settings = new SettingsStore(db);
 +  settings.setFirstRun({ ...settings.getFirstRun(), greetingState: "stage" });
 +  const knowledge = new KnowledgeService({

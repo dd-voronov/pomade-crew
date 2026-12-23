@@ -27,6 +27,10 @@ export const startEngine: StartEngine = async ({
   texts,
   say,
   directions,
+  mergeRules,
+  cardChoices,
+  outsideWaits,
+  crewPlaces,
   restartHold,
   landing,
   folders,
@@ -63,6 +67,10 @@ export const startEngine: StartEngine = async ({
       built: BUILT,
       say,
       ...(heard ? { directions: heard } : {}),
+      ...(mergeRules ? { mergeRules } : {}),
+      ...(cardChoices ? { cardChoices } : {}),
+      ...(outsideWaits ? { outsideWaits } : {}),
+      ...(crewPlaces ? { crewPlaces } : {}),
       ...(restartHold ? { restartHold } : {}),
       ...(landing ? { landing } : {}),
       ...(folders ? { folders } : {}),
@@ -101,11 +109,25 @@ export const startEngine: StartEngine = async ({
         live: () => own.run(() => sessions.mate.live()),
         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
+        fresh: () => own.run(() => sessions.mate.fresh()),
       },
     },
     ask: (request, args) =>
       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+    task: (ref) =>
+      own.run(() => {
+        const { tasks } = services;
+        const record = tasks.resolve(ref);
+        return (
+          record && {
+            id: record.id,
+            key: record.key || record.id,
+            status: record.status,
+            waitsFor: tasks.graph.waitingOn(record.id).map(({ id }) => id),
+          }
+        );
+      }),
     account: {
       hear: (limit) => own.run(() => limits.take(limit)),
       loginReplaced: () => own.run(() => loginReplaced(services)),

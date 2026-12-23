@@ -139,8 +139,10 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | Value | The backend |
 |---|---|
 | `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
-| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*` and `sessions.*` methods and `mates.past`. Crew's other screens and its commands have no answer from it |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*`, `sessions.*` and `groups.*` methods, `mates.past` and `mates.fresh`, and of the directions `list`, `keep`, `dismiss` and `delete`. Crew's other screens and its commands have no answer from it |
 | anything else | as `"terminals"`, and says so in its log |
+
+`crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
 watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
@@ -185,6 +187,69 @@ what waits: `held` says `paused` or `stopped` and is absent after a restart, and
 - **The end.** The backend has 9.5 s: an engine gets 4 s to stop, and its `claude` programs 2 s more to go, then they are ended
   with all below them. `programs.ts` keeps them in the group's `crew-programs.json` (patch `H52`), so the next start
   ends what a killed backend left. A process counts as ours only when it also began when ours did.
+
+### What wakes a first mate
+
+A first mate has a turn when the Owner writes to it or answers its card, and when the engine wakes it. An engine has the tasks
+of one group alone, so every wake is of the group's own work. They are Infinitary's, in families in
+`engine/src/core/orchestrator/*Wakes.ts`:
+
+| Of | Such as |
+|---|---|
+| a report | a crewmate finished, asks, or found something on the side |
+| a start | a task may start and waits for the first mate's go, or cannot start and why; what it waited for in another group is done, or never will be |
+| quiet | a crewmate stopped without a report, or stands still |
+| delivery | checks ended, a review came, a merge was sent or refused |
+| a job | a crewmate's long command ended or ran past its bound |
+| an outage | a model or the login serves no more, and serves again |
+| the Owner's acts | a choice on a card, a card closed, a word in a crewmate's session, a start |
+
+Several that come close together are read in one turn. Nothing wakes it by the clock: Infinitary's hourly check is the built-in
+runbook Heartbeat, which starts off and is the Owner's to switch on. The quiet looks above are a crewmate's turns, not the
+first mate's. Agents of the Owner's own in a group's projects are not the engine's: no wake tells of them, and no tool reaches
+them.
+
+### Merges and the standing directions
+
+Nobody's press is needed when a project merges automatically, when the Owner let one task merge on its own, or when a direction
+of theirs covers the merge. Each of the three passes `src/backend/engine/mergeRules.ts` first (patch `H16`), at every look until
+the merge is sent. The merge is the Owner's, and the card says why, when
+
+- the lists of directions, or Crew's record of them, cannot be read;
+- a direction that holds there says to ask first, unless the Owner said of this one task that it merges on its own;
+- such a direction names ratings of the change's risks, and the crewmate rated one of them above that or gave none, or code
+  cannot read which ratings it means.
+
+For a merge under a direction the first mate names the direction (`settle_task`'s `direction`), and code checks it: the line is
+one the Owner approved, it reaches the project, it is about merging without asking, and the ratings it names hold. A line that
+was reworded or taken away since stops a merge that still waits. No model decides whether a direction covers a merge.
+
+### Between groups
+
+No engine knows another's tasks, so what crosses is Crew's (patches `H20` and `H58`).
+
+- **A link** (`groupLinks.ts` in `src/backend/engine/`). A first mate names a task of another group as `QUIZ-12 of Apps`, in
+  `blocked_by` or `link_tasks`; its context lists the other groups. Crew keeps the wait in `crew-links.json` in the waiting
+  group's data. It holds the start as a wait inside a group does, and says so on the task. When the first task is done the link
+  is closed and the first mate that waited is told, also when that happened while Crew was not running. When the task was
+  dropped, or its group is gone, the wait stands and the first mate is told why: it takes the link away, changes the task or
+  asks. A link that would make a circle is refused. Work that has started takes none.
+- **The limit** (`crewPlaces.ts`). A crewmate starts only with a place, of which there are `crewmates` over all groups; a task
+  without one says so and starts when a place is free. A crewmate has its place while it is in mid-turn. What has started goes
+  on whatever the number: a crewmate that is written to, a review, and what the Owner starts themself always run, and count.
+- **macOS's privacy log** is read by one `log stream` for all engines (patch `H57`).
+
+### The Owner's hand on what the agents read
+
+`ownersFiles.ts` serves the groups, their documents and the standing directions from the same files and by the same methods as in
+terminals, and tells the screens when one changed by any hand. A first mate changes `GROUP.md` only through a card: it shows the
+wording in force and the new one, and its yes has the id `change-group-document`. The engine asks Crew before it shows such a
+card, which refuses one whose change cannot be made, and on the Owner's own press Crew writes what the card showed
+(`src/backend/groupDocumentCard.ts`, patch `H12`). The first mate has the new document with its next turn; a crewmate already at
+work keeps the one from its brief.
+
+`mates.fresh` begins a new conversation of a first mate with its next turn, and refuses in the middle of one. The old one is
+among the past ones; the new one is given the group's tasks, cards, directions and document, and nothing of what was only said.
 
 ### The session view
 
@@ -291,7 +356,8 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - The standing directions stay Crew's files (patch `H14`): `src/backend/engine/directions.ts` gives each engine its group's
   lists, afresh at every read, and takes its agents' changes by the rules a first mate's command keeps too
   (`src/backend/directionChanges.ts`). A line keeps its id through the changes Crew's record has (`directionNames.ts`), since
-  a consent in the engine rests on an id and a revision. A list that cannot be read holds up nobody.
+  a consent in the engine rests on an id and a revision. A list that cannot be read holds up no work, only the
+  merges nobody pressed ("Merges and the standing directions" below).
 - The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
   opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
   answers are `src/backend/engine/folders.ts`).

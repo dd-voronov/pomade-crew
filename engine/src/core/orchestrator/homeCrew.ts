@@ -300,6 +300,7 @@ export function startHomeCrew({
     fileRules: (repoId) => later.fileRules(repoId),
     ...(later.projectRunbooks ? { projectRunbooks: later.projectRunbooks } : {}),
     ...(later.projectPanels ? { projectPanels: later.projectPanels } : {}),
+    ...(host.cardChoices ? { cardChoices: host.cardChoices } : {}),
     commitName: (cwd, taskId) => {
       const task = tasks.get(taskId);
       const facts = task?.shape?.in_place;
@@ -310,6 +311,9 @@ export function startHomeCrew({
         forgeSignIns.commitIdentity(host),
       );
     },
+    ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
+    ...(host.outsideWaits ? { outsideWaits: host.outsideWaits } : {}),
+    ...(host.crewPlaces ? { crewPlaces: host.crewPlaces } : {}),
     mergeDecision: {
       models: decisions,
       ledger,

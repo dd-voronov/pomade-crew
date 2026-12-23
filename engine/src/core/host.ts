@@ -825,6 +825,8 @@ export type HostCapabilities = {
    * returns `absent`.
    */
   readonly keychain: HostKeychain;
+  /** Choices on the first mate's cards the host carries out itself; absent, each goes back to the first mate alone. */
+  readonly cardChoices?: import("./orchestrator/hostCardChoices").HostCardChoices;
   /**
    * Native Secrets capabilities: the app supplies them on macOS and Linux for the
    * person's own data folder (src/main/host/nativeSecrets.ts); absent elsewhere.
@@ -875,6 +877,12 @@ export type HostCapabilities = {
      */
     approver?: SecretCustody;
   };
+  /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
+  readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
+  readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over the person's crews; absent, there is none. */
+  readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
   /**
    * The frame realm's library this build made (docs/ui-plugins.md, "The
    * frame realm"): where its files are and the pins they must match. The

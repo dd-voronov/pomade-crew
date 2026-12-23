@@ -1,0 +1,794 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index cbee77ff3a7ca225b0c893e9adbcc2f374bd5880..56b4f4fcdba9f1dbcf76c642b4c53c7a83f365bf 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -854,6 +854,8 @@ export type HostCapabilities = {
+   };
+   /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
+   readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
++  /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
++  readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+   /**
+    * The frame realm's library this build made (docs/ui-plugins.md, "The
+    * frame realm"): where its files are and the pins they must match. The
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 1c55d111d282690d2ffb3628d765e097c0c49fe5..e9a04b32f2d4e88895b167a50984ab17dbd5a4a9 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -67,6 +67,7 @@ import { MergeDirections } from "./mergeDirections";
+ import { NamedMerges } from "./namedMerges";
+ import { approvalOwner } from "./mergeIssuerWords";
+ import { momentsUnsaid } from "./momentsUnsaid";
++import type { HostOutsideWaits } from "./outsideWaits";
+ import {
+   checkPlanDeclaration,
+   type PlanStartHost,
+@@ -190,6 +191,8 @@ export class CrewSupervisor {
+   readonly mergeDirections?: MergeDirections;
+   /** Merges under a direction the first mate names, where the host has the rules. */
+   readonly namedMerges?: NamedMerges;
++  /** The host's waits on tasks of the person's other crews. */
++  readonly outsideWaits?: HostOutsideWaits;
+   /** Whether a standing direction can decide a merge: asked of a model, or named by the first mate. */
+   readonly directionsMerge: () => boolean;
+   /** What a crewmate's session calls back into: its tools' hooks and its session events. */
+@@ -235,6 +238,7 @@ export class CrewSupervisor {
+           },
+         })
+       : undefined;
++    this.outsideWaits = options.outsideWaits;
+     this.namedMerges =
+       options.mergeDecision && options.mergeRules
+         ? new NamedMerges(options, options.mergeDecision.ledger, options.mergeRules)
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index a3a953964e046625f4efdf45426ba53164ca6549..37eb935c30dd25abd6918d651844a59f992fba5f 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -455,6 +455,8 @@ export type CrewSupervisorOptions = {
+   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
+   /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
+   mergeRules?: import("./hostMerges").HostMergeRules;
++  /** Waits on tasks of the person's other crews (`HostCapabilities.outsideWaits`). */
++  outsideWaits?: import("./outsideWaits").HostOutsideWaits;
+   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
+   actionGate?: (
+     taskId: string,
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index f81ce9618556a6ad194932d7cfc8e2722ed252a5..97d4ff70802911ce4901d17a42c07790fce8a05f 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -22,6 +22,13 @@ import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
+ import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
+ import { cardMutationText } from "./cardMutationText";
+ import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
++import {
++  addWaits,
++  linkOutside,
++  moveWaits,
++  outsideStartedWords,
++  splitWaits,
++} from "./outsideWaits";
+ import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
+ import { startedReply } from "./replyLine";
+ import { RepositoryMoves } from "./repositoryMoves";
+@@ -72,6 +79,7 @@ const STOP_OWNER_WORDS: Record<Exclude<CrewStopOwner, "captain" | "firstmate">,
+ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDelegate {
+   const supervisor = host.options.supervisor;
+   const tasks = host.options.tasks;
++  const waits = supervisor.outsideWaits;
+   /** What the card-question hold reads (./cardHeldStart). */
+   const cardHold = (taskId: string) => ({
+     open: supervisor.cards,
+@@ -299,12 +307,15 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+           // Resolve before any write. An unknown prerequisite is a tool error,
+           // and two references to one task count once. INF-416 piece I: add
+           // what is not linked yet; never compare the list or remove a link.
++          const { own, outside } = splitWaits(waits, input.declaredBlockers, tasks);
++          if (outside.length > 0 && record.status !== "open")
++            throw new TaskGraphRefusal(outsideStartedWords(record.key || record.id));
+           const declared =
+             input.declaredBlockers === undefined && combining.length === 0
+               ? undefined
+               : [
+                   ...new Set([
+-                    ...(input.declaredBlockers ?? []).map((ref) => resolve(ref).id),
++                    ...own.map((ref) => resolve(ref).id),
+                     ...combining,
+                   ]),
+                 ];
+@@ -537,7 +548,9 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+                 });
+                 if (held) throw new TaskGraphRefusal(held);
+               }
+-              return changed;
++              // Last: these are in the host's record, which no rollback here reaches.
++              addWaits(waits, record.id, outside);
++              return [...changed, ...outside.map(({ name }) => `waits for ${name}`)];
+             },
+             () => {},
+           );
+@@ -932,6 +945,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+       return text;
+     },
+     link: (input) => {
++      const elsewhere = linkOutside(waits, tasks, input);
++      if (elsewhere) {
++        const { changed, text } = elsewhere;
++        if (!changed) return text;
++        host.asks.attach(changed.id, "link_tasks");
++        host.turn.replyFacts.app = text;
++        host.noteDelivery({
++          outcome: "action",
++          kind: "record",
++          tool: "link_tasks",
++          ref: changed.id,
++        });
++        supervisor.intake.graphChanged();
++        return text;
++      }
+       const from = resolve(input.from);
+       const to = resolve(input.to);
+       // About both tasks even when refused; their work once the edge changes.
+@@ -971,6 +999,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+         : supervisor.intake.linkTasks(from.id, to.id, input.type);
+       // A refusal comes back as text; only an edge that now differs took effect.
+       if (linked() !== before) {
++        if (input.type === "replaced-by" && !input.remove) moveWaits(waits, from.id, to);
+         host.asks.attach(to.id, "link_tasks");
+         host.asks.attach(from.id, "link_tasks");
+         host.turn.replyFacts.app = `${input.remove ? "Unlinked" : "Linked"} ${from.key} and ${to.key}`;
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index 10a4b686252fcf89687518e6dbc07518fe4143e2..b90a4da487332a9ee325a97286f5239fcd655be2 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -309,6 +309,7 @@ export function startHomeCrew({
+       );
+     },
+     ...(host.mergeRules ? { mergeRules: host.mergeRules } : {}),
++    ...(host.outsideWaits ? { outsideWaits: host.outsideWaits } : {}),
+     mergeDecision: {
+       models: decisions,
+       ledger,
+diff --git a/src/core/orchestrator/hostOps.ts b/src/core/orchestrator/hostOps.ts
+index be3a234315baf2f00746f2bc215be74fb1b70bd3..fd17dda7906edc26cb64dcac7fa816d509e05a74 100644
+--- a/src/core/orchestrator/hostOps.ts
++++ b/src/core/orchestrator/hostOps.ts
+@@ -50,6 +50,7 @@ import type { CrewCore } from "./crewCore";
+ import type { InterruptSource } from "./crewRuntime";
+ import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
+ import { stallCardId } from "./idleLadder";
++import { outsideStartRefusal } from "./outsideWaits";
+ import { awaitsGo } from "./readyGo";
+ import { crewRefusedOf } from "./refusedAccounts";
+ import { REQUIRED_ACTION_TERMINAL } from "./requiredActionCard";
+@@ -895,7 +896,7 @@ export class HostOps {
+       .filter((blocker) => !TaskService.blockerCleared(blocker));
+     return blockers.length > 0
+       ? startWaitRefusal(record, handle, blockers, "tool", true)
+-      : undefined;
++      : outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
+   }
+ 
+   startRefusal(
+@@ -930,6 +931,8 @@ export class HostOps {
+     // start it, and the turn's end started it without the captain's directions (INF-16076).
+     if (blockers.length > 0 && !this.core.options.tasks.graph.approvedBase(record))
+       return startWaitRefusal(record, handle, blockers, audience);
++    const elsewhere = outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
++    if (elsewhere) return elsewhere;
+     if (!this.core.options.tasks.graph.tagStartable(record))
+       return tagWaitRefusal(handle, audience);
+     return undefined;
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 7079ae02855b236561829da43bf48a90c4013f69..a166d6383bb5be4aa5732924a131ac190cc9f970 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -52,6 +52,7 @@ import {
+   type SpawnIntent,
+ } from "./intentBrief";
+ import { leavingWords } from "./leavingProjects";
++import { addWaits, outsideWaitWords, splitWaits } from "./outsideWaits";
+ import type { Reviews } from "./reviews";
+ import type { SettleOwners } from "./settleOwners";
+ import { describeStatus } from "./settleService";
+@@ -582,7 +583,12 @@ export class TaskIntake {
+     const shortRefused = input.shortTitle ? shortTitleRefusal(input.shortTitle) : undefined;
+     // i18n-exempt: served to the author's tool, never shown to a person
+     if (shortRefused) throw new TaskGraphRefusal(`Nothing was filed. ${shortRefused}`);
+-    const placement = this.resolveGraphPlacement(input);
++    const { own, outside } = splitWaits(
++      this.options.outsideWaits,
++      input.blockedBy,
++      this.options.tasks,
++    );
++    const placement = this.resolveGraphPlacement(outside.length ? { ...input, blockedBy: own } : input);
+     const brief = renderIntentBrief(
+       input.intent,
+       placement.folder ? undefined : placement.delivery,
+@@ -686,10 +692,11 @@ export class TaskIntake {
+       if (input.origin && crewStarted.internal_step)
+         this.options.tasks.capture.saveOrigin(taskId, input.origin, true);
+       alongside?.(filed);
++      addWaits(this.options.outsideWaits, filed.id, outside);
+       return filed;
+     };
+     // The feed line and the sweep below follow the one commit.
+-    const filed = alongside ? this.options.tasks.atomic(file, () => {}) : file();
++    const filed = alongside || outside.length > 0 ? this.options.tasks.atomic(file, () => {}) : file();
+     if (quiet) return filed;
+     // A task assigned to the first mate, filed by it to start with nothing in
+     // its way, is its own at once: the ready sweep's hand-off wake would only
+@@ -700,6 +707,7 @@ export class TaskIntake {
+       filed.startPolicy === "when-ready" &&
+       !filed.gate &&
+       !eventStartWait(filed) &&
++      outside.length === 0 &&
+       this.options.tasks.graph.waitingOn(filed.id).length === 0
+     )
+       this.options.tasks.starts.handToFirstmate(filed.id, "firstmate");
+@@ -732,6 +740,9 @@ export class TaskIntake {
+       return "is handed to the first mate, since nothing it waits for is open";
+     if (record.startPolicy === "on-request") return "waits in the backlog";
+     const waiting = this.options.tasks.graph.waitingOn(record.id);
++    const elsewhere = outsideWaitWords(this.options.outsideWaits, record.id);
++    if (elsewhere)
++      return `${waiting.length > 0 ? `${blockedText(waiting)} and ` : ""}${elsewhere}`;
+     const event = eventStartWait(record);
+     // i18n-exempt: a tool answer served to the first mate, as the other waiting words are
+     if (event)
+diff --git a/src/core/orchestrator/outsideWaits.test.ts b/src/core/orchestrator/outsideWaits.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..11be0aa9be09cd979669db42258ea461f12cfb40
+--- /dev/null
++++ b/src/core/orchestrator/outsideWaits.test.ts
+@@ -0,0 +1,193 @@
++/**
++ * Waits on tasks of another crew (`HostOutsideWaits`), through the first
++ * mate's real tools and a real CrewSupervisor, with the host's record made up.
++ */
++
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  setup,
++} from "../../../tests/helpers/crewHarness";
++import { createTaskTools } from "../pi/taskTools";
++import { piToolsOf } from "../pi/toolSpec";
++import { type FirstmateTaskToolsHost, firstmateTaskTools } from "./firstmateTaskTools";
++import {
++  followOutside,
++  type HostOutsideWaits,
++  type OutsideEnd,
++  type OutsideWait,
++} from "./outsideWaits";
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++beforeEach(() => {
++  vi.useRealTimers();
++});
++
++const WAIT = { timeout: 8_000, interval: 25 };
++const QUIZ = { id: "apps:quiz-12", name: "QUIZ-12 of Apps" };
++
++/** The host's record: one other crew, Apps, with the one task QUIZ-12. */
++function record() {
++  const waits = new Map<string, OutsideWait[]>();
++  let hear: (end: OutsideEnd) => void = () => {};
++  const of = (taskId: string) => waits.get(taskId) ?? [];
++  const host: HostOutsideWaits = {
++    find: (ref) =>
++      ref === "QUIZ-12 of Apps"
++        ? QUIZ
++        : ref.endsWith(" of Apps")
++          ? { refusal: `Apps has no task ${ref.split(" ")[0]}.` }
++          : undefined,
++    add: (taskId, task) => {
++      if (taskId === "circle") return "That would be a circle.";
++      waits.set(taskId, [...of(taskId), task]);
++      return undefined;
++    },
++    remove: (taskId, id) => {
++      const left = of(taskId).filter((wait) => wait.id !== id);
++      const had = left.length < of(taskId).length;
++      waits.set(taskId, left);
++      return had;
++    },
++    of,
++    onEnd: (given) => {
++      hear = given;
++    },
++  };
++  return {
++    host,
++    done: (taskId: string) => {
++      host.remove(taskId, QUIZ.id);
++      hear({ taskId, task: QUIZ });
++    },
++    gone: (taskId: string, why: string) => {
++      waits.set(taskId, [{ ...QUIZ, gone: why }]);
++      hear({ taskId, task: QUIZ, gone: why });
++    },
++  };
++}
++
++function world() {
++  const { host, done, gone } = record();
++  const crewmate = fakeCrewmate();
++  const h = setup(crewmate, {
++    realWorkspace: true,
++    outsideWaits: host,
++  });
++  const wakes: { kind: string; ref?: string | undefined }[] = [];
++  followOutside(
++    { outsideWaits: host },
++    {
++      tasks: h.tasks,
++      notify: ({ facts }, _origin, ref) => {
++        wakes.push({ kind: facts.kind, ref });
++        return null;
++      },
++      sweep: () => void h.supervisor.watch.sweepGates(Date.now()),
++    },
++  );
++  const delegate = firstmateTaskTools({
++    options: { supervisor: h.supervisor, tasks: h.tasks, repos: h.repos },
++    turn: { replyFacts: {}, origin: "captain-turn" },
++    authority: () => ({ asked: [], typed: [], origin: "captain-turn" }),
++    asks: { attach: () => {}, startOrigin: () => undefined },
++    noteDelivery: () => {},
++  } as unknown as FirstmateTaskToolsHost);
++  const tools = piToolsOf(createTaskTools(delegate)) as unknown as {
++    name: string;
++    execute(id: string, params: unknown): Promise<{ content: { text: string }[] }>;
++  }[];
++  const tool = async (name: string, params: Record<string, unknown>) =>
++    (await tools.find((entry) => entry.name === name)?.execute("c", params))?.content[0]?.text ??
++    "";
++  const planned = async (title: string, blockedBy: string[], policy = "when-ready") => {
++    const text = await tool("create_task", {
++      title,
++      goal: title,
++      start_policy: policy,
++      blocked_by: blockedBy,
++    });
++    const task = h.tasks.list().find((each) => each.title === title);
++    return { text, id: task?.id ?? "" };
++  };
++  const statusOf = (id: string) => h.tasks.get(id)?.status;
++  const sweep = () => h.supervisor.watch.sweepGates(Date.now());
++  return { ...h, host, done, gone, wakes, tool, planned, statusOf, sweep };
++}
++
++describe("a wait on a task of another crew", { timeout: 60_000 }, () => {
++  it("holds the start it was filed with until that task is done", async () => {
++    const h = world();
++    const { text, id } = await h.planned("Show the score", ["QUIZ-12 of Apps"]);
++    expect(text).toContain("waits for QUIZ-12 of Apps");
++    await h.sweep();
++    expect(h.statusOf(id)).toBe("open");
++    expect(h.tasks.get(id)?.shape?.placement_wait?.words).toBe("It waits for QUIZ-12 of Apps.");
++    expect(await h.supervisor.starts.startQueuedNow(id)).toContain(
++      "now: it waits for QUIZ-12 of Apps",
++    );
++
++    h.done(id);
++    expect(h.wakes).toEqual([{ kind: "outside-wait", ref: id }]);
++    await vi.waitFor(() => expect(h.statusOf(id)).toBe("active"), WAIT);
++    await h.supervisor.disposeAll();
++  });
++
++  it("stands when that task will never be done, until the first mate takes it away", async () => {
++    const h = world();
++    const { id } = await h.planned("Show the score", ["QUIZ-12 of Apps"]);
++    h.gone(id, "It was dropped.");
++    expect(h.wakes).toEqual([{ kind: "outside-wait", ref: id }]);
++    await h.sweep();
++    expect(h.statusOf(id)).toBe("open");
++    expect(h.tasks.get(id)?.shape?.placement_wait?.words).toContain("It was dropped.");
++
++    const link = { from: "QUIZ-12 of Apps", to: id, type: "blocks", remove: true };
++    expect(await h.tool("link_tasks", link)).toContain("Removed:");
++    expect(await h.tool("link_tasks", link)).toContain("No such link");
++    await vi.waitFor(() => expect(h.statusOf(id)).toBe("active"), WAIT);
++    await h.supervisor.disposeAll();
++  });
++
++  it("is added by link_tasks and update_task to work that has not started", async () => {
++    const h = world();
++    const { id } = await h.planned("Show the score", [], "on-request");
++    const link = { from: "QUIZ-12 of Apps", to: id, type: "blocks" };
++    expect(await h.tool("link_tasks", link)).toContain("waits for QUIZ-12 of Apps");
++    expect(await h.tool("link_tasks", link)).toContain("already recorded");
++    expect(await h.tool("link_tasks", { ...link, type: "related" })).toContain("only blocks");
++    expect(await h.tool("link_tasks", { from: id, to: "QUIZ-12 of Apps", type: "blocks" })).toContain(
++      "another first mate's",
++    );
++
++    const other = await h.planned("Draw the score", [], "on-request");
++    const update = { task: other.id, blocked_by: ["QUIZ-12 of Apps"] };
++    expect(await h.tool("update_task", update)).toContain("waits for QUIZ-12 of Apps");
++    expect(h.host.of(other.id)).toEqual([QUIZ]);
++    await h.supervisor.disposeAll();
++  });
++
++  it("is refused for work that began, and for a task nobody has", async () => {
++    const h = world();
++    const { id } = await h.planned("Show the score", []);
++    await vi.waitFor(() => expect(h.statusOf(id)).toBe("active"), WAIT);
++    const wait = { from: "QUIZ-12 of Apps", to: id, type: "blocks" };
++    expect(await h.tool("link_tasks", wait)).toContain("has started");
++    expect(
++      await h.tool("update_task", { task: id, blocked_by: ["QUIZ-12 of Apps"] }),
++    ).toContain("has started");
++    expect(h.host.of(id)).toEqual([]);
++
++    const { text } = await h.planned("Draw the score", ["QUIZ-99 of Apps"]);
++    expect(text).toContain("Apps has no task QUIZ-99.");
++    expect(h.tasks.list().some(({ title }) => title === "Draw the score")).toBe(false);
++    await h.supervisor.disposeAll();
++  });
++});
+diff --git a/src/core/orchestrator/outsideWaits.ts b/src/core/orchestrator/outsideWaits.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..805ff97aaa2b5f8ebe1009fa6dad2306fcde5c71
+--- /dev/null
++++ b/src/core/orchestrator/outsideWaits.ts
+@@ -0,0 +1,186 @@
++import { AsyncResource } from "node:async_hooks";
++import type { TaskRecord } from "../storage/taskRecords";
++import { TaskGraphRefusal } from "../tasks/taskGraph";
++import type { TaskService } from "../tasks/taskService";
++import type { CrewCore } from "./crewCore";
++import type { FirstmateHooks } from "./crewSupervisorOptions";
++import { waitFor } from "./folderProjectWork";
++
++/**
++ * Waits on tasks of other crews of the same person, which the host keeps
++ * (`HostCapabilities.outsideWaits`): such a task is in none of this core's
++ * records. It holds a start as an open `blocks` edge does, and only a start:
++ * work that began is not held by it.
++ */
++
++/** A task of another crew. `name` says whose, such as `QUIZ-12 of Apps`. */
++export type OutsideTask = { id: string; name: string };
++/** `gone`: why it will never be done, a sentence; the wait stands until the first mate removes it. */
++export type OutsideWait = OutsideTask & { gone?: string };
++/** A wait that is over, or never will be. */
++export type OutsideEnd = { taskId: string; task: OutsideTask; gone?: string };
++
++export type HostOutsideWaits = {
++  /** Undefined: these words name no task of another crew. */
++  find(ref: string): OutsideTask | { refusal: string } | undefined;
++  /** Why it cannot wait for it, or undefined once it does. */
++  add(taskId: string, task: OutsideTask): string | undefined;
++  /** False: there was no such wait. */
++  remove(taskId: string, id: string): boolean;
++  /** What a task still waits for. */
++  of(taskId: string): readonly OutsideWait[];
++  /** Hears each end once, in a later run of the app too. */
++  onEnd(hear: (end: OutsideEnd) => void): void;
++};
++
++export const outsideStartedWords = (handle: string): string =>
++  `Not linked: ${handle} has started, and a wait for another first mate's task holds only a start.`;
++
++const names = (tasks: readonly OutsideTask[]): string => tasks.map(({ name }) => name).join(", ");
++
++/** The references that name this crew's own tasks, and the tasks of other crews the others name. */
++export function splitWaits(
++  waits: HostOutsideWaits | undefined,
++  refs: readonly string[] | undefined,
++  tasks: Pick<TaskService, "resolve">,
++): { own: string[]; outside: OutsideTask[] } {
++  const own: string[] = [];
++  const outside: OutsideTask[] = [];
++  for (const ref of refs ?? []) {
++    const found = tasks.resolve(ref) ? undefined : waits?.find(ref);
++    if (!found) own.push(ref);
++    else if ("refusal" in found) throw new TaskGraphRefusal(found.refusal);
++    else if (!outside.some(({ id }) => id === found.id)) outside.push(found);
++  }
++  return { own, outside };
++}
++
++/** Adds each, or none and throws why. */
++export function addWaits(
++  waits: HostOutsideWaits | undefined,
++  taskId: string,
++  outside: readonly OutsideTask[],
++): void {
++  const had = new Set(waits?.of(taskId).map(({ id }) => id));
++  const added: string[] = [];
++  for (const task of outside) {
++    if (had.has(task.id)) continue;
++    const refusal = waits?.add(taskId, task);
++    if (refusal !== undefined) {
++      for (const id of added) waits?.remove(taskId, id);
++      throw new TaskGraphRefusal(refusal);
++    }
++    added.push(task.id);
++  }
++}
++
++/** What holds a start, in words, or undefined. */
++export function outsideWaitWords(
++  waits: HostOutsideWaits | undefined,
++  taskId: string,
++): string | undefined {
++  const open = waits?.of(taskId) ?? [];
++  if (open.length === 0) return undefined;
++  const gone = open.flatMap((wait) => (wait.gone ? [` ${wait.gone}`] : []));
++  return `waits for ${names(open)}${gone.length > 0 ? `.${gone.join("")}` : ""}`;
++}
++
++/** A start somebody asked for, refused while such a wait stands. */
++export function outsideStartRefusal(
++  waits: HostOutsideWaits | undefined,
++  taskId: string,
++  handle: string,
++): string | undefined {
++  const words = outsideWaitWords(waits, taskId);
++  return words && `Cannot start ${handle} now: it ${words.replace(/\.$/, "")}.`;
++}
++
++/** Whether a start waits for them. */
++export function heldForOutside(core: CrewCore, before: TaskRecord): boolean {
++  const words = outsideWaitWords(core.options.outsideWaits, before.id);
++  if (words === undefined) return false;
++  return waitFor(core, before, false, `It ${words.replace(/\.$/, "")}.`);
++}
++
++type LinkInput = { from: string; to: string; type: string; remove?: boolean };
++
++/** `link_tasks` with a task of another crew at one end; undefined when both are this crew's. */
++export function linkOutside(
++  waits: HostOutsideWaits | undefined,
++  tasks: Pick<TaskService, "resolve">,
++  { from, to, type, remove }: LinkInput,
++): { text: string; changed?: TaskRecord } | undefined {
++  if (!waits) return undefined;
++  const target = tasks.resolve(to);
++  if (!target) {
++    const other = waits.find(to);
++    if (!other) return undefined;
++    return {
++      text:
++        "refusal" in other
++          ? other.refusal
++          : `Not linked: ${other.name} is another first mate's, who alone says what it waits for. Only your own tasks can wait for theirs.`,
++    };
++  }
++  if (tasks.resolve(from)) return undefined;
++  const found = waits.find(from);
++  if (!found) return undefined;
++  const handle = target.key || target.id;
++  if ("refusal" in found) return { text: found.refusal };
++  if (type !== "blocks")
++    return { text: `Not linked: with a task of another first mate only blocks is recorded.` };
++  if (remove)
++    return waits.remove(target.id, found.id)
++      ? { text: `Removed: ${handle} waits for ${found.name}.`, changed: target }
++      : { text: `No such link: ${handle} does not wait for ${found.name}.` };
++  if (target.status !== "open")
++    return { text: outsideStartedWords(handle) };
++  if (waits.of(target.id).some(({ id }) => id === found.id))
++    return { text: `${handle} waits for ${found.name} was already recorded.` };
++  const refusal = waits.add(target.id, found);
++  return refusal !== undefined
++    ? { text: refusal }
++    : { text: `Recorded: ${handle} waits for ${found.name}.`, changed: target };
++}
++
++/** Work that moved to another task takes its waits along. */
++export function moveWaits(waits: HostOutsideWaits | undefined, from: string, to: TaskRecord): void {
++  if (!waits || to.status !== "open") return;
++  for (const { id, name } of waits.of(from))
++    if (waits.add(to.id, { id, name }) === undefined) waits.remove(from, id);
++}
++
++/** Tells the first mate each end, and lets the ready sweep look again at once. */
++export function followOutside(
++  { outsideWaits }: { outsideWaits?: HostOutsideWaits },
++  crew: {
++    tasks: Pick<TaskService, "get" | "placement">;
++    notify: FirstmateHooks["notifyOp"];
++    sweep: () => void;
++  },
++): void {
++  const { sweep } = crew;
++  outsideWaits?.onEnd(
++    // The host calls from outside this core: each call runs as this core's own (`OwnCore`).
++    AsyncResource.bind(({ taskId, task, gone }: OutsideEnd) => {
++      const record = crew.tasks.get(taskId);
++      if (record?.status !== "open") return;
++      const left = outsideWaits.of(taskId);
++      if (left.length === 0) crew.tasks.placement.setPlacementWait(taskId, null);
++      crew.notify(
++        {
++          facts: {
++            kind: "outside-wait",
++            task: { id: record.id, key: record.key || record.id, title: record.title },
++            outside: task.name,
++            ...(gone ? { gone } : { waits: record.startPolicy === "on-request" }),
++          },
++          once: `outside-wait:${record.id}:${task.id}:${gone ? "gone" : "done"}`,
++        },
++        "agent",
++        record.id,
++      );
++      sweep();
++    }),
++  );
++}
+diff --git a/src/core/orchestrator/startWakes.ts b/src/core/orchestrator/startWakes.ts
+index 48b8f145a798026d9134193404938564617a0821..d1c2835a62f7a0029d15c513ab02d25f5649f851 100644
+--- a/src/core/orchestrator/startWakes.ts
++++ b/src/core/orchestrator/startWakes.ts
+@@ -402,6 +402,17 @@ export type StartFacts =
+       reasons: LeftOutReason[];
+       /** The project's requirements that let it in (`LeftOut.widened`). */
+       widened?: PlacementRequirements;
++    }
++  | {
++      /** A task of another crew this one waited for is done, or never will be (`HostOutsideWaits.onEnd`). */
++      kind: "outside-wait";
++      task: WakeKeyedTask;
++      /** That task, and whose it is. */
++      outside: string;
++      /** Why it will never be done. */
++      gone?: string;
++      /** It is done, and the task still needs somebody's start. */
++      waits?: boolean;
+     };
+ 
+ /** An added computer Automatic left out, as the Firstmate hears it once (INF-1456). */
+@@ -690,6 +701,12 @@ export const START_WORDS: KindWords<StartFacts> = {
+     // i18n-exempt: a wake served to the first mate's model
+     `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" was asked to run on ${facts.model}, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When ${facts.model} is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in ${seatWords("app_state read models.offered")} better than any other, set that key with ${seatTool("update_task")} override_model_id and start_now without asking. Otherwise, as when ${facts.model} is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for ${facts.model}, such as until they sign in to it on a computer, or to run it on another model: on their words, ${seatTool("update_task")} override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
+   "computer-left-out": (facts) => renderComputerLeftOut(facts),
++  "outside-wait": ({ task, outside, gone, waits }) => {
++    const about = `task ${task.id} ${task.key} "${task.title}"`;
++    if (gone)
++      return `[fm-op] ${about} waits for ${outside}, which will not be done: ${gone} The wait stands until you remove it with ${seatTool("link_tasks")} remove. Start ${task.key} without it only if its goal still holds; otherwise change or drop it, or ask the captain on a card.`;
++    return `[fm-op] ${outside} is done, and ${about} waits for it no more. ${waits ? `${task.key} waits in the backlog for a start.` : `${task.key} starts by itself once nothing else holds it.`}`;
++  },
+ };
+ 
+ /**
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index 492b6188351be7a1bdc350750b76d60811c6ae46..6353e7e009219f4c4a3c45a74617fbc3c189afaf 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -54,6 +54,7 @@ import {
+ import { unnamedBackgroundWork } from "./jobWakes";
+ import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
+ import { heldForLeaving } from "./leavingProjects";
++import { heldForOutside } from "./outsideWaits";
+ import { namedModelDiffers, namedModelServed } from "./namedModel";
+ import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
+ import { heldForGo, keepAskedGo } from "./readyGo";
+@@ -1223,6 +1224,8 @@ export class CrewStarts {
+     // holds its merged work; it is checked again just before the crewmate
+     // starts, since a start can wait while the record changes.
+     if (!this.core.options.tasks.graph.tagStartable(record)) return;
++    // Nor while it waits for a task of another crew.
++    if (heldForOutside(this.core, record)) return;
+     // A program runs in the host's runner, never on a model; a running one is left alone.
+     if (record.shape?.program) {
+       this.core.programs.run(taskId);
+diff --git a/src/core/orchestrator/wakes.words.firstmate.starts.test.ts b/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
+index 9de8d2054455486cfb0ad11921f856f85a21658e..e3835c1b39de4363b692d194bac51ebd4ce8e166 100644
+--- a/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
++++ b/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
+@@ -953,6 +953,47 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
+       words: `[fm-op] queued task 479823ee INF-2696 "Restructure the wakes file" was asked to run on claude-fable-5-2, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When claude-fable-5-2 is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in app_state read models.offered better than any other, set that key with update_task override_model_id and start_now without asking. Otherwise, as when claude-fable-5-2 is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for claude-fable-5-2, such as until they sign in to it on a computer, or to run it on another model: on their words, update_task override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
+     },
+   ],
++  "outside-wait": [
++    {
++      name: "done, for work that starts by itself",
++      wake: {
++        facts: {
++          kind: "outside-wait",
++          task: { ...TASK, key: "INF-2696" },
++          outside: "QUIZ-12 of Apps",
++          waits: false,
++        },
++      },
++      words:
++        '[fm-op] QUIZ-12 of Apps is done, and task 479823ee INF-2696 "Restructure the wakes file" waits for it no more. INF-2696 starts by itself once nothing else holds it.',
++    },
++    {
++      name: "done, for work in the backlog",
++      wake: {
++        facts: {
++          kind: "outside-wait",
++          task: { ...TASK, key: "INF-2696" },
++          outside: "QUIZ-12 of Apps",
++          waits: true,
++        },
++      },
++      words:
++        '[fm-op] QUIZ-12 of Apps is done, and task 479823ee INF-2696 "Restructure the wakes file" waits for it no more. INF-2696 waits in the backlog for a start.',
++    },
++    {
++      name: "gone",
++      wake: {
++        facts: {
++          kind: "outside-wait",
++          task: { ...TASK, key: "INF-2696" },
++          outside: "QUIZ-12 of Apps",
++          gone: "It was dropped.",
++        },
++      },
++      words:
++        '[fm-op] task 479823ee INF-2696 "Restructure the wakes file" waits for QUIZ-12 of Apps, which will not be done: It was dropped. The wait stands until you remove it with link_tasks remove. Start INF-2696 without it only if its goal still holds; otherwise change or drop it, or ask the captain on a card.',
++    },
++  ],
+   "computer-left-out": [
+     {
+       name: "a widened chip and system, waiting",
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 5e0e96f68df4a8459ee84ebd3b70bdf048a22b68..ec2b29e4e68a491edb1b36de0cd33f126d669995 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -66,6 +66,7 @@ import { startHomeCrew } from "./orchestrator/homeCrew";
+ import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
+ import { LocalOrchestratorService } from "./orchestrator/localOrchestrator";
+ import { OfferAnswers } from "./orchestrator/offerAnswers";
++import { followOutside } from "./orchestrator/outsideWaits";
+ import { printSlowPass, Ticker, tickPeriodFor } from "./orchestrator/ticker";
+ import type { TypedWake } from "./orchestrator/wakes";
+ import { initOverflowDir } from "./overflow";
+@@ -1516,6 +1517,11 @@ export async function createServices(
+     broadcastEvent,
+     offerAnswers,
+   });
++  followOutside(host, {
++    tasks,
++    notify: (wake, origin, taskId) => firstmate.notifyOp(wake, origin, taskId),
++    sweep: () => void supervisor.watch.sweepGates(ticker.now()),
++  });
+   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
+   savedResets = credits.savedResets;
+   if (!host.account) onSpentAt = credits.onSpentAt;
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index 181d236b8ba1661abd6bc43b405ef3c96f5df394..61391182f49323cf3a963cf0c8940251d6f86e6f 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -352,6 +352,8 @@ export type SetupExtras = {
+   ) => CrewSupervisorOptions["mergeDecision"];
+   /** The host's rules in place of the merge question. */
+   mergeRules?: CrewSupervisorOptions["mergeRules"];
++  /** The host's waits on tasks of other crews. */
++  outsideWaits?: CrewSupervisorOptions["outsideWaits"];
+   /** Each computer's copies of task work, as the merge question reads committed file counts there. */
+   copiesOf?: CrewSupervisorOptions["copiesOf"];
+   reviewGate?: CrewSupervisorOptions["reviewGate"];
+@@ -766,6 +768,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.mergeReview ? { mergeReview: extras.mergeReview } : {}),
+     ...(extras.mergeDecision ? { mergeDecision: extras.mergeDecision(db) } : {}),
+     ...(extras.mergeRules ? { mergeRules: extras.mergeRules } : {}),
++    ...(extras.outsideWaits ? { outsideWaits: extras.outsideWaits } : {}),
+     ...(extras.copiesOf ? { copiesOf: extras.copiesOf } : {}),
+     ...(extras.reviewGate ? { reviewGate: extras.reviewGate } : {}),
+     ...(extras.closePullRequest ? { closePullRequest: extras.closePullRequest } : {}),
+diff --git a/tests/helpers/wakeWords.ts b/tests/helpers/wakeWords.ts
+index 706ba47ecdde39ee48a1c0b335ad97db7d965c9f..245c1e4beeac957dff8fea50310e0198e3194c23 100644
+--- a/tests/helpers/wakeWords.ts
++++ b/tests/helpers/wakeWords.ts
+@@ -106,6 +106,7 @@ export type FirstmateWakeKind =
+   | "system-wait"
+   | "named-model-wait"
+   | "computer-left-out"
++  | "outside-wait"
+   | "project-setup"
+   | "forge-sign-in"
+   | "device-add"

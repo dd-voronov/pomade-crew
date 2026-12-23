@@ -61,7 +61,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       await over(start);
       running.add(start.dataDir);
-      return { facts: () => FACTS, sessions: NO_SESSIONS, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
+      return { facts: () => FACTS, sessions: NO_SESSIONS, task: () => undefined, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
     return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say, ...more }) };
@@ -193,7 +193,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       const name = /g-\w+/.exec(start.dataDir)?.[0] ?? "";
       const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
-      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
+      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, account, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", load: () => Promise.resolve(startEngine), pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), account: { heard: (each) => void kept.push(each), standing: () => kept }, say });
     await engines.follow([QUIZ, SHOP]);

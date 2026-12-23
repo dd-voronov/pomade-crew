@@ -1,6 +1,6 @@
 // What the stand-in for Anthropic's API answers: in each group, a first mate that starts one crewmate on the Owner's
-// words, and a crewmate that commits a line, pushes it, puts up its merge card and reports; and a first mate that asks
-// for a new project.
+// words, and a crewmate that commits a line, pushes it, puts up its merge card and reports; a first mate that asks for a
+// new project; and one that plans its work for the day a task of another group is done.
 
 import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect.ts";
 
@@ -9,6 +9,8 @@ import type { Answer } from "./place.ts";
 export const LINE = "Hello from Crew";
 export const asked = (project: string): string => `Add a line '${LINE}' to ${project}'s README.`;
 export const WANTS_PROJECT = "Start a project for our recipes.";
+/** The Owner wants the line once a task of another group, `KEY of group`, is done. */
+export const askedAfter = (project: string, other: string): string => `After ${other} is done, add a line '${LINE}' to ${project}'s README.`;
 /** The branch a crewmate pushes to its project's remote. */
 export const PUSHED = "hello-line";
 /** The group a request is of, by the document its agents were given. */
@@ -85,23 +87,20 @@ function groupScript(project: string, crewmate: Step[]): (request: StubRequest) 
       }
       if (started || !said.includes(LINE)) return { role, say: "Noted." };
       started = true;
+      const after = /After (\S+ of [\w-]+) is done, add a line/.exec(said)?.[1];
       const repo = new RegExp(`([0-9a-f]{8})${QUOTED},${project}`).exec(said)?.[1];
       const ask = [...said.matchAll(new RegExp(`([0-9a-f]{8})${QUOTED},\\\\"20`, "g"))].at(-1)?.[1];
-      return {
-        role,
-        call: {
-          name: start,
-          args: {
-            title: "Add a hello line to the README",
-            short_title: "Hello line",
-            goal: `Add the line '${LINE}' to README.md.`,
-            user_words: asked(project),
-            repo_id: repo,
-            ...(ask ? { ask_id: ask } : {}),
-            shape: { kind: "implement" },
-          },
-        },
+      const task = {
+        title: "Add a hello line to the README",
+        short_title: "Hello line",
+        goal: `Add the line '${LINE}' to README.md.`,
+        user_words: after === undefined ? asked(project) : askedAfter(project, after),
+        repo_id: repo,
+        ...(ask ? { ask_id: ask } : {}),
       };
+      const plan = tools.find((name) => name.endsWith("create_task"));
+      if (after !== undefined && plan) return { role, call: { name: plan, args: { ...task, kind: "implement", start_policy: "when-ready", blocked_by: [after] } } };
+      return { role, call: { name: start, args: { ...task, shape: { kind: "implement" } } } };
     }
     if (tools.includes("Bash")) return { role: "crewmate", ...(crewmate[step++] ?? { say: "Done." }) };
     return { role: "other", say: "implement" };

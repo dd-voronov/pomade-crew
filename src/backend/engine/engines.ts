@@ -6,14 +6,17 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineAtWork, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine } from "../../engine/contract.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
+import { crewmatesSetting, crewPlaces } from "./crewPlaces.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
+import { groupLinks } from "./groupLinks.ts";
 import { engineLanding } from "./landing.ts";
+import { mergeRules } from "./mergeRules.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
 import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { groupProjects, type GroupProjects } from "./projects.ts";
@@ -30,6 +33,7 @@ const HOLD_FILE = "crew-restart.json";
 const PROJECTS_FILE = "crew-projects.json";
 const PRESSES_FILE = "crew-new-projects.json";
 const PROGRAMS_FILE = "crew-programs.json";
+const LINKS_FILE = "crew-links.json";
 
 /** The looks that keep a waiting crewmate's cache warm, about four hours: none once the account is this near a limit. */
 const LOOKS: EngineLooks = { forCaptain: true, restAtUse: 0.9 };
@@ -48,6 +52,10 @@ export type EnginesOptions = {
   textsOf: (groupId: string) => EngineTexts;
   /** Pomade's present run (its `startId`), known before the first group is. */
   pomadeRun: () => string;
+  /** What Crew does itself on a press on a group's cards. */
+  cardsOf?: (groupId: string) => EngineCardChoices;
+  /** A list of standing directions may have changed. */
+  directionsChanged?: () => void;
   /** What an engine asks of a project's folder. */
   folders?: EngineFolders;
   /** Pomade's projects, which the engines' lists follow; without it each engine keeps a list of its own. */
@@ -80,6 +88,8 @@ export type Engines = {
   halt: (as: LaneHeld, groupId?: string, lane?: string) => boolean;
   /** Asks one engine that runs what all of them answer alike; undefined when none does. */
   ask: (request: string, args: readonly unknown[]) => Promise<unknown> | undefined;
+  /** The standing directions were changed by the Owner's hand. */
+  rereadDirections: () => void;
   /** Another login is in the crew's folder, or none. */
   loginReplaced: () => void;
   stop: () => Promise<void>;
@@ -87,12 +97,15 @@ export type Engines = {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, atWork, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
-  let order: readonly string[] = [];
+  let order: readonly string[] | undefined;
   let stopped = false;
   let work: Promise<void> = Promise.resolve();
   let loaded: Promise<StartEngine> | undefined;
+
+  const links = groupLinks({ groups: () => order?.flatMap((id) => kept.get(id) ?? []).map(({ group, engine }) => ({ id: group.id, name: group.name, engine })), say });
+  const places = crewPlaces(crewmatesSetting(workspace, say));
 
   const folderOf = (groupId: string): string => {
     const all = join(workspace, ENGINES_FOLDER);
@@ -113,6 +126,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
 
   const directionsChanged = (): void => {
     for (const { directions } of kept.values()) directions.changed();
+    tellDirections?.();
   };
   let watching: { stop(): void } | undefined;
   /** Follows the lists of every group, each in a folder of its own below the common one, and Crew's record of them. */
@@ -143,6 +157,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
   };
 
   const end = async (each: Kept): Promise<void> => {
+    links.ended(each.group.id);
     each.directions.close();
     each.projects?.list.stop();
     each.projects?.added.stop();
@@ -154,6 +169,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
     }
     clearTimeout(late);
     await each.programs?.end(GONE_WITHIN_MS);
+    places.heard(each.group.id, undefined);
     atWork?.(() => each.group, undefined);
   };
 
@@ -177,13 +193,20 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), ...(atWork ? { atWork: (now) => atWork(() => each.group, now) } : {}), quietLooks: LOOKS, programs, say: told });
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
+        places.heard(id, now);
+        atWork?.(() => each.group, now);
+      }, quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       each.engine = engine;
-      if (news) engine.onNews((channel, payload) => news(id, channel, payload));
+      engine.onNews((channel, payload) => {
+        news?.(id, channel, payload);
+        links.changed();
+      });
       each.hold = hold;
       list?.attach(engine);
       void list?.settle();
+      links.look();
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
@@ -196,10 +219,12 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
   /** Brings what runs to what is wanted, a group at a time. */
   const settle = async (): Promise<void> => {
     for (const [id, each] of [...kept]) {
-      if (order.includes(id) && !stopped) continue;
+      if (order?.includes(id) && !stopped) continue;
       kept.delete(id);
       await end(each);
     }
+    // What waited for a group that is gone.
+    links.look();
     for (const each of kept.values()) if (!stopped && !each.engine && each.failed === undefined) await start(each);
     // A stop that came while the last one started finds it here.
     if (stopped && kept.size > 0) await settle();
@@ -227,7 +252,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       return next();
     },
     states: () =>
-      order.flatMap((id): EngineState[] => {
+      (order ?? []).flatMap((id): EngineState[] => {
         const each = kept.get(id);
         if (!each) return [];
         const { group, hold, engine, failed } = each;
@@ -250,12 +275,14 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, folder
       return groupId === undefined || done.includes(true);
     },
     ask: (request, args) => [...kept.values()].find(({ engine }) => engine)?.engine?.ask(request, args),
+    rereadDirections: directionsChanged,
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
     },
     async stop() {
       stopped = true;
       watching?.stop();
+      links.stop();
       // Those that run end together: Pomade gives its apps few seconds.
       const running = [...kept.values()].filter(({ engine }) => engine);
       for (const { group } of running) kept.delete(group.id);

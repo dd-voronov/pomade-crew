@@ -76,8 +76,25 @@ function dimensionsIn(what: string | undefined): readonly RiskDimension[] {
   return RISK_DIMENSIONS.filter((name) => new RegExp(`\\b(?:${NAMES[name]})\\b`).test(what));
 }
 
+const plain = (text: string): string => text.toLowerCase().replaceAll("’", "'").replaceAll("-", " ").replace(/[*_`"“”]/g, "").replace(/\s+/g, " ");
+
+/** Words that keep a thing for the Owner, or for later. */
+const KEEPS = /\b(?:wait|hold|never|not|only|unless|until|myself|approv\w*|my (?:word|yes|press|review|ok|okay|call|decision))\b|n't\b|спр[ао]с|спрашива|только|(?:^| )не |подожд|жд[иу]|одобр/;
+const FIRST = /\bfirst\b|\bbefore\b|сначала|прежде|перед/;
+
+export const speaksOfMerges = (text: string): boolean => OF_MERGES.test(plain(text));
+
+/**
+ * Whether a line that names no rating may want the Owner asked before a merge: it keeps merges for them, or has them asked
+ * before something the merge may hold. For a merge nobody weighs, so a doubt is a yes.
+ */
+export function asksFirst(text: string): boolean {
+  const words = plain(text).replace(NO_ASKING, " ").replace(/\bwithout asking\b/g, " ");
+  return OF_MERGES.test(words) ? ASKS.test(words) || KEEPS.test(words) : ASKS.test(words) && FIRST.test(words);
+}
+
 export function ratingsIn(text: string): RatingsRead {
-  const words = text.toLowerCase().replaceAll("’", "'").replaceAll("-", " ").replace(/[*_`"“”]/g, "").replace(/\s+/g, " ");
+  const words = plain(text);
   const asks = ASKS.test(words.replace(NO_ASKING, " "));
   if (!NAMES_RATING.test(words)) return { names: "none" };
   const unclear: RatingsRead = { names: "unclear", asks: asks && OF_MERGES.test(words) };

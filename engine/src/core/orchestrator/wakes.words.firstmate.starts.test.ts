@@ -953,6 +953,47 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
       words: `[fm-op] queued task 479823ee INF-2696 "Restructure the wakes file" was asked to run on claude-fable-5-2, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When claude-fable-5-2 is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in app_state read models.offered better than any other, set that key with update_task override_model_id and start_now without asking. Otherwise, as when claude-fable-5-2 is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for claude-fable-5-2, such as until they sign in to it on a computer, or to run it on another model: on their words, update_task override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
     },
   ],
+  "outside-wait": [
+    {
+      name: "done, for work that starts by itself",
+      wake: {
+        facts: {
+          kind: "outside-wait",
+          task: { ...TASK, key: "INF-2696" },
+          outside: "QUIZ-12 of Apps",
+          waits: false,
+        },
+      },
+      words:
+        '[fm-op] QUIZ-12 of Apps is done, and task 479823ee INF-2696 "Restructure the wakes file" waits for it no more. INF-2696 starts by itself once nothing else holds it.',
+    },
+    {
+      name: "done, for work in the backlog",
+      wake: {
+        facts: {
+          kind: "outside-wait",
+          task: { ...TASK, key: "INF-2696" },
+          outside: "QUIZ-12 of Apps",
+          waits: true,
+        },
+      },
+      words:
+        '[fm-op] QUIZ-12 of Apps is done, and task 479823ee INF-2696 "Restructure the wakes file" waits for it no more. INF-2696 waits in the backlog for a start.',
+    },
+    {
+      name: "gone",
+      wake: {
+        facts: {
+          kind: "outside-wait",
+          task: { ...TASK, key: "INF-2696" },
+          outside: "QUIZ-12 of Apps",
+          gone: "It was dropped.",
+        },
+      },
+      words:
+        '[fm-op] task 479823ee INF-2696 "Restructure the wakes file" waits for QUIZ-12 of Apps, which will not be done: It was dropped. The wait stands until you remove it with link_tasks remove. Start INF-2696 without it only if its goal still holds; otherwise change or drop it, or ask the captain on a card.',
+    },
+  ],
   "computer-left-out": [
     {
       name: "a widened chip and system, waiting",

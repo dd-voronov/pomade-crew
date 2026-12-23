@@ -1,0 +1,130 @@
+diff --git a/src/core/devices/homeDevices.ts b/src/core/devices/homeDevices.ts
+index 28fa72e2f97785c3487297d3659b35e75a7648c0..518e5f4bb802d217a7ea9465c5688ea3a2035e12 100644
+--- a/src/core/devices/homeDevices.ts
++++ b/src/core/devices/homeDevices.ts
+@@ -73,6 +73,7 @@ import {
+   systemProcessReader,
+   taskOfProcess,
+ } from "../privacy/appDataWatch";
++import { sharedPrivacyLog } from "../privacy/sharedPrivacyLog";
+ import { restClock } from "../restClock";
+ import type { StandIns } from "../standIns";
+ import { keptLoadRunOf } from "../tasks/keptLoadRuns";
+@@ -787,7 +788,7 @@ export async function startHomeDevices(options: {
+   const privacyLog = standIns.privacyLog || (hostPlatform() === "darwin" ? SYSTEM_LOG : undefined);
+   const privacyWatch = privacyLog
+     ? new AppDataWatch({
+-        run: runPrivacyLog(privacyLog),
++        run: sharedPrivacyLog(privacyLog, runPrivacyLog(privacyLog)),
+         self: process.pid,
+         findTask: (pid) =>
+           taskOfProcess(pid, {
+diff --git a/src/core/privacy/sharedPrivacyLog.test.ts b/src/core/privacy/sharedPrivacyLog.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bb848092c89db8a9354b52155eb354e523f2744
+--- /dev/null
++++ b/src/core/privacy/sharedPrivacyLog.test.ts
+@@ -0,0 +1,48 @@
++/** One log reader for every core of the process. */
++
++import { expect, it } from "vitest";
++import type { PrivacyLogRun } from "./appDataWatch";
++import { sharedPrivacyLog } from "./sharedPrivacyLog";
++
++function reader() {
++  const runs: { heard: Parameters<PrivacyLogRun>[0]; stopped: boolean }[] = [];
++  const run: PrivacyLogRun = (heard) => {
++    const mine = { heard, stopped: false };
++    runs.push(mine);
++    return { stop: () => void (mine.stopped = true) };
++  };
++  return { runs, run };
++}
++const ear = () => {
++  const lines: string[] = [];
++  return { lines, line: (text: string) => void lines.push(text), ended: () => void lines.push("ended") };
++};
++
++it("runs one program for all, from the first that listens to the last", () => {
++  const { runs, run } = reader();
++  const [a, b] = [ear(), ear()];
++  const first = sharedPrivacyLog("log-a", run)(a);
++  const second = sharedPrivacyLog("log-a", run)(b);
++  expect(runs).toHaveLength(1);
++  runs[0]?.heard.line("one");
++  first.stop();
++  first.stop();
++  expect(runs[0]?.stopped).toBe(false);
++  runs[0]?.heard.line("two");
++  second.stop();
++  expect(runs[0]?.stopped).toBe(true);
++  expect([a.lines, b.lines]).toEqual([["one"], ["one", "two"]]);
++  sharedPrivacyLog("log-a", run)(a).stop();
++  expect(runs).toHaveLength(2);
++});
++
++it("tells each when the program ends, and starts another for the next", () => {
++  const { runs, run } = reader();
++  const [a, b, c] = [ear(), ear(), ear()];
++  sharedPrivacyLog("log-b", run)(a);
++  sharedPrivacyLog("log-b", run)(b);
++  runs[0]?.heard.ended();
++  expect([a.lines, b.lines]).toEqual([["ended"], ["ended"]]);
++  sharedPrivacyLog("log-b", run)(c).stop();
++  expect(runs.map(({ stopped }) => stopped)).toEqual([false, true]);
++});
+diff --git a/src/core/privacy/sharedPrivacyLog.ts b/src/core/privacy/sharedPrivacyLog.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc9596f8c76e8d1ac81d6a5b4a0261bb4c4e9586
+--- /dev/null
++++ b/src/core/privacy/sharedPrivacyLog.ts
+@@ -0,0 +1,49 @@
++import { AsyncResource } from "node:async_hooks";
++import type { PrivacyLogRun } from "./appDataWatch";
++
++type Heard = Parameters<PrivacyLogRun>[0];
++
++/** The readers that run in this process, by their program. */
++const running = new Map<string, { hearing: Set<Heard>; stop: () => void }>();
++
++/**
++ * One log reader for every core of the process: it reads the whole Mac's
++ * log, which is the same for each. It starts with the first that listens and
++ * stops with the last; when it ends by itself each of them hears so.
++ */
++export function sharedPrivacyLog(program: string, run: PrivacyLogRun): PrivacyLogRun {
++  return ({ line, ended }) => {
++    // A line comes from the reader another core may have started: each hears it as its own (`OwnCore`).
++    const heard: Heard = { line: AsyncResource.bind(line), ended: AsyncResource.bind(ended) };
++    let reader = running.get(program);
++    if (reader) reader.hearing.add(heard);
++    else {
++      const hearing = new Set([heard]);
++      const first = { hearing, stop: () => {} };
++      running.set(program, first);
++      const over = (): void => {
++        if (running.get(program) === first) running.delete(program);
++      };
++      const { stop } = run({
++        line: (text) => {
++          for (const each of [...hearing]) each.line(text);
++        },
++        ended: () => {
++          over();
++          for (const each of [...hearing]) each.ended();
++        },
++      });
++      first.stop = () => {
++        over();
++        stop();
++      };
++      reader = first;
++    }
++    const mine = reader;
++    return {
++      stop: () => {
++        if (mine.hearing.delete(heard) && mine.hearing.size === 0) mine.stop();
++      },
++    };
++  };
++}

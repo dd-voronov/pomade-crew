@@ -62,10 +62,12 @@ import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import { Flagship } from "./orchestrator/flagship";
 import { startHomeAutomation } from "./orchestrator/homeAutomation";
 import { startHomeChangeDelivery } from "./orchestrator/homeChangeDelivery";
+import { followPlaces } from "./orchestrator/crewPlaces";
 import { startHomeCrew } from "./orchestrator/homeCrew";
 import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
 import { LocalOrchestratorService } from "./orchestrator/localOrchestrator";
 import { OfferAnswers } from "./orchestrator/offerAnswers";
+import { followOutside } from "./orchestrator/outsideWaits";
 import { printSlowPass, Ticker, tickPeriodFor } from "./orchestrator/ticker";
 import type { TypedWake } from "./orchestrator/wakes";
 import { initOverflowDir } from "./overflow";
@@ -1525,6 +1527,12 @@ export async function createServices(
     broadcastEvent,
     offerAnswers,
   });
+  followOutside(host, {
+    tasks,
+    notify: (wake, origin, taskId) => firstmate.notifyOp(wake, origin, taskId),
+    sweep: () => void supervisor.watch.sweepGates(ticker.now()),
+  });
+  followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));
   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
   savedResets = credits.savedResets;
   if (!host.account) onSpentAt = credits.onSpentAt;

@@ -52,6 +52,7 @@ import {
   type SpawnIntent,
 } from "./intentBrief";
 import { leavingWords } from "./leavingProjects";
+import { addWaits, outsideWaitWords, splitWaits } from "./outsideWaits";
 import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
@@ -586,7 +587,12 @@ export class TaskIntake {
     const shortRefused = input.shortTitle ? shortTitleRefusal(input.shortTitle) : undefined;
     // i18n-exempt: served to the author's tool, never shown to a person
     if (shortRefused) throw new TaskGraphRefusal(`Nothing was filed. ${shortRefused}`);
-    const placement = this.resolveGraphPlacement(input);
+    const { own, outside } = splitWaits(
+      this.options.outsideWaits,
+      input.blockedBy,
+      this.options.tasks,
+    );
+    const placement = this.resolveGraphPlacement(outside.length ? { ...input, blockedBy: own } : input);
     const brief = renderIntentBrief(
       input.intent,
       placement.folder ? undefined : placement.delivery,
@@ -695,10 +701,11 @@ export class TaskIntake {
       if (input.origin && crewStarted.internal_step)
         this.options.tasks.capture.saveOrigin(taskId, input.origin, true);
       alongside?.(filed);
+      addWaits(this.options.outsideWaits, filed.id, outside);
       return filed;
     };
     // The feed line and the sweep below follow the one commit.
-    const filed = alongside ? this.options.tasks.atomic(file, () => {}) : file();
+    const filed = alongside || outside.length > 0 ? this.options.tasks.atomic(file, () => {}) : file();
     if (quiet) return filed;
     // A task assigned to the first mate, filed by it to start with nothing in
     // its way, is its own at once: the ready sweep's hand-off wake would only
@@ -709,6 +716,7 @@ export class TaskIntake {
       filed.startPolicy === "when-ready" &&
       !filed.gate &&
       !eventStartWait(filed) &&
+      outside.length === 0 &&
       this.options.tasks.graph.waitingOn(filed.id).length === 0
     )
       this.options.tasks.starts.handToFirstmate(filed.id, "firstmate");
@@ -741,6 +749,9 @@ export class TaskIntake {
       return "is handed to the first mate, since nothing it waits for is open";
     if (record.startPolicy === "on-request") return "waits in the backlog";
     const waiting = this.options.tasks.graph.waitingOn(record.id);
+    const elsewhere = outsideWaitWords(this.options.outsideWaits, record.id);
+    if (elsewhere)
+      return `${waiting.length > 0 ? `${blockedText(waiting)} and ` : ""}${elsewhere}`;
     const event = eventStartWait(record);
     // i18n-exempt: a tool answer served to the first mate, as the other waiting words are
     if (event)

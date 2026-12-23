@@ -23,9 +23,6 @@ import { FIRSTMATE_TOOLS } from "../core/session/tools";
 
 /** Named already, and served by a later ticket. */
 const WAITING: Record<string, string> = {
-  read_project_file: "T-048: the first mate opens a file of its group's projects.",
-  search_project: "T-048: the first mate searches them.",
-  "pomade-crew-project": "T-048: the same two, as a command.",
   "pomade-crew-browser": "T-053: a crewmate's pages in Pomade's browser.",
 };
 
@@ -75,6 +72,7 @@ const SCREENS =
 const TOOL_NAMES = [
   ...FIRSTMATE_TOOLS.map(({ name }) => name),
   ...APP_TOOL_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
+  ...SEAT_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
   ...Object.keys(WAITING),
 ].filter((name) => name.includes("_") || name === "personalize");
 
@@ -95,7 +93,7 @@ function namedIn(text: string): Set<string> {
 function commandsOf(tools: readonly string[]): string[] {
   const carried = [
     ...APP_TOOL_COMMANDS.filter(({ verbs }) => verbs.some(({ tool }) => tools.includes(tool))),
-    ...SEAT_COMMANDS.filter(({ command }) => command !== "pomade-crew-project"),
+    ...SEAT_COMMANDS,
   ];
   return carried.map(({ command }) => command);
 }
@@ -143,6 +141,7 @@ describe.each([false, true])("with commands: %s", (commands) => {
     dump(served);
     expect(partsOf(served)).toEqual([]);
     expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
+    expect(served.tools).toEqual(expect.arrayContaining(["read_project_file", "search_project"]));
     expect(wrongIn(served)).toEqual([]);
   });
 

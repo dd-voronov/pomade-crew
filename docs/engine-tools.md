@@ -15,13 +15,15 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `spawn_crewmate` | first mate | starts a crewmate |
 | `steer_crewmate` | first mate | sends a crewmate a message |
 | `interrupt_crewmate` | first mate | stops a crewmate's turn |
-| `settle_task` | first mate | merges, discards or closes a task's work |
+| `settle_task` | first mate | merges, discards or closes a task's work; a merge under one of the Owner's directions names it |
 | `crew_status` | first mate | reads how the crew's work stands |
-| `create_task` | first mate | files a task |
+| `create_task` | first mate | files a task, which can wait for others, also of another group |
 | `update_task` | first mate | changes a task, starts it or holds it |
-| `link_tasks` | first mate | links tasks that wait on each other |
+| `link_tasks` | first mate | links tasks that wait on each other, also on one of another group |
 | `open_work` | first mate | reads what is still open |
 | `locate_project` | first mate | finds a project's folder on this Mac |
+| `read_project_file` | first mate | reads a text file of its group's projects, up to 2,000 lines at a time |
+| `search_project` | first mate | searches their file names and text, up to 100 hits; never in `.git` and `node_modules` |
 | `supervision_log` | first mate | reads what the engine noticed about the crew |
 | `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
 | `flag_duplicate` | first mate | notes a card that asked again |
@@ -65,5 +67,4 @@ A reader is a crewmate whose task reads what strangers wrote. It has no shell: i
 
 | Name | Comes with |
 |---|---|
-| `read_project_file`, `search_project` (`pomade-crew-project`) | the first mate's reading of its group's projects |
 | `pomade-crew-browser` | a crewmate's pages in Pomade's browser |

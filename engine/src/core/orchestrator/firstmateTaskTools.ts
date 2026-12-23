@@ -22,6 +22,13 @@ import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
 import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
 import { cardMutationText } from "./cardMutationText";
 import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
+import {
+  addWaits,
+  linkOutside,
+  moveWaits,
+  outsideStartedWords,
+  splitWaits,
+} from "./outsideWaits";
 import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
 import { startedReply } from "./replyLine";
 import { RepositoryMoves } from "./repositoryMoves";
@@ -72,6 +79,7 @@ const STOP_OWNER_WORDS: Record<Exclude<CrewStopOwner, "captain" | "firstmate">, 
 export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDelegate {
   const supervisor = host.options.supervisor;
   const tasks = host.options.tasks;
+  const waits = supervisor.outsideWaits;
   /** What the card-question hold reads (./cardHeldStart). */
   const cardHold = (taskId: string) => ({
     open: supervisor.cards,
@@ -250,7 +258,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           const startSet =
             input.policies?.autonomy === true &&
             !!input.direction?.trim() &&
-            !!supervisor.mergeDirections?.enabled();
+            supervisor.directionsMerge();
           if (startSet && input.policies && input.direction) {
             // INF-15301: a direction heard from the captain may set merging by
             // itself as the task starts; its merge card is still read to hold.
@@ -276,7 +284,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             };
           } else if (
             input.policies?.autonomy !== undefined &&
-            supervisor.mergeDirections?.enabled()
+            supervisor.directionsMerge()
           ) {
             const cited = captainWordsIn(host.authority(), input.from, (from) =>
               supervisor.overrides.citedCaptainWords(record.id, from, { partOf: true }),
@@ -288,7 +296,9 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 : input.policies.autonomy !== false || input.from)
             )
               throw new TaskGraphRefusal(
-                "Not updated: the merge decision model applies standing directions at the merge offer. Enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction naming its kind with autonomy on.",
+                supervisor.namedMerges
+                  ? "Not updated: enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction that lets its kind merge on its own, with autonomy on. For a merge under a direction, name it as you settle the task."
+                  : "Not updated: the merge decision model applies standing directions at the merge offer. Enable autonomy only on the captain's explicit words for this task, from this turn or a cited task message, or before it starts from a heard direction naming its kind with autonomy on.",
               );
           }
           // A task that combines others also waits for each listed task still
@@ -297,12 +307,15 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
           // Resolve before any write. An unknown prerequisite is a tool error,
           // and two references to one task count once. INF-416 piece I: add
           // what is not linked yet; never compare the list or remove a link.
+          const { own, outside } = splitWaits(waits, input.declaredBlockers, tasks);
+          if (outside.length > 0 && record.status !== "open")
+            throw new TaskGraphRefusal(outsideStartedWords(record.key || record.id));
           const declared =
             input.declaredBlockers === undefined && combining.length === 0
               ? undefined
               : [
                   ...new Set([
-                    ...(input.declaredBlockers ?? []).map((ref) => resolve(ref).id),
+                    ...own.map((ref) => resolve(ref).id),
                     ...combining,
                   ]),
                 ];
@@ -535,7 +548,9 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 });
                 if (held) throw new TaskGraphRefusal(held);
               }
-              return changed;
+              // Last: these are in the host's record, which no rollback here reaches.
+              addWaits(waits, record.id, outside);
+              return [...changed, ...outside.map(({ name }) => `waits for ${name}`)];
             },
             () => {},
           );
@@ -930,6 +945,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
       return text;
     },
     link: (input) => {
+      const elsewhere = linkOutside(waits, tasks, input);
+      if (elsewhere) {
+        const { changed, text } = elsewhere;
+        if (!changed) return text;
+        host.asks.attach(changed.id, "link_tasks");
+        host.turn.replyFacts.app = text;
+        host.noteDelivery({
+          outcome: "action",
+          kind: "record",
+          tool: "link_tasks",
+          ref: changed.id,
+        });
+        supervisor.intake.graphChanged();
+        return text;
+      }
       const from = resolve(input.from);
       const to = resolve(input.to);
       // About both tasks even when refused; their work once the edge changes.
@@ -969,6 +999,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         : supervisor.intake.linkTasks(from.id, to.id, input.type);
       // A refusal comes back as text; only an edge that now differs took effect.
       if (linked() !== before) {
+        if (input.type === "replaced-by" && !input.remove) moveWaits(waits, from.id, to);
         host.asks.attach(to.id, "link_tasks");
         host.asks.attach(from.id, "link_tasks");
         host.turn.replyFacts.app = `${input.remove ? "Unlinked" : "Linked"} ${from.key} and ${to.key}`;

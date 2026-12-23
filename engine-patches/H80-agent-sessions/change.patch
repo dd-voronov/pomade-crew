@@ -1,3 +1,91 @@
+diff --git a/src/core/orchestrator/firstmateAgent.lane.test.ts b/src/core/orchestrator/firstmateAgent.lane.test.ts
+index e4230e168cb7696b6de983d8401ad9c1f225556c..30f60b755a3f025bee7779ab0f102134f78fd64f 100644
+--- a/src/core/orchestrator/firstmateAgent.lane.test.ts
++++ b/src/core/orchestrator/firstmateAgent.lane.test.ts
+@@ -699,6 +699,24 @@ describe("FirstmateAgent", () => {
+     expect(readFileSync(join(paths.firstmateHomeDir, "keep.txt"), "utf8")).toBe("stay\n");
+   });
+ 
++  it("starts a new conversation at the host's word and keeps the transcript and what waits", async () => {
++    const { agent, session, db, settings, paths } = setup();
++    await agent.converse("hello");
++    expect(await agent.startFresh()).toBe(false);
++    session.resolveNextPrompt();
++    await tick();
++    settings.setFirstmateClaudeSession("claude-session-1");
++    mkdirSync(paths.firstmateClaudeDir, { recursive: true });
++    const transcript = join(paths.firstmateClaudeDir, "claude-session-1.jsonl");
++    writeFileSync(transcript, "{}\n");
++    new InboxStore(db).enqueue(FIRSTMATE_RECIPIENT, "[fm-op] still waits", undefined, "agent");
++    expect(await agent.startFresh()).toBe(true);
++    expect(session.dispose).toHaveBeenCalled();
++    expect(settings.getFirstmateClaudeSession()).toBeNull();
++    expect(readFileSync(transcript, "utf8")).toBe("{}\n");
++    expect(new InboxStore(db).allFor(FIRSTMATE_RECIPIENT)).toHaveLength(1);
++  });
++
+   // INF-3948: a rule's history shows what each run found, so a promise to
+   // tell the captain can be checked run by run (INF-3926's finding 1).
+   it("keeps the closing words of the turn that handled a scheduled run in its history", async () => {
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index ca4099e8fa6389d268e55f9e4714dcad021a91f7..933a6fa532d3980cca63a46f55e0436dbe667095 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -1005,6 +1005,16 @@ export class FirstmateAgent {
+     void this.drainInbox();
+   }
+ 
++  /**
++   * The next turn begins a new conversation; what waits for the first mate
++   * stays, and so does the transcript. False in the middle of a turn.
++   */
++  async startFresh(): Promise<boolean> {
++    if (this.conversationBusy()) return false;
++    await this.seat.startFresh();
++    return true;
++  }
++
+   /** The purge control resets the rolling session (captain decision Q4). */
+   async reset(): Promise<void> {
+     this.lane.clearCoalesceTimer();
+diff --git a/src/core/orchestrator/firstmateSeat.ts b/src/core/orchestrator/firstmateSeat.ts
+index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7df884d38 100644
+--- a/src/core/orchestrator/firstmateSeat.ts
++++ b/src/core/orchestrator/firstmateSeat.ts
+@@ -261,10 +261,10 @@ export class FirstmateSeat {
+   }
+ 
+   /**
+-   * The purge (captain decision Q4): let go of the rolling session, forget
+-   * every backend's pointer and the digest, and remove the transcripts.
++   * Let go of the rolling session, every backend's pointer to it and the
++   * digest: the next turn begins a new conversation. Its transcripts stay.
+    */
+-  async forget(): Promise<void> {
++  async startFresh(): Promise<void> {
+     const session = this.session;
+     this.detach();
+     this.creating = undefined;
+@@ -276,11 +276,15 @@ export class FirstmateSeat {
+     this.options.settings.setFirstmateAntigravitySession(null);
+     // The turns the digest carries across belong to the sessions just forgotten.
+     this.options.settings.setFirstmateSeatDigest([]);
+-    // The Claude seat copies its transcript as the client exits. Wait for that
+-    // last write, then remove every Firstmate transcript directory. The
+-    // supervision session retired with S7c; a leftover transcripts dir still goes.
+-    // The client's own copies under ~/.claude/projects stay.
++    // The Claude seat copies its transcript as the client exits: wait for that last write.
+     await session?.closed().catch(() => {});
++  }
++
++  /** The purge (captain decision Q4): let go of the rolling session and remove the transcripts. */
++  async forget(): Promise<void> {
++    await this.startFresh();
++    // The supervision session retired with S7c; a leftover transcripts dir still goes.
++    // The client's own copies under ~/.claude/projects stay.
+     await Promise.all([
+       rm(this.options.paths.firstmateSessionsDir, { recursive: true, force: true }),
+       rm(this.options.paths.firstmateClaudeDir, { recursive: true, force: true }),
 diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777c0a63fff
@@ -112,10 +200,10 @@ index 0000000000000000000000000000000000000000..8f8238dbad47cc2ebf15be2bc7b98777
 +});
 diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..460c638fcfc1e2d850b297ebb622426295d84531
+index 0000000000000000000000000000000000000000..e6afecdc7a683f30a26756023436a404ce0e5af9
 --- /dev/null
 +++ b/src/crewHost/agentSessions.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,182 @@
 +import { basename } from "node:path";
 +import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
 +import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
@@ -290,6 +378,7 @@ index 0000000000000000000000000000000000000000..460c638fcfc1e2d850b297ebb6224262
 +        const id = past ?? present();
 +        return id === undefined ? null : reader.result(asTask(id), ref);
 +      },
++      fresh: () => firstmate.startFresh(),
 +      picture(past, ref) {
 +        const id = past ?? present();
 +        return id === undefined ? null : reader.picture(asTask(id), ref);
@@ -298,7 +387,7 @@ index 0000000000000000000000000000000000000000..460c638fcfc1e2d850b297ebb6224262
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec22bcbc06 100644
+index 96ce40dacd7a498306745437679208739e5bb19d..446f5132cf25d169da23e6215096d98dd462389e 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
 @@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
@@ -309,7 +398,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec
  import { tellAtWork } from "./atWork";
  import { firstStart } from "./firstStart";
  import { crewHost } from "./host";
-@@ -76,6 +77,7 @@ export const startEngine: StartEngine = async ({
+@@ -90,6 +91,7 @@ export const startEngine: StartEngine = async ({
    const unlook = events.subscribe((channel) => {
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
@@ -317,7 +406,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
      facts: () =>
-@@ -85,6 +87,16 @@ export const startEngine: StartEngine = async ({
+@@ -99,6 +101,17 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),
@@ -329,6 +418,7 @@ index db4332f7d531de252504490b95bbef04be7a75a5..008d8fda65b064951a42ed0f682661ec
 +        live: () => own.run(() => sessions.mate.live()),
 +        result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
 +        picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
++        fresh: () => own.run(() => sessions.mate.fresh()),
 +      },
 +    },
      ask: (request, args) =>

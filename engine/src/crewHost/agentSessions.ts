@@ -172,6 +172,7 @@ export function agentSessions({
         const id = past ?? present();
         return id === undefined ? null : reader.result(asTask(id), ref);
       },
+      fresh: () => firstmate.startFresh(),
       picture(past, ref) {
         const id = past ?? present();
         return id === undefined ? null : reader.picture(asTask(id), ref);

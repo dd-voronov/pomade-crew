@@ -9,7 +9,7 @@ import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 import type { Engine } from "../../engine/contract.ts";
 import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
 import type { Group } from "../../groups/api.ts";
-import { MATE_METHODS, type PastConversations } from "../../mates/api.ts";
+import { MATE_METHODS, type MateSend, type PastConversations } from "../../mates/api.ts";
 import { sessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
@@ -229,6 +229,12 @@ export function sessionView({ workspace, engineOf, engines, say }: SessionViewOp
     handlers: {
       [SESSION_METHODS.find]: async (params) => (await find(textIn(params, "session"))) as unknown as JsonValue,
       [MATE_METHODS.past]: (params) => Promise.resolve(past(textIn(params, "groupId")) as unknown as JsonValue),
+      [MATE_METHODS.fresh]: async (params) => {
+        const key = { groupId: textIn(params, "groupId"), lane: MATE_LANE };
+        const done: MateSend = (await running(key).engine.sessions.mate.fresh()) ? { status: "done" } : { status: "refused", reason: "The first mate is in the middle of a turn. Try again when it is done." };
+        if (done.status === "done") tell(nameOf(key.groupId, key.lane), key);
+        return done as unknown as JsonValue;
+      },
       [SESSION_METHODS.read]: serve((key, params) => read(key, fields(params).held === undefined ? undefined : textIn(params, "held"))),
       [SESSION_METHODS.earlier]: serve(async (key, params) => {
         const { before } = fields(params);

@@ -699,6 +699,24 @@ describe("FirstmateAgent", () => {
     expect(readFileSync(join(paths.firstmateHomeDir, "keep.txt"), "utf8")).toBe("stay\n");
   });
 
+  it("starts a new conversation at the host's word and keeps the transcript and what waits", async () => {
+    const { agent, session, db, settings, paths } = setup();
+    await agent.converse("hello");
+    expect(await agent.startFresh()).toBe(false);
+    session.resolveNextPrompt();
+    await tick();
+    settings.setFirstmateClaudeSession("claude-session-1");
+    mkdirSync(paths.firstmateClaudeDir, { recursive: true });
+    const transcript = join(paths.firstmateClaudeDir, "claude-session-1.jsonl");
+    writeFileSync(transcript, "{}\n");
+    new InboxStore(db).enqueue(FIRSTMATE_RECIPIENT, "[fm-op] still waits", undefined, "agent");
+    expect(await agent.startFresh()).toBe(true);
+    expect(session.dispose).toHaveBeenCalled();
+    expect(settings.getFirstmateClaudeSession()).toBeNull();
+    expect(readFileSync(transcript, "utf8")).toBe("{}\n");
+    expect(new InboxStore(db).allFor(FIRSTMATE_RECIPIENT)).toHaveLength(1);
+  });
+
   // INF-3948: a rule's history shows what each run found, so a promise to
   // tell the captain can be checked run by run (INF-3926's finding 1).
   it("keeps the closing words of the turn that handled a scheduled run in its history", async () => {

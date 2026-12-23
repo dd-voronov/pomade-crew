@@ -402,6 +402,17 @@ export type StartFacts =
       reasons: LeftOutReason[];
       /** The project's requirements that let it in (`LeftOut.widened`). */
       widened?: PlacementRequirements;
+    }
+  | {
+      /** A task of another crew this one waited for is done, or never will be (`HostOutsideWaits.onEnd`). */
+      kind: "outside-wait";
+      task: WakeKeyedTask;
+      /** That task, and whose it is. */
+      outside: string;
+      /** Why it will never be done. */
+      gone?: string;
+      /** It is done, and the task still needs somebody's start. */
+      waits?: boolean;
     };
 
 /** An added computer Automatic left out, as the Firstmate hears it once (INF-1456). */
@@ -690,6 +701,12 @@ export const START_WORDS: KindWords<StartFacts> = {
     // i18n-exempt: a wake served to the first mate's model
     `[fm-op] queued task ${facts.task.id} ${facts.task.key} "${facts.task.title}" was asked to run on ${facts.model}, and no computer it may run on serves it now, as far as their models could be read, so it waits instead of starting on another model. When ${facts.model} is no model's key but an everyday name that fits one placed model in models_by_intelligence_bucket better than any other, or, when no placed model fits, one off model in ${seatWords("app_state read models.offered")} better than any other, set that key with ${seatTool("update_task")} override_model_id and start_now without asking. Otherwise, as when ${facts.model} is itself a model's key, two models fit it equally or none does, ask the captain on a card whether to keep waiting for ${facts.model}, such as until they sign in to it on a computer, or to run it on another model: on their words, ${seatTool("update_task")} override_model_id names the model they choose, or clears it with an empty value so the app picks, with start_now.`,
   "computer-left-out": (facts) => renderComputerLeftOut(facts),
+  "outside-wait": ({ task, outside, gone, waits }) => {
+    const about = `task ${task.id} ${task.key} "${task.title}"`;
+    if (gone)
+      return `[fm-op] ${about} waits for ${outside}, which will not be done: ${gone} The wait stands until you remove it with ${seatTool("link_tasks")} remove. Start ${task.key} without it only if its goal still holds; otherwise change or drop it, or ask the captain on a card.`;
+    return `[fm-op] ${outside} is done, and ${about} waits for it no more. ${waits ? `${task.key} waits in the backlog for a start.` : `${task.key} starts by itself once nothing else holds it.`}`;
+  },
 };
 
 /**

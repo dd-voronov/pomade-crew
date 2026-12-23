@@ -31,7 +31,8 @@
     "engine:suite": "node scripts/engine/suite.mjs",
     "engine:build": "node scripts/engine/build.mjs",
     "engine:roundtrip": "node scripts/engine/roundtrip.mjs",
-    "engine:holds": "node scripts/engine/holds.mjs"
+    "engine:holds": "node scripts/engine/holds.mjs",
+    "engine:cuts": "node scripts/engine/cuts.mjs"
   },
   "dependencies": {
     "pomade-kit": "github:dd-voronov/pomade-kit#a89013cdbb95f431382be9d3d8e3ed42f7acd5a5",

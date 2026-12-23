@@ -58,7 +58,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `state.get`, `state.set`, `state.changed` | the settings, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | UI | `apps.call` of `pomade-agents`: `roster.options`, and `limits.list` for the agents on the crew's own account; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
-| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed` and `runbooks.changed` | Crew's API and its events | none |
+| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed`, `runbooks.changed` and `work.changed` | Crew's API and its events | none |
 | backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, whether an agent is at work in the folder of a project without git, and what a crewmate does now, also every 30 seconds for its times | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in; the groups and their projects | `project.read` |
 | backend | `project.created`, `project.updated`, `project.renamed`, `project.removed` | the groups are read again ([modules/groups](modules/groups.md)) | none |
@@ -557,6 +557,12 @@ project's repository, and only then removes the copy and the branch (patch `H29-
 untracked files). When it can't be kept, the copy stays. `work.kept` lists what a group's projects hold, and
 `work.bringBack` makes a branch `crew-kept/<key>` of it (`src/backend/engine/keptWork.ts`). Files git ignores are not kept.
 
+- **On the screen** (`src/ui/mate/KeptWork.tsx`): a discarded task's popup says that its work is kept, and the Group popup lists all
+  of it. "Bring it back" is `work.bringBack`; then the line names the branch and copies the name. Asked again, the method answers the
+  same branch, and a refusal is said beside the button. A project that can't be read is named, never passed over.
+- **`work.changed`** tells the screens when to ask again: after work was brought back, and at each line the engine writes on a closed
+  task (`closedTaskNews.ts`), since it closes a task first and saves its work after that.
+
 ### The read-only lock
 
 A project is read-only while its access says so (`projectAccess.ts`): the Owner set it, or it has no git and was not opened. A
@@ -573,7 +579,8 @@ project is in one group, so the choice holds for that group. `src/backend/engine
 A program with a sandbox of its own, such as a browser, Electron or a Swift build, does not start inside another. For a project whose
 checks need one the Owner sets `runsBrowsers`: its commands run without the sandbox, and `folderChanges.ts` compares the read-only
 folders before and after each turn there, and names what differs on a card. It can't tell who changed a file. `work.projects` reads
-the choices and `work.choose` sets them; they are files in `Apps/pomade-crew/access/`. The sandbox stops mistakes, not an agent
+the choices and `work.choose` sets them; they are files in `Apps/pomade-crew/access/`. In the Group popup it is a tick under each project that is open for work, while the group has a read-only
+one (`src/ui/mate/BrowserTick.tsx`); a press that is refused puts the tick back and says why. The sandbox stops mistakes, not an agent
 that has another program, one already running, write for it.
 
 ### Packages and build

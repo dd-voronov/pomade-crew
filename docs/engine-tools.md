@@ -1,0 +1,74 @@
+# The engine's tools, and who has them
+
+The tools Infinitary's engine gives Crew's agents in sessions of their own. A crewmate calls most of its tools as
+commands of its shell (`pomade-crew-task report`); the first mate calls them by name. What Crew leaves out, part by part
+with the reason, is the list in `src/engine/leftOut.ts`; the engine takes it away where it puts an agent's tools
+together (patch `H42`). Tests hold this page and every text an agent reads to that list.
+
+## Tools
+
+| Tool | Who has it | What it does |
+|---|---|---|
+| `emit_card` | everyone | puts up a card or changes it |
+| `close_card` | everyone | takes its own card down |
+| `tasks` | everyone but a reader | reads the group's tasks |
+| `knowledge` | everyone but a reader | searches what the group knows |
+| `record_knowledge` | everyone but a reader | records a finding |
+| `spawn_crewmate` | first mate | starts a crewmate |
+| `steer_crewmate` | first mate | sends a crewmate a message |
+| `interrupt_crewmate` | first mate | stops a crewmate's turn |
+| `settle_task` | first mate | merges, discards or closes a task's work |
+| `crew_status` | first mate | reads how the crew's work stands |
+| `create_task` | first mate | files a task |
+| `update_task` | first mate | changes a task, starts it or holds it |
+| `link_tasks` | first mate | links tasks that wait on each other |
+| `open_work` | first mate | reads what is still open |
+| `locate_project` | first mate | finds a project's folder on this Mac |
+| `schedule_prompt` | first mate | sets a reminder or a repeated check |
+| `cancel_schedule` | first mate | ends one |
+| `supervision_log` | first mate | reads what the engine noticed about the crew |
+| `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
+| `flag_duplicate` | first mate | notes a card that asked again |
+| `correction_case` | first mate | handles an answer that was flagged as corrected |
+| `app_state` | first mate | reads the group's settings, runbooks and usage |
+| `app_change` | first mate | changes a project, a direction, a runbook, a model |
+| `read_more` | first mate | reads the rest of a long answer |
+| `report` | crewmate | hands over its work |
+| `reply` | crewmate | answers in its card's thread |
+| `note_progress` | crewmate | says where it is, against its plan |
+| `file_followup` | crewmate | files what it found on the side |
+| `revise_required_action` | crewmate | changes a step it asked the Owner for |
+| `start_program` | crewmate of a project, not a reader | starts a script that hands out work |
+| `prepare_change` | crewmate with a change | writes what its change is about |
+| `show_merge_card` | crewmate with a change | puts up its merge card |
+| `open_change` | crewmate with a pull request | opens the pull request |
+| `check_change` | crewmate with a pull request | reads its checks and reviews |
+| `read_workflow` | crewmate with a pull request | reads a run on GitHub |
+| `download_artifact` | crewmate with a pull request | takes a file from a run |
+| `github_read` | crewmate | reads where its project lives |
+| `github_write` | crewmate | writes there; what needs the Owner's yes waits on a card |
+| `web_read` | a reader of strangers' words | reads a public page |
+| `web_search` | crewmate, when a source of web search is on | searches the web |
+| `generate_image` | crewmate, when a source of pictures is on | makes a picture |
+
+A reader is a crewmate whose task reads what strangers wrote. It has no shell: its commands run through one tool,
+`app_command`, which also carries a first mate's when its tools are commands.
+
+## Commands of a crewmate's shell
+
+| Command | Who has it | What it does |
+|---|---|---|
+| `pomade-crew-task` | crewmate | its report, progress, follow-ups and programs; the tasks |
+| `pomade-crew-card` | crewmate | its cards |
+| `pomade-crew-change` | crewmate with a change | its merge card and its pull request |
+| `pomade-crew-forge` | crewmate | where its project lives |
+| `pomade-crew-knowledge` | crewmate | what the group knows |
+| `pomade-crew-load` | crewmate, when this Mac's load is measured | takes its turn for a heavy run |
+| `pomade-crew-stops` | crewmate | says how to stop what it leaves running |
+
+## Named already, and not there yet
+
+| Name | Comes with |
+|---|---|
+| `read_project_file`, `search_project` (`pomade-crew-project`) | the first mate's reading of its group's projects |
+| `pomade-crew-browser` | a crewmate's pages in Pomade's browser |

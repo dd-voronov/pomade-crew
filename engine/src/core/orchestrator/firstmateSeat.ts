@@ -676,7 +676,7 @@ export class FirstmateSeat {
         backendForProvider(model.provider) !== backendForProvider(seat.provider))
     ) {
       flagship?.record("pinned", accountId ?? null, [
-        `the captain picked ${this.providerNameOf(model.provider)} (${model.id}) in Settings`,
+        `the captain picked ${this.providerNameOf(model.provider)} (${model.id})`,
       ]);
       this.pendingMove = {
         from: { provider: this.providerNameOf(seat.provider), model: seat.model },

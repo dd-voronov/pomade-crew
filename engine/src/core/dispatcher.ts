@@ -848,7 +848,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       }
       const record = services.tasks.get(page.taskId);
       const repo = record?.repoId ? services.repos.get(record.repoId) : undefined;
-      if (!repo) return { refusal: "This page's project is no longer in Settings → Projects." };
+      if (!repo) return { refusal: "This page's project is no longer on the list." };
       const found = projectPageFile(repo.path, page.path);
       if ("refusal" in found) return { refusal: found.refusal };
       if (services.browserDisabled?.(page.taskId)) return { refusal: browserPolicyResult().text };

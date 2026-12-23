@@ -86,5 +86,21 @@
     "upstream": "            runs_on_ask: Type.Optional(Type.String()),\n",
     "crew": "",
     "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/planCritiqueWords.ts"
+    ],
+    "upstream": ", or copy single files with infinitary-files-axi when it is on another computer.",
+    "crew": ".",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/appTools.ts"
+    ],
+    "upstream": "For project-settings, project-runs-on and project-move,",
+    "crew": "For project-settings and project-move,",
+    "reason": "Crew works on this Mac alone."
   }
 ]

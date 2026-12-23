@@ -699,7 +699,7 @@ export class ProjectRunbooks {
       (await runbookTreeAt(repo.path, commit, named.folder)) !== asked.tree
     )
       // i18n-exempt: a feed line's reason in the core's words, as the installer's are
-      throw new Error("its card was out of date. Turn it on again in Settings.");
+      throw new Error("its card was out of date. Turn it on again.");
     const { tree } = asked;
     const kept = await this.keep(repo, named.folder, tree, asked.panels);
     if ("error" in kept) {

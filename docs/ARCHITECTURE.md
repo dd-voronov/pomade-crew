@@ -152,13 +152,15 @@ message ends that. `restartHolds.ts` in `src/backend/engine/` decides what waits
 
 ### How the tree is made
 
-Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always the same, in three steps.
+Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always the same, in four steps.
 
 1. **Files** from a checkout of Infinitary beside Crew's, at the pin: `scripts/engine/taken.mjs`, and for single files its tests
    read, `taken-for-tests.txt`.
-2. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
+2. **Exceptions**: `engine-exceptions/<topic>.json`, sentences that name what Crew leaves out or that Crew says otherwise. Each
+   is Infinitary's text (`upstream`), Crew's (`crew`), the files that hold it and a `reason`.
+3. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
    (`src/process/wordMap.ts`) and a few of the engine's own (`scripts/engine/engineWords.ts`). Tests are included.
-3. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
+4. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
    that says what, why, and which of Infinitary's files. There is no list of them, so branches that add patches merge.
 
 Some words stay Infinitary's because another program holds them too, such as what a phone's letters are sealed with; a changed
@@ -172,6 +174,12 @@ npm run engine:patch -- H14-directions   # writes the edit into that patch, new 
 # fill in engine-patches/H14-directions/README.md
 npm run engine:check
 ```
+
+A sentence is an exception and not a patch, because an exception is found by its own words: it survives a newer Infinitary that
+moves it, reorders its list or changes the lines around it, where a patch would no longer apply. When the sentence itself
+changed, `engine:take` stops and names the exception with its reason. An exception's text passes the word map after it, so
+it says Infinitary where Crew's name should stand. A test of Infinitary's that quotes the sentence is one of its `files`, or has an
+exception of its own. To change one: edit the JSON, with every edit of `engine/` saved in a patch, then `npm run engine:take -- --force`.
 
 One patch at a time: what is edited and in no patch goes into the one named. After a merge, `npm run engine:take -- --force`
 makes the tree again from all patches. If one does not apply, `npm run engine:refit -- <patch>` lays it over the others as far as it
@@ -187,6 +195,11 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
+- `leftOut` is Crew's list of the tools, commands, actions of the app, reads and built-in runbooks the engine doesn't offer
+  (`src/engine/leftOut.ts`, with the reason for each part; patch `H42`). The engine takes them away at the one place where an
+  agent's tools are put together. What stays, and who has it: [engine-tools.md](engine-tools.md). Two tests keep the texts to it:
+  `engine/src/crewHost/leftOut.test.ts` reads each kind of agent's texts as it is given them, `src/engine/leftOut.test.ts` every string of
+  the engine, refusals and wakes too.
 - Several cores share one process, each with its own values (patch `H49`).
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
   gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and

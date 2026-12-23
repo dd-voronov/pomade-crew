@@ -39,6 +39,7 @@ export const LEFT_OUT_PARTS = {
   panels: {
     why: "Crew's screens take no panels and no plugins, and it has no personal workspace to build them in. A lesson ends in a panel.",
     tools: ["personalize", "install_plugin", "lint_panel", "place_panel", "capture_panel"],
+    commands: ["pomade-crew-panel"],
     fields: { spawn_crewmate: ["personal_ui"] },
     runbooks: ["lessons"],
     actions: ["panel", "panel-remove", "panel-collapse", "plugin-consent", "panels-switch", "panel-retry", "panel-ask-again"],

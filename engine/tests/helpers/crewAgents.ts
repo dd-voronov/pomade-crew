@@ -7,10 +7,18 @@ import { type BridgeToolSpec, appToolAxi } from "../../src/core/axi/appToolComma
 import { APP_TOOL_COMMANDS, isBridgedAppTool } from "../../src/core/axi/appToolRegistry";
 import { withAppToolWords } from "../../src/core/axi/appToolWords";
 import { offeredNames } from "../../src/core/leftOut";
+import { IntegrationSettingsStore, IntegrationsService } from "../../src/core/integrations";
+import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
+import type { Scheduler } from "../../src/core/orchestrator/scheduler";
 import { appReadList } from "../../src/core/pi/appReads";
+import type { ModelRuntime } from "../../src/core/pi/types";
+import { ShellPreferencesService } from "../../src/core/preferences/shellPreferences";
 import { FIRSTMATE_GUIDES } from "../../src/core/prompts/firstmateGuides";
-import type { SessionSpec } from "../../src/core/session/session";
+import type { SessionBinding, SessionSpec } from "../../src/core/session/session";
 import type { BoundTool } from "../../src/core/session/tools";
+import { InboxStore } from "../../src/core/storage/inboxStore";
+import { SettingsStore } from "../../src/core/storage/settingsStore";
+import type { RepoRegistry } from "../../src/core/workspace/repoRegistry";
 import { seedProject } from "../../src/core/workspace/seedProject";
 import {
   bundledRunbooks,
@@ -19,8 +27,8 @@ import {
   type SetupExtras,
   setup as crewSetup,
 } from "./crewHarness";
-import { fakeBinding } from "./fakeSession";
-import { setup as firstmateSetup } from "./firstmateHarness";
+import { createTrackedAgent, fakeSession, seatFactory } from "./firstmateHarness";
+import { toolsCrew } from "./firstmateTools";
 import { scratchDir } from "./scratchDirs";
 
 /** What one agent is given: every text it reads, by where it stands, and the names of what it can call. */
@@ -55,9 +63,57 @@ async function commandHelp(tools: readonly BoundTool[]): Promise<string> {
 
 /** The first mate as the core serves it, with every side of the host there that Crew has. */
 export async function servedFirstmate(commands: boolean): Promise<Served> {
-  const { agent, specs, session } = firstmateSetup({
+  const { paths, db, repos, supervisor, tasks } = toolsCrew();
+  const settings = new SettingsStore(db);
+  const session = fakeSession();
+  const specs: SessionSpec[] = [];
+  const agent = createTrackedAgent({
+    paths,
+    inbox: new InboxStore(db),
+    settings,
     ...(commands ? { appToolCommands: () => true } : {}),
-    seedTasks: [],
+    modelRuntime: {} as ModelRuntime,
+    availableModels: () => [{ provider: "fm-mock", id: "mock-1" }],
+    quotaModels: () => undefined,
+    quotaLine: () => "",
+    repos,
+    supervisor,
+    tasks,
+    knowledge: new KnowledgeService({
+      projects: { get: (id) => repos.get(id), list: () => repos.list() },
+    }),
+    runbooks: bundledRunbooks(),
+    scheduler: { list: () => [], rules: () => [] } as unknown as Scheduler,
+    supervisionLog: () => [],
+    flagMissedEscalation: ({ taskId }) => ({ status: "no-outcome", taskId }),
+    flagDuplicate: (input) => supervisor.flagDuplicate(input),
+    broadcastEvent: () => {},
+    selfSourceDir: join(paths.userData, "self-source"),
+    // What the core gives it all the same, and Crew leaves out.
+    integrations: new IntegrationsService({
+      bindings: [],
+      store: new IntegrationSettingsStore(paths.integrationsDir),
+    }),
+    secretAsks: {
+      ask: async (input) => ({ ask: input.id, state: "waiting" }),
+      cancel: () => false,
+    },
+    sayOnCall: () => ({ text: "" }) as never,
+    personalize: {
+      preferences: new ShellPreferencesService(settings, () => {}),
+      personal: () => ({ extensions: [] }),
+      removePersonal: async () => ({ removed: false, committed: false }),
+      uninstallPlugin: async () => ({ removed: false }),
+      personalWorkspaceDir: join(paths.userData, "fleet", "personal"),
+      gates: () => ({ knowledge: true }),
+    },
+    installPlugin: async () => "",
+    seats: {
+      pi: seatFactory("pi", async (spec) => {
+        specs.push(spec);
+        return session;
+      }),
+    },
   });
   void agent.converse("How is the import going?");
   await vi.waitFor(() => {
@@ -78,7 +134,9 @@ export async function servedFirstmate(commands: boolean): Promise<Served> {
       texts[`action ${name}`] = `${action.lineOn?.("darwin") ?? action.line}\n${JSON.stringify(action.value.toJSONSchema())}`;
     }
   });
-  return { who: `first mate with ${commands ? "commands" : "tools"}`, texts, tools: spec.tools.map(({ name }) => name), commands: [] };
+  // The one tool that carries its commands names each by the tool behind it.
+  const tools = commands ? (await servedFirstmate(false)).tools : spec.tools.map(({ name }) => name);
+  return { who: `first mate with ${commands ? "commands" : "tools"}`, texts, tools, commands: [] };
 }
 
 /** The files of the built-in runbooks the host offers, as their readers open them. */
@@ -95,12 +153,18 @@ export function servedRunbooks(): Record<string, string> {
 export type CrewState = {
   name: string;
   shape?: Record<string, unknown>;
-  delivery?: "local" | "direct-pr" | "queue-pr";
+  delivery?: "local-only" | "direct-pr" | "queue-pr";
   /** Without a project of its own. */
   alone?: true;
   readOnly?: true;
   commands?: boolean;
   extras?: Partial<SetupExtras>;
+};
+
+const unreached = {
+  list: async () => [],
+  show: async () => ({ refused: true, text: "" }),
+  call: async () => ({ text: "" }),
 };
 
 /** One crewmate, from its commission to its first turn. */
@@ -109,12 +173,33 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
   const shell = { env: {}, path: [] };
   const h = crewSetup(crewmate, {
     alsoServes: ["claude"],
-    bind: async (accountId) => ({ backend: "claude", accountId: accountId ?? "acct" }) as ReturnType<typeof fakeBinding>,
+    bind: async (accountId: string | null): Promise<SessionBinding> => ({
+      backend: "claude",
+      accountId: accountId ?? "acct",
+    }),
     taskCommands: { grant: () => shell, grantAppTools: () => shell },
     appToolCommands: () => state.commands === true,
     runbooks: bundledRunbooks(),
     githubRead: async () => "",
     githubWrite: async () => "",
+    webRead: async () => "",
+    openChange: async () => "",
+    prepareChange: async () => "",
+    mergeCardSteps: async () => undefined,
+    checkChange: async () => "",
+    readWorkflow: async () => "",
+    downloadArtifact: async () => "",
+    knowledge: (repos: RepoRegistry) =>
+      new KnowledgeService({
+        projects: { get: (id) => repos.get(id), list: () => repos.list() },
+      }),
+    programProcess: {
+      spawn: () => {
+        throw new Error("no program is started here");
+      },
+    },
+    // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
+    integrations: { forTask: () => unreached, forReader: () => unreached },
     ...state.extras,
   } as unknown as SetupExtras);
   if (!state.alone)
@@ -123,7 +208,7 @@ export async function servedCrewmate(state: CrewState): Promise<Served> {
       name: "QuizLab",
       path: scratchDir("crew-agents-"),
       origin: "https://github.com/nora/quizlab.git",
-      delivery: state.delivery ?? "local",
+      delivery: state.delivery ?? "local-only",
     });
   await h.supervisor.intake.commission({
     title: "Keep the answers",

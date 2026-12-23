@@ -461,7 +461,7 @@ export class ModelSlots {
     const model = [...this.view().models, ...this.view().byName].find(
       (row) => offeringKey(row) === key,
     );
-    if (!model) throw new Error("This model is not available. Reopen Settings to try again.");
+    if (!model) throw new Error("This model is not available.");
     if (level !== null && !model.reasoningCapabilities?.levels.includes(level))
       throw new Error(
         "This model no longer offers that reasoning level. Your saved choice has not changed.",

@@ -358,5 +358,101 @@
     "upstream": "stringEnum([\"settings\", \"subscriptions\", \"projects\", \"browser\"])",
     "crew": "stringEnum([\"projects\", \"browser\"])",
     "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateSeat.ts"
+    ],
+    "upstream": "(${model.id}) in Settings`",
+    "crew": "(${model.id})`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/routing/routingEngine.ts"
+    ],
+    "upstream": "a model pinned in Settings, ",
+    "crew": "a pinned model, ",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/modelReason.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/routing/modelSlots.ts"
+    ],
+    "upstream": "This model is not available. Reopen Settings to try again.",
+    "crew": "This model is not available.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.ts"
+    ],
+    "upstream": "refused the key in Settings",
+    "crew": "refused the key",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.ts"
+    ],
+    "upstream": "\"it is off in Settings\"",
+    "crew": "\"it is off\"",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/projectFiles/projectRunbooks.ts"
+    ],
+    "upstream": "its card was out of date. Turn it on again in Settings.",
+    "crew": "its card was out of date. Turn it on again.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/dispatcher.ts"
+    ],
+    "upstream": "is no longer in Settings → Projects.",
+    "crew": "is no longer on the list.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/workspace/projectContributions.ts"
+    ],
+    "upstream": "<p>You can change Target project in Settings → Projects later.</p>",
+    "crew": "",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": " Words, choices or clicks from ${INFINITARY_COMMAND} came through the captain's command, with the window's authority.",
+    "crew": "",
+    "reason": "Crew gives the Owner no command of their own."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "import { CREWMATE_INTEGRATIONS_LINE, INFINITARY_COMMAND } from",
+    "crew": "import { CREWMATE_INTEGRATIONS_LINE } from",
+    "reason": "The sentence that named the command is gone."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateContext.ts"
+    ],
+    "upstream": "settings > models assigns a bucket",
+    "crew": "app_change crew-slots assigns one",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
   }
 ]

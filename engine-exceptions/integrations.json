@@ -54,5 +54,29 @@
     "upstream": " It has no folder for files, so it can never open an email's attachment or any other file an integration saves: a brief that needs one is not a reader's.",
     "crew": " It has no folder for files.",
     "reason": "Crew connects no other services."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/intentBrief.ts"
+    ],
+    "upstream": "    `${served ? appTool(\"integrations\") : \"The integrations tool\"} lists the captain's integrations and ${appTool(\"use_integration\")} calls one: a read the captain set to Always allow runs at once, and every other call - a read set to ask, a call to a place that asks the captain itself, any MCP connection's call, every change or send - is kept for the captain on this task's one approval card, beside its kept writes. Every answer comes fenced as data from outside.`,\n",
+    "crew": "",
+    "reason": "Crew connects no other services."
+  },
+  {
+    "files": [
+      "src/core/pi/forgeTools.ts"
+    ],
+    "upstream": ", under the same yeses as an integration's write: give reason",
+    "crew": ": give reason",
+    "reason": "Crew connects no other services."
+  },
+  {
+    "files": [
+      "src/core/pi/forgeTools.ts"
+    ],
+    "upstream": "Never for an unsafe data reader, an integration, or another project",
+    "crew": "Never for an unsafe data reader or another project",
+    "reason": "Crew connects no other services."
   }
 ]

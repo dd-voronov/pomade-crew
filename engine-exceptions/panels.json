@@ -78,5 +78,21 @@
     "upstream": " Personal workspace settings stay fixed; keys",
     "crew": " Keys",
     "reason": "Crew has no personal workspace."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/unknownRepoRefusal.ts"
+    ],
+    "upstream": ", the personal workspace, not in any project.",
+    "crew": ", not in any project.",
+    "reason": "Crew has no personal workspace."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": " while the card is open, as a custom panel's manifest names it.",
+    "crew": " while the card is open.",
+    "reason": "Crew has no panels."
   }
 ]

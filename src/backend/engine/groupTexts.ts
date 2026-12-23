@@ -4,13 +4,16 @@
 import { join } from "node:path";
 
 import type { EngineTexts } from "../../engine/contract.ts";
+import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 
 /** The first mate reads the document again after each fold and each edit, so a long one costs often. */
 export const DOCUMENT_MAX = 24_000;
 
 const FOR_FIRSTMATE =
-  "GROUP.md, the document of the group you run: what it is for, its projects, how they depend on each other, what is agreed for all of them. Every crewmate finds it in its brief. It is the captain's: never have it edited on your own; to change it, show them the new wording. It replaces every earlier copy, also one a summary quotes.";
+  `GROUP.md, the document of the group you run: what it is for, its projects, how they depend on each other, what is agreed for all of them. Every crewmate finds it in its brief. It is the captain's: never have it edited on your own. To change it, put up a card that shows each change in a <figure data-inf-wording>: <blockquote data-inf-before> with the wording in force, copied exactly, or none when the passage is new, and <blockquote data-inf-after> with the new one, plain text in both. Give the action that says yes the id ${GROUP_DOCUMENT_BUTTON} and no effect: when the captain presses it, the app writes what the card shows and tells you. This document replaces every earlier copy, also one a summary quotes.`;
+const otherGroups = (names: readonly string[]): string =>
+  `The captain's other groups, each with a first mate of its own: ${names.join(", ")}. Their tasks, cards and directions are not yours, and you do not see them. A task of yours can wait for one of theirs: name it by its key and its group, such as "KEY-12 of ${names[0]}", in blocked_by, or in link_tasks from with type blocks. It starts once theirs is done, and you hear when it is done or never will be. No task of theirs is yours to change.`;
 const FOR_CREWMATE = "GROUP.md, the document of the group your project is in: what the group is for, how its projects depend on each other, what is agreed for all of them. It holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.";
 
 const count = (chars: number): string => chars.toLocaleString("en-US");
@@ -28,10 +31,12 @@ export type GroupTextsOptions = {
   workspace: string;
   documents: Pick<GroupDocuments, "read">;
   groupId: string;
+  /** The names of the other top-level groups. */
+  others: () => readonly string[];
   say: (words: string) => void;
 };
 
-export function groupTexts({ workspace, documents, groupId, say }: GroupTextsOptions): EngineTexts {
+export function groupTexts({ workspace, documents, groupId, others, say }: GroupTextsOptions): EngineTexts {
   let unread = "";
   const document = (): string | undefined => {
     try {
@@ -50,5 +55,9 @@ export function groupTexts({ workspace, documents, groupId, say }: GroupTextsOpt
     const text = document();
     return text === undefined ? undefined : `${words}\n\n${text}`;
   };
-  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE) }), crewmate: () => under(FOR_CREWMATE) };
+  const elsewhere = (): string | undefined => {
+    const names = others();
+    return names.length > 0 ? otherGroups(names) : undefined;
+  };
+  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE), other_groups: elsewhere() }), crewmate: () => under(FOR_CREWMATE) };
 }

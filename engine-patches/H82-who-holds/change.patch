@@ -1,0 +1,137 @@
+diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
+index 988b4f3b1a00e64dc3cf986f43b40385e8be4220..98bf381949f9290aae7bbd4e2a4f541bb1c1b5ae 100644
+--- a/src/core/orchestrator/crewFacts.ts
++++ b/src/core/orchestrator/crewFacts.ts
+@@ -1214,6 +1214,13 @@ export class CrewFacts {
+       .map((task) => this.core.options.tasks.get(task.id)?.deviceId ?? null);
+   }
+ 
++  /** The tasks `clientWorkDevices` counts, by id. */
++  clientWorkTasks(): string[] {
++    return [...this.core.tasks.values()]
++      .filter((task) => task.session && (task.clientJobs ?? 0) > 0)
++      .map(({ id }) => id);
++  }
++
+   /** When the crewmate's running turn began; null while none runs (the Crewmate tab's clock). */
+   turnStartedAt(taskId: string): number | null {
+     const task = this.core.tasks.get(taskId);
+diff --git a/src/core/orchestrator/settleLocks.ts b/src/core/orchestrator/settleLocks.ts
+index b3b4d765eee42586515adc32f4fa4245e687ebef..f6297c4d4faafe625ca1f4a4b83923f6196a862c 100644
+--- a/src/core/orchestrator/settleLocks.ts
++++ b/src/core/orchestrator/settleLocks.ts
+@@ -24,6 +24,13 @@ export class SettleLocks {
+     return this.leases.get(taskId)?.label;
+   }
+ 
++  /** The tasks whose merge is under way; one that waits for its crewmate's turn to end is not yet. */
++  merging(): string[] {
++    return [...this.leases]
++      .filter(([, { label, phase }]) => (label === "merge-pr" || label === "land") && phase !== "waiting")
++      .map(([taskId]) => taskId);
++  }
++
+   /** Take the task's one settle; the caller has read that nothing holds it. */
+   claim(taskId: string, label: string): SettleLease {
+     if (this.leases.has(taskId)) throw new Error(`Task ${taskId} is already being settled.`);
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..fdcdc037b7d41ea5cdd8a5e12e6d3631e3a1082f 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -10,6 +10,7 @@ import { agentSessions } from "./agentSessions";
+ import { tellAtWork } from "./atWork";
+ import { closedCards } from "./closedCards";
+ import { firstStart } from "./firstStart";
++import { holdingNow } from "./holding";
+ import { crewHost } from "./host";
+ import { crewLimits, loginReplaced } from "./limits";
+ import { crewModels } from "./models";
+@@ -122,6 +123,7 @@ export const startEngine: StartEngine = async ({
+           .length,
+         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
+       })),
++    holding: () => own.run(() => holdingNow(core)),
+     sessions: {
+       all: () => own.run(() => sessions.all()),
+       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
+diff --git a/src/crewHost/holding.test.ts b/src/crewHost/holding.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..190217c54e9d0a635267a004b0fca0179fb6f344
+--- /dev/null
++++ b/src/crewHost/holding.test.ts
+@@ -0,0 +1,51 @@
++import type { Core } from "@core/index";
++import { SettleLocks } from "@core/orchestrator/settleLocks";
++import { expect, it } from "vitest";
++import { holdingNow } from "./holding";
++
++it("names who works, whose command goes on and whose merge is landing, and not a merge that waits", async () => {
++  const runtime = new Map([["turn", "running"]]);
++  const host = {
++    runtimeState: (id: string) => runtime.get(id),
++    tasks: { delivery: { setPendingSettle: () => {} } },
++    cards: { releaseMerged: () => {} },
++  };
++  const locks = new SettleLocks(host as never);
++  const services = {
++    tasks: {
++      listActive: () => [
++        { id: "turn", activity: "running" },
++        { id: "opens", activity: "starting" },
++        { id: "rests", activity: "idle" },
++      ],
++    },
++    firstmate: { isBusy: () => true },
++    jobs: {
++      runningByOwner: () =>
++        new Map([
++          ["builds", 1],
++          ["firstmate", 2],
++        ]),
++    },
++    supervisor: { facts: { clientWorkTasks: () => ["builds", "serves"] }, settling: { locks } },
++  };
++  const now = () => holdingNow({ services } as unknown as Core);
++  expect(now()).toEqual({
++    turns: ["turn", "opens"],
++    commands: ["builds", "serves"],
++    merging: [],
++    firstmate: true,
++  });
++
++  const lands = locks.claim("lands", "land");
++  locks.claim("asks", "merge-pr").sent();
++  locks.claim("drops", "discard");
++  const waits = locks.claim("turn", "land");
++  const ended = waits.waitForTurnEnd({} as never);
++  expect(now().merging).toEqual(["lands", "asks"]);
++  runtime.delete("turn");
++  locks.turnEnded("turn");
++  await ended;
++  lands.release();
++  expect(now().merging).toEqual(["asks", "turn"]);
++});
+diff --git a/src/crewHost/holding.ts b/src/crewHost/holding.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f2dddec8aff5a61a40999a569d4ac3e21cdfdca
+--- /dev/null
++++ b/src/crewHost/holding.ts
+@@ -0,0 +1,18 @@
++import type { Core } from "@core/index";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import type { EngineHolding } from "../../../src/engine/contract";
++
++/** What of the crew may not be cut off now, read this moment. */
++export function holdingNow({ services }: Pick<Core, "services">): EngineHolding {
++  const { tasks, firstmate, supervisor, jobs } = services;
++  const jobsOf = [...jobs.runningByOwner().keys()].filter((owner) => owner !== FIRSTMATE_SESSION_ID);
++  return {
++    turns: tasks
++      .listActive()
++      .filter(({ activity }) => activity === "starting" || activity === "running")
++      .map(({ id }) => id),
++    commands: [...new Set([...jobsOf, ...supervisor.facts.clientWorkTasks()])],
++    merging: supervisor.settling.locks.merging(),
++    firstmate: firstmate.isBusy(),
++  };
++}

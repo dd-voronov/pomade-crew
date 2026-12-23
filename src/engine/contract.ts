@@ -257,6 +257,18 @@ export type EngineAtWork = {
   background: boolean;
 };
 
+/** What of a group's crew a change of the way it works would cut off, by the tasks' ids. */
+export type EngineHolding = {
+  /** Its crewmate is in mid-turn, one that ends its turn after Pause too. */
+  turns: string[];
+  /** A command of its crewmate's goes on, also between turns. */
+  commands: string[];
+  /** Its merge is landing; one that waits for checks, a queue or an answer is not. */
+  merging: string[];
+  /** The first mate is in mid-turn. */
+  firstmate: boolean;
+};
+
 /** What Crew adds to the looks that keep a waiting crewmate's cache warm. */
 export type EngineLooks = {
   /** Also while it waits for the Owner's answer. */
@@ -525,6 +537,8 @@ export type EngineRecords = {
 
 export type Engine = {
   facts: () => EngineFacts;
+  /** Read this moment, with no wait in between. */
+  holding: () => EngineHolding;
   records: EngineRecords;
   /** The group's task of this id or key. */
   task: (ref: string) => EngineTask | undefined;

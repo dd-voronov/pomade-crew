@@ -3,7 +3,7 @@ import { type ReactElement, type ReactNode, useId, useState } from "react";
 import type { AccountState } from "../../engine/api";
 import { Button } from "../core/Button";
 import { useNow } from "../core/useNow";
-import { limitWords, planWords, stopWords } from "./accountWords";
+import { failedWords, limitWords, planWords, stopWords } from "./accountWords";
 import crew from "./Crewmates.module.css";
 import page from "./SettingsPage.module.css";
 import styles from "./SignIn.module.css";
@@ -205,7 +205,7 @@ function Steps({ link, sent, refused, isSigningIn, onOpen, onCode, onNewCode, on
         </form>
         {refused !== undefined && (
           <p role="alert" id={alert}>
-            Claude did not take this code. A code works once, for a few minutes.
+            {failedWords(refused)}
             <small>Claude Code says: {refused}</small>
           </p>
         )}

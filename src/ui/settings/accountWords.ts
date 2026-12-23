@@ -38,3 +38,7 @@ export function limitWords(limits: readonly AccountLimitState[], now: number): {
 
 export const stopWords = (crewmates: number): string =>
   crewmates === 0 ? "The crew then waits until you sign in again." : crewmates === 1 ? "1 crewmate stops at once. Its work is kept." : `${crewmates} crewmates stop at once. Their work is kept.`;
+
+/** Why a sign-in failed once the code was given. Only Claude Code's own words tell a bad code from, say, a lost network. */
+export const failedWords = (said: string): string =>
+  /\b(invalid|expired)\b/i.test(said) ? "Claude did not take this code. A code works once, for a few minutes." : "The sign-in did not work. Get a new code and try again.";

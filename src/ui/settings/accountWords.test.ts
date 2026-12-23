@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AccountLimitState } from "../../engine/api";
-import { limitWords, planWords, stopWords } from "./accountWords";
+import { failedWords, limitWords, planWords, stopWords } from "./accountWords";
 
 const NOW = new Date(2026, 11, 22, 12).getTime();
 const at = (day: number, hour: number): number => new Date(2026, 11, day, hour).getTime();
@@ -36,5 +36,10 @@ describe("the crew's account in words", () => {
 
   it("counts who stops at a sign-out", () => {
     expect([0, 1, 5].map(stopWords)).toEqual(["The crew then waits until you sign in again.", "1 crewmate stops at once. Its work is kept.", "5 crewmates stop at once. Their work is kept."]);
+  });
+
+  it("blames the code only when Claude Code does", () => {
+    expect(failedWords("OAuth error: Invalid code.")).toContain("did not take this code");
+    expect(failedWords("OAuth error: getaddrinfo ENOTFOUND")).toBe("The sign-in did not work. Get a new code and try again.");
   });
 });

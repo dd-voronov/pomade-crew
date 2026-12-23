@@ -22,8 +22,8 @@ import { groupTexts } from "./groupTexts.ts";
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
 
-/** Pomade ends a backend three seconds after it asked it to stop. */
-const STOP_WITHIN_MS = 2500;
+/** Less than the manifest's `stopGraceMs`, after which Pomade ends the backend. */
+const STOP_WITHIN_MS = 9500;
 
 function continueParams(params: JsonValue): ContinueParams {
   const { groupId, lane } = (params ?? {}) as { groupId?: unknown; lane?: unknown };

@@ -6,7 +6,7 @@ import { type PopupItem, type PopupMain, type PopupsState, samePopup } from "pom
 /** What the main popup holds: one Crew draws, or a terminal, which Pomade does. */
 export type MainItem = { kind: "card"; cardId: string } | { kind: "task"; projectId: string; taskId: string } | { kind: "group" } | { kind: "directions" } | { kind: "conversations" } | { kind: "terminal"; tabId: string };
 
-export const NO_POPUPS: PopupsState = { main: null, beside: [], open: -1, swapped: false, expanded: null, card: null };
+export const NO_POPUPS: PopupsState = { main: null, beside: [], open: -1, swapped: false, expanded: null, card: null, views: [] };
 
 const CARD = "card-";
 const TASK = "task:";

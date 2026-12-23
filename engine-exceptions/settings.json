@@ -443,8 +443,8 @@
     "files": [
       "src/core/orchestrator/firstmateContext.ts"
     ],
-    "upstream": "settings > models assigns a bucket",
-    "crew": "app_change crew-slots assigns one",
+    "upstream": "\"- none placed; settings > models assigns a bucket\"",
+    "crew": "`- none placed; ${seatTool(\"app_change\")} crew-slots assigns one`",
     "reason": "Crew has no page of settings; the first mate does it, or nobody."
   }
 ]

@@ -143,8 +143,6 @@ describe("a first mate whose runtime's switch is on", () => {
       "pomade-crew-task update --task INF-9 --title 'New name'": "pomade-crew-task tasks",
       "pomade-crew-card emit --title 'Done' --body '<p>Done.</p>' --task-id INF-9":
         "pomade-crew-task tasks",
-      "pomade-crew spawn --title 'A page' --goal 'Add it' --user-words 'what is open?' --shape '{\"runs_on_ask\":\"nowhere\"}'":
-        "pomade-crew-app state",
     };
     const refusals: string[] = [];
     for (const [line, way] of Object.entries(refused)) {

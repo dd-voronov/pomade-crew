@@ -429,5 +429,13 @@
     "upstream": "    // The self-source path rides the context block, referenced abstractly.\n    expect(core).toContain(\"the self-source path in the context block\");\n",
     "crew": "",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.appToolWords.test.ts"
+    ],
+    "upstream": "      \"infinitary-crew-axi spawn --title 'A page' --goal 'Add it' --user-words 'what is open?' --shape '{\\\"runs_on_ask\\\":\\\"nowhere\\\"}'\":\n        \"infinitary-app-axi state\",\n",
+    "crew": "",
+    "reason": "Crew offers no other computer, so a first mate can't ask for one and nothing refuses it."
   }
 ]

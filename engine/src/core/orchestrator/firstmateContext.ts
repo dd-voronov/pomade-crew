@@ -528,7 +528,7 @@ export class FirstmateContext {
     }
     const off = this.offModelsLine();
     if (byBucket.size === 0)
-      return ["- none placed; app_change crew-slots assigns one", ...(off ? [off] : [])];
+      return [`- none placed; ${seatTool("app_change")} crew-slots assigns one`, ...(off ? [off] : [])];
     const lines: string[] = [];
     for (const bucket of SLOTS) {
       const rows = byBucket.get(bucket);

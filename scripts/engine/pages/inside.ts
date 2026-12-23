@@ -1,8 +1,8 @@
 // The script of `npm run engine:pages`, in the box. The first mate starts one crewmate, which works through STEPS in its
 // shell; this script is the Owner and Pomade.
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
@@ -12,11 +12,13 @@ import { serveFakeHost } from "pomade-kit/fake-host/node";
 import { connect } from "pomade-kit/sdk";
 
 import manifest from "../../../app/manifest.json" with { type: "json" };
-import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
-import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import { answerText, beginAnthropicStream, finishAnthropicStream, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { taskOfKey } from "../../../src/engine/browserKeys.ts";
 import type { EngineStates } from "../../../src/engine/api.ts";
 import { pressPage } from "../../../src/ui/cards/taskPage.ts";
+import { Backend } from "../parts/backend.ts";
+import { expect, failures, holdsWithin, say } from "../parts/report.ts";
+import { signIn, standInClaude } from "../parts/standIn.ts";
 
 const [box = "", client = ""] = process.argv.slice(2);
 const home = process.env.HOME ?? "";
@@ -24,22 +26,10 @@ const GROUP = { id: "g-quiz", name: "Quiz" };
 const PAGE = "http://localhost:5173/";
 const COPIES = `Apps/pomade-crew/engine/${GROUP.id}/.pomade/worktrees/tasks`;
 
-const since = Date.now();
-const say = (words: string): void => console.log(`${((Date.now() - since) / 1000).toFixed(1)} s  ${words}`);
-const failures: string[] = [];
-const expect = (what: string, held: boolean): void => {
-  say(`${held ? "ok    " : "FAILED"}  ${what}`);
-  if (!held) failures.push(what);
-};
 /** What the crewmate was told and did, for a look at a failure. */
 const steps: string[] = [];
 const until = async (what: string, seconds: number, look: () => Promise<boolean> | boolean): Promise<void> => {
-  const end = Date.now() + seconds * 1000;
-  let held = await look();
-  while (!held && Date.now() < end) {
-    await wait(100);
-    held = await look();
-  }
+  const held = await holdsWithin(seconds, look);
   expect(what, held);
   if (!held) throw new Error(`${what}\n${steps.slice(-6).join("\n")}`);
 };
@@ -68,7 +58,7 @@ for (const folder of [project, agent, join(workspace, "Apps/pomade-crew")]) mkdi
 execFileSync("git", ["config", "--global", "user.name", "Nora"]);
 execFileSync("git", ["config", "--global", "user.email", "user@example.com"]);
 writeFileSync(join(workspace, "Apps/pomade-crew/settings.json"), '{"sessions":"own"}');
-seedClaudeFolderLogin(agent, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
+signIn(agent);
 writeFileSync(join(project, "README.md"), "# QuizLab\n");
 for (const args of [["init", "--quiet", "-b", "main"], ["add", "-A"], ["commit", "--quiet", "-m", "Start"]]) execFileSync("git", ["-C", project, ...args]);
 
@@ -103,11 +93,7 @@ const STEPS: ((said: string) => string | undefined)[] = [
   () => undefined,
 ];
 
-const api = await startStubApi(() => true);
-const models = join(home, "models.json");
-writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "Opus" }, { value: "claude-haiku-4-5", displayName: "Haiku" }]));
-const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
-writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
+const { api, program: standIn } = await standInClaude(home, client);
 
 let started = false;
 let step = 0;
@@ -142,15 +128,9 @@ api.answer((request, res) => {
   return call("Bash", { command, description: "A step of the page trial" });
 });
 
-let backend: ChildProcess;
-let asks = 0;
-let log = "";
-async function startCrew(): Promise<void> {
-  backend = spawn(process.execPath, [join(box, "app/backend/main.mjs")], {
-    env: { ...process.env, ...socket.env("backend"), ELECTRON_RUN_AS_NODE: "1", INFINITARY_CLAUDE_CLI: standIn, POMADE_HOME: join(home, "pomade"), POMADE_USER_DATA: join(box, "ud") },
-    stdio: ["ignore", "pipe", "inherit", "ipc"],
-  });
-  backend.stdout?.on("data", (text: Buffer) => (log += text.toString()));
+const newBackend = (): Backend => new Backend([join(box, "app/backend/main.mjs")], { ...socket.env("backend"), INFINITARY_CLAUDE_CLI: standIn, POMADE_HOME: join(home, "pomade"), POMADE_USER_DATA: join(box, "ud") });
+let backend = newBackend();
+async function crewRuns(): Promise<void> {
   await until("the engine runs", 60, async () => {
     try {
       return ((await fake.callApi("engine.state", null as never, { from: manifest.id } as never)) as unknown as EngineStates).engines[0]?.status === "running";
@@ -159,25 +139,7 @@ async function startCrew(): Promise<void> {
     }
   });
 }
-async function endCrew(signal: NodeJS.Signals): Promise<void> {
-  const gone = new Promise((resolve) => backend.once("exit", resolve));
-  backend.kill(signal);
-  await gone;
-}
-function ask<T>(request: string, ...args: unknown[]): Promise<T> {
-  const id = ++asks;
-  const to = backend;
-  return new Promise((resolve, reject) => {
-    const hear = (message: { id: number; answer?: T; error?: string }): void => {
-      if (message.id !== id) return;
-      to.off("message", hear as never);
-      if (message.error === undefined) resolve(message.answer as T);
-      else reject(new Error(message.error));
-    };
-    to.on("message", hear as never);
-    to.send({ id, request, args });
-  });
-}
+const ask = <T>(request: string, ...args: unknown[]): Promise<T> => backend.ask<T>({ request, args });
 
 type Card = { id: string; title: string; body?: string; bodyHtml?: string; status: string; attachment?: { kind: string; taskId: string; session: string; generation: number } };
 const cards = async (): Promise<Card[]> => {
@@ -206,7 +168,7 @@ async function takesPage(): Promise<string> {
 }
 
 try {
-  await startCrew();
+  await crewRuns();
   const { repo } = await ask<{ repo: { id: string } }>("inf:repos:setup", { kind: "adopt", path: project });
   await ask("inf:repos:configure", repo.id, { delivery: "local-only", rigor: "standard" });
   await ask("inf:converse", "Check the quiz page.");
@@ -231,9 +193,10 @@ try {
   say("— the page is given back while Crew is away");
   await takesPage();
   await until("the crewmate's turn ended", 60, () => step === 12 && fake.workingAgents.length === 0);
-  await endCrew("SIGTERM");
+  await backend.end("SIGTERM");
   fake.browsers.returnControl(key);
-  await startCrew();
+  backend = newBackend();
+  await crewRuns();
   await until("it goes on", 60, () => step === 14);
   expect("it was woken with what comes next", lastSaid.includes("check the list"));
   await wait(5000);
@@ -245,9 +208,9 @@ try {
 } catch (error) {
   if (failures.length === 0) failures.push(String(error));
   console.error(error);
-  say(log.slice(-4000));
+  say(backend.log.slice(-4000));
 } finally {
-  await endCrew("SIGTERM");
+  await backend.end("SIGTERM");
   await socket.close();
   await api.close();
 }

@@ -19,7 +19,18 @@
     "gate": "npm run lint && npm run typecheck && npm run test:unit && npm run test:e2e",
     "process:port": "node scripts/process-port.mjs",
     "process:pin": "node scripts/check-pin.mjs",
-    "process:pages": "CREW_WRITE_PAGES=1 vitest run src/process/pages"
+    "process:pages": "CREW_WRITE_PAGES=1 vitest run src/process/pages",
+    "engine:take": "node scripts/engine/take.mjs",
+    "engine:check": "node scripts/engine/check.mjs",
+    "engine:patch": "node scripts/engine/patch.mjs",
+    "engine:refit": "node scripts/engine/refit.mjs",
+    "engine:install": "node scripts/engine/install.mjs",
+    "engine:packages": "node scripts/engine/packages.mjs",
+    "engine:typecheck": "node scripts/engine/typecheck.mjs",
+    "engine:test": "node scripts/engine/test.mjs",
+    "engine:suite": "node scripts/engine/suite.mjs",
+    "engine:build": "node scripts/engine/build.mjs",
+    "engine:roundtrip": "node scripts/engine/roundtrip.mjs"
   },
   "dependencies": {
     "pomade-kit": "github:dd-voronov/pomade-kit#a89013cdbb95f431382be9d3d8e3ed42f7acd5a5",

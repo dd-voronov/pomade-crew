@@ -1,0 +1,1461 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import type { NetworkInterfaceInfo } from "node:os";
+import { join } from "node:path";
+import {
+  buildPairingLink,
+  type DeviceGrant,
+  parsePairingLink,
+  splitDialAddress,
+} from "@shared/devices";
+import { HOME_ARRIVE_ORDER } from "@shared/homeMove";
+import * as m from "@shared/i18n/messages.generated";
+import { PROTOCOL_VERSION } from "@shared/ipc";
+import { LOCAL_YES_DOOR_FILE } from "@shared/localYes";
+import { WORK_UPDATE_ORDER } from "@shared/workUpdate";
+import { describe, expect, it, vi } from "vitest";
+import { claimedPort } from "../../../tests/helpers/claimedPort";
+import { claudeOnComputer } from "../../../tests/helpers/computerClaude";
+import { followCrewWatches } from "../../../tests/helpers/crewWatches";
+import { deferred } from "../../../tests/helpers/deferred";
+import { BUILDER, helperHomeFixture, join_, person } from "../../../tests/helpers/helperHome";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import type { WorkDeviceContact } from "../connection/connection";
+import * as dial from "../devices/dial";
+import { claimLink } from "../devices/dial";
+import { createKeyIdentity } from "../devices/identity";
+import { JoinedHome } from "../devices/joinedHome";
+import { ARRIVED_FILE, HOME_ARRIVING_DIR } from "../homeMove/arriving";
+import { HANDED_OVER_FILE, UNHEARD_FILE } from "../homeMove/handOver";
+import { JOIN_SAVE_MS, JOINING_FILE } from "../homeMove/joinHere";
+import { localYesRefusalOf, readLocalYes } from "../policy/localYes";
+import { askDoor } from "../policy/localYesDoor";
+import { createManagedPolicy } from "../policy/managedPolicy";
+import { readInstalled, writeInstalled } from "./background";
+import { cleanUp, LEFT_CLAUDE_ACCOUNTS } from "./cleanUp";
+import type { Conversations } from "./conversations";
+import { onHomeMac } from "./homePlace";
+import { type HelperIO, homeDialAddress, joinHome } from "./join";
+import { helperStatus, startHelper } from "./run";
+import type { HeldSignIns } from "./signIns";
+import { afterInstall, helperWords, INSTALLED_STAYS } from "./words";
+
+/**
+ * What runs work for a home, joining and running (docs/helper.md), against
+ * the real connection and the real pairing over scratch folders, with a
+ * stand-in core: the home's side is the one the app runs. Every home here
+ * listens on loopback, so it is on this Mac and the computer that runs work
+ * is another user on it; the words for another Mac are in words.test.ts.
+ * The built app itself, started as its own process, is tests/e2e/run-work.spec.ts.
+ */
+
+const { home, runs } = helperHomeFixture();
+
+/** This Mac's own network address, as `os.networkInterfaces()` lists it. */
+const network = (...addresses: string[]): NodeJS.Dict<NetworkInterfaceInfo[]> => ({
+  en0: addresses.map(
+    (address) =>
+      ({
+        address,
+        netmask: address.includes(":") ? "ffff:ffff:ffff:ffff::" : "255.255.255.0",
+        family: address.includes(":") ? "IPv6" : "IPv4",
+        mac: "00:00:00:00:00:00",
+        internal: false,
+        cidr: null,
+        ...(address.includes(":") ? { scopeid: 0 } : {}),
+      }) as NetworkInterfaceInfo,
+  ),
+});
+
+const thisMac = { thisMac: true, host: "127.0.0.1" };
+
+describe("joining a home as a computer that runs work", () => {
+  it("refuses text that is not a link, and a link for the app on another Mac, asking nothing", async () => {
+    const at = await home();
+    const dataDir = scratchDir("crew-helper-");
+    for (const [text, words] of [
+      ["firstmate3000://join?as=work", helperWords.notALink],
+      ["hello", helperWords.notALink],
+      [await at.link("view"), helperWords.viewLink],
+    ] as const) {
+      const { io, said, asked } = person();
+      expect(await join_(text, dataDir, io)).toMatchObject({ ok: false });
+      expect(said).toEqual(words);
+      expect(asked).toEqual([]);
+    }
+    expect(existsSync(join(dataDir, "home.json"))).toBe(false);
+  });
+
+  it("asks nothing when the Mac a link names is out of reach, or is not that Mac", async () => {
+    const at = await home();
+    const link = parsePairingLink(await at.link());
+    const dataDir = scratchDir("crew-helper-");
+    const nobody = buildPairingLink({ ...link, at: `127.0.0.1:${await claimedPort()}` });
+    const impostor = buildPairingLink({ ...link, key: createKeyIdentity("x").pin });
+    for (const [text, words] of [
+      [nobody, helperWords.unreachable(thisMac)],
+      [impostor, helperWords.notThatMac(thisMac)],
+    ] as const) {
+      const { io, said, asked } = person();
+      expect(await join_(text, dataDir, io)).toMatchObject({ ok: false });
+      expect(said).toEqual(words);
+      expect(asked).toEqual([]);
+    }
+    expect(at.pairing.list()).toEqual([]);
+  });
+
+  it("joins only on a typed yes, as its user, keeping the grant private to it", async () => {
+    const at = await home();
+    const link = await at.link();
+    const dataDir = join(scratchDir("crew-helper-"), "helper");
+
+    const no = person("no");
+    expect(await join_(link, dataDir, no.io)).toMatchObject({ ok: false, reason: "declined" });
+    expect(no.asked).toEqual([[...helperWords.ask(thisMac, "builder"), helperWords.prompt]]);
+    expect(no.said).toEqual(helperWords.declined);
+    expect(at.pairing.list()).toEqual([]);
+
+    // The same link, still open, with a yes this time.
+    const yes = person(" Yes ");
+    expect(await join_(link, dataDir, yes.io)).toMatchObject({ ok: true, name: "MacBook Pro" });
+    expect(yes.said).toEqual(helperWords.joined(thisMac, "MacBook Pro", "builder", "none"));
+    expect(at.pairing.list()).toEqual([
+      expect.objectContaining({
+        kind: "work",
+        name: "MacBook Pro",
+        user: "builder",
+        onThisMac: true,
+      }),
+    ]);
+    const joined = new JoinedHome(dataDir).read();
+    expect(joined).toMatchObject({ name: "MacBook Pro", grant: { kind: "work", at: at.at } });
+    expect(statSync(dataDir).mode & 0o777).toBe(0o700);
+    expect(statSync(join(dataDir, "home.json")).mode & 0o777).toBe(0o600);
+    expect(existsSync(join(dataDir, "running.lock"))).toBe(false);
+    expect(readFileSync(join(dataDir, "home.json"), "utf8")).not.toContain(
+      parsePairingLink(link).code,
+    );
+  });
+
+  it("joins with a link for a Mac as a Mac, which its window may control the home from, and as another user from the home's own Mac", async () => {
+    const elsewhere = await home({ joinsFromAnotherMac: true });
+    const dataDir = join(scratchDir("crew-helper-"), "helper");
+    expect(await join_(await elsewhere.link("mac"), dataDir, person().io)).toMatchObject({
+      ok: true,
+      grant: { kind: "mac" },
+    });
+    expect(elsewhere.pairing.list()).toEqual([
+      expect.objectContaining({ kind: "mac", name: "MacBook Pro", user: "builder" }),
+    ]);
+    expect(new JoinedHome(dataDir).read()?.grant.kind).toBe("mac");
+
+    // The same link on the home's own Mac is another user there, which only runs work.
+    const here = await home();
+    const userDir = join(scratchDir("crew-helper-"), "helper");
+    expect(await join_(await here.link("mac"), userDir, person().io)).toMatchObject({
+      ok: true,
+      grant: { kind: "work" },
+    });
+    expect(here.pairing.list()).toEqual([
+      expect.objectContaining({ kind: "work", user: "builder", onThisMac: true }),
+    ]);
+  });
+
+  it("hears the home's name with one dial the home counts as nothing of this computer in reach", async () => {
+    const at = await home();
+    const contacts: WorkDeviceContact[] = [];
+    const versions: string[] = [];
+    at.connection().onWorkDevice((contact) => contacts.push(contact));
+    at.connection().onWorkVersion((deviceId) => versions.push(deviceId));
+    const dataDir = join(scratchDir("crew-helper-"), "helper");
+    expect(await join_(await at.link(), dataDir, person().io)).toMatchObject({
+      ok: true,
+      name: "MacBook Pro",
+    });
+    expect(new JoinedHome(dataDir).read()).toMatchObject({ name: "MacBook Pro" });
+    // The home welcomed the dial before the join heard the name, and told nothing of it.
+    expect(contacts).toEqual([]);
+    expect(versions).toEqual([]);
+  });
+
+  it("refuses to run as the user Firstmate itself runs as, and keeps the link for another", async () => {
+    const at = await home({ ownUid: BUILDER.uid });
+    const link = await at.link();
+    const dataDir = scratchDir("crew-helper-");
+    const { io, said } = person();
+    expect(await join_(link, dataDir, io)).toMatchObject({ ok: false, reason: "same-user" });
+    expect(said).toEqual(helperWords.sameUser);
+    expect(new JoinedHome(dataDir).read()).toBeNull();
+    expect(at.pairing.list()).toEqual([]);
+  });
+
+  it("refuses a used or expired link, and a link from another home once joined", async () => {
+    let now = 1_000_000;
+    const at = await home({ now: () => now });
+    const link = await at.link();
+    const first = scratchDir("crew-helper-");
+    expect(await join_(link, first, person().io)).toMatchObject({ ok: true });
+
+    const other = await home();
+    const again = person();
+    expect(await join_(await other.link(), first, again.io)).toMatchObject({ reason: "joined" });
+    expect(again.said).toEqual(helperWords.alreadyJoined("Crew on this computer"));
+    expect(again.asked).toEqual([]);
+    expect(other.pairing.list()).toEqual([]);
+    // Said so even while its run works from the folder.
+    writeFileSync(join(first, "running.lock"), `${process.ppid}\n`);
+    const running = person();
+    expect(await join_(await other.link(), first, running.io)).toMatchObject({ reason: "joined" });
+    expect(running.said).toEqual(helperWords.alreadyJoined("Crew on this computer"));
+
+    const used = person();
+    expect(await join_(link, scratchDir("crew-helper-"), used.io)).toMatchObject({
+      reason: "used",
+    });
+    expect(used.said).toEqual(helperWords.used(thisMac));
+
+    const late = await at.link();
+    now += 10 * 60 * 1000;
+    const expired = person();
+    expect(await join_(late, scratchDir("crew-helper-"), expired.io)).toMatchObject({
+      reason: "expired",
+    });
+    expect(expired.said).toEqual(helperWords.expired(thisMac));
+  });
+
+  // Review INF-1241 R3: after the command installed the Ubuntu package, a stop leaves it
+  // installed, whichever way the join stops; INF-1194's live run stopped it as unreachable.
+  it("says Crew stays installed where a join the command installed it for stops", async () => {
+    const at = await home();
+    const link = await at.link();
+    expect(await join_(link, scratchDir("crew-helper-"), person().io)).toMatchObject({
+      ok: true,
+    });
+    const installed = (text: string, io: HelperIO) =>
+      joinHome({
+        text,
+        dataDir: scratchDir("crew-helper-"),
+        io,
+        device: { name: "MacBook Pro", user: BUILDER },
+        timeoutMs: 2_000,
+        agreed: true,
+      });
+    const used = person();
+    expect(await installed(link, used.io)).toMatchObject({ reason: "used" });
+    expect(used.said).toEqual([...afterInstall(helperWords.used(thisMac)), INSTALLED_STAYS]);
+    expect(afterInstall(helperWords.used(thisMac))).not.toEqual(helperWords.used(thisMac));
+
+    const later = await at.link();
+    await at.quit();
+    const nowhere = person();
+    expect(await installed(later, nowhere.io)).toMatchObject({ reason: "unreachable" });
+    expect(nowhere.said).toEqual([...helperWords.unreachable(thisMac), INSTALLED_STAYS]);
+  });
+
+  // INF-1617: a command must report unsupported/unknown startup before exiting without a worker.
+  for (const startup of ["unavailable", "unknown"] as const) {
+    it(`keeps the command join and tells the home startup is ${startup}, without claiming work is reachable`, async () => {
+      const at = await home();
+      const dataDir = scratchDir("crew-helper-startup-");
+      const { io, said } = person();
+      const outcome = await joinHome({
+        text: await at.link(),
+        dataDir,
+        io,
+        timeoutMs: 2_000,
+        device: { name: "ubuntu-box", user: BUILDER },
+        background: async () => startup,
+      });
+      expect(outcome).toMatchObject({ ok: true, background: startup });
+      expect(new JoinedHome(dataDir, () => {}).read()?.grant.deviceId).toBe(
+        at.pairing.list()[0]?.id,
+      );
+      expect(at.pairing.list()[0]).toMatchObject({ automaticStartup: startup });
+      expect(said.join(" ")).not.toContain("runs work for Crew on this computer now");
+      expect(said.join(" ")).not.toContain("the next time");
+      expect(said.join(" ")).toContain("The join remains.");
+    });
+  }
+
+  // The Linux command reports supported outcomes too, so the home never has to infer a login or a refusal.
+  it.each(["running", "at-login", "failed"] as const)(
+    "reports the Linux command startup outcome %s",
+    async (startup) => {
+      const at = await home();
+      const outcome = await joinHome({
+        text: await at.link(),
+        platform: "linux",
+        dataDir: scratchDir("crew-linux-join-outcome-"),
+        io: person().io,
+        device: { name: "ubuntu-box", user: BUILDER },
+        timeoutMs: 2_000,
+        background: async () => startup,
+      });
+      expect(outcome).toMatchObject({ ok: true, background: startup });
+      expect(at.pairing.list()[0]).toMatchObject({
+        automaticStartup: startup === "running" ? "available" : startup,
+      });
+    },
+  );
+
+  it("sets itself up in the background once joined, out of the folder's lock, and tells the home what it found", async () => {
+    const found: unknown[] = [];
+    const at = await home({ onJoined: (_device, tools) => found.push(tools) });
+    const dataDir = scratchDir("crew-helper-");
+    const asked: { locked: boolean; launcher: unknown; app: unknown }[] = [];
+    const { io, said } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      found: async () => ({ git: true, claudeCode: false }),
+      background: async (setUp) => {
+        asked.push({ locked: existsSync(join(dataDir, "running.lock")), ...setUp });
+        return "running";
+      },
+    });
+    expect(outcome).toMatchObject({ ok: true });
+    // The run it starts can take the folder: the join let it go first.
+    expect(asked).toEqual([{ locked: false, launcher: null, app: null }]);
+    expect(said).toEqual(helperWords.joined(thisMac, "MacBook Pro", "builder", "running"));
+    expect(found).toEqual([{ git: true, claudeCode: false }]);
+  });
+
+  it("joins with the copy a command fetched without asking again, and keeps that copy", async () => {
+    const at = await home();
+    const fetched = join(scratchDir("crew-helper-fetched-"), "Firstmate 3000.app");
+    mkdirSync(join(fetched, "Contents", "MacOS"), { recursive: true });
+    writeFileSync(join(fetched, "Contents", "MacOS", "Firstmate 3000"), "#!/bin/sh\n", {
+      mode: 0o755,
+    });
+    const dataDir = scratchDir("crew-helper-");
+    const launchers: unknown[] = [];
+    const join2 = (text: string, folder: string) => {
+      const { io, said, asked } = person();
+      return joinHome({
+        text,
+        dataDir: folder,
+        io,
+        device: { name: "MacBook Pro", user: BUILDER },
+        timeoutMs: 2_000,
+        fetched: { app: fetched },
+        background: async ({ launcher, app }) => {
+          launchers.push({ launcher, app });
+          return "running";
+        },
+      }).then((outcome) => ({ outcome, said, asked }));
+    };
+    const link = await at.link();
+    const first = await join2(link, dataDir);
+    expect(first.outcome).toMatchObject({ ok: true });
+    expect(first.asked).toEqual([]);
+    const kept = join(dataDir, "app", "Firstmate 3000.app");
+    expect(readFileSync(join(kept, "Contents", "MacOS", "Firstmate 3000"), "utf8")).toBe(
+      "#!/bin/sh\n",
+    );
+    expect(statSync(join(kept, "Contents", "MacOS", "Firstmate 3000")).mode & 0o111).not.toBe(0);
+    expect(launchers).toEqual([
+      {
+        launcher: { executable: join(kept, "Contents", "MacOS", "Firstmate 3000"), args: [] },
+        app: kept,
+      },
+    ]);
+
+    const other = scratchDir("crew-helper-");
+    const used = await join2(link, other);
+    expect(used.outcome).toMatchObject({ ok: false, reason: "used" });
+    expect(existsSync(join(other, "app", "Firstmate 3000.app"))).toBe(false);
+  });
+
+  it("refuses while another process works from the same folder", async () => {
+    const at = await home();
+    const dataDir = scratchDir("crew-helper-");
+    // The process that started this one is running.
+    writeFileSync(join(dataDir, "running.lock"), `${process.ppid}\n`);
+    const { io, said, asked } = person();
+    expect(await join_(await at.link(), dataDir, io)).toMatchObject({ reason: "busy" });
+    expect(said).toEqual(helperWords.busy);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("finding the home again after its address changes", () => {
+  /** A user that joined `at`, with something of its own kept here: a sign-in's folder. */
+  async function joinedAt(at: Awaited<ReturnType<typeof home>>) {
+    const dataDir = scratchDir("crew-helper-");
+    const outcome = await join_(await at.link(), dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    mkdirSync(join(dataDir, "accounts"), { recursive: true });
+    writeFileSync(join(dataDir, "accounts", "kept"), "a sign-in\n");
+    return { dataDir, grant: outcome.grant, joined: new JoinedHome(dataDir).read() };
+  }
+
+  function running(dataDir: string) {
+    const said: string[] = [];
+    const started = startHelper({ dataDir, say: (lines) => said.push(...lines), retryMs: [20] });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    return { run: started.run, said };
+  }
+
+  it.each(["join", "rejoin"] as const)(
+    "finishes an accepted %s locally when policy turns off reach",
+    async (kind) => {
+      const at = await home();
+      const before = kind === "rejoin" ? await joinedAt(at) : null;
+      const dataDir = before?.dataDir ?? scratchDir("crew-helper-");
+      if (before) await at.move();
+      const policy = new AbortController();
+      const find = dial.findHomeAgain;
+      const claim = dial.claimLink;
+      const accepted = (grant: DeviceGrant) => {
+        policy.abort(new Error("Remote access turned off"));
+        return grant;
+      };
+      const afterClaim = before
+        ? vi
+            .spyOn(dial, "findHomeAgain")
+            .mockImplementation(async (...args) => accepted(await find(...args)))
+        : vi
+            .spyOn(dial, "claimLink")
+            .mockImplementation(async (...args) => accepted(await claim(...args)));
+      const installed = join(dataDir, "startup-receipt");
+      try {
+        const link = await at.link();
+        const outcome = await joinHome({
+          text: link,
+          dataDir,
+          io: person().io,
+          device: { name: "MacBook Pro", user: BUILDER },
+          timeoutMs: 2_000,
+          dial: { signal: policy.signal },
+          background: async () => {
+            writeFileSync(installed, "startup configured locally\n");
+            return "running";
+          },
+        });
+        expect(outcome).toMatchObject({ ok: true, again: Boolean(before) });
+        expect(new JoinedHome(dataDir).read()?.grant).toMatchObject({
+          at: at.at,
+          deviceId: before?.grant.deviceId ?? at.pairing.list()[0]?.id,
+        });
+        expect(readFileSync(installed, "utf8")).toBe("startup configured locally\n");
+      } finally {
+        afterClaim.mockRestore();
+      }
+    },
+  );
+
+  it("finds its home where a new link says, as the same computer, with its run stopped first and everything kept", async () => {
+    const joinedNames: { again: boolean }[] = [];
+    const at = await home({ onJoined: (_device, _found, again) => joinedNames.push({ again }) });
+    const { dataDir, grant, joined } = await joinedAt(at);
+    const before = running(dataDir);
+    await expect.poll(() => before.run.state().contact).toBe("in-reach");
+
+    await at.move();
+    await expect.poll(() => before.said.at(-1)).toBe(helperWords.quit(thisMac, "MacBook Pro")[0]);
+    const steps: string[] = [];
+    const { io, said, asked } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      // As launchd stops the run it started.
+      pauseBackground: async () => {
+        steps.push("paused");
+        await before.run.stop();
+        return async () => {
+          steps.push("resumed");
+        };
+      },
+      background: async (setUp) => {
+        steps.push(`started ${JSON.stringify(setUp)}`);
+        return "running";
+      },
+    });
+    expect(outcome).toMatchObject({ ok: true, again: true, name: "MacBook Pro" });
+    expect(asked).toEqual([]);
+    expect(said).toEqual(helperWords.foundAgain(thisMac, "MacBook Pro", "builder", "running"));
+    expect(steps).toEqual(["paused", `started ${JSON.stringify({ launcher: null, app: null })}`]);
+    expect(at.pairing.list()).toEqual([expect.objectContaining({ id: grant.deviceId })]);
+    expect(joinedNames).toEqual([{ again: false }, { again: true }]);
+    expect(new JoinedHome(dataDir).read()).toEqual({
+      ...joined,
+      grant: { ...grant, at: at.at },
+    });
+    expect(readFileSync(join(dataDir, "accounts", "kept"), "utf8")).toBe("a sign-in\n");
+    expect(helperStatus(dataDir, { formatTime: () => "then" })[0]).toBe(
+      helperWords.status(thisMac, "MacBook Pro", at.at, "then", false)[0],
+    );
+
+    const after = running(dataDir);
+    await expect.poll(() => after.said).toEqual(helperWords.inReach(thisMac, "MacBook Pro"));
+  });
+
+  // INF-4835's plan, piece 3: "Add by its address, on a Mac whose window already joined this main
+  // Mac as the same user, finishes that same entry." The address add runs this join there.
+  it("joined by its window, with no grant kept for its work, a new link finds the home as that same entry", async () => {
+    const joinedNames: { again: boolean }[] = [];
+    const at = await home({
+      joinsFromAnotherMac: true,
+      onJoined: (_device, _found, again) => joinedNames.push({ again }),
+    });
+    // Its window pasted a Mac's link at first launch; its work never kept the grant.
+    const userData = scratchDir("crew-helper-mac-");
+    const windowGrant = await claimLink(await at.link("mac"), {
+      kind: "mac",
+      name: "MacBook Air",
+      window: true,
+      user: BUILDER,
+    });
+    new JoinedHome(join(userData, "joined")).join(windowGrant, 1_000);
+    expect(at.pairing.list()).toEqual([
+      expect.objectContaining({ id: windowGrant.deviceId, kind: "mac" }),
+    ]);
+
+    const dataDir = join(userData, "work");
+    const outcome = await joinHome({
+      text: await at.link("mac"),
+      dataDir,
+      io: person().io,
+      device: { name: "MacBook Air", user: BUILDER },
+      timeoutMs: 2_000,
+    });
+    expect(outcome).toMatchObject({
+      ok: true,
+      again: true,
+      grant: { deviceId: windowGrant.deviceId },
+    });
+    expect(at.pairing.list()).toEqual([
+      expect.objectContaining({ id: windowGrant.deviceId, name: "MacBook Air", kind: "mac" }),
+    ]);
+    expect(joinedNames).toEqual([{ again: false }, { again: true }]);
+    expect(new JoinedHome(dataDir).read()?.grant).toMatchObject({
+      deviceId: windowGrant.deviceId,
+      key: windowGrant.key,
+    });
+    const run = running(dataDir);
+    await expect.poll(() => run.run.state().contact).toBe("in-reach");
+  });
+
+  it("keeps the copy of Firstmate a new command got in place of the one kept here", async () => {
+    const at = await home();
+    const bundle = (text: string) => {
+      const app = join(scratchDir("crew-helper-fetched-"), "Firstmate 3000.app");
+      mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+      writeFileSync(join(app, "Contents", "MacOS", "Firstmate 3000"), text, { mode: 0o755 });
+      return app;
+    };
+    const dataDir = scratchDir("crew-helper-");
+    const started: unknown[] = [];
+    const joinWith = async (app: string) =>
+      joinHome({
+        text: await at.link(),
+        dataDir,
+        io: person().io,
+        device: { name: "MacBook Pro", user: BUILDER },
+        timeoutMs: 2_000,
+        fetched: { app },
+        background: async ({ launcher, app: kept }) => {
+          started.push(launcher);
+          // As setting it up in the background records it.
+          writeInstalled(dataDir, { service: null, app: kept });
+          return "running";
+        },
+      });
+    expect(await joinWith(bundle("#!/bin/sh\n# first\n"))).toMatchObject({ again: false });
+    await at.move();
+    expect(await joinWith(bundle("#!/bin/sh\n# second\n"))).toMatchObject({ again: true });
+    const kept = join(dataDir, "app", "Firstmate 3000.app");
+    expect(readFileSync(join(kept, "Contents", "MacOS", "Firstmate 3000"), "utf8")).toBe(
+      "#!/bin/sh\n# second\n",
+    );
+    expect(started.at(-1)).toEqual({
+      executable: join(kept, "Contents", "MacOS", "Firstmate 3000"),
+      args: [],
+    });
+  });
+
+  it("does what a removal would have done when the home removed it while it was out of reach, then joins it anew", async () => {
+    const at = await home();
+    const { dataDir, grant } = await joinedAt(at);
+    await at.move();
+    at.pairing.remove(grant.deviceId, { farewell: true });
+    const steps: string[] = [];
+    const { io, said, asked } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      pauseBackground: async () => {
+        steps.push("paused");
+        return async () => {
+          steps.push("resumed");
+        };
+      },
+      cleanUp: () => cleanUp({ dataDir, background: null }),
+    });
+    expect(outcome).toMatchObject({ ok: true, again: false });
+    // Joining anew asks its yes, as any join does.
+    expect(asked).toEqual([[...helperWords.ask(thisMac, "builder"), helperWords.prompt]]);
+    expect(said).toEqual([
+      ...helperWords.removedEarlier(thisMac, "MacBook Pro"),
+      ...helperWords.cleanedUp([]),
+      ...helperWords.joined(thisMac, "MacBook Pro", "builder", "none"),
+    ]);
+    expect(steps).toEqual(["paused"]);
+    expect(existsSync(join(dataDir, "accounts"))).toBe(false);
+    const [listed] = at.pairing.list();
+    expect(listed?.id).not.toBe(grant.deviceId);
+    expect(new JoinedHome(dataDir).read()?.grant).toMatchObject({
+      at: at.at,
+      deviceId: listed?.id,
+    });
+    expect(new JoinedHome(dataDir).read()?.grant.key).not.toBe(grant.key);
+  });
+
+  it("leaves the Claude login Firstmate made for that home to the run after the join, which signs it out before anything uses Claude", async () => {
+    const at = await home();
+    const { dataDir, grant } = await joinedAt(at);
+    const claude = claudeOnComputer(dataDir, "made");
+    await claude.signIn;
+    await at.move();
+    at.pairing.remove(grant.deviceId, { farewell: true });
+    const { io, said } = person();
+    // A command in Terminal: it signs nothing out itself.
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      cleanUp: () => cleanUp({ dataDir, background: null }),
+    });
+    expect(outcome).toMatchObject({ ok: true, again: false });
+    expect(said).toEqual([
+      ...helperWords.removedEarlier(thisMac, "MacBook Pro"),
+      ...helperWords.cleanedUp([], [], [], { triesAgain: false, claude: "later" }),
+      ...helperWords.joined(thisMac, "MacBook Pro", "builder", "none"),
+    ]);
+    expect(claude.signedIn()).toBe(true);
+
+    // The run that follows, in this user's login session, signs it out first:
+    // its sign-ins load only after, though one is already kept here.
+    mkdirSync(join(dataDir, "accounts"), { recursive: true });
+    writeFileSync(join(dataDir, "accounts", "registry.json"), "{}\n");
+    const loadedWhileSignedIn: boolean[] = [];
+    const ran: string[] = [];
+    const started = startHelper({
+      dataDir,
+      say: (lines) => ran.push(...lines),
+      retryMs: [20],
+      log: () => {},
+      signOutClaude: claude.signOutClaude,
+      signIns: async () => {
+        loadedWhileSignedIn.push(claude.signedIn());
+        return {
+          host: { reached: () => {}, dropped: () => {} },
+          close: async () => {},
+        } as unknown as HeldSignIns;
+      },
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    await expect.poll(() => loadedWhileSignedIn).toEqual([false]);
+    expect(ran).toContain(helperWords.claudeLogin("signed-out")[0]);
+    expect(claude.seen.logouts).toEqual([".claude-infinitary-claude"]);
+    expect(existsSync(join(dataDir, LEFT_CLAUDE_ACCOUNTS))).toBe(false);
+  });
+
+  it("names what that removal could not remove, without promising a second try, and joins it anew all the same", async () => {
+    const at = await home();
+    const { dataDir, grant } = await joinedAt(at);
+    await at.move();
+    at.pairing.remove(grant.deviceId, { farewell: true });
+    const stuck = join(dataDir, "worktrees", "t-clean");
+    const { io, said } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      cleanUp: async () => ({ kept: [], unremoved: [stuck] }),
+    });
+    expect(outcome).toMatchObject({ ok: true, again: false });
+    expect(said).toEqual([
+      ...helperWords.removedEarlier(thisMac, "MacBook Pro"),
+      ...helperWords.cleanedUp([], [], [stuck], { triesAgain: false }),
+      ...helperWords.joined(thisMac, "MacBook Pro", "builder", "none"),
+    ]);
+    expect(said).not.toContain(helperWords.cleanedUp([])[0]);
+    // Joined anew: the note of the earlier removal is gone with what it noted.
+    expect(new JoinedHome(dataDir).unfinished()).toBeNull();
+    expect(new JoinedHome(dataDir).read()?.grant.deviceId).toBe(at.pairing.list()[0]?.id);
+  });
+
+  it("leaves everything as it was when the home is not there or refuses the link, and loads its run again", async () => {
+    let now = 1_000_000;
+    const at = await home({ now: () => now });
+    const { dataDir, joined } = await joinedAt(at);
+    const steps: string[] = [];
+    const again = (text: string) => {
+      const { io, said } = person();
+      return joinHome({
+        text,
+        dataDir,
+        io,
+        device: { name: "MacBook Pro", user: BUILDER },
+        timeoutMs: 2_000,
+        pauseBackground: async () => {
+          steps.push("paused");
+          return async () => {
+            steps.push("resumed");
+          };
+        },
+      }).then((outcome) => ({ outcome, said }));
+    };
+
+    // Nothing answers where the link says: nothing here stops.
+    const link = parsePairingLink(await at.link());
+    const nowhere = await again(
+      buildPairingLink({ ...link, at: `127.0.0.1:${await claimedPort()}` }),
+    );
+    expect(nowhere.outcome).toMatchObject({ ok: false, reason: "unreachable" });
+    expect(nowhere.said).toEqual(helperWords.unreachable(thisMac));
+    expect(steps).toEqual([]);
+
+    // The home refuses the link: its run starts again as it was.
+    const late = await at.link();
+    now += 10 * 60 * 1000;
+    const expired = await again(late);
+    expect(expired.outcome).toMatchObject({ ok: false, reason: "expired" });
+    expect(expired.said).toEqual(helperWords.expired(thisMac));
+    expect(steps).toEqual(["paused", "resumed"]);
+    expect(new JoinedHome(dataDir).read()).toEqual(joined);
+  });
+
+  it("refuses while a run someone started by hand works from the folder", async () => {
+    const at = await home();
+    const { dataDir, joined } = await joinedAt(at);
+    writeFileSync(join(dataDir, "running.lock"), `${process.ppid}\n`);
+    const { io, said } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      pauseBackground: async () => null,
+    });
+    expect(outcome).toMatchObject({ ok: false, reason: "busy" });
+    expect(said).toEqual(helperWords.busy);
+    expect(new JoinedHome(dataDir).read()).toEqual(joined);
+  });
+});
+
+describe("leaving a home that is gone for a new one", () => {
+  /** A user that joined a home which then quit for good, with a sign-in of its own kept here. */
+  async function joinedToGone() {
+    const gone = await home();
+    const dataDir = scratchDir("crew-helper-");
+    const outcome = await join_(await gone.link(), dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    mkdirSync(join(dataDir, "accounts"), { recursive: true });
+    writeFileSync(join(dataDir, "accounts", "kept"), "a sign-in\n");
+    await gone.quit();
+    return { gone, dataDir, joined: new JoinedHome(dataDir).read() };
+  }
+
+  /** Both homes listen on this Mac, so the one it leaves is named as an earlier Firstmate here. */
+  const from = "an earlier Crew on this computer";
+
+  it("asks first, and on its yes leaves the old home as a removal would, keeping unmerged work, then joins the new one", async () => {
+    const { gone, dataDir } = await joinedToGone();
+    const kept = join(dataDir, "worktrees", "t-unmerged");
+    const at = await home();
+    const steps: string[] = [];
+    const { io, said, asked } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      pauseBackground: async () => {
+        steps.push("paused");
+        return async () => {
+          steps.push("resumed");
+        };
+      },
+      cleanUp: async () => {
+        // As a removal: the old grant is gone and the note says it has not finished.
+        const joinedHome = new JoinedHome(dataDir);
+        steps.push(
+          `cleaned ${JSON.stringify({ joined: joinedHome.read(), left: joinedHome.left()?.reason, unfinished: joinedHome.unfinished() })}`,
+        );
+        await cleanUp({ dataDir, background: null });
+        return { kept: [kept] };
+      },
+      background: async () => "running",
+    });
+    expect(outcome).toMatchObject({ ok: true, again: false, name: "MacBook Pro" });
+    expect(asked).toEqual([
+      [...helperWords.askLeave(from), ...helperWords.ask(thisMac, "builder"), helperWords.prompt],
+    ]);
+    expect(said).toEqual([
+      ...helperWords.leftHome(from),
+      ...helperWords.cleanedUp([kept], [], [], { triesAgain: false }),
+      ...helperWords.joined(thisMac, "MacBook Pro", "builder", "running"),
+    ]);
+    expect(steps).toEqual([
+      "paused",
+      `cleaned ${JSON.stringify({ joined: null, left: "left", unfinished: [] })}`,
+    ]);
+    expect(existsSync(join(dataDir, "accounts"))).toBe(false);
+    const [listed] = at.pairing.list();
+    expect(new JoinedHome(dataDir).read()?.grant).toMatchObject({
+      at: at.at,
+      deviceId: listed?.id,
+    });
+    expect(new JoinedHome(dataDir).left()).toBeNull();
+    // The old home is gone: nothing reaches it, and its own list is not touched.
+    expect(gone.pairing.list()).toHaveLength(1);
+  });
+
+  it("asks only about leaving when a command fetched this copy after its own question", async () => {
+    const { dataDir } = await joinedToGone();
+    const at = await home();
+    const app = join(scratchDir("crew-helper-fetched-"), "Firstmate 3000.app");
+    mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+    writeFileSync(join(app, "Contents", "MacOS", "Firstmate 3000"), "#!/bin/sh\n", {
+      mode: 0o755,
+    });
+    const { io, asked } = person();
+    const outcome = await joinHome({
+      text: await at.link(),
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      fetched: { app },
+      cleanUp: () => cleanUp({ dataDir, background: null }),
+    });
+    expect(outcome).toMatchObject({ ok: true, again: false });
+    expect(asked).toEqual([[...helperWords.askLeave(from), helperWords.prompt]]);
+    expect(existsSync(join(dataDir, "app", "Firstmate 3000.app"))).toBe(true);
+  });
+
+  it("changes nothing without a yes, or when the new home does not answer", async () => {
+    const { dataDir, joined } = await joinedToGone();
+    const at = await home();
+    const steps: string[] = [];
+    const tryJoin = async (text: string, answer: string) => {
+      const { io, said, asked } = person(answer);
+      const outcome = await joinHome({
+        text,
+        dataDir,
+        io,
+        device: { name: "MacBook Pro", user: BUILDER },
+        timeoutMs: 2_000,
+        pauseBackground: async () => {
+          steps.push("paused");
+          return null;
+        },
+        cleanUp: async () => {
+          steps.push("cleaned");
+          return { kept: [] };
+        },
+      });
+      return { outcome, said, asked };
+    };
+
+    const declined = await tryJoin(await at.link(), "no");
+    expect(declined.outcome).toMatchObject({ ok: false, reason: "joined" });
+    expect(declined.asked).toHaveLength(1);
+    expect(declined.said).toEqual(helperWords.declined);
+
+    const link = parsePairingLink(await at.link());
+    const nowhere = await tryJoin(
+      buildPairingLink({ ...link, at: `127.0.0.1:${await claimedPort()}` }),
+      "yes",
+    );
+    expect(nowhere.outcome).toMatchObject({ ok: false, reason: "unreachable" });
+    expect(nowhere.asked).toEqual([]);
+
+    expect(steps).toEqual([]);
+    expect(at.pairing.list()).toEqual([]);
+    expect(new JoinedHome(dataDir).read()).toEqual(joined);
+    expect(readFileSync(join(dataDir, "accounts", "kept"), "utf8")).toBe("a sign-in\n");
+  });
+
+  it("says it left the old home when the new link is refused after its yes", async () => {
+    let now = 1_000_000;
+    const { dataDir } = await joinedToGone();
+    const at = await home({ now: () => now });
+    const late = await at.link();
+    now += 10 * 60 * 1000;
+    const { io, said } = person();
+    const outcome = await joinHome({
+      text: late,
+      dataDir,
+      io,
+      device: { name: "MacBook Pro", user: BUILDER },
+      timeoutMs: 2_000,
+      cleanUp: () => cleanUp({ dataDir, background: null }),
+    });
+    expect(outcome).toMatchObject({ ok: false, reason: "expired" });
+    expect(said.slice(-2)).toEqual(helperWords.expired(thisMac));
+    expect(new JoinedHome(dataDir).read()).toBeNull();
+    // The leave finished and kept no work, so the note goes with the rest.
+    expect(helperStatus(dataDir)).toEqual(helperWords.notJoined);
+  });
+});
+
+describe("running work for a home", () => {
+  async function joined(options: Parameters<typeof home>[0] = {}) {
+    const at = await home(options);
+    const dataDir = scratchDir("crew-helper-");
+    const outcome = await join_(await at.link(), dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    return { ...at, dataDir, deviceId: outcome.grant.deviceId };
+  }
+
+  function start(dataDir: string, protocolVersion?: string) {
+    const said: string[] = [];
+    const started = startHelper({
+      dataDir,
+      say: (lines) => said.push(...lines),
+      retryMs: [20],
+      ...(protocolVersion ? { protocolVersion } : {}),
+    });
+    if (started.ok) runs.push(started.run);
+    return { started, said };
+  }
+
+  // INF-15013: the crew memory watch a run starts looks every five seconds
+  // until it is stopped, so a run that ends stops it.
+  it("stops the crew memory watch it started when it stops", async () => {
+    const watches = followCrewWatches();
+    const at = await joined();
+    const { started } = start(at.dataDir);
+    if (!started.ok) throw new Error(started.reason);
+    expect(watches.started()).toBe(1);
+    expect(watches.running()).toBe(1);
+    started.run.stop();
+    expect(await started.run.ended).toBe("stopped");
+    expect(watches.running()).toBe(0);
+  });
+
+  it("closes the work socket under managed policy and finishes an admitted local update", async () => {
+    const at = await joined();
+    const dir = scratchDir("crew-worker-policy-");
+    const owner = await createManagedPolicy({ standIns: { policyDir: dir } });
+    const entered = deferred<void>();
+    const proceed = deferred<void>();
+    const receipt = join(at.dataDir, "updated-release");
+    try {
+      const started = startHelper({
+        dataDir: at.dataDir,
+        managedPolicy: owner,
+        say: () => {},
+        update: async (_grant, signal) => {
+          entered.resolve();
+          await proceed.promise;
+          signal.throwIfAborted();
+          return {
+            restarts: true,
+            afterRun: async () => writeFileSync(receipt, "released after local update\n"),
+          };
+        },
+      });
+      if (!started.ok) throw new Error(started.reason);
+      runs.push(started.run);
+      await expect.poll(() => started.run.state().contact).toBe("in-reach");
+      const ask = () => at.connection().ask(at.deviceId, WORK_UPDATE_ORDER, []);
+      const lost = ask().catch((error: unknown) => error);
+      await Promise.race([entered.promise, lost.then((error) => Promise.reject(error))]);
+      writeFileSync(join(dir, "managed-policy.json"), '{"disableRemoteAccess":true}');
+      await owner.refresh();
+      expect(await lost).toBeInstanceOf(Error);
+      await expect(ask()).rejects.toThrow();
+      expect(existsSync(receipt)).toBe(false);
+      proceed.resolve();
+      expect(await started.run.ended).toBe("updated");
+      expect(readFileSync(receipt, "utf8")).toBe("released after local update\n");
+    } finally {
+      proceed.resolve();
+      owner.stop();
+    }
+  });
+
+  // The approved remote allow list (docs/managed-policy.md, "Remote access by
+  // kind"): this computer's own work for its home closes once the list drops
+  // its kind - here another account's on the home's computer, joined over loopback.
+  it("ends the work run when the organization's list drops this work's kind", async () => {
+    const at = await joined();
+    const dir = scratchDir("crew-worker-policy-");
+    const file = join(dir, "managed-policy.json");
+    writeFileSync(file, '{"allowRemoteAccess":["this-computer-users"]}');
+    const owner = await createManagedPolicy({ standIns: { policyDir: dir } });
+    try {
+      const started = startHelper({ dataDir: at.dataDir, managedPolicy: owner, say: () => {} });
+      if (!started.ok) throw new Error(started.reason);
+      runs.push(started.run);
+      await expect.poll(() => started.run.state().contact).toBe("in-reach");
+      writeFileSync(file, '{"allowRemoteAccess":["work-computers"]}');
+      await owner.refresh();
+      expect(await started.run.ended).toBe("stopped");
+    } finally {
+      owner.stop();
+    }
+  });
+
+  // INF-10846's approved plan: where this computer's own policy asks for a
+  // yes, its home's orders to open or speak to a conversation, reach a file
+  // or update Crew wait for the person here, who alone answers.
+  it("refuses each order that drives this computer until the person here allows it", async () => {
+    const at = await joined();
+    const dir = scratchDir("crew-worker-local-yes-");
+    writeFileSync(join(dir, "managed-policy.json"), '{"requireLocalApproval":true}');
+    const owner = await createManagedPolicy({ standIns: { policyDir: dir } });
+    try {
+      const started = startHelper({
+        dataDir: at.dataDir,
+        managedPolicy: owner,
+        appVersion: "0.8.18",
+        say: () => {},
+      });
+      if (!started.ok) throw new Error(started.reason);
+      runs.push(started.run);
+      await expect.poll(() => started.run.state().contact).toBe("in-reach");
+      await expect.poll(() => existsSync(join(at.dataDir, LOCAL_YES_DOOR_FILE))).toBe(true);
+      const refusalOf = (channel: string) =>
+        at
+          .connection()
+          .ask(at.deviceId, channel, [])
+          .then(
+            () => null,
+            (error: unknown) => localYesRefusalOf(error)?.refusal.state ?? "other",
+          );
+      const orders = [
+        "inf:session:open",
+        "inf:session:prompt",
+        "inf:files:list",
+        WORK_UPDATE_ORDER,
+      ];
+      for (const channel of orders) expect(await refusalOf(channel)).toBe("waiting");
+      // An order that only reads this computer's state runs as before.
+      expect(await refusalOf("inf:computer:load")).not.toBe("waiting");
+      const asks = readLocalYes(at.dataDir)?.asks ?? [];
+      expect(asks.map((ask) => ask.kind).sort()).toEqual(["session", "update"]);
+      expect(asks.find((ask) => ask.kind === "update")?.versions?.from).toBe("0.8.18");
+
+      const session = asks.find((ask) => ask.kind === "session");
+
+      // The person here allows the home: every order but the update runs. A file
+      // order stands for them, since an open conversation here would start Claude's client.
+      const allowed = await askDoor(at.dataDir, {
+        verb: "answer",
+        ask: session?.id,
+        answer: "allow",
+      });
+      expect(allowed).toMatchObject({ ok: true, answered: 1 });
+      expect(await refusalOf("inf:files:list")).not.toBe("waiting");
+      expect(await refusalOf(WORK_UPDATE_ORDER)).toBe("waiting");
+
+      // Not now on the update refuses it as refused.
+      const update = readLocalYes(at.dataDir)?.asks.find((ask) => ask.kind === "update");
+      await askDoor(at.dataDir, { verb: "answer", ask: update?.id, answer: "not-now" });
+      expect(await refusalOf(WORK_UPDATE_ORDER)).toBe("refused");
+    } finally {
+      owner.stop();
+    }
+  });
+
+  it("says nothing was joined when nothing was", () => {
+    const { started, said } = start(scratchDir("crew-helper-"));
+    expect(started).toEqual({ ok: false, reason: "not-joined" });
+    expect(said).toEqual(helperWords.notJoined);
+  });
+
+  // The Mac Studio report (INF-5468): an older copy started on a folder a
+  // newer one wrote read its grant as none and was started again forever.
+  it("names work a newer Crew saved, never as not joined, and leaves it as it is", () => {
+    const dataDir = scratchDir("crew-helper-");
+    const own = createKeyIdentity("Crew device");
+    new JoinedHome(dataDir).join(
+      {
+        at: "192.168.1.20:47623",
+        homeKey: "K".repeat(43),
+        deviceId: "studio",
+        kind: "work",
+        key: own.key,
+        cert: own.cert,
+      },
+      1_000,
+    );
+    // The grant as a newer version writes it, with a field this one does not know.
+    const file = join(dataDir, "home.json");
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    saved.grant.relay = "wss://relay.example/route";
+    writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`);
+    const written = readFileSync(file, "utf8");
+
+    const { started, said } = start(dataDir);
+    expect(started).toEqual({ ok: false, reason: "newer" });
+    expect(said).toEqual([m.devicesWorkSavedByNewer()]);
+    expect(helperStatus(dataDir)).toEqual([m.devicesWorkSavedByNewer()]);
+    expect(readFileSync(file, "utf8")).toBe(written);
+    // A record this version cannot read for another reason is still none.
+    writeFileSync(file, "{ not json");
+    expect(start(dataDir).started).toEqual({ ok: false, reason: "not-joined" });
+  });
+
+  it("stays in reach of its home, keeps trying while Firstmate is closed there, and comes back", async () => {
+    const at = await joined();
+    const { started, said } = start(at.dataDir);
+    if (!started.ok) throw new Error(started.reason);
+    const inReach = helperWords.inReach(thisMac, "MacBook Pro")[0];
+    await expect.poll(() => said).toEqual([inReach]);
+    expect(started.run.state()).toMatchObject({ contact: "in-reach", takesWork: true });
+    // One process at a time works from the folder.
+    expect(start(at.dataDir).said).toEqual(helperWords.busy);
+    expect(helperStatus(at.dataDir)[1]).toBe("It is running now.");
+
+    await at.quit();
+    await expect.poll(() => said.at(-1)).toBe(helperWords.quit(thisMac, "MacBook Pro")[0]);
+    await at.reopen();
+    await expect.poll(() => said.at(-1)).toBe(inReach);
+
+    started.run.stop();
+    expect(await started.run.ended).toBe("stopped");
+    expect(helperStatus(at.dataDir)[1]).toBe("It is not running now.");
+  });
+
+  it("takes no new work from a home on another major, and says so once", async () => {
+    const otherMajor = `${Number(PROTOCOL_VERSION.split(".")[0]) + 1}.0.0`;
+    const at = await joined({ protocolVersion: otherMajor });
+    const { started, said } = start(at.dataDir);
+    if (!started.ok) throw new Error(started.reason);
+    await expect.poll(() => started.run.state().takesWork).toBe(false);
+    expect(said).toEqual([
+      ...helperWords.inReach(thisMac, "MacBook Pro"),
+      ...helperWords.noNewWork(thisMac, "MacBook Pro"),
+    ]);
+  });
+
+  it("stops and forgets its grant when the home removes it", async () => {
+    const at = await joined();
+    const { started, said } = start(at.dataDir);
+    if (!started.ok) throw new Error(started.reason);
+    await expect.poll(() => started.run.state().contact).toBe("in-reach");
+    at.pairing.remove(at.deviceId);
+    expect(await started.run.ended).toBe("removed");
+    expect(said.slice(-2)).toEqual(helperWords.removed(thisMac, "MacBook Pro"));
+    expect(new JoinedHome(at.dataDir).read()).toBeNull();
+    expect(helperStatus(at.dataDir)).toEqual(helperWords.left("Crew on this computer"));
+    expect(existsSync(join(at.dataDir, "running.lock"))).toBe(false);
+  });
+
+  it("says what it joined, where and since when, without dialing", async () => {
+    expect(helperStatus(scratchDir("crew-helper-"))).toEqual(helperWords.notJoined);
+    const at = await joined();
+    expect(helperStatus(at.dataDir, { formatTime: () => "3 Oct 2026 14:06" })).toEqual(
+      helperWords.status(thisMac, "MacBook Pro", at.at, "3 Oct 2026 14:06", false),
+    );
+  });
+});
+
+describe("a home on this Mac while this Mac's network address changes", () => {
+  function start(dataDir: string, interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>) {
+    const said: string[] = [];
+    const started = startHelper({
+      dataDir,
+      say: (lines) => said.push(...lines),
+      retryMs: [20],
+      interfaces,
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    return { run: started.run, said };
+  }
+
+  const inReach = helperWords.inReach(thisMac, "MacBook Pro")[0];
+  const quit = helperWords.quit(thisMac, "MacBook Pro")[0];
+
+  it("joins by the command for another user at loopback, and stays in reach with no new command once the address changes", async () => {
+    let address = network("192.168.65.2");
+    const at = await home({ network: () => address });
+    const link = await at.command();
+    // That user dials from this Mac itself, so the command names loopback, not 192.168.65.2.
+    expect(parsePairingLink(link).at).toBe(at.at);
+    const dataDir = scratchDir("crew-helper-");
+    const outcome = await join_(link, dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { said } = start(dataDir, () => address);
+    await expect.poll(() => said).toEqual([inReach]);
+
+    // This Mac moves to another network, and the home listens anew there.
+    address = network("192.168.65.77");
+    await at.quit();
+    await expect.poll(() => said.at(-1)).toBe(quit);
+    await at.reopen();
+    await expect.poll(() => said.at(-1)).toBe(inReach);
+    expect(at.pairing.list()).toEqual([expect.objectContaining({ id: outcome.grant.deviceId })]);
+    expect(new JoinedHome(dataDir).read()?.grant.at).toBe(at.at);
+  });
+
+  it("dials loopback from its next run when its grant names this Mac's own network address", async () => {
+    let address = network("192.168.65.2");
+    const at = await home({ network: () => address });
+    const dataDir = scratchDir("crew-helper-");
+    const outcome = await join_(await at.link(), dataDir, person().io);
+    if (!outcome.ok) throw new Error(outcome.reason);
+    // As an earlier version kept it, from a link that named this Mac's network address.
+    const port = splitDialAddress(at.at)?.port;
+    new JoinedHome(dataDir).dialAt(`192.168.65.2:${port}`);
+
+    const { said } = start(dataDir, () => address);
+    await expect.poll(() => said).toEqual([inReach]);
+    // Kept so, with everything else in the grant as it was: on the home's own
+    // Mac loopback is its one way there, so no other address the home offers is kept.
+    expect(new JoinedHome(dataDir).read()?.grant).toEqual({ ...outcome.grant, at: at.at });
+
+    address = network("192.168.65.77");
+    await at.quit();
+    await expect.poll(() => said.at(-1)).toBe(quit);
+    await at.reopen();
+    await expect.poll(() => said.at(-1)).toBe(inReach);
+  });
+
+  it("leaves a grant dialing another Mac, a name or loopback where it did", () => {
+    const interfaces = () => network("192.168.65.2", "fd7a:115c::5");
+    expect(homeDialAddress("192.168.65.2:47623", interfaces)).toBe("127.0.0.1:47623");
+    expect(homeDialAddress("[fd7a:115c::5]:47623", interfaces)).toBe("127.0.0.1:47623");
+    for (const at of [
+      "192.168.65.77:47623",
+      "mini.local:47623",
+      "mac.tail.ts.net:47623",
+      "127.0.0.1:52011",
+      "[::1]:47623",
+    ])
+      expect(homeDialAddress(at, interfaces), at).toBe(at);
+  });
+});
+
+describe("whose work stays below the UI", () => {
+  // Captain on INF-255: another user on the home's own Mac keeps a crewmate's
+  // builds and tests below the UI the home's window draws there, while a
+  // separate Mac like the Mac mini runs them at its normal priority.
+  it("keeps work on the home's own Mac below the UI, and a separate Mac's at its own priority", () => {
+    const interfaces = () => network("192.168.65.2");
+    // Another user here, joined by the command for one, which names loopback.
+    expect(onHomeMac({ kind: "work", at: "127.0.0.1:47623" }, interfaces)).toBe(true);
+    // A user here added at this Mac's own address.
+    expect(onHomeMac({ kind: "mac", at: "192.168.65.2:47623" }, interfaces)).toBe(true);
+    // Separate Macs: joined at the home's address on the network or a private
+    // network service, or reached through the home's own SSH connection.
+    for (const at of ["192.168.65.77:47623", "macbook.local:47623", "mac.tail.ts.net:47623"])
+      expect(onHomeMac({ kind: "mac", at }, interfaces), at).toBe(false);
+    expect(onHomeMac({ kind: "mac", at: "127.0.0.1:47623", via: "ssh" }, interfaces)).toBe(false);
+    // Review INF-255 N1: a separate Mac that joined as `work` before a Mac
+    // could do both still holds that kind, and its address tells.
+    for (const at of ["192.168.65.77:47623", "macbook.local:47623", "mac.tail.ts.net:47623"])
+      expect(onHomeMac({ kind: "work", at }, interfaces), at).toBe(false);
+    // A user here added at its address joins through the home's SSH
+    // connection as `work`, whose grant names only that connection's far end.
+    expect(onHomeMac({ kind: "work", at: "127.0.0.1:47623", via: "ssh" }, interfaces)).toBe(true);
+    // The captain's pick on INF-460: once the home said where it runs, the
+    // grant keeps that word, and it decides over the address and the kind.
+    const ssh = { kind: "work", at: "127.0.0.1:47623", via: "ssh" } as const;
+    expect(onHomeMac({ ...ssh, onHomeMac: false }, interfaces)).toBe(false);
+    expect(onHomeMac({ kind: "mac", at: "192.168.65.77:47623", onHomeMac: true }, interfaces)).toBe(
+      true,
+    );
+  });
+
+  it("keeps where the home says it runs on its grant, from its join and from its run's welcome", async () => {
+    for (const [options, onHome] of [
+      [{}, true],
+      [{ joinsFromAnotherMac: true }, false],
+    ] as const) {
+      const at = await home(options);
+      const dataDir = join(scratchDir("crew-helper-"), "helper");
+      expect(await join_(await at.link(), dataDir, person().io)).toMatchObject({ ok: true });
+      const joined = new JoinedHome(dataDir).read();
+      if (!joined) throw new Error("not joined");
+      expect(joined.grant.onHomeMac).toBe(onHome);
+      // A grant kept before its home said it: the run's first welcome says it.
+      const { onHomeMac: _said, ...before } = joined.grant;
+      new JoinedHome(dataDir).join(before, joined.joinedAt);
+      const started = startHelper({ dataDir, say: () => {} });
+      if (!started.ok) throw new Error(started.reason);
+      runs.push(started.run);
+      await expect.poll(() => new JoinedHome(dataDir).read()?.grant.onHomeMac).toBe(onHome);
+      started.run.stop();
+    }
+  });
+});
+
+describe("a computer that runs work, asked for its sign-ins after its stop", () => {
+  // Intent: a merge batch's integration run failed on a placed computer's
+  // work folder that came back, holding only Pi's catalog sign-in file
+  // (pi-base/auth.json), after its test had removed it: the sign-ins loaded
+  // once the run had stopped, with nothing left to close them.
+  it("loads no sign-ins once stopped, so nothing they write comes back after the stop", async () => {
+    const at = await home();
+    const dataDir = scratchDir("crew-helper-");
+    const joined = await join_(await at.link(), dataDir, person().io);
+    if (!joined.ok) throw new Error(joined.reason);
+    // A conversation an earlier run left here, so the conversations load at start.
+    mkdirSync(join(dataDir, "tasks", "t-left"), { recursive: true });
+    let accounts: (() => Promise<unknown>) | undefined;
+    let loaded = 0;
+    const started = startHelper({
+      dataDir,
+      say: () => {},
+      retryMs: [20],
+      conversations: async (start) => {
+        accounts = start.accounts;
+        return {
+          host: { stopping: () => {}, reached: () => {}, homeAsked: () => {} },
+          close: async () => {},
+        } as unknown as Conversations;
+      },
+      signIns: async () => {
+        loaded += 1;
+        return {
+          host: { reached: () => {}, dropped: () => {} },
+          close: async () => {},
+        } as unknown as HeldSignIns;
+      },
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    await expect.poll(() => accounts).toBeDefined();
+
+    await started.run.stop();
+    await expect(accounts?.()).rejects.toThrow("This computer is stopping.");
+    expect(loaded).toBe(0);
+  });
+});
+
+describe("a work service beside the first mate that joins its work", () => {
+  // INF-13035's approved plan, part 2: the first mate stops the work service
+  // beside it where nothing is lost, as a hand-over does, before taking its
+  // work over (docs/devices.md, "Work a move left beside the first mate").
+  it("stops each conversation as a hand-over does before letting go once a join is noted beside it, and only then", async () => {
+    const at = await home();
+    for (const joining of [true, false]) {
+      const homeData = scratchDir("crew-joined-home-");
+      const dataDir = join(homeData, "work");
+      mkdirSync(dataDir);
+      const joined = await join_(await at.link(), dataDir, person().io);
+      if (!joined.ok) throw new Error(joined.reason);
+      mkdirSync(join(dataDir, "tasks", "t-left"), { recursive: true });
+      if (joining) writeFileSync(join(homeData, JOINING_FILE), "{}\n");
+      const steps: string[] = [];
+      const started = startHelper({
+        dataDir,
+        say: () => {},
+        retryMs: [20],
+        conversations: async () => {
+          steps.push("held");
+          return {
+            host: {
+              stopping: () => {},
+              reached: () => {},
+              homeAsked: () => {},
+              taskKeyOf: () => undefined,
+              saveForHandOver: async (limitMs: number) => {
+                steps.push(`saved within ${limitMs} ms`);
+              },
+            },
+            close: async () => {
+              steps.push("closed");
+            },
+          } as unknown as Conversations;
+        },
+      });
+      if (!started.ok) throw new Error(started.reason);
+      runs.push(started.run);
+      await expect.poll(() => steps).toEqual(["held"]);
+
+      await started.run.stop();
+      expect(steps).toEqual(
+        joining ? ["held", `saved within ${JOIN_SAVE_MS} ms`, "closed"] : ["held", "closed"],
+      );
+    }
+  });
+});
+
+describe("a work service whose work a move handed to the first mate beside it", () => {
+  // #2066: the old home slept through the arrival, and asks for it again when it wakes.
+  it("keeps answering the move's arrive, starting the first mate again, until the old home says it moved, and only then ends with its grant and background start set aside", async () => {
+    const at = await home();
+    const homeData = scratchDir("crew-handed-over-home-");
+    const dataDir = join(homeData, "work");
+    mkdirSync(dataDir);
+    const joined = await join_(await at.link(), dataDir, person().io);
+    if (!joined.ok) throw new Error(joined.reason);
+    const unit = join(scratchDir("crew-handed-over-unit-"), "crew-run.service");
+    writeFileSync(unit, "[Service]\n");
+    writeInstalled(dataDir, { service: { label: "crew-run", file: unit }, app: null });
+    // The move arrived as the old home slept: the first mate started, and the old home never heard.
+    const move = randomUUID();
+    const folder = join(dataDir, HOME_ARRIVING_DIR, move);
+    mkdirSync(folder, { recursive: true });
+    const arrival = { addresses: [`127.0.0.1:${await claimedPort()}`], started: true };
+    writeFileSync(join(folder, HANDED_OVER_FILE), "{}\n");
+    writeFileSync(join(folder, UNHEARD_FILE), `${JSON.stringify({ homeNumber: 2 })}\n`);
+    writeFileSync(join(folder, ARRIVED_FILE), `${JSON.stringify(arrival)}\n`);
+    let starts = 0;
+    const said: string[] = [];
+    const started = startHelper({
+      dataDir,
+      say: (lines) => said.push(...lines),
+      retryMs: [20],
+      startHome: async () => {
+        starts += 1;
+        return true;
+      },
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    await expect.poll(() => started.run.state().contact).toBe("in-reach");
+
+    // The old home sleeps: the run stays, grant and background start in place.
+    await at.quit();
+    await expect.poll(() => started.run.state().contact).not.toBe("in-reach");
+    await at.reopen();
+    await expect.poll(() => started.run.state().contact).toBe("in-reach");
+    expect(existsSync(join(dataDir, "home.json"))).toBe(true);
+    expect(existsSync(unit)).toBe(true);
+
+    // Awake, it asks the arrive again: nothing answers at the first mate's door here, so it starts.
+    const order = [{ move, homeNumber: 2, manifestSha256: "0".repeat(64) }];
+    expect(await at.connection().ask(joined.grant.deviceId, HOME_ARRIVE_ORDER, order)).toEqual(
+      arrival,
+    );
+    expect(starts).toBe(1);
+    expect(existsSync(join(dataDir, "home.json"))).toBe(true);
+
+    await at
+      .connection()
+      .moved({ homeNumber: 2, addresses: arrival.addresses, to: joined.grant.deviceId });
+    expect(await started.run.ended).toBe("stopped");
+    expect(said).toContain(helperWords.handedOver[0]);
+    expect(existsSync(join(dataDir, "home.json"))).toBe(false);
+    expect(existsSync(join(homeData, "moved-away", move, "work", "home.json"))).toBe(true);
+    expect(existsSync(unit)).toBe(false);
+    expect(readInstalled(dataDir).service).toBeNull();
+  });
+});

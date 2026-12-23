@@ -1,6 +1,7 @@
 // Builds the Pomade app folder `dist/`: the UI (Vite) at its root with the static files of `app/`
 // (manifest, icon), and the backend and the commands the manifest names, each bundled into one file with
-// everything it imports but Node's own modules: an installed copy has no `node_modules`. The manifest is
+// everything it imports but Node's own modules: an installed copy has no `node_modules`. The engine goes into
+// `dist/engine/`, with the few packages it can't bundle (engine/build.mjs). The manifest is
 // checked against the kit's rules before anything is built, and against the files after.
 
 import { access, readFile } from "node:fs/promises";
@@ -9,6 +10,8 @@ import { fileURLToPath } from "node:url";
 
 import { parseManifest } from "pomade-kit/protocol";
 import { build } from "vite";
+
+import { buildEngine } from "./engine/build.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
@@ -50,4 +53,5 @@ for (const [out, source] of Object.entries(NODE_ENTRIES)) {
   });
   await access(join(dist, out));
 }
+await buildEngine(join(dist, "engine"));
 console.log("Built Crew into dist/");

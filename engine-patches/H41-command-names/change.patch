@@ -1,0 +1,120 @@
+diff --git a/src/core/antigravity/acpReading.ts b/src/core/antigravity/acpReading.ts
+index 1ca417360ae60f6c13236d7d9be3d4019230c7d1..273c893372b61f861ce5802c570c277717e0682e 100644
+--- a/src/core/antigravity/acpReading.ts
++++ b/src/core/antigravity/acpReading.ts
+@@ -3,6 +3,7 @@ import * as m from "@shared/i18n/messages.generated";
+ import type { ReasoningCapabilities } from "@shared/modelSlots";
+ import type { Reasoning } from "@shared/reasoning";
+ import { openingReasoning, type ThinkingLevel } from "../session/session";
++import { CLAUDE_SEAT_TOOL_SERVER } from "../storage/sessionReader";
+ import { isRecord } from "./acpConnection";
+ 
+ /**
+@@ -35,7 +36,7 @@ export function toolNameOf(update: Record<string, unknown>, own: ReadonlySet<str
+   for (const candidate of [title, raw?.name, raw?.tool, raw?.toolName]) {
+     if (typeof candidate !== "string") continue;
+     if (own.has(candidate)) return candidate;
+-    if (!/infinitary/i.test(candidate)) continue;
++    if (!new RegExp(`(^|_)${CLAUDE_SEAT_TOOL_SERVER}[/_:.]`, "i").test(candidate)) continue;
+     const named = names.find(
+       (name) => /[/_:.]$/.test(candidate.slice(0, -name.length)) && candidate.endsWith(name),
+     );
+diff --git a/src/core/axi/appToolWords.ts b/src/core/axi/appToolWords.ts
+index 964acee747781e008ecae524f968c3cd9e152f2e..3da3039e96e031c1c3bbfdcfa4ec5da4d895f116 100644
+--- a/src/core/axi/appToolWords.ts
++++ b/src/core/axi/appToolWords.ts
+@@ -99,7 +99,7 @@ const NAMED_SEAT_TOOL = new RegExp(
+     "(?<=event_filter from )integrations(?!\\w)",
+     `(?:personalize|${SEAT_TOOL_NAMES.filter((name) => name.includes("_")).join("|")})(?!\\w)`,
+   ]
+-    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!-axi )${wording}`)
++    .map((wording) => `(?<![\\w{:.-]|(?<!tasks)/)(?<!-axi |pomade-crew(?:-[a-z]+)? )${wording}`)
+     .join("|"),
+   "g",
+ );
+diff --git a/src/core/axi/names.ts b/src/core/axi/names.ts
+index ad52fce12de09d2cc840f19d9fca74e3a3dfb170..be6b3c124b13ae107fc037eb6353773a3c183e8d 100644
+--- a/src/core/axi/names.ts
++++ b/src/core/axi/names.ts
+@@ -5,7 +5,8 @@
+  * kept for a crewmate whose instructions predate the Crew rename. The
+  * name it ran as says which command it is.
+  */
+-export const TASK_COMMAND_NAME = /^(infinitary|fm)-[a-z][a-z0-9-]*-axi$/;
++export const TASK_COMMAND_NAME =
++  /^(?:pomade-crew(?!-shell$)(?:-[a-z][a-z0-9-]*)?|fm-[a-z][a-z0-9-]*-axi)$/;
+ 
+ /**
+  * The program Claude's client and the Windows `.cmd` task command launchers
+@@ -37,7 +38,9 @@ export const AXI_VERSION_ENV = "INFINITARY_AXI_VERSION";
+ export const AXI_BASH_ENV = "INFINITARY_AXI_BASH";
+ 
+ export function ownTaskCommand(name: string): string {
+-  return name.startsWith("fm-") ? `infinitary-${name.slice("fm-".length)}` : name;
++  const tool = /^fm-(.+)-axi$/.exec(name)?.[1];
++  if (tool === undefined) return name;
++  return tool === "crew" ? "pomade-crew" : `pomade-crew-${tool}`;
+ }
+ 
+ /**
+diff --git a/src/core/axi/seatCommands.test.ts b/src/core/axi/seatCommands.test.ts
+index 81c49627e423feb500d3fa8f1c46c690fa9e58a5..832c61daace9fa355f9ef4e52062410a2c06ebd2 100644
+--- a/src/core/axi/seatCommands.test.ts
++++ b/src/core/axi/seatCommands.test.ts
+@@ -553,7 +553,7 @@ describe("a line with a quote that never closes", () => {
+       (error: Error) => error.message,
+     );
+     expect(refusal).toMatch(
+-      /^This line has an unterminated quote, so nothing ran: the " at character 111 opens text that never closes, in /,
++      /^This line has an unterminated quote, so nothing ran: the " at character 103 opens text that never closes, in /,
+     );
+     expect(refusal).toContain("the apostrophe in captain's ended it early");
+     expect(ran).toEqual([]);
+@@ -565,7 +565,7 @@ describe("a line with a quote that never closes", () => {
+       (error: Error) => error.message,
+     );
+     expect(refusal).toMatch(
+-      /^This line has an unterminated quote, so nothing ran: the " at character 37 /,
++      /^This line has an unterminated quote, so nothing ran: the " at character 34 /,
+     );
+     expect(refusal).not.toContain("apostrophe");
+   });
+diff --git a/src/core/batches/combine.outside.test.ts b/src/core/batches/combine.outside.test.ts
+index 4c0311b1f4d7738b0b0f0063cdf23efa72d4fee1..960aa33eb663b7b73c52b8f81e9656a6a2fc1d20 100644
+--- a/src/core/batches/combine.outside.test.ts
++++ b/src/core/batches/combine.outside.test.ts
+@@ -108,7 +108,7 @@ describe("an outside pull request in a batch", () => {
+       `${MAINTAINER}|${MAINTAINER}`,
+     );
+     expect(run(at.home, "log", "-1", "--format=%B", merge)).toBe(
+-      "feat(report): add a total row\n\n- A report ends with its total.\n\nInfinitary-Outside-Pull-Request: lin/meter#7",
++      "feat(report): add a total row\n\n- A report ends with its total.\n\nCrew-Outside-Pull-Request: lin/meter#7",
+     );
+     expect(run(at.home, "diff", "--name-only", own, merge)).toBe("src/report.ts");
+   });
+diff --git a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts b/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
+index dff00128cde76495b50a025c3c731668d9c4b91b..d07b8696d577114a13c859a468741afe8daa61e8 100644
+--- a/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
++++ b/src/core/orchestrator/firstmateAgent.appToolWords.test.ts
+@@ -157,7 +157,7 @@ describe("a first mate whose runtime's switch is on", () => {
+     // The instructions' list gives each command beside its tool's name, as "tool: `command`".
+     for (const text of [spec.instructions.base, help, ...refusals])
+       expect(text).not.toMatch(
+-        /(?<!-axi )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
++        /(?<!pomade-crew(?:-[a-z]+)? )\b(?:(?:tasks|knowledge|integrations) (?:tool|query)|tasks (?:by key|with projects)|(?:one|never|[Uu]se) personalize|crew_status|app_state|update_task)\b(?!: `)/,
+       );
+   });
+ 
+diff --git a/src/core/pi/piResources.test.ts b/src/core/pi/piResources.test.ts
+index 8874db926d70fde36367b0241e2b79eaad051852..f0e3848fe59d1c49644f5fb67a1687683e727205 100644
+--- a/src/core/pi/piResources.test.ts
++++ b/src/core/pi/piResources.test.ts
+@@ -833,7 +833,7 @@ it("keeps the full authoring and handoff sources word for word", () => {
+   // INF-11793's approved plan (part block-copy) puts text the captain takes out whole in one block marked data-inf-copy.
+   const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+   expect(hash(CARD_AUTHORING)).toBe(
+-    "3d195c64375ea505a671c76a9a7fa2734f49390c9fafcbee84628a79e672c03c",
++    "37c91c56ee4470f9b774b438940cffa0e53e950d3628efed6448bcd35c7169f9",
+   );
+   // INF-416 piece H drops HANDOFF's restatement of reading the saved plan by key; the core still says it.
+   // INF-976 widens the first mate's check before a start to filing, read off the built-on work.

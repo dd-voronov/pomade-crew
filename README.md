@@ -99,9 +99,29 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run test:e2e  # builds dist/ and runs its frames, backend and commands against pomade-kit's fake host
-npm run gate      # all four
+npm run gate      # all four; the engine's tests are not in it
 npm run process:pages  # write the generated pages of docs/process/ and the skill of app/skills/ after a change to the ported process
 ```
+
+The engine, Infinitary's core in `engine/`, has commands of its own. It is made by a script and changed through patches
+([the engine](docs/ARCHITECTURE.md#the-engine)):
+
+```sh
+npm run engine:take                      # make engine/ from Infinitary's files, the word map and engine-patches/
+npm run engine:check                     # fails when engine/ is anything else
+npm run engine:patch -- H14-directions   # write what you edited in engine/ into that patch
+npm run engine:refit -- H14-directions   # a patch that no longer applies: lay it over the others, to settle by hand
+npm run engine:typecheck
+npm run engine:test -- src/core/tasks/   # its tests, by folder or file
+npm run engine:suite                     # all its tests, a part at a time; started again, it goes on where it stopped
+npm run engine:suite -- --sum            # the numbers so far, and each failure
+npm run engine:suite -- --untouched      # the failed files once more, on Infinitary's own files
+npm run engine:build                     # dist/engine/ alone; npm run build includes it
+npm run engine:roundtrip                 # after a build: one change from words to merge, with a stand-in for the API
+```
+
+`engine:take`, `engine:check`, `engine:patch` and `engine:refit` read a checkout of Infinitary beside this repo, or the one
+`--repo` names. The type check, the tests, the build and the round trip wait for each other and need no more than 8 GB of swap in use.
 
 The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4337 by default); give a second checkout another base.
 

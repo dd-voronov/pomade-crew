@@ -1,0 +1,138 @@
+diff --git a/dist/chunks/cli-api.B0Pz1_R7.js b/dist/chunks/cli-api.B0Pz1_R7.js
+index f3ac9b14803fb8bdae42ecb712f5e62db72efbcc..498cda7818b09517c6a387b15e129004468a6e36 100644
+--- a/dist/chunks/cli-api.B0Pz1_R7.js
++++ b/dist/chunks/cli-api.B0Pz1_R7.js	
+@@ -3123,6 +3123,9 @@ const SIGKILL_TIMEOUT = 500;
+ /** @experimental */
+ class ForksPoolWorker {
+ 	name = "forks";
++	// Infinitary (INF-15027): each worker reports its resident memory after a file,
++	// which getMemoryLimit holds a shared worker to (vmForks keeps its heap reading).
++	reportMemory = "rss";
+ 	cacheFs = true;
+ 	entrypoint;
+ 	execArgv;
+@@ -3837,6 +3840,11 @@ function resolveMaxWorkers(project) {
+ 	return Math.max(numCpus - 1, 1);
+ }
+ function getMemoryLimit(config, pool) {
++	// Infinitary (INF-15027): a forks worker shared across files (isolate: false) keeps
++	// what each file leaves, so it is replaced before its next file once its resident
++	// memory passes an explicit vmMemoryLimit, as Vitest replaces a vm pool's worker.
++	// With no explicit limit the forks pool never replaces one, as published.
++	if (pool === "forks") return config.vmMemoryLimit ? stringToBytes(config.vmMemoryLimit, nodeos.totalmem()) : null;
+ 	if (pool !== "vmForks" && pool !== "vmThreads") return null;
+ 	const memory = nodeos.totalmem();
+ 	const limit = getWorkerMemoryLimit(config);
+diff --git a/dist/chunks/init.k9zZ9sLh.js b/dist/chunks/init.k9zZ9sLh.js
+index e7e3cab12561dbd3cce1af69aae0a2c60d870506..368523d3d9c2dfe4bef0d5e8b390d809f5b96241 100644
+--- a/dist/chunks/init.k9zZ9sLh.js
++++ b/dist/chunks/init.k9zZ9sLh.js	
+@@ -196,6 +196,8 @@ function createImportMetaEnvProxy() {
+ const __vitest_worker_response__ = true;
+ const memoryUsage = process.memoryUsage.bind(process);
+ let reportMemory = false;
++// Infinitary (INF-15027): "rss" is the forks pool's reading (cli-api's ForksPoolWorker).
++const usedMemory = () => reportMemory === "rss" ? process.memoryUsage.rss() : memoryUsage().heapUsed;
+ let traces;
+ /** @experimental */
+ function init(worker) {
+@@ -265,7 +267,7 @@ function init(worker) {
+ 						type: "testfileFinished",
+ 						__vitest_worker_response__,
+ 						error: serializeError(error),
+-						usedMemory: reportMemory ? memoryUsage().heapUsed : void 0
++						usedMemory: reportMemory ? usedMemory() : void 0
+ 					});
+ 				}
+ 				isRunning = true;
+@@ -285,7 +287,7 @@ function init(worker) {
+ 						type: "testfileFinished",
+ 						__vitest_worker_response__,
+ 						error: await runPromise,
+-						usedMemory: reportMemory ? memoryUsage().heapUsed : void 0
++						usedMemory: reportMemory ? usedMemory() : void 0
+ 					});
+ 				} finally {
+ 					runPromise = void 0;
+@@ -309,7 +311,7 @@ function init(worker) {
+ 						type: "testfileFinished",
+ 						__vitest_worker_response__,
+ 						error: serializeError(error),
+-						usedMemory: reportMemory ? memoryUsage().heapUsed : void 0
++						usedMemory: reportMemory ? usedMemory() : void 0
+ 					});
+ 				}
+ 				isRunning = true;
+@@ -329,7 +331,7 @@ function init(worker) {
+ 						type: "testfileFinished",
+ 						__vitest_worker_response__,
+ 						error: await runPromise,
+-						usedMemory: reportMemory ? memoryUsage().heapUsed : void 0
++						usedMemory: reportMemory ? usedMemory() : void 0
+ 					});
+ 				} finally {
+ 					runPromise = void 0;
+diff --git a/dist/chunks/test.DNmyFkvJ.js b/dist/chunks/test.DNmyFkvJ.js
+index 5e59edbaa734215b8c920201c4ec23a65afe872d..57199e664cb2af0d37e6eb41952a7118c7f9e6f3 100644
+--- a/dist/chunks/test.DNmyFkvJ.js
++++ b/dist/chunks/test.DNmyFkvJ.js	
+@@ -3356,6 +3356,19 @@ function copyStackTrace$1(target, source) {
+ 	if (source.stack !== void 0) target.stack = source.stack.replace(source.message, target.message);
+ 	return target;
+ }
++// Infinitary (INF-1083): on an ordinary run, tests/helpers/budgets.ts starts a load
++// clock in each worker, and a wait's window counts only the time the worker got to
++// run, ending by its wall cap. A graded run (INFINITARY_PERF_BUDGETS=1) starts none
++// and keeps the wall clock. Returns the timer's cancel.
++function windowTimer(fire, timeout, setTimeout, clearTimeout) {
++	const clock = globalThis[Symbol.for("infinitary.unitLoadClock")];
++	if (clock) {
++		const timer = clock.timer(fire, clock.now() + timeout);
++		return () => timer.cancel();
++	}
++	const timer = setTimeout(fire, timeout);
++	return () => clearTimeout(timer);
++}
+ function waitFor(callback, options = {}) {
+ 	const { setTimeout, setInterval, clearTimeout, clearInterval } = getSafeTimers();
+ 	const { interval = 50, timeout = 1e3 } = typeof options === "number" ? { timeout: options } : options;
+@@ -3366,7 +3379,7 @@ function waitFor(callback, options = {}) {
+ 		let timeoutId;
+ 		let intervalId;
+ 		const onResolve = (result) => {
+-			if (timeoutId) clearTimeout(timeoutId);
++			timeoutId?.();
+ 			if (intervalId) clearInterval(intervalId);
+ 			resolve(result);
+ 		};
+@@ -3400,7 +3413,7 @@ function waitFor(callback, options = {}) {
+ 			}
+ 		};
+ 		if (checkCallback() === true) return;
+-		timeoutId = setTimeout(handleTimeout, timeout);
++		timeoutId = windowTimer(handleTimeout, timeout, setTimeout, clearTimeout);
+ 		intervalId = setInterval(checkCallback, interval);
+ 	});
+ }
+@@ -3767,9 +3780,9 @@ function createExpectPoll(expect) {
+ 					const { setTimeout, clearTimeout } = getSafeTimers();
+ 					let executionPhase = "fn";
+ 					let hasTimedOut = false;
+-					const timerId = setTimeout(() => {
++					const cancelTimer = windowTimer(() => {
+ 						hasTimedOut = true;
+-					}, timeout);
++					}, timeout, setTimeout, clearTimeout);
+ 					try {
+ 						while (true) {
+ 							const isLastAttempt = hasTimedOut;
+@@ -3798,7 +3811,7 @@ function createExpectPoll(expect) {
+ 							}
+ 						}
+ 					} finally {
+-						clearTimeout(timerId);
++						cancelTimer();
+ 					}
+ 				};
+ 				let awaited = false;

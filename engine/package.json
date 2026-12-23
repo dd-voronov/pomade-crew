@@ -1,0 +1,1574 @@
+{
+  "name": "pomade-crew-engine",
+  "version": "0.0.0",
+  "description": "Infinitary's core, taken into Crew (docs/ARCHITECTURE.md, \"The engine\")",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.234",
+    "@anthropic-ai/sdk": "0.117.1",
+    "@aws-sdk/client-bedrock-runtime": "3.1127.0",
+    "@aws-sdk/credential-provider-ini": "3.973.17",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@grpc/grpc-js": "1.14.7",
+    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/sdk": "1.32.0",
+    "@smithy/core": "3.35.0",
+    "@toon-format/toon": "4.1.1",
+    "axi-sdk-js": "0.1.13",
+    "better-sqlite3": "13.0.3",
+    "dugite": "3.2.3",
+    "htmlparser2": "12.0.0",
+    "koffi": "3.2.1",
+    "onnxruntime-common": "1.24.3",
+    "onnxruntime-node": "1.24.3",
+    "qrcode-generator": "2.0.4",
+    "typebox": "1.3.13",
+    "typescript": "5.9.3",
+    "ws": "8.23.0",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/server": "2.3.1",
+    "@playwright/test": "1.62.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.13.3",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "@types/ws": "8.18.1",
+    "ajv": "8.20.0",
+    "electron-updater": "6.8.9",
+    "protobufjs": "7.6.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "zustand": "5.0.15"
+  },
+  "overrides": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "@anthropic-ai/sdk": {
+        ".": "0.117.1"
+      }
+    },
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-x64": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": {
+      ".": "0.3.234"
+    },
+    "@anthropic-ai/claude-agent-sdk-win32-x64": {
+      ".": "0.3.234"
+    },
+    "@aws-sdk/client-bedrock-runtime": {
+      "@aws-sdk/credential-provider-node": {
+        ".": "3.972.84"
+      },
+      "@aws-sdk/token-providers": {
+        ".": "3.1127.0"
+      }
+    },
+    "@aws-sdk/core": {
+      ".": "3.978.1"
+    },
+    "@aws-sdk/credential-provider-env": {
+      ".": "3.972.72"
+    },
+    "@aws-sdk/credential-provider-http": {
+      ".": "3.972.74"
+    },
+    "@aws-sdk/credential-provider-login": {
+      ".": "3.972.79"
+    },
+    "@aws-sdk/credential-provider-process": {
+      ".": "3.972.72"
+    },
+    "@aws-sdk/credential-provider-sso": {
+      ".": "3.973.16",
+      "@aws-sdk/token-providers": {
+        ".": "3.1138.0"
+      }
+    },
+    "@aws-sdk/credential-provider-web-identity": {
+      ".": "3.972.78"
+    },
+    "@aws-sdk/eventstream-handler-node": {
+      ".": "3.972.35"
+    },
+    "@aws-sdk/middleware-eventstream": {
+      ".": "3.972.30"
+    },
+    "@aws-sdk/middleware-websocket": {
+      ".": "3.972.54"
+    },
+    "@aws-sdk/nested-clients": {
+      ".": "3.997.46"
+    },
+    "@aws-sdk/signature-v4-multi-region": {
+      ".": "3.996.47"
+    },
+    "@aws-sdk/types": {
+      ".": "3.974.6"
+    },
+    "@aws-sdk/xml-builder": {
+      ".": "3.972.41"
+    },
+    "@aws/lambda-invoke-store": {
+      ".": "0.3.0"
+    },
+    "@babel/helper-string-parser": {
+      ".": "7.29.7"
+    },
+    "@babel/helper-validator-identifier": {
+      ".": "7.29.7"
+    },
+    "@babel/parser": {
+      ".": "7.29.8"
+    },
+    "@babel/types": {
+      ".": "7.29.8"
+    },
+    "@bcoe/v8-coverage": {
+      ".": "1.0.2"
+    },
+    "@blazediff/core": {
+      ".": "1.9.1"
+    },
+    "@earendil-works/pi-agent-core": {
+      ".": "1.10.0"
+    },
+    "@earendil-works/pi-ai": {
+      "@anthropic-ai/sdk": {
+        ".": "0.129.0"
+      },
+      "@aws-sdk/credential-provider-node": {
+        ".": "3.972.82"
+      },
+      "http-proxy-agent": {
+        ".": "9.1.0",
+        "agent-base": {
+          ".": "9.0.0"
+        },
+        "debug": {
+          ".": "4.4.3"
+        }
+      },
+      "https-proxy-agent": {
+        ".": "9.1.0",
+        "agent-base": {
+          ".": "9.0.0"
+        },
+        "debug": {
+          ".": "4.4.3"
+        }
+      }
+    },
+    "@earendil-works/pi-codemode": {
+      ".": "1.10.0"
+    },
+    "@earendil-works/pi-coding-agent": {
+      "brace-expansion": {
+        ".": "5.0.12",
+        "balanced-match": {
+          ".": "4.0.4"
+        }
+      },
+      "chalk": {
+        ".": "6.0.0"
+      },
+      "hosted-git-info": {
+        ".": "9.0.3",
+        "lru-cache": {
+          ".": "11.5.2"
+        }
+      },
+      "ignore": {
+        ".": "7.0.8"
+      },
+      "minimatch": {
+        ".": "11.0.10",
+        "brace-expansion": {
+          ".": "5.0.12",
+          "balanced-match": {
+            ".": "4.0.4"
+          }
+        }
+      },
+      "semver": {
+        ".": "7.8.6"
+      },
+      "typebox": {
+        ".": "1.3.27"
+      },
+      "undici": {
+        ".": "8.12.4"
+      }
+    },
+    "@earendil-works/pi-mcp": {
+      ".": "1.10.0"
+    },
+    "@earendil-works/pi-schema": {
+      ".": "1.10.0"
+    },
+    "@earendil-works/pi-telemetry": {
+      ".": "1.10.0"
+    },
+    "@earendil-works/pi-tui": {
+      ".": "1.10.0"
+    },
+    "@google/genai": {
+      ".": "3.6.1"
+    },
+    "@grpc/proto-loader": {
+      ".": "0.8.1"
+    },
+    "@hono/node-server": {
+      ".": "2.1.6"
+    },
+    "@isaacs/nonrecursive-glob-match": {
+      ".": "1.1.0"
+    },
+    "@jridgewell/resolve-uri": {
+      ".": "3.1.2"
+    },
+    "@jridgewell/sourcemap-codec": {
+      ".": "1.5.5"
+    },
+    "@jridgewell/trace-mapping": {
+      ".": "0.3.31"
+    },
+    "@js-sdsl/ordered-map": {
+      ".": "4.4.2"
+    },
+    "@koromix/koffi-android-arm64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-android-x64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-darwin-arm64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-darwin-x64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-freebsd-arm64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-freebsd-ia32": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-freebsd-x64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-arm": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-arm64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-ia32": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-loong64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-riscv64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-linux-x64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-openbsd-ia32": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-openbsd-x64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-win32-arm64": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-win32-ia32": {
+      ".": "3.2.1"
+    },
+    "@koromix/koffi-win32-x64": {
+      ".": "3.2.1"
+    },
+    "@modelcontextprotocol/core": {
+      ".": "2.3.1"
+    },
+    "@modelcontextprotocol/sdk": {
+      "ajv": {
+        ".": "8.20.0",
+        "json-schema-traverse": {
+          ".": "1.0.0"
+        }
+      },
+      "content-type": {
+        ".": "1.0.5"
+      }
+    },
+    "@napi-rs/lzma-linux-x64-gnu": {
+      ".": "1.5.1"
+    },
+    "@polka/url": {
+      ".": "1.0.0-next.29"
+    },
+    "@protobufjs/aspromise": {
+      ".": "1.1.2"
+    },
+    "@protobufjs/base64": {
+      ".": "1.1.2"
+    },
+    "@protobufjs/codegen": {
+      ".": "2.0.5"
+    },
+    "@protobufjs/eventemitter": {
+      ".": "1.1.1"
+    },
+    "@protobufjs/fetch": {
+      ".": "1.1.1"
+    },
+    "@protobufjs/float": {
+      ".": "1.0.2"
+    },
+    "@protobufjs/path": {
+      ".": "1.1.2"
+    },
+    "@protobufjs/pool": {
+      ".": "1.1.0"
+    },
+    "@protobufjs/utf8": {
+      ".": "1.1.2"
+    },
+    "@rollup/rollup-android-arm-eabi": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-android-arm64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-darwin-arm64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-darwin-x64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-freebsd-arm64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-freebsd-x64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-arm-gnueabihf": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-arm-musleabihf": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-arm64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-arm64-musl": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-loong64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-loong64-musl": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-ppc64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-ppc64-musl": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-riscv64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-riscv64-musl": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-s390x-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-x64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-linux-x64-musl": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-openbsd-x64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-openharmony-arm64": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-win32-arm64-msvc": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-win32-ia32-msvc": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-win32-x64-gnu": {
+      ".": "4.62.4"
+    },
+    "@rollup/rollup-win32-x64-msvc": {
+      ".": "4.62.4"
+    },
+    "@silvia-odwyer/photon-node": {
+      ".": "0.3.4"
+    },
+    "@smithy/credential-provider-imds": {
+      ".": "4.5.2"
+    },
+    "@smithy/fetch-http-handler": {
+      ".": "5.8.0"
+    },
+    "@smithy/node-http-handler": {
+      ".": "4.12.1"
+    },
+    "@smithy/signature-v4": {
+      ".": "5.7.3"
+    },
+    "@smithy/types": {
+      ".": "4.19.0"
+    },
+    "@stablelib/base64": {
+      ".": "1.0.1"
+    },
+    "@standard-schema/spec": {
+      ".": "1.1.0"
+    },
+    "@tsrs/darwin-arm64": {
+      ".": "0.18.0-ts7.1.0-dev.20260929"
+    },
+    "@tsrs/linux-arm64-gnu": {
+      ".": "0.18.0-ts7.1.0-dev.20260929"
+    },
+    "@tsrs/linux-arm64-musl": {
+      ".": "0.18.0-ts7.1.0-dev.20260929"
+    },
+    "@tsrs/linux-x64-gnu": {
+      ".": "0.18.0-ts7.1.0-dev.20260929"
+    },
+    "@tsrs/linux-x64-musl": {
+      ".": "0.18.0-ts7.1.0-dev.20260929"
+    },
+    "@types/chai": {
+      ".": "5.2.3"
+    },
+    "@types/deep-eql": {
+      ".": "4.0.2"
+    },
+    "@types/estree": {
+      ".": "1.0.9"
+    },
+    "@types/retry": {
+      ".": "0.12.0"
+    },
+    "@vitest/browser": {
+      ".": "4.1.12"
+    },
+    "@vitest/browser-playwright": {
+      ".": "4.1.12"
+    },
+    "@vitest/coverage-v8": {
+      ".": "4.1.12"
+    },
+    "@vitest/expect": {
+      ".": "4.1.12"
+    },
+    "@vitest/mocker": {
+      ".": "4.1.12"
+    },
+    "@vitest/pretty-format": {
+      ".": "4.1.12"
+    },
+    "@vitest/runner": {
+      ".": "4.1.12"
+    },
+    "@vitest/snapshot": {
+      ".": "4.1.12"
+    },
+    "@vitest/spy": {
+      ".": "4.1.12"
+    },
+    "@vitest/utils": {
+      ".": "4.1.12"
+    },
+    "accepts": {
+      ".": "2.0.0",
+      "mime-types": {
+        ".": "3.0.2",
+        "mime-db": {
+          ".": "1.54.0"
+        }
+      }
+    },
+    "adm-zip": {
+      ".": "0.6.1"
+    },
+    "ajv-formats": {
+      ".": "3.0.1",
+      "ajv": {
+        ".": "8.20.0",
+        "json-schema-traverse": {
+          ".": "1.0.0"
+        }
+      }
+    },
+    "ajv@8.20.0": {
+      "json-schema-traverse": {
+        ".": "1.0.0"
+      }
+    },
+    "ansi-regex": {
+      ".": "5.0.1"
+    },
+    "ansi-styles": {
+      ".": "4.3.0"
+    },
+    "argparse": {
+      ".": "2.0.1"
+    },
+    "assertion-error": {
+      ".": "2.0.1"
+    },
+    "ast-v8-to-istanbul": {
+      ".": "1.0.7",
+      "js-tokens": {
+        ".": "10.0.0"
+      }
+    },
+    "axi-sdk-js": {
+      "@toon-format/toon": {
+        ".": "2.3.1"
+      }
+    },
+    "b4a": {
+      ".": "1.9.0"
+    },
+    "bare-events": {
+      ".": "2.9.2"
+    },
+    "bare-fs": {
+      ".": "4.8.1"
+    },
+    "bare-path": {
+      ".": "3.1.2"
+    },
+    "bare-stream": {
+      ".": "2.13.4"
+    },
+    "bare-url": {
+      ".": "2.5.4"
+    },
+    "base64-js": {
+      ".": "1.5.1"
+    },
+    "bignumber.js": {
+      ".": "9.3.1"
+    },
+    "body-parser": {
+      ".": "2.4.0",
+      "content-type": {
+        ".": "2.1.0"
+      },
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "boolean": {
+      ".": "3.2.0"
+    },
+    "bowser": {
+      ".": "2.14.1"
+    },
+    "brace-expansion@5.0.12": {
+      "balanced-match": {
+        ".": "4.0.4"
+      }
+    },
+    "buffer-equal-constant-time": {
+      ".": "1.0.1"
+    },
+    "builder-util-runtime": {
+      ".": "9.7.0",
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "bytes": {
+      ".": "3.1.2"
+    },
+    "call-bind-apply-helpers": {
+      ".": "1.0.2"
+    },
+    "call-bound": {
+      ".": "1.0.4"
+    },
+    "chai": {
+      ".": "6.2.2"
+    },
+    "cliui": {
+      ".": "8.0.1"
+    },
+    "color-convert": {
+      ".": "2.0.1"
+    },
+    "color-name": {
+      ".": "1.1.4"
+    },
+    "content-disposition": {
+      ".": "1.1.0"
+    },
+    "convert-source-map": {
+      ".": "2.0.0"
+    },
+    "cookie": {
+      ".": "0.7.2"
+    },
+    "cookie-signature": {
+      ".": "1.2.2"
+    },
+    "cors": {
+      ".": "2.8.6"
+    },
+    "cross-spawn": {
+      ".": "7.1.2",
+      "which": {
+        ".": "2.0.2",
+        "isexe": {
+          ".": "2.0.0"
+        }
+      }
+    },
+    "csstype": {
+      ".": "3.2.3"
+    },
+    "data-uri-to-buffer": {
+      ".": "4.0.1"
+    },
+    "define-data-property": {
+      ".": "1.1.4"
+    },
+    "define-properties": {
+      ".": "1.2.1"
+    },
+    "depd": {
+      ".": "2.0.0"
+    },
+    "detect-node": {
+      ".": "2.1.0"
+    },
+    "diff": {
+      ".": "8.0.4"
+    },
+    "dom-serializer": {
+      ".": "3.1.1"
+    },
+    "domelementtype": {
+      ".": "3.0.0"
+    },
+    "domhandler": {
+      ".": "6.0.1"
+    },
+    "domutils": {
+      ".": "4.0.2"
+    },
+    "dunder-proto": {
+      ".": "1.0.1"
+    },
+    "ecdsa-sig-formatter": {
+      ".": "1.0.11",
+      "safe-buffer": {
+        ".": "5.2.1"
+      }
+    },
+    "ee-first": {
+      ".": "1.1.1"
+    },
+    "electron-updater": {
+      "fs-extra": {
+        ".": "10.1.0",
+        "jsonfile": {
+          ".": "6.2.1",
+          "universalify": {
+            ".": "2.0.1"
+          }
+        },
+        "universalify": {
+          ".": "2.0.1"
+        }
+      },
+      "semver": {
+        ".": "7.8.6"
+      }
+    },
+    "emoji-regex": {
+      ".": "8.0.0"
+    },
+    "encodeurl": {
+      ".": "2.0.0"
+    },
+    "entities": {
+      ".": "8.0.0"
+    },
+    "es-define-property": {
+      ".": "1.0.1"
+    },
+    "es-errors": {
+      ".": "1.3.0"
+    },
+    "es-module-lexer": {
+      ".": "2.3.1"
+    },
+    "es-object-atoms": {
+      ".": "1.1.2"
+    },
+    "es6-error": {
+      ".": "4.1.1"
+    },
+    "esbuild@0.28.2": {
+      "@esbuild/aix-ppc64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/android-arm": {
+        ".": "0.28.2"
+      },
+      "@esbuild/android-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/android-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/darwin-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/darwin-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/freebsd-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/freebsd-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-arm": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-ia32": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-loong64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-mips64el": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-ppc64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-riscv64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-s390x": {
+        ".": "0.28.2"
+      },
+      "@esbuild/linux-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/netbsd-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/netbsd-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/openbsd-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/openbsd-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/openharmony-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/sunos-x64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/win32-arm64": {
+        ".": "0.28.2"
+      },
+      "@esbuild/win32-ia32": {
+        ".": "0.28.2"
+      },
+      "@esbuild/win32-x64": {
+        ".": "0.28.2"
+      }
+    },
+    "escalade": {
+      ".": "3.2.0"
+    },
+    "escape-html": {
+      ".": "1.0.3"
+    },
+    "escape-string-regexp": {
+      ".": "4.0.0"
+    },
+    "estree-walker": {
+      ".": "3.0.3"
+    },
+    "etag": {
+      ".": "1.8.1"
+    },
+    "events-universal": {
+      ".": "1.0.1"
+    },
+    "eventsource": {
+      ".": "3.0.7"
+    },
+    "eventsource-parser": {
+      ".": "3.1.1"
+    },
+    "expect-type": {
+      ".": "1.4.0"
+    },
+    "express": {
+      ".": "5.2.1",
+      "content-type": {
+        ".": "1.0.5"
+      },
+      "debug": {
+        ".": "4.4.3"
+      },
+      "mime-types": {
+        ".": "3.0.2",
+        "mime-db": {
+          ".": "1.54.0"
+        }
+      }
+    },
+    "express-rate-limit": {
+      ".": "8.6.2",
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "extend": {
+      ".": "3.0.2"
+    },
+    "fast-deep-equal": {
+      ".": "3.1.3"
+    },
+    "fast-fifo": {
+      ".": "1.3.2"
+    },
+    "fast-sha256": {
+      ".": "1.3.0"
+    },
+    "fast-uri": {
+      ".": "3.1.9"
+    },
+    "fdir": {
+      ".": "6.5.0"
+    },
+    "fetch-blob": {
+      ".": "3.2.0"
+    },
+    "finalhandler": {
+      ".": "2.1.1",
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "formdata-polyfill": {
+      ".": "4.0.10"
+    },
+    "forwarded": {
+      ".": "0.2.0"
+    },
+    "fresh": {
+      ".": "2.0.0"
+    },
+    "fs-extra@10.1.0": {
+      "jsonfile": {
+        ".": "6.2.1",
+        "universalify": {
+          ".": "2.0.1"
+        }
+      },
+      "universalify": {
+        ".": "2.0.1"
+      }
+    },
+    "function-bind": {
+      ".": "1.1.2"
+    },
+    "gaxios": {
+      ".": "7.3.1",
+      "https-proxy-agent": {
+        ".": "7.0.6",
+        "agent-base": {
+          ".": "7.1.4"
+        },
+        "debug": {
+          ".": "4.4.3"
+        }
+      }
+    },
+    "gcp-metadata": {
+      ".": "8.1.2"
+    },
+    "get-caller-file": {
+      ".": "2.0.5"
+    },
+    "get-east-asian-width": {
+      ".": "1.6.0"
+    },
+    "get-intrinsic": {
+      ".": "1.3.0"
+    },
+    "get-proto": {
+      ".": "1.0.1"
+    },
+    "global-agent": {
+      ".": "3.0.0",
+      "semver": {
+        ".": "7.8.6"
+      }
+    },
+    "globalthis": {
+      ".": "1.0.4"
+    },
+    "google-auth-library": {
+      ".": "10.9.1"
+    },
+    "google-logging-utils": {
+      ".": "1.1.3"
+    },
+    "gopd": {
+      ".": "1.2.0"
+    },
+    "graceful-fs": {
+      ".": "4.2.11"
+    },
+    "has-flag": {
+      ".": "4.0.0"
+    },
+    "has-property-descriptors": {
+      ".": "1.0.2"
+    },
+    "has-symbols": {
+      ".": "1.1.0"
+    },
+    "hasown": {
+      ".": "2.0.4"
+    },
+    "highlight.js": {
+      ".": "10.7.3"
+    },
+    "hono": {
+      ".": "4.13.16"
+    },
+    "hosted-git-info@9.0.3": {
+      "lru-cache": {
+        ".": "11.5.2"
+      }
+    },
+    "html-escaper": {
+      ".": "2.0.2"
+    },
+    "http-errors": {
+      ".": "2.0.1"
+    },
+    "http-proxy-agent@9.1.0": {
+      "agent-base": {
+        ".": "9.0.0"
+      },
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "https-proxy-agent@7.0.6": {
+      "agent-base": {
+        ".": "7.1.4"
+      },
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "https-proxy-agent@9.1.0": {
+      "agent-base": {
+        ".": "9.0.0"
+      },
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "iconv-lite": {
+      ".": "0.7.3"
+    },
+    "inherits": {
+      ".": "2.0.4"
+    },
+    "ip-address": {
+      ".": "10.7.4"
+    },
+    "ipaddr.js": {
+      ".": "1.9.1"
+    },
+    "is-fullwidth-code-point": {
+      ".": "3.0.0"
+    },
+    "is-promise": {
+      ".": "4.0.0"
+    },
+    "istanbul-lib-coverage": {
+      ".": "3.2.2"
+    },
+    "istanbul-lib-report": {
+      ".": "3.0.1"
+    },
+    "istanbul-reports": {
+      ".": "3.2.0"
+    },
+    "jiti": {
+      ".": "2.7.0"
+    },
+    "jose": {
+      ".": "6.2.9"
+    },
+    "js-yaml": {
+      ".": "4.3.2"
+    },
+    "json-bigint": {
+      ".": "1.0.0"
+    },
+    "json-schema-to-ts": {
+      ".": "3.1.1",
+      "@babel/runtime": {
+        ".": "7.29.7"
+      }
+    },
+    "json-schema-typed": {
+      ".": "8.0.2"
+    },
+    "json-stringify-safe": {
+      ".": "5.0.1"
+    },
+    "jsonfile@6.2.1": {
+      "universalify": {
+        ".": "2.0.1"
+      }
+    },
+    "jwa": {
+      ".": "2.0.1",
+      "safe-buffer": {
+        ".": "5.2.1"
+      }
+    },
+    "jws": {
+      ".": "4.0.1",
+      "safe-buffer": {
+        ".": "5.2.1"
+      }
+    },
+    "lazy-val": {
+      ".": "1.0.5"
+    },
+    "lodash.camelcase": {
+      ".": "4.3.0"
+    },
+    "lodash.escaperegexp": {
+      ".": "4.1.2"
+    },
+    "lodash.isequal": {
+      ".": "4.5.0"
+    },
+    "long": {
+      ".": "5.3.2"
+    },
+    "lovely-mermaid": {
+      ".": "0.3.3"
+    },
+    "magic-string": {
+      ".": "0.30.21"
+    },
+    "magicast": {
+      ".": "0.5.5"
+    },
+    "make-dir": {
+      ".": "4.0.0",
+      "semver": {
+        ".": "7.8.6"
+      }
+    },
+    "marked": {
+      ".": "18.0.11"
+    },
+    "marked-cjk-friendly": {
+      ".": "0.1.2"
+    },
+    "matcher": {
+      ".": "3.0.0"
+    },
+    "math-intrinsics": {
+      ".": "1.1.0"
+    },
+    "media-typer": {
+      ".": "1.1.1"
+    },
+    "merge-descriptors": {
+      ".": "2.0.0"
+    },
+    "mime-types@3.0.2": {
+      "mime-db": {
+        ".": "1.54.0"
+      }
+    },
+    "minimatch@11.0.10": {
+      "brace-expansion": {
+        ".": "5.0.12",
+        "balanced-match": {
+          ".": "4.0.4"
+        }
+      }
+    },
+    "mrmime": {
+      ".": "2.0.1"
+    },
+    "ms": {
+      ".": "2.1.3"
+    },
+    "nanoid": {
+      ".": "3.3.18"
+    },
+    "negotiator": {
+      ".": "1.0.0"
+    },
+    "node-addon-api": {
+      ".": "8.9.2"
+    },
+    "node-domexception": {
+      ".": "1.0.0"
+    },
+    "node-fetch": {
+      ".": "3.3.2"
+    },
+    "object-assign": {
+      ".": "4.1.1"
+    },
+    "object-inspect": {
+      ".": "1.13.4"
+    },
+    "object-keys": {
+      ".": "1.1.1"
+    },
+    "obug": {
+      ".": "2.1.4"
+    },
+    "on-finished": {
+      ".": "2.4.1"
+    },
+    "once": {
+      ".": "1.4.0"
+    },
+    "onnxruntime-node": {
+      "onnxruntime-common": {
+        ".": "1.24.3"
+      }
+    },
+    "openai": {
+      ".": "7.59.0",
+      "@aws-sdk/credential-provider-node": {
+        ".": "3.972.82"
+      },
+      "undici": {
+        ".": "8.12.4"
+      }
+    },
+    "p-retry": {
+      ".": "4.6.2",
+      "retry": {
+        ".": "0.13.1"
+      }
+    },
+    "parseurl": {
+      ".": "1.3.3"
+    },
+    "partial-json": {
+      ".": "0.1.7"
+    },
+    "path-key": {
+      ".": "3.1.1"
+    },
+    "path-to-regexp": {
+      ".": "8.4.2"
+    },
+    "pathe": {
+      ".": "2.0.3"
+    },
+    "picocolors": {
+      ".": "1.1.1"
+    },
+    "picomatch": {
+      ".": "4.0.5"
+    },
+    "pkce-challenge": {
+      ".": "5.0.1"
+    },
+    "playwright": {
+      ".": "1.62.1",
+      "fsevents": {
+        ".": "2.3.2"
+      }
+    },
+    "playwright-core": {
+      ".": "1.62.1"
+    },
+    "pngjs": {
+      ".": "7.0.0"
+    },
+    "postcss": {
+      ".": "8.5.26"
+    },
+    "progress": {
+      ".": "2.0.3"
+    },
+    "proper-lockfile": {
+      ".": "4.1.2",
+      "retry": {
+        ".": "0.12.0"
+      }
+    },
+    "proxy-addr": {
+      ".": "2.0.8"
+    },
+    "proxy-agent-negotiate": {
+      ".": "1.1.0"
+    },
+    "qs": {
+      ".": "6.16.1"
+    },
+    "quickjs-wasi": {
+      ".": "3.6.2"
+    },
+    "range-parser": {
+      ".": "1.3.0"
+    },
+    "raw-body": {
+      ".": "3.0.2"
+    },
+    "require-directory": {
+      ".": "2.1.1"
+    },
+    "require-from-string": {
+      ".": "2.0.2"
+    },
+    "roarr": {
+      ".": "2.15.4"
+    },
+    "rollup": {
+      ".": "4.62.4",
+      "fsevents": {
+        ".": "2.3.3"
+      }
+    },
+    "router": {
+      ".": "2.2.0",
+      "debug": {
+        ".": "4.4.3"
+      }
+    },
+    "safer-buffer": {
+      ".": "2.1.2"
+    },
+    "sax": {
+      ".": "1.6.1"
+    },
+    "scheduler": {
+      ".": "0.27.0"
+    },
+    "semver-compare": {
+      ".": "1.0.0"
+    },
+    "send": {
+      ".": "1.2.1",
+      "debug": {
+        ".": "4.4.3"
+      },
+      "mime-types": {
+        ".": "3.0.2",
+        "mime-db": {
+          ".": "1.54.0"
+        }
+      }
+    },
+    "serialize-error": {
+      ".": "7.0.1"
+    },
+    "serve-static": {
+      ".": "2.2.1"
+    },
+    "setprototypeof": {
+      ".": "1.2.0"
+    },
+    "shebang-command": {
+      ".": "2.0.0"
+    },
+    "shebang-regex": {
+      ".": "3.0.0"
+    },
+    "side-channel": {
+      ".": "1.1.1"
+    },
+    "side-channel-list": {
+      ".": "1.0.1"
+    },
+    "side-channel-map": {
+      ".": "1.0.1"
+    },
+    "side-channel-weakmap": {
+      ".": "1.0.2"
+    },
+    "siginfo": {
+      ".": "2.0.0"
+    },
+    "signal-exit": {
+      ".": "3.0.7"
+    },
+    "sirv": {
+      ".": "3.0.2"
+    },
+    "source-map-js": {
+      ".": "1.2.2"
+    },
+    "sprintf-js": {
+      ".": "1.1.3"
+    },
+    "stackback": {
+      ".": "0.0.2"
+    },
+    "standardwebhooks": {
+      ".": "1.0.0"
+    },
+    "statuses": {
+      ".": "2.0.2"
+    },
+    "std-env": {
+      ".": "4.2.0"
+    },
+    "streamx": {
+      ".": "2.28.1"
+    },
+    "string-width": {
+      ".": "4.2.3"
+    },
+    "strip-ansi": {
+      ".": "6.0.1"
+    },
+    "supports-color": {
+      ".": "7.2.0"
+    },
+    "tar-stream": {
+      ".": "3.2.1"
+    },
+    "teex": {
+      ".": "1.0.1"
+    },
+    "text-decoder": {
+      ".": "1.2.7"
+    },
+    "tiny-typed-emitter": {
+      ".": "2.1.0"
+    },
+    "tinybench": {
+      ".": "2.9.0"
+    },
+    "tinyexec": {
+      ".": "1.3.0"
+    },
+    "tinyglobby": {
+      ".": "0.2.17"
+    },
+    "tinyrainbow": {
+      ".": "3.1.1"
+    },
+    "toidentifier": {
+      ".": "1.0.1"
+    },
+    "totalist": {
+      ".": "3.0.1"
+    },
+    "ts-algebra": {
+      ".": "2.0.0"
+    },
+    "tslib": {
+      ".": "2.8.1"
+    },
+    "type-fest": {
+      ".": "0.13.1"
+    },
+    "type-is": {
+      ".": "2.1.0",
+      "content-type": {
+        ".": "2.1.0"
+      },
+      "mime-types": {
+        ".": "3.0.2",
+        "mime-db": {
+          ".": "1.54.0"
+        }
+      }
+    },
+    "undici-types": {
+      ".": "7.18.2"
+    },
+    "unpipe": {
+      ".": "1.0.0"
+    },
+    "vary": {
+      ".": "1.1.2"
+    },
+    "vite": {
+      "esbuild": {
+        ".": "0.28.2",
+        "@esbuild/aix-ppc64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/android-arm": {
+          ".": "0.28.2"
+        },
+        "@esbuild/android-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/android-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/darwin-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/darwin-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/freebsd-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/freebsd-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-arm": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-ia32": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-loong64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-mips64el": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-ppc64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-riscv64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-s390x": {
+          ".": "0.28.2"
+        },
+        "@esbuild/linux-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/netbsd-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/netbsd-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/openbsd-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/openbsd-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/openharmony-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/sunos-x64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/win32-arm64": {
+          ".": "0.28.2"
+        },
+        "@esbuild/win32-ia32": {
+          ".": "0.28.2"
+        },
+        "@esbuild/win32-x64": {
+          ".": "0.28.2"
+        }
+      },
+      "fsevents": {
+        ".": "2.3.3"
+      }
+    },
+    "web-streams-polyfill": {
+      ".": "3.3.3"
+    },
+    "which@2.0.2": {
+      "isexe": {
+        ".": "2.0.0"
+      }
+    },
+    "why-is-node-running": {
+      ".": "2.3.0"
+    },
+    "wrap-ansi": {
+      ".": "7.0.0"
+    },
+    "wrappy": {
+      ".": "1.0.2"
+    },
+    "y18n": {
+      ".": "5.0.8"
+    },
+    "yaml": {
+      ".": "2.9.0"
+    },
+    "yargs": {
+      ".": "17.7.3"
+    },
+    "yargs-parser": {
+      ".": "21.1.1"
+    },
+    "zod-to-json-schema": {
+      ".": "3.25.2"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# Files of these names belong to the tree here, whatever the repository leaves out.
+!dist/
+!coverage/
+!test-results/
+!*.log
+# Installed or built here, never part of the tree (scripts/engine/tree.mjs, `isTree`).
+node_modules/
+vendor/
+/test-results/
+*.tsbuildinfo
+.DS_Store
+src/shared/i18n/messages.generated.ts
+src/shared/i18n/translations/
+src/panels/*/messages.generated.ts
+resources/runbooks/*/*/messages.generated.ts

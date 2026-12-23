@@ -110,7 +110,10 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/command/` | the commands `pomade-crew-card` (`cli.ts`), `pomade-crew` (`crewCli.ts`), `pomade-crew-task` (`taskCli.ts`) and `pomade-crew-fold` (`foldCli.ts`), and what they share |
 | `src/backend/privateCopies/`, `src/backend/privateFiles.ts` | keeps copies of private files out of what lands: which files of a branch, or of its whole history, are copies of files in given folders (`privateCopies.ts`), by content or by git's own measure of likeness (`similarity.ts`); which folders those are for a task (`folders.ts`); Crew's commits that take copies out and put back what the Owner chose (`takeOut.ts`); and `privateFiles.ts`, which does so before a merge card goes up and after its press ([modules/tasks](modules/tasks.md), "Private files"). Text pasted into another file is not seen |
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
-| `scripts/build.mjs` | builds `dist/`: the UI, and the backend and the commands as one file each; checks the manifest |
+| `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
+| `engine/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; Crew's differences from Infinitary's files; the script and the commands around it ("The engine" below) |
+| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), and the API's types (`api.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -120,6 +123,120 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/process/waiting/` | the waiting texts: ported bodies of text no feature of Crew reads yet, each with the feature it waits for |
 
 The modules are in [modules](modules/index.md).
+
+## The engine
+
+The engine is Infinitary's core, which runs agents in sessions of its own instead of Pomade's terminals: `src/core` and
+`src/shared` at the commit in `upstream/infinitary/PIN`, with their tests. Crew runs one engine for each top-level group.
+
+### The setting
+
+`sessions` in the workspace's `Apps/pomade-crew/settings.json`, read once when the backend starts:
+
+| Value | The backend |
+|---|---|
+| `"terminals"`, or no file or key | runs the crew in Pomade's terminals. It loads no code of the engine |
+| `"own"` | starts an engine for each top-level group, one after the other, and serves two methods, `engine.state` and `engine.continue`. Crew's screens and commands have no answer from it |
+| anything else | as `"terminals"`, and says so in its log |
+
+An engine keeps everything in `Apps/pomade-crew/engine/<group id>/`, which git leaves out. When its group is gone it is
+stopped and the folder stays. All engines sign in and run with one Claude Code folder, `Agents/Crew-agent/`, which
+the engine never deletes: signing out clears the login alone (patch `H03`).
+
+When Pomade was closed, all of a group's work waits for the Owner: no turn, no wake, no timer, nothing delivered to its
+first mate, until `engine.continue` (all groups, one group, or one crewmate or first mate) or the Owner's own message to
+that one. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate
+whose turn Crew stopped under unexpectedly twice in a row waits also then, and only its own Continue or the Owner's
+message ends that. `restartHolds.ts` in `src/backend/engine/` decides what waits and keeps it in the group's
+`crew-restart.json`; the engine asks it before it starts anything (patch `H21`). `engine.state` lists what waits.
+
+### How the tree is made
+
+Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always the same, in three steps.
+
+1. **Files** from a checkout of Infinitary beside Crew's, at the pin: `scripts/engine/taken.mjs`, and for single files its tests
+   read, `taken-for-tests.txt`.
+2. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
+   (`src/process/wordMap.ts`) and a few of the engine's own (`scripts/engine/engineWords.ts`). Tests are included.
+3. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
+   that says what, why, and which of Infinitary's files. There is no list of them, so branches that add patches merge.
+
+Some words stay Infinitary's because another program holds them too, such as what a phone's letters are sealed with; a changed
+one would break only when that program answers. `KEPT` in `engineWords.ts` and `TEXT_AS_WRITTEN` in `taken.mjs` name them.
+
+`npm run engine:check` fails when `engine/` is anything else. To change the engine:
+
+```sh
+# edit files in engine/, new ones too
+npm run engine:patch -- H14-directions   # writes the edit into that patch, new or there already
+# fill in engine-patches/H14-directions/README.md
+npm run engine:check
+```
+
+One patch at a time: what is edited and in no patch goes into the one named. After a merge, `npm run engine:take -- --force`
+makes the tree again from all patches. If one does not apply, `npm run engine:refit -- <patch>` lays it over the others as far as it
+goes. Change the words or the taken files only with every edit saved in a patch.
+
+### What crosses
+
+`src/engine/contract.ts` types the engine's one entry, `engine/src/crewHost/entry.ts`, for both sides. Crew's type check and lint
+leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infinitary's host seam:
+
+- What `engine/src/crewHost/host.ts` does not give is off: windows, the built-in browser, voice, screen capture, the
+  Keychain, updates.
+- `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
+  connection, diagnostics, personal resources.
+- The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
+- Several cores share one process, each with its own values (patch `H49`).
+- `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
+  gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and
+  when the file changed, and to a crewmate in its brief. Past 24,000 characters it is cut, with a word that says so and
+  names the file.
+- The standing directions stay Crew's files (patch `H14`): `src/backend/engine/directions.ts` gives each engine its group's
+  lists, afresh at every read, and takes its agents' changes by the rules a first mate's command keeps too
+  (`src/backend/directionChanges.ts`). A line keeps its id through the changes Crew's record has (`directionNames.ts`), since
+  a consent in the engine rests on an id and a revision. A list that cannot be read holds up nobody.
+- The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
+  opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
+  answers are `src/backend/engine/folders.ts`).
+
+### Landing
+
+The engine's approved local work gets on main as one commit, made by `pomade-git` (`src/backend/engine/landing.ts`, given to
+the engine as `landing`; patch `H29`).
+
+- **On main:** a squashed branch is not in main's history. Each landing leaves the ref
+  `refs/pomade-crew/landed/<commit on main>/<version>`, which counts while its commit is on main. The engine asks Crew for them
+  wherever it asks what merged. What Pomade's Git panel squashed counts too, from `pomade-landings.json`.
+- **Once:** a note in the engine's folder `landings/` stands from before `pomade-git` starts until the outcome is known. At the
+  next try or start Crew looks for a commit on main with exactly the files the landing gives, and puts main's files back when
+  they are combined and not committed. Files that somebody changed since are left alone.
+
+### Packages and build
+
+`engine/` has its own `package.json` and npm lockfile, in exactly the versions of Infinitary's lockfile, with the changes Infinitary
+makes to packages (`engine/patches/`). The build, the type check and the tests install them when needed.
+
+`npm run build` puts the engine into `dist/engine/`: the entry, the programs it starts as processes, its resources, and a small
+`node_modules` with the packages that can't be bundled, among them the native database module for the Mac's own chip. It
+runs from a copy with nothing beside it, on Pomade's Electron as Node.
+
+### Runs and their limits
+
+The type check, the tests, the bundling and the round trip are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time on
+the whole Mac, ended when it holds over 6 GB, the Mac has over 8 GB of swap in use or macOS calls memory critical. The tests and the round trip also
+run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
+part of `npm run gate` but the bundling, which `npm run build` includes.
+
+The round trip starts three groups on the built engine with a stand-in for Anthropic's API, takes one change from the
+Owner's words to a merge, and fails when any connection beyond the Mac was tried.
+
+### Names the word map leaves
+
+They work as they are and are Infinitary's in the code: `INFINITARY_*` environment variables, `x-infinitary-*` headers,
+`refs/infinitary/`, `@infinitary/` packages, `git-credential-infinitary`, the names of release files and of folders
+(`.infinitary`, `.claude-infinitary-`), web addresses, the `[infinitary]` prefix of log lines, and names of functions
+and files.
 
 ## Ported process
 

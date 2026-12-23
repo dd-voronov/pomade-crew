@@ -6,7 +6,6 @@ import type { AgentTabInfo } from "pomade-kit/protocol";
 
 import type { Caller } from "../cards/api.ts";
 import type { DirectionChange, Heard, ServedAnswer } from "../directions/api.ts";
-import { type Entry, oneLine } from "../directions/document.ts";
 import { SCOPE_NAMES, SCOPES, shownId } from "../directions/texts.ts";
 import { DIRECTION_REFUSALS as REFUSALS, sameWords } from "../directions/words.ts";
 import type { Group } from "../groups/api.ts";
@@ -14,17 +13,10 @@ import { DIRECTION_ID_START_MIN, PORTED_WORDS as WORDS } from "../process/ported
 import { PORTED_WORDS as ANSWERS } from "../process/ported/shared/actions.ts";
 import type { CrewmateAnswer, TaskRow } from "../tasks/api.ts";
 import type { WhoMayDirect } from "./directionCallers.ts";
-import type { DirectionLists, ListedLine, ListOf } from "./directionLists.ts";
+import { directionChanges, DirectionRefused, FIRST_MATE, type Place, placeNow, refuse } from "./directionChanges.ts";
+import type { DirectionLists, ListedLine } from "./directionLists.ts";
 import type { DirectionSources } from "./directionSources.ts";
 import type { TaskIndex } from "./taskIndex.ts";
-
-const TEXT_MAX = 2000;
-const WHY_MAX = 400;
-
-class Refused extends Error {}
-const refuse = (message: string): never => {
-  throw new Refused(message);
-};
 
 export type FirstMateDirections = {
   change(caller: Caller, params: DirectionChange, tabs: readonly AgentTabInfo[]): Promise<CrewmateAnswer>;
@@ -55,8 +47,6 @@ function named(lines: readonly ListedLine[], ref: string): ListedLine {
   return typeof line === "string" ? refuse(line) : line;
 }
 
-type Place = { list: ListOf } & Pick<Entry, "mateOnly" | "project">;
-
 function placeOf(scope: string, { id: groupId, projects }: Group): Place {
   const word = scope.trim().toLowerCase();
   if (word === SCOPES.everywhere) return { list: null, mateOnly: false };
@@ -68,60 +58,36 @@ function placeOf(scope: string, { id: groupId, projects }: Group): Place {
 
 const scopeNameOf = ({ list, mateOnly, project }: Place): string => (mateOnly ? SCOPE_NAMES.mate : (project?.name ?? (list === null ? SCOPE_NAMES.everywhere : SCOPE_NAMES.group)));
 
-/** The place of a line that is there. */
-const placeNow = ({ of, reach }: ListedLine): Place => ({
-  list: of,
-  mateOnly: reach.to === "first-mate",
-  ...(reach.to === "project" ? { project: { name: reach.name, ...(reach.id !== null ? { id: reach.id } : {}) } } : {}),
-});
-
 export function firstMateDirections({ lists, group, whoMay, sources, index, groupOfTask, changed }: FirstMateDirectionsOptions): FirstMateDirections {
+  const changes = directionChanges(lists);
   const heardIn = (groupId: string, from: string | undefined): Heard | undefined => {
     if (from === undefined) return undefined;
     const cited = sources(groupId, from);
     return cited.ok ? cited.heard : refuse(cited.refusal);
   };
-  const suggested = (groupId: string, by: string | undefined, why: string | undefined): Pick<Entry, "suggestedBy" | "why"> => {
-    const reason = oneLine(why ?? "");
-    if (reason === "") refuse(REFUSALS.needsWhy);
-    if (reason.length > WHY_MAX) refuse(REFUSALS.long("why", WHY_MAX));
-    if (by === undefined) return { suggestedBy: "the first mate", why: reason };
+  const suggesterOf = (groupId: string, by: string | undefined): string => {
+    if (by === undefined) return FIRST_MATE;
     const row = index.named(by.trim()).find((each) => groupOfTask(each) === groupId);
-    return row?.status === "ok" ? { suggestedBy: `the crewmate of ${row.key}`, why: reason } : refuse(REFUSALS.noTask(by.trim()));
+    return row?.status === "ok" ? `the crewmate of ${row.key}` : refuse(REFUSALS.noTask(by.trim()));
   };
 
-  const change = ({ id: groupId, name, projects }: Group, params: DirectionChange): string => {
-    const lines = lists.lines(groupId, projects);
+  const change = (inGroup: Group, params: DirectionChange): string => {
+    const lines = lists.lines(inGroup.id, inGroup.projects);
     const line = params.op === "add" ? undefined : named(lines, params.id);
-    const heard = heardIn(groupId, params.from);
+    const heard = heardIn(inGroup.id, params.from);
     if (line && !line.isNew && !heard) refuse(REFUSALS.approved(line.id));
-    const gone = (): never => refuse(WORDS.missing({ bare: line?.id ?? "" }));
 
     if (params.op === "remove") {
-      if (!line || !lists.drop(line, heard ? "removed" : "withdrawn", heard)) return gone();
+      if (!line) return refuse(WORDS.missing({ bare: params.id }));
+      changes.remove(line, heard ? "removed" : "withdrawn", heard);
       return `Removed ${shownId(line.id)}.${heard ? " It is remembered: do not suggest it again." : ""}`;
     }
 
-    const text = oneLine(params.text);
-    if (text.length > TEXT_MAX) refuse(REFUSALS.long("text", TEXT_MAX));
-    const place = line && params.scope === undefined ? placeNow(line) : placeOf(params.scope ?? "", { id: groupId, name, projects });
-    if (line && line.reach.to !== "everywhere" && place.list === null && !place.mateOnly && !place.project && !heard) refuse(WORDS.widens({ id: line.id }));
-    const key = sameWords(text);
-    const isSame = (words: string): boolean => sameWords(words) === key;
-    if (lines.some((each) => each !== line && isSame(each.text))) refuse(WORDS.exists());
-    const before = heard ? undefined : lists.turnedDown(groupId).find((each) => isSame(each.text));
-    if (before) refuse(REFUSALS.turnedDown(before.text, before.how === "removed" ? "had the first mate remove" : before.how));
-    const { list, ...reach } = place;
-    const entry: Entry = { text, ...reach, isNew: !heard, ...(heard ? {} : suggested(groupId, params.suggested_by, params.why)) };
-    if (key === "" || !lists.fits(entry)) refuse(REFUSALS.form);
-
-    const listName = list === null ? null : name;
+    const place = line && params.scope === undefined ? placeNow(line) : placeOf(params.scope ?? "", inGroup);
+    const by = heard ? { heard } : { suggestedBy: suggesterOf(inGroup.id, params.suggested_by), why: params.why ?? "" };
+    const id = shownId(changes.save({ group: inGroup, line, text: params.text, place, ...by }));
     const direction = { scopeName: scopeNameOf(place) };
-    if (!line) {
-      const id = shownId(lists.add(list, listName, entry, heard));
-      return heard ? `Saved ${id} as approved by the captain.` : ANSWERS.savedUnheard({ id, direction });
-    }
-    const id = shownId(lists.replace(line, list, listName, entry, heard) ?? gone());
+    if (!line) return heard ? `Saved ${id} as approved by the captain.` : ANSWERS.savedUnheard({ id, direction });
     return heard ? `Replaced ${shownId(line.id)} with ${id}, approved by the captain.` : ANSWERS.revisedUnheard({ id, direction });
   };
 
@@ -137,7 +103,7 @@ export function firstMateDirections({ lists, group, whoMay, sources, index, grou
         changed();
         return { status: "answered", text };
       } catch (error) {
-        if (error instanceof Refused) return { status: "refused", refusal: error.message };
+        if (error instanceof DirectionRefused) return { status: "refused", refusal: error.message };
         throw error;
       }
     },
@@ -152,7 +118,7 @@ export function firstMateDirections({ lists, group, whoMay, sources, index, grou
           turnedDown: lists.turnedDown(id).filter(({ text }) => !there.has(sameWords(text))),
         };
       } catch (error) {
-        if (error instanceof Refused) return { status: "refused", refusal: error.message };
+        if (error instanceof DirectionRefused) return { status: "refused", refusal: error.message };
         throw error;
       }
     },

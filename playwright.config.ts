@@ -39,6 +39,8 @@ export default defineConfig({
     {
       command: `npm run build && npx vite preview --port ${APP_PORT} --strictPort`,
       url: `http://localhost:${APP_PORT}/manifest.json`,
+      // The engine is a part of the build, and waits its turn among the engine's runs on this Mac.
+      timeout: 300_000,
       reuseExistingServer: false,
     },
     {

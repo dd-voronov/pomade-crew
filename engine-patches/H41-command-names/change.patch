@@ -105,3 +105,16 @@ index dff00128cde76495b50a025c3c731668d9c4b91b..d07b8696d577114a13c859a468741afe
        );
    });
  
+diff --git a/src/core/pi/piResources.test.ts b/src/core/pi/piResources.test.ts
+index 8874db926d70fde36367b0241e2b79eaad051852..f0e3848fe59d1c49644f5fb67a1687683e727205 100644
+--- a/src/core/pi/piResources.test.ts
++++ b/src/core/pi/piResources.test.ts
+@@ -833,7 +833,7 @@ it("keeps the full authoring and handoff sources word for word", () => {
+   // INF-11793's approved plan (part block-copy) puts text the captain takes out whole in one block marked data-inf-copy.
+   const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+   expect(hash(CARD_AUTHORING)).toBe(
+-    "3d195c64375ea505a671c76a9a7fa2734f49390c9fafcbee84628a79e672c03c",
++    "37c91c56ee4470f9b774b438940cffa0e53e950d3628efed6448bcd35c7169f9",
+   );
+   // INF-416 piece H drops HANDOFF's restatement of reading the saved plan by key; the core still says it.
+   // INF-976 widens the first mate's check before a start to filing, read off the built-on work.

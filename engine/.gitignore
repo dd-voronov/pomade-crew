@@ -6,6 +6,7 @@
 # Installed or built here, never part of the tree (scripts/engine/tree.mjs, `isTree`).
 node_modules/
 vendor/
+/test-results/
 *.tsbuildinfo
 .DS_Store
 src/shared/i18n/messages.generated.ts

@@ -1,9 +1,9 @@
 diff --git a/.gitignore b/.gitignore
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e94611da869df7158341009890ce333869ff27b
+index 0000000000000000000000000000000000000000..847dd29072faa07ae698c94902ecee63fc94079f
 --- /dev/null
 +++ b/.gitignore
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +# Files of these names belong to the tree here, whatever the repository leaves out.
 +!dist/
 +!coverage/
@@ -12,6 +12,7 @@ index 0000000000000000000000000000000000000000..5e94611da869df7158341009890ce333
 +# Installed or built here, never part of the tree (scripts/engine/tree.mjs, `isTree`).
 +node_modules/
 +vendor/
++/test-results/
 +*.tsbuildinfo
 +.DS_Store
 +src/shared/i18n/messages.generated.ts

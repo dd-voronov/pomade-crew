@@ -18,7 +18,7 @@ export const PATCH_FILE = "change.patch";
 const PIN = readFileSync(join(root, "upstream/infinitary/PIN"), "utf8").trim();
 
 /** Built or installed inside `engine/` and never part of the tree; `engine/.gitignore` says the same. */
-const NOT_TREE = [/(^|\/)node_modules(\/|$)/, /^src\/shared\/i18n\/messages\.generated\.ts$/, /^src\/shared\/i18n\/translations(\/|$)/, /^(src\/panels|resources\/runbooks)\/.*messages\.generated\.ts$/, /^vendor(\/|$)/, /(^|\/)\.DS_Store$/, /\.tsbuildinfo$/];
+const NOT_TREE = [/(^|\/)node_modules(\/|$)/, /^src\/shared\/i18n\/messages\.generated\.ts$/, /^src\/shared\/i18n\/translations(\/|$)/, /^(src\/panels|resources\/runbooks)\/.*messages\.generated\.ts$/, /^vendor(\/|$)/, /^test-results(\/|$)/, /(^|\/)\.DS_Store$/, /\.tsbuildinfo$/];
 export const isTree = (path) => !NOT_TREE.some((pattern) => pattern.test(path));
 
 /** Git that reads nobody's settings, so a patch comes out the same on every Mac. */

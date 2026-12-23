@@ -420,6 +420,8 @@ export type CrewSupervisorOptions = {
   restartingOf?: (deviceId: string) => boolean;
   /** A task began waiting for that computer's update: its Update card returns, even after Not now. */
   recallUpdateCard?: (deviceId: string) => void;
+  /** Choices the host carries out (`HostCapabilities.cardChoices`). */
+  cardChoices?: import("./hostCardChoices").HostCardChoices;
   /**
    * An account's binding, through the one binder: no account binds to the
    * base runtime, and an account that cannot serve throws, so the spawn

@@ -825,6 +825,8 @@ export type HostCapabilities = {
    * returns `absent`.
    */
   readonly keychain: HostKeychain;
+  /** Choices on the first mate's cards the host carries out itself; absent, each goes back to the first mate alone. */
+  readonly cardChoices?: import("./orchestrator/hostCardChoices").HostCardChoices;
   /**
    * Native Secrets capabilities: the app supplies them on macOS and Linux for the
    * person's own data folder (src/main/host/nativeSecrets.ts); absent elsewhere.

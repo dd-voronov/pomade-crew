@@ -1032,6 +1032,14 @@ export class CrewSupervisor {
     this.ladder.checkCutOffs();
   }
 
+  /** Why the host lets no such card of the first mate's be shown (`HostCardChoices`). */
+  hostCardRefusal(card: { actions: readonly { id: string }[]; body: string }): string | undefined {
+    return this.options.cardChoices?.refusal(
+      card.actions.map(({ id }) => id),
+      card.body,
+    );
+  }
+
   /**
    * Whether the first mate's emit_card names a card that is not its own -
    * someone else's open or closed card, or a card id the record lacks -

@@ -300,6 +300,7 @@ export function startHomeCrew({
     fileRules: (repoId) => later.fileRules(repoId),
     ...(later.projectRunbooks ? { projectRunbooks: later.projectRunbooks } : {}),
     ...(later.projectPanels ? { projectPanels: later.projectPanels } : {}),
+    ...(host.cardChoices ? { cardChoices: host.cardChoices } : {}),
     commitName: (cwd, taskId) => {
       const task = tasks.get(taskId);
       const facts = task?.shape?.in_place;

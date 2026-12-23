@@ -336,6 +336,8 @@ export type SetupExtras = {
     taskId: string,
   ) => { jobId: string; command: string; startedAt: number } | undefined;
   killJobs?: (taskId: string) => void;
+  /** Choices on the first mate's cards the host carries out. */
+  cardChoices?: CrewSupervisorOptions["cardChoices"];
   /** The purge's holds on folders kept across a quit, over the harness's own database. */
   purgedFolders?: (
     db: ReturnType<typeof openInMemoryDatabase>,
@@ -757,6 +759,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.serveability ? { serveability: extras.serveability } : {}),
     ...(extras.refusals ? { refusals: extras.refusals } : {}),
     ...(extras.quotaGateCleared ? { quotaGateCleared: extras.quotaGateCleared } : {}),
+    ...(extras.cardChoices ? { cardChoices: extras.cardChoices } : {}),
     ...(extras.quotaGateRefValid ? { quotaGateRefValid: extras.quotaGateRefValid } : {}),
     ...(extras.hasRunningJobs ? { hasRunningJobs: extras.hasRunningJobs } : {}),
     ...(extras.moveChangedLine ? { moveChangedLine: extras.moveChangedLine } : {}),

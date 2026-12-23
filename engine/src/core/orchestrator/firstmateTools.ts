@@ -631,6 +631,8 @@ export function buildFirstmateTools(
       // Someone else's card keeps its own rules: the contribution refuses
       // what its writer may not change, so this card's lint is not its.
       if (supervisor.writesOnOthersCard(card.id)) return undefined;
+      const unfit = supervisor.hostCardRefusal(card);
+      if (unfit !== undefined) return unfit;
       let crewCard: { id: string; title: string; taskId: string } | undefined;
       // A message the turn read from the main message box; one typed under a
       // card is answered in that card's thread.

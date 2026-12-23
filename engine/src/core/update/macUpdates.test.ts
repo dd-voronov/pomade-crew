@@ -584,7 +584,7 @@ describe("per-copy Mac installation routing", () => {
         const target = buildUpdateTarget(
           {
             version: "0.5.1",
-            assetName: "Crew-0.5.1-universal.zip",
+            assetName: "Infinitary-0.5.1-universal.zip",
             sha256: "a".repeat(64),
             sourceCommit: "b".repeat(40),
           },

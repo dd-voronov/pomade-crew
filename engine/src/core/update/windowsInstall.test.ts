@@ -46,7 +46,7 @@ function child(outcome: Outcome) {
   return emitter;
 }
 
-const name = `Crew-${VERSION}-windows-x64-setup.exe`;
+const name = `Infinitary-${VERSION}-windows-x64-setup.exe`;
 
 function installer(
   options: {

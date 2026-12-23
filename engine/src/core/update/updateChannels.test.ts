@@ -17,7 +17,7 @@ import {
 function target(version: string, sha = "a"): UpdateTarget {
   return buildUpdateTarget({
     version,
-    assetName: `Crew-${version}-universal.zip`,
+    assetName: `Infinitary-${version}-universal.zip`,
     sha256: sha.repeat(64),
     sourceCommit: "c".repeat(40),
   });

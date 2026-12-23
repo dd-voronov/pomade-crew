@@ -178,6 +178,10 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   connection, diagnostics, personal resources.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
 - Several cores share one process, each with its own values (patch `H49`).
+- `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
+  gives the group's `GROUP.md`: to the first mate as `group_document` in its context, whole at first, again after a fold and
+  when the file changed, and to a crewmate in its brief. Past 24,000 characters it is cut, with a word that says so and
+  names the file.
 
 ### Packages and build
 

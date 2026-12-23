@@ -2,7 +2,8 @@
 // process that writes the cards folder and the tasks folder; it keeps their indexes, serves Crew's API to its
 // commands and UI through Pomade, raises the open cards' notices, takes answers to the agents, raises put-off
 // cards again, starts crewmates, takes messages to them and their reports to the agents that started them, and
-// lands their work when the Owner presses Merge.
+// lands their work when the Owner presses Merge. With the setting `sessions` at `own` it runs the engine instead
+// (engine/own.ts), and none of this.
 
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -35,6 +36,8 @@ import { DIRECTIONS_FILE } from "./directionLists.ts";
 import { watchFolder } from "./watchFolder.ts";
 import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
+import { startOwn } from "./engine/own.ts";
+import { readSessions } from "./engine/sessions.ts";
 import { fileLinks } from "./fileLinks.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
@@ -255,6 +258,8 @@ const state = appStateDir();
 if (workspace === null || state === null) {
   say(`not started: ${workspace === null ? "no workspace is open" : "POMADE_APP_STATE is not set"}; Pomade starts this backend`);
   process.exitCode = 1;
+} else if (readSessions(workspace, say) === "own") {
+  startOwn(workspace, say);
 } else {
   start(workspace, state);
 }

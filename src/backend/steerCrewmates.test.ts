@@ -181,7 +181,7 @@ describe("a crewmate that is paused", () => {
     await tab("working");
     expect(await toStarter()).toEqual([]);
     await tab("idle");
-    expect(await toStarter()).toEqual([expect.stringContaining("Merge the branch.")]);
+    await expect.poll(toStarter).toEqual([expect.stringContaining("Merge the branch.")]);
   });
 
   it("is not shown as paused while the text cannot reach it", async () => {

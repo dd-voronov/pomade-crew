@@ -1,6 +1,6 @@
 {
   "name": "pomade-crew",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Crew — the Pomade app that runs work hands-off: first mates, team leads and crewmates",
   "private": true,
   "license": "MIT",

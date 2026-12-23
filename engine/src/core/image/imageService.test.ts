@@ -355,13 +355,13 @@ describe("generate_image's accounts", () => {
         { codex: false, grok: false },
         [codex, xai],
         "fox.jpg",
-        "Image generation is off in Settings > Intelligence",
+        "Making pictures is off",
       ],
       [
         { codex: false },
         [codex],
         "fox.png",
-        "Codex is off under Image generation in Settings > Intelligence",
+        "Codex is off for pictures",
       ],
       [
         {},
@@ -416,7 +416,7 @@ describe("generate_image's accounts", () => {
         { grok: false },
         [{ ...codex, spent: true }, xai],
         "fox.jpg",
-        "the Codex allowance is spent and Keep going on credits is off; Grok is off under Image generation in Settings > Intelligence",
+        "the Codex allowance is spent and Keep going on credits is off; Grok is off for pictures",
       ],
     ];
     for (const [choice, accounts, path, words] of cases) {

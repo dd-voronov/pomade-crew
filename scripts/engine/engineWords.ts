@@ -26,6 +26,12 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
   },
   {
     kind: "app-name",
+    upstream: /(?<=\/\^)inf(?=\\\/)/g,
+    crew: "crew",
+    why: "The same, in an expression that a test looks for one with (`/^inf\\//`).",
+  },
+  {
+    kind: "app-name",
     upstream: /(?<=\bmcp_)infinitary(?=_(?!_))|(?<![\w./-])infinitary(?=\/(?:report\b|[a-z]+_[a-z_]+)(?![/.-]))|(?<=")infinitary(?=(?:\.note_progress|:card)")|(?<=\b(?:serverName: |eagerMcpServers: \[)")infinitary(?=")|(?<=\btype: "http",\s+name: ")infinitary(?=")/g,
     crew: "crew",
     why: "The app's tool server, by which other programs than Claude Code name a tool (`mcp_infinitary_report`, `infinitary/report`) and a policy or a session names the server.",
@@ -41,7 +47,7 @@ const KEPT = /infinitary-(?:alpha-)?v(?=[$#]\{|\d|["'`])|infinitary-(?:updates|b
 
 /** `text` in Crew's words. */
 export function engineWords(text: string): string {
-  if (!/infinitary|inf(?:\/|%2F)/i.test(text)) return text;
+  if (!/infinitary|inf(?:\\?\/|%2F)/i.test(text)) return text;
   const kept: string[] = [];
   const open = text.replace(KEPT, (name) => `\u{E000}${kept.push(name) - 1}\u{E001}`);
   return applyWordMap(open, ENGINE_WORDS).replace(/\u{E000}(\d+)\u{E001}/gu, (_, number: string) => kept[Number(number)] ?? "");

@@ -12,7 +12,7 @@
       "src/core/pi/piResources.ts"
     ],
     "upstream": "    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n",
-    "crew": "    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n    \"The captain is the person this workspace's documents call the Owner.\",\n",
+    "crew": "    \"The captain is the person this workspace's documents call the Owner.\",\n    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n",
     "reason": "The documents of a group say Owner; the engine's texts say captain."
   },
   {

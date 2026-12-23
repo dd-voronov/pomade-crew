@@ -1509,7 +1509,7 @@ describe("runbooks over existing prompt and skill doors", () => {
     expect(updated.offers()).toEqual(new Set(["batched-pull-requests"]));
     batching.add("docs");
     expect(() => updated.set("batches", false)).toThrow(
-      "website and docs still use batched pull requests. Choose another way for changes to go in Settings, under Projects, then turn this runbook off.",
+      "website and docs still use batched pull requests. Choose another way for its changes to go, then turn this runbook off.",
     );
     expect(updated.list().find((book) => book.id === "batches")?.enabled).toBe(true);
     // A personal copy keeps the offer, so turning it on in place of ours is allowed.

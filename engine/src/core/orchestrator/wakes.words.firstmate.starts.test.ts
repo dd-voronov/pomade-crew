@@ -899,7 +899,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
         },
       },
       words:
-        '[fm-op] task 479823ee "Restructure the wakes file" needs a premium model and no model is placed at premium, so no quota reset will start it; it waits until one is placed at premium in Settings → Intelligence → Models unless you say otherwise, and a high model could serve it now.',
+        '[fm-op] task 479823ee "Restructure the wakes file" needs a premium model and no model is placed at premium, so no quota reset will start it; it waits until one is placed at premium with app_change crew-slots unless you say otherwise, and a high model could serve it now.',
     },
     {
       name: "a class whose models read text only, for a task with pictures",
@@ -913,7 +913,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
         },
       },
       words:
-        '[fm-op] task 479823ee "Restructure the wakes file" needs a premium model and none there reads the pictures it carries, so no quota reset will start it; it waits until a model that reads pictures is placed at premium in Settings → Intelligence → Models unless you say otherwise, and a high model could serve it now.',
+        '[fm-op] task 479823ee "Restructure the wakes file" needs a premium model and none there reads the pictures it carries, so no quota reset will start it; it waits until a model that reads pictures is placed at premium with app_change crew-slots unless you say otherwise, and a high model could serve it now.',
     },
     {
       name: "a class out of quota",

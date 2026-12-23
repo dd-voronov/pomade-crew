@@ -546,7 +546,7 @@ describe("the paused seat: each cut-off class through the ladder (W1 S9)", () =>
     expect(captainRows(t.inbox)).toEqual(["hello", "are you there?", "still nothing?"]);
     expect(notes(t.events).filter((note) => note === saved)).toHaveLength(2);
     expect(saved).toBe(
-      "Your message is saved. Claude is not answering your first mate right now. Your first mate answers it once Claude answers again, or choose another model for your first mate in Settings, under Intelligence.",
+      "Your message is saved. Claude is not answering your first mate right now. Your first mate answers it once Claude answers again, or once another model is chosen for your first mate.",
     );
 
     t.account(CLAUDE_ACCOUNT).cutOff = undefined;
@@ -1390,7 +1390,7 @@ describe("the seat's other ways: Settings, the way back, holds and moves (INF-26
     ]);
     expect(notes(t.events)).toEqual([
       "Your first mate paused: That account no longer exists.",
-      "Your message is saved. That account no longer exists. Your first mate answers it once an account can run it, or choose another model for your first mate in Settings, under Intelligence.",
+      "Your message is saved. That account no longer exists. Your first mate answers it once an account can run it, or once another model is chosen for your first mate.",
     ]);
     expect(t.ledger.at(-1)?.reasons).toEqual([
       "seat paused",

@@ -13,4 +13,5 @@ it("keeps Infinitary's releases under one name, alone and at the end of an addre
 
 it("gives the app Crew's name beside them", () => {
   expect(engineWords("Quit Infinitary and open Infinitary.app")).toBe("Quit Crew and open Crew.app");
+  expect(engineWords("toMatch(/^inf\\//)")).toBe("toMatch(/^crew\\//)");
 });

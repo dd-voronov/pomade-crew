@@ -54,7 +54,7 @@ export const LEFT_OUT_PARTS = {
     why: "Crew runs on the one account of its own folder, and asks no provider about it.",
     actions: ["custom-connection", "custom-connection-file", "decision-key", "decision-model", "firstmate-account", "refresh-usage", "account-rename", "account-pause", "account-prefer", "account-use-on", "account-keep-going", "account-disconnect", "account-budget", "account-use-reset", "account-use-saved-resets", "allowance-reader-offer", "account-sign-in", "models-check", "decision-use-off"],
   },
-  tags: { why: "Crew has no decision model to judge a task's tags.", actions: ["project-tags", "project-tag-check"] },
+  tags: { why: "Crew has no decision model to judge a task's tags.", fields: { create_task: ["tags"], update_task: ["tags"] }, actions: ["project-tags", "project-tag-check"] },
   batches: { why: "Crew merges each change by itself.", actions: ["project-batch-answer", "project-batch-control"], runbooks: ["batches"] },
   settings: {
     why: "Crew has no page of its settings where this is done.",

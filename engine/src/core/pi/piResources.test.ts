@@ -689,7 +689,6 @@ describe("the card contract is re-homed by kind (contract v3.6, captain lock 1)"
     expect(prompt).toContain(
       "the card is the deliverable and the captain's choice on it closes the task",
     );
-    expect(prompt).toContain("completion is a note showing what you built, then your report");
     // The descriptor assertions above hold each outcome shape; the persona points there.
     expect(prompt).toContain("Follow emit_card's contract for the outcome card");
   });

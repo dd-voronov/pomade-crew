@@ -78,5 +78,13 @@
     "upstream": "Never for an unsafe data reader, an integration, or another project",
     "crew": "Never for an unsafe data reader or another project",
     "reason": "Crew connects no other services."
+  },
+  {
+    "files": [
+      "src/shared/automationActions.ts"
+    ],
+    "upstream": " reconnect true has an event rule that waits (stopped) listen to what its integration's id is connected to now.",
+    "crew": "",
+    "reason": "Crew connects no other services."
   }
 ]

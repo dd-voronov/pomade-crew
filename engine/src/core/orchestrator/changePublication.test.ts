@@ -1279,7 +1279,7 @@ describe("the change delivery and the sign-in where the project lives", () => {
       await service.checkTool.checkForCrew("ab12cd34"),
     ]) {
       expect(text).toBe(
-        "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub in the app's Settings. Do not sign in yourself, and do not look for another way in.",
+        "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub on this Mac. Do not sign in yourself, and do not look for another way in.",
       );
     }
   });

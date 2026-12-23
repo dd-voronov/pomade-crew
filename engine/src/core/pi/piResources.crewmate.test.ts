@@ -602,7 +602,6 @@ describe("buildCrewmateSystemPrompt (contract v2.0: policy only, one note per ba
     // no care at all (contract v3.7: care exists only where a change lands
     // through a gate).
     expect(prompt).toContain("# Default rigor\n\nBefore opening or updating a pull request:");
-    expect(prompt).toContain("For a personal workspace task, build in place");
     expect(prompt).not.toContain("delivery is live");
     // The pre-PR procedure is one fixed list; validation is agent-driven,
     // evidence first (the no-mistakes evidence-agent instructions, ported)

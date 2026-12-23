@@ -46,7 +46,7 @@ export function startOwn(root: string, say: (words: string) => void): void {
     if (!connected) throw new Error("Pomade is away");
     return groupList(await connected.project.list());
   };
-  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), say });
+  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, say });
   const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, say })), folders: engineFolders({ workspace, git, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, account: agent.account, atWork: working.heard, say });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {

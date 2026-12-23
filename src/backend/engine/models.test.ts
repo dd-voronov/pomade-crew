@@ -3,9 +3,9 @@ import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../../tasks/models.ts";
-import { MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
+import { LIMITS_LIST, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
 import { agentsApp, refusal } from "../agentsApp.fixture.ts";
-import { crewModels, LIMITS_LIST } from "./models.ts";
+import { crewModels } from "./models.ts";
 
 function world() {
   const agents = agentsApp();

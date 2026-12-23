@@ -17,6 +17,8 @@ export type AtWork = {
   heard: (group: () => Group, now: EngineAtWork | undefined) => void;
   /** The connection there is now, or none. */
   connected: (pomade: Pomade | undefined) => void;
+  /** How many crewmates of all groups are in mid-turn. */
+  crewmates: () => number;
 };
 
 export function atWork({ workspace, say }: { workspace: string; say: (words: string) => void }): AtWork {
@@ -79,5 +81,6 @@ export function atWork({ workspace, say }: { workspace: string; say: (words: str
       holds = false;
       next();
     },
+    crewmates: () => [...groups.values()].reduce((count, { now }) => count + now.turns.filter(({ lane }) => lane !== "firstmate").length, 0),
   };
 }

@@ -15,6 +15,8 @@ export type CrewAccountOptions = {
   changed: () => void;
   /** Another login is in the folder, or none. */
   loginReplaced: () => void;
+  /** How many crewmates are in mid-turn. */
+  crewmates?: () => number;
   now?: () => number;
 };
 
@@ -35,7 +37,7 @@ type SignIn = { link: string | null; codeSent: boolean; giveCode: (code: string)
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const asJson = (state: AccountState): JsonValue => state as unknown as JsonValue;
 
-export function crewAccount({ open, changed, loginReplaced, now = Date.now }: CrewAccountOptions): CrewAccount {
+export function crewAccount({ open, changed, loginReplaced, crewmates = () => 0, now = Date.now }: CrewAccountOptions): CrewAccount {
   let opened: Promise<EngineLogin> | undefined;
   /** null: nobody is signed in. Undefined: not known. */
   let who: EngineSignedIn | null | undefined;
@@ -64,6 +66,7 @@ export function crewAccount({ open, changed, loginReplaced, now = Date.now }: Cr
       signingIn: signIn ? { link: signIn.link, codeSent: signIn.codeSent } : null,
       signInAgain: Boolean(who) && all.some(({ kind, about }) => kind === "cut-off" && about === "signed_out"),
       limits: all.map(({ kind, about, refused, resetsAt, used }) => ({ kind, about, refused, ...(resetsAt === undefined ? {} : { resetsAt }), ...(used === undefined ? {} : { used }) })),
+      crewmates: crewmates(),
       problem: problem ?? unread,
     };
   };
@@ -126,6 +129,8 @@ export function crewAccount({ open, changed, loginReplaced, now = Date.now }: Cr
     problem = null;
     signIn = flow;
     flow.done = run();
+    // The link takes seconds: every screen shows meanwhile that a sign-in began.
+    changed();
     return flow;
   };
 
@@ -156,6 +161,10 @@ export function crewAccount({ open, changed, loginReplaced, now = Date.now }: Cr
     },
     [ENGINE_METHODS.cancel]: async () => {
       await cancel();
+      if (problem !== null) {
+        problem = null;
+        changed();
+      }
       return asJson(state());
     },
     [ENGINE_METHODS.signOut]: async () => {

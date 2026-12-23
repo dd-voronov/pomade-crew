@@ -1,0 +1,131 @@
+/* The crew's account: one line, or the two steps of a sign-in. */
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.line > :first-child {
+  flex: 1;
+  min-width: 130px;
+  overflow-wrap: anywhere;
+}
+
+.line b {
+  font-weight: var(--fw-medium);
+}
+
+.below {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.below p {
+  margin: 0;
+  color: var(--danger);
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.step + .step {
+  border-top: 1px solid var(--border);
+}
+
+.step > button {
+  margin-left: auto;
+}
+
+.step > i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--active-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  text-align: center;
+}
+
+.step > span {
+  flex: 1;
+  min-width: 130px;
+}
+
+.step form {
+  flex: 1 0 100%;
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: 30px;
+}
+
+.step input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: var(--panel-raised);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.step input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.step input::placeholder {
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+}
+
+.step input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.step p {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+  padding-left: 30px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.step small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}

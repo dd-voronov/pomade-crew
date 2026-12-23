@@ -5,10 +5,13 @@ import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, MODEL_TABLE_KEY, modelTableOf, w
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useSaved } from "../core/useSaved";
+import { useSessions } from "../core/useSessions";
 import { SKILL_TITLE, SkillWords } from "../SkillWords";
 import { CrewmateAgents } from "./CrewmateAgents";
 import { ModelLevels } from "./ModelLevels";
 import styles from "./SettingsPage.module.css";
+import { SignIn } from "./SignIn";
+import { useAccount } from "./useAccount";
 import { useProjectRoster } from "./useProjectRoster";
 
 const NAMES: Record<CardWidth, string> = { 560: "Regular, 560 px", 800: "Wide, 800 px" };
@@ -19,6 +22,7 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
   const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
   const [savedAgents, saveAgents] = useSaved<JsonValue>(host, CREWMATE_AGENTS_KEY);
   const roster = useProjectRoster(host);
+  const sessions = useSessions(host);
   const table = modelTableOf(savedTable);
   const ticked = crewmateAgentsOf(savedAgents);
   const [skill, setSkill] = useState<SkillLocation>();
@@ -38,13 +42,14 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
         <h1>Crew settings</h1>
       </header>
       <div className={styles.body}>
-        {savedTable !== undefined && savedAgents !== undefined && (
+        {savedTable !== undefined && savedAgents !== undefined && sessions && (
           <>
+            {sessions === "own" && <CrewSignIn host={host} />}
             <ModelLevels table={table} ticked={ticked} roster={roster} onPick={(level, pick) => saveTable(withPick(table, level, pick))} />
             {/* How long the list of agents is comes with the answer: what stands below waits, so nothing moves. */}
             {roster && (
               <>
-                <CrewmateAgents ticked={ticked} roster={roster} onTick={saveAgents} />
+                {sessions === "terminals" && <CrewmateAgents ticked={ticked} roster={roster} onTick={saveAgents} />}
                 <fieldset className={styles.setting}>
                   <legend>Card width</legend>
                   <div className={styles.choices}>
@@ -71,4 +76,9 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
       </div>
     </main>
   );
+}
+
+/** Apart, so that a backend without an account is not asked for one. */
+function CrewSignIn({ host }: { host: HostClient }): ReactElement {
+  return <SignIn account={useAccount(host)} />;
 }

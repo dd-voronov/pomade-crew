@@ -31,7 +31,7 @@ import { createLocateProjectTool } from "../pi/locateTool";
 import { createOpenWorkTool } from "../pi/openWorkTool";
 import { createPersonalizeTool } from "../pi/personalizeTool";
 import { createInstallPluginTool } from "../pi/pluginTools";
-import { createProjectReadTools, projectFolders } from "../pi/projectReadTools";
+import { createProjectReadTools, hostedProjectFolders, projectFolders } from "../pi/projectReadTools";
 import { createScheduleTools } from "../pi/scheduleTools";
 import { createSecretTools } from "../pi/secretTools";
 import {
@@ -740,6 +740,12 @@ export function buildFirstmateTools(
       }
     },
   };
+  const projectReads = () => {
+    const { repos } = host.options;
+    if (repos.hostProjects)
+      return createProjectReadTools(hostedProjectFolders(repos, repos.hostProjects));
+    return commands ? createProjectReadTools(projectFolders(repos)) : [];
+  };
   const tools = [
     // The emit_card boundary runs the card lint: attach-first, the
     // carded-task refusal (WI-12), the settle-needs-a-task check, and the
@@ -1149,7 +1155,7 @@ export function buildFirstmateTools(
           },
         )
       : []),
-    ...(commands ? createProjectReadTools(projectFolders(host.options.repos)) : []),
+    ...projectReads(),
   ];
   // The one retry only shows an answer, and nothing more is done for a
   // message the captain took back: every work-changing tool answers with a

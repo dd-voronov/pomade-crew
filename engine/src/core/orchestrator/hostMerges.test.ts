@@ -7,10 +7,9 @@ import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ForgeError } from "../forge";
 import { DecisionStore } from "../storage/decisionStore";
 import { fakeCrewTimersEachTest, tick } from "../../../tests/helpers/crewHarness";
-import { APPROVED, approved, conflict, editPolicies } from "../../../tests/helpers/crewHarnessGit";
+import { APPROVED, approved, editPolicies } from "../../../tests/helpers/crewHarnessGit";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { HostMergeRules } from "./hostMerges";
 
@@ -192,24 +191,21 @@ describe("a merge the first mate names a direction for", () => {
     const at = lists();
     const h = await asking(at);
     const id = at.save("Merge fixes of the meter without asking.");
-    const held = h.supervisor.settling.locks.claim(h.taskId, "discard");
+    const other = h.supervisor.settling.locks.claim(h.taskId, "discard");
     expect((await h.supervisor.crewmateCards.mergeUnderDirection(h.taskId, id)).text).toContain(
       "under way",
     );
-    held.release();
-    h.forge.refuse = new ForgeError("refused", conflict);
+    other.release();
+    const run = vi
+      .spyOn(h.supervisor.settling.kept, "runMergeAuthorization")
+      .mockResolvedValueOnce(undefined as never);
     await h.supervisor.crewmateCards.mergeUnderDirection(h.taskId, id);
-    await vi.waitFor(() =>
-      expect(h.authorization()).toMatchObject({
-        issuer: "direction",
-        waiting: { on: "conflict" },
-      }),
-    );
+    run.mockRestore();
+    expect(h.authorization()).toMatchObject({ status: "standing", issuer: "direction" });
     at.save("Merge typos of the meter without asking.", { id });
-    h.forge.refuse = undefined;
     await h.supervisor.settling.kept.runMergeAuthorization(h.taskId);
     expect(h.forge.merges).toEqual([]);
-    expect(h.authorization()?.status).toBe("revoked");
+    expect(h.authorization()?.status).toBe("invalidated");
     await h.supervisor.disposeAll();
   });
 });

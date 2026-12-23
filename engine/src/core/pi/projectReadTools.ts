@@ -8,12 +8,13 @@ import {
   SEARCH_SKIPPED_FOLDERS,
   searchProject,
 } from "../workspace/projectReads";
+import type { HostProjects } from "../workspace/hostProjects";
 
 /**
  * The first mate's reads of a project's folder (docs/axi-commands.md, "The
- * first mate's commands"). They are served only as verbs of its command
- * tool, never as typed tools: a first mate whose commands are off hands a
- * read to a crewmate as before. When to read rather than hand the ask on is
+ * first mate's commands"). They are served as verbs of its command tool, and
+ * as typed tools only where the host has the list of projects: elsewhere a
+ * first mate whose commands are off hands a read to a crewmate. When to read rather than hand the ask on is
  * the first mate's judgment, said once, in the read's own description.
  */
 
@@ -33,6 +34,22 @@ export function projectFolders(repos: {
   return (project) => {
     const named = project.trim().toLowerCase();
     return repos.get(project) ?? repos.list().find((repo) => repo.name.toLowerCase() === named);
+  };
+}
+
+/** The host's projects alone: not the app's own workspace, and not one the host has taken out of this crew. */
+export function hostedProjectFolders(
+  repos: { list(): readonly (RepoView & { kind: string })[] },
+  host: Pick<HostProjects, "closed">,
+): ProjectFolderOf {
+  return (project) => {
+    const its = repos.list().filter(({ kind }) => kind !== "personal");
+    const found = projectFolders({ get: (id) => its.find((repo) => repo.id === id), list: () => its })(
+      project,
+    );
+    const why = found && host.closed(found.path);
+    if (why) throw new Error(why);
+    return found;
   };
 }
 

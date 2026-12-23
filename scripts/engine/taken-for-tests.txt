@@ -5,6 +5,7 @@ docs/task-record.md
 electron-builder.yml
 ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhoneIntents.json
 ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhoneProjectFocus.generated.json
+ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhonePush.json
 ios/Infinitary/InfinitaryKit/Tests/InfinitaryKitTests/Fixtures/PhonePushLetters.json
 packaging/build/icon.png
 packaging/linux

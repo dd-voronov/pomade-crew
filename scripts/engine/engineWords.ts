@@ -32,8 +32,11 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
   },
 ];
 
-/** The company and its GitHub organisation: whose code this is, never Crew's name. */
-const KEPT = /Infinitary Labs|\binfinitary-labs(?:\/[\w.-]+)?/g;
+/**
+ * The company and its GitHub organisation: whose code this is, never Crew's name. And the words a phone's letters are
+ * sealed with, which Infinitary's phone app holds too.
+ */
+const KEPT = /infinitary-push letter (?:box|seal) v1|Infinitary Labs|\binfinitary-labs(?:\/[\w.-]+)?/g;
 
 /** `text` in Crew's words. */
 export function engineWords(text: string): string {

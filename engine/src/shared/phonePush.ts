@@ -220,8 +220,8 @@ export function phoneLetterReadRelay(pushRelay: string): string {
  * and its sealing key with, from that computer's sealing key, with no salt.
  * The box names where the letter waits; the relay sees it, never the key.
  */
-export const LETTER_BOX_INFO = "crew-push letter box v1";
-export const LETTER_SEAL_INFO = "crew-push letter seal v1";
+export const LETTER_BOX_INFO = "infinitary-push letter box v1";
+export const LETTER_SEAL_INFO = "infinitary-push letter seal v1";
 
 /**
  * What one letter says once a computer opens it: renew, with the phone's

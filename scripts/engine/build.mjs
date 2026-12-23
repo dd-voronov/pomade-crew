@@ -5,7 +5,7 @@
 // packages that can't be bundled. The native parts are for the Mac's own chip.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -29,13 +29,16 @@ const SHIPPED = {
   // Native, and its reader's thread asks for it by its file.
   "better-sqlite3": (path) => /^(package\.json|LICENSE|lib(\/.*)?|prebuilds)$/.test(path) || path === `prebuilds/${chip}.node`,
   // Native: the copy of a folder at no cost of space, and a working copy's seed.
-  koffi: (path) => /^(package\.json|LICENSE\.txt|index\.c?js|indirect\.c?js|lib(\/.*)?)$/.test(path),
+  koffi: (path) => /^(package\.json|LICENSE\.txt|index\.c?js|indirect\.c?js|src|src\/koffi|src\/koffi\/(src|(src\/)?[\w-]+\.c?js))$/.test(path),
   [`@koromix/koffi-${chip}`]: () => true,
   // Read for the oldest Claude Code it works with. The client itself, 300 MB, is the person's own installed one.
   "@anthropic-ai/claude-agent-sdk": (path) => /^(package\.json|manifest\.json|LICENSE\.md|sdk\.mjs)$/.test(path),
 };
 /** Loaded only by parts Crew leaves off: the compiler of a person's panels, and an organization's collector. */
 const LEFT_OUT = ["typescript", "@grpc/grpc-js"];
+
+/** The folders of `resources/` the engine reads as a part of its source (`src/core/selfSource/resolve.ts`). */
+const READ_AS_SOURCE = ["runbooks", "personal-workspace", "card-sections"];
 
 function shipPackage(out, name, keep) {
   const from = join(ENGINE, "node_modules", name);
@@ -59,7 +62,12 @@ export async function buildEngine(out) {
   rmSync(out, { recursive: true, force: true });
   await bundle(Object.fromEntries(Object.entries(PROGRAMS).map(([name, source]) => [name, join(ENGINE, source)])), out, [...Object.keys(SHIPPED), ...LEFT_OUT]);
   for (const [name, keep] of Object.entries(SHIPPED)) shipPackage(out, name, keep);
-  cpSync(join(ENGINE, "resources"), join(out, "resources"), { recursive: true });
+  // The commands and the git helper stand at the top; the texts are looked for where the packaged Infinitary has its
+  // own source, `self-source/`, of which Crew ships these alone.
+  for (const name of readdirSync(join(ENGINE, "resources"))) {
+    const at = READ_AS_SOURCE.includes(name) ? "resources/self-source/resources" : "resources";
+    cpSync(join(ENGINE, "resources", name), join(out, at, name), { recursive: true });
+  }
   compileLoadSupervisor(out);
   for (const file of ["LICENSE", "NOTICE"]) copyFileSync(join(ENGINE, file), join(out, file));
   // Pi looks for its package's name and version in the first package.json above its code.

@@ -1,10 +1,12 @@
-// Bundles files that stand on the engine's code, with the engine's own Vite. It is a heavy run, so it goes in a
-// process of its own under the guard (guard.mjs): this same file, given what to do as its one argument.
+// Bundles files that stand on the engine's code, with Crew's Vite: the engine's own, an older one, takes over 4 GB
+// for it. It is a heavy run, so it goes in a process of its own under the guard (guard.mjs): this same file, given
+// what to do as its one argument.
 
 import { readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+
+import { build } from "vite";
 
 import { runGuarded } from "./guard.mjs";
 import { ENGINE } from "./tree.mjs";
@@ -17,7 +19,6 @@ const listed = (folder) =>
     .map((name) => `${name}.md`);
 
 async function bundleHere({ input, out, external }) {
-  const { build } = await import(pathToFileURL(createRequire(join(ENGINE, "package.json")).resolve("vite")).href);
   await build({
     configFile: false,
     root: ENGINE,
@@ -40,7 +41,7 @@ async function bundleHere({ input, out, external }) {
       minify: false,
       // The oldest Node that runs it: the repo's `engines`.
       target: "node22",
-      rollupOptions: { input, external: [...external, "electron", "original-fs"], output: { format: "es", entryFileNames: "[name].mjs", chunkFileNames: "parts/[name]-[hash].mjs" } },
+      rolldownOptions: { input, external: [...external, "electron", "original-fs"], output: { format: "es", entryFileNames: "[name].mjs", chunkFileNames: "parts/[name]-[hash].mjs" } },
     },
   });
 }

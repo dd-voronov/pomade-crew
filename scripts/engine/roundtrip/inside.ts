@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
 import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
 import type { Engine, StartEngine } from "../../../src/engine/contract.ts";
 import { ASKED, crewScript, LINE } from "./script.ts";
 
@@ -41,7 +42,10 @@ git("commit", "--quiet", "-m", "Start");
 const api = await startStubApi(() => true);
 const models = join(home, "models.json");
 writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "Opus" }, { value: "claude-haiku-4-5", displayName: "Haiku" }]));
-process.env.INFINITARY_CLAUDE_CLI = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
+const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
+// It lists the models on the Node that wrote it, which here is Electron and needs to be told to be Node.
+writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
+process.env.INFINITARY_CLAUDE_CLI = standIn;
 seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
 const answerOf = crewScript();
 api.answer((request, res) => {
@@ -64,7 +68,6 @@ for (const group of ["g-one", "g-two", "g-three"]) {
 const [one, two, three] = engines as [Engine, Engine, Engine];
 expect("the account has a model", one.facts().models > 0);
 
-type Card = { id: string; title: string; actions?: { id: string; label?: string }[] };
 const cardsOf = async (engine: Engine): Promise<Card[]> => {
   const list = (await engine.ask("inf:cards:list", [])) as Card[] | { cards: Card[] };
   return Array.isArray(list) ? list : list.cards;
@@ -73,7 +76,13 @@ const { repo } = (await one.ask("inf:repos:setup", [{ kind: "adopt", path: proje
 await one.ask("inf:repos:configure", [repo.id, { delivery: "local-only", rigor: "standard" }]);
 await one.ask("inf:converse", [ASKED]);
 say("the Owner asked for a line in the README");
-const until = async (what: string, seconds: number, look: () => Promise<boolean> | boolean): Promise<void> => {
+/** What the crewmate was last told and did, for a trip that fails: its tools' results and the stand-in's answers. */
+const lastSteps = (): void => {
+  const steps = existsSync(trace) ? readFileSync(trace, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { role: string; last: unknown; answer: unknown }) : [];
+  const short = (value: unknown): string => JSON.stringify(value).slice(0, 600);
+  for (const { role, last, answer } of steps.slice(-5)) say(`   ${role} was told ${short(last)}\n            and did ${short(answer)}`);
+};
+const until = async (what: string, seconds: number, look: () => Promise<boolean> | boolean): Promise<boolean> => {
   const end = Date.now() + seconds * 1000;
   let held = await look();
   while (!held && Date.now() < end) {
@@ -81,15 +90,22 @@ const until = async (what: string, seconds: number, look: () => Promise<boolean>
     held = await look();
   }
   expect(what, held);
+  if (!held) {
+    lastSteps();
+    for (const card of await cardsOf(one)) say(`   on the desk: ${JSON.stringify(card).slice(0, 600)}`);
+  }
+  return held;
 };
+// A card is in the list before its crewmate has reported; the Owner sees and answers it from then on (`onStage`).
 let merge: Card | undefined;
 const mergeOf = ({ actions = [] }: Card) => actions.find((action) => /merge/i.test(`${action.id} ${action.label}`));
-await until("the crewmate's merge card is up", 90, async () => (merge = (await cardsOf(one)).find(mergeOf)) !== undefined);
+await until("the crewmate's merge card is up and can be answered", 25, async () => (merge = (await cardsOf(one)).find((card) => onStage(card) && card.status === "ready" && mergeOf(card))) !== undefined);
 if (merge) {
-  await one.ask("inf:cards:act", [merge.id, mergeOf(merge)?.id, "chrome"]);
-  say("the Owner pressed Merge");
-  await until("main has the line, once", 60, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`);
-  await until("the task is closed", 60, () => one.facts().openTasks === 0);
+  const button = mergeOf(merge);
+  const answer = await one.ask("inf:cards:act", [merge.id, button?.id, "chrome"]);
+  say(`the Owner pressed "${button?.label ?? button?.id}": ${JSON.stringify(answer)}`);
+  // One wait too long is enough to know: what comes after it is not waited for.
+  if (await until("main has the line, once", 25, () => git("show", "main:README.md") === `# QuizLab\n${LINE}`)) await until("the task is closed", 10, () => one.facts().openTasks === 0);
 }
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);

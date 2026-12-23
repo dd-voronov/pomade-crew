@@ -19,6 +19,8 @@ function profile(writable) {
 (deny file-write* (subpath ${quoted(realpathSync(homedir()))}))
 ${writable.map((path) => `(allow file-write* (subpath ${quoted(realpathSync(path))}))`).join("\n")}
 (deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/usr/bin/security"))
+;; ps is setuid, which macOS starts in no sandbox but by such a rule; the core asks it for its programs' groups.
+(allow process-exec (with no-sandbox) (literal "/bin/ps"))
 (deny mach-lookup (global-name "com.apple.windowserver.active") (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.SecurityServer"))
 `;
 }

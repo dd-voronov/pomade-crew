@@ -16,6 +16,7 @@ export type EngineFacts = {
   /** The models its account may use now; none while nobody is signed in. */
   models: number;
   openTasks: number;
+  /** The cards the Owner can see; one whose author has not finished with it is not among them. */
   openCards: number;
 };
 

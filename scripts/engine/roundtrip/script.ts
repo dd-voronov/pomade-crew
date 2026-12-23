@@ -9,7 +9,6 @@ export const ASKED = "Add a line 'Hello from Crew' to QuizLab's README.";
 export const LINE = "Hello from Crew";
 
 const shell = (command: string) => ({ call: { name: "Bash", args: { command, description: "A step of the round trip" } } });
-const command = (text: string) => ({ call: { name: "mcp__crew__app_command", args: { command: text } } });
 const low = (why: string) => ({ level: "low", why });
 
 const STORY = {
@@ -43,9 +42,9 @@ const CREWMATE = [
   shell(`printf '${LINE}\\n' >> README.md && git add -A && git commit -q -m 'Add a hello line to the README' && git log --oneline -2`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
   shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
-  command("pomade-crew-change merge-card --id hello-line --story @story.json"),
+  shell("pomade-crew-change merge-card --id hello-line --story @story.json"),
   shell("rm -f story.json; git status --short"),
-  command(
+  shell(
     `pomade-crew-task report --text 'The README now has the line ${LINE}. I read the file after the commit and the merge card is up.' --summary 'The README has the hello line and its merge card is up.' --waiting-on-captain-reason 'The merge card' --waiting-on-captain-card-id hello-line`,
   ),
   { say: "Done." },

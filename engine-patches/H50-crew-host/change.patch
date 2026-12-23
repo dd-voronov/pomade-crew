@@ -93,13 +93,14 @@ index 0000000000000000000000000000000000000000..8e9976859c44527a94ee5f141e6dba6b
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..06518b43b8a1164bb0dcb09af533c6bfeb0d5915
+index 0000000000000000000000000000000000000000..8d844b0e15674db18bf334fb5201af57cdb0946b
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +import { fileURLToPath } from "node:url";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
++import { onStage } from "@shared/cards";
 +import type { StartEngine } from "../../../src/engine/contract";
 +import { firstStart } from "./firstStart";
 +import { crewHost } from "./host";
@@ -127,7 +128,7 @@ index 0000000000000000000000000000000000000000..06518b43b8a1164bb0dcb09af533c6bf
 +        models: services.availableModels().length,
 +        openTasks: services.tasks.list().filter(({ status }) => status !== "done" && status !== "dropped")
 +          .length,
-+        openCards: services.supervisor.cards.snapshot().length,
++        openCards: services.supervisor.cards.snapshot().filter(onStage).length,
 +      })),
 +    ask: (request, args) =>
 +      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),

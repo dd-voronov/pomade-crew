@@ -21,7 +21,7 @@ const RECORD_MS = 1000;
 /** The engine's channel for what its agents do, a word of theirs at a time. */
 const DOINGS = "inf:event";
 
-type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions"> };
+type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards"> };
 export type SessionViewOptions = {
   workspace: string;
   /** The engine that runs for a group. */
@@ -41,7 +41,6 @@ export type SessionView = {
 /** What is read of a task's record (the engine's `TaskDetail`). */
 type EngineTask = {
   title: string;
-  projectId: string;
   status: string;
   activity: string | null;
   waitingCardId: string | null;
@@ -111,7 +110,9 @@ export function sessionView({ workspace, engineOf, engines, say }: SessionViewOp
 
   const readRecord = async (key: SessionKey): Promise<TaskRecord> => {
     const task = await ask<EngineTask>(key, "inf:tasks:detail", key.lane);
-    const repo = (await ask<{ id: string; path: string }[]>(key, "inf:repos:list")).find(({ id }) => id === task.projectId);
+    // The task's own `projectId` names a project of the engine's board, which is not its folder's id.
+    const folder = running(key).engine.cards.taskOf(key.lane)?.project;
+    const repo = folder === undefined ? undefined : (await ask<{ id: string; path: string }[]>(key, "inf:repos:list")).find(({ id }) => id === folder);
     const project = repo && running(key).group.projects.find(({ root }) => join(workspace, root) === repo.path);
     return { task, project: project ? { id: project.id, name: project.name } : null };
   };

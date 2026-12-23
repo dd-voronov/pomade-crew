@@ -127,7 +127,7 @@ export type Engines = {
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   /** The engine that runs for a group. */
-  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions">; clearing: Pick<Clearing, "leftOut" | "putBack" | "leaveOut">; lock: ReadOnlyLock } | undefined;
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards">; clearing: Pick<Clearing, "leftOut" | "putBack" | "leaveOut">; lock: ReadOnlyLock } | undefined;
   /** The groups whose engine runs, in Pomade's order. */
   running: () => RunningGroup[];
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */

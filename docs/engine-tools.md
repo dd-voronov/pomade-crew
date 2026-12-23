@@ -36,9 +36,9 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `revise_required_action` | crewmate | changes a step it asked the Owner for |
 | `start_program` | crewmate of a project, not a reader | starts a script that hands out work; not while the runbook Programs is off, which it stays for now |
 | `prepare_change` | crewmate with a change | writes what its change is about |
-| `show_merge_card` | crewmate with a change | puts up its merge card |
-| `open_change` | crewmate with a pull request | opens the pull request |
-| `check_change` | crewmate with a pull request | reads its checks and reviews |
+| `show_merge_card` | crewmate with a change | pushes its branch where the project has a pull request, and puts up its merge card |
+| `open_change` | crewmate with a pull request | pushes its branch and opens the pull request |
+| `check_change` | crewmate with a pull request | reads its checks and reviews, and pushes a repair |
 | `read_workflow` | crewmate with a pull request | reads a run on GitHub |
 | `download_artifact` | crewmate with a pull request | takes a file from a run |
 | `github_read` | crewmate | reads where its project lives |

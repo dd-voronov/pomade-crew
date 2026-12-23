@@ -262,7 +262,8 @@ The round trip runs two scripts on the built engine, under Crew's own manager an
 when a connection beyond the Mac was tried. `trip` starts three groups, takes a change in each from the Owner's words to a push
 to its project's remote and in one to a merge, and has Pomade make a new project. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not.
+it starts are not. A third runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
+that a development Pomade has open, to see what Pomade's search, local history and main process make of it.
 
 ### Names the word map leaves
 

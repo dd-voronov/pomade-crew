@@ -1,4 +1,4 @@
-// Where the scripts of the round trip run: a made-up workspace in the box's home with a Pomade that is only a list of
+// Where the scripts of the round trip run: a made-up workspace, in the box's home unless one is given, with a Pomade that is only a list of
 // projects, Anthropic's API as a stand-in on this Mac, and Crew's own manager of engines over the built engine.
 
 import { execFileSync } from "node:child_process";
@@ -20,7 +20,8 @@ import type { GroupList, GroupProject } from "../../../src/groups/api.ts";
 
 const [built = "", client = ""] = process.argv.slice(2);
 export const home = process.env.HOME ?? "";
-export const workspace = join(home, "workspace");
+/** `--workspace` names one that a Pomade has open; else it is made in the box. */
+export const workspace = process.env.CREW_TRIP_WORKSPACE ?? join(home, "workspace");
 export const claudeFolder = join(workspace, "Agents/Crew-agent");
 const trace = join(home, "../trace.jsonl");
 /** Where git writes down each of its own runs. */

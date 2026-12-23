@@ -1,9 +1,11 @@
-// npm run engine:roundtrip -- [trip | alone] [--electron <program>] [--keep]
+// npm run engine:roundtrip -- [trip | alone | work --workspace <folder>] [--electron <program>] [--keep]
 // Proves the built engine: from a copy of `dist/engine/` with nothing beside it, on Pomade's Electron as Node, under
-// Crew's own manager. Two scripts, each in a box (box.mjs) that lets no connection out; without a name both run:
+// Crew's own manager. Three scripts, each in a box (box.mjs) that lets no connection out; without a name the first two run:
 //   trip    three groups start in one process, and in each a change goes from the Owner's words to a push, in one to a
 //           merge; Pomade makes a new project (roundtrip/inside.ts)
 //   alone   two engines live through eight days of their own clocks with nobody there (roundtrip/alone.ts)
+//   work    in a workspace that a development Pomade has open, a crewmate of each of three groups writes files for five
+//           minutes, while somebody looks at what Pomade makes of them (roundtrip/work.ts)
 // Anthropic's API is a stand-in on this Mac, the sign-in and the projects are made up, and each script fails when a
 // connection was tried. `npm run build` goes first. --keep leaves the boxes to look at.
 
@@ -16,18 +18,23 @@ import { bundle } from "./bundle.mjs";
 import { ENGINE, mainCheckout, readArgs, root } from "./tree.mjs";
 
 const args = process.argv.filter((each) => each !== "--keep");
-const { electron = join(mainCheckout(), "../Pomade/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron") } = readArgs(args);
+const { electron = join(mainCheckout(), "../Pomade/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"), workspace: given } = readArgs(args);
+const workspace = given === undefined ? undefined : resolve(given);
 const built = join(root, "dist/engine");
 for (const [path, how] of [[join(built, "entry.mjs"), "run npm run build"], [electron, "name Pomade's Electron with --electron"]])
   if (!existsSync(path)) throw new Error(`no ${path}: ${how}`);
 
-const SCRIPTS = { trip: { file: "inside", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] } };
+const SCRIPTS = { trip: { file: "inside", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] }, work: { file: "work", preload: [], onlyNamed: true } };
 const named = args.slice(2).filter((each) => each in SCRIPTS);
+if (named.includes("work") !== (workspace !== undefined)) throw new Error("`work` and --workspace go together");
+// The script writes a made-up sign-in there and starts engines on made-up groups.
+for (const path of workspace ? ["Agents/Crew-agent", "Apps/pomade-crew", "Projects/QuizLab", "Projects/Bakery", "Projects/Garden"] : [])
+  if (existsSync(join(workspace, path))) throw new Error(`${path} is in that workspace already; give one made for this`);
 const at = (name) => fileURLToPath(new URL(`./roundtrip/${name}`, import.meta.url));
 const watch = at("watchNetwork.cjs");
 
 async function runInBox({ file, preload }) {
-  const box = openBox();
+  const box = openBox({ writable: workspace ? [workspace] : [] });
   try {
     const copy = join(box.dir, "installed/engine");
     mkdirSync(join(copy, ".."), { recursive: true });
@@ -37,7 +44,7 @@ async function runInBox({ file, preload }) {
     const client = join(ENGINE, `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
     return await box.run(resolve(electron), [...["watchNetwork.cjs", ...preload].flatMap((each) => ["--require", at(each)]), join(box.dir, `script/${file}.mjs`), copy, client], {
       cwd: box.dir,
-      env: { ELECTRON_RUN_AS_NODE: "1", CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"), CREW_TRIP_NETWORK: join(box.dir, "network.jsonl"), NODE_OPTIONS: `--require ${watch}` },
+      env: { ELECTRON_RUN_AS_NODE: "1", ...(workspace ? { CREW_TRIP_WORKSPACE: workspace } : {}), CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"), CREW_TRIP_NETWORK: join(box.dir, "network.jsonl"), NODE_OPTIONS: `--require ${watch}` },
     });
   } finally {
     if (process.argv.includes("--keep")) console.log(`left: ${box.dir}`);
@@ -46,7 +53,7 @@ async function runInBox({ file, preload }) {
 }
 
 process.exitCode = 0;
-for (const name of named.length > 0 ? named : Object.keys(SCRIPTS)) {
+for (const name of named.length > 0 ? named : Object.keys(SCRIPTS).filter((each) => !SCRIPTS[each].onlyNamed)) {
   console.log(`\n${name}`);
   const code = await runInBox(SCRIPTS[name]);
   if (code !== 0) process.exitCode = code ?? 1;

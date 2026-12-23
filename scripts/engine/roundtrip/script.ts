@@ -14,7 +14,8 @@ export const PUSHED = "hello-line";
 /** The group a request is of, by the document its agents were given. */
 export const documentOf = (group: string, wording: string): string => `The ${wording} document of ${group}.`;
 
-const shell = (command: string) => ({ call: { name: "Bash", args: { command, description: "A step of the round trip" } } });
+type Step = Omit<Answer, "role">;
+const shell = (command: string, more: object = {}): Step => ({ call: { name: "Bash", args: { command, description: "A step of the round trip", ...more } } });
 const low = (why: string) => ({ level: "low", why });
 
 const STORY = {
@@ -44,7 +45,7 @@ const STORY = {
   unfinished: [],
 };
 
-const CREWMATE = [
+const CREWMATE: Step[] = [
   shell(`printf '${LINE}\\n' >> README.md && git add -A && git commit -q -m 'Add a hello line to the README' && git log --oneline -2`),
   shell(`git push -q origin HEAD:refs/heads/${PUSHED} && git ls-remote origin`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
@@ -57,11 +58,17 @@ const CREWMATE = [
   { say: "Done." },
 ];
 
+/** A crewmate that writes files with `word` in them for so many seconds, and commits as it goes. */
+export const writes = (word: string, seconds: number): Step[] => [
+  shell(`for i in $(seq 1 ${seconds}); do echo "${word} $i" >> "notes-$((i % 20)).md"; [ $((i % 10)) = 0 ] && git add -A && git commit -q -m "Notes $i"; sleep 1; done; git log --oneline | wc -l`, { timeout: (seconds + 60) * 1000 }),
+  { say: "Done." },
+];
+
 /** Closes an id that reads as a number: the engine's lists write such a one in quotes. */
 const QUOTED = '(?:\\\\*")?';
 
 /** One group's agents. */
-function groupScript(project: string): (request: StubRequest) => Answer {
+function groupScript(project: string, crewmate: Step[]): (request: StubRequest) => Answer {
   let started = false;
   let isProposed = false;
   let step = 0;
@@ -96,14 +103,14 @@ function groupScript(project: string): (request: StubRequest) => Answer {
         },
       };
     }
-    if (tools.includes("Bash")) return { role: "crewmate", ...(CREWMATE[step++] ?? { say: "Done." }) };
+    if (tools.includes("Bash")) return { role: "crewmate", ...(crewmate[step++] ?? { say: "Done." }) };
     return { role: "other", say: "implement" };
   };
 }
 
 /** The agents of every group, whose one project each is named. */
-export function crewScript(projectOf: Readonly<Record<string, string>>): (request: StubRequest) => Answer {
-  const scripts = new Map(Object.entries(projectOf).map(([group, project]) => [group, groupScript(project)]));
+export function crewScript(projectOf: Readonly<Record<string, string>>, crewmate = CREWMATE): (request: StubRequest) => Answer {
+  const scripts = new Map(Object.entries(projectOf).map(([group, project]) => [group, groupScript(project, crewmate)]));
   return (request) => {
     const said = JSON.stringify(request.body);
     const group = [...scripts.keys()].find((each) => said.includes(`document of ${each}.`));

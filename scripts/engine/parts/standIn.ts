@@ -2,10 +2,11 @@
 // the real one, signed in with a made-up account, and its requests go to this Mac.
 
 import { readFileSync, writeFileSync } from "node:fs";
+import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
-import { startStubApi } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import { startStubApi, writeAnthropicError } from "../../../engine/tests/helpers/anthropicDialect.ts";
 
 export async function standInClaude(home: string, client: string) {
   const api = await startStubApi(() => true);
@@ -18,3 +19,10 @@ export async function standInClaude(home: string, client: string) {
 }
 
 export const signIn = (agentFolder: string): void => void seedClaudeFolderLogin(agentFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
+
+/** The API's refusal of a request of an account whose allowance is used up until then (ms). */
+export function writeUsedUp(res: ServerResponse, until: number): void {
+  const reset = String(Math.floor(until / 1000));
+  const window = "anthropic-ratelimit-unified";
+  writeAnthropicError(res, 429, { type: "rate_limit_error", message: "rate limited" }, { [`${window}-status`]: "rejected", [`${window}-reset`]: reset, [`${window}-5h-status`]: "rejected", [`${window}-5h-reset`]: reset, [`${window}-5h-utilization`]: "1.0", [`${window}-representative-claim`]: "five_hour" });
+}

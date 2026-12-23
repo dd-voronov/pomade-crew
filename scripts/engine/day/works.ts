@@ -27,6 +27,8 @@ export const FINDING = "The score starts at one, so nobody can have none.";
 export const COLOUR = "Which colour for the seed bags?";
 const colourCard = { id: "colour", title: COLOUR, body: "<p>Both colours are in the shed.</p>", actions: [{ id: "green", label: "Green", default: true }, { id: "blue", label: "Blue" }] };
 
+const TEXT_ONLY = { text: "The score starts at none now.", summary: "The score starts at none now.", validation: { kind: "run", id: "text", head: "HEAD", scenarioRevision: 0, completion: "complete", verdict: "no-surface", reason: "Only a text file changed, so there is nothing to run.", observations: [], evidence: [] } };
+
 export const LIST_CARD = "The shopping list is written";
 export const SHELF_CARD = "What is on the shelf";
 
@@ -35,7 +37,14 @@ export const LIST = work("Write the shopping list", "Notes", [shell("cat README.
 export const SHELF = work("Say what is on the shelf", "Shelf", [shell("cat README.md"), ...answers("shelf", SHELF_CARD, "The shelf has one file, its README.")], { reads: true });
 export const SCORE = work("Count the score", "QuizLab", [
   ...change("Count the score", "score", "echo 'Start at 1' > score.md"),
-  ...once(new RegExp(FINDING), change("Count the score from none", "score", "echo 'Start at 0' > score.md")),
+  ...once(new RegExp(FINDING), [
+    shell("echo 'Start at 0' > score.md; git add -A; git diff --cached --quiet || git commit -q -m 'Count the score from none'"),
+    // A careful change needs a run of what it does, or the word that a text does nothing.
+    shell(`pomade-crew-task report --input "$(sed "s/HEAD/$(git rev-parse HEAD)/" <<'RUN'\n${JSON.stringify(TEXT_ONLY)}\nRUN\n)"`),
+    { say: "The score is mended." },
+  ]),
+  // Until the review has passed there is no merge card.
+  ...once(/The review passed/, change("Count the score from none", "score", "true")),
 ]);
 export const GREETING = work("Greet by name", "QuizLab", [
   ...change("Greet by name", "greeting", "echo 'Hello, Nora' > greeting.md"),

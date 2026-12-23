@@ -1,17 +1,17 @@
 // The scripted day, in the box: what the Owner does from the morning to the next one, and at its end the state of all
 // things in words. With a number, Crew is killed with all it started right after that step, and goes on.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { answerText, beginAnthropicStream, finishAnthropicStream, writeAnthropicError, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
-import { spentPlanRefusal } from "../../../engine/tests/e2e/mockProvider.ts";
+import { answerText, beginAnthropicStream, finishAnthropicStream, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import type { BringBackAnswer, KeptWorkAnswer } from "../../../src/engine/workApi.ts";
 import type { ScreenTask } from "../../../src/tasks/onScreen.ts";
 import { expect, failures, say } from "../parts/report.ts";
+import { writeUsedUp } from "../parts/standIn.ts";
 import { dayScript, type Work } from "./agents.ts";
 import { endOfDay } from "./end.ts";
-import { bakeryOnGitHub, api, ask, box, buttonOf, call, cardsIn, close, crash, folderOf, git, github, gitOr, type GroupId, now, pass, press, pomade, start, stop, until, wholeLog } from "./world.ts";
+import { api, ask, bakeryOnGitHub, box, buttonOf, call, cardsIn, close, crash, folderOf, git, github, gitOr, type GroupId, now, pass, pomade, press, start, stop, until, wholeLog } from "./world.ts";
 import { BAGS, BREAD, COLOUR, DRAFT, FINDING, GREETING, GUIDE, LIST, LIST_CARD, SCORE, SEEDS, SHELF, SHELF_CARD, SIGN, TIMER, WATER, WORKS } from "./works.ts";
 
 const [killedAfter = "0"] = process.argv.slice(5);
@@ -25,9 +25,8 @@ let spentUntil = 0;
 api.answer((request, res) => {
   const answer = answerOf(request);
   if (now() < spentUntil && answer.role.startsWith("crewmate")) {
-    const { status, error, headers } = spentPlanRefusal(spentUntil);
     trace.push(JSON.stringify({ role: answer.role, refused: "used up" }));
-    return writeAnthropicError(res, status, error, headers);
+    return writeUsedUp(res, spentUntil);
   }
   trace.push(JSON.stringify({ role: answer.role, last: request.body.messages?.slice(-3), answer: answer.call ?? answer.say }));
   if (!answer.call) return answerText(request, res, answer.say ?? "Done.");
@@ -42,7 +41,6 @@ const tell = async (group: GroupId, text: string): Promise<void> => {
 };
 type Board = { tasks: { id: string; key: string; title: string; status: ScreenTask["status"] }[] };
 const taskOf = async (group: GroupId, { title }: Work) => (await ask<Board>(group, "inf:tasks:board")).tasks.find((each) => each.title === title);
-const statusOf = async (group: GroupId, work: Work) => (await ask<{ task?: { status: string } } | null>(group, "inf:tasks:detail", (await taskOf(group, work))?.id ?? ""))?.task?.status;
 const inMain = (project: Parameters<typeof folderOf>[0], path: string): string => gitOr(folderOf(project), "show", `main:${path}`);
 const landed = (project: Parameters<typeof folderOf>[0], path: string, text: string) => until(`${path} is on main`, () => inMain(project, path) === text);
 
@@ -87,8 +85,98 @@ const DAY: DayStep[] = [
     await until("its pull request is open", () => github.pulls().length === 1);
   }],
   ["the Owner has the score reviewed carefully", () => press("g-apps", SCORE.title, /review-carefully/)],
-  ["the review found something, it is mended, and the merge card is up again", async () => {
-    await until("the mended score is reviewed", async () => (await buttonOf("g-apps", SCORE.title, MERGE)) !== undefined && pomade.workingAgents.length === 0);
+  ["the review found something, it is mended and up again; the bread page's red check is mended too", async () => {
+    await isUp("g-apps", SCORE.title, MERGE);
+    await until("the second version of the bread page is on GitHub", () => gitOr(bakeryOnGitHub, "log", "--all", "--format=%s").includes("Mend the bread page"));
+    github.setChecks([{ name: "links", status: "completed", conclusion: "success" }]);
+    await isUp("g-apps", "bread page", MERGE);
+  }],
+  ["the Owner merges both, and asks for a greeting and a guide", async () => {
+    await press("g-apps", SCORE.title, MERGE);
+    await press("g-apps", "bread page", MERGE);
+    await tell("g-apps", GREETING.words);
+    await tell("g-apps", GUIDE.words);
+  }],
+  ["both have landed, and the next two are up", async () => {
+    await landed("QuizLab", "score.md", "Start at 0");
+    await until("the bread page is merged on GitHub", () => gitOr(bakeryOnGitHub, "show", "main:bread.md") === "Bread, sliced");
+    await closed("g-apps", SCORE);
+    await closed("g-apps", BREAD);
+    await isUp("g-apps", GREETING.title, MERGE);
+    await isUp("g-apps", GUIDE.title, MERGE);
+  }],
+
+  ["the Owner changes the greeting on main, and merges both", async () => {
+    const quiz = folderOf("QuizLab");
+    writeFileSync(join(quiz, "greeting.md"), "Good day\n");
+    git(quiz, "commit", "--quiet", "-am", "Greet politely");
+    await press("g-apps", GREETING.title, MERGE);
+    await press("g-apps", GUIDE.title, MERGE);
+  }],
+  ["the conflict is repaired and both have landed, without the private file", async () => {
+    await landed("QuizLab", "greeting.md", "Good day, Nora");
+    await landed("QuizLab", "docs/guide.md", "Press start.");
+    await closed("g-apps", GREETING);
+    await closed("g-apps", GUIDE);
+    expect("the private plan is not in main", inMain("QuizLab", "docs/plan.md") === "");
+  }],
+
+  ["the Owner asks for a draft of the rules, and at home for a plan of the watering", async () => {
+    await tell("g-apps", DRAFT.words);
+    await tell("g-home", WATER.words);
+  }],
+  ["the draft is up, and the crewmate that stopped with nothing up is nudged on", async () => {
+    await isUp("g-apps", DRAFT.title, MERGE);
+    await isUp("g-home", WATER.title, MERGE);
+  }],
+  ["the Owner discards the draft and merges the watering", async () => {
+    await press("g-apps", DRAFT.title, /^discard/);
+    await press("g-home", WATER.title, MERGE);
+  }],
+  ["the draft is kept, and the Owner brings it back", async () => {
+    await landed("Garden", "water.md", "Each evening, but Sunday");
+    await closed("g-home", WATER);
+    let draft: KeptWorkAnswer["kept"][number] | undefined;
+    await until("the draft is among the kept work", async () => (draft = (await call<KeptWorkAnswer>("work.kept", { groupId: "g-apps" })).kept.find(({ title }) => title === DRAFT.title)) !== undefined);
+    const back = await call<BringBackAnswer>("work.bringBack", { groupId: "g-apps", projectId: draft?.projectId, task: draft?.task });
+    expect("the draft is on a branch again", back.status === "done" && gitOr(folderOf("QuizLab"), "show", `${back.branch}:rules.md`) === "One rule");
+  }],
+
+  ["the allowance is used up as the Owner asks for the seeds, and a sign in the other group waits for them", async () => {
+    spentUntil = now() + 2 * HOUR * 60_000;
+    await tell("g-home", SEEDS.words);
+    await until("the seeds' crewmate met the limit", () => trace.some((line) => line.includes("used up")));
+    await tell("g-apps", `After ${(await taskOf("g-home", SEEDS))?.key} of Home, ${SIGN.words}`);
+    await until("the sign waits", async () => (await taskOf("g-apps", SIGN)) !== undefined && pomade.workingAgents.length === 0);
+  }],
+  ["the allowance is back, and the seeds are up", () => until("the seeds are up", async () => (await buttonOf("g-home", SEEDS.title, MERGE)) !== undefined && pomade.workingAgents.length === 0, 3 * HOUR)],
+  ["the Owner merges the seeds", async () => {
+    expect("the sign has not started before the seeds have landed", (await buttonOf("g-apps", SIGN.title, MERGE)) === undefined);
+    await press("g-home", SEEDS.title, MERGE);
+  }],
+  ["the seeds have landed and the sign is made; the Owner merges it and asks about the bags", async () => {
+    await landed("Garden", "seeds.md", "Beans");
+    await isUp("g-apps", SIGN.title, MERGE);
+    await press("g-apps", SIGN.title, MERGE);
+    await tell("g-home", BAGS.words);
+  }],
+  ["the question about the colour is up, and the Owner goes to bed", async () => {
+    await landed("QuizLab", "sign.md", "Beans here");
+    await isUp("g-home", COLOUR, /blue/);
+    for (let hour = 0; hour < 10; hour++) {
+      await pass(HOUR);
+      await until("nobody works", () => pomade.workingAgents.length === 0 && api.openRequests() === 0);
+    }
+  }],
+  ["in the morning the Owner answers it", () => press("g-home", COLOUR, /blue/)],
+  ["the bags are up, and the Owner merges them", async () => {
+    await isUp("g-home", BAGS.title, MERGE);
+    await press("g-home", BAGS.title, MERGE);
+  }],
+  ["all is landed and closed", async () => {
+    await landed("Garden", "bags.md", "Blue");
+    for (const work of [SEEDS, BAGS]) await closed("g-home", work);
+    for (const work of [SHELF, SIGN]) await closed("g-apps", work);
   }],
 ];
 

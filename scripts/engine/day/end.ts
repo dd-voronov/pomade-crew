@@ -10,7 +10,7 @@ import { OWN_TASKS_FOLDER } from "../../../src/backend/engine/ownFolders.ts";
 import { taskFiles } from "../../../src/backend/taskFiles.ts";
 import { bakeryOnGitHub, call, cardsIn, folderOf, github, git, gitOr, GROUPS, PROJECTS, workspace } from "./world.ts";
 
-const sorted = (lines: string[]): string[] => lines.toSorted((one, other) => one.localeCompare(other));
+const sorted = (lines: string[]): string[] => [...lines].sort((one, other) => one.localeCompare(other));
 
 async function tasksOf(): Promise<string[]> {
   const files = taskFiles(join(workspace, OWN_TASKS_FOLDER));
@@ -35,8 +35,8 @@ async function cardsOf(): Promise<string[]> {
 /** A project's main, whatever lies beside it, and what is in its folder uncommitted. */
 function projectLines(name: (typeof PROJECTS)[number]["name"]): string[] {
   const folder = folderOf(name);
-  const files = readdirSync(folder).filter((each) => !each.startsWith(".")).toSorted();
-  if (!existsSync(join(folder, ".git"))) return [`its files: ${files.map((each) => `${each} (${readFileSync(join(folder, each), "utf8").trim()})`).join(", ")}`];
+  const files = readdirSync(folder).filter((each) => !each.startsWith(".")).sort();
+  if (!existsSync(join(folder, ".git"))) return [`its files: ${files.map((each: string) => `${each} (${readFileSync(join(folder, each), "utf8").trim()})`).join(", ")}`];
   const inMain = git(folder, "ls-tree", "-r", "--name-only", "main").split("\n");
   return [
     ...git(folder, "log", "--reverse", "--format=%s", "main").split("\n").map((subject) => `commit: ${subject}`),

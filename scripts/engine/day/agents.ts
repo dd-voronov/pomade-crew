@@ -31,8 +31,8 @@ const textOf = (value: unknown): string => {
   const { type, text, content } = (value ?? {}) as { type?: string; text?: string; content?: unknown };
   return type === "tool_use" ? "" : (text ?? textOf(content ?? ""));
 };
-/** The last message of the Owner's that nothing came of yet, as the first mate's context lists it: a block, or a row of a table. */
-const openAsk = (told: string): string | undefined => [...told.matchAll(/([0-9a-f]{8})"?(?:\n\s*sent: "[^"]*"\n\s*(?:words: .*\n\s*)?state: "?|,"20[^"]*","?)open/g)].at(-1)?.[1];
+/** The Owner's messages nothing came of yet, as the first mate's context lists them, the newest first: blocks, or the rows of a table. */
+const openAsks = (told: string): string[] => [...told.matchAll(/([0-9a-f]{8})"?(?:\n\s*sent: "[^"]*"\n\s*state: "?|,"20[^"]*","?)open: in a turn/g)].map(([, id = ""]) => id);
 /** The result Claude Code gives a call that a stop of the process cut. */
 const CUT = /\[?Request interrupted|Tool (use|execution) was interrupted|tool use was rejected|\[Tool result missing/i;
 
@@ -80,8 +80,9 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
       // Its title is in the answer to the call, and in the list of tasks from then on.
       if (told.includes(work.title)) continue;
       const repo = new RegExp(`([0-9a-f]{8})"?,${work.project}`).exec(told)?.[1];
-      const ask = openAsk(told);
-      const tried = calls.findLastIndex(({ input }) => input.title === work.title);
+      const taken = new Set(calls.flatMap(({ input, result }) => (result === undefined ? [] : [input.ask_id])));
+      const ask = openAsks(told).filter((id) => !taken.has(id)).at(-1);
+      const tried = calls.map(({ input }) => input.title).lastIndexOf(work.title);
       // Cut off in the middle of the call, it can't know whether the task is there.
       if (tried >= 0 && !calls.slice(tried + 1).some(({ name, result }) => name.endsWith("open_work") && result !== undefined)) return { role, call: { name: tool("open_work"), args: {} } };
       // A call that is refused each time is a fault of this script, and no reason to go round for ever.

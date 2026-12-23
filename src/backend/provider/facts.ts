@@ -1,7 +1,7 @@
 // What Crew tells the Agents app: who its agent is, and what each session of its first mates and crewmates is. Made anew
 // from the task records, the first mates' state and `memberSessions.ts` at every look, and never read back.
 
-import type { ProviderAgent, ProviderSession, SessionRole } from "pomade-kit/protocol";
+import type { AppPage, ProviderAgent, ProviderSession, SessionRole } from "pomade-kit/protocol";
 
 import icon from "../../../app/icon.svg?raw";
 import { APP_NAME } from "../../app.ts";
@@ -17,10 +17,12 @@ export const CREW_AGENT: ProviderAgent = {
   icon,
 };
 
-const FIRST_MATE: SessionRole = { id: "first-mate", label: "First mate", labelMany: "First mates" };
-const CREWMATE: SessionRole = { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" };
+export const FIRST_MATE: SessionRole = { id: "first-mate", label: "First mate", labelMany: "First mates" };
+export const CREWMATE: SessionRole = { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" };
 /** The manifest's screen of a group's first mate; its key is the group's id. */
 const SCREEN = "first-mate";
+/** The page of a first mate, whichever of its conversations a session is. */
+export const mateScreen = (groupId: string): AppPage => ({ screen: { screen: SCREEN, key: groupId } });
 
 export type SessionFactsOptions = {
   index: Pick<TaskIndex, "list">;
@@ -39,7 +41,7 @@ export const sessionFacts =
     for (const group of mates.groups()) {
       const member = firstMateOf(group);
       for (const id of [...mates.sessionsOf(group), ...(sessions.of(member).earlier ?? []), ...(past ? mates.writtenDown(group) : [])]) {
-        add({ id, member, role: FIRST_MATE, place: { group }, page: { screen: { screen: SCREEN, key: group } } });
+        add({ id, member, role: FIRST_MATE, place: { group }, page: mateScreen(group) });
       }
     }
     for (const row of index.list({}).tasks) {

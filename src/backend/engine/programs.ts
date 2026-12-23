@@ -41,14 +41,18 @@ function kill(pid: number): void {
 }
 
 export type GroupPrograms = EnginePrograms & {
+  /** The processes that work in a Claude session now. */
+  pidsOf: (session: string) => number[];
   /** Ends what an earlier backend left; before the engine starts. */
   endLeft: () => Promise<void>;
   /** Waits at most `within` for those that run to exit, then ends them with all they started. */
   end: (within: number) => Promise<void>;
 };
 
-export function groupPrograms({ file, say }: { file: string; say: (words: string) => void }): GroupPrograms {
+/** `changed` hears that one began or ended. */
+export function groupPrograms({ file, changed, say }: { file: string; changed?: () => void; say: (words: string) => void }): GroupPrograms {
   const running = new Map<number, number>();
+  const sessions = new Map<number, string>();
 
   const save = (): void => {
     try {
@@ -76,13 +80,19 @@ export function groupPrograms({ file, say }: { file: string; say: (words: string
   };
 
   return {
-    began(pid) {
+    began(pid, session) {
       running.set(pid, Date.now());
+      if (session !== undefined) sessions.set(pid, session);
       save();
+      changed?.();
     },
     ended(pid) {
-      if (running.delete(pid)) save();
+      sessions.delete(pid);
+      if (!running.delete(pid)) return;
+      save();
+      changed?.();
     },
+    pidsOf: (session) => [...sessions].flatMap(([pid, each]) => (each === session ? [pid] : [])),
     async endLeft() {
       try {
         const count = await endAll(left());

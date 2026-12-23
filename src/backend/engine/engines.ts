@@ -51,6 +51,8 @@ export type RunningGroup = {
   waiting: () => WaitingLane[];
   /** Pomade's id of one of the engine's projects. */
   projectOf: (repoId: string) => string | undefined;
+  /** The processes that work in one of its Claude sessions now. */
+  pidsOf: (session: string) => number[];
   /** The engine's data folder, from the workspace's. */
   data: string;
   /** The Owner's Continue: one lane, or without one the group's. */
@@ -87,7 +89,7 @@ export type EnginesOptions = {
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
-  /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS` and `ENDED_NEWS` of Crew's own. */
+  /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS`, `ENDED_NEWS` and `PROGRAMS_NEWS` of Crew's own. */
   news?: (groupId: string, channel: string, payload: unknown) => void;
   say: (words: string) => void;
 };
@@ -96,6 +98,8 @@ export type EnginesOptions = {
 export const HOLDS_NEWS = "crew:holds";
 export const STARTED_NEWS = "crew:started";
 export const ENDED_NEWS = "crew:ended";
+/** A `claude` of the group began or ended. */
+export const PROGRAMS_NEWS = "crew:programs";
 
 export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
@@ -213,7 +217,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const landing = engineLanding({ state: join(dataDir, "landings"), say: told });
-      const programs = (each.programs = groupPrograms({ file: join(dataDir, PROGRAMS_FILE), say: told }));
+      const programs = (each.programs = groupPrograms({ file: join(dataDir, PROGRAMS_FILE), changed: () => news?.(id, PROGRAMS_NEWS, undefined), say: told }));
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
@@ -308,8 +312,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     rereadDirections: directionsChanged,
     running: () =>
       (order ?? []).flatMap((id): RunningGroup[] => {
-        const { group, engine, hold, projects: known } = kept.get(id) ?? {};
-        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), data: `${ENGINES_FOLDER}/${id}/${DATA}`, goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
+        const { group, engine, hold, projects: known, programs } = kept.get(id) ?? {};
+        return group && engine ? [{ group, engine, waiting: () => hold?.waiting() ?? [], projectOf: (repoId) => known?.list.idOf(repoId), pidsOf: (session) => programs?.pidsOf(session) ?? [], data: `${ENGINES_FOLDER}/${id}/${DATA}`, goOn: (lane) => void goOn(id, lane), halt: (as, lane) => halt(as, id, lane) }] : [];
       }),
     goOn,
     halt,

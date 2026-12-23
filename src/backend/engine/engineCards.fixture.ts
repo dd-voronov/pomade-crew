@@ -120,6 +120,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
       },
       waiting: () => fake.waiting,
       projectOf: (repoId) => ({ "r-shop": "p-shop", "r-quiz": "p-quiz" })[repoId],
+      pidsOf: () => [],
       data: `Apps/pomade-crew/engine/${groupId}/.pomade/data`,
       goOn: (lane) => {
         fake.held.push(["on", lane]);

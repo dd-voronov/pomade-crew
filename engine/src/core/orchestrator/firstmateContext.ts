@@ -26,7 +26,6 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
-import { renderDirections } from "../knowledge/directions";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -799,18 +798,16 @@ export class FirstmateContext {
     const captainAt = this.captainAtLine(captainPlace, this.now());
     // The first mate reads every standing direction whoever's words the turn
     // carries: reading one grants nothing.
-    const standing = this.options.knowledge?.directions.standing({
-      kind: "firstmate",
-      origin: "agent",
-      canCreate: false,
-    });
+    const reader = { kind: "firstmate", origin: "agent", canCreate: false } as const;
+    const standing = this.options.knowledge?.directions.standing(reader);
+    const block = this.options.knowledge?.directions.block(reader);
     const readsNoHours =
       standing !== undefined &&
       standing.length > 0 &&
       this.options.automaticReadsHours?.() === false;
     const directions =
-      standing &&
-      [renderDirections(standing), ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
+      block &&
+      [block, ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
     const surfaces = this.renderSurfaces();
     const integrations = this.options.integrations?.rosterLine();
     const { lines: captainResolutions, told } = this.renderCaptainResolutions(Date.now());

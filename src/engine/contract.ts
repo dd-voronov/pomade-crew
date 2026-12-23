@@ -1,6 +1,50 @@
 // All that Crew knows of the engine: what it gives one to start, and what it may ask of one that runs. The engine's
 // entry (`engine/src/crewHost/entry.ts`) is typed by this file, and nothing else of either side crosses.
 
+/** Where the Owner's own words for a direction were heard, as the engine tells it. */
+export type EngineHeard = { from: "turn" | "card" | "crewmate-tab" | "standing" | "window"; card?: string; title?: string; task?: string };
+
+export type EngineReach =
+  | { to: "everywhere" }
+  | { to: "group" }
+  | { to: "first-mate" }
+  /** `path` is absolute; null for a project that is not there. */
+  | { to: "project"; path: string | null; name: string };
+
+/** A standing direction as Crew's files have it, for the engine's agents. */
+export type EngineDirection = {
+  /** Stays through a change made by the engine, and never names another direction later. */
+  id: string;
+  text: string;
+  reach: EngineReach;
+  isNew: boolean;
+  /** By Crew's own record; an approval that stands in the file alone has none. */
+  heard?: EngineHeard;
+  /** Another number whenever its words, reach or approval changed. */
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+  /** Newest first. */
+  history: { revision: number; op: "publish" | "revise"; text: string; reason: string; at: number; heard?: EngineHeard }[];
+};
+
+export type EngineDirectionChange = { reason: string; heard?: EngineHeard } & (
+  | { op: "add"; id?: string; text: string; reach: EngineReach }
+  | { op: "revise"; id: string; text: string; reach?: EngineReach }
+  | { op: "retire"; id: string }
+);
+
+/** Crew's standing directions for one group's engine. */
+export type EngineDirections = {
+  /** Read afresh; throws when a list cannot be read. */
+  read: () => EngineDirection[];
+  change: (change: EngineDirectionChange) => { id: string } | { refusal: string };
+  /** Hears that they may have changed, by whatever hand. */
+  onChange: (hear: () => void) => void;
+  /** What the first mate is told with them of how they are kept. */
+  words: string;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -10,6 +54,8 @@ export type EngineStart = {
   /** Crew's version. */
   version: string;
   say: (words: string) => void;
+  /** Without them the engine keeps directions of its own. */
+  directions?: EngineDirections;
 };
 
 export type EngineFacts = {

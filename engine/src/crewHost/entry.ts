@@ -12,15 +12,26 @@ import { readyProcess } from "./process";
 const BUILT = fileURLToPath(new URL(".", import.meta.url));
 
 /** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
-export const startEngine: StartEngine = async ({ dataDir, claudeFolder, version, say }) => {
+export const startEngine: StartEngine = async ({
+  dataDir,
+  claudeFolder,
+  version,
+  say,
+  directions,
+}) => {
   readyProcess(claudeFolder);
   const own = new OwnCore();
+  // A change of a file comes from outside the core, and is heard inside it.
+  const heard = directions && {
+    ...directions,
+    onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
+  };
   const core: Core = await own.run(async () => {
     firstStart(dataDir, claudeFolder);
-    return startCore(crewHost({ dataDir, version, built: BUILT, say }), {
-      policy: await crewPolicy(dataDir),
-      startedByCommand: true,
-    });
+    return startCore(
+      crewHost({ dataDir, version, built: BUILT, say, ...(heard ? { directions: heard } : {}) }),
+      { policy: await crewPolicy(dataDir), startedByCommand: true },
+    );
   });
   const { services, events, dispatch } = core;
   return {

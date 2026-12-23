@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { absentKeychain, type HostCapabilities } from "@core/host";
+import type { HostDirections } from "@core/knowledge/hostDirections";
 import { forkChildProcess } from "@core/sql/forkChildProcess";
 import { asNode } from "./process";
 
@@ -13,11 +14,13 @@ export function crewHost({
   version,
   built,
   say,
+  directions,
 }: {
   dataDir: string;
   version: string;
   built: string;
   say: (words: string) => void;
+  directions?: HostDirections;
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -31,6 +34,7 @@ export function crewHost({
       resourcesDir: join(built, "resources"),
     },
     asksNobody: true,
+    ...(directions ? { directions } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

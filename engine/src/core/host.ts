@@ -747,6 +747,8 @@ export type HostCapabilities = {
    * An allowance is then what the account's own sessions say of it.
    */
   readonly asksNobody?: true;
+  /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+  readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /**
    * Hands the listener each process of the app's own that ends: every
    * window's and task browser's renderer and every utility or GPU process

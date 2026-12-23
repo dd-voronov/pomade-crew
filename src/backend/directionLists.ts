@@ -41,6 +41,8 @@ export type RecordEvent = {
   suggestedBy?: string;
   why?: string;
   heard?: Heard;
+  /** With `added`: the id an engine's agent gave the line before it was made. */
+  asked?: string;
 };
 
 /** The lines the record has as approved, each with where the Owner's words for it were heard; what became of a line last counts. */
@@ -138,7 +140,7 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
     /** What the Owner turned down in these lists and has not asked for since, the latest first. */
     turnedDown(groupId: string): TurnedDown[] {
       const found = new Map<string, TurnedDown>();
-      for (const { kind, text, at, heard } of [null, groupId].flatMap(eventsOf).sort((a, b) => a.at - b.at)) {
+      for (const { kind, text, at, heard } of this.events(groupId)) {
         const how = HOW[kind];
         const key = sameWords(text);
         // Taken out first, so that a second time puts it at the end.
@@ -148,18 +150,21 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
       return [...found.values()].reverse();
     },
 
+    /** What became of the lines of both lists, the earliest first. */
+    events: (groupId: string): RecordEvent[] => [null, groupId].flatMap(eventsOf).sort((a, b) => a.at - b.at),
+
     /** Whether the entry can be kept as one line that reads back the same, as it is and once it is approved. */
     fits(entry: Entry): boolean {
       const { suggestedBy: _by, why: _why, ...approved } = entry;
       return [entry, { ...approved, isNew: false }].every((each) => lineOf(each) !== undefined);
     },
 
-    add(list: ListOf, listName: string | null, entry: Entry, heard?: Heard): string {
+    add(list: ListOf, listName: string | null, entry: Entry, heard?: Heard, asked?: string): string {
       const line = lineOf(entry);
       if (line === undefined) throw new Error("The direction cannot be kept as one line.");
       add(list, listName, line);
       const id = idOf(entry, list);
-      note(list, { kind: "added", id, text: entry.text, ...said(entry), ...(heard ? { heard } : {}) });
+      note(list, { kind: "added", id, text: entry.text, ...said(entry), ...(heard ? { heard } : {}), ...(asked === undefined ? {} : { asked }) });
       return id;
     },
 

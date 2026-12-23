@@ -4,6 +4,7 @@ import type { CardResolution } from "../storage/cardStore";
 import type { AppDatabase } from "../storage/db";
 import type { TaskService } from "../tasks/taskService";
 import type { RepoRegistry } from "../workspace/repoRegistry";
+import type { HostDirections } from "./hostDirections";
 import { KnowledgeService } from "./knowledgeService";
 
 /**
@@ -20,6 +21,7 @@ export function startHomeKnowledge({
   closingResolutionOf,
   broadcastEvent,
   now,
+  directions,
 }: {
   db: AppDatabase;
   paths: AppPaths;
@@ -29,6 +31,7 @@ export function startHomeKnowledge({
   closingResolutionOf: (taskId: string) => CardResolution | undefined;
   broadcastEvent: (event: FmEvent) => void;
   now: () => number;
+  directions?: HostDirections;
 }): KnowledgeService {
   const knowledge = new KnowledgeService({
     dir: paths.knowledgeDir,
@@ -68,6 +71,7 @@ export function startHomeKnowledge({
     },
     announce: (text) => broadcastEvent({ type: "firstmate_note", text }),
     now,
+    ...(directions ? { directions } : {}),
     // The browser reads again after a write commits and after the purge.
     changed: () => broadcastEvent({ type: "knowledge_changed" }),
   });

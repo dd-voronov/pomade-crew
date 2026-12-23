@@ -1,17 +1,21 @@
 // One engine for each top-level group, all in the backend's process. They start one after the other, so a start's
-// memory and processor time are one group's. A group that is gone has its engine stopped; its data stays.
+// memory and processor time are one group's. A group that is gone has its engine stopped; its data stays. Each engine reads
+// its group's standing directions from Crew's files, and hears when they changed.
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
 import type { Engine, StartEngine } from "../../engine/contract.ts";
+import type { Group } from "../../groups/api.ts";
+import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
+import { watchFolder } from "../watchFolder.ts";
+import { groupDirections, type GroupDirections } from "./directions.ts";
 
 const ENGINES_FOLDER = "Apps/pomade-crew/engine";
 const AGENT_FOLDER = "Agents/Crew-agent";
 
-type NamedGroup = { id: string; name: string };
-type Kept = { group: NamedGroup; engine?: Engine; failed?: string };
+type Kept = { group: Group; directions: GroupDirections; engine?: Engine; failed?: string };
 
 export type EnginesOptions = {
   workspace: string;
@@ -23,7 +27,7 @@ export type EnginesOptions = {
 
 export type Engines = {
   /** Starts and stops engines until they are those of `groups`. */
-  follow: (groups: readonly NamedGroup[]) => Promise<void>;
+  follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   stop: () => Promise<void>;
 };
@@ -45,7 +49,20 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
     return join(all, groupId);
   };
 
+  const directionsChanged = (): void => {
+    for (const { directions } of kept.values()) directions.changed();
+  };
+  let watching: { stop(): void } | undefined;
+  /** Follows the lists of every group, each in a folder of its own below the common one, and Crew's record of them. */
+  const watchLists = (): void => {
+    watching ??= watchFolder(join(workspace, dirname(listPathOf(null))), {
+      heard: (path) => path === null || basename(path) === DIRECTIONS_FILE || (path.startsWith("directions/") && path.endsWith(".jsonl")),
+      read: directionsChanged,
+    });
+  };
+
   const end = async (each: Kept): Promise<void> => {
+    each.directions.close();
     try {
       await each.engine?.stop();
     } catch (error) {
@@ -58,11 +75,12 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
     const since = Date.now();
     try {
       const startEngine = await (loaded ??= load());
-      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, say: (words) => say(`${name}: ${words}`) });
+      const engine = await startEngine({ dataDir: folderOf(id), claudeFolder: join(workspace, AGENT_FOLDER), version, directions: each.directions, say: (words) => say(`${name}: ${words}`) });
       each.engine = engine;
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
+      each.directions.close();
       say(`${name}: the engine did not start: ${each.failed}`);
     }
   };
@@ -85,10 +103,17 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
     follow(groups) {
       if (stopped) return work;
       order = groups.map(({ id }) => id);
-      for (const { id, name } of groups) {
-        const each = kept.get(id);
-        if (each) each.group = { id, name };
-        else kept.set(id, { group: { id, name } });
+      if (groups.length > 0) watchLists();
+      for (const group of groups) {
+        const each = kept.get(group.id);
+        if (each) {
+          each.group = group;
+          // A line may name a project that came or went.
+          each.directions.changed();
+          continue;
+        }
+        const made: Kept = { group, directions: groupDirections({ workspace, group: () => made.group, say: (words) => say(`${made.group.name}: ${words}`) }) };
+        kept.set(group.id, made);
       }
       return next();
     },
@@ -103,6 +128,7 @@ export function enginesOf({ workspace, version, load, say }: EnginesOptions): En
       }),
     async stop() {
       stopped = true;
+      watching?.stop();
       // Those that run end together: Pomade gives its apps few seconds.
       const running = [...kept.values()].filter(({ engine }) => engine);
       for (const { group } of running) kept.delete(group.id);

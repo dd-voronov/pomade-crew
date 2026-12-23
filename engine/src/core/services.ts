@@ -356,6 +356,7 @@ export async function createServices(
     closingResolutionOf: (taskId) => closingResolutionOf(taskId),
     broadcastEvent: (event) => broadcastEvent(event),
     now: ticker.now,
+    ...(host.directions ? { directions: host.directions } : {}),
   });
   // The durable inbox (design A): rows a dead process left in-flight go
   // back to pending before anything can drain - the boot half of

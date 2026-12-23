@@ -1,6 +1,5 @@
 import { CONNECTION_MAX_FRAME_BYTES } from "@shared/connection";
 import { FIRST_REQUEST_ID, orderFrameBytes, shortestChannel } from "../connection/orderFrame";
-import { renderDirections } from "../knowledge/directions";
 import { capWithOverflow } from "../overflow";
 import {
   CREWMATE_NO_OTHER_COMPUTERS,
@@ -255,9 +254,7 @@ export function directionsFor(
 ): string | undefined {
   const repoId = core.options.tasks.get(taskId)?.repoId ?? "";
   if (!core.options.knowledge) return undefined;
-  const block = renderDirections(
-    core.options.knowledge.directions.standing({ kind: "crewmate", taskId, repoId }),
-  );
+  const block = core.options.knowledge.directions.block({ kind: "crewmate", taskId, repoId });
   if (!block) return undefined;
   return servesDirections(
     task?.directions,

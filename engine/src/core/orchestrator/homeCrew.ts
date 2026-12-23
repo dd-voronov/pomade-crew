@@ -315,7 +315,7 @@ export function startHomeCrew({
           record,
           crewRecords.crewTranscripts.of(record, tasks.timeline(record.id), false).lines,
         ),
-      directions: (repo) => knowledge.directions.applying(repo),
+      directions: (repo) => knowledge.directions.forMerge(repo),
       onUnreadable: (direction) =>
         broadcastEvent({
           type: "firstmate_note",

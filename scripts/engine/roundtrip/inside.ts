@@ -161,11 +161,12 @@ if (merge) {
   await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
 expect("the first mate and the crewmate were given their group's document", told.has("first mate: first") && told.has("crewmate: first"));
-expect(`each works on the model of Crew's table: ${[...ranOn].join(", ")}`, ranOn.has("first mate: claude-haiku-4-5") && ranOn.has("crewmate: claude-opus-4-8"));
 expect(`the crewmate read all instructions, imports too: ${[...read].join(" ")}`, INSTRUCTIONS.every((text) => read.has(`crewmate: ${text}`)));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("first mate: second"));
+// A first mate's first turn may come before the account's own list of models is read, and runs on the engine's list.
+expect(`each works on the model of Crew's table: ${[...ranOn].join(", ")}`, ranOn.has("first mate: claude-haiku-4-5") && ranOn.has("crewmate: claude-opus-4-8"));
 expect(`the direction in the group's file reached the first mate and its crewmate; it reached: ${[...directed].join(", ")}`, ["first mate", "crewmate"].every((role) => directed.has(role)));
 expect("the other groups have no task and no card", [two, three].every((each) => each.facts().openTasks + each.facts().openCards === 0));
 say(`${api.requests.length} requests answered; ${megabytes(process.memoryUsage().rss)} MB in all`);

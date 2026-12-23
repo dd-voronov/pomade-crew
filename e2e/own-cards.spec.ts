@@ -24,8 +24,6 @@ for (const theme of ["light", "dark"] as const)
         await expect(tab.getByRole("heading", { name: String(STUCK.title) })).toBeVisible();
         await expect(tab.getByRole("button", { name: "Comment" })).toHaveCount(0);
         await picture("crew");
-        await tab.getByRole("button", { name: "Open session" }).click();
-        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ kind: "session", route: expect.stringMatching(/^session\//) as unknown });
 
         await rows.nth(1).click();
         await expect(tab.getByRole("status").first()).toContainText("1 part new.");
@@ -35,6 +33,11 @@ for (const theme of ["light", "dark"] as const)
         await rows.nth(2).click();
         await expect(tab.getByRole("status").first()).toHaveText("Ended. The crewmate withdrew it: the brand has one.");
         await picture("ended");
+
+        // Last, since the tab brings its own project forward.
+        await rows.nth(0).click();
+        await tab.getByRole("button", { name: "Open session" }).click();
+        await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject({ route: expect.stringMatching(/^session\//) as unknown });
       },
       (engine) => {
         engine.open = [STUCK, FEE_CHANGED, ENDED, PLAN];

@@ -454,6 +454,8 @@ export type EngineClosedCard = {
   at: number;
   /** The Owner's answer has not reached the one who asked. */
   unheard: boolean;
+  /** It asked for help with its page, and closed as the Owner gave the page back. */
+  pageReturned?: true;
   merge?: EngineCardMerge;
 };
 

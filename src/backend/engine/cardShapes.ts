@@ -175,8 +175,13 @@ function closedNews(card: EngineCard, closed: EngineClosedCard, groupId: string,
 const WITHDRAWN: Partial<Record<EnginePast["ending"]["how"], string>> = { "task-retired": "its task was closed", duplicate: "another card asks the same", "host-withdrawal": "nothing on it waited any more" };
 
 /** The end of a closed card as a card's file would have it. */
-function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: number): { state: "answered"; answered: CardAnswered } | { state: "withdrawn"; withdrawn: { at: number; reason?: string } } {
+function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: number, pageReturned = false): { state: "answered"; answered: CardAnswered } | { state: "withdrawn"; withdrawn: { at: number; reason?: string } } {
   const { how, at, actionId, by = "captain" } = ending;
+  if (pageReturned) {
+    // The Owner did what it asked, though the engine takes it down unanswered. With a kept sign-in two buttons lead there, and which was pressed is not known.
+    const [button, another] = card.actions.filter(({ effect }) => effect?.kind === "open" && effect.target === "browser");
+    return button && !another ? { state: "answered", answered: { button: { id: button.id, label: button.label }, at, revision } } : { state: "withdrawn", withdrawn: { at, reason: "you gave the page back" } };
+  }
   const label = ending.label ?? card.actions.find(({ id }) => id === actionId)?.label;
   if (by === "captain" && (how === "chose" || how === "dismissed")) {
     const words = answers.find(({ name }) => name === FIELD_ANSWER)?.written;
@@ -251,7 +256,7 @@ export function openShown(of: Of, card: EngineCard): OwnShown {
 export function closedShown(of: Of, closed: EngineClosedCard, { card, past }: { card: EngineCard; past: EnginePast }): OwnShown {
   const seen = { ...card, title: past.title, body: past.body };
   const revision = revisionOf(card.offerId);
-  return shown(of, seen, revision, endOf(past, card, revision), closedNews(card, closed, of.group.id, of.waiting));
+  return shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting));
 }
 
 export const linesOf = (messages: readonly EngineMessage[]): CardLine[] => messages.map(({ id, who, text, at }) => ({ number: id, who, text, at }));

@@ -10,6 +10,8 @@ import type { EngineCards, EngineClosedCard } from "../../../src/engine/contract
 
 /** The states of a check that has not ended. */
 const RUNNING = "pending";
+/** What the core notes on a request card its captain answered by giving the page back (`CardBrowserClicks`). */
+const PAGE_RETURNED = "browser-returned";
 
 /** What the core has of its cards that are off the stage, which none of its requests lists, and of each card's task. */
 export function closedCards(
@@ -68,8 +70,17 @@ export function closedCards(
       ).flatMap(({ id, at }): EngineClosedCard[] => {
         const card = cards.get(id);
         if (!card) return [];
-        const merge = mergeOf(card, cards.chosenAction(id));
-        return [{ id, at, unheard: isUnheard(card), ...(merge ? { merge } : {}) }];
+        const chosen = cards.chosenAction(id);
+        const merge = mergeOf(card, chosen);
+        return [
+          {
+            id,
+            at,
+            unheard: isUnheard(card),
+            ...(chosen === PAGE_RETURNED ? { pageReturned: true as const } : {}),
+            ...(merge ? { merge } : {}),
+          },
+        ];
       }),
     whole: (id) => {
       const card = cards.get(id);

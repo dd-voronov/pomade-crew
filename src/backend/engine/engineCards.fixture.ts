@@ -159,7 +159,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
           });
         },
         cards: {
-          closed: (limit) => fake.closed.slice(0, limit).map(({ id, at, unheard, merge }) => ({ id, at, unheard, ...(merge ? { merge } : {}) })),
+          closed: (limit) => fake.closed.slice(0, limit).map(({ id, at, unheard, pageReturned, merge }) => ({ id, at, unheard, ...(pageReturned ? { pageReturned } : {}), ...(merge ? { merge } : {}) })),
           whole: (id) => fake.closed.find((each) => each.id === id),
           taskOf: (id) => fake.tasks[id],
         },

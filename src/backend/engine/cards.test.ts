@@ -243,6 +243,16 @@ describe("a card with a web page", () => {
     expect((await read(HELP.id)).own).not.toHaveProperty("page");
   });
 
+  it.each([
+    [undefined, { state: "answered", answered: { button: { label: "Open browser and sign in" } } }],
+    ["shop.example", { state: "withdrawn", withdrawn: { reason: "you gave the page back" } }],
+  ])("is answered once the Owner gave the page back, though the engine takes it down; kept sign-in: %s", async (kept, saved) => {
+    const card = signInCard("run-1", kept === undefined ? {} : { kept });
+    const past = { title: card.title, body: card.body, ending: { how: "host-withdrawal" as const, at: AT, by: "host" }, answers: [], messages: [] };
+    shop.closed = [{ id: card.id, at: AT, unheard: false, pageReturned: true, card, past }];
+    expect(await read(card.id)).toMatchObject({ saved });
+  });
+
   it("leads to the project's file as Pomade names it, and answers nothing on the card", async () => {
     shop.open = [GAME];
     shop.answers["inf:cards:open-page"] = () => ({ file: "/ws/Projects/shop/game/index.html" });

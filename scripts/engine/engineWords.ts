@@ -18,6 +18,12 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
     crew: "crew/",
     why: "A whole branch name (`inf/fix-title`, `refs/heads/inf/…`), which code and tests spell out and a text for agents does not.",
   },
+  {
+    kind: "app-name",
+    upstream: /%2Finf%2F/g,
+    crew: "%2Fcrew%2F",
+    why: "The same, inside an address.",
+  },
 ];
 
 /** The company and its GitHub organisation: whose code this is, never Crew's name. */
@@ -25,7 +31,7 @@ const KEPT = /Infinitary Labs|\binfinitary-labs(?:\/[\w.-]+)?/g;
 
 /** `text` in Crew's words. */
 export function engineWords(text: string): string {
-  if (!/infinitary|inf\//i.test(text)) return text;
+  if (!/infinitary|inf(?:\/|%2F)/i.test(text)) return text;
   const kept: string[] = [];
   const open = text.replace(KEPT, (name) => `\u{E000}${kept.push(name) - 1}\u{E001}`);
   return applyWordMap(open, ENGINE_WORDS).replace(/\u{E000}(\d+)\u{E001}/gu, (_, number: string) => kept[Number(number)] ?? "");

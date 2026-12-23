@@ -4,6 +4,7 @@
 import type { HostClient } from "pomade-kit/sdk";
 import { type RefObject, useEffect, useMemo, useState } from "react";
 
+import type { CardRow } from "../../cards/api";
 import { listCards } from "../core/backend";
 import { isScreen } from "../core/frameFocus";
 import { inBackground } from "../core/log";
@@ -57,17 +58,21 @@ export function useSeenIn(host: HostClient, projectIds: readonly string[]): Read
 }
 
 /**
- * An entry goes with its card's close: it no longer waits for a look. That of a card which is not in the list stays: it
+ * What is seen once this card's revision is; undefined for a card that does not wait. An entry goes with its card's close: it no longer waits for a look. That of a card which is not in the list stays: it
  * is of the crew's other way of working, which shows it again as it was.
  */
+export function seenWith(seen: Seen, cards: readonly CardRow[], cardId: string, revision: number): Seen | undefined {
+  const stateOf = new Map(cards.flatMap((card) => (card.status === "ok" ? [[card.cardId, card.state]] : [])));
+  if (stateOf.get(cardId) !== "open") return undefined;
+  const kept = Object.entries(seen).filter(([id]) => (stateOf.get(id) ?? "open") === "open");
+  return { ...Object.fromEntries(kept), [cardId]: revision };
+}
+
 async function markSeen(host: HostClient, projectId: string, cardId: string, revision: number): Promise<void> {
   const [seen, { cards }] = await Promise.all([host.state.get<Seen>(seenKey(projectId)), listCards(host, projectId)]);
   if (seen?.[cardId] === revision) return;
-  const open = new Set(cards.flatMap((card) => (card.status === "ok" && card.state === "open" ? [card.cardId] : [])));
-  if (!open.has(cardId)) return;
-  const closed = new Set(cards.flatMap((card) => (card.status === "ok" && card.state !== "open" ? [card.cardId] : [])));
-  const kept = Object.entries(seen ?? {}).filter(([id]) => !closed.has(id));
-  const next: Seen = { ...Object.fromEntries(kept), [cardId]: revision };
+  const next = seenWith(seen ?? {}, cards, cardId, revision);
+  if (!next) return;
   await host.state.set(seenKey(projectId), next);
   for (const tell of markedHere) tell(seenKey(projectId), next);
 }

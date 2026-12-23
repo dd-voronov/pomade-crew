@@ -6,6 +6,7 @@ import type { AgentTabChangedPayload, AgentTabInfo } from "pomade-kit/protocol";
 
 import { TASK_FILE, type TaskAgent, type TaskRecord } from "../tasks/record.ts";
 import type { WantedAgent } from "./cardAgents.ts";
+import { crewmateOf, type MemberSessions } from "./provider/memberSessions.ts";
 import type { TaskFiles } from "./taskFiles.ts";
 import { folderOfPath, type TaskIndex } from "./taskIndex.ts";
 
@@ -32,7 +33,22 @@ export function movedTo<Agent extends TaskAgent>(agent: Agent, { tab, session }:
   return session && session.cause !== "resume" ? { ...agent, sessionId } : undefined;
 }
 
-export function crewmateTabs({ files, index, now = Date.now }: { files: TaskFiles; index: TaskIndex; now?: () => number }): CrewmateTabs {
+export type CrewmateTabsOptions = {
+  files: TaskFiles;
+  index: TaskIndex;
+  /** Keeps the sessions a record names no more. */
+  sessions: Pick<MemberSessions, "left" | "starterLeft">;
+  now?: () => number;
+};
+
+export function crewmateTabs({ files, index, sessions, now = Date.now }: CrewmateTabsOptions): CrewmateTabs {
+  /** What the record is about to name no more. */
+  const keep = ({ id, crewmate: before, startedBy: starter }: TaskRecord, crewmate: TaskAgent | undefined, startedBy: TaskAgent | undefined): void => {
+    if (before?.sessionId !== undefined && crewmate && crewmate.sessionId !== before.sessionId) sessions.left(crewmateOf(id), before.sessionId);
+    if (!starter || !startedBy || startedBy.sessionId === starter.sessionId) return;
+    // A first mate's first session may be told late. Any other starter without one was a person's terminal: what runs there later did not start it.
+    if (starter.sessionId !== undefined || starter.mateOf === undefined) sessions.starterLeft(crewmateOf(id), starter.sessionId ?? null);
+  };
   const recordOf = (folder: string): TaskRecord | undefined => {
     const read = files.read(folder);
     return read.status === "ok" ? read.task : undefined;
@@ -45,6 +61,7 @@ export function crewmateTabs({ files, index, now = Date.now }: { files: TaskFile
       const crewmate = task?.crewmate && movedTo(task.crewmate, change);
       const startedBy = task?.startedBy && movedTo(task.startedBy, change);
       if (!task || (!crewmate && !startedBy)) continue;
+      keep(task, crewmate, startedBy);
       files.put({ ...task, ...(crewmate ? { crewmate } : {}), ...(startedBy ? { startedBy } : {}), updatedAt: now() });
       index.follow(`${folderOfPath(row.path)}/${TASK_FILE}`);
     }

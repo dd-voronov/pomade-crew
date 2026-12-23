@@ -98,8 +98,10 @@ function fileOf({ sessionId, group, said, summary, endedAt: ended }: EndedConver
   };
 }
 
+type Head = { session: string; started: number; ended: number; about: string };
+
 /** The fields of a file's head; undefined when it is no file of Crew's. */
-function headOf(text: string): { session: string; started: number; ended: number; about: string } | undefined {
+function headOf(text: string): Head | undefined {
   const fields = Object.fromEntries((/^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "").split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1)]));
   try {
     const [session, started, ended, about] = ["session", "started", "ended", "about"].map((name) => JSON.parse(fields[name] ?? "") as unknown);
@@ -116,10 +118,22 @@ export type Conversations = {
   keep(groupId: string, ended: EndedConversation): void;
   /** `except` is the session that goes on: the Owner may have gone back to a past one. */
   list(groupId: string, except: string | undefined): PastConversation[];
+  /** The sessions of those written down. */
+  sessions(groupId: string): string[];
 };
 
 export function conversations(workspace: string): Conversations {
   const folderOf = (groupId: string): string => `${dirname(documentPathOf(groupId))}/${CONVERSATIONS_FOLDER}`;
+  const written = (groupId: string): { path: string; head: Head }[] => {
+    const folder = folderOf(groupId);
+    return (whenThere(() => readdirSync(join(workspace, folder))) ?? [])
+      .filter((name) => name.endsWith(".md"))
+      .flatMap((name) => {
+        const path = `${folder}/${name}`;
+        const head = headOf(whenThere(() => readFileSync(join(workspace, path), "utf8")) ?? "");
+        return head === undefined ? [] : [{ path, head }];
+      });
+  };
   return {
     keep(groupId, ended) {
       const { name, text } = fileOf(ended);
@@ -127,16 +141,11 @@ export function conversations(workspace: string): Conversations {
       mkdirSync(folder, { recursive: true });
       writeWhole(join(folder, name), text);
     },
-    list(groupId, except) {
-      const folder = folderOf(groupId);
-      return (whenThere(() => readdirSync(join(workspace, folder))) ?? [])
-        .filter((name) => name.endsWith(".md"))
-        .flatMap((name) => {
-          const path = `${folder}/${name}`;
-          const head = headOf(whenThere(() => readFileSync(join(workspace, path), "utf8")) ?? "");
-          return head === undefined || head.session === except ? [] : [{ path, startedAt: head.started, endedAt: head.ended, about: head.about }];
-        })
-        .sort((a, b) => b.endedAt - a.endedAt);
-    },
+    list: (groupId, except) =>
+      written(groupId)
+        .filter(({ head }) => head.session !== except)
+        .map(({ path, head }) => ({ path, startedAt: head.started, endedAt: head.ended, about: head.about }))
+        .sort((a, b) => b.endedAt - a.endedAt),
+    sessions: (groupId) => written(groupId).map(({ head }) => head.session),
   };
 }

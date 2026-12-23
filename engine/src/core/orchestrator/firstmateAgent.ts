@@ -1005,6 +1005,16 @@ export class FirstmateAgent {
     void this.drainInbox();
   }
 
+  /**
+   * The next turn begins a new conversation; what waits for the first mate
+   * stays, and so does the transcript. False in the middle of a turn.
+   */
+  async startFresh(): Promise<boolean> {
+    if (this.conversationBusy()) return false;
+    await this.seat.startFresh();
+    return true;
+  }
+
   /** The purge control resets the rolling session (captain decision Q4). */
   async reset(): Promise<void> {
     this.lane.clearCoalesceTimer();

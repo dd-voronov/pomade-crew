@@ -352,6 +352,8 @@ export type EngineSessions = {
     live: () => { busy: boolean; text: string; since: number | null };
     result: (past: string | undefined, ref: string) => { text: string; cut: number } | null;
     picture: (past: string | undefined, ref: string) => { mimeType: string; data: string } | null;
+    /** The next turn begins a new conversation, and the present one is past. False in the middle of a turn. */
+    fresh: () => Promise<boolean>;
   };
 };
 

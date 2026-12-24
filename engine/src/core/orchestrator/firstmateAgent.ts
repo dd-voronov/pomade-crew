@@ -312,6 +312,7 @@ export class FirstmateAgent {
       this.now,
       (told) => this.turn.toldChoices.push(...told),
       (told) => this.seat.session?.givenKept?.told(told),
+      () => this.seat.session?.givenKept?.directions(),
     );
     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
     this.seat = new FirstmateSeat(options, {
@@ -1043,6 +1044,7 @@ export class FirstmateAgent {
   async startFresh(): Promise<boolean> {
     if (this.conversationBusy()) return false;
     await this.seat.startFresh();
+    this.options.conversationEnded?.();
     return true;
   }
 
@@ -1705,6 +1707,7 @@ export class FirstmateAgent {
     this.turn.pendingReads = [];
     this.turn.read.clear();
     this.sourceRead.turnEnded();
+    this.options.turnEnded?.();
     // A cut-off pauses the seat now, not when the next row falls due.
     if (pausing) void this.admitAfterCutOff();
     else void this.drainInbox();

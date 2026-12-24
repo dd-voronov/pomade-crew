@@ -25,6 +25,7 @@ import {
 } from "./access";
 import { pageOf } from "./browse";
 import type { KnowledgeHandle } from "./knowledgeService";
+import type { HeldDirection } from "./endedDirections";
 
 /**
  * Standing directions (primitives/standing-directions.md): the captain's
@@ -187,6 +188,11 @@ export class StandingDirections {
   /** What a turn of this actor's is served of its directions; undefined when they cannot be told now. */
   block(actor: KnowledgeActor): string | undefined {
     return renderDirections(this.standing(actor));
+  }
+
+  /** What `block` serves, for its conversation to keep; undefined when they cannot be told now. */
+  held(actor: KnowledgeActor): HeldDirection[] | undefined {
+    return this.standing(actor).map(({ id, text, scopeName }) => ({ id, text, scopeName }));
   }
 
   /** A paged browser view of the authoritative directions. */

@@ -41,6 +41,7 @@ async function fixture() {
     ledger: new DecisionStore(h.db),
     now: () => 1_000,
     exists: () => true,
+    since: () => ({ state: "answered" as const }),
     models: {
       allowsUse: () => true,
       decide: async () => ({

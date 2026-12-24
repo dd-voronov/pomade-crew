@@ -30,7 +30,7 @@ import { groupService } from "./groupService.ts";
 import { DIRECTIONS_CHANGED } from "../directions/api.ts";
 import { GROUPS_CHANGED } from "../groups/api.ts";
 import { MATES_CHANGED } from "../mates/api.ts";
-import { summaryRuns } from "./mates/summaryRun.ts";
+import { summaryModels, summaryRuns } from "./mates/summaryRun.ts";
 import { MESSAGES_FILE } from "./mates/mateState.ts";
 import { mateService } from "./mates/mateService.ts";
 import { CONVERSATIONS_FOLDER } from "./mates/conversations.ts";
@@ -147,7 +147,7 @@ function start(root: string, state: string): void {
     git,
     ...privateFiles({ files: tasks, index: taskIndex, workspace, git }),
     pullRequests: pullRequests({ gitHub: gitHubOf(), git, workspace, say }),
-    summarize: summaryRuns({ folder: join(state, "summary-run") }),
+    summarize: summaryRuns({ folder: join(state, "summary-run"), models: summaryModels(() => host?.state) }),
     host: () => host,
     changed,
     closed: () => comingBack.follow(),

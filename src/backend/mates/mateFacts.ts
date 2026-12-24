@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { AgentTabInfo } from "pomade-kit/protocol";
 
 import type { CardRow } from "../../cards/api.ts";
+import type { HeldDirection } from "../../directions/ended.ts";
 import type { Group, GroupProject, ProjectAccess } from "../../groups/api.ts";
 import { PORTED_WORDS as CONTEXT } from "../../process/ported/core/orchestrator/firstmateContext.ts";
 import { formatServedLocalTime, timeZoneFact } from "../../process/ported/core/prompts/timeZone.ts";
@@ -21,7 +22,7 @@ import { folderOfPath, type TaskIndex } from "../taskIndex.ts";
 import { taskOfId } from "../taskWaits.ts";
 import type { MateFacts } from "./mates.ts";
 
-/** How far back a conversation that begins looks, and how many of the Owner's acts one turn names; upstream's. */
+/** How far back a conversation that begins looks on the tasks still open, and how many of the Owner's acts one turn names; upstream's. */
 const WINDOW_MS = 6 * 60 * 60 * 1000;
 const ACTS_MAX = 32;
 const DIGEST_CHARS = 200;
@@ -40,7 +41,7 @@ export type MateFactsOptions = {
   groupOfCard: (row: CardRow) => string | null;
   /** What the crewmate of the task does now, in a word. */
   crewmateNow: (folder: string, task: TaskRecord, tabs: readonly AgentTabInfo[]) => string;
-  directions: (groupId: string) => Promise<string>;
+  directions: (groupId: string) => Promise<{ text: string; lines: HeldDirection[] }>;
   documents: Pick<GroupDocuments, "make">;
   now: () => number;
 };
@@ -86,9 +87,15 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
     };
   };
 
-  /** What the Owner did past the first mate, the oldest first. An answer on one of its own cards went to it. */
-  const actsSince = (groupId: string, since: number): string[] => {
-    const said: Act[] = tasksOf(groupId).flatMap(({ folder, task: { key } }) =>
+  /**
+   * What the Owner did past the first mate, the oldest first. An answer on one of its own cards went to it. A
+   * conversation that begins, with no `readAt`, is told of the tasks still open alone: what is over is not of it.
+   */
+  const actsSince = (groupId: string, readAt: number | undefined, at: number): string[] => {
+    const since = readAt ?? at - WINDOW_MS;
+    const isOpen = (taskId: string): boolean => ["open", "active"].includes(taskOfId(files, index, taskId)?.status ?? "");
+    const tasks = readAt === undefined ? [...tasksOf(groupId, "active"), ...tasksOf(groupId, "open")] : tasksOf(groupId);
+    const said: Act[] = tasks.flatMap(({ folder, task: { key } }) =>
       files.history(folder).flatMap((event): Act[] => {
         if (event.at <= since) return [];
         if (event.kind === "message" && event.from === undefined) return [{ at: event.at, line: `told the crewmate of ${key}: "${oneLine(event.text, WORDS_CHARS)}"` }];
@@ -97,7 +104,7 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
       }),
     );
     const chosen: Act[] = cardsOf(groupId, "answered").flatMap((row) => {
-      if (row.taskId === null || row.closedAt === null || row.closedAt <= since) return [];
+      if (row.taskId === null || row.closedAt === null || row.closedAt <= since || (readAt === undefined && !isOpen(row.taskId))) return [];
       const words = row.answerWords?.trim();
       return [{ at: row.closedAt, line: `card ${row.cardId} "${row.title}" of ${byOf(row)}: chose "${row.answerLabel ?? row.answerButton ?? ""}"${words ? `, and said: "${oneLine(words, WORDS_CHARS)}"` : ""}` }];
     });
@@ -137,14 +144,15 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
       .map(({ tabId, projectId, agentId }) => ({ id: tabId, value: { tab: tabId, project_id: projectId, agent: agentId } }));
     const { path, text } = documents.make(there);
     const standing = await directions(groupId);
-    const acts = actsSince(groupId, since ?? at - WINDOW_MS);
+    const acts = actsSince(groupId, since, at);
     return inMateWords(() => ({
+      directions: standing.lines,
       saved: {
         project_scopes: { whole: { note: CONTEXT.projectScopesNote(), projects: scopes } },
         tasks: { rows: tasks },
         open_cards: { rows: cardsOf(groupId, "open").map(openCard) },
         captains_own_agents: { rows: others },
-        standing_directions: { whole: standing },
+        standing_directions: { whole: standing.text },
         group_document: { whole: { file: join(workspace, path), text } },
         captain_time_zone: { whole: timeZoneFact(at) },
       },

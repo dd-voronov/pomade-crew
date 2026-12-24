@@ -3,7 +3,7 @@ import type { DecisionQuestion, DecisionState } from "@shared/decisions";
 /** The accepted correction-retention design: detection is a closed judgment, not a writer. */
 export const CORRECTION_QUESTION: DecisionQuestion = {
   type: "choice",
-  version: "correction5-opportunity",
+  version: "correction6-done-since",
   instructions: [
     "Would it be useful for the first mate to consider asking whether to keep a working instruction expressed in this reply?",
     "Choose review for a possible correction about how the agents should handle later work: how they investigate, verify, coordinate, judge readiness, seek permission or communicate.",
@@ -14,6 +14,7 @@ export const CORRECTION_QUESTION: DecisionQuestion = {
     "Use earlier messages or the shown card to resolve references, not to supply an instruction absent from the latest reply.",
     "Recent conversation can concern unrelated tasks; chronological proximity does not establish shared scope.",
     "Do not reject a candidate merely because an existing rule may cover it: the first mate checks duplicates and scope.",
+    "first_mate_did, when given, is what the first mate already said and showed about this reply. Choose ordinary when it shows the instruction saved, or offered on a card for the captain to save or decline.",
     "If the decision depends on a missing referent, choose unclear. A simple question need not be unclear just because its subject is unknown.",
     "The first mate alone decides whether to offer exact wording. Review never saves anything or grants permission.",
   ].join("\n"),

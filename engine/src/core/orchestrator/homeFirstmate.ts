@@ -113,7 +113,7 @@ export function startHomeFirstmate({
   projectSetups,
   projectChanges,
 }: {
-  corrections: Pick<ReturnType<typeof startCorrections>, "cases">;
+  corrections: Pick<ReturnType<typeof startCorrections>, "cases" | "consumer">;
   decisions: Pick<DecisionModels, "active" | "allowsUse">;
   workDevices: Pick<WorkDevices, "runningVersions">;
   /** Your devices' computers, for the versions each one runs. */
@@ -187,6 +187,8 @@ export function startHomeFirstmate({
       return host.routing?.firstmateEffort() ?? captainThinking;
     },
     correctionCase: (request) => corrections.cases.handle(request),
+    conversationEnded: () => corrections.consumer.withdraw(),
+    turnEnded: () => void corrections.consumer.drain(),
     computerVersions: () =>
       runningComputerVersions({
         home: {
@@ -291,7 +293,7 @@ export function startHomeFirstmate({
         ...(wokenBy !== undefined ? { wokenBy } : {}),
         ...(observed ? { observed } : {}),
       }),
-    supervisionLog: (limit) => ledger.recent(limit),
+    supervisionLog: (limit) => ledger.recent(limit, settings.getFirstmateFreshSince()),
     flagMissedEscalation: (input) => ledger.flagMissedEscalation(input),
     flagDuplicate: (input) => supervisor.flagDuplicate(input),
     markBatchRepair: (taskId) => {

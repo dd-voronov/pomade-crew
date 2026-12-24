@@ -3,6 +3,7 @@
 import { CAPTAIN_SCOPE_NAME, EVERYWHERE_SCOPE_NAME, renderDirections } from "../process/ported/core/knowledge/directions.ts";
 import type { ServedDirectionRow } from "../process/local/shared/knowledge.ts";
 import type { Direction, Heard } from "./api.ts";
+import type { HeldDirection } from "./ended.ts";
 
 export type HeardDirection = Direction & { heard?: Heard };
 
@@ -36,6 +37,9 @@ const rowOf = (line: HeardDirection): ServedDirectionRow => ({
 
 /** Every line there is for the agent, whole; with none it says so. */
 export const directionsText = (lines: readonly HeardDirection[]): string => renderDirections(lines.map(rowOf)) ?? "";
+
+/** The lines as what an agent was told of them is kept. */
+export const heldOf = (lines: readonly HeardDirection[]): HeldDirection[] => lines.map((line) => ({ id: line.id, text: line.text, scopeName: scopeOf(line).scopeName }));
 
 /** Whether a crewmate in this project is given the line. */
 export const reachesProject = ({ reach }: Pick<Direction, "reach">, projectId: string): boolean => reach.to === "everywhere" || reach.to === "group" || (reach.to === "project" && reach.id === projectId);

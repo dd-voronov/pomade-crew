@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -50,6 +51,32 @@ describe("a group's first mate", () => {
     expect(at.prompts()[0]).toContain("project_scopes");
     expect(text).toContain("delivery: changes");
     expect(text).not.toMatch(/project_scopes|standing_directions|group_document|read your instructions/);
+  });
+
+  it("is told once, by its words, that a standing direction it was told holds no more, and a new conversation is not", async () => {
+    const at = await mateWorld();
+    const folder = join(at.workspace, "Apps/pomade-crew/groups", GROUP);
+    mkdirSync(folder, { recursive: true });
+    const write = (text: string) => writeFileSync(join(folder, "DIRECTIONS.md"), text);
+    const next = async (text: string): Promise<string> => {
+      const before = at.sent().length;
+      await at.crew.mates.send(GROUP, text);
+      await expect.poll(at.sent).toHaveLength(before + 1);
+      return at.sent().at(-1) ?? "";
+    };
+    write("- Start two crewmates at most.\n- Be brief.\n");
+    await at.begin();
+    expect(at.prompts()[0]).not.toContain("hold no more");
+    write("- Be brief.\n");
+    const told = await next("Start four.");
+    expect(told).toMatch(/hold no more[\s\S]*- taken back: [^\n]*Start two crewmates at most\.[\s\S]*These are the current directions/);
+    expect(await next("And now?")).not.toMatch(/hold no more|two crewmates/);
+    write("");
+    at.idle();
+    await expect.poll(async () => (await at.crew.mates.startFresh(GROUP)).status).toBe("done");
+    await at.crew.mates.send(GROUP, "Good morning.");
+    await expect.poll(at.prompts).toHaveLength(2);
+    expect(at.prompts()[1]).not.toMatch(/hold no more|Be brief/);
   });
 
   it("keeps a message that cannot be delivered yet, and says why", async () => {

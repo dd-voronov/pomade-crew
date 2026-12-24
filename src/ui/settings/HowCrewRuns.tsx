@@ -3,6 +3,7 @@
 
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { Sessions } from "../../engine/api";
 import type { SwitchLook } from "../../engine/switchApi";
 import { Button } from "../core/Button";
@@ -126,7 +127,7 @@ function Before({ look, on, refusal, onCancel, onSwitch }: { look: SwitchLook | 
           {look.holders.map(({ groupId, group, key, title: task, why }) => (
             <li key={`${groupId ?? ""} ${key}`}>
               <div>
-                <b>{`${key} · ${task}`}</b>
+                <b>{`${key} · ${withoutCodeMarks(task)}`}</b>
                 <small>{group}</small>
               </div>
               <span>{HOLD_WORDS[why]}</span>

@@ -363,6 +363,15 @@ export class AskStore {
     return row?.captain_text ?? undefined;
   }
 
+  /** The reply line kept beside a message, in the first mate's own words. */
+  reply(id: string): string | undefined {
+    const row = this.db.prepare("SELECT reply FROM captain_asks WHERE id = ?").get(id) as
+      | { reply: string | null }
+      | undefined;
+    const reply = replyOf(row?.reply ?? null);
+    return reply?.words ?? reply?.text;
+  }
+
   get(id: string): AskRecord | undefined {
     const row = prepared(this.db, "SELECT * FROM captain_asks WHERE id = ?").get(id) as
       | Row

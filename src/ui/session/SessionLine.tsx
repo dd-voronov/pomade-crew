@@ -6,6 +6,7 @@ import { type CSSProperties, memo, type ReactElement, type ReactNode } from "rea
 
 import type { DiffRow, PlanState, SentLine, SessionCard, SessionChange, SessionLine as Line, SessionSender, ToolLine } from "../../engine/sessionApi";
 import { Button } from "../core/Button";
+import { CodeText } from "../core/CodeText";
 import { cardOf, diffWords, firstLine, plural, sizeWords } from "./heldLines";
 import { Done, Dot, Elbow, FileMark, Next, Now, Prompt, Skipped } from "./marks";
 import { type Parts, type Picture, usePart } from "./parts";
@@ -239,7 +240,9 @@ export const SessionLine = memo(function SessionLine(props: SessionLineProps): R
       const card = cardOf(cards, line);
       return (
         <Block head={card?.ending === undefined ? "Card" : `Card · ${card.ending}`}>
-          <div className={styles.blockTitle}>{line.title}</div>
+          <div className={styles.blockTitle}>
+            <CodeText>{line.title}</CodeText>
+          </div>
           {card && onShowCard && (
             <div className={styles.blockAct}>
               <Button size="small" onPress={() => onShowCard(card.id)}>
@@ -255,7 +258,7 @@ export const SessionLine = memo(function SessionLine(props: SessionLineProps): R
       return (
         <Block head="Pull request">
           <div className={styles.blockTitle}>
-            {line.title}{" "}
+            <CodeText>{line.title}</CodeText>{" "}
             {url === null ? (
               label
             ) : (

@@ -4,8 +4,9 @@
 // would repeat the usage of the whole conversation, and the Agents app would count that twice. Its own answer says what
 // it cost, on top of what the transcript says the conversation had cost by then.
 //
-// The words of the summary are those of an ordinary fold (`foldTexts.ts`), given and taken by two hooks of this run
-// alone. The hooks of the group's folder are left out with its other settings; those of the person's agent stay, since
+// The summary is a short one for the Owner (`forOwner` in `foldTexts.ts`), asked for and taken by two hooks of this run
+// alone. It is written by the model of Simple tasks; one that does not hold the conversation, or that the account does
+// not have, leaves it to the next level's. The hooks of the group's folder are left out with its other settings; those of the person's agent stay, since
 // its settings may hold how it signs in.
 
 import { spawn } from "node:child_process";
@@ -14,7 +15,10 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { beforeFold } from "../../mates/foldTexts.ts";
+import type { JsonValue } from "pomade-kit/protocol";
+
+import { forOwner } from "../../mates/foldTexts.ts";
+import { candidatesOf, MODEL_TABLE_KEY, modelTableOf, type ModelPick } from "../../tasks/models.ts";
 import { whenThere } from "../taskFiles.ts";
 import type { Summary } from "./conversations.ts";
 
@@ -30,8 +34,11 @@ export type RunSummary = (transcript: string, signal: AbortSignal) => Promise<Su
 const RETRIES = "3";
 /** A long conversation takes a minute or two. */
 const RUN_MS = 6 * 60_000;
-/** Claude Code's words when the conversation is one it does not fold: too long, or of one exchange. */
-const NOT_FOLDED = /too long|context (?:window|length)|not enough messages/i;
+/** Claude Code's words when the conversation is one it does not fold: of one exchange, or too long for the last model. */
+const TOO_SHORT = /not enough messages/i;
+const TOO_LONG = /too long|context (?:window|length)/i;
+/** Claude Code's words when the account does not have a model. */
+const NO_MODEL = /selected model/i;
 /** Claude Code's words when the account does not serve. */
 const NOT_SERVED = /log ?in|sign ?in|authenticat|api key|oauth|credit|limit|overloaded|unavailable|connect|network|timed? ?out|\b(?:401|402|403|429|5\d\d)\b/i;
 
@@ -54,9 +61,9 @@ const real = (path: string): string => {
   }
 };
 
-/** The folder a conversation went on in, the model it was on last, and what it had cost when Claude Code left it last. */
-async function placeOf(transcript: string): Promise<{ cwd?: string; model?: string; costUsd: number }> {
-  const place: { cwd?: string; model?: string; costUsd: number } = { costUsd: 0 };
+/** The folder a conversation went on in, and what it had cost when Claude Code left it last. */
+async function placeOf(transcript: string): Promise<{ cwd?: string; costUsd: number }> {
+  const place: { cwd?: string; costUsd: number } = { costUsd: 0 };
   for await (const line of createInterface({ input: createReadStream(transcript, "utf8"), crlfDelay: Infinity })) {
     let record: unknown;
     try {
@@ -67,7 +74,6 @@ async function placeOf(transcript: string): Promise<{ cwd?: string; model?: stri
     if (!isObject(record) || record.isSidechain === true) continue;
     if (typeof record.cwd === "string") place.cwd ??= record.cwd;
     if (record.type === "cost-state" && typeof record.totalCostUSD === "number") place.costUsd = record.totalCostUSD;
-    if (record.type === "assistant" && isObject(record.message) && typeof record.message.model === "string" && record.message.model.startsWith("claude-")) place.model = record.message.model;
   }
   return place;
 }
@@ -100,12 +106,15 @@ function resultIn(stdout: string): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/** The models a summary is asked of, in order: those of a Simple task in Settings. */
+export const summaryModels = (state: () => { get: (key: string) => Promise<JsonValue | null | undefined> } | undefined) => async (): Promise<readonly ModelPick[]> => candidatesOf("low", modelTableOf(await state()?.get(MODEL_TABLE_KEY)));
+
 /** `folder` is for the run's own files; runs come one at a time. */
-export function summaryRuns({ folder, env = process.env, home = homedir(), runMs = RUN_MS }: { folder: string; env?: NodeJS.ProcessEnv; home?: string; runMs?: number }): RunSummary {
-  return async (transcript, signal) => {
+export function summaryRuns({ folder, models, env = process.env, home = homedir(), runMs = RUN_MS }: { folder: string; models: () => Promise<readonly ModelPick[]>; env?: NodeJS.ProcessEnv; home?: string; runMs?: number }): RunSummary {
+  const runOn = async (pick: ModelPick, transcript: string, signal: AbortSignal): Promise<SummaryRun & { next?: true }> => {
     // `<Claude Code's folder>/projects/<the folder's name>/<session>.jsonl`
     const [session, configDir] = [transcript.slice(transcript.lastIndexOf("/") + 1).replace(/\.jsonl$/, ""), dirname(dirname(dirname(transcript)))];
-    const { cwd, model, costUsd: before } = await placeOf(transcript);
+    const { cwd, costUsd: before } = await placeOf(transcript);
     if (cwd === undefined) return { ok: false, later: false, reason: "its transcript names no folder" };
     const runEnv = environment(env, home, configDir);
     const program = (runEnv.PATH ?? "").split(delimiter).map((folder) => join(folder, "claude")).find((path) => {
@@ -124,9 +133,9 @@ export function summaryRuns({ folder, env = process.env, home = homedir(), runMs
     mkdirSync(folder, { recursive: true });
     try {
       const [words, told] = [join(folder, "instructions.txt"), join(folder, "summary.json")];
-      writeFileSync(words, beforeFold());
+      writeFileSync(words, forOwner());
       const settings = { precomputeCompactionEnabled: false, hooks: { PreCompact: hook(`cat ${quoted(words)}`), PostCompact: hook(`cat > ${quoted(told)}`) } };
-      const args = ["-p", "/compact", "--resume", session, "--fork-session", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--settings", JSON.stringify(settings), "--output-format", "json", ...(model === undefined ? [] : ["--model", model])];
+      const args = ["-p", "/compact", "--resume", session, "--fork-session", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--settings", JSON.stringify(settings), "--output-format", "json", "--model", pick.model, "--effort", pick.effort];
       const { code, stdout, stderr, late } = await new Promise<{ code: number | null; stdout: string; stderr: string; late: boolean }>((done) => {
         // A group of its own: its end takes what it started along.
         const child = spawn(program, args, { cwd, env: runEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -159,11 +168,23 @@ export function summaryRuns({ folder, env = process.env, home = homedir(), runMs
       const summary = summaryIn(whenThere(() => readFileSync(told, "utf8")));
       if (summary !== undefined && code === 0) return { ok: true, summary: { text: summary, costUsd: typeof result?.total_cost_usd === "number" ? Math.max(0, Number((result.total_cost_usd - before).toFixed(6))) : null } };
       const said = (typeof result?.result === "string" && result.result !== "" ? result.result : stderr.trim() || stdout.trim()).split("\n")[0]?.slice(0, 200) ?? "";
-      const never = NOT_FOLDED.test(said);
-      return { ok: false, later: !never && NOT_SERVED.test(said), ...(never ? { never } : {}), reason: said === "" ? "Claude Code gave no summary" : `Claude Code said: ${said}` };
+      const isTooLong = TOO_LONG.test(said);
+      const never = isTooLong || TOO_SHORT.test(said);
+      const next = isTooLong || NO_MODEL.test(said);
+      return { ok: false, later: !never && !next && NOT_SERVED.test(said), ...(never ? { never } : {}), ...(next ? { next } : {}), reason: said === "" ? "Claude Code gave no summary" : `Claude Code said: ${said}` };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  };
+
+  return async (transcript, signal) => {
+    let last: SummaryRun = { ok: false, later: false, reason: "no model is set for Simple tasks" };
+    for (const pick of await models()) {
+      const { next, ...run } = await runOn(pick, transcript, signal);
+      last = run;
+      if (next === undefined) break;
+    }
+    return last;
   };
 }
 

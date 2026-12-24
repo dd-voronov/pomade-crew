@@ -97,6 +97,11 @@ The Owner's press in the menu beside the first mate's name (`mates.fresh`). It n
 The conversation ends there and then and goes on [the shelf](crew-switch.md#the-shelf), and the next message begins another. That one
 has its instructions and the facts, and nothing of the old conversation. The crew goes on; its reports wait for that message.
 
+**What was over is not told.** Of the time before, the new one gets the open tasks, the open cards and the Owner's messages nobody
+answered, each with what happened on it: the Owner's answers, clicks and words count only on a task that is still open. A
+closed task, a card that was read or answered, and news that only says what was done are left out. The standing directions stay: what the Owner had the
+old one remember for good is there. In [own sessions](crew-switch.md#what-the-next-first-mate-is-told) the engine keeps the same rule.
+
 ## Past conversations
 
 `conversations.ts` writes each conversation that ended, by Start fresh, by `/clear` or by [the switch](crew-switch.md), as Markdown to

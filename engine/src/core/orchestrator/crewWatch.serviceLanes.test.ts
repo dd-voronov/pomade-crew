@@ -16,6 +16,7 @@ describe("service-owned inbox lanes", () => {
       ledger: new DecisionStore(h.db),
       now: () => Date.now(),
       exists: () => true,
+      since: () => ({ state: "answered" as const }),
       models: {
         allowsUse: () => true,
         decide: async () => ({

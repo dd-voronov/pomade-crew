@@ -49,15 +49,6 @@
   padding-left: 20px;
 }
 
-.body code {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-  background: var(--active-bg);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--fs-sm);
-}
-
 .body hr {
   width: 100%;
   margin: 18px 0;

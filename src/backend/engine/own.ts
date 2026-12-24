@@ -48,7 +48,7 @@ import { conversations } from "../mates/conversations.ts";
 import { endMate } from "../mates/endMate.ts";
 import { mateStates } from "../mates/mateState.ts";
 import { shelf } from "../mates/shelf.ts";
-import { summaryRuns } from "../mates/summaryRun.ts";
+import { summaryModels, summaryRuns } from "../mates/summaryRun.ts";
 import { crewSwitch } from "../switch/crewSwitch.ts";
 import { ownNow } from "../switch/ownNow.ts";
 
@@ -101,7 +101,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const git = gitOf();
   const matesOfTerminals = mateStates(state, say);
   const matesChanged = (): void => void connected?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`the first mates' change was not told: ${String(error)}`));
-  const ended = shelf({ state, workspace, host: () => connected, nameOf: async (groupId) => (await listed()).groups.find(({ id }) => id === groupId)?.name, summarize: summaryRuns({ folder: join(state, "summary-run") }), changed: matesChanged, say });
+  const ended = shelf({ state, workspace, host: () => connected, nameOf: async (groupId) => (await listed()).groups.find(({ id }) => id === groupId)?.name, summarize: summaryRuns({ folder: join(state, "summary-run"), models: summaryModels(() => connected?.state) }), changed: matesChanged, say });
   const terminals = terminalsCrew({ workspace, mates: matesOfTerminals, ended: ended.ofTab });
   const mates = ownMates({ state, shelf: ended, say });
   const lookAtMate = (groupId: string): void => {

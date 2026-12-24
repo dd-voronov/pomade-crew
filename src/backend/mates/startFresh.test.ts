@@ -1,11 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { cardPaths } from "pomade-kit/cards";
 import { describe, expect, it } from "vitest";
 
 import { FIRSTMATE_SUMMARY_INSTRUCTIONS } from "../../process/ported/core/prompts/firstmateSummary.ts";
-import { tempFolder } from "../tasks.fixture.ts";
-import { GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
+import { taskRecord } from "../../tasks/record.fixture.ts";
+import { savedCard } from "../cards.fixture.ts";
+import { putTask, tempFolder } from "../tasks.fixture.ts";
+import { AT, GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
 
 const SUMMARY = '4. The captain\'s rulings\n"We release only on Thursdays."';
 const FOLDER = `Apps/pomade-crew/groups/${GROUP}`;
@@ -77,6 +80,31 @@ describe("Start fresh", () => {
     at.fake.updateAgentTab(at.mateTab(), { sessionId: "m-2", state: "idle" }, "first");
     await expect.poll(() => at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-2");
     expect((await at.crew.mates.read(GROUP)).exchange.map(({ text }) => text)).toEqual(["Is it in?"]);
+  });
+
+  it("tells the next one nothing that was over before, and what the Owner did on a task still open", async () => {
+    const at = await idleMate({ sessions: claudes() });
+    const past = at.crew;
+    const put = (id: string, seq: number, status: "active" | "done", title: string, said: string): void => {
+      const folder = putTask(at, taskRecord({ id, key: `QUIZ-${seq}`, seq, title, status, startedBy: { tabId: at.old }, ...(status === "done" ? { closedAt: AT } : {}) }));
+      at.files.addEvent(folder, { at: AT, kind: "message", text: said });
+      const saved = savedCard(id, { title, actions: [{ id: "yes", label: `Take it: ${title}`, default: true }, { id: "no", label: "No" }] });
+      past.cards.files.put({ ...saved, card: { ...saved.card, taskId: id } });
+      const place = { owner: saved.owner, cardId: saved.card.id };
+      expect(past.cards.files.answer(place, { button: "yes", revision: 1, at: AT })).toMatchObject({ ok: true });
+      past.cards.index.follow(cardPaths(place).card);
+    };
+    put("0000000a", 1, "done", "Name the Kingfisher round", "Kingfisher, please.");
+    put("0000000b", 2, "active", "Steady the meter", "By two points.");
+    past.mates.news(GROUP, "QUIZ-1 was merged: Kingfisher.", { wakes: false });
+    at.later(1000);
+    await at.crew.mates.startFresh(GROUP);
+    at.later(1000);
+    await at.crew.mates.send(GROUP, "Good morning.");
+    await expect.poll(at.prompts).toHaveLength(2);
+    const [, prompt = ""] = at.prompts();
+    expect(prompt).toMatch(/told the crewmate of QUIZ-2: [^\n]*By two points\.[^\n]*Take it: Steady the meter/);
+    expect(prompt).not.toMatch(/Kingfisher|QUIZ-1/);
   });
 
   it("refuses in the middle of a turn, and with no conversation yet", async () => {

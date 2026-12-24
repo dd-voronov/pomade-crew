@@ -158,7 +158,7 @@ A page of its own for the limits, and a limit for each project.
 export type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
 
 const low = (why: string) => ({ level: "low" as const, why });
-const RISK: NonNullable<EmitCardParams["risk"]> = {
+export const RISK: NonNullable<EmitCardParams["risk"]> = {
   blast: low("One field of the job file and its reader."),
   behavior: low("Off by default, so today's jobs run as they did."),
   undo: low("A plain revert; an unknown field is ignored."),

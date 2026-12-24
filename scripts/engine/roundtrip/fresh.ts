@@ -48,8 +48,11 @@ await until("it had a second turn", 60, () => heard.some((body) => body.includes
 expect("a conversation keeps its id from one turn to the next", old !== undefined && mate.present() === old);
 mates.look(GROUP, engine.sessions);
 
-// It answered in words alone, so the engine asks on a card about each message. What stays open the next first mate is to know.
-await until("a card asks about each message", 60, async () => (await cardsOf(engine)).filter(({ id }) => id.startsWith("card-ask-")).length === 2);
+// It answered in words alone, so the engine asks on one card about both messages. What stays open the next first mate is to know.
+await until("one card asks about both messages", 60, async () => {
+  const asking = (await cardsOf(engine)).filter(({ id }) => id.startsWith("card-ask-"));
+  return asking.length === 1 && [SAID, "And again."].every((words) => JSON.stringify(asking).includes(words));
+});
 for (const { id } of await cardsOf(engine)) await engine.ask("inf:cards:act", [id, "leave-it", "chrome"]);
 await until("the Owner left none open", 20, async () => (await cardsOf(engine)).every(({ status }) => status !== "ready"));
 

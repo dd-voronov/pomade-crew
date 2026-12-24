@@ -108,6 +108,11 @@ has no list. A turn the Owner begins by typing in the crewmate's terminal has no
 `pomade-crew-task` call carries the list then. A list too long for the text is written to `directions.md` in the task's
 folder, and the text names it.
 
+**A direction that ended is named once.** A conversation that goes on still has the older lists in it. So when a line it was
+told is taken away, reworded or meant for another place, the list that follows has above it, once, the line's old words and
+what became of them (`src/directions/ended.ts`, and patch `H93` for the sessions of Crew's own, in the same words). A first mate
+is told the same way; a conversation that begins is told of none.
+
 What each crewmate was given last is in the app's machine-local state, `directions-told.json`, and counts once Pomade has
 typed the text. A list that cannot be read holds up no text and no start.
 

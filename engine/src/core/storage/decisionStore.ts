@@ -769,11 +769,21 @@ export class DecisionStore {
     );
   }
 
-  /** The newest sort outcomes, newest first - the Firstmate's log. */
-  recent(limit = 20): SupervisionOutcome[] {
+  /**
+   * The newest sort outcomes, newest first - the Firstmate's log. Of those
+   * before `freshSince`, when its conversation began, only the ones on tasks
+   * still open.
+   */
+  recent(limit = 20, freshSince = 0): SupervisionOutcome[] {
+    const ofThis =
+      freshSince > 0
+        ? "AND (at >= ? OR task_id IN (SELECT id FROM task_records WHERE status IN ('open', 'active')))"
+        : "";
     const rows = this.db
-      .prepare(`SELECT ${SORT_COLUMNS} FROM decisions WHERE kind = 'sort' ORDER BY id DESC LIMIT ?`)
-      .all(limit) as SortRow[];
+      .prepare(
+        `SELECT ${SORT_COLUMNS} FROM decisions WHERE kind = 'sort' ${ofThis} ORDER BY id DESC LIMIT ?`,
+      )
+      .all(...(freshSince > 0 ? [freshSince] : []), limit) as SortRow[];
     return rows.map(fromSortRow);
   }
 

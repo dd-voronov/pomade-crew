@@ -151,4 +151,5 @@ it("keeps a notice's title to one line Pomade takes", () => {
   expect(title).toHaveLength(200);
   expect(title).toMatch(/^Count the shelf: Flour x+…$/);
   expect(noticeOf({ ...saved, card: { ...saved.card, meta: "" } }).title).toBe("Flour is low");
+  expect(noticeOf({ ...saved, card: { ...saved.card, meta: "", title: "Merge `average`" } }).title).toBe("Merge average");
 });

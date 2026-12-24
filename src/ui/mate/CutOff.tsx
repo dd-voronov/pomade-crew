@@ -3,6 +3,7 @@
 
 import { type ReactElement, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import { Button } from "../core/Button";
 import { ChevronIcon } from "../core/icons";
 import styles from "./CutOff.module.css";
@@ -83,15 +84,16 @@ export function CutOff({ words, onContinue, crewmates = [], onContinueOne, tight
             .filter(({ task }) => listed.has(task.id))
             .map((crewmate) => {
               const { task, project, state, now } = crewmate;
+              const title = withoutCodeMarks(task.title);
               return (
                 <li key={task.id}>
                   <Face state={state} project={project} />
                   <div>
-                    <b title={task.title}>{task.title}</b>
+                    <b title={title}>{title}</b>
                     <span className={styles.now}>{[...(tight ? [] : [project.name]), now.replace(/^Cut off · /, "was at: ")].join(" · ")}</span>
                   </div>
                   {state === "cut-off" ? (
-                    <Button size="small" name={`Continue ${task.title}`} onPress={busy === undefined ? () => run(task.id, () => onContinueOne(crewmate)) : undefined}>
+                    <Button size="small" name={`Continue ${title}`} onPress={busy === undefined ? () => run(task.id, () => onContinueOne(crewmate)) : undefined}>
                       Continue
                     </Button>
                   ) : (

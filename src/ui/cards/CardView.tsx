@@ -4,6 +4,7 @@ import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, typ
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
 import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
 import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
@@ -403,7 +404,7 @@ export function CardView({
 
   return (
     <div className={styles.room}>
-      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={card.title}>
+      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
         <header className={styles.head}>
           {byCrew ? (
             <span className={styles.app} title="From Crew itself">
@@ -487,7 +488,7 @@ export function CardView({
                   <div ref={content}>
                     <CardBody
                       ref={bodyFrame}
-                      title={card.title}
+                      title={withoutCodeMarks(card.title)}
                       body={bodyText}
                       strip={strip}
                       inset={inset}

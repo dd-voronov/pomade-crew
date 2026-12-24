@@ -854,6 +854,7 @@ export function buildFirstmateTools(
     createOpenWorkTool((input) =>
       readOpenWork(
         {
+          freshSince: host.options.settings.getFirstmateFreshSince(),
           tasks: host.options.tasks,
           ending: supervisor.askEnding,
           openCards: () => supervisor.cards.snapshot(),

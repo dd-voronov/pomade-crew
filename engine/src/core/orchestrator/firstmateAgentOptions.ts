@@ -193,6 +193,10 @@ export type FirstmateAgentOptions = {
   /** Synchronous acceptance witness; applies to main input and card-thread turns alike. */
   onCaptainTurnAccepted?: () => void;
   correctionCase?: (request: CorrectionCaseRequest) => Promise<unknown>;
+  /** A conversation was ended for a new one: what still waited to be judged of its words goes with it. */
+  conversationEnded?: () => void;
+  /** A turn has ended and its records stand: what waited for them can go on. */
+  turnEnded?: () => void;
   /**
    * Hands the first mate's words to a live call as the reply beside message
    * `askId` (`Calls.say`); whether a spoken request took them. Late-bound:

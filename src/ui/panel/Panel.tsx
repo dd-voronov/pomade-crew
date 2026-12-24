@@ -5,6 +5,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { CardRow, CardsChanged } from "../../cards/api";
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeen } from "../cards/seen";
 import { useWriters, writerKey } from "../cards/useWriters";
@@ -56,7 +57,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
           cardId: row.cardId,
           status: "ok",
           kind: row.kind,
-          title: row.title,
+          title: withoutCodeMarks(row.title),
           by: writers.get(writerKey(row)),
           at: row.closedAt ?? row.revisedAt,
           unread: row.state === "open" && seen !== undefined && seen[row.cardId] !== row.revision,

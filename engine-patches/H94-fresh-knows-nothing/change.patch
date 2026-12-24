@@ -1,0 +1,589 @@
+diff --git a/src/core/orchestrator/beforeFresh.ts b/src/core/orchestrator/beforeFresh.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc2c9164e59c7ddc3881cbb212fe77a305ba5d1d
+--- /dev/null
++++ b/src/core/orchestrator/beforeFresh.ts
+@@ -0,0 +1,24 @@
++import type { TaskRecord } from "../storage/taskRecords";
++import { TaskService } from "../tasks/taskService";
++
++/** What says which conversation a thing of the past belongs to. */
++export type FreshReach = {
++  settings: { getFirstmateFreshSince(): number };
++  tasks: { get(taskId: string): Pick<TaskRecord, "status"> | undefined };
++};
++
++/**
++ * Whether the first mate's conversation may be told of something that
++ * happened at `at`: all of its own time, and of the time before it was begun
++ * anew only what is on a task still open. What was closed, read, answered or
++ * said before belongs to the conversation that ended.
++ */
++export function isOfThisConversation(
++  { settings, tasks }: FreshReach,
++  at: number,
++  taskId: string | undefined,
++): boolean {
++  if (at >= settings.getFirstmateFreshSince()) return true;
++  const task = taskId === undefined ? undefined : tasks.get(taskId);
++  return task !== undefined && !TaskService.isClosed(task);
++}
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index 92b467b90edc775a0bd1433f0eff6d13bdbf0bf6..d4f0e584fdd68341886e6579f3e37583d1a92478 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -1044,6 +1044,7 @@ export class FirstmateAgent {
+   async startFresh(): Promise<boolean> {
+     if (this.conversationBusy()) return false;
+     await this.seat.startFresh();
++    this.options.conversationEnded?.();
+     return true;
+   }
+ 
+diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
+index 549dfd435be86b6a092d9b6e3d2fc9ff3962aa40..4fabdb5a3a192236d4233e087a3707e8f47bcd29 100644
+--- a/src/core/orchestrator/firstmateAgentOptions.ts
++++ b/src/core/orchestrator/firstmateAgentOptions.ts
+@@ -193,6 +193,8 @@ export type FirstmateAgentOptions = {
+   /** Synchronous acceptance witness; applies to main input and card-thread turns alike. */
+   onCaptainTurnAccepted?: () => void;
+   correctionCase?: (request: CorrectionCaseRequest) => Promise<unknown>;
++  /** A conversation was ended for a new one: what still waited to be judged of its words goes with it. */
++  conversationEnded?: () => void;
+   /**
+    * Hands the first mate's words to a live call as the reply beside message
+    * `askId` (`Calls.say`); whether a spoken request took them. Late-bound:
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index 98edaa8c71df09806c6754fa693d4739ef9f87b7..1e50fa88fb818bb029699125806a7d103187a470 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -67,7 +67,8 @@ import {
+   DELIVERY_COMPLETE,
+ } from "./contextDelivery";
+ import type { FirstmateAgentOptions } from "./firstmateAgent";
+-import { asksInTurn, IN_TURN } from "./openWork";
++import { isOfThisConversation } from "./beforeFresh";
++import { asksInTurn, endedBefore, IN_TURN } from "./openWork";
+ import type { ProjectFilter } from "./projectFilter";
+ import {
+   answersWithAuthorWordsMarked,
+@@ -381,6 +382,7 @@ export class FirstmateContext {
+     const cardLines = cards
+       .captainResolutionHeadsSince(since)
+       .filter(({ cardId, taskId }) => taskId !== undefined || cardId.startsWith("card-fm-"))
++      .filter(({ resolvedAt, taskId }) => isOfThisConversation(this.options, resolvedAt, taskId))
+       .map((head) => ({
+         at: head.resolvedAt,
+         cardId: head.cardId,
+@@ -396,12 +398,15 @@ export class FirstmateContext {
+           };
+         },
+       }));
+-    const clickLines = this.options.tasks.taskCardClicksSince(since).map((click) => ({
+-      at: click.at,
+-      shown: (): { lines: string[]; told?: TurnOrigin } => ({
+-        lines: [this.taskCardClickLine(click, now)],
+-      }),
+-    }));
++    const clickLines = this.options.tasks
++      .taskCardClicksSince(since)
++      .filter(({ at, taskId }) => isOfThisConversation(this.options, at, taskId))
++      .map((click) => ({
++        at: click.at,
++        shown: (): { lines: string[]; told?: TurnOrigin } => ({
++          lines: [this.taskCardClickLine(click, now)],
++        }),
++      }));
+     const entries = [...cardLines, ...clickLines].sort((a, b) => b.at - a.at);
+     if (entries.length === 0) return { lines: [], told: [] };
+     const rest = entries.length - RESOLVED_CONTEXT_LIMIT;
+@@ -526,10 +531,17 @@ export class FirstmateContext {
+    */
+   private renderThreadActivity(now: number): string[] {
+     const since = Math.max(this.threadsSeenThrough + 1, now - THREAD_CONTEXT_WINDOW_MS);
+-    const summaries = this.options.supervisor.cards.threadActivitySince(
+-      since,
+-      THREAD_CONTEXT_LIMIT,
+-    );
++    // Of the time before this conversation most lines may go: read more, so the few that stay are found.
++    const reachesBack = since < this.options.settings.getFirstmateFreshSince();
++    const summaries = this.options.supervisor.cards
++      .threadActivitySince(since, reachesBack ? THREAD_CONTEXT_LIMIT * 8 : THREAD_CONTEXT_LIMIT)
++      .filter(
++        ({ card, last, owed }) =>
++          owed === "author" ||
++          owed === "firstmate" ||
++          isOfThisConversation(this.options, last.at, card.taskId),
++      )
++      .slice(0, THREAD_CONTEXT_LIMIT);
+     if (summaries.length === 0) return [];
+     const cards = this.options.supervisor.cards;
+     return [
+@@ -1173,6 +1185,7 @@ export class FirstmateContext {
+       }
+       for (const thread of threads) {
+         const state = ending.state(thread);
++        if (endedBefore(this.options.settings.getFirstmateFreshSince(), thread, state)) continue;
+         const live = ending.listedWork(thread).filter((task) => !TaskService.isClosed(task));
+         rows.push({
+           at: thread.ask.at,
+diff --git a/src/core/orchestrator/firstmateFresh.test.ts b/src/core/orchestrator/firstmateFresh.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e532507f292999363345e763e47f2ee1368972f5
+--- /dev/null
++++ b/src/core/orchestrator/firstmateFresh.test.ts
+@@ -0,0 +1,135 @@
++import { expect, it, vi } from "vitest";
++import {
++  crewCard,
++  decodeContext,
++  fakeClockEachTest,
++  setup,
++  tick,
++  toolsOf,
++} from "../../../tests/helpers/firstmateHarness";
++import { CardStore } from "../storage/cardStore";
++import { DecisionStore } from "../storage/decisionStore";
++import type { AskThread } from "./askEnding";
++import { endedBefore } from "./openWork";
++
++fakeClockEachTest();
++
++/** In every word that belongs to what was over before the conversation ended. */
++const OVER = /kingfisher/i;
++
++/**
++ * A first mate whose conversation left behind all a turn's context reaches
++ * back to: cards read, answered and written under, tasks clicked and closed,
++ * outcomes. One task and one card are still open, each with a past of its own.
++ */
++async function ended() {
++  const at = setup({
++    outcomes: true,
++    seedTasks: [
++      { id: "over", title: "Name the Kingfisher round", status: "idle" },
++      { id: "clicked", title: "Paint the Kingfisher", status: "queued", startPolicy: "on-request" },
++      { id: "open", title: "Steady the meter", status: "running" },
++    ],
++    seedCards: [
++      crewCard("card-over-1", "over", "The Kingfisher round is named", "<p>Kingfisher.</p>"),
++      crewCard("card-over-2", "over", "Kingfisher in blue", "<p>Kingfisher, in blue.</p>"),
++      crewCard("card-open-1", "open", "The meter jumps", "<p>By two points.</p>"),
++    ],
++  });
++  const { agent, session, supervisor, tasks, db } = at;
++  await agent.converse("The word is Kingfisher.");
++  session.emitTurnEnd("Kingfisher it is.");
++  session.resolveNextPrompt();
++  await tick();
++  const own = (title: string) =>
++    supervisor.addFirstmateCard({
++      title,
++      body: "<p>Kingfisher as the quiz round's name.</p>",
++      actions: [{ id: "yes", label: "Take Kingfisher", default: true }],
++    });
++  supervisor.cardActions.act(own("Is it Kingfisher?"), "yes");
++  await tick();
++  session.emitTurnEnd("Kingfisher is taken.");
++  session.resolveNextPrompt();
++  await tick();
++  new CardStore(db).appendMessage({ cardId: "card-over-2", who: "captain", text: "Kingfisher!" });
++  supervisor.pressNote("card-over-1");
++  supervisor.pressNote("card-open-1");
++  supervisor.closeCard("card-over-2", { kind: "crewmate", taskId: "over" }, "Over");
++  const desk = { panel: "Task desk" };
++  supervisor.hostOps.runTaskOp(
++    "clicked",
++    "drop-task",
++    { parts: [], waiting: [], underway: [] },
++    desk,
++  );
++  tasks.close("over", { status: "done", reason: "merged", actor: "host" });
++  const outcomes = new DecisionStore(db);
++  const sorted = { wake: "report", verdict: "routine" } as const;
++  outcomes.recordSort({ ...sorted, taskId: "over", summary: "Named it Kingfisher." });
++  outcomes.recordSort({ ...sorted, taskId: "open", summary: "Measured the meter." });
++  await tick();
++  // What its crew's news still had it do.
++  while (agent.conversationBusy()) {
++    session.emitTurnEnd("Noted.");
++    session.resolveNextPrompt();
++    await tick();
++  }
++  return at;
++}
++
++it("tells a conversation begun anew nothing that was over before, in the whole of its first request", async () => {
++  const at = await ended();
++  const { agent, session, specs, settings } = at;
++  // The one that goes on is told: what the test looks for is there to be found.
++  const before = agent.buildContextBlock();
++  expect(before).toMatch(OVER);
++  const told = decodeContext(before) as Record<string, unknown>;
++  for (const part of ["captain_resolutions", "thread_activity", "recent_fleet_outcomes"])
++    expect(JSON.stringify(told[part]), part).toMatch(OVER);
++
++  vi.setSystemTime(Date.now() + 1_000);
++  expect(await agent.startFresh()).toBe(true);
++  expect(settings.getFirstmateFreshSince()).toBeGreaterThan(0);
++  const [prompts, opened] = [session.prompts.length, specs.length];
++  await agent.converse("Good morning.");
++  await tick();
++  expect(specs.length).toBe(opened + 1);
++  const first = session.prompts.slice(prompts).join("\n");
++  expect(first).toContain("Good morning.");
++  expect(first).not.toMatch(OVER);
++  // What is still open is told with what happened on it.
++  const context = decodeContext(first) as Record<string, unknown>;
++  expect(JSON.stringify(context.crew)).toContain("Steady the meter");
++  expect(JSON.stringify(context.captain_resolutions)).toContain("The meter jumps");
++  expect(JSON.stringify(context.recent_fleet_outcomes)).toContain("Measured the meter.");
++
++  // Its lists don't reach back either, but for finished work it asks for by its status.
++  const run = async (name: string, params: object): Promise<string> =>
++    JSON.stringify(await toolsOf(specs.slice(-1)).get(name)?.execute("t", params as never));
++  for (const [name, params] of [
++    ["tasks", {}],
++    ["tasks", { text: "kingfisher" }],
++    ["supervision_log", {}],
++    ["open_work", {}],
++    ["open_work", { index: true }],
++    ["crew_status", {}],
++  ] as const)
++    expect(await run(name, params), `${name} ${JSON.stringify(params)}`).not.toMatch(OVER);
++  expect(await run("tasks", { text: "kingfisher" })).toContain(
++    "closed before this conversation began",
++  );
++  expect(await run("tasks", { status: "closed" })).toContain("Name the Kingfisher round");
++});
++
++it("leaves out a message of the conversation before that has its answer, and no other", () => {
++  const thread = (at: number) => ({ ask: { at } }) as AskThread;
++  const FRESH = 1_000;
++  for (const state of [{ kind: "accepted", cardId: "c" }, { kind: "answered", cardId: null }] as const) {
++    expect(endedBefore(FRESH, thread(999), state)).toBe(true);
++    expect(endedBefore(FRESH, thread(1_000), state)).toBe(false);
++    expect(endedBefore(undefined, thread(999), state)).toBe(false);
++  }
++  for (const state of [{ kind: "missing" }, { kind: "working" }, { kind: "unanswered" }] as const)
++    expect(endedBefore(FRESH, thread(999), state)).toBe(false);
++});
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index 97d4ff70802911ce4901d17a42c07790fce8a05f..95e50cd72dd1ffa8b7f5928499badaf58572ebcc 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -1020,7 +1020,10 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+         (repoId) => host.options.repos.get(repoId)?.name,
+         (taskId) => servedNewestBody(host.options.supervisor.cards, taskId),
+         (taskId) => servedResolutionForTask(host.options.supervisor.cards, taskId),
+-        host.options.supervisor.toolHooks.taskQueryReach(),
++        {
++          ...host.options.supervisor.toolHooks.taskQueryReach(),
++          freshSince: host.options.settings.getFirstmateFreshSince(),
++        },
+       ),
+   };
+ }
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 09738c529d9a574d04e323bfd5062b32326fa853..e20bc937d847de102c7bdc2ab3404dd3701a4217 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -854,6 +854,7 @@ export function buildFirstmateTools(
+     createOpenWorkTool((input) =>
+       readOpenWork(
+         {
++          freshSince: host.options.settings.getFirstmateFreshSince(),
+           tasks: host.options.tasks,
+           ending: supervisor.askEnding,
+           openCards: () => supervisor.cards.snapshot(),
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index 5eb479a9945e1961a8e15a1b5e6ece6c876422a6..f9eae3902bab761962b931293853b4660bc6441d 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -113,7 +113,7 @@ export function startHomeFirstmate({
+   projectSetups,
+   projectChanges,
+ }: {
+-  corrections: Pick<ReturnType<typeof startCorrections>, "cases">;
++  corrections: Pick<ReturnType<typeof startCorrections>, "cases" | "consumer">;
+   decisions: Pick<DecisionModels, "active" | "allowsUse">;
+   workDevices: Pick<WorkDevices, "runningVersions">;
+   /** Your devices' computers, for the versions each one runs. */
+@@ -187,6 +187,7 @@ export function startHomeFirstmate({
+       return host.routing?.firstmateEffort() ?? captainThinking;
+     },
+     correctionCase: (request) => corrections.cases.handle(request),
++    conversationEnded: () => corrections.consumer.withdraw(),
+     computerVersions: () =>
+       runningComputerVersions({
+         home: {
+@@ -291,7 +292,7 @@ export function startHomeFirstmate({
+         ...(wokenBy !== undefined ? { wokenBy } : {}),
+         ...(observed ? { observed } : {}),
+       }),
+-    supervisionLog: (limit) => ledger.recent(limit),
++    supervisionLog: (limit) => ledger.recent(limit, settings.getFirstmateFreshSince()),
+     flagMissedEscalation: (input) => ledger.flagMissedEscalation(input),
+     flagDuplicate: (input) => supervisor.flagDuplicate(input),
+     markBatchRepair: (taskId) => {
+diff --git a/src/core/orchestrator/openWork.ts b/src/core/orchestrator/openWork.ts
+index b11086c5d143435a46d8b5ee0fe4defbea40a34f..1962284fd60f753debc55d98e8aeae1b1ddcaa2c 100644
+--- a/src/core/orchestrator/openWork.ts
++++ b/src/core/orchestrator/openWork.ts
+@@ -29,6 +29,8 @@ import { answersWithAuthorWordsMarked } from "./readerData";
+  * service - and changes nothing.
+  */
+ export type OpenWorkHost = {
++  /** When the reader's conversation began anew. */
++  freshSince?: number;
+   tasks: TaskService;
+   ending: AskEnding;
+   openCards: () => Card[];
+@@ -78,6 +80,18 @@ export function asksInTurn(tasks: TaskService, threads: AskThread[]): AskRecord[
+   return tasks.capture.listOpenAsks().filter((ask) => !listed.has(ask.id));
+ }
+ 
++/**
++ * A message of the conversation that ended before this one began, which has
++ * the answer it waited for: only the captain's yes is missing on its record.
++ */
++export function endedBefore(
++  freshSince: number | undefined,
++  { ask }: AskThread,
++  { kind }: AskState,
++): boolean {
++  return ask.at < (freshSince ?? 0) && (kind === "accepted" || kind === "answered");
++}
++
+ export function readOpenWork(host: OpenWorkHost, input: OpenWorkInput): OpenWorkAnswer {
+   let target: Target = input;
+   let at = 0;
+@@ -169,7 +183,9 @@ function openMessages(host: OpenWorkHost) {
+     .listAsksByDelivery("unresolved")
+     .filter((ask) => ask.followed && ask.noticeCardId && shown.has(ask.noticeCardId));
+   return {
+-    threads,
++    threads: threads.filter(
++      (thread) => !endedBefore(host.freshSince, thread, host.ending.state(thread)),
++    ),
+     inTurn: asksInTurn(host.tasks, threads),
+     notices: notices.map((ask) => ({
+       ask,
+diff --git a/src/core/pi/taskTools.ts b/src/core/pi/taskTools.ts
+index b4eeec603d7d7459d7732fb38fe0872ab40ee3f2..4cc92f7f2e3c7310dee1ccf0a5406634bf0c1ee2 100644
+--- a/src/core/pi/taskTools.ts
++++ b/src/core/pi/taskTools.ts
+@@ -1162,13 +1162,22 @@ export function renderProjectsResult(projects: readonly TaskQueryProject[]): str
+  * A list as tool text: each row's key, status, title, waiting line, hold
+  * and closing reason (`taskListRow`), so a page of the largest limit still fits.
+  */
+-export function renderTasksList(result: { rows: TaskQueryRow[]; total: number }): string {
+-  if (result.rows.length === 0) return "No tasks match.";
++export function renderTasksList(result: {
++  rows: TaskQueryRow[];
++  total: number;
++  earlier?: number;
++}): string {
++  const earlier = result.earlier ? `\n${earlierLine(result.earlier)}` : "";
++  if (result.rows.length === 0) return `No tasks match.${earlier}`;
+   const rows: TaskListRow[] = result.rows.map(taskListRow);
+-  const text = resultHeading(rows.length, result.total) + JSON.stringify(rows, null, 2);
++  const text = resultHeading(rows.length, result.total) + JSON.stringify(rows, null, 2) + earlier;
+   return fitsPage(text) ? text : resultHeading(rows.length, result.total) + LIST_NOTE;
+ }
+ 
++/** Of a list read in a conversation begun anew, which leaves out what closed before it. */
++const earlierLine = (count: number) =>
++  `${count} more closed before this conversation began and ${count === 1 ? "is" : "are"} not listed. Only when the captain asks about earlier work: status closed lists its finished tasks, and key reads one.`;
++
+ /** A by-key read: the row's short fields, and each longer one named with its length. */
+ export function renderTaskOverview(result: { rows: TaskQueryRow[]; total: number }): string {
+   const row = result.rows[0];
+diff --git a/src/core/storage/decisionStore.ts b/src/core/storage/decisionStore.ts
+index a9c198c7aa0b21c478b5114c02e992d1008c2c5f..0b4482e998be960f79984db0e71e77a46df198d6 100644
+--- a/src/core/storage/decisionStore.ts
++++ b/src/core/storage/decisionStore.ts
+@@ -769,11 +769,21 @@ export class DecisionStore {
+     );
+   }
+ 
+-  /** The newest sort outcomes, newest first - the Firstmate's log. */
+-  recent(limit = 20): SupervisionOutcome[] {
++  /**
++   * The newest sort outcomes, newest first - the Firstmate's log. Of those
++   * before `freshSince`, when its conversation began, only the ones on tasks
++   * still open.
++   */
++  recent(limit = 20, freshSince = 0): SupervisionOutcome[] {
++    const ofThis =
++      freshSince > 0
++        ? "AND (at >= ? OR task_id IN (SELECT id FROM task_records WHERE status IN ('open', 'active')))"
++        : "";
+     const rows = this.db
+-      .prepare(`SELECT ${SORT_COLUMNS} FROM decisions WHERE kind = 'sort' ORDER BY id DESC LIMIT ?`)
+-      .all(limit) as SortRow[];
++      .prepare(
++        `SELECT ${SORT_COLUMNS} FROM decisions WHERE kind = 'sort' ${ofThis} ORDER BY id DESC LIMIT ?`,
++      )
++      .all(...(freshSince > 0 ? [freshSince] : []), limit) as SortRow[];
+     return rows.map(fromSortRow);
+   }
+ 
+diff --git a/src/core/storage/taskSelection.ts b/src/core/storage/taskSelection.ts
+index cc59e8be1076d88ae994afb41fdf34078b2b7eaa..bffa92495369f2f5180157013704917c160e7eea 100644
+--- a/src/core/storage/taskSelection.ts
++++ b/src/core/storage/taskSelection.ts
+@@ -5,7 +5,13 @@ import type { AppDatabase } from "./db";
+ import { prepared } from "./statements";
+ 
+ /** The compact selection for `tasks`; bodies are loaded only for its page. */
+-export type TaskSelection = { ids: string[]; total: number; order?: string[] };
++export type TaskSelection = {
++  ids: string[];
++  total: number;
++  order?: string[];
++  /** How many matching tasks closed before `freshSince` are left out. */
++  earlier?: number;
++};
+ export type TaskSelectionInput = Pick<
+   TaskQueryInput,
+   "status" | "text" | "side_effect" | "snapshot"
+@@ -14,6 +20,12 @@ export type TaskSelectionInput = Pick<
+   parentId?: string;
+   limit: number;
+   skip: number;
++  /**
++   * When the reading conversation began anew. Tasks closed before it are left
++   * out; asked for closed ones by status, the finished work of then is listed
++   * and what was only said, asked or decided stays out.
++   */
++  freshSince?: number;
+ };
+ 
+ /**
+@@ -40,6 +52,8 @@ type Match = {
+   updated_at: number;
+   created_at: number;
+   seq: number;
++  kind: string;
++  closed_at: number | null;
+ };
+ 
+ /** Seek the requested status partitions and return only matching rows, never full task bodies. */
+@@ -76,10 +90,19 @@ export function selectTasks(db: AppDatabase, input: TaskSelectionInput): TaskSel
+     );
+     params.push(foldForSearch(needle), foldForSearch(needle));
+   }
+-  const matches = prepared(
++  const found = prepared(
+     db,
+-    `SELECT id, status, priority, updated_at, created_at, seq FROM task_records WHERE ${where.join(" AND ")}`,
++    `SELECT id, status, priority, updated_at, created_at, seq, kind, closed_at FROM task_records WHERE ${where.join(" AND ")}`,
+   ).all(...params) as Match[];
++  const asksForClosed = input.status !== undefined && !statuses.includes("open") && !statuses.includes("active");
++  const matches = found.filter(
++    (row) =>
++      row.status === "open" ||
++      row.status === "active" ||
++      (row.closed_at ?? 0) >= (input.freshSince ?? 0) ||
++      (asksForClosed && row.kind === "work"),
++  );
++  const earlier = found.length - matches.length;
+   // Ordering these compact matches in the reader avoids a SQLite temporary
+   // sort of the wide record projection; page, total and kept order share this read.
+   matches.sort(
+@@ -94,6 +117,7 @@ export function selectTasks(db: AppDatabase, input: TaskSelectionInput): TaskSel
+   return {
+     ids,
+     total: matches.length,
++    ...(earlier > 0 ? { earlier } : {}),
+     ...(input.snapshot && matches.length > ids.length
+       ? { order: matches.map((row) => row.id) }
+       : {}),
+diff --git a/src/core/tasks/taskQuery.ts b/src/core/tasks/taskQuery.ts
+index 7752f7a50a41fd531aadd5f3a179fb1c0a261d0c..cff8697b153020f06319fafe7357a570a0205dc0 100644
+--- a/src/core/tasks/taskQuery.ts
++++ b/src/core/tasks/taskQuery.ts
+@@ -96,6 +96,8 @@ export type TaskQueryPlace = { computer: string; evidence_folder?: string };
+ 
+ /** What the core's composition supplies beyond the record; each absent says nothing. */
+ export type TaskQueryReach = {
++  /** When the reader's conversation began anew: lists leave out what closed before (`TaskSelectionInput`). */
++  freshSince?: number;
+   select?: (input: TaskSelectionInput) => Promise<TaskSelection>;
+   pendingResponses?: (taskId: string) => import("@shared/crewResponses").ResponseRequest[];
+   timeline?: Pick<TaskTimeline, "sources">;
+@@ -457,6 +459,8 @@ async function selectAndQuery(
+     text: input.text,
+     ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
+     snapshot: input.snapshot,
++    // One task's own children are read whole.
++    ...(reach.freshSince && !parent ? { freshSince: reach.freshSince } : {}),
+     limit: Math.max(1, Math.min(input.limit ?? TASK_QUERY_DEFAULT_LIMIT, TASK_QUERY_MAX_LIMIT)),
+     skip: Math.max(0, Math.floor(input.skip ?? 0)),
+   });
+@@ -477,7 +481,13 @@ export function queryTasks(
+   resolution: (taskId: string) => CardResolution | undefined = () => undefined,
+   reach: TaskQueryReach = {},
+   selection?: TaskSelection,
+-): { rows: TaskQueryRow[]; total: number; projects?: TaskQueryProject[]; order?: string[] } {
++): {
++  rows: TaskQueryRow[];
++  total: number;
++  projects?: TaskQueryProject[];
++  order?: string[];
++  earlier?: number;
++} {
+   if (input.projects) return { rows: [], total: 0, projects: projectRows(tasks, reach) };
+   if (input.ids) {
+     const projectKeys = new Map(tasks.projects.list().map((entry) => [entry.id, entry.key]));
+@@ -513,6 +523,7 @@ export function queryTasks(
+         text: input.text,
+         ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
+         snapshot: input.snapshot,
++        ...(reach.freshSince && !parent ? { freshSince: reach.freshSince } : {}),
+         limit,
+         skip: Math.max(0, Math.floor(input.skip ?? 0)),
+       }));
+@@ -597,6 +608,7 @@ export function queryTasks(
+     rows,
+     total: selected?.total ?? matched.length,
+     ...(selected?.order ? { order: selected.order } : {}),
++    ...(selected?.earlier ? { earlier: selected.earlier } : {}),
+   };
+ }
+ 
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index 0d8c6e1a3162bfdc7ffeec92ebdc2089124026da..3daa4a068d21857307316f230211e5c41cbd34eb 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -39,6 +39,7 @@ import type {
+ } from "../../src/core/session/session";
+ import { CardStore } from "../../src/core/storage/cardStore";
+ import type { AppDatabase } from "../../src/core/storage/db";
++import { DecisionStore } from "../../src/core/storage/decisionStore";
+ import { FIRSTMATE_RECIPIENT, InboxStore } from "../../src/core/storage/inboxStore";
+ import { SettingsStore } from "../../src/core/storage/settingsStore";
+ import { seedTask, type TaskSeed } from "../../src/core/tasks/seedTask";
+@@ -367,6 +368,8 @@ export function setup(
+     seedTasks?: TaskSeed[];
+     /** Open cards the supervisor restores at boot (a crewmate's card on screen). */
+     seedCards?: Card[];
++    /** The first mate reads what was recorded of the crew's events, as at home. */
++    outcomes?: boolean;
+     /** The coalescing window (WI-13); 0 (immediate) unless a test exercises it. */
+     coalesceMs?: number;
+     /** The host's one clock (the ticker's); absent reads `Date.now()`. */
+@@ -547,6 +550,12 @@ export function setup(
+       ...(options.forges ? { forges: options.forges } : {}),
+       ...(options.platform ? { platform: options.platform } : {}),
+       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),
++      ...(options.outcomes
++        ? {
++            supervisionLog: (limit: number) =>
++              new DecisionStore(db).recent(limit, settings.getFirstmateFreshSince()),
++          }
++        : {}),
+       flagDuplicate: (input) => supervisor.flagDuplicate(input),
+       broadcastEvent: (event) => events.push(event),
+       selfSourceDir,

@@ -1,5 +1,6 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { HeldDirection } from "../knowledge/endedDirections";
 import type { GivenPiece } from "./given";
 
 /**
@@ -34,7 +35,7 @@ export type GivenLine =
   /** What the client says it has of its own. */
   | { kind: "client"; at: number; tools: string[]; skills: string[] }
   /** Told in a message. A later one of the same section stands for it; no pieces: it holds no more. */
-  | { kind: "told"; at: number; section: string; pieces: GivenPiece[]; without?: string[] }
+  | ({ kind: "told"; at: number } & Told)
   | { kind: "usage"; at: number; usage: ContextUsage };
 
 const SUFFIX = ".given.ndjson";
@@ -59,7 +60,13 @@ export function readGiven(transcriptPath: string): GivenLine[] | undefined {
     });
 }
 
-export type Told = { section: string; pieces: GivenPiece[]; without?: string[] };
+export type Told = {
+  section: string;
+  pieces: GivenPiece[];
+  without?: string[];
+  /** The standing directions the section named, one by one. */
+  held?: readonly HeldDirection[];
+};
 
 /** One conversation's file, by the path of its transcript, which a renewal changes. */
 export class GivenRecord {
@@ -95,6 +102,16 @@ export class GivenRecord {
   told(told: readonly Told[]): void {
     for (const each of told)
       this.addNew(`told ${each.section}`, { kind: "told", at: this.now(), ...each });
+  }
+
+  /** The standing directions this conversation was told last; undefined when it was told of none. */
+  directions(): readonly HeldDirection[] | undefined {
+    try {
+      const told = this.held().last.get("told directions");
+      return told === undefined ? undefined : (JSON.parse(told) as Told).held;
+    } catch {
+      return undefined;
+    }
   }
 
   usage(usage: ContextUsage): void {
@@ -145,6 +162,8 @@ export type SessionGiven = {
   told(told: readonly Told[]): void;
   /** Kept once the client read the message with exactly this text. */
   toldWhenRead(message: string, told: readonly Told[]): void;
+  /** The standing directions it was told last. */
+  directions(): readonly HeldDirection[] | undefined;
   /** The client's own count, kept too. Starts no client and no turn: undefined while none runs. */
   usage(): Promise<ContextUsage | undefined>;
 };

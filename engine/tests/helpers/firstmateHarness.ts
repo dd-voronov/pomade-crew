@@ -39,6 +39,7 @@ import type {
 } from "../../src/core/session/session";
 import { CardStore } from "../../src/core/storage/cardStore";
 import type { AppDatabase } from "../../src/core/storage/db";
+import { DecisionStore } from "../../src/core/storage/decisionStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../../src/core/storage/inboxStore";
 import { SettingsStore } from "../../src/core/storage/settingsStore";
 import { seedTask, type TaskSeed } from "../../src/core/tasks/seedTask";
@@ -367,6 +368,10 @@ export function setup(
     seedTasks?: TaskSeed[];
     /** Open cards the supervisor restores at boot (a crewmate's card on screen). */
     seedCards?: Card[];
+    /** The first mate reads what was recorded of the crew's events, as at home. */
+    outcomes?: boolean;
+    /** Heard after each of the first mate's turns. */
+    turnEnded?: () => void;
     /** The coalescing window (WI-13); 0 (immediate) unless a test exercises it. */
     coalesceMs?: number;
     /** The host's one clock (the ticker's); absent reads `Date.now()`. */
@@ -547,6 +552,13 @@ export function setup(
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),
       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),
+      ...(options.turnEnded ? { turnEnded: options.turnEnded } : {}),
+      ...(options.outcomes
+        ? {
+            supervisionLog: (limit: number) =>
+              new DecisionStore(db).recent(limit, settings.getFirstmateFreshSince()),
+          }
+        : {}),
       flagDuplicate: (input) => supervisor.flagDuplicate(input),
       broadcastEvent: (event) => events.push(event),
       selfSourceDir,

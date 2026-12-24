@@ -10,6 +10,7 @@ import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
 import { closedCards } from "./closedCards";
 import { firstStart } from "./firstStart";
+import { holdingNow } from "./holding";
 import { crewHost } from "./host";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
@@ -122,10 +123,12 @@ export const startEngine: StartEngine = async ({
           .length,
         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
       })),
+    holding: () => own.run(() => holdingNow(core)),
     sessions: {
       all: () => own.run(() => sessions.all()),
       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
       mate: {
+        present: () => own.run(() => sessions.mate.present()),
         past: () => own.run(() => sessions.mate.past()),
         read: (past, held) => own.run(() => sessions.mate.read(past, held)),
         live: () => own.run(() => sessions.mate.live()),

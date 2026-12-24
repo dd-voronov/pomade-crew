@@ -99,7 +99,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     load<typeof ClosedTaskNews>("src/backend/engine/closedTaskNews.ts"),
   ]);
   const state = join(tmp, "app-state", manifest.id);
-  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, state, say: () => {} }), git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: () => 0, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
   const lock = readOnlyLock({ workspace: tmp, engineFolder: join(tmp, engine.running.data), state: join(state, "read-only"), projects: () => projects, git: gitOf(), say: () => {} });
   await lock.refresh();
   /** The choice as `clearing.ts` keeps it, for a branch that has none of these files yet. */

@@ -41,7 +41,8 @@ export const SessionView = (props: SessionViewProps): ReactElement => <View key=
 function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): ReactElement {
   const [kept] = useState(() => keptOf(sessionKey));
   const { answer, held, silent, off, reload, earlier } = useSession(host, sessionKey, kept);
-  const known = answer?.status === "ok" ? answer : undefined;
+  // Of a crew that works in terminals now nothing is shown, and nothing can be said to it.
+  const known = answer?.status === "ok" && !off ? answer : undefined;
   const who = sessionKey.lane === MATE_LANE ? "first mate" : "crewmate";
   const parts = useMemo(() => partsOf(host, sessionKey), [host, sessionKey]);
   const heard = useRef(onAnswer);
@@ -50,7 +51,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     if (answer) heard.current?.(answer);
   }, [answer]);
 
-  const lines = held?.lines ?? NO_LINES;
+  const lines = (off ? undefined : held?.lines) ?? NO_LINES;
   const working = known?.standing === "working";
   const settled = useMemo(() => lines.filter((line) => !waitsYet(line)), [lines]);
   const queued = useMemo(() => lines.filter(waitsYet), [lines]);
@@ -251,7 +252,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     >
       <div ref={wrap} className={styles.place}>
         <div ref={log} className={styles.log} role="log" tabIndex={0} aria-label={`The ${who}'s session`} onKeyDown={toEdges} onBlur={({ currentTarget }) => void delete currentTarget.dataset.quiet}>
-          {held && held.from > 0 && (
+          {!off && held && held.from > 0 && (
             <div className={`${styles.row} ${styles.note}`}>
               {plural(held.from, "earlier line")}
               {held.from > held.oldest && (

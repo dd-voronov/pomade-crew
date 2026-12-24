@@ -105,7 +105,7 @@ export function startCorrections(options: {
           ...(ask.hintTaskId ? { taskId: ask.hintTaskId } : {}),
         },
         text,
-        tasks.capture.originalTurnsBefore(ask.id),
+        tasks.capture.originalTurnsBefore(ask.id, settings.getFirstmateFreshSince()),
       ),
     ),
     inbox.onEnqueue((row) => {

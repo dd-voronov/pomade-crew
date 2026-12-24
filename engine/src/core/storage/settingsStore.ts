@@ -1531,6 +1531,19 @@ export class SettingsStore {
     this.set("firstmate-seat-digest", entries);
   }
 
+  /**
+   * When the Firstmate was last told to begin a new conversation: what was
+   * said before it belongs to an ended one. 0 when it never was.
+   */
+  getFirstmateFreshSince(): number {
+    const value = this.get("firstmate-fresh-since");
+    return typeof value === "number" ? value : 0;
+  }
+
+  setFirstmateFreshSince(at: number): void {
+    this.set("firstmate-fresh-since", at);
+  }
+
   /** The supervision session's rolling session file (design B). */
   getSupervisionSessionFile(): string | null {
     const value = this.get("supervision-session-file");

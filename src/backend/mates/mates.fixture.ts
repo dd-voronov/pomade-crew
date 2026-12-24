@@ -4,6 +4,7 @@
 import { HostError } from "pomade-kit/sdk";
 import { expect } from "vitest";
 
+import type { RunSummary } from "./summaryRun.ts";
 import { type Crew, crewOf, taskWorld, type TaskWorld } from "../tasks.fixture.ts";
 
 export const GROUP = "g-quiz";
@@ -16,8 +17,9 @@ export const AT = Date.UTC(2026, 11, 22, 9);
 type Said = { text: string; at: string | null } | null;
 
 /** `sessions` is what the Agents app says of a session, by its id. */
-export async function mateWorld({ restMs, sessions = {} }: { restMs?: number; sessions?: Record<string, { provider: string; transcript: string }> } = {}) {
+export async function mateWorld({ summarize, sessions = {} }: { summarize?: RunSummary; sessions?: Record<string, { provider: string; transcript: string }> } = {}) {
   let said: Said = null;
+  let clock = AT;
   const world: TaskWorld = await taskWorld({
     groups: [
       { id: GROUP, name: "Study" },
@@ -42,7 +44,7 @@ export async function mateWorld({ restMs, sessions = {} }: { restMs?: number; se
   let crew: Crew;
   /** A run of Crew's backend in this run of Pomade. */
   const open = async (run: string): Promise<Crew> => {
-    crew = crewOf(world, () => AT, { gatherMs: GATHER_MS, workLastsMs: WORK_LASTS_MS, ...(restMs === undefined ? {} : { restMs }) });
+    crew = crewOf(world, () => clock, { gatherMs: GATHER_MS, workLastsMs: WORK_LASTS_MS, ...(summarize ? { summarize } : {}) });
     const { mates } = crew;
     mates.pomadeRuns(run);
     await crew.groups.follow();
@@ -60,6 +62,7 @@ export async function mateWorld({ restMs, sessions = {} }: { restMs?: number; se
       return crew;
     },
     open,
+    later: (ms: number) => (clock += ms),
     mateTab,
     say: (text: string, at: number) => (said = { text, at: new Date(at).toISOString() }),
     prompts: () => fake.openedAgentTabs.flatMap((opened) => ("prompt" in opened ? [opened.prompt] : [])),

@@ -67,9 +67,10 @@ export function agentSessions({
   tasks,
   firstmate,
   crewLive,
+  settings,
 }: Pick<
   Services,
-  "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive"
+  "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
 >): EngineSessions {
   const tails = new TranscriptTails();
   const built = new Map<string, CrewTranscript>();
@@ -83,7 +84,8 @@ export function agentSessions({
   const ids = (): string[] => files().map(conversationOf);
   const present = (): string | undefined => {
     const file = firstmate.sessionFile();
-    return file ? conversationOf(file) : undefined;
+    // Until its next turn opens it again, only the record says which one goes on.
+    return file ? conversationOf(file) : (settings.getFirstmateClaudeSession() ?? undefined);
   };
   // The reader asks nothing of a task but its id, which here is the session's.
   const asTask = (id: string): TaskRecord => ({ id }) as TaskRecord;
@@ -165,6 +167,7 @@ export function agentSessions({
       return ids().includes(session) ? { lane: FIRSTMATE_SESSION_ID, past: session } : undefined;
     },
     mate: {
+      present,
       past: () =>
         ids()
           .filter((id) => id !== present())

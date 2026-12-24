@@ -7,6 +7,7 @@ import { APP_ID } from "../../../src/app.ts";
 import type { Engines } from "../../../src/backend/engine/engines.ts";
 import { crewScreens } from "../../../src/backend/engine/screens.ts";
 import { terminalsCrew } from "../../../src/backend/engine/terminalsCrew.ts";
+import { mateStates } from "../../../src/backend/mates/mateState.ts";
 import { gitOf } from "../../../src/backend/git.ts";
 import { home, say, workspace } from "./place.ts";
 
@@ -20,7 +21,8 @@ export function screensOf(engines: Pick<Engines, "running">): { ask: <T>(method:
     git: gitOf(),
     host: () => undefined,
     running: engines.running,
-    terminals: terminalsCrew({ workspace, state, say }),
+    terminals: terminalsCrew({ workspace, mates: mateStates(state, say) }),
+    endedAt: () => 0,
     account: { read: () => Promise.resolve({ ...signedIn, limits: [] }), tryAgain: () => {} },
     say,
   });

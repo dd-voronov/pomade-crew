@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { APP_ID } from "../../app";
 import { SESSION_CHANGED, type SessionAnswer, type SessionKey } from "../../engine/sessionApi";
 import { isSilent } from "../core/backend";
+import { onBackendStart } from "../core/backendStarts";
 import { inBackground } from "../core/log";
 import { type HeldLines, linesAfter, withEarlier } from "./heldLines";
 import { type Kept, nameOf } from "./kept";
@@ -100,6 +101,8 @@ export function useSession(host: HostClient, key: SessionKey, kept: Kept): Sessi
       if (current && nameOf(payload as SessionKey) === name) ask();
     });
     inBackground(hears, "a session’s changes are not heard");
+    const starts = onBackendStart(host, ask);
+    inBackground(starts.heard, "a start of the background part is not heard");
     const unlook = host.onVisibilityChange((visible) => {
       shown = visible;
       if (visible) ask();
@@ -115,6 +118,7 @@ export function useSession(host: HostClient, key: SessionKey, kept: Kept): Sessi
     return () => {
       current = false;
       clearTimeout(timer);
+      starts.off();
       unlook();
       hears.then((heard) => heard.close()).catch(() => undefined);
     };

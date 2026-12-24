@@ -26,6 +26,7 @@ import {
 import { APP_ID } from "../../app";
 import { ENGINE_METHODS } from "../../engine/api";
 import { type PutBackAnswer, WORK_METHODS } from "../../engine/workApi";
+import { onBackendStart } from "./backendStarts";
 
 /** `silent`: the backend has not answered for a while; asking goes on. */
 export type Loaded<T> = { status: "loading" | "silent" } | { status: "ready"; value: T };
@@ -77,7 +78,7 @@ export const openAgent = (host: HostClient, projectId: string, cardId: string): 
 
 /**
  * What `load` answers, read again after each change of cards `concerns` picks, each change of an agent's tab
- * `tabConcerns` picks, each of Crew's events in `also`, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
+ * `tabConcerns` picks, each of Crew's events in `also`, each start of the backend, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
  */
 export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean, tabConcerns?: (change: AgentTabChangedPayload) => boolean, also: readonly string[] = NO_EVENTS): { loaded: Loaded<T>; reload: () => void } {
   const [state, setState] = useState<{ load: () => Promise<T>; loaded: Loaded<T> }>();
@@ -118,6 +119,7 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
     };
 
     askNow.current = ask;
+    const starts = onBackendStart(host, ask);
     const subscriptions = [
       host.events.subscribe(`${APP_ID}:${CARDS_CHANGED}`, (payload) => {
         if (current && concerns(payload as CardsChanged)) ask();
@@ -136,13 +138,14 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
       ),
     ];
     // The first read starts once changes are heard, so none falls between the two.
-    Promise.all(subscriptions).then(ask, (error: unknown) => {
+    Promise.all([starts.heard, ...subscriptions]).then(ask, (error: unknown) => {
       console.error("Crew: changes are not heard", error);
       ask();
     });
     return () => {
       current = false;
       clearTimeout(timer);
+      starts.off();
       for (const subscription of subscriptions) subscription.then((heard) => heard.close()).catch(() => undefined);
     };
   }, [host, load, concerns, tabConcerns, also]);

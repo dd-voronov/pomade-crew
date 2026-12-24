@@ -50,6 +50,19 @@ describe("TaskService capture", () => {
     expect(tasks.capture.asksAbove("t1").map((ask) => ask.id)).toEqual(["askC", "askB", "askA"]);
   });
 
+  it("reads no message from before a fresh start as what was said before this one", () => {
+    const { tasks, tick } = setup();
+    for (const id of ["ended", "goes-on", "now"]) {
+      tasks.capture.openAsk({ id, text: id, captainText: id });
+      tick();
+    }
+    const fresh = tasks.capture.getAsk("goes-on")?.at;
+    const before = (since?: number) =>
+      [...tasks.capture.originalTurnsBefore("now", since)].map(({ text }) => text);
+    expect(before()).toEqual(["goes-on", "ended"]);
+    expect(before(fresh)).toEqual(["goes-on"]);
+  });
+
   it("opens an ask, attaches it once per task with an ask event, and closes it", () => {
     const { tasks, tick } = setup();
     seedTask(tasks, { id: "t1", title: "Add pagination", status: "running" });

@@ -12,6 +12,8 @@ import type { EngineTaskWhole } from "./taskShapes.ts";
 export const NO_CARDS: Engine["cards"] = { closed: () => [], whole: () => undefined, taskOf: () => undefined };
 export const NO_RECORDS: Engine["records"] = { tasks: () => [], task: () => undefined, cards: () => [], onChange: () => () => {} };
 
+export const NOBODY: ReturnType<Engine["holding"]> = { turns: [], commands: [], merging: [], firstmate: false };
+
 /** A quarter past nine. */
 export const AT = 1_790_000_000_000;
 const OFFERS = ["5b1c0f7e-93d2-4c11-8a55-0b7a3c1d9e01", "a07de8c4-11f0-4b6e-9d0e-6f1f7a2b4c02", "0c44b2d9-7e3a-4f58-b1c7-2d9e8f6a5b03", "f3a91e60-28bd-4d97-a6c2-9b8d7e6f5a04", "71d5c8ab-4f02-4e3b-8c91-3a2b1c0d9f05", "4e8a7d16-b3c5-4f29-9a60-1c2d3e4f5a06"] as const;
@@ -164,7 +166,9 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
           taskOf: (id) => fake.tasks[id],
         },
         records: NO_RECORDS,
-        sessions: NO_SESSIONS,
+        holding: () => NOBODY,
+        // Its first mate is in a conversation.
+        sessions: { ...NO_SESSIONS, mate: { ...NO_SESSIONS.mate, present: () => "own-1" } },
       },
       waiting: () => fake.waiting,
       projectOf: (repoId) => ({ "r-shop": "p-shop", "r-quiz": "p-quiz" })[repoId],

@@ -787,8 +787,8 @@ export class TaskCapture {
     return this.writer.asks.onCaptainInput(listener);
   }
 
-  originalTurnsBefore(id: string) {
-    return this.writer.asks.originalTurnsBefore(id);
+  originalTurnsBefore(id: string, since?: number) {
+    return this.writer.asks.originalTurnsBefore(id, since);
   }
 
   /** The private original caption, including known empty captions; no history inference. */

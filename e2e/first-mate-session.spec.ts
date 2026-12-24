@@ -272,7 +272,7 @@ test("the Owner's words to a crewmate wait for the first mate's next turn, and i
   for (const words of ["Make it red.", "Crew put the wording the card shows into the group's document.", "Go on"]) expect(sent).toContain(words);
 });
 
-test("Start fresh goes on from the summary of the conversation before it, which stays to read, and the crew's reports reach the new one", async ({ crew }, info) => {
+test("Start fresh ends the conversation, which stays to read, and the next message begins a clean one that hears of the crew", async ({ crew }, info) => {
   test.slow();
   const screen = await screenOf(crew);
   const agreed = "We release only on Thursdays.";
@@ -290,7 +290,7 @@ test("Start fresh goes on from the summary of the conversation before it, which 
   const actions = screen.getByRole("button", { name: "First mate actions" });
   const item = (name: RegExp) => screen.getByRole("menuitem", { name });
   await actions.click();
-  await expect(screen.getByRole("menuitem")).toHaveText(["Past conversations", "Start freshA new conversation from a summary. The crew keeps working."]);
+  await expect(screen.getByRole("menuitem")).toHaveText(["Past conversations", "Start freshA new, clean conversation. The crew keeps working."]);
   await crew.page.screenshot({ path: info.outputPath("menu.png") });
   await item(/^Past conversations/).click();
   const popup = screen.getByRole("region", { name: "Past conversations: Study" });
@@ -298,32 +298,24 @@ test("Start fresh goes on from the summary of the conversation before it, which 
   await crew.page.keyboard.press("Escape");
   await actions.click();
   await item(/^Start fresh/).click();
-  await expect.poll(() => textsTo(crew, old)).toEqual(["/compact"]);
-  crew.fake.updateAgentTab(old, { state: "working" });
-  await expect(screen.getByText("writing a summary for a new conversation")).toBeVisible();
-  await crew.page.screenshot({ path: info.outputPath("writing.png") });
-
-  // The hooks of the old conversation's agent; the same ones of another session in the folder change nothing.
-  expect((await crew.fold("before", old, {})).stdout).toContain("1. The captain's live asks");
-  expect(await crew.fold("before", crewmate.tabId, {})).toMatchObject({ exitCode: 0, stdout: "" });
-  expect((await crew.fold("after", old, {})).stdout).toContain("GROUP.md");
-  await does(crew.fold("done", old, { compact_summary: `<summary>4. The captain's rulings: "${agreed}"</summary>` }));
-  const fresh = await mateTabOf(crew, GROUP.id, old);
-  crew.fake.updateAgentTab(old, { state: "idle" });
-  const opened = crew.fake.openedAgentTabs.at(-1);
-  expect(opened && "prompt" in opened ? opened.prompt : "").toMatch(/^You are the first mate[\s\S]*\[fm-op\] summary\n[\s\S]*We release only on Thursdays\.[\s\S]*project_scopes/);
-  crew.fake.updateAgentTab(fresh, { sessionId: "m-2", state: "working" }, "first");
-  crew.says("I wrote a summary and started a new conversation from it.");
-  crew.fake.updateAgentTab(fresh, { state: "idle" });
-  await expect(screen.getByText("I wrote a summary and started a new conversation from it.")).toBeVisible();
+  await expect(screen.getByText("starts with your first message")).toBeVisible();
+  await expect(screen.getByText(agreed)).toHaveCount(0);
   await expect.poll(() => crew.fake.agentTabs.some(({ tabId }) => tabId === old)).toBe(false);
+  await crew.page.screenshot({ path: info.outputPath("clean.png") });
 
-  // The crew went on, and its report reaches the new one.
+  // The crew went on. Its report waits for the Owner, and reaches the new one.
   await does(crew.task(["report", "--text", "The timer ticks."], crewmate.tabId));
   crew.fake.updateAgentTab(crewmate.tabId, { state: "idle" });
-  await expect.poll(() => textsTo(crew, fresh), { timeout: WAKE_MS }).toHaveLength(1);
-  expect(textsTo(crew, fresh)[0]).toContain("The timer ticks.");
-  expect(textsTo(crew, old)).toHaveLength(1);
+  await tell(screen, "What is new?");
+  const fresh = await mateTabOf(crew, GROUP.id, old);
+  const opened = crew.fake.openedAgentTabs.at(-1);
+  const { prompt } = opened as { prompt: string };
+  expect(prompt).toMatch(/^You are the first mate[\s\S]*project_scopes[\s\S]*What is new\?/);
+  expect(prompt).not.toContain(agreed);
+  crew.fake.updateAgentTab(fresh, { sessionId: "m-2", state: "working" }, "first");
+  crew.fake.updateAgentTab(fresh, { state: "idle" });
+  await expect.poll(() => [prompt, ...textsTo(crew, fresh)].join("\n"), { timeout: WAKE_MS }).toContain("The timer ticks.");
+  expect(textsTo(crew, old)).toEqual([]);
 
   await actions.click();
   await item(/^Past conversations/).click();

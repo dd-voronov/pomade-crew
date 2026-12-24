@@ -1214,6 +1214,13 @@ export class CrewFacts {
       .map((task) => this.core.options.tasks.get(task.id)?.deviceId ?? null);
   }
 
+  /** The tasks `clientWorkDevices` counts, by id. */
+  clientWorkTasks(): string[] {
+    return [...this.core.tasks.values()]
+      .filter((task) => task.session && (task.clientJobs ?? 0) > 0)
+      .map(({ id }) => id);
+  }
+
   /** When the crewmate's running turn began; null while none runs (the Crewmate tab's clock). */
   turnStartedAt(taskId: string): number | null {
     const task = this.core.tasks.get(taskId);

@@ -16,7 +16,7 @@ const OFF = "Nothing was changed. The crew works in Crew's own sessions now, and
 export const TERMINALS_OFF = {
   other: `${OFF} No agent in a terminal steers it: the captain does, on Crew's screens.`,
   crewmate: (key: string): string => `${OFF} ${key}, its branch and its cards are kept as they are, and go on when the captain switches back. Say in this terminal where you stopped, and end your turn.`,
-  mate: `${OFF} Your tasks, your cards and this conversation are kept as they are, and go on when the captain switches back. End your turn.`,
+  mate: `${OFF} This conversation has ended and is put away. The tasks and the cards of the group are kept as they are, for the first mate there is when the captain switches back. End your turn.`,
 } as const;
 
 /** The calls whose answer has no refusal of its own. */

@@ -8,62 +8,64 @@ import { useSaved } from "../core/useSaved";
 import { useSessions } from "../core/useSessions";
 import { SKILL_TITLE, SkillWords } from "../SkillWords";
 import { CrewmateAgents } from "./CrewmateAgents";
+import { HowCrewRuns } from "./HowCrewRuns";
 import { ModelLevels } from "./ModelLevels";
 import { Runbooks } from "./Runbooks";
 import styles from "./SettingsPage.module.css";
 import { SignIn } from "./SignIn";
-import { useAccount } from "./useAccount";
+import { type Account, useAccount } from "./useAccount";
 import { useCrewLogin } from "./useCrewLogin";
 import { useProjectRoster } from "./useProjectRoster";
+import { useSwitch } from "./useSwitch";
 
 const NAMES: Record<CardWidth, string> = { 560: "Regular, 560 px", 800: "Wide, 800 px" };
-
-/** Crew's settings, in its tab. */
-export function SettingsPage({ host }: { host: HostClient }): ReactElement {
-  const sessions = useSessions(host);
-  if (sessions === "own") return <OwnSettings host={host} />;
-  return (
-    <main className={styles.page}>
-      <header className={styles.head}>
-        <h1>Crew settings</h1>
-      </header>
-      <div className={styles.body}>{sessions && <TerminalSettings host={host} />}</div>
-    </main>
-  );
-}
 
 const PAGES = [
   ["general", "General"],
   ["runbooks", "Runbooks"],
 ] as const;
 
-/** Of a crew that works in its own sessions. */
-function OwnSettings({ host }: { host: HostClient }): ReactElement {
-  const [shown, setShown] = useState<(typeof PAGES)[number][0]>("general");
+/** Crew's settings, in its tab: one page for both ways the crew works, as the switch between them is made on it. */
+export function SettingsPage({ host }: { host: HostClient }): ReactElement {
+  const sessions = useSessions(host);
+  const isOwn = sessions === "own";
+  const way = useSwitch(host, sessions);
+  const account = useAccount(host, isOwn);
+  const [picked, setPicked] = useState<(typeof PAGES)[number][0]>("general");
+  const shown = isOwn ? picked : "general";
   return (
     <main className={styles.page}>
       <header className={styles.head}>
         <h1>Crew settings</h1>
-        <div className={styles.pages}>
-          {PAGES.map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={shown === id} onClick={() => setShown(id)}>
-              {name}
-            </button>
-          ))}
-        </div>
+        {isOwn && (
+          <div className={styles.pages}>
+            {PAGES.map(([id, name]) => (
+              <button key={id} type="button" aria-pressed={shown === id} onClick={() => setPicked(id)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
       {/* Each page begins at its top. */}
       <div key={shown} className={styles.body}>
-        {shown === "general" ? <OwnGeneral host={host} /> : <Runbooks host={host} />}
+        {shown === "runbooks" && <Runbooks host={host} />}
+        {/* What waits on the other way is one line more: nothing is shown before it is known, so nothing moves. */}
+        {shown === "general" && sessions && way.asked && (
+          <>
+            <HowCrewRuns on={sessions} way={way} signedIn={account.state && account.state.login.status !== "signed-out"} />
+            {isOwn ? <OwnGeneral host={host} account={account} /> : <TerminalSettings host={host} />}
+          </>
+        )}
       </div>
     </main>
   );
 }
 
-function OwnGeneral({ host }: { host: HostClient }): ReactElement | null {
+/** Of a crew that works in its own sessions. */
+function OwnGeneral({ host, account }: { host: HostClient; account: Account }): ReactElement | null {
   const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
   const [savedMate, saveMate] = useSaved<JsonValue>(host, FIRST_MATE_MODEL_KEY);
-  const account = useAccount(host);
   const roster = useProjectRoster(host);
   const login = useCrewLogin(host, account.state, roster);
   // How tall the sign-in is comes with its answer: what stands below waits, so nothing moves.

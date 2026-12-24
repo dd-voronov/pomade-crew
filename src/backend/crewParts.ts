@@ -17,7 +17,7 @@ import { ownerOfProject } from "./caller.ts";
 import { type CardTasks, changeOf } from "./cardService.ts";
 import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
 import { crewmateCards } from "./crewmateCards.ts";
-import { crewmateHolds } from "./crewmateHolds.ts";
+import { type CrewmateHolds, crewmateHolds } from "./crewmateHolds.ts";
 import { type CrewmateStates, crewmateStates } from "./crewmateStates.ts";
 import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
 import { type CrewmateTurns, crewmateTurns } from "./crewmateTurns.ts";
@@ -56,6 +56,8 @@ import { mateSettings } from "./mateSettings.ts";
 import { type NewProjects, newProjects } from "./newProjects.ts";
 import { mateFacts } from "./mates/mateFacts.ts";
 import { type Mates, mates as groupMates } from "./mates/mates.ts";
+import { type Shelf, shelf } from "./mates/shelf.ts";
+import type { RunSummary } from "./mates/summaryRun.ts";
 import { accessOf } from "./projectAccess.ts";
 import { whoCalls, type WhoCalls } from "./whoCalls.ts";
 import { groupNews } from "./groupNews.ts";
@@ -86,8 +88,8 @@ export type CrewPartsOptions = {
   gatherMs?: number;
   /** How long a merge under a direction is waited for before its call is answered. */
   landWaitMs?: number;
-  /** How long one that was asked for a summary rests without it before Crew takes it that none comes. */
-  restMs?: number;
+  /** Makes the summaries of first mates' conversations that ended; without it there are none. */
+  summarize?: RunSummary;
   /** How long an agent that was held or cut off works before it counts as going on (`lastingWork.ts`). */
   workLastsMs?: number;
   /** When the Agents app is told of the crew's sessions, and when again (`provider/reports.ts`). */
@@ -113,6 +115,8 @@ export type CrewParts = {
   news: KeptTexts;
   /** The groups' first mates: their sessions, and all that goes to them. */
   mates: Mates;
+  /** Their conversations that ended. */
+  shelf: Shelf;
   /** Gives the tabs of both their titles again. */
   names: TabNames;
   /** Who makes a call on tasks. */
@@ -131,6 +135,7 @@ export type CrewParts = {
   mergeCards: MergeCards;
   landings: TaskLandings;
   steering: SteerCrewmates;
+  holds: CrewmateHolds;
   starts: Starts;
   crewmateCalls: CrewmateCalls;
   firstMateCalls: FirstMateCalls;
@@ -151,7 +156,7 @@ export type CrewParts = {
 };
 
 export function crewParts(options: CrewPartsOptions): CrewParts {
-  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, restMs, workLastsMs, reportsPace, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
+  const { files, index, store, state, workspace, git, host, changed, closed, say, beforeMergeCard, beforeMerge, pullRequests, groupsChanged = () => {}, matesChanged = () => {}, gatherMs, landWaitMs, summarize, workLastsMs, reportsPace, directionsChanged = () => {}, taskChanged = () => {}, now = Date.now } = options;
   const agentTabs = (): HostClient["agentTabs"] | undefined => host()?.agentTabs;
   const sessions = memberSessions({ state, say });
   const crewmates = crewmateTabs({ files, index, sessions, now });
@@ -291,11 +296,18 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   const group = async (groupId: string) => (await groups.list()).groups.find(({ id }) => id === groupId);
   const documents = groupDocuments(workspace);
   const tabs = async (): Promise<readonly AgentTabInfo[]> => (await agentTabs()?.list()) ?? [];
+  const nameOf = async (groupId: string): Promise<string | undefined> => (await group(groupId))?.name;
+  const crewShown = (): void => {
+    matesChanged();
+    reports.look();
+  };
+  const ended = shelf({ state, workspace, host, nameOf, summarize, changed: crewShown, left: (groupId, sessionId) => sessions.left(firstMateOf(groupId), sessionId), say, now });
   const mates: Mates = groupMates({
     state,
+    shelf: ended,
     workspace,
     host,
-    nameOf: async (groupId) => (await group(groupId))?.name,
+    nameOf,
     factsOf: mateFacts({
       workspace,
       files,
@@ -312,12 +324,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       now,
     }),
     left: (groupId, sessionId) => sessions.left(firstMateOf(groupId), sessionId),
-    changed() {
-      matesChanged();
-      reports.look();
-    },
+    changed: crewShown,
     ...(gatherMs !== undefined ? { gatherMs } : {}),
-    ...(restMs !== undefined ? { restMs } : {}),
     ...(workLastsMs !== undefined ? { workLastsMs } : {}),
     answerChanged: (path) => changed(changeOf([path])),
     say,
@@ -410,6 +418,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     messages,
     news,
     mates,
+    shelf: ended,
     names,
     callers,
     ownerActed,
@@ -422,6 +431,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     mergeCards: merge,
     landings,
     steering,
+    holds,
     starts,
     firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit: callers.admit, workspace, git, host, say, now }),
     queued,
@@ -495,6 +505,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       messages.stop();
       news.stop();
       mates.stop();
+      ended.stop();
       reports.stop();
       projects.stop();
       starts.stop();

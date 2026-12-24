@@ -28,6 +28,8 @@ export type GroupHold = RestartHold & {
   /** The Owner's Pause and Stop: one lane, or without one the group's. False when there is no such lane. */
   halt: (as: LaneHeld, lane?: string) => boolean;
   waiting: () => WaitingLane[];
+  /** Every lane is held, whatever it is, or no longer is: Crew looks whether it may end. None of this is kept. */
+  freeze: (isFrozen: boolean) => void;
 };
 
 const heldOf = (value: unknown): LaneHeld | undefined => (value === "paused" || value === "stopped" ? value : undefined);
@@ -53,6 +55,7 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
   let group: LaneHeld | undefined;
   /** The lanes there were when the group was held; any other is work filed since. */
   let known = new Set<string>();
+  let frozen = false;
   let engine: Parameters<RestartHold["attach"]>[0] | undefined;
 
   const save = (): void => {
@@ -91,7 +94,7 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
       known = new Set(lanes);
       save();
     },
-    holds: (lane) => waitOf(lane) !== undefined,
+    holds: (lane) => frozen || waitOf(lane) !== undefined,
     heldAs: (lane) => waitOf(lane)?.as,
     release,
     attach: (given) => void (engine = given),
@@ -126,5 +129,6 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
       return true;
     },
     waiting: () => engine?.waiting() ?? [],
+    freeze: (isFrozen) => void (frozen = isFrozen),
   };
 }

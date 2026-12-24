@@ -11,7 +11,7 @@ import { FIRST_MATE } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
 
 /** What is read of `inf:conversation:last-turn`. */
-export type EngineRound = { you: string; words?: string; reply: { text: string; problem?: boolean; words?: string } | null; takenBack?: true };
+export type EngineRound = { you: string; words?: string; reply: { text: string; problem?: boolean; words?: string } | null; takenBack?: true; sentAt?: number };
 export type EngineLastTurn = EngineRound & { previous?: EngineRound | null };
 
 /** The most the engine takes in one message (`CONVERSE_TEXT_MAX_CHARS`). */
@@ -22,11 +22,13 @@ export type MateMethodsOptions = {
   running: () => readonly RunningGroup[];
   /** What keeps every session from its work, in a few words. */
   hindrance: () => string | undefined;
+  /** When the group's last conversation with its first mate ended, 0 while there was none. */
+  endedAt: (groupId: string) => number;
 };
 
 const linesOf = ({ you, words, reply }: EngineRound): MateLine[] => [{ who: "you", text: words ?? you }, ...(reply ? [{ who: "mate" as const, text: reply.words ?? reply.text }] : [])];
 
-export function mateMethods({ running, hindrance }: MateMethodsOptions): Record<string, ApiHandler> {
+export function mateMethods({ running, hindrance, endedAt }: MateMethodsOptions): Record<string, ApiHandler> {
   const groupOf = (groupId: string): RunningGroup | undefined => running().find(({ group }) => group.id === groupId);
 
   const doingOf = ({ held, crashed }: { held?: string; crashed?: boolean }, busy: boolean, crewmates: number, isNew: boolean): string => {
@@ -36,8 +38,8 @@ export function mateMethods({ running, hindrance }: MateMethodsOptions): Record<
     const hinders = hindrance();
     if (hinders !== undefined) return hinders;
     if (busy) return "working";
-    if (crewmates > 0) return "watching the crew";
-    return isNew ? "starts with your first message" : "idle";
+    if (isNew) return "starts with your first message";
+    return crewmates > 0 ? "watching the crew" : "idle";
   };
 
   const read = async (groupId: string): Promise<MateAnswer> => {
@@ -45,11 +47,13 @@ export function mateMethods({ running, hindrance }: MateMethodsOptions): Record<
     if (!group) return { doing: "starting", own: true, exchange: [] };
     const { engine } = group;
     const [turn, state] = await Promise.all([engine.ask("inf:conversation:last-turn", []) as Promise<EngineLastTurn | null>, engine.ask("inf:conversation:state", []) as Promise<{ busy: boolean }>]);
-    const waits = group.waiting().find(({ lane }) => lane === FIRST_MATE);
+    // What a new one waits for is the Owner's first message, and nothing of it was cut off.
+    const isNew = engine.sessions.mate.present() === undefined;
+    const waits = isNew ? undefined : group.waiting().find(({ lane }) => lane === FIRST_MATE);
     const crewmates = ((await engine.ask("inf:tasks:board", [])) as { tasks: { status: string; activity: string | null }[] }).tasks.filter(({ status, activity }) => status === "active" && (activity === "running" || activity === "starting")).length;
-    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter(({ takenBack }) => !takenBack) : [];
+    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter(({ takenBack, sentAt = Number.POSITIVE_INFINITY }) => !takenBack && sentAt >= endedAt(groupId)) : [];
     return {
-      doing: doingOf(waits ?? {}, state.busy, crewmates, turn === null),
+      doing: doingOf(waits ?? {}, state.busy, crewmates, turn === null || isNew),
       ...(waits && waits.held === undefined ? { cutOff: true } : {}),
       own: true,
       exchange: rounds.flatMap(linesOf),

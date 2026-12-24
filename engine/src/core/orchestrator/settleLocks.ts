@@ -24,6 +24,13 @@ export class SettleLocks {
     return this.leases.get(taskId)?.label;
   }
 
+  /** The tasks whose merge is under way; one that waits for its crewmate's turn to end is not yet. */
+  merging(): string[] {
+    return [...this.leases]
+      .filter(([, { label, phase }]) => (label === "merge-pr" || label === "land") && phase !== "waiting")
+      .map(([taskId]) => taskId);
+  }
+
   /** Take the task's one settle; the caller has read that nothing holds it. */
   claim(taskId: string, label: string): SettleLease {
     if (this.leases.has(taskId)) throw new Error(`Task ${taskId} is already being settled.`);

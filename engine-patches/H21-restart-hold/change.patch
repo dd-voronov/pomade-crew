@@ -1027,6 +1027,47 @@ index f4764c265cc126a418e6ea9e6d07803cc3abeab0..61f3fa822a3c1f02e7e0ba605fd6b815
    /**
     * At boot: contract 4.66's unversioned kept click names no approved head,
     * so it is retired and said, never carried forward; every standing
+diff --git a/src/core/orchestrator/mergeCardActions.ts b/src/core/orchestrator/mergeCardActions.ts
+index 2d37107e0b81664bed65679d777a67b2c92d14d3..cc18a8ca3518ee0efcf6c1ff1ed094fd33747fc5 100644
+--- a/src/core/orchestrator/mergeCardActions.ts
++++ b/src/core/orchestrator/mergeCardActions.ts
+@@ -17,6 +17,7 @@ import { offersReviewDraft } from "@shared/pullReview";
+ import { opensPullRequest } from "@shared/repos";
+ import type { Rigor } from "@shared/rigor";
+ import { MERGE_WORDS, mergeWordsFor, REVIEW_CAREFULLY_WORDS } from "@shared/vocabulary";
++import type { CardResolution } from "../storage/cardStore";
+ import { currentChange } from "../storage/changeProjection";
+ import { TaskGraphRefusal } from "../tasks/taskGraph";
+ import { TaskService } from "../tasks/taskService";
+@@ -432,6 +433,28 @@ export class MergeCardActions {
+     }
+   }
+ 
++  /**
++   * After a restart: the reviews the captain chose on a merge card whose
++   * start the app was cut in, for one task or for all. The care is on the
++   * record before the review exists, so its lack since the choice is the
++   * fact that it never began. A lane that is held keeps its own until it is let go.
++   */
++  startCutReviews(only?: string): void {
++    const { tasks, cardStore } = this.core.options;
++    for (const { id } of only === undefined ? tasks.listLive() : [{ id: only }]) {
++      const record = tasks.get(id);
++      if (!record || TaskService.isClosed(record) || this.core.facts.ownerHold(id)) continue;
++      if (tasks.policiesOf(record)?.rigor.value !== "reviewed") continue;
++      const careOf = ({ card, offer, action }: CardResolution) =>
++        (offer?.actions ?? card.actions).find((entry) => entry.id === action && entry.care);
++      const [chosen] = cardStore.resolvedSince(0, 1, (each) => careOf(each) !== undefined, id);
++      const since = chosen?.resolvedAt ?? 0;
++      const reviews = tasks.graph.children(id).filter((child) => child.shape?.kind === "review");
++      if (!chosen || reviews.some((review) => review.createdAt >= since)) continue;
++      void this.reviewFromCard(chosen.card, id, careOf(chosen)?.label ?? REVIEW_CAREFULLY_WORDS);
++    }
++  }
++
+   /**
+    * The builder hears what its card's Review carefully press started, on its
+    * durable lane: guidance its next or running turn reads, never a turn of
 diff --git a/src/core/orchestrator/requestedStarts.ts b/src/core/orchestrator/requestedStarts.ts
 index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..19f2e2e575a96d83ffcb7f63c770dab236f5de46 100644
 --- a/src/core/orchestrator/requestedStarts.ts
@@ -1051,10 +1092,10 @@ index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..19f2e2e575a96d83ffcb7f63c770dab2
          audience === "captain" ? undefined : this.core.hostOps.backlogStartRefusal(record, handle);
 diff --git a/src/core/orchestrator/restartHold.test.ts b/src/core/orchestrator/restartHold.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..63d18e99c5d2bcdd619eb1c8d69e8aaf3cef296f
+index 0000000000000000000000000000000000000000..00a4d50635b133ca5fa9b3bdae6b2829c2ea124a
 --- /dev/null
 +++ b/src/core/orchestrator/restartHold.test.ts
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,406 @@
 +/**
 + * What a restart holds until the captain goes on with it
 + * (`HostCapabilities.restartHold`, src/core/restartHold.ts): each case leaves
@@ -1075,6 +1116,7 @@ index 0000000000000000000000000000000000000000..63d18e99c5d2bcdd619eb1c8d69e8aaf
 +import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 +import { heldSteerText } from "../pi/crewTools";
 +import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
++import type { CardStore } from "../storage/cardStore";
 +import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 +import { TaskService } from "../tasks/taskService";
 +import { createChangeDelivery } from "./changeDelivery";
@@ -1117,7 +1159,7 @@ index 0000000000000000000000000000000000000000..63d18e99c5d2bcdd619eb1c8d69e8aaf
 +async function restarted(options: {
 +  keeps: "all" | "none" | "no host's word";
 +  crashes?: number;
-+  before?: (tasks: TaskService) => void;
++  before?: (tasks: TaskService, cards: CardStore) => void;
 +  /** Nothing passes after the start: the cut turns' rows are still in the grace of their last attempt. */
 +  soon?: true;
 +}) {
@@ -1131,7 +1173,7 @@ index 0000000000000000000000000000000000000000..63d18e99c5d2bcdd619eb1c8d69e8aaf
 +    ids.push(taskId);
 +    await settle();
 +  }
-+  options.before?.(first.tasks);
++  options.before?.(first.tasks, first.cardStore);
 +  let running = first.supervisor;
 +  let mates: FakeCrewmate[] = [];
 +  let host = hostHold("none");
@@ -1403,6 +1445,63 @@ index 0000000000000000000000000000000000000000..63d18e99c5d2bcdd619eb1c8d69e8aaf
 +  await vi.waitFor(() => expect(h.forge.merges).toEqual([REPAIRED]));
 +  await supervisor.disposeAll();
 +});
++
++/** The captain chose Review carefully on a merge card, and the app was cut before the review existed. */
++function reviewChosen(tasks: TaskService, cards: CardStore): void {
++  const publish = tasks.list().find(({ title }) => title === "Publish");
++  if (!publish) throw new Error("Publish is not there");
++  cards.upsert({
++    id: "merge-publish",
++    author: "crewmate",
++    priority: 50,
++    meta: "",
++    status: "ready",
++    title: "Publish",
++    body: "<p>It is ready.</p>",
++    taskId: publish.id,
++    createdAt: clock.now,
++    actions: [{ id: "review-carefully", label: "Review carefully", care: "reviewed" }],
++  });
++  cards.resolve("merge-publish", "review-carefully");
++  tasks.updateFields(publish.id, { policies: { rigor: "reviewed" } }, "captain");
++}
++
++it("starts the review the captain chose and the app was cut in, once they go on", async () => {
++  const at = await restarted({ keeps: "all", before: reviewChosen });
++  const commissioned = vi.spyOn(at.supervisor.intake, "commissionReview");
++  commissioned.mockImplementation(async (_brief, builder) => {
++    const review = at.tasks.create({
++      id: "review-1",
++      repoId: null,
++      title: "Review: Publish",
++      kind: "work",
++      parentId: builder,
++      shape: { kind: "review" },
++      prompt: "Review it",
++    });
++    return { taskId: review.id, review: { head: "a".repeat(40) } } as never;
++  });
++  at.host.goOn(at.measure);
++  await settle();
++  expect(commissioned).not.toHaveBeenCalled();
++  at.host.goOn(at.publish);
++  await settle();
++  expect(commissioned.mock.calls.map(([, builder]) => builder)).toEqual([at.publish]);
++  // It is there now: another Continue starts no second one.
++  at.host.goOn();
++  await settle();
++  expect(commissioned).toHaveBeenCalledTimes(1);
++  await at.supervisor.disposeAll();
++});
++
++it("starts a cut review by itself where nothing is held, and says what stops it", async () => {
++  const at = await restarted({ keeps: "none", before: reviewChosen });
++  // The work has no repository here, so the review can't be made, and the first mate hears it.
++  expect(at.notifyOp.mock.calls.map(([wake]) => wake.facts)).toContainEqual(
++    expect.objectContaining({ kind: "card-action-undone", undone: "start-review" }),
++  );
++  await at.supervisor.disposeAll();
++});
 diff --git a/src/core/orchestrator/scheduler.test.ts b/src/core/orchestrator/scheduler.test.ts
 index 941af28f7d856aba2a19178417c8c66a508b3c77..0d5005420a3ada048900f5106c79dfd249886697 100644
 --- a/src/core/orchestrator/scheduler.test.ts
@@ -1655,10 +1754,10 @@ index 0000000000000000000000000000000000000000..508cc29483bdb4542156f7b17e36ef37
 +});
 diff --git a/src/core/restartHold.ts b/src/core/restartHold.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a85978f51e289d865ee35a54a7101c23de962cec
+index 0000000000000000000000000000000000000000..949cc0889a367fc21057cdddbbb0708a75db322a
 --- /dev/null
 +++ b/src/core/restartHold.ts
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,123 @@
 +import { AsyncResource } from "node:async_hooks";
 +import { isStandingNotice } from "./orchestrator/crewFacts";
 +import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
@@ -1740,6 +1839,7 @@ index 0000000000000000000000000000000000000000..a85978f51e289d865ee35a54a7101c23
 +      const task = tasks.get(id);
 +      if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
 +    }
++    supervisor.cardActions.merges.startCutReviews(lane);
 +    // Work that waited to start, and timed waits that ended meanwhile.
 +    void supervisor.watch.sweepGates(now());
 +  };
@@ -1779,6 +1879,7 @@ index 0000000000000000000000000000000000000000..a85978f51e289d865ee35a54a7101c23
 +      supervisor.halts.halt(lanes, as),
 +    ),
 +  });
++  supervisor.cardActions.merges.startCutReviews();
 +}
 diff --git a/src/core/restartHoldWords.ts b/src/core/restartHoldWords.ts
 new file mode 100644

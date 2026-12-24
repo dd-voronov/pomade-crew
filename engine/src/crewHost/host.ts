@@ -70,6 +70,7 @@ export function crewHost({
       resourcesDir: join(built, "resources"),
     },
     asksNobody: true,
+    servesCutAgain: true,
     ...(directions ? { directions } : {}),
     ...(mergeRules ? { mergeRules } : {}),
     ...(cardChoices ? { cardChoices } : {}),

@@ -776,6 +776,12 @@ export type HostCapabilities = {
   temporaryDir?: () => string;
   /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
   readonly restartHold?: import("./restartHold").RestartHold;
+  /**
+   * A message of the captain's that a quit or a crash cut before anything came
+   * of it is served again, whole, as a new one would be. Absent, the first
+   * mate may only show its answer.
+   */
+  readonly servesCutAgain?: true;
   /** What the host adds to the quiet looks; absent, only a wait the app times has them. */
   readonly quietLooks?: import("./orchestrator/quietLook").HostQuietLooks;
   /**

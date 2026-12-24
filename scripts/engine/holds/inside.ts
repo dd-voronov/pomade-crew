@@ -1,8 +1,8 @@
 // The script of `npm run engine:holds`, in the box. One group with one project; its first mate starts as many
 // crewmates as the Owner asks for, and each one's turn runs a command that lasts.
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -10,9 +10,11 @@ import { createFakeHost, type FakeHost } from "pomade-kit/fake-host";
 import { type FakeSocket, serveFakeHost } from "pomade-kit/fake-host/node";
 
 import manifest from "../../../app/manifest.json" with { type: "json" };
-import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
-import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import { answerText, beginAnthropicStream, finishAnthropicStream, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import type { EngineStates } from "../../../src/engine/api.ts";
+import { Backend, type Process, processes } from "../parts/backend.ts";
+import { expect, failures, holdsWithin, say } from "../parts/report.ts";
+import { signIn, standInClaude } from "../parts/standIn.ts";
 
 const [box = "", client = "", crewmates = ""] = process.argv.slice(2);
 const home = process.env.HOME ?? "";
@@ -22,31 +24,15 @@ const LASTS_SECONDS = 611;
 /** Longer than the engine's own minute, after which it looks for work to wake. */
 const STILL_MS = 75_000;
 
-const since = Date.now();
-const say = (words: string): void => console.log(`${((Date.now() - since) / 1000).toFixed(1)} s  ${words}`);
-const failures: string[] = [];
-const expect = (what: string, held: boolean): void => {
-  say(`${held ? "ok    " : "FAILED"}  ${what}`);
-  if (!held) failures.push(what);
-};
 const until = async (what: string, seconds: number, look: () => Promise<boolean> | boolean): Promise<boolean> => {
-  const end = Date.now() + seconds * 1000;
-  let held = await look();
-  while (!held && Date.now() < end) {
-    await wait(100);
-    held = await look();
-  }
+  const held = await holdsWithin(seconds, look);
   expect(what, held);
   return held;
 };
 
 execFileSync("git", ["config", "--global", "user.name", "Nora"]);
 execFileSync("git", ["config", "--global", "user.email", "user@example.com"]);
-const api = await startStubApi(() => true);
-const models = join(home, "models.json");
-writeFileSync(models, JSON.stringify([{ value: "claude-opus-4-8", displayName: "Opus" }, { value: "claude-haiku-4-5", displayName: "Haiku" }]));
-const standIn = writeMockClaudeClient(home, { turns: { baseUrl: api.url, credential: "subscription", client }, listModelsFile: models });
-writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.execPath}'`, `exec env ELECTRON_RUN_AS_NODE=1 '${process.execPath}'`));
+const { api, program: standIn } = await standInClaude(home, client);
 
 const MOST_CREWMATES = Math.max(...crewmates.split(",").map(Number));
 /** What the crewmates do when asked: run the long command, or end their turn. */
@@ -80,12 +66,6 @@ api.answer((request, res) => {
   return answerText(request, res, "Done for now.");
 });
 
-type Process = { pid: number; parent: number; command: string };
-const processes = (): Process[] =>
-  execFileSync("/bin/ps", ["-axww", "-o", "pid=,ppid=,command="], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }).split("\n").flatMap((line): Process[] => {
-    const [, pid, parent, command] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? [];
-    return command === undefined ? [] : [{ pid: Number(pid), parent: Number(parent), command }];
-  });
 const claudes = (): Process[] => processes().filter(({ command }) => command.startsWith(client) || command.includes(standIn));
 const commands = (): Process[] => processes().filter(({ command }) => command === `sleep ${LASTS_SECONDS}`);
 /** The backend's own, by the folder it runs from. */
@@ -95,9 +75,9 @@ const helpers = (): Process[] => processes().filter(({ command }) => command.inc
 class World {
   fake!: FakeHost;
   private socket!: FakeSocket;
-  private backend: ChildProcess | undefined;
-  private said = "";
-  private asks = 0;
+  private backend: Backend | undefined;
+  /** What the backend said that was started last. */
+  private said = (): string => "";
   private readonly workspace: string;
   constructor(readonly name: string) {
     this.workspace = join(home, name);
@@ -105,7 +85,7 @@ class World {
     const agent = join(this.workspace, "Agents/Crew-agent");
     for (const folder of [project, agent, join(this.workspace, "Apps/pomade-crew")]) mkdirSync(folder, { recursive: true });
     writeFileSync(join(this.workspace, "Apps/pomade-crew/settings.json"), JSON.stringify({ sessions: "own", crewmates: MOST_CREWMATES }));
-    seedClaudeFolderLogin(agent, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
+    signIn(agent);
     writeFileSync(join(project, "README.md"), "# QuizLab\n");
     for (const args of [["init", "--quiet", "-b", "main"], ["add", "-A"], ["commit", "--quiet", "-m", "Start"]]) execFileSync("git", ["-C", project, ...args]);
   }
@@ -118,16 +98,14 @@ class World {
   }
 
   async start(): Promise<void> {
-    this.said = "";
-    const env = { ...process.env, ...this.socket.env("backend"), ELECTRON_RUN_AS_NODE: "1", INFINITARY_CLAUDE_CLI: standIn, POMADE_HOME: join(home, "pomade"), POMADE_USER_DATA: join(box, "ud") };
-    const backend = spawn(process.execPath, [join(box, "app/backend/main.mjs")], { env, stdio: ["ignore", "pipe", "inherit", "ipc"] });
-    this.backend = backend;
-    backend.stdout?.on("data", (text: Buffer) => (this.said += text.toString()));
+    this.backend = new Backend([join(box, "app/backend/main.mjs")], { ...this.socket.env("backend"), INFINITARY_CLAUDE_CLI: standIn, POMADE_HOME: join(home, "pomade"), POMADE_USER_DATA: join(box, "ud") });
+    const { backend } = this;
+    this.said = () => backend.log;
     await until("the engine runs", 60, async () => (await this.state()).status === "running");
   }
 
   get log(): string {
-    return this.said;
+    return this.said();
   }
 
   private call(method: string, params: unknown = null): Promise<unknown> {
@@ -147,19 +125,8 @@ class World {
 
   /** What the Owner does in the engine's own words. */
   ask<T>(request: string, ...args: unknown[]): Promise<T> {
-    const id = ++this.asks;
-    const { backend } = this;
-    if (!backend) throw new Error("no backend runs");
-    return new Promise((resolve, reject) => {
-      const hear = (message: { id: number; answer?: T; error?: string }): void => {
-        if (message.id !== id) return;
-        backend.off("message", hear as never);
-        if (message.error === undefined) resolve(message.answer as T);
-        else reject(new Error(message.error));
-      };
-      backend.on("message", hear as never);
-      backend.send({ id, request, args });
-    });
+    if (!this.backend) throw new Error("no backend runs");
+    return this.backend.ask<T>({ request, args });
   }
 
   /** Has the first mate start `count` crewmates, and waits until each runs its command. */
@@ -169,7 +136,7 @@ class World {
     toStart = count;
     started = 0;
     await this.ask("inf:converse", "Count the shelves of QuizLab.");
-    if (!(await until(`${count} crewmates are in mid-turn`, 120, () => commands().length === count))) say(this.said.slice(-3000));
+    if (!(await until(`${count} crewmates are in mid-turn`, 120, () => commands().length === count))) say(this.log.slice(-3000));
   }
 
   /** Ends the backend by `signal`; gives how long it took, and whether it left by itself. */
@@ -177,11 +144,7 @@ class World {
     const { backend } = this;
     if (!backend) return { took: 0, byItself: true };
     this.backend = undefined;
-    const at = Date.now();
-    const gone = new Promise((resolve) => backend.once("exit", resolve));
-    backend.kill(signal);
-    await gone;
-    return { took: Date.now() - at, byItself: backend.exitCode === 0 };
+    return backend.end(signal);
   }
 
   async close(): Promise<void> {

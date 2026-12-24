@@ -13,7 +13,8 @@ const RealDate = Date;
 const realNow = Date.now;
 const realPerformance = performance.now.bind(performance);
 const realHr = process.hrtime;
-let ahead = 0;
+/** A process started again goes on at the time the one before it had reached. */
+let ahead = Number(process.env.CREW_CLOCK_AHEAD ?? 0);
 const now = () => realNow() + ahead;
 
 globalThis.Date = class Date extends RealDate {

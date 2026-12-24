@@ -200,11 +200,12 @@ describe("work that can't land leaves everything as it was", () => {
     expect(notes()).toEqual([]);
   };
 
+  // Both refusals open with the words `plainProblem` of the engine knows them by.
   test("a conflict names the files, before main's folder is touched", async () => {
     const at = await world();
     const { start, work, repo, commit, run } = at;
     const from = commit(repo, "timer.md", "Other\n");
-    await expect(start(cut).land(work)).rejects.toThrow("The branch and main changed the same lines of timer.md.");
+    await expect(start(cut).land(work)).rejects.toThrow(/hit a conflict; resolve it manually\. Both changed the same lines of timer\.md\.$/);
     expect(run(["status", "--porcelain"])).toBe("");
     nothingMoved({ ...at, from });
   });
@@ -213,7 +214,7 @@ describe("work that can't land leaves everything as it was", () => {
     const at = await world();
     const { start, work, run } = at;
     run(["merge", "-q", "--squash", TIMER]);
-    await expect(start().land(work)).rejects.toThrow("uncommitted changes on main");
+    await expect(start().land(work)).rejects.toThrow(/^The repository has uncommitted changes on main/);
     expect(run(["diff", "--cached", "--name-only"])).toBe("sound.md\ntimer.md");
   });
 

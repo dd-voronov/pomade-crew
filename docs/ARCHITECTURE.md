@@ -210,6 +210,7 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
 - **A restart.** When Pomade was closed, all of a group's work waits: no turn, no wake, no timer, nothing delivered to its first
   mate. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate whose
   turn Crew stopped under unexpectedly twice in a row waits also then.
+  The Owner's message whose turn was cut before anything came of it is served again whole (patch `H62`).
   A change of `sessions` counts as a restart of Pomade, for both ways: `runsOf` in `sessions.ts` gives the run another name
   after each change, kept in `sessions.json` of the app's machine-local state, which is written last in a switch.
 - **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;
@@ -587,7 +588,9 @@ the engine as `landing`; patch `H29`).
 
 When a task ends without landing, the engine keeps its commits, edits and untracked files on `refs/infinitary/kept/<task>` in the
 project's repository, and only then removes the copy and the branch (patch `H29-untracked-kept`: also where git is set to hide
-untracked files). When it can't be kept, the copy stays. `work.kept` lists what a group's projects hold, and
+untracked files). When it can't be kept, the copy stays. The engine also keeps the commits of a merged pull request and of a review,
+since it closes the task before it can see them in the project; `work.kept` leaves those out unless files were never committed.
+It lists what a group's projects hold, and
 `work.bringBack` makes a branch `crew-kept/<key>` of it (`src/backend/engine/keptWork.ts`). Files git ignores are not kept.
 
 - **On the screen** (`src/ui/mate/KeptWork.tsx`): a discarded task's popup says that its work is kept, and the Group popup lists all
@@ -627,7 +630,7 @@ runs from a copy with nothing beside it, on Pomade's Electron as Node.
 
 ### Runs and their limits
 
-The type check, the tests, the bundling, the round trip, `engine:holds`, `engine:pages` and `engine:cuts` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
+The type check, the tests, the bundling, the round trip, `engine:holds`, `engine:pages`, `engine:cuts` and `engine:day` are heavy. Each goes through `scripts/engine/guard.mjs`: one at a time over
 all worktrees of Crew, ended when it holds over 6 GB, the Mac has over 12 GB of swap in use or macOS calls memory critical. All but the first and the third
 run in a box (`box.mjs`): a home of their own, no connection beyond the Mac, no window, no Keychain. None of them is
 part of `npm run gate` but the bundling, which `npm run build` includes.
@@ -661,6 +664,15 @@ up, so a page drawn by a browser is seen only in a development Pomade.
 
 `npm run engine:cuts` kills the built engine in the middle of a landing and of a discard, after one run of git and another, starts it
 again and looks at the project; the push and the end of a working copy are killed after every run of git they make.
+
+`npm run engine:day` lives a day of the crew on the built backend, with stand-ins for Anthropic's API, GitHub and Pomade: two groups and
+five projects, one without git, one read-only and one that lands through GitHub. Work lands and is discarded and brought back, a
+careful review finds something, a check on GitHub is red, a landing meets a conflict, a crewmate stops with nothing said, the
+allowance runs out and returns, a task waits for one of the other group, a question stays open overnight. The engines' clocks move
+only while nobody works. At the end the state is told in words without ids and times, which must be those of
+`scripts/engine/day/end.txt` (`--write` writes them anew). `--step 7`, `--step 7,12-15` and `--step all` live the day again for each of
+these steps, end Crew with all its processes right after it and start it again: the words must be the same. What a check on the built
+backend needs of the stand-ins and of the backend's process is in `scripts/engine/parts/`.
 
 ### Names the word map leaves
 

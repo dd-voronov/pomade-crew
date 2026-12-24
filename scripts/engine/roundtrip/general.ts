@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { crewAgent } from "../../../src/backend/engine/crewAgent.ts";
-import { generalSetting } from "../../../src/backend/engine/generalInstructions.ts";
+import { generalSetting } from "../../../src/backend/engine/fileSwitch.ts";
 import { insideAnswer } from "../../../src/backend/engine/inside.ts";
-import { GENERAL_METHODS } from "../../../src/engine/generalInstructions.ts";
+import { GENERAL_INSTRUCTIONS } from "../../../src/engine/fileSwitch.ts";
 import { answerBy, cardsOf, connectionsTried, expect, finish, home, projectFolder, projects, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { asked, crewScript, documentOf } from "./script.ts";
 
@@ -87,7 +87,7 @@ const settings = join(workspace, "Apps/pomade-crew/settings.json");
 put(settings, '{ "sessions": "own" }\n');
 const general = generalSetting({ workspace, changed: () => undefined, say });
 const turn = async (on: boolean): Promise<void> => {
-  await general.handlers[GENERAL_METHODS.set]?.({ on });
+  await general.handlers[GENERAL_INSTRUCTIONS.set]?.({ on });
   say(`the general instructions are ${on ? "on" : "off"}`);
 };
 const agent = crewAgent({ workspace, openLogin: () => Promise.reject(new Error("nobody signs in here")), host: () => undefined as HostClient | undefined, loginReplaced: () => undefined, general: general.isOn, say });

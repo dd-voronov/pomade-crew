@@ -59,7 +59,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | UI | `apps.call` of `pomade-agents`: `roster.options`, and `limits.list` for the agents on the crew's own account; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
 | UI | `app.backend` | Crew's background part started again: each open page asks it anew ([modules/crew-switch](modules/crew-switch.md)) | none |
-| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed`, `runbooks.changed` and `work.changed` | Crew's API and its events | none |
+| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed`, `runbooks.changed`, `instructions.changed`, `awake.changed` and `work.changed` | Crew's API and its events | none |
 | backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, whether an agent is at work in the folder of a project without git, and what a crewmate does now, also every 30 seconds for its times | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in; the groups and their projects | `project.read` |
 | backend | `project.created`, `project.updated`, `project.renamed`, `project.removed` | the groups are read again ([modules/groups](modules/groups.md)) | none |
@@ -146,7 +146,9 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
 without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
-Crew's settings write `sessions` ([the switch](modules/crew-switch.md)) and `generalInstructions`, and leave every other key as it is; the Owner writes the rest by hand.
+`keepAwake` says whether the Mac is kept awake while the crew works in its own sessions ("While the crew works" below); it is read by the same rule, at
+each change of the work.
+Crew's settings write `sessions` ([the switch](modules/crew-switch.md)), `generalInstructions` and `keepAwake`, and leave every other key as it is; the Owner writes the rest by hand.
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
 watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
@@ -297,7 +299,9 @@ that started anew. That app reads the transcripts in `Agents/Crew-agent/` and co
 
 - **Awake.** An engine tells who is in mid-turn and whether a crewmate's command goes on between turns (`atWork`, patch `H50`).
   `src/backend/engine/atWork.ts` names those in mid-turn to Pomade (`work.report`), each in its project and the first mate in its
-  group, and holds the Mac awake (`power.hold`) until nobody works in any group. Each connection hears both anew.
+  group, and holds the Mac awake (`power.hold`) until nobody works in any group. Each connection hears both anew. With `keepAwake` off it
+  holds nothing, and a hold it has ends at the press. The crew in Pomade's terminals holds no Mac awake. No model is asked what the
+  directions say of it (patch `H86`).
 - **A warm cache.** While a crewmate waits for the Owner's answer the engine asks it for one line shortly before its cache would
   go, four times in a row at most, about four hours (patch `H51`). None goes to a held crewmate, or while a limit of the
   account is used to 90 % or more.
@@ -554,7 +558,7 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
 The settings learn from `engine.state` whose sessions the crew works in (`src/ui/core/useSessions.ts`): only the backend with
 engines answers it. Then they have two pages. General has the crew's sign-in in place of the agents for crewmates, and the
 first mates' row above the levels; the limits beside the models are those of the agents on the crew's account, found
-by its e-mail as before a start, and the switch of the general instructions (`GeneralInstructions.tsx`). Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
+by its e-mail as before a start, and the switches of the general instructions and of the Mac's sleep (`FileSwitchRow.tsx`). Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
 
 ### Landing
 

@@ -12,7 +12,7 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 import { APP_VERSION } from "../../app.ts";
 import { ENGINE_METHODS, type EngineStates, type LanesParams } from "../../engine/api.ts";
 import type { EngineCode, LaneHeld } from "../../engine/contract.ts";
-import { INSTRUCTIONS_CHANGED } from "../../engine/generalInstructions.ts";
+import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch.ts";
 import { RUNBOOKS_CHANGED } from "../../engine/runbooks.ts";
 import { WORK_CHANGED } from "../../engine/workApi.ts";
 import type { Group, GroupList } from "../../groups/api.ts";
@@ -28,7 +28,7 @@ import { crewAgent } from "./crewAgent.ts";
 import { enginesOf, STARTED_NEWS } from "./engines.ts";
 import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
-import { generalSetting } from "./generalInstructions.ts";
+import { awakeSetting, generalSetting } from "./fileSwitch.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { keptWorks } from "./keptWork.ts";
 import { leftOutWork } from "./leftOutWork.ts";
@@ -76,7 +76,16 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const documents = groupDocuments(workspace);
   let pomadeRun = "";
   let connected: HostClient | undefined;
-  const working = atWork({ workspace, say });
+  const turned = (event: string) => (): void => void connected?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not told: ${String(error)}`));
+  const awake = awakeSetting({
+    workspace,
+    changed() {
+      working.awakeTurned();
+      turned(KEEP_AWAKE.changed)();
+    },
+    say,
+  });
+  const working = atWork({ workspace, keepAwake: awake.isOn, say });
   const browsers = crewBrowsers({ workspace, say });
   const git = gitOf();
   const matesOfTerminals = mateStates(state, say);
@@ -93,7 +102,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     if (!connected) throw new Error("Pomade is away");
     return groupList(await connected.project.list());
   };
-  const general = generalSetting({ workspace, changed: () => void connected?.events.publish(INSTRUCTIONS_CHANGED, {}).catch((error: unknown) => say(`the change of the general instructions was not told: ${String(error)}`)), say });
+  const general = generalSetting({ workspace, changed: turned(GENERAL_INSTRUCTIONS.changed), say });
   const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), general: general.isOn, say });
   const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
   const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), accessChanged: () => engines.accessChanged(), say });
@@ -179,7 +188,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
           if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve({ ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...general.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
+        await host.api.serve({ ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
         await agent.connected(host);
         const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
         // Pomade opens the tabs of its last run again after the backend may have connected.

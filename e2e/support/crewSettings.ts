@@ -15,14 +15,14 @@ import { connect } from "pomade-kit/sdk";
 import manifest from "../../app/manifest.json" with { type: "json" };
 import { closedToOthers } from "../../src/backend/closedToOthers";
 import { type CrewAccount, crewAccount } from "../../src/backend/engine/account";
-import { generalSetting } from "../../src/backend/engine/generalInstructions";
+import { awakeSetting, generalSetting } from "../../src/backend/engine/fileSwitch";
 import { crewRunbooks } from "../../src/backend/engine/runbooks";
 import { ACCOUNT_CHANGED, ENGINE_METHODS } from "../../src/engine/api";
 import type { Sessions } from "../../src/engine/api";
 import { SWITCH_METHODS, type SwitchAnswer, type SwitchLook } from "../../src/engine/switchApi";
 import type { EngineSignedIn } from "../../src/engine/contract";
 import { LEFT_OUT } from "../../src/engine/leftOut";
-import { INSTRUCTIONS_CHANGED } from "../../src/engine/generalInstructions";
+import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../src/engine/fileSwitch";
 import { RUNBOOKS_CHANGED } from "../../src/engine/runbooks";
 import { RUNBOOK_CATALOG } from "../../src/process/runbooks/catalog";
 import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
@@ -114,7 +114,8 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   });
   const switches = runbooks.forEngine();
-  const general = generalSetting({ workspace, changed: () => void host.events.publish(INSTRUCTIONS_CHANGED, {}), say: () => undefined });
+  const awake = awakeSetting({ workspace, changed: () => void host.events.publish(KEEP_AWAKE.changed, {}), say: () => undefined });
+  const general = generalSetting({ workspace, changed: () => void host.events.publish(GENERAL_INSTRUCTIONS.changed, {}), say: () => undefined });
   const way: CrewSettings["way"] = {
     look: { sessions: "own", holders: [], mates: [], stays: [], waits: { tasks: 0, cards: 0 }, ...look },
     pressed: [],
@@ -134,7 +135,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   };
   const serve = (): Promise<unknown> =>
-    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...switching }, []));
+    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...switching }, []));
   await serve();
   const { tabId } = fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });

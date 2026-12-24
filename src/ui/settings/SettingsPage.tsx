@@ -1,6 +1,7 @@
 import type { HostClient, JsonValue, SkillLocation } from "pomade-kit/sdk";
 import { type ReactElement, useEffect, useId, useState } from "react";
 
+import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch";
 import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, FIRST_MATE_MODEL_KEY, firstMatePickOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
@@ -10,13 +11,14 @@ import { SKILL_TITLE, SkillWords } from "../SkillWords";
 import { CrewmateAgents } from "./CrewmateAgents";
 import { GeneralInstructions } from "./GeneralInstructions";
 import { HowCrewRuns } from "./HowCrewRuns";
+import { KeepAwake } from "./KeepAwake";
 import { ModelLevels } from "./ModelLevels";
 import { Runbooks } from "./Runbooks";
 import styles from "./SettingsPage.module.css";
 import { SignIn } from "./SignIn";
 import { type Account, useAccount } from "./useAccount";
 import { useCrewLogin } from "./useCrewLogin";
-import { useGeneralInstructions } from "./useGeneralInstructions";
+import { useFileSwitch } from "./useFileSwitch";
 import { useProjectRoster } from "./useProjectRoster";
 import { useSwitch } from "./useSwitch";
 
@@ -70,9 +72,10 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
   const [savedMate, saveMate] = useSaved<JsonValue>(host, FIRST_MATE_MODEL_KEY);
   const roster = useProjectRoster(host);
   const login = useCrewLogin(host, account.state, roster);
-  const general = useGeneralInstructions(host);
+  const general = useFileSwitch(host, GENERAL_INSTRUCTIONS);
+  const awake = useFileSwitch(host, KEEP_AWAKE);
   // How tall the sign-in is comes with its answer: what stands below waits, so nothing moves.
-  if (savedTable === undefined || savedMate === undefined || !account.state || general.on === undefined) return <SignIn account={account} />;
+  if (savedTable === undefined || savedMate === undefined || !account.state || general.on === undefined || awake.on === undefined) return <SignIn account={account} />;
   const table = modelTableOf(savedTable);
   return (
     <>
@@ -84,7 +87,8 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
         onPick={(level, pick) => saveTable(withPick(table, level, pick))}
         own={{ firstMate: firstMatePickOf(savedMate, table), onFirstMate: saveMate, login }}
       />
-      <GeneralInstructions on={general.on} failed={general.failed} onTurn={general.turn} />
+      <GeneralInstructions kept={{ ...general, on: general.on }} />
+      <KeepAwake kept={{ ...awake, on: awake.on }} />
       <Width host={host} />
     </>
   );

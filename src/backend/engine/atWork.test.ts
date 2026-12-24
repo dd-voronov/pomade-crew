@@ -36,8 +36,8 @@ async function pomade(): Promise<{ fake: FakeHost; host: HostClient }> {
   });
   return { fake, host: connected.host };
 }
-async function connected(): Promise<{ work: AtWork; fake: FakeHost }> {
-  const work = atWork({ workspace: "/work", say: (words) => void said.push(words) });
+async function connected(keepAwake = (): boolean => true): Promise<{ work: AtWork; fake: FakeHost }> {
+  const work = atWork({ workspace: "/work", keepAwake, say: (words) => void said.push(words) });
   const { fake, host } = await pomade();
   work.connected(host);
   return { work, fake };
@@ -93,6 +93,25 @@ it("says a refusal once, and asks again when the work changes", async () => {
   work.heard(() => QUIZ, { turns: [{ lane: "firstmate" }], background: false });
   await vi.waitFor(() => expect(fake.powerHold).not.toBeNull());
   expect(said).toHaveLength(1);
+});
+
+it("lets the Mac go at once when the Owner turns that off, and holds it at once when they turn it on", async () => {
+  let keep = true;
+  const { work, fake } = await connected(() => keep);
+  work.heard(() => QUIZ, { turns: [crewmate], background: false });
+  await vi.waitFor(() => expect(fake.powerHold).toBe("The crew is working"));
+  keep = false;
+  work.awakeTurned();
+  await vi.waitFor(() => expect(fake.powerHold).toBeNull());
+  work.heard(() => SHOP, { turns: [crewmate], background: true });
+  await vi.waitFor(() => expect(fake.workingAgents).toHaveLength(2));
+  expect(fake.powerHold).toBeNull();
+  keep = true;
+  work.awakeTurned();
+  await vi.waitFor(() => expect(fake.powerHold).toBe("The crew is working"));
+  work.heard(() => QUIZ, IDLE);
+  work.heard(() => SHOP, IDLE);
+  await vi.waitFor(() => expect(fake.powerHold).toBeNull());
 });
 
 it("counts the crewmates in mid-turn, and no first mate", async () => {

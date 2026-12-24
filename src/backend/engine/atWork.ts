@@ -1,6 +1,6 @@
 // What Pomade is told of the engines' work: who is in mid-turn, which its question at quit names, and that the Mac
-// stays awake while anybody works, a command that goes on between turns included. Both last as long as the connection,
-// so each new one hears them again.
+// stays awake while anybody works, a command that goes on between turns included, unless the Owner turned that off. Both
+// last as long as the connection, so each new one hears them again.
 
 import { join } from "node:path";
 
@@ -17,11 +17,20 @@ export type AtWork = {
   heard: (group: () => Group, now: EngineAtWork | undefined) => void;
   /** The connection there is now, or none. */
   connected: (pomade: Pomade | undefined) => void;
+  /** The Owner turned whether the Mac is kept awake. */
+  awakeTurned: () => void;
   /** How many crewmates of all groups are in mid-turn. */
   crewmates: () => number;
 };
 
-export function atWork({ workspace, say }: { workspace: string; say: (words: string) => void }): AtWork {
+export type AtWorkOptions = {
+  workspace: string;
+  /** Whether the Mac is kept awake while the crew works. */
+  keepAwake: () => boolean;
+  say: (words: string) => void;
+};
+
+export function atWork({ workspace, keepAwake, say }: AtWorkOptions): AtWork {
   const groups = new Map<string, { group: () => Group; now: EngineAtWork }>();
   let pomade: Pomade | undefined;
   /** What this connection was told last. */
@@ -62,8 +71,8 @@ export function atWork({ workspace, say }: { workspace: string; say: (words: str
     const list = agents();
     const words = JSON.stringify(list);
     if (words !== reported && (await call(to, "Pomade was not told who works", () => to.work.report({ agents: list }))) && to === pomade) reported = words;
-    if (busy() === holds || to !== pomade) return;
-    const hold = !holds;
+    const hold = busy() && keepAwake();
+    if (hold === holds || to !== pomade) return;
     const done = await call(to, hold ? "the Mac is not kept awake while the crew works" : "the Mac was not let go to sleep", () => (hold ? to.power.hold({ reason: "The crew is working" }) : to.power.release()));
     if (done && to === pomade) holds = hold;
   };
@@ -81,6 +90,7 @@ export function atWork({ workspace, say }: { workspace: string; say: (words: str
       holds = false;
       next();
     },
+    awakeTurned: next,
     crewmates: () => [...groups.values()].reduce((count, { now }) => count + now.turns.filter(({ lane }) => lane !== "firstmate").length, 0),
   };
 }

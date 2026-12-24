@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { GENERAL_METHODS } from "../../engine/generalInstructions.ts";
-import { generalSetting } from "./generalInstructions.ts";
+import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch.ts";
+import { awakeSetting, generalSetting } from "./fileSwitch.ts";
 import { APP_SETTINGS, writeSessions } from "./sessions.ts";
 
 let workspace = "";
@@ -51,14 +51,14 @@ it("is on where it can't be made sense of, and says so once", () => {
 it("is turned by the page, tells the others, and leaves the rest of the file as it was", async () => {
   const { isOn, call } = made();
   write('{ "crewmates": 2,\n   "sessions": "own", "mine": {"kept": [1, 2]} }\n');
-  expect(await call(GENERAL_METHODS.set, { on: false })).toEqual({ on: false });
+  expect(await call(GENERAL_INSTRUCTIONS.set, { on: false })).toEqual({ on: false });
   expect(text()).toBe('{ "crewmates": 2,\n   "sessions": "own", "mine": {"kept": [1, 2]},\n  "generalInstructions": false }\n');
   expect([isOn(), told]).toEqual([false, 1]);
-  await call(GENERAL_METHODS.set, { on: true });
+  await call(GENERAL_INSTRUCTIONS.set, { on: true });
   expect(text()).toBe('{ "crewmates": 2,\n   "sessions": "own", "mine": {"kept": [1, 2]},\n  "generalInstructions": true }\n');
   writeSessions(workspace, "terminals");
   expect(JSON.parse(text())).toEqual({ crewmates: 2, sessions: "terminals", mine: { kept: [1, 2] }, generalInstructions: true });
-  expect(await call(GENERAL_METHODS.read)).toEqual({ on: true });
+  expect(await call(GENERAL_INSTRUCTIONS.read)).toEqual({ on: true });
 });
 
 it("is written where there was no file, an empty one, or a value of another kind", async () => {
@@ -66,7 +66,7 @@ it("is written where there was no file, an empty one, or a value of another kind
   for (const before of [undefined, "{}\n", '{ "generalInstructions": null }', '{ "generalInstructions": {"a": "}"} }']) {
     rmSync(join(workspace, APP_SETTINGS), { force: true });
     if (before !== undefined) write(before);
-    expect(await call(GENERAL_METHODS.set, { on: false }), before).toEqual({ on: false });
+    expect(await call(GENERAL_INSTRUCTIONS.set, { on: false }), before).toEqual({ on: false });
     expect(JSON.parse(text()), before).toEqual({ generalInstructions: false });
   }
 });
@@ -74,8 +74,21 @@ it("is written where there was no file, an empty one, or a value of another kind
 it("leaves a file that can't be read to the Owner, and takes nothing but true and false", async () => {
   const { call } = made();
   write("{ half a file");
-  await expect(call(GENERAL_METHODS.set, { on: false })).rejects.toThrow("was left as it is: it cannot be read");
+  await expect(call(GENERAL_INSTRUCTIONS.set, { on: false })).rejects.toThrow("was left as it is: it cannot be read");
   expect(text()).toBe("{ half a file");
-  await expect(call(GENERAL_METHODS.set, { on: "off" })).rejects.toThrow("true or false");
+  await expect(call(GENERAL_INSTRUCTIONS.set, { on: "off" })).rejects.toThrow("true or false");
   expect(told).toBe(0);
+});
+
+it("keeps each switch by its own key, and turns one alone", async () => {
+  const given = { workspace, changed: () => void (told += 1), say: (words: string) => void said.push(words) };
+  const [general, awake] = [generalSetting(given), awakeSetting(given)];
+  write('{ "sessions": "own" }');
+  expect([general.isOn(), awake.isOn()]).toEqual([true, true]);
+  expect(await awake.handlers[KEEP_AWAKE.set]?.({ on: false })).toEqual({ on: false });
+  expect(JSON.parse(text())).toEqual({ sessions: "own", keepAwake: false });
+  expect([general.isOn(), awake.isOn(), told]).toEqual([true, false, 1]);
+  write('{ "keepAwake": 1 }');
+  expect(awake.isOn()).toBe(true);
+  expect(said).toEqual([expect.stringContaining("the Mac is kept awake while the crew works")]);
 });

@@ -167,6 +167,7 @@ test("without a login nothing starts, and the models can still be chosen", async
 });
 
 const GENERAL = "Your general instructions";
+const AWAKE = "Keep the Mac awake while the crew works";
 const settingsFile = ({ workspace }: CrewSettings): string => join(workspace, "Apps/pomade-crew/settings.json");
 const writeSettings = (window: CrewSettings, text: string): void => {
   mkdirSync(dirname(settingsFile(window)), { recursive: true });
@@ -209,14 +210,38 @@ for (const [size, width, height] of [["wide", 1100, 900], ["narrow", AROUND + 37
     );
   });
 
+for (const [size, width, height] of [["wide", 1100, 900], ["narrow", AROUND + 374, 900]] as const)
+  test(`one switch says whether the Mac is kept awake, ${size}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await withCrewSettings(
+      page,
+      async (window) => {
+        const row = window.settings.getByRole("region", { name: "Your Mac" });
+        const awake = row.getByRole("switch", { name: AWAKE });
+        await expect(awake).toBeChecked();
+        await expect(awake).toHaveAccessibleDescription(/Off, the Mac may fall asleep in the middle of a task\. The work goes on when it wakes\./);
+        await row.scrollIntoViewIfNeeded();
+        await aMoment(page);
+        await page.screenshot({ path: info.outputPath(`awake-on-${size}.png`) });
+        await awake.click();
+        await expect(awake).not.toBeChecked();
+        expect(JSON.parse(readFileSync(settingsFile(window), "utf8"))).toMatchObject({ keepAwake: false });
+        await expect(window.settings.getByRole("switch", { name: GENERAL })).toBeChecked();
+        await aMoment(page);
+        await page.screenshot({ path: info.outputPath(`awake-off-${size}.png`) });
+      },
+      { who: NORA },
+    );
+  });
+
 for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
-  test(`the crew in Pomade's terminals has no switch for the general instructions, ${size}`, async ({ page }, info) => {
+  test(`the crew in Pomade's terminals has no switch of the crew's own sessions, ${size}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1200 });
     await withCrewSettings(
       page,
       async ({ settings }) => {
         await expect(settings.getByRole("group", { name: "Card width" })).toBeVisible();
-        await expect(settings.getByText(GENERAL)).toHaveCount(0);
+        for (const name of [GENERAL, AWAKE]) await expect(settings.getByText(name)).toHaveCount(0);
         await settings.getByRole("group", { name: "Card width" }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`terminals-${size}.png`) });
       },

@@ -3,7 +3,7 @@
 // them so by itself, but it would bring a person's `~/.claude` and a project's settings along, so the engine keeps
 // that off and Crew gives the text, a part for each file. The files are read anew each time.
 //
-// With the Owner's general instructions off (`generalInstructions.ts`) only the files of `Agents/Crew-agent` with all
+// With the Owner's general instructions off (`fileSwitch.ts`) only the files of `Agents/Crew-agent` with all
 // they import and the project's own are given, and of what the project's import only what lies in the project.
 
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";

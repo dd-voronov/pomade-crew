@@ -73,6 +73,8 @@ const verdict = (head: string, revision: string, finding: string | undefined) =>
 /** What a first mate tells the crewmate whose work did not fit main. */
 export const TAKE_MAIN_IN = "Your work and main changed the same lines. Take main in, mend it and show the merge card again.";
 
+const CHOSEN = /Card "[^"]*": the user chose/;
+
 /** `finding`: what a reviewer finds in the first version of a work it reads; the next is clear. */
 export function dayScript(works: readonly Work[], finding: string): (request: StubRequest) => Answer {
   const firstMate = (told: string, calls: readonly Call[], tools: readonly string[]): Answer => {
@@ -105,9 +107,9 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
     const role = "reviewer";
     const [, head = "", revision = ""] = [...said.matchAll(ASSIGNED)].at(-1) ?? [];
     const given = calls.filter(({ input, result }) => result !== undefined && String(input.description).startsWith("verdict"));
-    if (given.some(({ input }) => input.description === `verdict ${head}`)) return { role, say: "Done." };
+    if (given.some(({ input }) => input.description === `verdict ${head} ${revision}`)) return { role, say: "Done." };
     const report = JSON.stringify(verdict(head, revision, given.length === 0 ? finding : undefined));
-    return { role, call: { name: "Bash", args: { command: `cat > verdict.json <<'REPORT'\n${report}\nREPORT\npomade-crew-task report --input @verdict.json; rm -f verdict.json`, description: `verdict ${head}` } } };
+    return { role, call: { name: "Bash", args: { command: `cat > verdict.json <<'REPORT'\n${report}\nREPORT\npomade-crew-task report --input @verdict.json; rm -f verdict.json`, description: `verdict ${head} ${revision}` } } };
   };
 
   return ({ body }) => {
@@ -120,9 +122,12 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
     if (said.includes(REVIEWER)) return reviewer(said, calls);
     const work = works.find(({ goal }) => said.includes(goal));
     const role = `crewmate: ${work?.title ?? "of no work of the day"}`;
-    const done = new Set(calls.flatMap(({ input, result }) => (result === undefined ? [] : [input.description])));
+    // A card is refused as long as the Owner's answer to the one before is still on its way; it goes up after that.
+    const early = (result?: string): boolean => result?.includes("that answer has not reached you yet") ?? false;
+    const done = new Set(calls.flatMap(({ input, result }) => (result === undefined || early(result) ? [] : [input.description])));
+    if (early(calls.at(-1)?.result) && !CHOSEN.test(said)) return { role, say: "I wait for that answer." };
     // In a new conversation that goes on with a task whose card the Owner answered, what led to the card is done.
-    const answered = said.includes("You are continuing your task, not starting it") && /Card "[^"]*": the user chose/.test(said);
+    const answered = said.includes("You are continuing your task, not starting it") && (CHOSEN.test(said) || /"rigor":\{"value":"reviewed","source":"task"/.test(said));
     const from = answered ? Math.max(0, work?.steps.findIndex(({ when }) => when) ?? 0) : 0;
     for (const [at, { when, ...step }] of (work?.steps ?? []).entries()) {
       if (at < from) continue;

@@ -64,11 +64,15 @@ it.each([
   ["Error during compaction: Not logged in · Please run /login", true],
   ["Error during compaction: API Error: Request rejected (429)", true],
   ["You've hit your session limit · resets 9pm", true],
-  ["Error during compaction: Conversation too long. The context limit was reached.", false],
   ["Error during compaction: API Error: 400 no", false],
 ])("ends well with no summary: %s", async (result, later) => {
   const at = world(`console.log(JSON.stringify({ type: "result", result: ${JSON.stringify(result)}, total_cost_usd: 1.5 }));`);
   expect(await at.run()).toEqual({ ok: false, later, reason: `Claude Code said: ${result}` });
+});
+
+it.each(["Not enough messages to compact.", "Error during compaction: Conversation too long. The context limit was reached."])("says when no run ever gives a summary: %s", async (result) => {
+  const at = world(`console.log(JSON.stringify({ type: "result", result: ${JSON.stringify(result)}, total_cost_usd: 1.5 }));`);
+  expect(await at.run()).toEqual({ ok: false, later: false, never: true, reason: `Claude Code said: ${result}` });
 });
 
 it("is ended when it takes too long, and at a stop of Crew", async () => {

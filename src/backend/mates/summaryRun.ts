@@ -18,8 +18,11 @@ import { beforeFold } from "../../mates/foldTexts.ts";
 import { whenThere } from "../taskFiles.ts";
 import type { Summary } from "./conversations.ts";
 
-/** `later`: nothing is wrong with the conversation, the account cannot serve now or Claude Code is not there. */
-export type SummaryRun = { ok: true; summary: Summary } | { ok: false; later: boolean; reason: string };
+/**
+ * `later`: nothing is wrong with the conversation, the account cannot serve now or Claude Code is not there.
+ * `never`: another run of it would end the same.
+ */
+export type SummaryRun = { ok: true; summary: Summary } | { ok: false; later: boolean; never?: true; reason: string };
 /** Ends early, with everything it started, once `signal` says so. */
 export type RunSummary = (transcript: string, signal: AbortSignal) => Promise<SummaryRun>;
 
@@ -27,7 +30,8 @@ export type RunSummary = (transcript: string, signal: AbortSignal) => Promise<Su
 const RETRIES = "3";
 /** A long conversation takes a minute or two. */
 const RUN_MS = 6 * 60_000;
-const TOO_LONG = /too long|context (?:window|length)/i;
+/** Claude Code's words when the conversation is one it does not fold: too long, or of one exchange. */
+const NOT_FOLDED = /too long|context (?:window|length)|not enough messages/i;
 /** Claude Code's words when the account does not serve. */
 const NOT_SERVED = /log ?in|sign ?in|authenticat|api key|oauth|credit|limit|overloaded|unavailable|connect|network|timed? ?out|\b(?:401|402|403|429|5\d\d)\b/i;
 
@@ -155,7 +159,8 @@ export function summaryRuns({ folder, env = process.env, home = homedir(), runMs
       const summary = summaryIn(whenThere(() => readFileSync(told, "utf8")));
       if (summary !== undefined && code === 0) return { ok: true, summary: { text: summary, costUsd: typeof result?.total_cost_usd === "number" ? Math.max(0, result.total_cost_usd - before) : null } };
       const said = (typeof result?.result === "string" && result.result !== "" ? result.result : stderr.trim() || stdout.trim()).split("\n")[0]?.slice(0, 200) ?? "";
-      return { ok: false, later: NOT_SERVED.test(said) && !TOO_LONG.test(said), reason: said === "" ? "Claude Code gave no summary" : `Claude Code said: ${said}` };
+      const never = NOT_FOLDED.test(said);
+      return { ok: false, later: !never && NOT_SERVED.test(said), ...(never ? { never } : {}), reason: said === "" ? "Claude Code gave no summary" : `Claude Code said: ${said}` };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

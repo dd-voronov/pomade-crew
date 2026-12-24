@@ -120,6 +120,18 @@ it("tries three times, and leaves the conversation without a summary", async () 
   expect(at.said.join()).toContain("stays without a summary");
 });
 
+it("leaves a conversation no run can sum up without one after the first", async () => {
+  const at = world();
+  at.summarize.mockResolvedValue({ ok: false, later: false, never: true, reason: "Claude Code said: Not enough messages to compact." });
+  const one = at.open();
+  one.put([ENDED]);
+  one.ready();
+  await expect.poll(() => at.summarize.mock.calls.length).toBe(1);
+  await expect.poll(at.on).toEqual([]);
+  expect(at.text()).toContain("Plan the shelf");
+  expect(at.said.join()).toContain("stays without a summary: Claude Code said: Not enough messages to compact.");
+});
+
 it("asks a signed-out or used-up account again later for a week, which costs no try", async () => {
   const at = world();
   at.summarize.mockResolvedValue({ ok: false, later: true, reason: "Not logged in" });

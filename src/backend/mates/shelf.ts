@@ -8,7 +8,8 @@
 //
 // The summary is a run of its own on a copy of the conversation (`summaryRun.ts`), one at a time. An account that is
 // signed out or used up is asked again every quarter of an hour and costs no try; a week later, or after three runs
-// that came to nothing, the conversation stays without a summary.
+// that came to nothing, the conversation stays without a summary; so does, after its first run, one that Claude Code does
+// not fold.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ import { tabOfAgent } from "../cardAgents.ts";
 import { AGENT_FOLDER } from "../engine/agentFolder.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { conversations, readTranscript } from "./conversations.ts";
-import type { RunSummary } from "./summaryRun.ts";
+import type { RunSummary, SummaryRun } from "./summaryRun.ts";
 
 /** One with no session known by then is known by its tab. */
 export type EndedConversation = { groupId: string; sessionId?: string; tabId?: string; at: number };
@@ -219,7 +220,7 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
       // Noted first, so that a run that takes Crew down with it is not begun for ever.
       running = next;
       edit(next, { tries: tries + 1, nextAt: now() + againMs });
-      const done = await summarize(transcript, ending.signal).catch((error: unknown) => ({ ok: false as const, later: false, reason: wordsOf(error) }));
+      const done = await summarize(transcript, ending.signal).catch((error: unknown): SummaryRun => ({ ok: false, later: false, reason: wordsOf(error) }));
       if (hasStopped()) return;
       running = undefined;
       if (done.ok) {
@@ -227,6 +228,9 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
         say(`${which} was summed up${done.summary.costUsd === null ? "" : ` for $${done.summary.costUsd.toFixed(4)}`}`);
         edit(next, undefined);
         changed();
+      } else if (done.never) {
+        say(`${which} stays without a summary: ${done.reason}`);
+        edit(next, undefined);
       } else {
         say(`${which} was not summed up yet: ${done.reason}`);
         if (done.later) edit(next, { tries, nextAt: now() + servedMs });

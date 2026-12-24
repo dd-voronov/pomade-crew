@@ -90,4 +90,4 @@ Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alo
 - Words of the Owner's that wait unread in an own first mate's inbox when it is cut go to the next one of own sessions.
 - Tasks, open cards and messages that nobody answered are open work, not the conversation: the next first mate is told of them, and
   a card may quote the Owner.
-- A conversation too long for one more fold gets no summary.
+- A conversation too long for one more fold gets no summary, nor does one of a single exchange: Claude Code folds neither. It is not tried twice.

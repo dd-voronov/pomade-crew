@@ -309,7 +309,7 @@ test("Start fresh ends the conversation, which stays to read, and the next messa
   await tell(screen, "What is new?");
   const fresh = await mateTabOf(crew, GROUP.id, old);
   const opened = crew.fake.openedAgentTabs.at(-1);
-  const prompt = opened && "prompt" in opened ? opened.prompt : "";
+  const { prompt } = opened as { prompt: string };
   expect(prompt).toMatch(/^You are the first mate[\s\S]*project_scopes[\s\S]*What is new\?/);
   expect(prompt).not.toContain(agreed);
   crew.fake.updateAgentTab(fresh, { sessionId: "m-2", state: "working" }, "first");

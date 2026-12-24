@@ -12,11 +12,20 @@ const HELD_BYTES = 2 * FILE_BYTES;
 /** The largest picture the engine shows a model, in bytes. */
 const PICTURE_BYTES = 5 * 1024 * 1024;
 
-export type EngineFiles = { images?: { mimeType: string; data: string; name: string }[]; attachedFiles?: { name: string; data: string }[] };
+/** The texts the engine takes in one message, each no larger than this; its name no longer than that. */
+const TEXTS = 4;
+const TEXT_BYTES = 5 * 1024 * 1024;
+const NAME_CHARS = 120;
+
+/** `files`: texts whose words stand in the message. */
+export type EngineFiles = { images?: { mimeType: string; data: string; name: string }[]; files?: { name: string; text: string }[]; attachedFiles?: { name: string; data: string }[] };
 export type SessionFiles = {
   part: (part: Pick<SessionFilePartRequest, "id" | "at" | "data">) => void;
-  /** The files as the engine takes them. They stay until `drop`, for a send that was refused. */
-  of: (files: readonly SessionFile[]) => EngineFiles;
+  /**
+   * The files as the engine takes them. They stay until `drop`, for a send that was refused. `mate`: they are for the
+   * first mate, which can open none, so a text goes with its words.
+   */
+  of: (files: readonly SessionFile[], mate?: boolean) => EngineFiles;
   drop: (files: readonly SessionFile[]) => void;
 };
 
@@ -27,6 +36,15 @@ function pictureType(bytes: Buffer): string | undefined {
   if (starts("\xff\xd8\xff")) return "image/jpeg";
   if (starts("GIF87a") || starts("GIF89a")) return "image/gif";
   return starts("RIFF") && starts("WEBP", 8) ? "image/webp" : undefined;
+}
+
+function textOf(bytes: Buffer): string | undefined {
+  if (bytes.length === 0 || bytes.length > TEXT_BYTES || bytes.includes(0)) return undefined;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
 }
 
 export function sessionFiles(now: () => number = Date.now): SessionFiles {
@@ -46,8 +64,9 @@ export function sessionFiles(now: () => number = Date.now): SessionFiles {
       if (at + bytes.length > FILE_BYTES || all > HELD_BYTES) throw new HostError("invalid-params", "These files are larger than one message takes.");
       held.set(id, { at: now(), bytes: at + bytes.length, parts: [...file.parts, bytes] });
     },
-    of(files) {
+    of(files, mate = false) {
       const images: NonNullable<EngineFiles["images"]> = [];
+      const texts: NonNullable<EngineFiles["files"]> = [];
       const attachedFiles: NonNullable<EngineFiles["attachedFiles"]> = [];
       for (const { id, name } of files) {
         const file = held.get(id);
@@ -55,10 +74,12 @@ export function sessionFiles(now: () => number = Date.now): SessionFiles {
         const bytes = Buffer.concat(file.parts);
         const mimeType = bytes.length <= PICTURE_BYTES ? pictureType(bytes) : undefined;
         const data = bytes.toString("base64");
+        const text = mate && !mimeType && texts.length < TEXTS ? textOf(bytes) : undefined;
         if (mimeType) images.push({ mimeType, data, name });
+        else if (text !== undefined) texts.push({ name: name.slice(0, NAME_CHARS), text });
         else attachedFiles.push({ name, data });
       }
-      return { ...(images.length > 0 ? { images } : {}), ...(attachedFiles.length > 0 ? { attachedFiles } : {}) };
+      return { ...(images.length > 0 ? { images } : {}), ...(texts.length > 0 ? { files: texts } : {}), ...(attachedFiles.length > 0 ? { attachedFiles } : {}) };
     },
     drop(files) {
       for (const { id } of files) held.delete(id);

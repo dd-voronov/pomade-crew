@@ -436,10 +436,15 @@ export type EngineConversation = { id: string; startedAt: number; endedAt: numbe
 /** Where a part of what an agent reads came from; `whole`: its parts could not be told apart. */
 export type EngineGivenFrom =
   | { kind: "role" | "runbooks" | "groups" | "directions" | "brief" | "state" | "note" | "whole" }
-  /** Crew's or the engine's words around a part: the next one, or with `after` the one before. */
-  | { kind: "frame"; after?: true }
-  | { kind: "file"; path: string; importedBy?: string }
+  /**
+   * Crew's or the engine's words around a part: the next one, or with `after` the one before. `keptOut`: files Crew's
+   * settings keep from the agent, which is not told of them; the engine only keeps this with the part.
+   */
+  | { kind: "frame"; after?: true; keptOut?: readonly EngineInstructionsFile[] }
+  | ({ kind: "file" } & EngineInstructionsFile)
   | { kind: "group"; path: string };
+/** A file of instructions, and the one that imports it. */
+export type EngineInstructionsFile = { path: string; importedBy?: string };
 export type EngineGivenPiece = { from: EngineGivenFrom; text: string };
 /** A text for an agent: whole, or in its parts, which the session keeps apart. Joined, they are the text. */
 export type EngineGiven = string | readonly EngineGivenPiece[];

@@ -8,6 +8,7 @@ import { useSaved } from "../core/useSaved";
 import { useSessions } from "../core/useSessions";
 import { SKILL_TITLE, SkillWords } from "../SkillWords";
 import { CrewmateAgents } from "./CrewmateAgents";
+import { GeneralInstructions } from "./GeneralInstructions";
 import { HowCrewRuns } from "./HowCrewRuns";
 import { ModelLevels } from "./ModelLevels";
 import { Runbooks } from "./Runbooks";
@@ -15,6 +16,7 @@ import styles from "./SettingsPage.module.css";
 import { SignIn } from "./SignIn";
 import { type Account, useAccount } from "./useAccount";
 import { useCrewLogin } from "./useCrewLogin";
+import { useGeneralInstructions } from "./useGeneralInstructions";
 import { useProjectRoster } from "./useProjectRoster";
 import { useSwitch } from "./useSwitch";
 
@@ -68,8 +70,9 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
   const [savedMate, saveMate] = useSaved<JsonValue>(host, FIRST_MATE_MODEL_KEY);
   const roster = useProjectRoster(host);
   const login = useCrewLogin(host, account.state, roster);
+  const general = useGeneralInstructions(host);
   // How tall the sign-in is comes with its answer: what stands below waits, so nothing moves.
-  if (savedTable === undefined || savedMate === undefined || !account.state) return <SignIn account={account} />;
+  if (savedTable === undefined || savedMate === undefined || !account.state || general.on === undefined) return <SignIn account={account} />;
   const table = modelTableOf(savedTable);
   return (
     <>
@@ -81,6 +84,7 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
         onPick={(level, pick) => saveTable(withPick(table, level, pick))}
         own={{ firstMate: firstMatePickOf(savedMate, table), onFirstMate: saveMate, login }}
       />
+      <GeneralInstructions on={general.on} failed={general.failed} onTurn={general.turn} />
       <Width host={host} />
     </>
   );

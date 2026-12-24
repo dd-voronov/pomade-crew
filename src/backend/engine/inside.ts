@@ -2,17 +2,17 @@
 // files held against those of now, and Claude Code's count put into shares. It only reads.
 
 import { existsSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
-import type { EngineContextUsage, EngineGivenPiece, EngineInside } from "../../engine/contract.ts";
-import type { InsideAnswer, InsideContext, InsideFile, InsidePart, InsideShare, InsideTold, InsideTool } from "../../engine/insideApi.ts";
+import type { EngineContextUsage, EngineGivenPiece, EngineInside, EngineInstructionsFile } from "../../engine/contract.ts";
+import type { InsideAnswer, InsideContext, InsideFile, InsideKeptOut, InsidePart, InsideShare, InsideTold, InsideTool } from "../../engine/insideApi.ts";
 import { CLAUDE_TOOL_WORDS, TOOL_WORDS } from "../../engine/toolWords.ts";
 import type { GroupProject } from "../../groups/api.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import { documentPieces } from "./groupTexts.ts";
-import { textAt } from "./instructions.ts";
+import { textAt, wayInto } from "./instructions.ts";
 
 /** The tools whose answers are files. */
 const READING = ["Read", "read_project_file"];
@@ -26,19 +26,13 @@ export type InsideOptions = {
   project: { id: string; name: string } | null;
 };
 
-/** `folder` with a separator after it holds `path`; the path in it, or undefined. */
-function inside(folder: string, path: string): string | undefined {
-  const way = relative(folder, path);
-  return way === "" || way === ".." || way.startsWith(`..${sep}`) || isAbsolute(way) ? undefined : way;
-}
-
 function filer({ workspace, projects, project }: InsideOptions, folder: string | null): (path: string) => InsideFile {
   const roots = projects.map(({ id, root }) => ({ id, folder: join(workspace, root) })).sort((a, b) => b.folder.length - a.folder.length);
   return (path) => {
-    const own = roots.find((root) => inside(root.folder, path) !== undefined);
-    const inWorkspace = inside(workspace, path);
+    const own = roots.find((root) => wayInto(root.folder, path) !== undefined);
+    const inWorkspace = wayInto(workspace, path);
     // A working copy lies among the engine's data, a path nobody knows.
-    const inCopy = folder === null || own ? undefined : inside(folder, path);
+    const inCopy = folder === null || own ? undefined : wayInto(folder, path);
     return {
       path: inWorkspace ?? path,
       projectId: own?.id ?? WORKSPACE_PROJECT_ID,
@@ -48,8 +42,18 @@ function filer({ workspace, projects, project }: InsideOptions, folder: string |
   };
 }
 
+/** Whose file of instructions it is. */
+function sourceWords({ path, importedBy }: EngineInstructionsFile, { workspace, projects }: InsideOptions, folder: string | null, fileOf: (path: string) => InsideFile): string {
+  if (importedBy !== undefined) return `imported by ${fileOf(importedBy).shown}`;
+  const at = basename(dirname(path)) === ".claude" ? dirname(dirname(path)) : dirname(path);
+  if (at === join(workspace, AGENT_FOLDER)) return "for every agent of the crew";
+  if (at === workspace) return "the workspace’s, for every agent in it";
+  const inProject = (folder !== null && (at === folder || wayInto(folder, at) !== undefined)) || projects.some(({ root }) => at === join(workspace, root));
+  return inProject ? "the project’s own" : "a folder’s on the way to the project";
+}
+
 function partOf({ from, text }: EngineGivenPiece, options: InsideOptions, folder: string | null, fileOf: (path: string) => InsideFile): InsidePart | undefined {
-  const { workspace, mate } = options;
+  const { mate } = options;
   const as = (title: string, words: string, more: Partial<InsidePart> = {}): InsidePart => ({ kind: from.kind as InsidePart["kind"], title, from: words, before: "", text, after: "", ...more });
   switch (from.kind) {
     case "frame":
@@ -78,19 +82,7 @@ function partOf({ from, text }: EngineGivenPiece, options: InsideOptions, folder
     case "file": {
       const file = fileOf(from.path);
       const now = textAt(from.path);
-      const at = basename(dirname(from.path)) === ".claude" ? dirname(dirname(from.path)) : dirname(from.path);
-      const inProject = (folder !== null && (at === folder || inside(folder, at) !== undefined)) || options.projects.some(({ root }) => at === join(workspace, root));
-      const words =
-        from.importedBy !== undefined
-          ? `imported by ${fileOf(from.importedBy).shown}`
-          : at === join(workspace, AGENT_FOLDER)
-            ? "for every agent of the crew"
-            : at === workspace
-              ? "the workspace’s, for every agent in it"
-              : inProject
-                ? "the project’s own"
-                : "a folder’s on the way to the project";
-      return as(file.shown, words, { file, ...(now !== undefined && now.trimEnd() !== text ? { changed: true } : {}) });
+      return as(file.shown, sourceWords(from, options, folder, fileOf), { file, ...(now !== undefined && now.trimEnd() !== text ? { changed: true } : {}) });
     }
   }
 }
@@ -117,14 +109,16 @@ function partsOf(pieces: readonly EngineGivenPiece[], options: InsideOptions, fo
   return parts;
 }
 
-function toldOf(told: EngineInside["told"], parts: (pieces: readonly EngineGivenPiece[]) => InsidePart[]): InsideTold[] {
+type Given = { parts: InsidePart[]; keptOut: InsideKeptOut[] };
+
+function toldOf(told: EngineInside["told"], given: (pieces: readonly EngineGivenPiece[]) => Given): InsideTold[] {
   const last = new Map<string, EngineInside["told"][number] & { replaces: number }>();
   for (const each of told) {
     const before = last.get(each.section);
     last.delete(each.section);
     last.set(each.section, { ...each, replaces: before ? before.replaces + 1 : 0 });
   }
-  return [...last.values()].map(({ at, section, replaces, pieces, without = [] }) => ({ section, at, replaces, parts: parts(pieces), without }));
+  return [...last.values()].map(({ at, section, replaces, pieces, without = [] }) => ({ section, at, replaces, ...given(pieces), without }));
 }
 
 const SHARES: Readonly<Record<string, InsideShare["kind"]>> = { system_prompt: "instructions", memory_files: "instructions", system_tools: "tools", mcp_tools: "tools", skills: "tools", custom_agents: "tools", slash_commands: "tools", messages: "messages" };
@@ -158,7 +152,10 @@ const firstSentence = (text: string): string => (/^[\s\S]*?[.!?](?=\s|$)/.exec(t
 export function insideAnswer(found: EngineInside, options: InsideOptions): InsideAnswer {
   const { opening, told, tools, client, usage, full, reads, folder } = found;
   const fileOf = filer(options, folder);
-  const parts = (pieces: readonly EngineGivenPiece[]): InsidePart[] => partsOf(pieces, options, folder, fileOf);
+  const given = (pieces: readonly EngineGivenPiece[]): Given => ({
+    parts: partsOf(pieces, options, folder, fileOf),
+    keptOut: pieces.flatMap(({ from }) => (from.kind === "frame" ? (from.keptOut ?? []) : [])).map((file) => ({ file: fileOf(file.path), from: sourceWords(file, options, folder, fileOf) })),
+  });
   const sizes = new Map(usage?.tools.map(({ name, tokens }) => [name, tokens]));
   const crews = (way: "tool" | "command"): InsideTool[] =>
     (tools ?? []).filter((each) => each.way === way).map(({ name, description }) => ({ name, words: TOOL_WORDS[name] ?? firstSentence(description), text: description, tokens: sizes.get(name) ?? null }));
@@ -167,8 +164,8 @@ export function insideAnswer(found: EngineInside, options: InsideOptions): Insid
     status: "ok",
     context: usage && contextOf(usage),
     full,
-    opening: opening && { at: opening.at, parts: parts(opening.pieces) },
-    told: toldOf(told, parts),
+    opening: opening && { at: opening.at, ...given(opening.pieces) },
+    told: toldOf(told, given),
     own: { preset: opening?.preset ? { tokens: prompt?.tokens ?? null } : null, notes: usage?.attachments ?? [] },
     tools: {
       crew: tools && crews("tool"),

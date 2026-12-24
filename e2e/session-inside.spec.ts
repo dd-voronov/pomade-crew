@@ -153,9 +153,9 @@ test("a past conversation of the first mate: what it was told in messages, what 
     context: { ...usual.context, live: false },
     opening: { ...usual.opening, parts: [role].flatMap((part) => (part ? [{ ...part, title: "What a first mate does" }] : [])) },
     told: [
-      { section: "crew_instructions", at: told, replaces: 0, without: [], parts: [agents, workspace, me].filter((part) => part !== undefined) },
-      { section: "group_document", at: told, replaces: 1, without: [], parts: [] },
-      { section: "state", at: told, replaces: 4, without: ["quota"], parts: [state] },
+      { section: "crew_instructions", at: told, replaces: 0, keptOut: [], without: [], parts: [agents, workspace, me].filter((part) => part !== undefined) },
+      { section: "group_document", at: told, replaces: 1, keptOut: [], without: [], parts: [] },
+      { section: "state", at: told, replaces: 4, keptOut: [], without: ["quota"], parts: [state] },
     ],
     own: { preset: null, notes: [] },
   };

@@ -161,6 +161,7 @@ export function insideOf(): Inside & { context: NonNullable<Inside["context"]>; 
     full: { tokens: 20_640, at },
     opening: {
       at,
+      keptOut: [],
       parts: [
         part({ kind: "role", title: "What a crewmate does", from: "Crew’s own text, the same in every group", text: "You are a crewmate.\n\nWork on the task you are given, and report when it is done." }),
         file("Agents/Crew-agent/CLAUDE.md", { from: "for every agent of the crew", text: "# The crew\n\nWork as a careful colleague would." }),
@@ -170,8 +171,8 @@ export function insideOf(): Inside & { context: NonNullable<Inside["context"]>; 
       ],
     },
     told: [
-      { section: "brief", at, replaces: 0, without: [], parts: [part({ kind: "brief", title: "The task’s brief", from: "the task, as its crewmate was given it", text: "Add a Theme toggle to the settings.\n\nLight, Dark and System, under Appearance.\nKeep the rows as they are." }), file("Groups/Quiz/GROUP.md", { kind: "group", from: "the group’s document", text: "# Quiz\n\nQuizLab makes quizzes for schools." })] },
-      { section: "directions", at: at + 60_000, replaces: 1, without: [], parts: [part({ kind: "directions", title: "Your directions", from: "the standing directions that reach this agent", text: `Standing directions.\n${JSON.stringify({ id: "d:d-4k2m9x", scope: "private", project: "everywhere", text: "Keep cards short." })}` })] },
+      { section: "brief", at, replaces: 0, keptOut: [], without: [], parts: [part({ kind: "brief", title: "The task’s brief", from: "the task, as its crewmate was given it", text: "Add a Theme toggle to the settings.\n\nLight, Dark and System, under Appearance.\nKeep the rows as they are." }), file("Groups/Quiz/GROUP.md", { kind: "group", from: "the group’s document", text: "# Quiz\n\nQuizLab makes quizzes for schools." })] },
+      { section: "directions", at: at + 60_000, replaces: 1, keptOut: [], without: [], parts: [part({ kind: "directions", title: "Your directions", from: "the standing directions that reach this agent", text: `Standing directions.\n${JSON.stringify({ id: "d:d-4k2m9x", scope: "private", project: "everywhere", text: "Keep cards short." })}` })] },
     ],
     own: { preset: { tokens: 11_106 }, notes: [{ name: "environment", tokens: 71 }, { name: "total_tokens_reminder", tokens: 23 }] },
     tools: {

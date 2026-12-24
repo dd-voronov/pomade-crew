@@ -31,6 +31,9 @@ export type InsidePart = {
   after: string;
 };
 
+/** A file of instructions the switch in Crew's settings kept from the agent. Its text is not here. */
+export type InsideKeptOut = { file: InsideFile; from: string };
+
 /** What one message told, as it was told last. */
 export type InsideTold = {
   section: string;
@@ -39,6 +42,7 @@ export type InsideTold = {
   replaces: number;
   /** None: it was taken back. */
   parts: InsidePart[];
+  keptOut: InsideKeptOut[];
   /** Parts Crew doesn't keep, by the engine's names. */
   without: string[];
 };
@@ -73,7 +77,7 @@ export type InsideAnswer =
       /** What the last answer took in, by the session's own record. */
       full: { tokens: number; at: number } | null;
       /** Null: the conversation began before Crew kept it. */
-      opening: { at: number; parts: InsidePart[] } | null;
+      opening: { at: number; parts: InsidePart[]; keptOut: InsideKeptOut[] } | null;
       told: InsideTold[];
       /** What Claude Code adds and doesn't give out. */
       own: {

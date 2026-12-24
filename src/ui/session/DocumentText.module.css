@@ -1,0 +1,130 @@
+/* A text an agent was given, as a document. */
+
+.document {
+  color: var(--text);
+  font: var(--fs-base) / 20px var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+.document > * {
+  margin: 0 0 var(--space-2);
+}
+
+.document > :last-child {
+  margin-bottom: 0;
+}
+
+.document :is(p, blockquote, .item) {
+  white-space: pre-line;
+}
+
+.heading {
+  font-weight: var(--fw-semibold);
+}
+
+.document > .heading:not(:first-child) {
+  margin-top: var(--space-4);
+}
+
+.heading[data-level="1"] {
+  font-size: var(--fs-lg);
+}
+
+.heading[data-level="4"] {
+  color: var(--text-muted);
+}
+
+.document ul {
+  padding: 0;
+  list-style: none;
+}
+
+.document li {
+  display: flex;
+  gap: 6px;
+}
+
+.document li + li {
+  margin-top: 4px;
+}
+
+.mark {
+  flex: none;
+  min-width: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.item {
+  flex: 1;
+  min-width: 0;
+}
+
+.document code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--active-bg);
+  font: var(--fs-sm) / 16px var(--font-mono);
+}
+
+.document pre {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text-muted);
+  font: var(--fs-xs) / 16px var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.document blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.document hr {
+  height: 1px;
+  margin: var(--space-4) 0;
+  border: 0;
+  background: var(--border);
+}
+
+.link {
+  color: var(--badge-fg);
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.table table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.table :is(th, td) {
+  min-width: 90px;
+  padding: 5px 10px 5px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+}
+
+.direction {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.direction small {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}

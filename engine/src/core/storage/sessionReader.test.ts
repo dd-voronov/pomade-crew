@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
   readSession,
+  sessionAssistantLines,
   sessionDialect,
   sessionDialectAt,
   sessionEntriesBetween,
@@ -339,6 +340,32 @@ describe("the one session reader (W1 S11)", () => {
         errorMessage: "API Error: 429 rate limited",
       },
     ]);
+  });
+
+  it("leaves out the client's filler for a cut turn, and neither its failures nor a model's own such words", () => {
+    const filler = "No response requested.";
+    const says = (id: string, model: string, text: string, fields: Line = {}) =>
+      claude({
+        type: "assistant",
+        uuid: id,
+        timestamp: "2026-09-26T10:00:02.000Z",
+        message: { id, role: "assistant", model, content: [{ type: "text", text }] },
+        ...fields,
+      });
+    const failure = "API Error: 429 rate limited";
+    const lines = [
+      says("m1", "claude-haiku-5-5", "I run the tests now."),
+      says("s1", "<synthetic>", filler, { isApiErrorMessage: false }),
+      says("s2", "<synthetic>", failure, { isApiErrorMessage: true }),
+      says("m2", "claude-haiku-5-5", filler),
+    ];
+    const kept = ["I run the tests now.", failure, filler];
+    expect(messages(claudeSession(lines, []))).toMatchObject(
+      kept.map((text) => ({ content: [{ type: "text", text }] })),
+    );
+    expect(
+      sessionAssistantLines(jsonl(lines), "claude").flatMap(({ texts }) => texts),
+    ).toEqual(kept);
   });
 
   it("keeps the client's own notice apart from a served steer by the mode the client gave it", () => {

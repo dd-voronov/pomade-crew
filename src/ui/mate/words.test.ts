@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { blocksOf, runsOf } from "./document";
+import { blocksOf } from "./document";
 import { FACE_HEIGHT, ringOf } from "./ring";
 import { factsOf } from "./useSession";
 import { fullModelName, lettersOf, timeWords, tokenWords } from "./words";
@@ -27,16 +27,6 @@ describe("the words and numbers of the first mate's screen", () => {
       { kind: "paragraph", text: "Sells bread. And cakes." },
       { kind: "list", ordered: false, items: ["one goes on", "two", "three End"] },
       { kind: "list", ordered: true, items: ["first"] },
-    ]);
-  });
-
-  it("tells the code of a text by its backticks", () => {
-    expect(runsOf("Run `npm test` and `x`, not `this")).toEqual([
-      { text: "Run ", code: false },
-      { text: "npm test", code: true },
-      { text: " and ", code: false },
-      { text: "x", code: true },
-      { text: ", not `this", code: false },
     ]);
   });
 

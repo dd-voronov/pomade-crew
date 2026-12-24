@@ -3,6 +3,7 @@
 import { type PopupItem, type PopupMain, type PopupsState, type PopupView, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import { MATE_LANE, SESSION_ROUTE_START, type SessionFound, type SessionKey } from "../../engine/sessionApi";
 import type { ScreenPopups } from "../mate/usePopups";
 import { readSession } from "./sessionCalls";
@@ -28,7 +29,7 @@ export function sessionOf(popupKey: string): SessionKey | undefined {
 /** The one tab of a session, wherever it is opened from: in its project, or in the workspace's own tabs when it has none. */
 export const sessionTab = ({ groupId, lane, past }: SessionKey, title: string, projectId: string = WORKSPACE_PROJECT_ID) => {
   const key = { groupId, lane, ...(past === undefined ? {} : { past }) };
-  return { key: sessionPopupKey(key), kind: SESSION_TAB, title, route: `${SESSION_ROUTE_START}${encodeURIComponent(Object.values(key).join("/"))}`, projectId };
+  return { key: sessionPopupKey(key), kind: SESSION_TAB, title: withoutCodeMarks(title), route: `${SESSION_ROUTE_START}${encodeURIComponent(Object.values(key).join("/"))}`, projectId };
 };
 
 /** The tab of the session that was found by its Claude id. */
@@ -39,7 +40,7 @@ export function sessionPopup({ title, project, ...key }: SessionMember, group: s
   const { groupId, lane, past } = key;
   const view = { kind: "view", key: sessionPopupKey({ groupId, lane, ...(past === undefined ? {} : { past }) }), label: "Session" } as const;
   if (lane === MATE_LANE) return { ...view, title: `${group} · ${title ?? "First mate"}` };
-  const words = title || "Crewmate";
+  const words = withoutCodeMarks(title || "Crewmate");
   return project ? { ...view, title: `${project.name} · ${words}`, page: { tab: sessionTab(key, words, project.id) } } : { ...view, title: `${group} · ${words}` };
 }
 

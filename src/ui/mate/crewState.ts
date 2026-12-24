@@ -1,5 +1,6 @@
 // What a crewmate does now, as the Owner sees it: one state, from what holds it, its open cards and its tab. No screen here.
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { Held } from "../../tasks/held";
 import type { CrewmateActivity, HistoryLine, Step, TaskStatus } from "../../tasks/onScreen";
 
@@ -92,10 +93,11 @@ const HELD_WORDS = { paused: "Paused", held: "Paused", "cut-off": "Cut off", clo
 
 /** What it does now, in a line under its state. */
 export function nowWords(state: CrewState, { card, held, queued, history }: Pick<CrewFacts, "card" | "held" | "queued" | "history">): string {
-  const said = saidLast(history) ?? stepsOf(history).find((step) => step.state === "current")?.label;
+  const words = saidLast(history) ?? stepsOf(history).find((step) => step.state === "current")?.label;
+  const said = words === undefined ? undefined : withoutCodeMarks(words);
   switch (state) {
     case "asks":
-      return card?.title ?? "waits for your answer";
+      return card ? withoutCodeMarks(card.title) : "waits for your answer";
     case "finished":
       return "waits for your approval";
     case "prompt":

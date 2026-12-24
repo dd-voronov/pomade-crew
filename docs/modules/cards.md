@@ -426,6 +426,12 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
 - **A link** in a body goes to `host.tabs.openLink`, which opens an `http:` or `https:` address where the user's
   "Web links open in" setting says and refuses any other.
 
+## Code in a title
+
+Code between backticks in a card's title and thread shows as code, as it does in the body. A place with one short line, such as
+a list, a notice or a tab's title, shows it without the marks. The titles of tasks go by the same rule, and the last words above the
+first mate's message box show code (`src/cards/codeMarks.ts`, `src/ui/core/CodeText.tsx`).
+
 ## Files named on a card
 
 A file's name in a card's title, body, steps or thread is a link. Which words may name a file is read by

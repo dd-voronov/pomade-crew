@@ -2,8 +2,10 @@
 
 import { type ReactElement, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { MateAnswer } from "../../mates/api";
 import { Button } from "../core/Button";
+import { CodeText } from "../core/CodeText";
 import styles from "./MateBox.module.css";
 
 /** The lines of the exchange that are shown. */
@@ -28,9 +30,9 @@ export function MateBox({ mate, onSend }: { mate: MateAnswer; onSend: (text: str
     <div className={styles.say}>
       {mate.exchange.slice(-LINES).map(({ who, text: said, waits }, at) => (
         <div key={at}>
-          <p className={styles.line} title={said}>
+          <p className={styles.line} title={withoutCodeMarks(said)}>
             <b>{WHO[who]}</b>
-            {said}
+            <CodeText>{said}</CodeText>
           </p>
           {waits !== undefined && <p className={styles.waits}>Not delivered yet. {waits}</p>}
         </div>

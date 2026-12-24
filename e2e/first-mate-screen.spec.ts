@@ -9,7 +9,7 @@ import { expect, type FrameLocator, type Locator, type Page, test as base } from
 import type { CardTimes } from "../src/cards/times";
 import { openBakery, startInBakery } from "./support/bakery";
 import { AGENT, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
-import { type MateStage, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
+import { type MateStage, RISK, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
 import { aMoment } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, NOTE, ORDER, withCrewWindow } from "./support/window";
@@ -707,5 +707,27 @@ test.describe(() => {
     expect(await screen.locator("html").evaluate(() => document.getAnimations().filter(({ playState }) => playState === "running").length)).toBe(0);
     await listButton(screen).click();
     await expect(waiting(screen)).toHaveCount(0, { timeout: 100 });
+  });
+});
+
+test.describe(() => {
+  const TITLE = "Merge the fix of an empty list in `average`";
+  const said = "`average` gives 0 for an empty list now; `npm test` passed.";
+  const more: NonNullable<StageOptions["more"]> = [{ key: "average", projectId: "runner", time: Date.now() - 60_000, params: { title: TITLE, risk: RISK, required_actions: [], body: "<h3>Why</h3><p><code>average</code> divided by the length of an empty list.</p><h3>What changed</h3><p>An empty list gives 0.</p><h3>Before</h3><p>It gave no number.</p><h3>After</h3><p data-inf-no-picture>It gives 0.</p><h3>What I checked</h3><p>The tests pass.</p>", actions: [{ id: "merge", label: "Merge", default: true, effect: { kind: "merge", after: "close" } }] } }];
+  test.use({ options: { more, api: { "mates.read": () => ({ tabId: "tab-mate", doing: "idle", exchange: [{ who: "you", text: "In Pm-Runner `average` must give 0 for an empty list." }, { who: "mate", text: said }] }) } } });
+
+  test("the code in a title and in the last words shows without its marks, in a narrow window too", async ({ stage: { screen, page } }, info) => {
+    await expect(screen.locator("p code")).toHaveText(["average", "average", "npm test"]);
+    await inList(screen, /Merge the fix of an empty list in average/).click();
+    const title = card(screen, /Merge the fix of an empty list in average/).getByRole("heading", { level: 1 });
+    await expect(title.locator("code")).toHaveText("average");
+    await expect(screen.getByText("`")).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("wide.png") });
+    // The list beside a popup has no room in a narrow window.
+    await listButton(screen).click();
+    await expect(waiting(screen)).toBeHidden();
+    await page.setViewportSize({ width: 374, height: 820 });
+    await expect(title).toBeInViewport();
+    await page.screenshot({ path: info.outputPath("card-374.png"), animations: "disabled" });
   });
 });

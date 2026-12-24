@@ -6,10 +6,11 @@ import { type ReactElement, type ReactNode, useState } from "react";
 
 import type { Access, GroupProject, ProjectAccess } from "../../groups/api";
 import { Button } from "../core/Button";
+import { CodeText } from "../core/CodeText";
 import { SelectIcon } from "../core/icons";
 import { BrowserTick, GuardNote, WITH_TICK } from "./BrowserTick";
 import { act, makeDocument, setAccess, writeDocument } from "./crewCalls";
-import { blocksOf, runsOf } from "./document";
+import { blocksOf } from "./document";
 import styles from "./GroupCard.module.css";
 import { KeptOfGroup } from "./KeptWork";
 import { PopupFrame } from "./PopupFrame";
@@ -170,7 +171,7 @@ function AccessChoice({ project: { name, access, worksIn }, off, onChoose }: { p
   );
 }
 
-const inline = (text: string): ReactNode => runsOf(text).map((run, at) => (run.code ? <code key={at}>{run.text}</code> : run.text));
+const inline = (text: string): ReactNode => <CodeText>{text}</CodeText>;
 
 function Document({ text }: { text: string }): ReactElement {
   return (

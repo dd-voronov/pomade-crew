@@ -12,6 +12,7 @@ import { withdrawNotice } from "pomade-kit/node";
 import { NOTICE_TITLE_MAX_LENGTH, type NoticeParams } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { withoutCodeMarks } from "../cards/codeMarks.ts";
 import { cardRoute } from "../cards/cardRoute.ts";
 import type { CardFiles } from "./cardFiles.ts";
 import type { CardIndex } from "./cardIndex.ts";
@@ -46,7 +47,7 @@ type Told = { startId: string | null; posted: Record<string, number> };
 
 /** The notice of an open card: who asks, what, and the way to the card. */
 export function noticeOf({ card, owner }: SavedCard): NoticeParams {
-  const title = (card.meta ? `${card.meta}: ${card.title}` : card.title).replace(/\s+/g, " ").trim();
+  const title = withoutCodeMarks(card.meta ? `${card.meta}: ${card.title}` : card.title).replace(/\s+/g, " ").trim();
   const projectId = owner.kind === "group" ? WORKSPACE_OWNER_ID : owner.id;
   return {
     title: title.length > NOTICE_TITLE_MAX_LENGTH ? `${title.slice(0, NOTICE_TITLE_MAX_LENGTH - 1)}…` : title,

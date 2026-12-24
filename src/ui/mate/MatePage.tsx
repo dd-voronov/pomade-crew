@@ -5,6 +5,7 @@ import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import { groupScope } from "../../cards/ofCrew";
 import { MATE_LANE } from "../../engine/sessionApi";
 import { plural } from "../cards/CardFoot";
@@ -182,7 +183,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       cardId: card.cardId,
       status: "ok",
       kind: card.kind,
-      title: card.title,
+      title: withoutCodeMarks(card.title),
       by: fromWords(card),
       at: card.closedAt ?? card.revisedAt,
       unread: state === "open" && !answeredNow.has(revisionOf(card)) && seenOf !== undefined && seenOf[card.cardId] !== card.revision,

@@ -5,6 +5,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useRef } from "react";
 
 import { cardRoute } from "../../cards/cardRoute";
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { SessionAnswer, SessionKey, SessionStanding } from "../../engine/sessionApi";
 import { inBackground } from "../core/log";
 import { sessionPopupKey } from "./openSession";
@@ -17,7 +18,7 @@ export function SessionTab({ host, sessionKey }: { host: HostClient; sessionKey:
   const told = useRef("");
   const tell = (answer: SessionAnswer) => {
     if (answer.status !== "ok") return;
-    const shows = { title: answer.title, state: STATES[answer.standing] };
+    const shows = { title: withoutCodeMarks(answer.title), state: STATES[answer.standing] };
     const words = JSON.stringify(shows);
     if (words === told.current) return;
     told.current = words;

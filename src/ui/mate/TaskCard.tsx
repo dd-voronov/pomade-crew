@@ -10,6 +10,7 @@ import type { SessionFacts } from "../../tasks/onScreen";
 import { pageItem, pageLine } from "../cards/taskPage";
 import { usePage } from "../cards/usePage";
 import { Button } from "../core/Button";
+import { CodeText } from "../core/CodeText";
 import { PauseIcon, PlayIcon, StopIcon } from "../core/icons";
 import { notHereWords } from "../core/offWords";
 import { StatePage } from "../core/StatePage";
@@ -119,7 +120,9 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
   );
   return (
     <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} collapses={own} foot={foot}>
-      <h1 className={styles.title}>{task.title}</h1>
+      <h1 className={styles.title}>
+        <CodeText>{task.title}</CodeText>
+      </h1>
       {refusal !== undefined && (
         <p className={styles.refusal} role="alert">
           {refusal}

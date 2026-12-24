@@ -384,9 +384,10 @@ test("a long conversation scrolls by itself: it follows new lines, and stays whe
 });
 
 test("in a narrow card the title keeps its words whole beside the risk chart, and the text gets as much room", async ({ crew, page }) => {
-  await page.setViewportSize({ width: 284 + 340, height: 760 });
+  await page.setViewportSize({ width: 284 + 394, height: 760 });
   await crew.put(MERGE);
   const card = await openCard(crew, /order form/);
+  expect((await boxOf(card)).width).toBeLessThan(440);
   const [title, chart] = [await boxOf(card.getByRole("heading", { level: 1 })), await boxOf(card.locator("[data-risk-chart]"))];
   expect(title.width).toBeGreaterThan(130);
   // The rings stand in the middle of the chart's box, 80 px wide.

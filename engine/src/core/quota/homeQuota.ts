@@ -199,7 +199,7 @@ export function startHomeQuota(options: {
     const byId = new Map(shipped.map((model) => [model.id, model.name]));
     for (const account of vault.list()) {
       if (account.providerId !== providerId || !account.enabled) continue;
-      for (const model of served.read(account.id)?.models ?? []) {
+      for (const model of served.models(account.id) ?? []) {
         if (!byId.has(model.id)) byId.set(model.id, model.name ?? model.id);
       }
     }

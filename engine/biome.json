@@ -433,6 +433,7 @@
         "!src/core/core.projects.test.ts",
         "!src/core/core.savedWork.test.ts",
         "!src/core/restartHold.core.test.ts",
+        "!src/crewHost/lastModels.test.ts",
         "!src/core/orchestrator/restartHold.test.ts",
         "!src/core/orchestrator/captainHalts.test.ts",
         "!src/core/core.projectAccountChoices.integration.test.ts",

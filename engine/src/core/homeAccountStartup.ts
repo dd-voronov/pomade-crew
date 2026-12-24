@@ -8,6 +8,7 @@ import type { AppPaths } from "./paths";
 import { appPiAccountBackend } from "./pi/appPiAccountBackend";
 import type { ModelSlots } from "./routing/modelSlots";
 import type { StandIns } from "./standIns";
+import type { SettingsStore } from "./storage/settingsStore";
 
 export function startHomeAccounts({
   host,
@@ -19,11 +20,12 @@ export function startHomeAccounts({
   holdSeat,
   onCatalogSettled,
 }: {
-  host: Pick<HostCapabilities, "app" | "asksNobody" | "keychain">;
+  host: Pick<HostCapabilities, "app" | "asksNobody" | "keychain" | "goesByLastModels">;
   paths: AppPaths;
   standIns: StandIns;
   loginPath: Promise<unknown>;
-  settings: OwnAccountsOptions["servedStarters"]["store"];
+  settings: () => ReturnType<OwnAccountsOptions["servedStarters"]["store"]> &
+    Pick<SettingsStore, "getServedBaselines">;
   protectedIds: ModelSlots["protectedIds"];
   holdSeat: (accountId: string) => Promise<() => void> | undefined;
   onCatalogSettled: () => void;
@@ -64,6 +66,9 @@ export function startHomeAccounts({
       packaged: host.app.packaged,
       claudeConfigDir: () => defaultClaudeConfigDir(),
       rail: { protectedIds },
+      ...(host.goesByLastModels
+        ? { lastList: (accountId: string) => settings().getServedBaselines()[accountId] }
+        : {}),
       onSettled: onCatalogSettled,
       log: (line) => console.warn(`[models] ${line}`),
       info: (line) => console.info(`[models] ${line}`),

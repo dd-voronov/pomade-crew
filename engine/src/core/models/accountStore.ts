@@ -6,7 +6,7 @@ import {
   type AntigravityOffers,
   antigravityAvailableModels,
 } from "../antigravity/antigravityModels";
-import { claudeAvailableModels } from "../claude/claudeModels";
+import { claudeAvailableModels, claudeModelName } from "../claude/claudeModels";
 import type { AppPaths } from "../paths";
 import { AccountVault, type AccountVaultOptions } from "../pi/accountVault";
 import { PI_CATALOG_WINDOW_MS } from "../pi/modelRuntime";
@@ -26,6 +26,7 @@ import {
   type CatalogReadSettled,
   type ServedModel,
   ServedModels,
+  type ServedModelsOptions,
 } from "./servedModels";
 
 /**
@@ -63,6 +64,8 @@ export type AccountStoreOptions = Omit<
    * list beside Pi's catalog for its home to judge (`narrowServedThere`).
    */
   rail: { protectedIds: (providerId: string) => readonly string[] } | "home";
+  /** What an account's list was in an earlier run (`ServedModelsOptions.lastList`); absent, the shipped catalog serves until a read. */
+  lastList?: ServedModelsOptions["lastList"];
   /** After every settled read, so the lists and the news can follow it. */
   onSettled?: (account: CatalogAccount) => void;
   /** A failed read, once per account until its reason changes. */
@@ -139,6 +142,7 @@ export function createAccountStore(
     antigravityOffers,
     http,
     rail,
+    lastList,
     onSettled,
     log,
     info,
@@ -154,12 +158,12 @@ export function createAccountStore(
     ...vaultOptions,
     pi,
     modelsForAccount: ({ accountId, providerId }) => {
-      const read = served?.read(accountId);
-      const models: { provider: string; id: string; name?: string }[] = read
-        ? read.models.map((model) => ({
+      const known = served?.models(accountId);
+      const models: { provider: string; id: string; name?: string }[] = known
+        ? known.map(({ id, name = claudeModelName(id) }) => ({
             provider: providerId,
-            id: model.id,
-            ...(model.name ? { name: model.name } : {}),
+            id,
+            ...(name ? { name } : {}),
           }))
         : providerId === CLAUDE_PROVIDER_ID
           ? claudeAvailableModels()
@@ -230,6 +234,7 @@ export function createAccountStore(
                   piIds: vault.piCatalogIds(account.accountId),
                 }),
         }),
+    ...(lastList ? { lastList } : {}),
     ...(onSettled ? { onSettled } : {}),
     ...(log ? { log } : {}),
     ...(info ? { info } : {}),

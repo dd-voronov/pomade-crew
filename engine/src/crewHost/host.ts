@@ -71,6 +71,7 @@ export function crewHost({
     },
     asksNobody: true,
     servesCutAgain: true,
+    goesByLastModels: true,
     ...(directions ? { directions } : {}),
     ...(mergeRules ? { mergeRules } : {}),
     ...(cardChoices ? { cardChoices } : {}),

@@ -821,6 +821,11 @@ export type HostCapabilities = {
   macUpdates?: MacUpdateDriver;
   /** The host's hand in an account it shares among several cores; absent, the account is this core's alone. */
   readonly account?: import("./accounts/hostAccount").HostAccount;
+  /**
+   * After a start an account's models are those its last list named, until
+   * the list is read again; absent, those this app was shipped with.
+   */
+  readonly goesByLastModels?: true;
   /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
   readonly routing?: import("./routing/hostRouting").HostRouting;
   readonly notifications: HostNotifications;

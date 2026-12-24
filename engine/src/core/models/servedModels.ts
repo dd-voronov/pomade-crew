@@ -73,6 +73,12 @@ export type ServedModelsOptions = {
   ) => { ok: true } | { ok: false; detail: string };
   /** The ceiling on one read, whatever the reader's own bound. */
   timeoutMs?: number;
+  /**
+   * The ids an account's last successful read found in an earlier run. They
+   * serve until this run's first one, in place of the shipped catalog, and
+   * are no read: nothing is news or gone by them.
+   */
+  lastList?: (accountId: string) => readonly string[] | undefined;
   /** After every settled read, so the lists and the news can follow it. */
   onSettled?: (account: CatalogAccount) => void;
   /** A failed read, once per account until its reason changes. */
@@ -166,6 +172,14 @@ export class ServedModels {
   /** The account's last successful read this session, if one is in hand. */
   read(accountId: string): { models: readonly ServedModel[]; at: number } | undefined {
     return this.latest.get(accountId);
+  }
+
+  /** What the account serves as far as is known: its last read, else an earlier run's (`lastList`). */
+  models(accountId: string): readonly ServedModel[] | undefined {
+    return (
+      this.latest.get(accountId)?.models ??
+      this.options.lastList?.(accountId)?.map((id) => ({ id }))
+    );
   }
 
   /** Independent of the listing rail: a fallback catalog never grants faster service. */

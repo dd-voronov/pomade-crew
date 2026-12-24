@@ -6,7 +6,11 @@ import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { type AccountBackend, statusFromHealth } from "../accounts/accountBackend";
-import { CLAUDE_HAIKU_CATALOG_VERSION, type ClaudeModelRow } from "../claude/claudeModelCatalog";
+import {
+  CLAUDE_HAIKU_CATALOG_VERSION,
+  type ClaudeModelRow,
+  canonicalClaudeModelIds,
+} from "../claude/claudeModelCatalog";
 import { CLAUDE_MODELS } from "../claude/claudeModels";
 import { acquireSessionLease, resetStoreLeasesForTest } from "../claude/claudeStoreLease";
 import { catalogRefreshesSettled, standInCatalog } from "../pi/modelRuntime";
@@ -143,7 +147,9 @@ const SONNET_5_6: ClaudeModelRow = {
 };
 
 /** A Claude account whose stand-in client lists `rows` and counts each list it was asked for. */
-async function countedClaudeStore() {
+async function countedClaudeStore(
+  lastList?: (accountId: string) => readonly string[] | undefined,
+) {
   const dir = scratchDir("crew-account-store-");
   const configDir = join(dir, "claude-config");
   const client = {
@@ -168,6 +174,7 @@ async function countedClaudeStore() {
         clientVersion: async () => CLAUDE_HAIKU_CATALOG_VERSION,
       },
       rail: { protectedIds: () => [] },
+      ...(lastList ? { lastList } : {}),
       now: () => clock,
     },
   );
@@ -187,6 +194,34 @@ async function countedClaudeStore() {
     now: () => clock,
   };
 }
+
+describe("a Claude account whose list an earlier run read", () => {
+  const LAST = ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"];
+  const offered = async (lastList?: (accountId: string) => readonly string[] | undefined) => {
+    const store = await countedClaudeStore(lastList);
+    const ids = () =>
+      store.vault.availableModelsByAccount().flatMap(({ models }) => models.map(({ id }) => id));
+    return { store, ids };
+  };
+
+  it("goes by that list until its own is read, also when no read lands", async () => {
+    const { store, ids } = await offered(() => LAST);
+    expect(ids()).toEqual(LAST);
+    expect(store.served.read(store.accountId)).toBeUndefined();
+    store.client.fails = "no network";
+    await store.served.refresh(store.accountId);
+    expect(ids()).toEqual(LAST);
+    store.client.fails = undefined;
+    await store.served.refresh(store.accountId);
+    expect(ids()).toEqual(canonicalClaudeModelIds(CLIENT_ROWS));
+  });
+
+  it("goes by the shipped list where nothing was read before", async () => {
+    const shipped = CLAUDE_MODELS.map(({ id }) => id);
+    expect((await offered(() => undefined)).ids()).toEqual(shipped);
+    expect((await offered()).ids()).toEqual(shipped);
+  });
+});
 
 describe("when a Claude account's list is read again", () => {
   it("this Mac's catalog pass reads the client's list; a work computer's pass leaves it to its own schedule", async () => {

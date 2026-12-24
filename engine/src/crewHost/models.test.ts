@@ -36,7 +36,6 @@ describe("Crew's choice of models in a core", () => {
     let table: Table = TABLE;
     let changed = () => {};
     let served = SERVED;
-    let read = true;
     const room = vi.fn(async (): Promise<EngineRoom | undefined> => undefined);
     const settings = new SettingsStore(openInMemoryDatabase());
     const reasoningCapabilities = { levels: ["low", "medium", "high", "xhigh"] as const };
@@ -75,7 +74,7 @@ describe("Crew's choice of models in a core", () => {
       (words) => said.push(words),
     );
     models.follow(
-      { slots, settings, firstmate: { applyModelSetting }, quota: { refresh }, servedModels: { read: () => (read ? { models: [], at: 0 } : undefined) } } as never,
+      { slots, settings, firstmate: { applyModelSetting }, quota: { refresh } } as never,
       (limit) => heard.push(limit),
       (work) => work(),
     );
@@ -100,9 +99,8 @@ describe("Crew's choice of models in a core", () => {
         table = next;
         changed();
       },
-      serve: (ids: string[], theAccountsOwn = true) => {
+      serve: (ids: string[]) => {
         served = ids;
-        read = theAccountsOwn;
         models.look();
       },
     };
@@ -146,22 +144,6 @@ describe("Crew's choice of models in a core", () => {
     serve(SERVED.filter((id) => id !== "claude-opus-5-6" && id !== "claude-haiku-5-5"));
     expect(placed()).toMatchObject({ medium: "claude-opus-5-5 medium" });
     expect(said).toEqual(["the account does not serve haiku"]);
-  });
-
-  it("leaves the first mate on its model until the account's own list is read", () => {
-    const { settings, set, serve } = made();
-    const on = () => settings.getFirstmateModel()?.id;
-    set({ ...TABLE, firstmate: { model: "opus", effort: "low" } });
-    const older = SERVED.filter((id) => id !== "claude-opus-5-6");
-    serve(older, false);
-    expect(on()).toBe("claude-opus-5-6");
-    set({ ...TABLE, firstmate: { model: "sonnet", effort: "low" } });
-    expect(on()).toBe("claude-sonnet-5-5");
-    set({ ...TABLE, firstmate: { model: "opus", effort: "low" } });
-    serve(SERVED);
-    expect(on()).toBe("claude-opus-5-6");
-    serve(older);
-    expect(on()).toBe("claude-opus-5-5");
   });
 
   it("lays what is used up over the readings until its reset, and takes it off when there is room", async () => {

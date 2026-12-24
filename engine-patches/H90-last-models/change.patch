@@ -1,0 +1,306 @@
+diff --git a/biome.json b/biome.json
+index 64dafa1cce895578dc32efe1fa6962e02e5cca5e..76cd80e4863d269dea12df87335d8d2eeb451430 100644
+--- a/biome.json
++++ b/biome.json
+@@ -433,6 +433,7 @@
+         "!src/core/core.projects.test.ts",
+         "!src/core/core.savedWork.test.ts",
+         "!src/core/restartHold.core.test.ts",
++        "!src/crewHost/lastModels.test.ts",
+         "!src/core/orchestrator/restartHold.test.ts",
+         "!src/core/orchestrator/captainHalts.test.ts",
+         "!src/core/core.projectAccountChoices.integration.test.ts",
+diff --git a/src/core/homeAccountStartup.ts b/src/core/homeAccountStartup.ts
+index b026ca90feb560b6c77510afc93dd1e72586f062..1917598c714e9fd1fdf0b55b0b30a71c61a1784a 100644
+--- a/src/core/homeAccountStartup.ts
++++ b/src/core/homeAccountStartup.ts
+@@ -8,6 +8,7 @@ import type { AppPaths } from "./paths";
+ import { appPiAccountBackend } from "./pi/appPiAccountBackend";
+ import type { ModelSlots } from "./routing/modelSlots";
+ import type { StandIns } from "./standIns";
++import type { SettingsStore } from "./storage/settingsStore";
+ 
+ export function startHomeAccounts({
+   host,
+@@ -19,11 +20,12 @@ export function startHomeAccounts({
+   holdSeat,
+   onCatalogSettled,
+ }: {
+-  host: Pick<HostCapabilities, "app" | "asksNobody" | "keychain">;
++  host: Pick<HostCapabilities, "app" | "asksNobody" | "keychain" | "goesByLastModels">;
+   paths: AppPaths;
+   standIns: StandIns;
+   loginPath: Promise<unknown>;
+-  settings: OwnAccountsOptions["servedStarters"]["store"];
++  settings: () => ReturnType<OwnAccountsOptions["servedStarters"]["store"]> &
++    Pick<SettingsStore, "getServedBaselines">;
+   protectedIds: ModelSlots["protectedIds"];
+   holdSeat: (accountId: string) => Promise<() => void> | undefined;
+   onCatalogSettled: () => void;
+@@ -64,6 +66,9 @@ export function startHomeAccounts({
+       packaged: host.app.packaged,
+       claudeConfigDir: () => defaultClaudeConfigDir(),
+       rail: { protectedIds },
++      ...(host.goesByLastModels
++        ? { lastList: (accountId: string) => settings().getServedBaselines()[accountId] }
++        : {}),
+       onSettled: onCatalogSettled,
+       log: (line) => console.warn(`[models] ${line}`),
+       info: (line) => console.info(`[models] ${line}`),
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 035285c7b220f662122fa4b2c0555916b8f78d52..afeee01a55e686b5bdd0fb0131cb4ed095305f3b 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -821,6 +821,11 @@ export type HostCapabilities = {
+   macUpdates?: MacUpdateDriver;
+   /** The host's hand in an account it shares among several cores; absent, the account is this core's alone. */
+   readonly account?: import("./accounts/hostAccount").HostAccount;
++  /**
++   * After a start an account's models are those its last list named, until
++   * the list is read again; absent, those this app was shipped with.
++   */
++  readonly goesByLastModels?: true;
+   /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
+   readonly routing?: import("./routing/hostRouting").HostRouting;
+   readonly notifications: HostNotifications;
+diff --git a/src/core/models/accountStore.test.ts b/src/core/models/accountStore.test.ts
+index d9851196274a3e7a459eb01b1816dc1b84d63ba3..baec79440688fe026311e8ec2dc2843f1a2f57d7 100644
+--- a/src/core/models/accountStore.test.ts
++++ b/src/core/models/accountStore.test.ts
+@@ -6,7 +6,11 @@ import { CLAUDE_PROVIDER_ID } from "@shared/providers";
+ import { afterEach, describe, expect, it, vi } from "vitest";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
+ import { type AccountBackend, statusFromHealth } from "../accounts/accountBackend";
+-import { CLAUDE_HAIKU_CATALOG_VERSION, type ClaudeModelRow } from "../claude/claudeModelCatalog";
++import {
++  CLAUDE_HAIKU_CATALOG_VERSION,
++  type ClaudeModelRow,
++  canonicalClaudeModelIds,
++} from "../claude/claudeModelCatalog";
+ import { CLAUDE_MODELS } from "../claude/claudeModels";
+ import { acquireSessionLease, resetStoreLeasesForTest } from "../claude/claudeStoreLease";
+ import { catalogRefreshesSettled, standInCatalog } from "../pi/modelRuntime";
+@@ -143,7 +147,9 @@ const SONNET_5_6: ClaudeModelRow = {
+ };
+ 
+ /** A Claude account whose stand-in client lists `rows` and counts each list it was asked for. */
+-async function countedClaudeStore() {
++async function countedClaudeStore(
++  lastList?: (accountId: string) => readonly string[] | undefined,
++) {
+   const dir = scratchDir("crew-account-store-");
+   const configDir = join(dir, "claude-config");
+   const client = {
+@@ -168,6 +174,7 @@ async function countedClaudeStore() {
+         clientVersion: async () => CLAUDE_HAIKU_CATALOG_VERSION,
+       },
+       rail: { protectedIds: () => [] },
++      ...(lastList ? { lastList } : {}),
+       now: () => clock,
+     },
+   );
+@@ -188,6 +195,34 @@ async function countedClaudeStore() {
+   };
+ }
+ 
++describe("a Claude account whose list an earlier run read", () => {
++  const LAST = ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"];
++  const offered = async (lastList?: (accountId: string) => readonly string[] | undefined) => {
++    const store = await countedClaudeStore(lastList);
++    const ids = () =>
++      store.vault.availableModelsByAccount().flatMap(({ models }) => models.map(({ id }) => id));
++    return { store, ids };
++  };
++
++  it("goes by that list until its own is read, also when no read lands", async () => {
++    const { store, ids } = await offered(() => LAST);
++    expect(ids()).toEqual(LAST);
++    expect(store.served.read(store.accountId)).toBeUndefined();
++    store.client.fails = "no network";
++    await store.served.refresh(store.accountId);
++    expect(ids()).toEqual(LAST);
++    store.client.fails = undefined;
++    await store.served.refresh(store.accountId);
++    expect(ids()).toEqual(canonicalClaudeModelIds(CLIENT_ROWS));
++  });
++
++  it("goes by the shipped list where nothing was read before", async () => {
++    const shipped = CLAUDE_MODELS.map(({ id }) => id);
++    expect((await offered(() => undefined)).ids()).toEqual(shipped);
++    expect((await offered()).ids()).toEqual(shipped);
++  });
++});
++
+ describe("when a Claude account's list is read again", () => {
+   it("this Mac's catalog pass reads the client's list; a work computer's pass leaves it to its own schedule", async () => {
+     const store = await countedClaudeStore();
+diff --git a/src/core/models/accountStore.ts b/src/core/models/accountStore.ts
+index d1ea2d4fb2aee9ff8f824497fe42efa8f146d22c..c7beadbf70119cfefc61862976cebd02f4e0f742 100644
+--- a/src/core/models/accountStore.ts
++++ b/src/core/models/accountStore.ts
+@@ -6,7 +6,7 @@ import {
+   type AntigravityOffers,
+   antigravityAvailableModels,
+ } from "../antigravity/antigravityModels";
+-import { claudeAvailableModels } from "../claude/claudeModels";
++import { claudeAvailableModels, claudeModelName } from "../claude/claudeModels";
+ import type { AppPaths } from "../paths";
+ import { AccountVault, type AccountVaultOptions } from "../pi/accountVault";
+ import { PI_CATALOG_WINDOW_MS } from "../pi/modelRuntime";
+@@ -26,6 +26,7 @@ import {
+   type CatalogReadSettled,
+   type ServedModel,
+   ServedModels,
++  type ServedModelsOptions,
+ } from "./servedModels";
+ 
+ /**
+@@ -63,6 +64,8 @@ export type AccountStoreOptions = Omit<
+    * list beside Pi's catalog for its home to judge (`narrowServedThere`).
+    */
+   rail: { protectedIds: (providerId: string) => readonly string[] } | "home";
++  /** What an account's list was in an earlier run (`ServedModelsOptions.lastList`); absent, the shipped catalog serves until a read. */
++  lastList?: ServedModelsOptions["lastList"];
+   /** After every settled read, so the lists and the news can follow it. */
+   onSettled?: (account: CatalogAccount) => void;
+   /** A failed read, once per account until its reason changes. */
+@@ -139,6 +142,7 @@ export function createAccountStore(
+     antigravityOffers,
+     http,
+     rail,
++    lastList,
+     onSettled,
+     log,
+     info,
+@@ -154,12 +158,12 @@ export function createAccountStore(
+     ...vaultOptions,
+     pi,
+     modelsForAccount: ({ accountId, providerId }) => {
+-      const read = served?.read(accountId);
+-      const models: { provider: string; id: string; name?: string }[] = read
+-        ? read.models.map((model) => ({
++      const known = served?.models(accountId);
++      const models: { provider: string; id: string; name?: string }[] = known
++        ? known.map(({ id, name = claudeModelName(id) }) => ({
+             provider: providerId,
+-            id: model.id,
+-            ...(model.name ? { name: model.name } : {}),
++            id,
++            ...(name ? { name } : {}),
+           }))
+         : providerId === CLAUDE_PROVIDER_ID
+           ? claudeAvailableModels()
+@@ -230,6 +234,7 @@ export function createAccountStore(
+                   piIds: vault.piCatalogIds(account.accountId),
+                 }),
+         }),
++    ...(lastList ? { lastList } : {}),
+     ...(onSettled ? { onSettled } : {}),
+     ...(log ? { log } : {}),
+     ...(info ? { info } : {}),
+diff --git a/src/core/models/servedModels.ts b/src/core/models/servedModels.ts
+index a5d404678e4a2c2a18459ffcf147d826d88710ef..6162af1e7dc3899b3d2db2cd5244fde60172dc4c 100644
+--- a/src/core/models/servedModels.ts
++++ b/src/core/models/servedModels.ts
+@@ -73,6 +73,12 @@ export type ServedModelsOptions = {
+   ) => { ok: true } | { ok: false; detail: string };
+   /** The ceiling on one read, whatever the reader's own bound. */
+   timeoutMs?: number;
++  /**
++   * The ids an account's last successful read found in an earlier run. They
++   * serve until this run's first one, in place of the shipped catalog, and
++   * are no read: nothing is news or gone by them.
++   */
++  lastList?: (accountId: string) => readonly string[] | undefined;
+   /** After every settled read, so the lists and the news can follow it. */
+   onSettled?: (account: CatalogAccount) => void;
+   /** A failed read, once per account until its reason changes. */
+@@ -168,6 +174,14 @@ export class ServedModels {
+     return this.latest.get(accountId);
+   }
+ 
++  /** What the account serves as far as is known: its last read, else an earlier run's (`lastList`). */
++  models(accountId: string): readonly ServedModel[] | undefined {
++    return (
++      this.latest.get(accountId)?.models ??
++      this.options.lastList?.(accountId)?.map((id) => ({ id }))
++    );
++  }
++
+   /** Independent of the listing rail: a fallback catalog never grants faster service. */
+   speeds(accountId: string, id: string): readonly CrewSpeed[] | undefined {
+     const read = this.speedMetadata.get(accountId);
+diff --git a/src/core/quota/homeQuota.ts b/src/core/quota/homeQuota.ts
+index 46276e2290dcdac3694de6a0471f33a3d2565588..b70365379d9a269eb2ba6ce3da426fb9bc70f5e0 100644
+--- a/src/core/quota/homeQuota.ts
++++ b/src/core/quota/homeQuota.ts
+@@ -199,7 +199,7 @@ export function startHomeQuota(options: {
+     const byId = new Map(shipped.map((model) => [model.id, model.name]));
+     for (const account of vault.list()) {
+       if (account.providerId !== providerId || !account.enabled) continue;
+-      for (const model of served.read(account.id)?.models ?? []) {
++      for (const model of served.models(account.id) ?? []) {
+         if (!byId.has(model.id)) byId.set(model.id, model.name ?? model.id);
+       }
+     }
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index 73defa278edfe13c841a0f51f3ea6d12c7d73658..147bc18cd7a2d2d9e256512ab5031033305183a3 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -71,6 +71,7 @@ export function crewHost({
+     },
+     asksNobody: true,
+     servesCutAgain: true,
++    goesByLastModels: true,
+     ...(directions ? { directions } : {}),
+     ...(mergeRules ? { mergeRules } : {}),
+     ...(cardChoices ? { cardChoices } : {}),
+diff --git a/src/crewHost/lastModels.test.ts b/src/crewHost/lastModels.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dd8f37edb80b91f9819d8a43f3f3bb3aff738aaa
+--- /dev/null
++++ b/src/crewHost/lastModels.test.ts
+@@ -0,0 +1,43 @@
++/** A whole core goes by the models its account had last (`HostCapabilities.goesByLastModels`), with nothing read yet. */
++
++import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import { type Core, startCore } from "@core/index";
++import { catalogRefreshesSettled } from "@core/pi/modelRuntime";
++import { openCheckedDatabase } from "@core/storage/db";
++import { SettingsStore } from "@core/storage/settingsStore";
++import { afterEach, expect, it } from "vitest";
++import { fakeHost, quotaFixture } from "../../tests/helpers/bootedCore";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { ACCOUNT, firstStart } from "./firstStart";
++
++let core: Core | undefined;
++
++afterEach(async () => {
++  await core?.dispose();
++  core = undefined;
++  await catalogRefreshesSettled();
++  nameHostClaudeFolder(undefined);
++  delete process.env.INFINITARY_QUOTA_FIXTURE_DIR;
++  delete process.env.PI_OFFLINE;
++});
++
++it("a start goes by the last run's list, with a model the shipped one does not name", async () => {
++  const data = scratchDir("last-models-");
++  const folder = scratchDir("last-models-login-");
++  quotaFixture("last-models-quota-");
++  process.env.PI_OFFLINE = "1";
++  nameHostClaudeFolder(folder);
++  firstStart(data, folder);
++  const db = openCheckedDatabase(data);
++  new SettingsStore(db).setServedBaselines({
++    [ACCOUNT]: ["claude-sonnet-5-5", "claude-sonnet-5-6"],
++  });
++  db.close();
++  core = await startCore({ ...fakeHost(data).host, goesByLastModels: true });
++  const { servedModels } = core.services;
++  expect(servedModels.read(ACCOUNT)).toBeUndefined();
++  expect(servedModels.models(ACCOUNT)).toEqual([
++    { id: "claude-sonnet-5-5" },
++    { id: "claude-sonnet-5-6" },
++  ]);
++});

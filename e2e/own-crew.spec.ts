@@ -76,7 +76,7 @@ test("a project's panel sends on that project's crewmates alone", async ({ page 
   );
 });
 
-test("a crewmate is paused, sent on and, once asked, stopped", async ({ page }) => {
+test("a crewmate is paused, sent on and, once asked, stopped", async ({ page }, info) => {
   await withOwnCrew(
     page,
     async (crew) => {
@@ -84,6 +84,10 @@ test("a crewmate is paused, sent on and, once asked, stopped", async ({ page }) 
       await screen.getByRole("button", { name: /^Discount codes/ }).click();
       const popup = screen.getByRole("region", { name: "Task: SHOP-12" });
       await expect(popup.getByRole("button", { name: "Open session" })).toBeVisible();
+      // The Agents app tells how full a terminal is, and nothing of a session of Crew's own.
+      await expect(popup.getByRole("term").filter({ hasText: /^Context$/ })).toHaveCount(0);
+      await expect(popup).not.toContainText("Not known yet");
+      await page.screenshot({ path: info.outputPath("task.png") });
       await popup.getByRole("button", { name: "Pause", exact: true }).click();
       await expect(popup).toContainText("Paused by you");
       // Chromium drops a mouse press in the frame where a button turns on again.

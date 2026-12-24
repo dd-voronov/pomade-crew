@@ -205,7 +205,7 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
   );
 }
 
-function Session({ crewmate: { task }, session, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; page: { line: string; onPress: () => void } | undefined }): ReactElement {
+function Session({ crewmate: { task, own }, session, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; page: { line: string; onPress: () => void } | undefined }): ReactElement {
   const facts = session === "off" ? undefined : session;
   const none = facts === undefined && task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
   const model = facts?.model ? fullModelName(facts.model) : task.model === undefined ? undefined : modelName(task.model);
@@ -223,19 +223,24 @@ function Session({ crewmate: { task }, session, page }: { crewmate: Crewmate; se
           </dd>
         </>
       )}
-      <dt>Context</dt>
-      <dd>
-        {facts?.context && typeof used === "number" ? (
-          <>
-            <span className={styles.bar} data-level={used >= 85 ? "high" : used >= 70 ? "raised" : undefined}>
-              <i style={{ width: `${used}%` }} />
-            </span>
-            {used}% · {tokenWords(facts.context.used)}
-          </>
-        ) : (
-          <span className={styles.faint}>{none}</span>
-        )}
-      </dd>
+      {/* The Agents app tells it of a terminal alone; a session of Crew's own has it in its view, under Inside. */}
+      {!own && (
+        <>
+          <dt>Context</dt>
+          <dd>
+            {facts?.context && typeof used === "number" ? (
+              <>
+                <span className={styles.bar} data-level={used >= 85 ? "high" : used >= 70 ? "raised" : undefined}>
+                  <i style={{ width: `${used}%` }} />
+                </span>
+                {used}% · {tokenWords(facts.context.used)}
+              </>
+            ) : (
+              <span className={styles.faint}>{none}</span>
+            )}
+          </dd>
+        </>
+      )}
       <dt>Cost</dt>
       <dd>{typeof facts?.costUsd === "number" ? `about $${facts.costUsd.toFixed(2)}` : <span className={styles.faint}>{none}</span>}</dd>
       <dt>Model</dt>

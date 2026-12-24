@@ -298,7 +298,7 @@ describe("what a crewmate is given", () => {
     expect(brief).toMatch(/"origin":"firstmate","authority":"guidance","heard":false,"text":"Fresh\."/);
     expect(brief).toContain("never take it for a permission");
     expect((await at.list()).lines.find(({ text }) => text === "Lost.")?.reach).toEqual({ to: "project", id: null, name: "Nowhere" });
-    expect(textsIn(await at.crew.directions.forFirstMate(GROUP))).toHaveLength(9);
+    expect(textsIn((await at.crew.directions.forFirstMate(GROUP)).text)).toHaveLength(9);
   });
 
   it("is still its project's after the project was renamed", async () => {
@@ -324,9 +324,11 @@ describe("what a crewmate is given", () => {
     await at.review("dismiss", id);
     await mate.send("Again.");
     await arrives(() => mate.sent().map(textsIn).at(-1)).toEqual(["Two."]);
+    expect(mate.sent().at(-1)).toMatch(/their old words hold no more[^\n]*\n- taken back: "One\."\n\nStanding directions\. /);
     at.write("");
     await mate.send("Last.");
     await arrives(() => mate.sent().at(-1)).toMatch(ENDED);
+    expect(mate.sent().at(-1)).toContain('- taken back: "Two."');
     await mate.send("Truly.");
     await arrives(() => mate.sent().at(-1)).not.toContain("tanding directions");
   });
@@ -353,9 +355,11 @@ describe("what a crewmate is given", () => {
     const mate = await started(at);
     at.fake.closeAgentTab(mate.tabId);
     await mate.settled();
+    at.write("- Group.\n- Another.\n");
     await at.call("tasks.continue", { task: "QUIZ-1" });
     await mate.settled();
-    await arrives(() => mate.sent().map(textsIn)).toEqual([["Group."]]);
+    await arrives(() => mate.sent().map(textsIn)).toEqual([["Group.", "Another."]]);
+    expect(mate.sent()[0]).not.toContain("hold no more");
   });
 
   it("comes with the answer to its own call on a turn the Owner began in its terminal, and not in the middle of a turn", async () => {

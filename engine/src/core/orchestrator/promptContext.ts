@@ -1,5 +1,6 @@
 import { CONNECTION_MAX_FRAME_BYTES } from "@shared/connection";
 import { FIRST_REQUEST_ID, orderFrameBytes, shortestChannel } from "../connection/orderFrame";
+import { endedDirections, type HeldDirection } from "../knowledge/endedDirections";
 import { capWithOverflow } from "../overflow";
 import {
   CREWMATE_NO_OTHER_COMPUTERS,
@@ -46,7 +47,7 @@ export type PromptParts = {
   /** The rows whose lines `lane` holds, and every row the prompt carries. */
   laneIds: readonly number[];
   ids: readonly number[];
-  directions?: string;
+  directions?: ServedDirections;
   /** The captain's computers, whole, when the conversation does not hold the current list. */
   computers?: string;
   /** The captain's time zone, when the conversation does not hold its current offset. */
@@ -83,12 +84,17 @@ export function composePrompt(
     kind: "directions" | "note" | "brief",
     text: string | undefined,
     lead = "\n\n",
+    held?: readonly HeldDirection[],
   ) => {
     if (!text) return;
     served += `${lead}${text}`;
-    told.push({ section, pieces: [frame(lead), { from: { kind }, text }] });
+    told.push({
+      section,
+      pieces: [frame(lead), { from: { kind }, text }],
+      ...(held ? { held } : {}),
+    });
   };
-  tell("directions", "directions", parts.directions);
+  tell("directions", "directions", parts.directions?.text, undefined, parts.directions?.held);
   tell("computers", "note", parts.computers);
   tell("time zone", "note", parts.timeZone);
   // A request already in this prompt's guidance is served there once.
@@ -257,6 +263,14 @@ function answeredWhileQueued(core: CrewCore, inboxIds: readonly number[]): strin
   });
 }
 
+export type ServedDirections = {
+  /** What the turn says of them. */
+  text: string;
+  /** The set alone, by which a later turn knows that the conversation holds it. */
+  block: string;
+  held?: readonly HeldDirection[];
+};
+
 /**
  * The everywhere and project directions a turn carries, or undefined when its
  * conversation already holds the current set. A task with no project still
@@ -268,19 +282,24 @@ export function directionsFor(
   core: CrewCore,
   taskId: string,
   task: TaskRuntime | undefined,
-): string | undefined {
+): ServedDirections | undefined {
   const repoId = core.options.tasks.get(taskId)?.repoId ?? "";
   if (!core.options.knowledge) return undefined;
-  const block = core.options.knowledge.directions.block({ kind: "crewmate", taskId, repoId });
+  const reader = { kind: "crewmate", taskId, repoId } as const;
+  const block = core.options.knowledge.directions.block(reader);
   if (!block) return undefined;
-  return servesDirections(
-    task?.directions,
-    task?.session?.sessionId,
-    block,
-    core.facts.foldsHeard(taskId),
+  if (
+    !servesDirections(
+      task?.directions,
+      task?.session?.sessionId,
+      block,
+      core.facts.foldsHeard(taskId),
+    )
   )
-    ? block
-    : undefined;
+    return undefined;
+  const held = core.options.knowledge.directions.held(reader);
+  const ended = endedDirections(task?.session?.givenKept?.directions(), held);
+  return { text: ended ? `${ended}\n${block}` : block, block, ...(held ? { held } : {}) };
 }
 
 /** Whether an open on `machine` now would give its crewmate the files command (`CrewToolHooks`). */

@@ -292,6 +292,7 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
       const [oldest] = this.telling.keys();
       if (this.telling.size > TELLING_KEPT && oldest !== undefined) this.telling.delete(oldest);
     },
+    directions: () => this.kept.directions(),
     usage: async () => {
       const connection = this.connection;
       if (!connection || connection.closing) return undefined;

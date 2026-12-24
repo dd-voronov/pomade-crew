@@ -129,6 +129,7 @@ const keeping = (session: object) => {
     givenKept: {
       told: (each: readonly Told[]) => told.push(...each),
       toldWhenRead: (message: string, each: readonly Told[]) => whenRead.set(message, each),
+      directions: () => undefined,
       usage: async () => undefined,
     } satisfies SessionGiven,
   });

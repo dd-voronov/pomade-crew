@@ -54,6 +54,7 @@ import {
   composePrompt,
   computersNoteFor,
   directionsFor,
+  type ServedDirections,
   timeZoneNoteFor,
 } from "./promptContext";
 import { closingWords } from "./readerData";
@@ -294,7 +295,7 @@ export class CrewTurns {
       ({ text: laneText, images: laneImages } = laneOf(options.rows));
     const foldsHeard = this.core.facts.foldsHeard(task.id);
     const compose = (
-      directions?: string,
+      directions?: ServedDirections,
       computers?: string,
       timeZone?: string,
       assignment?: string,
@@ -373,7 +374,7 @@ export class CrewTurns {
       // Held once the session reads this input (`heardDirections`).
       const conversation = task.session?.sessionId;
       if (directions && conversation)
-        task.directions = handedDirections(conversation, directions, served);
+        task.directions = handedDirections(conversation, directions.block, served);
       if (computers && conversation)
         task.heldComputers = handedDirections(conversation, computers, served);
       if (timeZone && conversation)

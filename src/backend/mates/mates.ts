@@ -21,6 +21,7 @@ import { AGENT_PROMPT_MAX, type AgentTabChangedPayload, type AgentTabExitedPaylo
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Caller, CardDelivery, DeliveryWait } from "../../cards/api.ts";
+import { endedDirections, type HeldDirection } from "../../directions/ended.ts";
 import type { FoldMoment, MateAnswer, MateLine, MateSend, PastConversation } from "../../mates/api.ts";
 import { afterFold, beforeFold } from "../../mates/foldTexts.ts";
 import { beginLine, cutOffText, mateGuides, mateInstructions, partTexts } from "../../mates/texts.ts";
@@ -35,15 +36,18 @@ import { documentPathOf } from "../groupDocuments.ts";
 import { mateTitle, nameTab } from "../tabNames.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { lastingWork } from "../lastingWork.ts";
-import { changesSince, type Sections, type View } from "./contextView.ts";
+import { changesSince, type Sections } from "./contextView.ts";
 import { conversations } from "./conversations.ts";
 import { endMate } from "./endMate.ts";
 import { putFoldSettings } from "./foldSettings.ts";
-import { type Item, type MateSession, type MateState, mateStates, ownersMessages, type OwnersMessages } from "./mateState.ts";
+import { type Item, type MateSession, type MateState, mateStates, ownersMessages, type OwnersMessages, READ_NOTHING } from "./mateState.ts";
 import type { Shelf } from "./shelf.ts";
 
-/** What of the facts goes with a turn: `saved` when it is not as the conversation read it last, `turn` with this one alone. */
-export type MateFacts = { saved: Sections; turn: Record<string, unknown> };
+/**
+ * What of the facts goes with a turn: `saved` when it is not as the conversation read it last, `turn` with this one
+ * alone. `directions` are the lines of the standing directions among what is saved.
+ */
+export type MateFacts = { saved: Sections; turn: Record<string, unknown>; directions: readonly HeldDirection[] };
 
 export type MateHost = Pick<HostClient, "state" | "apps"> & { agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "resume" | "sendText" | "setTitle"> };
 
@@ -207,12 +211,14 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
   };
 
   /** The items as one turn of the conversation, behind its facts; `view` is what it has read then. */
-  const turnOf = async (groupId: string, name: string, items: readonly Item[]): Promise<{ text: string; view: View; at: number }> => {
-    const { session, view: before, readAt, cutOff } = states.read(groupId);
+  const turnOf = async (groupId: string, name: string, items: readonly Item[]): Promise<{ text: string; read: Required<Pick<MateState, "view" | "readAt" | "directions">> }> => {
+    const { session, view: before, readAt, directions: toldOf, cutOff } = states.read(groupId);
     const begun = session?.begun === true;
     const at = now();
-    const { saved, turn } = await factsOf(groupId, begun ? readAt : undefined);
+    const { saved, turn, directions } = await factsOf(groupId, begun ? readAt : undefined);
     const { told, view } = changesSince(begun ? before : undefined, saved);
+    const ended = begun ? endedDirections(toldOf, directions) : undefined;
+    if (ended !== undefined && typeof told.standing_directions === "string") told.standing_directions = `${ended}\n\n${told.standing_directions}`;
     // One that begins has nothing to go on with.
     const cut = begun && cutOff ? [cutOffText(items.some(isOwners))] : [];
     const news = [...cut, ...items.flatMap((item) => (item.kind === "news" ? [item.text] : []))];
@@ -230,7 +236,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
       writeWhole(file, `${parts[head]}\n`);
       parts[head] = partTexts.inFile(head, file);
     }
-    return { text: whole(), view, at };
+    return { text: whole(), read: { view, readAt: at, directions } };
   };
 
   /** As many of the items as one turn takes: all of them, but for a pile of the Owner's words. */
@@ -290,7 +296,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     const tab = tabs.find((each) => each.groupId === groupId && !before.includes(each.tabId));
     edit(groupId, { launching: undefined });
     if (!tab) return;
-    opened(groupId, waiting.slice(0, items), { ...runsOn, tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}), begun: true }, { view: undefined, readAt: undefined });
+    opened(groupId, waiting.slice(0, items), { ...runsOn, tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}), begun: true }, READ_NOTHING);
   };
 
   const putAway = (ended: Parameters<Shelf["put"]>[0][number]): void => {
@@ -307,13 +313,13 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     const { handed = [], waiting, session } = states.read(groupId);
     if (session?.sessionId !== undefined) putAway({ groupId, sessionId: session.sessionId, at: now() });
     // What the last launch had goes again when that conversation never began.
-    edit(groupId, { session: undefined, view: undefined, readAt: undefined, handed: undefined, waiting: [...handed, ...waiting] });
+    edit(groupId, { session: undefined, ...READ_NOTHING, handed: undefined, waiting: [...handed, ...waiting] });
     const items = taken(states.read(groupId).waiting);
-    const { text, view, at } = await turnOf(groupId, name, items);
+    const { text, read } = await turnOf(groupId, name, items);
     edit(groupId, { launching: { ...runsOn, tabs: (await pomade.agentTabs.list()).map(({ tabId }) => tabId), items: items.length } });
     try {
       const { tabId } = await pomade.agentTabs.launch({ ...place(groupId), ...runsOn, prompt: text });
-      opened(groupId, items, { ...runsOn, tabId, begun: true }, { view, readAt: at });
+      opened(groupId, items, { ...runsOn, tabId, begun: true }, read);
       await nameTab(pomade, tabId, mateTitle(name), say);
       return undefined;
     } catch (error) {
@@ -369,14 +375,14 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     }
     if (!session) return;
     const { folds } = known;
-    const { text, view, at } = await turnOf(groupId, name, items);
+    const { text, read } = await turnOf(groupId, name, items);
     const refused = await sendTo(pomade, groupId, session, text);
     if (refused) {
       waits(groupId, refused);
       return later(groupId, retryMs);
     }
     const { session: current = session } = states.read(groupId);
-    reached(groupId, items, { session: { ...current, begun: true }, view: known.folds === folds ? view : undefined, readAt: at });
+    reached(groupId, items, { session: { ...current, begun: true }, ...read, ...(known.folds === folds ? {} : { view: undefined }) });
     known.again = true;
   };
 
@@ -465,7 +471,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
       // A cleared conversation has read nothing; a fork has read all its parent had.
       const isNew = session.sessionId !== undefined && moved.sessionId !== session.sessionId && change.session?.cause !== "fork";
       if (!isNew && session.sessionId !== undefined && moved.sessionId !== session.sessionId) left(groupId, session.sessionId);
-      edit(groupId, { session: isNew ? { ...moved, begun: false } : moved, ...(isNew ? { view: undefined, readAt: undefined } : {}) });
+      edit(groupId, { session: isNew ? { ...moved, begun: false } : moved, ...(isNew ? READ_NOTHING : {}) });
       if (isNew && session.sessionId !== undefined) {
         // The conversation is another one already.
         edit(groupId, { cutOff: undefined });
@@ -667,7 +673,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
       for (const groupId of states.groups()) {
         const { session, handed, waiting } = states.read(groupId);
         if (session?.tabId !== tabId || !handed) continue;
-        edit(groupId, { session: { ...session, begun: false }, handed: undefined, waiting: [...handed, ...waiting], view: undefined, readAt: undefined });
+        edit(groupId, { session: { ...session, begun: false }, handed: undefined, waiting: [...handed, ...waiting], ...READ_NOTHING });
         void go(groupId);
       }
     },

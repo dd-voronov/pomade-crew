@@ -8,6 +8,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { documentPathOf } from "../groupDocuments.ts";
+import type { HeldDirection } from "../../directions/ended.ts";
 import type { TaskAgent } from "../../tasks/record.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import type { View } from "./contextView.ts";
@@ -49,11 +50,16 @@ export type MateState = {
   /** What the conversation has read of the facts, and when. */
   view?: View | undefined;
   readAt?: number | undefined;
+  /** The standing directions it was told last. A fold keeps them: its summary may have the words of older ones. */
+  directions?: readonly HeldDirection[] | undefined;
   /** When its last conversation ended: what was said before is not of the one there is. */
   endedAt?: number;
   /** Its last words to the Owner. */
   reply?: { text: string; at: number };
 };
+
+/** Of a conversation that begins. */
+export const READ_NOTHING = { view: undefined, readAt: undefined, directions: undefined } satisfies Partial<MateState>;
 
 const NOTHING: MateState = { waiting: [], told: [], answered: {} };
 

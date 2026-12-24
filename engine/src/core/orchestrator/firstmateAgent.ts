@@ -312,6 +312,7 @@ export class FirstmateAgent {
       this.now,
       (told) => this.turn.toldChoices.push(...told),
       (told) => this.seat.session?.givenKept?.told(told),
+      () => this.seat.session?.givenKept?.directions(),
     );
     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
     this.seat = new FirstmateSeat(options, {

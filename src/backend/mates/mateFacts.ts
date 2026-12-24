@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { AgentTabInfo } from "pomade-kit/protocol";
 
 import type { CardRow } from "../../cards/api.ts";
+import type { HeldDirection } from "../../directions/ended.ts";
 import type { Group, GroupProject, ProjectAccess } from "../../groups/api.ts";
 import { PORTED_WORDS as CONTEXT } from "../../process/ported/core/orchestrator/firstmateContext.ts";
 import { formatServedLocalTime, timeZoneFact } from "../../process/ported/core/prompts/timeZone.ts";
@@ -40,7 +41,7 @@ export type MateFactsOptions = {
   groupOfCard: (row: CardRow) => string | null;
   /** What the crewmate of the task does now, in a word. */
   crewmateNow: (folder: string, task: TaskRecord, tabs: readonly AgentTabInfo[]) => string;
-  directions: (groupId: string) => Promise<string>;
+  directions: (groupId: string) => Promise<{ text: string; lines: HeldDirection[] }>;
   documents: Pick<GroupDocuments, "make">;
   now: () => number;
 };
@@ -139,12 +140,13 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
     const standing = await directions(groupId);
     const acts = actsSince(groupId, since ?? at - WINDOW_MS);
     return inMateWords(() => ({
+      directions: standing.lines,
       saved: {
         project_scopes: { whole: { note: CONTEXT.projectScopesNote(), projects: scopes } },
         tasks: { rows: tasks },
         open_cards: { rows: cardsOf(groupId, "open").map(openCard) },
         captains_own_agents: { rows: others },
-        standing_directions: { whole: standing },
+        standing_directions: { whole: standing.text },
         group_document: { whole: { file: join(workspace, path), text } },
         captain_time_zone: { whole: timeZoneFact(at) },
       },

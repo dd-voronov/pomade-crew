@@ -23,6 +23,7 @@ import type { HoursEnd } from "../placed/hoursEnd";
 import { CrewPrograms, ProgramRunner } from "../program/programRunner";
 import { ownerHoldWords } from "../restartHoldWords";
 import { JobEnds, memoryJobRows } from "../session/conversationRules";
+import type { ContextUsage } from "../session/givenRecord";
 import type { WritingModel } from "../session/session";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { EmittedCardInput } from "../session/tools";
@@ -33,6 +34,7 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { type AskEnding, askEndingOf } from "./askEnding";
 import { BuildRows } from "./buildRows";
+import { CaptainHalts } from "./captainHalts";
 import { CaptainOverrides } from "./captainOverrides";
 import { CardActions } from "./cardActions";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
@@ -65,8 +67,10 @@ import { IntegrationAsks } from "./integrationAsks";
 import { oldestBoundJob } from "./jobWakes";
 import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
+import { NamedMerges } from "./namedMerges";
 import { approvalOwner } from "./mergeIssuerWords";
 import { momentsUnsaid } from "./momentsUnsaid";
+import type { HostOutsideWaits } from "./outsideWaits";
 import {
   checkPlanDeclaration,
   type PlanStartHost,
@@ -156,6 +160,8 @@ export class CrewSupervisor {
   readonly updates: CrewUpdates;
   /** Each task's cost limit: the hold a task past it meets, and the captain's answer. */
   readonly costLimits: CostLimits;
+  /** The turns the captain's own pause or stop ends (`RestartHold`). */
+  readonly halts: CaptainHalts;
   /** The crew a restart or an update cut, watched until each carries on or stops. */
   private readonly restarts: RestartWatch;
   private readonly placedSessions: CrewSessionPlacement;
@@ -188,6 +194,12 @@ export class CrewSupervisor {
   /** The crew's facts: crew status, the crew counts and the lane facts. */
   readonly facts: CrewFacts;
   readonly mergeDirections?: MergeDirections;
+  /** Merges under a direction the first mate names, where the host has the rules. */
+  readonly namedMerges?: NamedMerges;
+  /** The host's waits on tasks of the person's other crews. */
+  readonly outsideWaits?: HostOutsideWaits;
+  /** Whether a standing direction can decide a merge: asked of a model, or named by the first mate. */
+  readonly directionsMerge: () => boolean;
   /** What a crewmate's session calls back into: its tools' hooks and its session events. */
   readonly toolHooks: CrewToolHooks;
   /** Every background job's end the crew waits on, and each Claude client's background tasks. */
@@ -222,7 +234,7 @@ export class CrewSupervisor {
   private ruleNotes: RuleNotes | undefined;
 
   constructor(private readonly options: CrewSupervisorOptions) {
-    this.mergeDirections = options.mergeDecision
+    this.mergeDirections = options.mergeDecision && !options.mergeRules
       ? new MergeDirections(options, {
           ...options.mergeDecision,
           rule: (ruleId) => {
@@ -231,6 +243,12 @@ export class CrewSupervisor {
           },
         })
       : undefined;
+    this.outsideWaits = options.outsideWaits;
+    this.namedMerges =
+      options.mergeDecision && options.mergeRules
+        ? new NamedMerges(options, options.mergeDecision.ledger, options.mergeRules)
+        : undefined;
+    this.directionsMerge = () => !!this.namedMerges || this.mergeDirections?.enabled() === true;
     const now = options.now;
     this.now = now ? () => now() : () => Date.now();
     this.reviewReads = new ReviewReads({
@@ -322,6 +340,9 @@ export class CrewSupervisor {
       get hoursEnd() {
         return supervisor.hoursEnd;
       },
+      get halts() {
+        return supervisor.halts;
+      },
       get overrides() {
         return supervisor.overrides;
       },
@@ -385,6 +406,7 @@ export class CrewSupervisor {
     this.placedSessions = new CrewSessionPlacement(core, (taskId, held) =>
       this.placedLetGo(taskId, held),
     );
+    this.halts = new CaptainHalts(core);
     this.costLimits = new CostLimits(options, {
       now: this.now,
       runtimes: () => this.tasks.values(),
@@ -532,7 +554,7 @@ export class CrewSupervisor {
       ownerKeeps: (taskId, by) => {
         if (by === "captain") this.facts.captainActed(taskId);
         const waits = by === "captain" ? undefined : this.facts.ownerHold(taskId);
-        return waits && ownerHoldWords(taskId, waits.crashed);
+        return waits && ownerHoldWords(taskId, waits);
       },
       clearSignInCard: (taskId) =>
         this.cards.hostCards.clearAuthDecisionCard(crewSignInCardId(taskId)),
@@ -544,6 +566,7 @@ export class CrewSupervisor {
     });
     this.hoursEnd = options.hoursEnd && hoursEndOf(options.hoursEnd, options, this);
     const runbooks = options.runbooks;
+    const merges = this.mergeDirections ?? this.namedMerges;
     this.settling = createSettleOwners({
       now: this.now,
       tasks: options.tasks,
@@ -646,10 +669,10 @@ export class CrewSupervisor {
       deliverableOf,
       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
       taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
-      mergeDecision: (record, review, head) => this.mergeDirections?.current(record, review, head),
-      ...(this.mergeDirections
-        ? { recheckMergeDecision: this.mergeDirections.recheck.bind(this.mergeDirections) }
-        : {}),
+      mergeDecision: (record, review, head) =>
+        merges?.current(record, review, head),
+      ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
+      ...(merges ? { recheckMergeDecision: merges.recheck.bind(merges) } : {}),
       resolveTaskRef: (ref, param) => this.intake.resolveTaskRef(ref, param),
       notifyOp: (wake, origin, ref) => this.hooks.notifyOp(wake, origin, ref),
       pokeInbox: () => this.hooks.pokeInbox?.(),
@@ -742,6 +765,7 @@ export class CrewSupervisor {
     });
     this.crewmateCards = new CrewmateCards(options, {
       mergeDirections: this.mergeDirections,
+      namedMerges: this.namedMerges,
       now: this.now,
       cards: this.cards,
       settling: this.settling,
@@ -1011,6 +1035,14 @@ export class CrewSupervisor {
     this.hostOps.resumePendingStarts();
     this.placement.reconcileStartChecks();
     this.ladder.checkCutOffs();
+  }
+
+  /** Why the host lets no such card of the first mate's be shown (`HostCardChoices`). */
+  hostCardRefusal(card: { actions: readonly { id: string }[]; body: string }): string | undefined {
+    return this.options.cardChoices?.refusal(
+      card.actions.map(({ id }) => id),
+      card.body,
+    );
   }
 
   /**
@@ -1477,6 +1509,10 @@ export class CrewSupervisor {
 
   placedLetGo(taskId: string, held?: TaskRuntime, now?: boolean): void {
     this.placedSessions.placedLetGo(taskId, held, now);
+  }
+
+  contextUsageOf(taskId: string): Promise<ContextUsage | undefined> {
+    return this.tasks.get(taskId)?.session?.givenKept?.usage() ?? Promise.resolve(undefined);
   }
 
   appToolWordsOf(taskId: string): AppToolWordsMode {

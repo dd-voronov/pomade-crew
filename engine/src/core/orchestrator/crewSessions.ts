@@ -714,7 +714,7 @@ export class CrewSessions {
   resumeTask(taskId: string, move?: MoveTarget, restart?: CrewmateRestart): Promise<TaskRuntime> {
     // Nothing opens a conversation that waits for the captain, whoever asks.
     const waits = this.core.facts.ownerHold(taskId);
-    if (waits) return Promise.reject(new Error(ownerHoldWords(taskId, waits.crashed)));
+    if (waits) return Promise.reject(new Error(ownerHoldWords(taskId, waits)));
     const replaces = move !== undefined || restart !== undefined;
     const opening = this.resuming.get(taskId);
     if (opening && !replaces) return opening;

@@ -38,6 +38,7 @@ import { type Static, type TSchema, Type } from "typebox";
 import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
 import { withoutBrowserActions } from "../browser/browserPolicy";
 import { browserCommand } from "../browser/commandWords";
+import { offeredNames } from "../leftOut";
 import { cardMutationText } from "../orchestrator/cardMutationText";
 import {
   CARD_PARAMS,
@@ -521,13 +522,10 @@ const requestWriteEffectParam = Type.Object({
   ask: Type.String(),
 });
 
-const settingsPlaceParams = {
-  section: Type.Optional(Type.String()),
-  item: Type.Optional(Type.String()),
-};
+const settingsPlaceParams = {};
 const openEffectParam = Type.Object({
   kind: Type.Literal("open"),
-  target: stringEnum(["settings", "subscriptions", "projects"]),
+  target: stringEnum(["projects"]),
   sign_in: Type.Optional(Type.String()),
   ...settingsPlaceParams,
 });
@@ -536,10 +534,7 @@ const openEffectParam = Type.Object({
  * A crewmate's open effect: the same, and the reader it wrote for an
  * account's allowance reader sheet (`readerFill`).
  */
-const readerFillParams = {
-  reader_account: Type.Optional(Type.String()),
-  reader_command: Type.Optional(Type.String()),
-};
+const readerFillParams = {};
 const crewOpenEffectParam = Type.Object({
   ...openEffectParam.properties,
   ...readerFillParams,
@@ -553,7 +548,7 @@ const crewOpenEffectParam = Type.Object({
  */
 const firstmateOpenEffectParam = Type.Object({
   ...openEffectParam.properties,
-  target: stringEnum(["settings", "subscriptions", "projects", "wrapped"]),
+  target: stringEnum(["projects"]),
   folder: Type.Optional(Type.Boolean()),
 });
 
@@ -564,7 +559,7 @@ const firstmateOpenEffectParam = Type.Object({
  */
 const browserOpenEffectParam = Type.Object({
   kind: Type.Literal("open"),
-  target: stringEnum(["settings", "subscriptions", "projects", "browser"]),
+  target: stringEnum(["projects", "browser"]),
   sign_in: Type.Optional(Type.String()),
   ...settingsPlaceParams,
   ...readerFillParams,
@@ -834,11 +829,12 @@ export function cardReadsOf(
   sql: readonly string[] | undefined,
 ): { reads?: string[]; sql?: SqlViewName[] } {
   const named = [...new Set((reads ?? []).map((read) => read.trim()).filter(Boolean))];
-  const unknownRead = named.find((read) => !(PANEL_READ_NAMES as readonly string[]).includes(read));
+  const offered: readonly string[] = offeredNames("reads", PANEL_READ_NAMES);
+  const unknownRead = named.find((read) => !offered.includes(read));
   if (unknownRead !== undefined)
     throw cardReadsRefusal(
       // i18n-exempt: a refusal served only to the crewmate's model
-      `reads names "${unknownRead}", which is not a read a card may use: name only ${PANEL_READ_NAMES.join(", ")}, and emit it again.`,
+      `reads names "${unknownRead}", which is not a read a card may use: name only ${offered.join(", ")}, and emit it again.`,
     );
   const views = [...new Set((sql ?? []).map((view) => view.trim()).filter(Boolean))];
   const unknownView = views.find((view) => !isPublishedView(view));
@@ -860,7 +856,7 @@ export function cardReadsOf(
  * missed it on every two-part card; emit_card refuses a careful question
  * written in the body all the same (`carefulAskRefusal`).
  */
-const PLAN_PARTS_DESCRIPTION = `Only on an answer task's plan card: the tasks its approval files, each {id (kebab-case), title (at most ${TASK_TITLE_MAX} characters), short_title (its name in at most ${SHORT_TITLE_WORDS} words and ${SHORT_TITLE_MAX} characters, in the title's language), goal (at most ${servedNumber(PLAN_PART_GOAL_MAX)} characters), repo? (project name, the plan's own when absent), kind (what it delivers: implement, fix or chore ships a change through its project's delivery; research, reproduce, retrieval or plan, a read-only plan of its own, finds something out, changes nothing and opens no pull request), when? {question, values}: filed only when the captain's answer holds one, review? (why you recommend a careful review of it), needs: [{on: a part id, step id or task key, moment: approved (default: it needs that work's code, files or output) or merged (only when something outside its working copy must see that work merged or released), why: what must see it, required with merged}], [] when none, waits_for?: {integration, event, filter?, why: a few words read after Waiting for, such as the runtime library's 1.8.0 release}: an outside event as an Automation rule names it, such as another project's release, which the part also waits for, moment?: tag with moment_tag?: a tag name expression, such as ^v[0-9], as update_task sets them: it starts only once a tag, matching moment_tag when given, holds the work it needs merged}. A step's prerequisites may name part ids. The app draws a careful review tick on each change part's row, one part included, ticked for a part with a review; an answer part takes no review and no merged need on it; the body asks no careful question. The first mate's one start_plan files them all.`;
+const PLAN_PARTS_DESCRIPTION = `Only on an answer task's plan card: the tasks its approval files, each {id (kebab-case), title (at most ${TASK_TITLE_MAX} characters), short_title (its name in at most ${SHORT_TITLE_WORDS} words and ${SHORT_TITLE_MAX} characters, in the title's language), goal (at most ${servedNumber(PLAN_PART_GOAL_MAX)} characters), repo? (project name, the plan's own when absent), kind (what it delivers: implement, fix or chore ships a change through its project's delivery; research, reproduce, retrieval or plan, a read-only plan of its own, finds something out, changes nothing and opens no pull request), when? {question, values}: filed only when the captain's answer holds one, review? (why you recommend a careful review of it), needs: [{on: a part id, step id or task key, moment: approved (default: it needs that work's code, files or output) or merged (only when something outside its working copy must see that work merged or released), why: what must see it, required with merged}], [] when none, waits_for?: {integration, event, filter?, why: a few words read after Waiting for, such as the runtime library's 1.8.0 release}: an outside event, such as another project's release, which the part also waits for, moment?: tag with moment_tag?: a tag name expression, such as ^v[0-9], as update_task sets them: it starts only once a tag, matching moment_tag when given, holds the work it needs merged}. A step's prerequisites may name part ids. The app draws a careful review tick on each change part's row, one part included, ticked for a part with a review; an answer part takes no review and no merged need on it; the body asks no careful question. The first mate's one start_plan files them all.`;
 
 function crewmateCardParamsFor(mode?: AppToolWordsMode) {
   return Type.Object({
@@ -955,7 +951,7 @@ const crewmateCardParams = crewmateCardParamsFor("tools");
 const BROWSER_BUTTON_DESCRIPTION = [
   `Optional: label (<=${LIVE_ATTACHMENT_LABEL_MAX} chars) for a button under the card opening this task's browser to watch.`,
   "It never answers or closes the card.",
-  `Needs a browser opened with ${browserCommand("open <url>")} (reopens if stopped); for a local server, pass --start '<command>' --within <seconds> (wakes you once on failure).`,
+  `Needs a browser opened with ${browserCommand("open <url>")} (the captain can open it again there if it stopped); keep a local server running while the card is up.`,
 ].join(" ");
 
 /**
@@ -965,7 +961,7 @@ const BROWSER_BUTTON_DESCRIPTION = [
  */
 const BROWSER_PAGE_DESCRIPTION = [
   "Optional (only beside browser_button): project .html/.htm working-copy-relative path (no .. or symlink) opened by the button.",
-  "Serves only project files (opens current file or says missing); needs no open browser; never beside browser_handoff.",
+  "Opens the file as it is in the project's folder at the press, not in your working copy, or says it is missing; the page loads only files of its own folder and below, no hidden ones; needs no open browser; never beside browser_handoff.",
 ].join(" ");
 
 /** The label the request's description gives as its example of the captain's step to sign in. */
@@ -1001,7 +997,7 @@ const BROWSER_HANDOFF_DESCRIPTION = [
 const BROWSER_SIGN_IN_DESCRIPTION = [
   "Optional, only beside browser_handoff: true whenever the captain will sign in to the site or create an account there.",
   "The captain's Take control then opens the site in this computer's kept browser profile, where the sign-in stays for later tasks under the captain's rule.",
-  "Never for a code, a payment or a review alone.",
+  "Never for a code, a payment or a review alone, nor for a sign-in with Google, which refuses this browser.",
 ].join(" ");
 
 function crewmateBrowserCardParamsFor(mode?: AppToolWordsMode) {

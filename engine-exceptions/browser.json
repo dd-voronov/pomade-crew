@@ -1,0 +1,98 @@
+[
+  {
+    "files": [
+      "src/core/axi/browserCommands.ts"
+    ],
+    "upstream": "\"open <url> [--start <command> --within <seconds>]\"",
+    "crew": "\"open <url>\"",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.ts"
+    ],
+    "upstream": " For a page a project serves on ${HERE.this}, --start saves the command that starts its server and --within how many seconds it may take to answer: when the captain opens the page and nothing answers there, Infinitary runs it in this folder, with the person's login environment rather than this shell's, and asks you only if it fails, and if nothing answers now it runs it at once. A program it starts stops with this browser, after your turn if you are working, and needs no registered stop.",
+    "crew": " Start a project's server yourself, in the background, before you open its page. Google refuses a sign-in in this browser, the captain's too: use a site's other ways to sign in, and never ask the captain for one with Google.",
+    "reason": "Pomade opens the pages, and starts no program for one. Google lets nobody sign in there."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.ts"
+    ],
+    "upstream": "and photograph them into your evidence folder.`",
+    "crew": "and photograph them into your evidence folder. The page is one of Pomade's, where the captain sees it; its answers call the captain the user.`",
+    "reason": "The answers are written by Pomade, for the agents of any app."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.ts"
+    ],
+    "upstream": "        const start = args.flags[\"--start\"];\n        const within = args.flags[\"--within\"];\n        if (start === undefined && within === undefined)\n          return ask(browser, \"open\", \"navigate\", { url }, openRules);\n        if (typeof start !== \"string\" || !start.trim())\n          // i18n-exempt: a command refusal read in the crewmate's shell\n          invalid(\n            \"--within goes with --start, the command that starts the page\",\n            usage(\"open\", OPEN_SPEC),\n          );\n        const seconds = typeof within === \"string\" && /^\\d+$/.test(within) ? Number(within) : 0;\n        if (!Number.isSafeInteger(seconds) || seconds < 1)\n          // i18n-exempt: a command refusal read in the crewmate's shell\n          invalid(\n            \"--start needs --within, how many seconds the page may take to answer, a whole number from 1\",\n            usage(\"open\", OPEN_SPEC),\n          );\n        return ask(\n          browser,\n          \"open\",\n          \"navigate\",\n          { url, start: { command: start, withinSeconds: seconds } },\n          openRules,\n        );\n",
+    "crew": "        return ask(browser, \"open\", \"navigate\", { url }, openRules);\n",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.ts"
+    ],
+    "upstream": "      { \"--start\": \"value\", \"--within\": \"value\" },\n",
+    "crew": "",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": " A browser server saved with \\`${BROWSER_COMMAND} open <url> --start\\` needs no registered stop.",
+    "crew": "",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "(reopens if stopped); for a local server, pass --start '<command>' --within <seconds> (wakes you once on failure).",
+    "crew": "(the captain can open it again there if it stopped); keep a local server running while the card is up.",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "Serves only project files (opens current file or says missing)",
+    "crew": "Opens the file as it is in the project's folder at the press, not in your working copy, or says it is missing; the page loads only files of its own folder and below, no hidden ones",
+    "reason": "Pomade shows the file itself, as it shows any HTML file."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "\"Never for a code, a payment or a review alone.\"",
+    "crew": "\"Never for a code, a payment or a review alone, nor for a sign-in with Google, which refuses this browser.\"",
+    "reason": "Google lets nobody sign in there."
+  },
+  {
+    "files": [
+      "src/core/prompts/browserSlotFree.ts"
+    ],
+    "upstream": ", with the address and every option you gave it, such as --start and --within;",
+    "crew": ", with the same address;",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/prompts/pageUnanswered.ts"
+    ],
+    "upstream": ", or with ${browserCommand(\"open <url> --start '<command>' --within <seconds>\")} so Infinitary starts it itself next time;",
+    "crew": ";",
+    "reason": "Pomade opens the pages, and starts no program for one."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/captainWakes.ts"
+    ],
+    "upstream": "\"The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.\"",
+    "crew": "`This task's browser ended while it was paused for the captain, so control does not come back and your request for help is withdrawn. Nothing says that the captain did what you asked. If you still need the page, open its address again, look at what it shows, and ask anew on a card. ${UNKNOWN_OUTCOME_WORDS}`",
+    "reason": "Crew has no such policy: Pomade says so when the page's browser stopped or crashed meanwhile."
+  }
+]

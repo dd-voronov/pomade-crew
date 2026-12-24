@@ -3,6 +3,7 @@
  * an engine (`src/backend/engine/directions.ts`), over real files, with a first
  * mate and a crewmate at work.
  */
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -24,6 +25,8 @@ import {
 } from "../../../tests/helpers/firstmateHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { mergeQuestion } from "../decisions/mergeQuestion";
+import { GivenRecord, type Told } from "../session/givenRecord";
+import type { ModelSession } from "../session/session";
 import { seedTask } from "../tasks/seedTask";
 import type { HostDirections } from "./hostDirections";
 import { KnowledgeService } from "./knowledgeService";
@@ -57,6 +60,28 @@ function files(root = "quizlab") {
   };
 }
 
+/** Has a session keep what it was given in a file, as Claude's do; one opened again over the same file goes on with it. */
+function keepsGiven(session: ModelSession, transcript: string, readsAtOnce = false) {
+  const record = new GivenRecord(() => transcript, Date.now, () => {});
+  const whenRead = new Map<string, readonly Told[]>();
+  session.subscribe((event) => {
+    if (event.type === "input_read") record.told(whenRead.get(event.textSha256) ?? []);
+  });
+  Object.assign(session, {
+    givenKept: {
+      told: (told) => record.told(told),
+      toldWhenRead: (message, told) => {
+        // The crewmates' stand-in reads a message as it is handed it, and says nothing of it.
+        if (readsAtOnce) record.told(told);
+        else whenRead.set(createHash("sha256").update(message).digest("hex"), told);
+      },
+      directions: () => record.directions(),
+      usage: async () => undefined,
+    } satisfies ModelSession["givenKept"],
+  });
+}
+const ENDED = "their old words hold no more";
+
 describe("a first mate over Crew's files", () => {
   fakeClockEachTest();
 
@@ -87,6 +112,48 @@ describe("a first mate over Crew's files", () => {
     expect(await turn(mate, "still there?")).toContain("cannot be read now");
     chmodSync(at.path, 0o600);
     expect(await turn(mate, "and now?")).toContain("Keep questions very short.");
+  });
+
+  it("is told once that a direction it was told is gone or changed, also after a restart", async () => {
+    const at = files();
+    const transcript = join(at.workspace, "conversation.jsonl");
+    writeFileSync(at.path, "- Start two crewmates at most.\n- Keep questions short.\n");
+    const mate = setup({ directions: at.directions });
+    keepsGiven(mate.session, transcript);
+    expect(await turn(mate, "hello")).not.toContain(ENDED);
+
+    writeFileSync(at.path, "- Keep questions short.\n");
+    const told = await turn(mate, "start four");
+    expect(told).toContain(ENDED);
+    expect(told).toContain('- taken back: "Start two crewmates at most."');
+    expect(told.split("Start two crewmates at most.")).toHaveLength(2);
+    expect(await turn(mate, "and now?")).toBe("undefined");
+
+    // The conversation goes on after a restart, whose first context is whole again.
+    const again = setup({ directions: at.directions });
+    keepsGiven(again.session, transcript);
+    expect(await turn(again, "back again")).not.toContain(ENDED);
+
+    // Nor do they hold no more only because their file can't be read for a while.
+    chmodSync(at.path, 0);
+    expect(await turn(again, "still there?")).not.toContain(ENDED);
+    chmodSync(at.path, 0o600);
+    const { knowledge } = again;
+    const id = knowledge?.directions.standing({ kind: "firstmate", origin: "agent", canCreate: false })[0]?.id;
+    if (!id) throw new Error("no direction stands");
+    knowledge?.directions.change({ op: "revise", id, text: "Ask one question at a time.", reason: "r", heard: { from: "turn" } });
+    expect(await turn(again, "and now?")).toContain(
+      '- changed: "Keep questions short." is now "Ask one question at a time."',
+    );
+
+    writeFileSync(at.path, "");
+    const none = await turn(again, "and the rest?");
+    expect(none).toContain('- taken back: "Ask one question at a time."');
+    expect(none).toContain("No current standing directions.");
+
+    const fresh = setup({ directions: at.directions });
+    keepsGiven(fresh.session, join(at.workspace, "another.jsonl"));
+    expect(await turn(fresh, "good morning")).not.toContain(ENDED);
   });
 
   it("writes its own idea as a new line of the file", async () => {
@@ -169,6 +236,7 @@ describe("a crewmate over Crew's files", () => {
       "- Keep questions short.\n- Start small. [first mate only]\n- Test in Safari. [project: QuizLab]\n",
     );
     if (broken) chmodSync(at.path, 0);
+    keepsGiven(crewmate, join(at.workspace, "crewmate.jsonl"), true);
     const { supervisor, repos } = crewSetup(crewmate, {
       knowledge: (registry) =>
         new KnowledgeService({
@@ -181,25 +249,45 @@ describe("a crewmate over Crew's files", () => {
         }),
     });
     const { repo } = await repos.setup({ kind: "adopt", path: dir, name: "quizlab" });
-    await supervisor.intake.commission({
+    const { taskId } = await supervisor.intake.commission({
       title: "Fix smoke",
       intent: intentOf("Fix the flaky smoke test."),
       repoId: repo.id,
     });
     await crewTick();
-    return crewmate.promptCalls[0] ?? "";
+    return { at, crewmate, supervisor, taskId, brief: crewmate.promptCalls[0] ?? "" };
   }
 
   it("starts with the group's lines and its project's, and none of the first mate's own", async () => {
-    const brief = await start(false);
+    const { brief } = await start(false);
     expect(brief).toContain("Fix the flaky smoke test.");
     expect(brief).toContain("Keep questions short.");
     expect(brief).toContain("Test in Safari.");
     expect(brief).not.toContain("Start small.");
   });
 
+  it("is told once with its next turn that a direction it was told holds no more", async () => {
+    const { at, crewmate, supervisor, taskId, brief } = await start(false);
+    expect(brief).not.toContain(ENDED);
+    const next = async (words: string) => {
+      crewmate.finishPrompt();
+      await crewTick();
+      await supervisor.steer.steerCrewmate(taskId, words);
+      await crewTick();
+      return crewmate.promptCalls.at(-1) ?? "";
+    };
+    writeFileSync(at.path, "- Keep questions short.\n- Test in Safari. [project: QuizLab]\n");
+    // One it never had is no news for it.
+    expect(await next("Go on.")).not.toContain(ENDED);
+    writeFileSync(at.path, "- Test in Safari. [project: QuizLab]\n");
+    const told = await next("Go on, please.");
+    expect(told).toContain('- taken back: "Keep questions short."');
+    expect(told).toContain("Test in Safari.");
+    expect(await next("And on.")).not.toContain(ENDED);
+  });
+
   it("starts all the same when they cannot be read, and is not told that there are none", async () => {
-    const brief = await start(true);
+    const { brief } = await start(true);
     expect(brief).toContain("Fix the flaky smoke test.");
     expect(brief).not.toContain("tanding directions.");
   });

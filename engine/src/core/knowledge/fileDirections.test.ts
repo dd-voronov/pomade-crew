@@ -118,6 +118,7 @@ describe("who reads the host's directions", () => {
         "every",
         "forMerge",
         "freshId",
+        "held",
         "known",
         "newId",
         "page",

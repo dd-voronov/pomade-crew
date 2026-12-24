@@ -1,0 +1,70 @@
+diff --git a/src/core/orchestrator/crewmateCards.reviewLocal.test.ts b/src/core/orchestrator/crewmateCards.reviewLocal.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6da7607f035b950a2178a74a7e4cea1caa924794
+--- /dev/null
++++ b/src/core/orchestrator/crewmateCards.reviewLocal.test.ts
+@@ -0,0 +1,44 @@
++/**
++ * Work that lands locally by the host's hand is offered Review carefully as
++ * a pull request is; without such a host its merge card has no such button.
++ */
++import { expect, it, vi } from "vitest";
++import {
++  completionBody,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  SETTLE_DISCARD,
++  SETTLE_MERGE,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++
++fakeCrewTimersEachTest();
++
++it.each([
++  [true, ["discard", "review-carefully", "merge"]],
++  [false, ["discard", "merge"]],
++])("local work the host lands itself: %s", async (landsByHost, buttons) => {
++  const at = setup(fakeCrewmate());
++  Object.assign(at.workspace, { landsByHost });
++  const { taskId } = await at.supervisor.intake.commission({
++    title: "Add a timer",
++    intent: intentOf("add a timer"),
++    shape: { rigor_ask: "quick", autonomy_ask: false },
++  });
++  await tick();
++  vi.spyOn(at.supervisor.facts, "taskDelivery").mockReturnValue("local-only");
++  await at.specs[0]?.onCard?.({
++    requiredActions: [],
++    title: "Ready to merge",
++    body: completionBody("<p>The timer is ready.</p><p>It is committed and its tests pass.</p>"),
++    actions: [
++      { id: "merge", label: "Merge", default: true, effect: SETTLE_MERGE },
++      { id: "discard", label: "Discard", danger: true, effect: SETTLE_DISCARD },
++    ],
++  });
++  await tick();
++  const card = at.cards().find((each) => each.taskId === taskId);
++  expect(card?.actions.map(({ id }) => id)).toEqual(buttons);
++});
+diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
+index ad8ad649946e3df0f00b20054dfde92666e890e2..46718efc90885de4af835a3ac4129a841a3d99a9 100644
+--- a/src/core/orchestrator/crewmateCards.ts
++++ b/src/core/orchestrator/crewmateCards.ts
+@@ -1626,11 +1626,12 @@ export class CrewmateCards {
+    * Whether a task's merge card offers Review carefully: pull-request work
+    * the captain merges himself, below Careful. A card declaring asks_first
+    * waits for the captain's click even where autonomy is on, so it counts
+-   * as theirs (INF-11293). Local merges, work that merges on its own and a
+-   * Careful task get no button.
++   * as theirs (INF-11293). Local merges a host does not land itself, work that
++   * merges on its own and a Careful task get no button.
+    */
+   private offersCareful(taskId: string, merge: MergeEffect): boolean {
+-    if (this.host.mergeModeFor(taskId) !== "merge-pr") return false;
++    if (this.host.mergeModeFor(taskId) !== "merge-pr" && !this.options.workspace.landsByHost)
++      return false;
+     const policies = this.options.tasks.policiesOf(this.options.tasks.get(taskId));
+     return reviewCarefullyOffered({
+       autonomy: policies?.autonomy.value,

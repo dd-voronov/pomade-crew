@@ -74,7 +74,7 @@ describe("preparing a review of a pull request named by its number", () => {
     );
     host.readFails = new ForgeError("sign-in", "GitHub answered 401");
     expect(await ask(23)).toBe(
-      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub in the app's Settings. Do not sign in yourself, and do not look for another way in.",
+      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub on this Mac. Do not sign in yourself, and do not look for another way in.",
     );
     host.readFails = undefined;
     host.pull = openPull({ state: "closed" });
@@ -794,7 +794,7 @@ describe("check_change's own-pull absence declaration and its declarations (INF-
     forge.failChangeForTimes = 1;
     forge.fail.changeFor = new ForgeError("sign-in", "GitHub answered 401");
     expect(await declare()).toBe(
-      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub in the app's Settings. Do not sign in yourself, and do not look for another way in.",
+      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub on this Mac. Do not sign in yourself, and do not look for another way in.",
     );
     const plain = new FakeForge({ kind: "git", place: "git.example.com" });
     const harness = setup({ forge: plain });
@@ -932,7 +932,7 @@ describe("preparing a merge past the branch rules (FI3-1571 piece 2)", () => {
     );
     host.readFails = new ForgeError("sign-in", "GitHub answered 401");
     expect(await ask()).toBe(
-      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub in the app's Settings. Do not sign in yourself, and do not look for another way in.",
+      "Not signed in to GitHub (github.com). Report this as a blocker: the captain signs in to GitHub on this Mac. Do not sign in yourself, and do not look for another way in.",
     );
     host.readFails = undefined;
     host.pull = openPull({ readiness: "blocked", state: "closed" });

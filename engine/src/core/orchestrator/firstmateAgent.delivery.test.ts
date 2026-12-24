@@ -493,6 +493,48 @@ describe("FirstmateAgent answer delivery", () => {
     expect(g.tasks.capture.getAsk(original?.id ?? "")?.delivery).toBe("unresolved");
   });
 
+  it("holds several missed messages on one notice, and Ask again sends the ticked ones, oldest first", async () => {
+    const f = setup({ silent: true });
+    for (const [at, text] of ["first?", "second?", "third?"].entries()) {
+      vi.advanceTimersByTime(1_000);
+      await f.agent.converse(text);
+      await finish(f);
+      await drained(f.session, 2 * at + 2);
+      await finish(f);
+      await vi.waitFor(() => expect(states(f)[at]).toBe("unresolved"));
+    }
+    const missed = f.tasks.capture.listAsks();
+    const ids = missed.map((ask) => ask.id);
+    const notices = () => f.supervisor.cards.snapshot().filter(({ id }) => id.startsWith("card-ask-"));
+    expect(notices()).toHaveLength(1);
+    const notice = notices()[0];
+    const cardId = `card-ask-${ids[0]}`;
+    expect(notice?.id).toBe(cardId);
+    const press = (values: string[], offerId = notice?.offerId) =>
+      f.supervisor.cardActions.act(
+        cardId,
+        "ask-again",
+        "chrome",
+        { answers: [{ name: "messages", values, changed: true }] },
+        { id: "press-of-the-notice", offerId, lifecycleId: notice?.lifecycleId },
+      );
+    expect(() => press(ids, "an-older-offer")).toThrow(/Read its current card/);
+    expect(() => press([])).toThrow(/Tick at least one message/);
+    expect(notices()).toHaveLength(1);
+
+    press([ids[2] as string, ids[0] as string]);
+    expect(notices()).toEqual([]);
+    await vi.waitFor(() => expect(f.tasks.capture.listAsks()).toHaveLength(5));
+    const again = f.tasks.capture.listAsks().slice(3);
+    expect(again.map((ask) => [ask.text, ask.deliveryFacts.retryOf])).toEqual([
+      ["first?", ids[0]],
+      ["third?", ids[2]],
+    ]);
+    expect(
+      ids.map((id) => f.tasks.capture.getAsk(id)?.deliveryFacts.askAgainOwed ?? false),
+    ).toEqual([false, false, false]);
+  });
+
   // INF-1433: Ask again must send the retained pictures, even with no words.
   it.each(["What is in these pictures?", ""])(
     "resends the original pictures and their names with Ask again (%j)",

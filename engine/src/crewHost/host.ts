@@ -1,32 +1,61 @@
 import { join } from "node:path";
-import { absentKeychain, type HostCapabilities } from "@core/host";
+import type { HostCapabilities } from "@core/host";
 import type { HostDirections } from "@core/knowledge/hostDirections";
 import { forkChildProcess } from "@core/sql/forkChildProcess";
+import { crewKeychain } from "./keychain";
 import { asNode } from "./process";
 
 /**
  * Crew's side of the seam. What is absent here is off in the core: windows,
- * the Keychain, updates, voice, screen pictures, secrets, crewmates'
- * browsers, side panels and staying awake.
+ * updates, voice, screen pictures, secrets and side panels; the Mac is kept
+ * awake by Crew itself (`atWork.ts`), and crewmates' pages are Pomade's.
  */
 export function crewHost({
   dataDir,
+  copiesDir,
   version,
   built,
   landing,
+  browserPages,
+  clearing,
+  pushes,
   say,
   directions,
+  mergeRules,
+  cardChoices,
+  outsideWaits,
+  crewPlaces,
   restartHold,
   folders,
+  projects,
+  account,
+  routing,
+  quietLooks,
+  leftOut,
+  runbooks,
 }: {
   dataDir: string;
+  copiesDir?: string | undefined;
   version: string;
   built: string;
   landing?: HostCapabilities["landing"];
+  browserPages?: HostCapabilities["browserPages"];
+  clearing?: HostCapabilities["clearing"];
+  pushes?: HostCapabilities["pushes"];
   say: (words: string) => void;
   directions?: HostDirections;
+  mergeRules?: HostCapabilities["mergeRules"];
+  cardChoices?: HostCapabilities["cardChoices"];
+  outsideWaits?: HostCapabilities["outsideWaits"];
+  crewPlaces?: HostCapabilities["crewPlaces"];
   restartHold?: HostCapabilities["restartHold"];
   folders?: HostCapabilities["folders"] | undefined;
+  projects?: HostCapabilities["projects"] | undefined;
+  account?: HostCapabilities["account"];
+  routing?: HostCapabilities["routing"];
+  quietLooks?: HostCapabilities["quietLooks"];
+  leftOut?: HostCapabilities["leftOut"];
+  runbooks?: HostCapabilities["runbooks"];
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -36,14 +65,30 @@ export function crewHost({
       // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
       packaged: true,
       userDataDir: dataDir,
+      ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
       appDir: built,
       resourcesDir: join(built, "resources"),
     },
     asksNobody: true,
+    servesCutAgain: true,
+    goesByLastModels: true,
     ...(directions ? { directions } : {}),
+    ...(mergeRules ? { mergeRules } : {}),
+    ...(cardChoices ? { cardChoices } : {}),
+    ...(outsideWaits ? { outsideWaits } : {}),
+    ...(crewPlaces ? { crewPlaces } : {}),
     ...(restartHold ? { restartHold } : {}),
     ...(landing ? { landing } : {}),
+    ...(browserPages ? { browserPages } : {}),
+    ...(clearing ? { clearing } : {}),
+    ...(pushes ? { pushes } : {}),
     ...(folders ? { folders } : {}),
+    ...(projects ? { projects } : {}),
+    ...(account ? { account } : {}),
+    ...(routing ? { routing } : {}),
+    ...(quietLooks ? { quietLooks } : {}),
+    ...(leftOut ? { leftOut } : {}),
+    ...(runbooks ? { runbooks } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {
@@ -51,7 +96,7 @@ export function crewHost({
       setStartAtLogin: () => {},
       setShowInDock: () => {},
     },
-    keychain: absentKeychain,
+    keychain: crewKeychain(),
     sqlProcess: helper("sqlProcess"),
     recordProcess: helper("recordProcess"),
     axiProcess: helper("axiProcess"),

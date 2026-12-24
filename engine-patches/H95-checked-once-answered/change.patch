@@ -1,0 +1,501 @@
+diff --git a/src/core/decisions/correctionCases.test.ts b/src/core/decisions/correctionCases.test.ts
+index acd7b29a268b644855917b8bb87cd78e61d6838b..c508af3955ec588d374036cb0c7b9ed7c0591ce1 100644
+--- a/src/core/decisions/correctionCases.test.ts
++++ b/src/core/decisions/correctionCases.test.ts
+@@ -41,6 +41,7 @@ async function fixture() {
+     ledger: new DecisionStore(h.db),
+     now: () => 1_000,
+     exists: () => true,
++    since: () => ({ state: "answered" as const }),
+     models: {
+       allowsUse: () => true,
+       decide: async () => ({
+diff --git a/src/core/decisions/correctionConsumer.test.ts b/src/core/decisions/correctionConsumer.test.ts
+index 3c503d884e4f8bc0325b70c16bdec6cc063ee161..a00a73d7f67e9efb965a925aa6043e07a57fb778 100644
+--- a/src/core/decisions/correctionConsumer.test.ts
++++ b/src/core/decisions/correctionConsumer.test.ts
+@@ -36,7 +36,14 @@ function fixture(receipt: DecisionAnswer, hold = false) {
+   });
+   const inbox = new InboxStore(db, { now: () => 1_000 });
+   const ledger = new DecisionStore(db);
+-  const options = { inbox, ledger, models, exists: () => true, now: () => 1_000 };
++  const options = {
++    inbox,
++    ledger,
++    models,
++    exists: () => true,
++    since: () => ({ state: "answered" as const }),
++    now: () => 1_000,
++  };
+   const consumer = new CorrectionConsumer(options);
+   stops.push(() => consumer.dispose());
+   const state = correctionState(
+diff --git a/src/core/decisions/correctionConsumer.ts b/src/core/decisions/correctionConsumer.ts
+index 8c9570f21d3bca0a9277b72266b18dfe24efe0a9..459185d8b789f74f646980d465dfcfdc0076fa91 100644
+--- a/src/core/decisions/correctionConsumer.ts
++++ b/src/core/decisions/correctionConsumer.ts
+@@ -9,6 +9,7 @@ import {
+   correctionInputSchema,
+ } from "./correctionTypes";
+ import type { DecisionModels } from "./decisionModel";
++import { type RepliedSince, withDone } from "./repliedSince";
+ 
+ export const CORRECTION_QUESTIONS = "correction-questions";
+ export const CORRECTION_CASES = "correction-cases";
+@@ -26,6 +27,8 @@ export class CorrectionConsumer {
+       models: Pick<DecisionModels, "decide" | "allowsUse">;
+       exists: (source: CorrectionSource) => boolean;
+       now: () => number;
++      /** What the first mate made of the reply by now; a reply it still works on is checked later. */
++      since: (source: CorrectionSource) => RepliedSince;
+     },
+   ) {
+     options.inbox.reserveServiceRecipient(CORRECTION_QUESTIONS);
+@@ -67,13 +70,12 @@ export class CorrectionConsumer {
+     this.busy = true;
+     try {
+       for (;;) {
+-        const row = this.options.inbox.pending(CORRECTION_QUESTIONS, this.options.now(), {
+-          limit: 1,
+-        })[0];
+-        if (!row || this.stopped) break;
+-        const parsed = correctionInputSchema.safeParse(row.facts);
++        const next = this.next();
++        if (!next || this.stopped) break;
++        const { row, parsed, since } = next;
+         if (
+           !parsed.success ||
++          since?.state === "kept" ||
+           this.options.ledger.correction(parsed.data.source.key) ||
+           !this.options.models.allowsUse("reply-checks") ||
+           !this.options.exists(parsed.data.source)
+@@ -91,7 +93,7 @@ export class CorrectionConsumer {
+             use: "reply-checks",
+             ...(input.source.taskId ? { taskId: input.source.taskId } : {}),
+           },
+-          input.state,
++          withDone(input.state, since?.state === "answered" ? since.did : undefined),
+           { correction: CORRECTION_QUESTION },
+           controller.signal,
+         );
+@@ -141,6 +143,16 @@ export class CorrectionConsumer {
+     }
+   }
+ 
++  /** The oldest question whose reply the first mate has done with. */
++  private next() {
++    for (const row of this.options.inbox.pending(CORRECTION_QUESTIONS, this.options.now())) {
++      const parsed = correctionInputSchema.safeParse(row.facts);
++      const since = parsed.success ? this.options.since(parsed.data.source) : undefined;
++      if (since?.state !== "waiting") return { row, parsed, since };
++    }
++    return undefined;
++  }
++
+   input(id: number): CorrectionInput | undefined {
+     const row = this.options.inbox.get(id);
+     if (row?.recipient !== CORRECTION_CASES) return undefined;
+diff --git a/src/core/decisions/correctionDelivery.test.ts b/src/core/decisions/correctionDelivery.test.ts
+index a4e43e9f22ae5eb1e1e9feef13bd8e9ccc8c660c..c77ea8062c6f7ec5dba08fe79968565814890427 100644
+--- a/src/core/decisions/correctionDelivery.test.ts
++++ b/src/core/decisions/correctionDelivery.test.ts
+@@ -44,6 +44,7 @@ describe("correction checks do not hold author delivery", () => {
+       ledger: new DecisionStore(h.db),
+       now: () => Date.now(),
+       exists: () => true,
++      since: () => ({ state: "answered" as const }),
+       models: { allowsUse: () => true, decide },
+     });
+     const sources = new CorrectionSources({
+diff --git a/src/core/decisions/correctionQuestion.ts b/src/core/decisions/correctionQuestion.ts
+index 45379444709cbbec7eac0f85d8d2bbf20ec9e2ae..02b42abf38920fce4bd2e1de5e0a7af72cee0114 100644
+--- a/src/core/decisions/correctionQuestion.ts
++++ b/src/core/decisions/correctionQuestion.ts
+@@ -3,7 +3,7 @@ import type { DecisionQuestion, DecisionState } from "@shared/decisions";
+ /** The accepted correction-retention design: detection is a closed judgment, not a writer. */
+ export const CORRECTION_QUESTION: DecisionQuestion = {
+   type: "choice",
+-  version: "correction5-opportunity",
++  version: "correction6-done-since",
+   instructions: [
+     "Would it be useful for the first mate to consider asking whether to keep a working instruction expressed in this reply?",
+     "Choose review for a possible correction about how the agents should handle later work: how they investigate, verify, coordinate, judge readiness, seek permission or communicate.",
+@@ -14,6 +14,7 @@ export const CORRECTION_QUESTION: DecisionQuestion = {
+     "Use earlier messages or the shown card to resolve references, not to supply an instruction absent from the latest reply.",
+     "Recent conversation can concern unrelated tasks; chronological proximity does not establish shared scope.",
+     "Do not reject a candidate merely because an existing rule may cover it: the first mate checks duplicates and scope.",
++    "first_mate_did, when given, is what the first mate already said and showed about this reply. Choose ordinary when it shows the instruction saved, or offered on a card for the captain to save or decline.",
+     "If the decision depends on a missing referent, choose unclear. A simple question need not be unclear just because its subject is unknown.",
+     "The first mate alone decides whether to offer exact wording. Review never saves anything or grants permission.",
+   ].join("\n"),
+diff --git a/src/core/decisions/repliedSince.test.ts b/src/core/decisions/repliedSince.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..164370c55aa2655de3706a7bc5ca2cc6176cd736
+--- /dev/null
++++ b/src/core/decisions/repliedSince.test.ts
+@@ -0,0 +1,144 @@
++import type { DecisionState } from "@shared/decisions";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import {
++  bindDirections,
++  fakeClockEachTest,
++  setup,
++  tick,
++  toolsOf,
++} from "../../../tests/helpers/firstmateHarness";
++import { CardStore } from "../storage/cardStore";
++import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
++import { CORRECTION_QUESTION } from "./correctionQuestion";
++import type { DecisionModels } from "./decisionModel";
++import { repliedSince } from "./repliedSince";
++import { startCorrections } from "./startCorrections";
++
++/**
++ * Intent: a reply the first mate has plainly dealt with costs no second turn
++ * on its model, and the line beside the captain's message stays the answer to
++ * it. The real first mate, its records and the reply checks run together; only
++ * the two models are stand-ins, and the small one always answers "review".
++ */
++fakeClockEachTest();
++const stops: (() => void)[] = [];
++afterEach(() => {
++  for (const stop of stops.splice(0)) stop();
++});
++
++function crew() {
++  const late: { turnEnded?: () => void } = {};
++  const h = setup({ silent: true, turnEnded: () => late.turnEnded?.() });
++  if (!h.knowledge) throw new Error("No knowledge.");
++  bindDirections(h.agent, h.knowledge);
++  const inbox = new InboxStore(h.db);
++  const asked: DecisionState[] = [];
++  const decide = vi.fn(async (_call: unknown, state: DecisionState) => {
++    asked.push(state);
++    return {
++      correction: { value: "review", outcome: "answered", version: CORRECTION_QUESTION.version },
++    };
++  });
++  const corrections = startCorrections({
++    db: h.db,
++    inbox,
++    cards: new CardStore(h.db),
++    tasks: h.tasks,
++    models: { allowsUse: () => true, decide } as unknown as DecisionModels,
++    settings: h.settings,
++    supervisor: h.supervisor,
++    knowledge: h.knowledge,
++    repos: h.repos,
++    ticker: { now: () => Date.now(), register: () => {} } as never,
++  });
++  late.turnEnded = () => void corrections.consumer.drain();
++  stops.push(corrections.stop);
++  const say = async (text: string) => {
++    await h.agent.converse({ text, captainText: text });
++    await tick();
++  };
++  const show = (id: string, title: string, body: string) =>
++    toolsOf(h.specs).get("emit_card")?.execute(id, {
++      id,
++      title,
++      body: `<p>${body}</p>`,
++      actions: [
++        { id: "yes", label: "Save it", default: true },
++        { id: "no", label: "Leave it" },
++      ],
++    });
++  const end = async (words: string) => {
++    h.session.emitTurnEnd(words);
++    h.session.resolveNextPrompt();
++    await tick();
++    await tick();
++    h.agent.pokeInbox();
++    await tick();
++  };
++  const reviews = () =>
++    [...inbox.allFor(FIRSTMATE_RECIPIENT), ...inbox.inFlight(FIRSTMATE_RECIPIENT)].filter(
++      (row) => row.facts?.kind === "correction-review",
++    );
++  const line = () => h.tasks.capture.lastTurn()?.reply?.text;
++  return { ...h, decide, asked, say, show, end, reviews, line, tools: () => toolsOf(h.specs) };
++}
++
++describe("a reply check after the first mate's turn", () => {
++  it("asks no model and wakes nobody about a reply a direction was saved from", async () => {
++    const h = crew();
++    await h.say("From now on run the tests before every card.");
++    expect(h.decide).not.toHaveBeenCalled();
++    await h.tools().get("app_change")?.execute("d1", {
++      action: "direction",
++      value: { op: "add", id: "tests-first", text: "Run the tests before every card." },
++      evidence: "captain said so",
++    });
++    await h.show("fm-saved", "Saved", "Tests run before every card.");
++    await h.end("Saved: tests before every card.");
++    expect(h.decide).not.toHaveBeenCalled();
++    expect(h.reviews()).toEqual([]);
++    expect(h.session.prompts).toHaveLength(1);
++    expect(h.line()).toBe("Saved: tests before every card.");
++  });
++
++  it("asks nothing about an answer on a card once the directions on it were saved from it", () => {
++    const at = 1_000;
++    const lane: { facts: unknown }[] = [{ facts: { kind: "card-choice", card: { id: "card-1" } } }];
++    const rows = [{ updatedAt: at + 5, heard: { from: "card", card: "card-1" } }];
++    const uses = {
++      inbox: { allFor: () => lane, inFlight: () => [] },
++      cards: { get: () => undefined },
++      capture: { getAsk: () => undefined, listOpenAsks: () => [], askReply: () => undefined },
++      directions: () => rows,
++    } as unknown as Parameters<typeof repliedSince>[0];
++    const source = { key: "card:o", kind: "card" as const, cardId: "card-1", at };
++    expect(repliedSince(uses, source)).toEqual({ state: "waiting" });
++    lane.length = 0;
++    expect(repliedSince(uses, source)).toEqual({ state: "kept" });
++    expect(repliedSince(uses, { ...source, cardId: "card-2" })).toEqual({ state: "answered" });
++    expect(repliedSince(uses, { ...source, at: at + 6 })).toEqual({ state: "answered" });
++  });
++
++  it("tells the small model what the first mate showed, once its turn has ended", async () => {
++    const h = crew();
++    await h.say("Make standing directions from my file.");
++    expect(h.decide).not.toHaveBeenCalled();
++    await h.show("fm-directions", "Two directions", "Run the tests before a card. Save it?");
++    await h.end("Two directions proposed on a card.");
++    expect(h.decide).toHaveBeenCalledTimes(1);
++    const did = String(h.asked[0]?.facts.first_mate_did);
++    expect(did).toContain("Two directions proposed on a card.");
++    expect(did).toContain("Run the tests before a card. Save it?");
++  });
++
++  it("keeps the answer beside the message when a flagged reply does get its own turn", async () => {
++    const h = crew();
++    await h.say("Reviews should always look at the tests too.");
++    await h.show("fm-noted", "Noted", "This review looks at the tests.");
++    await h.end("Noted for this review.");
++    expect(h.reviews()).toHaveLength(1);
++    expect(h.session.prompts).toHaveLength(2);
++    await h.end("Nothing more to save.");
++    expect(h.line()).toBe("Noted for this review.");
++  });
++});
+diff --git a/src/core/decisions/repliedSince.ts b/src/core/decisions/repliedSince.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c9c7031f2f2bf05c4bfbee6f4d6cc5c322641b5
+--- /dev/null
++++ b/src/core/decisions/repliedSince.ts
+@@ -0,0 +1,79 @@
++import { cardWords } from "@shared/cardWords";
++import type { DecisionState } from "@shared/decisions";
++import type { KnowledgeDirectionRow } from "@shared/knowledge";
++import type { CardStore } from "../storage/cardStore";
++import { FIRSTMATE_RECIPIENT, type InboxRow, type InboxStore } from "../storage/inboxStore";
++import type { TaskService } from "../tasks/taskService";
++import type { CorrectionSource } from "./correctionTypes";
++
++/** How much of what the first mate did one reply check carries; the captain's own reply is never shortened for it. */
++const DID_CHARS = 2_000;
++
++/** What the first mate made of a reply by the time it is checked. */
++export type RepliedSince =
++  /** Its turn on the reply has not ended, so nothing can be told yet. */
++  | { state: "waiting" }
++  /** It saved a direction from this very reply, heard or on its own judgment: nothing is left to ask about. */
++  | { state: "kept" }
++  /** Its line and the cards it showed, or nothing. */
++  | { state: "answered"; did?: string };
++
++/** The card a captain's wake to the first mate is about, wrapped with copies of its pictures or not. */
++function aboutCard(row: InboxRow): string | undefined {
++  type Facts = { card?: { id?: unknown }; guidance?: Facts };
++  const facts = row.facts as Facts | undefined;
++  const id = facts?.card?.id ?? facts?.guidance?.card?.id;
++  return typeof id === "string" ? id : undefined;
++}
++
++/**
++ * Reads what became of a captain's reply from the records its turn left:
++ * the message's own open turn or the card's wake still on the lane, the
++ * directions heard from it, and the cards shown for it. No model is asked.
++ */
++export function repliedSince(
++  uses: {
++    inbox: Pick<InboxStore, "allFor" | "inFlight">;
++    cards: Pick<CardStore, "get">;
++    capture: Pick<TaskService["capture"], "getAsk" | "listOpenAsks" | "askReply">;
++    directions: () => readonly KnowledgeDirectionRow[];
++  },
++  source: CorrectionSource,
++): RepliedSince {
++  if (source.kind === "crewmate-tab") return { state: "answered" };
++  const savedFrom = (heard: (row: KnowledgeDirectionRow) => boolean) =>
++    uses.directions().some((row) => row.updatedAt >= source.at && heard(row));
++  if (source.kind === "card") {
++    const lane = [
++      ...uses.inbox.allFor(FIRSTMATE_RECIPIENT),
++      ...uses.inbox.inFlight(FIRSTMATE_RECIPIENT),
++    ];
++    if (lane.some((row) => aboutCard(row) === source.cardId)) return { state: "waiting" };
++    return savedFrom((row) => row.heard?.from === "card" && row.heard.card === source.cardId)
++      ? { state: "kept" }
++      : { state: "answered" };
++  }
++  const askId = source.askId ?? "";
++  if (uses.capture.listOpenAsks().some((ask) => ask.id === askId)) return { state: "waiting" };
++  const entries = (uses.capture.getAsk(askId)?.deliveryFacts.entries ?? []).filter(
++    (entry) => entry.outcome === "action",
++  );
++  if (
++    entries.some((entry) => entry.tool === "app_change") &&
++    savedFrom((row) => (row.heard?.from ?? "turn") === "turn")
++  )
++    return { state: "kept" };
++  const shown = [
++    ...new Set(entries.flatMap((entry) => (entry.kind === "card" && entry.ref ? [entry.ref] : []))),
++  ].flatMap((id) => {
++    const card = uses.cards.get(id);
++    return card ? [`${card.title}\n${cardWords(card.body ?? "")}`] : [];
++  });
++  const did = [uses.capture.askReply(askId), ...shown].filter(Boolean).join("\n\n");
++  return { state: "answered", ...(did ? { did: did.slice(0, DID_CHARS) } : {}) };
++}
++
++/** The question's facts with what the first mate did about the reply. */
++export function withDone(state: DecisionState, did: string | undefined): DecisionState {
++  return did ? { ...state, facts: { ...state.facts, first_mate_did: did } } : state;
++}
+diff --git a/src/core/decisions/startCorrections.ts b/src/core/decisions/startCorrections.ts
+index 52debd07a9cbf31ed503af571984be3812aa2ed8..b3660d3e67c0d93a5b0d38beb1ca2bdd4fd76e33 100644
+--- a/src/core/decisions/startCorrections.ts
++++ b/src/core/decisions/startCorrections.ts
+@@ -14,6 +14,7 @@ import { CorrectionCases } from "./correctionCases";
+ import { CorrectionConsumer } from "./correctionConsumer";
+ import { CorrectionSources } from "./correctionSources";
+ import type { DecisionModels } from "./decisionModel";
++import { repliedSince } from "./repliedSince";
+ 
+ function tabInput(facts: WakeFacts | undefined): { captainText?: string } | undefined {
+   if (!facts) return undefined;
+@@ -41,6 +42,17 @@ export function startCorrections(options: {
+     models,
+     ledger: new DecisionStore(options.db),
+     now: ticker.now,
++    since: (source) =>
++      repliedSince(
++        {
++          inbox,
++          cards,
++          capture: tasks.capture,
++          directions: () =>
++            knowledge.directions.standing({ kind: "firstmate", origin: "agent", canCreate: false }),
++        },
++        source,
++      ),
+     exists: (source) =>
+       source.kind === "card"
+         ? Boolean(source.observationId && cards.captainInput(source.observationId))
+diff --git a/src/core/orchestrator/crewWatch.serviceLanes.test.ts b/src/core/orchestrator/crewWatch.serviceLanes.test.ts
+index bb140a75ac0d5c7681ffb43b942812836de4e21f..7f92313ee4a3837304a37bb350de50b29acff3ac 100644
+--- a/src/core/orchestrator/crewWatch.serviceLanes.test.ts
++++ b/src/core/orchestrator/crewWatch.serviceLanes.test.ts
+@@ -16,6 +16,7 @@ describe("service-owned inbox lanes", () => {
+       ledger: new DecisionStore(h.db),
+       now: () => Date.now(),
+       exists: () => true,
++      since: () => ({ state: "answered" as const }),
+       models: {
+         allowsUse: () => true,
+         decide: async () => ({
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index d4f0e584fdd68341886e6579f3e37583d1a92478..c8d54a91d6080614f431b3a6b70f62da04d691f1 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -1707,6 +1707,7 @@ export class FirstmateAgent {
+     this.turn.pendingReads = [];
+     this.turn.read.clear();
+     this.sourceRead.turnEnded();
++    this.options.turnEnded?.();
+     // A cut-off pauses the seat now, not when the next row falls due.
+     if (pausing) void this.admitAfterCutOff();
+     else void this.drainInbox();
+diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
+index 4fabdb5a3a192236d4233e087a3707e8f47bcd29..b88e3430d19a65993238cd377e137c4d1a453b86 100644
+--- a/src/core/orchestrator/firstmateAgentOptions.ts
++++ b/src/core/orchestrator/firstmateAgentOptions.ts
+@@ -195,6 +195,8 @@ export type FirstmateAgentOptions = {
+   correctionCase?: (request: CorrectionCaseRequest) => Promise<unknown>;
+   /** A conversation was ended for a new one: what still waited to be judged of its words goes with it. */
+   conversationEnded?: () => void;
++  /** A turn has ended and its records stand: what waited for them can go on. */
++  turnEnded?: () => void;
+   /**
+    * Hands the first mate's words to a live call as the reply beside message
+    * `askId` (`Calls.say`); whether a spoken request took them. Late-bound:
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index f9eae3902bab761962b931293853b4660bc6441d..3fb375e2371d6770fea599524f9e6fb605fa87ae 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -188,6 +188,7 @@ export function startHomeFirstmate({
+     },
+     correctionCase: (request) => corrections.cases.handle(request),
+     conversationEnded: () => corrections.consumer.withdraw(),
++    turnEnded: () => void corrections.consumer.drain(),
+     computerVersions: () =>
+       runningComputerVersions({
+         home: {
+diff --git a/src/core/storage/askStore.ts b/src/core/storage/askStore.ts
+index c78f02655dee2730eb9f4b3b6e84fa9cd479aaad..e038e22ee2808b7c071de1ae3e73c5f9adf36837 100644
+--- a/src/core/storage/askStore.ts
++++ b/src/core/storage/askStore.ts
+@@ -363,6 +363,15 @@ export class AskStore {
+     return row?.captain_text ?? undefined;
+   }
+ 
++  /** The reply line kept beside a message, in the first mate's own words. */
++  reply(id: string): string | undefined {
++    const row = this.db.prepare("SELECT reply FROM captain_asks WHERE id = ?").get(id) as
++      | { reply: string | null }
++      | undefined;
++    const reply = replyOf(row?.reply ?? null);
++    return reply?.words ?? reply?.text;
++  }
++
+   get(id: string): AskRecord | undefined {
+     const row = prepared(this.db, "SELECT * FROM captain_asks WHERE id = ?").get(id) as
+       | Row
+diff --git a/src/core/tasks/taskCapture.ts b/src/core/tasks/taskCapture.ts
+index f67a1755604f043d6e019261adbb016b3b5b47cd..c13ac800949d8c4562e38994d84db9e64ed61e60 100644
+--- a/src/core/tasks/taskCapture.ts
++++ b/src/core/tasks/taskCapture.ts
+@@ -796,6 +796,11 @@ export class TaskCapture {
+     return this.writer.asks.captainText(id);
+   }
+ 
++  /** The first mate's reply line beside a message, when it has one. */
++  askReply(id: string): string | undefined {
++    return this.writer.asks.reply(id);
++  }
++
+   /** A captain turn begins: the ask row exists before the agent runs. */
+   openAsk(input: OpenAskInput): AskRecord {
+     const through = messageThroughNow();
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index 3daa4a068d21857307316f230211e5c41cbd34eb..c09838cb9ea05fb222b1c659bb8dbdcd9d511256 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -370,6 +370,8 @@ export function setup(
+     seedCards?: Card[];
+     /** The first mate reads what was recorded of the crew's events, as at home. */
+     outcomes?: boolean;
++    /** Heard after each of the first mate's turns. */
++    turnEnded?: () => void;
+     /** The coalescing window (WI-13); 0 (immediate) unless a test exercises it. */
+     coalesceMs?: number;
+     /** The host's one clock (the ticker's); absent reads `Date.now()`. */
+@@ -550,6 +552,7 @@ export function setup(
+       ...(options.forges ? { forges: options.forges } : {}),
+       ...(options.platform ? { platform: options.platform } : {}),
+       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),
++      ...(options.turnEnded ? { turnEnded: options.turnEnded } : {}),
+       ...(options.outcomes
+         ? {
+             supervisionLog: (limit: number) =>

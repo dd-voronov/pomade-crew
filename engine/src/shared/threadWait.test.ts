@@ -63,7 +63,7 @@ describe("the waiting line's words", () => {
       "Saved, not sent yet: your Claude plan's allowance is used up and resets 1:10pm. It goes to crewmate 7 then, on its own. To go on sooner, ask your first mate to move the work to another model.",
     );
     expect(words({ on: "account", hold: { class: "signed_out", provider: "Claude" } })).toContain(
-      "Claude needs you to sign in again. Sign in from Settings, under Intelligence, and it goes to crewmate 7.",
+      "Claude needs you to sign in again. Sign in, and it goes to crewmate 7.",
     );
     const refused = words({ on: "account", hold: { class: "refused", provider: "Claude" } });
     expect(refused).toContain("once you sign in to another Claude account or update Claude");
@@ -75,7 +75,7 @@ describe("the waiting line's words", () => {
   it("names the Mac a held account is on, for a task that runs on another Mac", () => {
     const where = "on Mac mini";
     expect(words({ on: "account", hold: { class: "signed_out", provider: "Claude", where } })).toBe(
-      "Saved, not sent yet: Claude needs you to sign in again on Mac mini. Sign in from Settings, under Intelligence, and it goes to crewmate 7.",
+      "Saved, not sent yet: Claude needs you to sign in again on Mac mini. Sign in, and it goes to crewmate 7.",
     );
     expect(
       words({

@@ -1,6 +1,6 @@
 .leftOut {
   flex: none;
-  padding: 8px var(--foot-side) 7px var(--side);
+  padding: 8px var(--side) 7px var(--side);
   border-top: 1px solid var(--border);
 }
 
@@ -37,12 +37,22 @@
   list-style: none;
 }
 
+/* What a file's choice is goes under its name where both have no room. */
 .row {
+  flex-wrap: wrap;
+  row-gap: 2px;
   padding: 3px 0;
 }
 
+.turn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .names {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
   line-height: 18px;
 }

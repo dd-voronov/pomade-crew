@@ -95,7 +95,10 @@ export function startHomeAwake(options: {
       devices: () => crewWorkDevices(options),
       onChange: (listener) => options.tasks.onChange(listener),
     },
-    (computerId, working) => choices.setWorking(computerId, working),
+    (computerId, working) => {
+      // A host that can't hold this computer has no use for an answer about it: nothing is asked.
+      if (computerId !== null || here) choices.setWorking(computerId, working);
+    },
   );
   return {
     line: (computerId) => choices.line(computerId),

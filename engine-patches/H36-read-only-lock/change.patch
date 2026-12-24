@@ -1,0 +1,611 @@
+diff --git a/biome.json b/biome.json
+index 2e624e4fb7f044586059c01fcde67a09c266d86f..64dafa1cce895578dc32efe1fa6962e02e5cca5e 100644
+--- a/biome.json
++++ b/biome.json
+@@ -363,6 +363,7 @@
+         "!src/core/claude/claudeCrewAgents.integration.test.ts",
+         "!src/core/claude/claudeCrewContract.integration.test.ts",
+         "!src/core/claude/claudeProjectResources.integration.test.ts",
++        "!src/core/claude/claudeReadOnly.integration.test.ts",
+         "!src/core/claude/claudeToolWait.integration.test.ts",
+         "!src/core/claude/claudeCrewCard.integration.test.ts",
+         "!src/core/claude/claudeToolNames.integration.test.ts",
+diff --git a/resources/axi-bin/pomade-crew-shell b/resources/axi-bin/pomade-crew-shell
+index c978c2e75ba4596595ceb7b3df84545f3b5e6bb8..21f9afcbf31b4f7aa91eadc7688b0c3e15a7175d 100755
+--- a/resources/axi-bin/pomade-crew-shell
++++ b/resources/axi-bin/pomade-crew-shell
+@@ -83,4 +83,17 @@ if [ -n "$windows" ]; then
+   "$shell" -c "$command"
+   exit $?
+ fi
++# The host's lock on folders the crew only reads: a macOS sandbox profile,
++# read anew for each command. An empty file is no lock; one that is gone, or
++# a system without the program, runs nothing rather than something unlocked.
++lock=${INFINITARY_SHELL_LOCK:-}
++if [ -n "$lock" ]; then
++  if [ ! -r "$lock" ] || { [ -s "$lock" ] && [ ! -x /usr/bin/sandbox-exec ]; }; then
++    printf 'error: the lock of the read-only folders cannot be set, so the command did not run\ncode: LOCK_UNAVAILABLE\n' >&2
++    exit 126
++  fi
++  if [ -s "$lock" ]; then
++    exec /usr/bin/sandbox-exec -f "$lock" "$shell" -c "$command"
++  fi
++fi
+ exec "$shell" -c "$command"
+diff --git a/src/core/claude/claudeReadOnly.integration.test.ts b/src/core/claude/claudeReadOnly.integration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..901cc9dc95f3915f58b8b89b88350cdaac6dd801
+--- /dev/null
++++ b/src/core/claude/claudeReadOnly.integration.test.ts
+@@ -0,0 +1,125 @@
++import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
++import { join, resolve } from "node:path";
++import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
++import { writeMockClaudeClient } from "../../../tests/e2e/mockClaudeClient";
++import {
++  answerText,
++  beginAnthropicStream,
++  finishAnthropicStream,
++  type StubApi,
++  startStubApi,
++  writeAnthropicToolUse,
++} from "../../../tests/helpers/anthropicDialect";
++import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { crewmateSessionSpec } from "../orchestrator/crewSession";
++import { appPathsFor } from "../paths";
++import { LOCAL_MACHINE_ID } from "../session/session";
++import { SessionRecordStore } from "../storage/sessionRecordStore";
++import { nameReadOnlyFolders } from "../workspace/readOnlyFolders";
++import { resolveClaudeExecutable } from "./claudeCli";
++import { CLAUDE_MODEL_PROVIDER } from "./claudeQueryCore";
++import { resetStoreLeasesForTest } from "./claudeStoreLease";
++import { createClaudeSessionFactory } from "./session";
++
++vi.setConfig({ testTimeout: 30_000 });
++
++/**
++ * A crewmate's session on the client the product would run, against the
++ * scripted API: what it writes in a locked folder is refused in its file
++ * tools, and its commands run under the profile the host names. The tests
++ * run in a sandbox themselves, and macOS sets none inside another, so a
++ * command under a profile does not start here at all; that it starts and is
++ * held back is Crew's own test of the lock.
++ */
++let api: StubApi;
++const stores: SessionRecordStore[] = [];
++
++beforeAll(async () => {
++  api = await startStubApi(() => true);
++});
++afterAll(async () => {
++  await api.close();
++});
++afterEach(async () => {
++  nameReadOnlyFolders(undefined);
++  resetStoreLeasesForTest();
++  await Promise.all(stores.splice(0).map((store) => store.flushed()));
++});
++
++/** Runs the calls one after another in one crewmate's turn, and gives what each was answered. */
++async function answersTo(cwd: string, calls: { name: string; args: unknown }[]): Promise<string[]> {
++  const home = scratchDir("crew-claude-read-only-home-");
++  const client = resolveClaudeExecutable();
++  const stub = writeMockClaudeClient(home, {
++    turns: { baseUrl: api.url, maxRetries: 0, ...(client ? { client } : {}) },
++  });
++  let step = 0;
++  const from = api.requests.length;
++  api.answer((request, res) => {
++    const serves = (request.body.tools ?? []).some(({ name }) => name === "Bash");
++    const call = serves ? calls[step++] : undefined;
++    if (!call) return answerText(request, res, "Done.");
++    beginAnthropicStream(res, 42, request.n);
++    writeAnthropicToolUse(res, 0, { id: `toolu_lock_${step}`, ...call });
++    finishAnthropicStream(res, "tool_use", 9);
++  });
++  const factory = createClaudeSessionFactory({
++    configDir: join(home, ".claude"),
++    env: () => ({ PATH: process.env.PATH ?? "", HOME: home, INFINITARY_CLAUDE_CLI: stub }),
++    clock: { now: () => Date.now(), register: () => () => {} },
++    log: () => {},
++    records: (dir) => {
++      const store = new SessionRecordStore(dir);
++      stores.push(store);
++      return store;
++    },
++  });
++  const session = await factory.open(
++    crewmateSessionSpec(
++      appPathsFor(scratchDir("crew-claude-read-only-app-")),
++      {
++        ...crewmateToolDelegate(),
++        machineId: LOCAL_MACHINE_ID,
++        cwd,
++        model: { provider: CLAUDE_MODEL_PROVIDER, id: "claude-haiku-4-5" },
++      },
++      { backend: "claude", accountId: "acct_claude_read_only" },
++    ),
++  );
++  await session.prompt("Write the rule.");
++  session.dispose();
++  await session.closed();
++  const said = JSON.stringify(api.requests.slice(from).at(-1)?.body.messages ?? []);
++  const results = JSON.parse(said) as { content: unknown }[];
++  return results
++    .flatMap(({ content }) => (Array.isArray(content) ? content : []))
++    .filter((part: { type?: string }) => part.type === "tool_result")
++    .map((part: unknown) => JSON.stringify(part));
++}
++
++it("holds a crewmate's file tools and shell to the lock, and leaves its own folder alone", async () => {
++  const root = realpathSync(scratchDir("crew-claude-read-only-"));
++  const [notes, work, profile] = [join(root, "notes"), join(root, "work"), join(root, "lock.sb")];
++  for (const folder of [notes, work]) mkdirSync(folder);
++  writeFileSync(join(notes, "rules.md"), "One rule\n");
++  writeFileSync(profile, `(version 1)(allow default)(deny file-write* (subpath "${notes}"))`);
++  nameReadOnlyFolders({
++    lockOf: (path) => (path.startsWith(`${notes}/`) ? notes : undefined),
++    shellLock: () => profile,
++    shellPrograms: resolve("resources/axi-bin"),
++  });
++  const [refused, wrote, ran] = await answersTo(work, [
++    { name: "Write", args: { file_path: join(notes, "new.md"), content: "x" } },
++    { name: "Write", args: { file_path: join(work, "own.md"), content: "mine" } },
++    {
++      name: "Bash",
++      args: { command: `echo more >> ${notes}/rules.md`, description: "Add a rule" },
++    },
++  ]);
++  expect(refused).toContain("is read-only for the crew");
++  expect(wrote).not.toContain("is read-only for the crew");
++  expect(readFileSync(join(work, "own.md"), "utf8")).toBe("mine");
++  if (process.platform === "darwin") expect(ran).toMatch(/sandbox|not permitted/i);
++  expect(readFileSync(join(notes, "rules.md"), "utf8")).toBe("One rule\n");
++});
+diff --git a/src/core/claude/claudeReadOnly.test.ts b/src/core/claude/claudeReadOnly.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c4c41ca6c449dee5101d69b7dea82c1d73e53b5
+--- /dev/null
++++ b/src/core/claude/claudeReadOnly.test.ts
+@@ -0,0 +1,69 @@
++/** No tool of the client's own writes in a folder the host locked (`readOnlyFolders.ts`), a helper's included. */
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join, resolve } from "node:path";
++import { afterEach, expect, it } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { nameReadOnlyFolders } from "../workspace/readOnlyFolders";
++import { claudeReadOnlyHook, withShellLock } from "./claudeReadOnly";
++
++afterEach(() => nameReadOnlyFolders(undefined));
++
++const ask = (tool_name: string, tool_input: unknown) =>
++  claudeReadOnlyHook("/work/copy")(
++    { hook_event_name: "PreToolUse", tool_name, tool_input } as never,
++    undefined,
++    { signal: new AbortController().signal },
++  );
++const PROGRAMS = resolve("resources/axi-bin");
++const lock = (shellPrograms = PROGRAMS, profile = "/data/copy.sb") =>
++  nameReadOnlyFolders({
++    lockOf: (path) => (path.startsWith("/notes/") ? "/notes" : undefined),
++    shellLock: (cwd) => (cwd === "/work/copy" ? profile : undefined),
++    shellPrograms,
++  });
++
++it("refuses every writing tool there, relative paths too, and lets reads and other files be", async () => {
++  lock();
++  for (const [tool, input] of [
++    ["Write", { file_path: "/notes/rules.md" }],
++    ["Edit", { file_path: "../../notes/rules.md" }],
++    ["MultiEdit", { file_path: "/notes/rules.md" }],
++    ["NotebookEdit", { notebook_path: "/notes/sums.ipynb" }],
++  ] as const)
++    expect(await ask(tool, input), tool).toMatchObject({
++      hookSpecificOutput: {
++        permissionDecision: "deny",
++        permissionDecisionReason: expect.stringContaining("notes (/notes) is read-only"),
++      },
++    });
++  expect(await ask("Read", { file_path: "/notes/rules.md" })).toEqual({});
++  expect(await ask("Write", { file_path: "timer.ts" })).toEqual({});
++});
++
++it("has every session's commands go through the program that sets the lock, a person's own prefix included", () => {
++  const env = { PATH: "/bin" };
++  expect(withShellLock(env, "/work/copy")).toBe(env);
++  lock();
++  const locked = {
++    CLAUDE_CODE_SHELL_PREFIX: join(PROGRAMS, "pomade-crew-shell"),
++    INFINITARY_SHELL_LOCK: "/data/copy.sb",
++  };
++  expect(withShellLock(env, "/work/copy")).toMatchObject({ ...env, ...locked });
++  expect(
++    withShellLock({ ...env, CLAUDE_CODE_SHELL_PREFIX: "/own/prefix" }, "/work/copy"),
++  ).toMatchObject(locked);
++  expect(withShellLock(env, "/elsewhere")).toBe(env);
++});
++
++it("starts no session whose commands would run unlocked, unless nothing is locked", () => {
++  const root = scratchDir("crew-shell-lock-");
++  const [none, some] = [join(root, "none.sb"), join(root, "some.sb")];
++  mkdirSync(join(root, "empty"));
++  writeFileSync(none, "");
++  writeFileSync(some, "(version 1)");
++  const env = { PATH: "/bin" };
++  lock(join(root, "empty"), some);
++  expect(() => withShellLock(env, "/work/copy")).toThrow("cannot be locked");
++  lock(join(root, "empty"), none);
++  expect(withShellLock(env, "/work/copy")).toBe(env);
++});
+diff --git a/src/core/claude/claudeReadOnly.ts b/src/core/claude/claudeReadOnly.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dc0aa7923e56a573dfe1cd6f6e17fb87580b153
+--- /dev/null
++++ b/src/core/claude/claudeReadOnly.ts
+@@ -0,0 +1,60 @@
++import { existsSync, statSync } from "node:fs";
++import { basename } from "node:path";
++import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
++import { CREW_SHELL_PROGRAM } from "../axi/names";
++import { readOnlyFolders, readOnlyRefusal } from "../workspace/readOnlyFolders";
++import { withCrewShell } from "./claudeCrewShell";
++
++/** Names the sandbox profile's file to the crew shell program (`resources/axi-bin/pomade-crew-shell`). */
++export const SHELL_LOCK_ENV = "INFINITARY_SHELL_LOCK";
++
++/**
++ * The environment of a session in `cwd`, with the lock its commands run
++ * under. The crew shell program sets it, so every session's commands go
++ * through that, the ones that need it for nothing else and a person's own
++ * prefix included.
++ */
++export function withShellLock(env: NodeJS.ProcessEnv, cwd: string): NodeJS.ProcessEnv {
++  const folders = readOnlyFolders();
++  const file = folders?.shellLock(cwd);
++  if (!folders || file === undefined) return env;
++  const { CLAUDE_CODE_SHELL_PREFIX: prefix, ...rest } = env;
++  const locked =
++    prefix && basename(prefix) === CREW_SHELL_PROGRAM
++      ? env
++      : withCrewShell(rest, { path: [folders.shellPrograms] });
++  if (locked.CLAUDE_CODE_SHELL_PREFIX) return { ...locked, [SHELL_LOCK_ENV]: file };
++  // Nothing may run unlocked where something is to be locked.
++  if (!existsSync(file) || statSync(file).size > 0)
++    throw new Error(
++      `the crew's shell program cannot run from ${folders.shellPrograms}, so the read-only projects cannot be locked for this session`,
++    );
++  return env;
++}
++
++/** The client's own tools that write a file, by the field that names it. */
++const WRITES: Record<string, string> = {
++  Edit: "file_path",
++  MultiEdit: "file_path",
++  Write: "file_path",
++  NotebookEdit: "notebook_path",
++};
++
++/** Refuses each file a session, or a helper of it, would write in a read-only folder (`readOnlyFolders.ts`). */
++export function claudeReadOnlyHook(cwd: string): HookCallback {
++  return async (input) => {
++    if (input.hook_event_name !== "PreToolUse") return {};
++    const field = WRITES[input.tool_name];
++    const path = field && (input.tool_input as Record<string, unknown> | null)?.[field];
++    const refused = typeof path === "string" ? readOnlyRefusal(cwd, path) : undefined;
++    return refused
++      ? {
++          hookSpecificOutput: {
++            hookEventName: "PreToolUse",
++            permissionDecision: "deny",
++            permissionDecisionReason: refused,
++          },
++        }
++      : {};
++  };
++}
+diff --git a/src/core/claude/claudeSessionOptions.ts b/src/core/claude/claudeSessionOptions.ts
+index c6ae2e0c780529fd14aa4ef17ec2da4210c7c556..0cc5374aec78d2fde2b58062ae7a700aa9427960 100644
+--- a/src/core/claude/claudeSessionOptions.ts
++++ b/src/core/claude/claudeSessionOptions.ts
+@@ -22,6 +22,7 @@ import {
+   claudeWebSearchResults,
+ } from "./claudeClientTools";
+ import { CLAUDE_FENCED_TOOLS, claudeFenceHook } from "./claudeFence";
++import { claudeReadOnlyHook } from "./claudeReadOnly";
+ import { type ClaudeRequestedMode, claudeAutoAskRefusal } from "./claudePermissionMode";
+ import {
+   type ClaudeProjectResources,
+@@ -328,6 +329,7 @@ function sessionHooks(
+   actionGate?: HookCallback,
+   afterGate?: HookCallback,
+   summaryInstructions?: string,
++  readOnly?: HookCallback,
+ ): Pick<Options, "hooks"> {
+   const gates = [
+     ...(fence ? [fence] : []),
+@@ -336,6 +338,7 @@ function sessionHooks(
+     ...(toolGate ? [toolGate] : []),
+     ...(actionGate ? [actionGate] : []),
+     ...(shellFolder ? [shellFolder] : []),
++    ...(readOnly ? [readOnly] : []),
+   ];
+   const hooks: NonNullable<Options["hooks"]> = {
+     ...(gates.length > 0
+@@ -549,6 +552,7 @@ export function claudeSessionOptions(input: ClaudeSessionOptionsInput): Options
+         attachment.actionGate?.hook,
+         attachment.actionGate?.after,
+         spec.summaryInstructions,
++        coding && !fenced ? claudeReadOnlyHook(spec.cwd) : undefined,
+       ),
+       ...("resume" in attachment.session
+         ? { resume: attachment.session.resume }
+diff --git a/src/core/claude/session.ts b/src/core/claude/session.ts
+index 231f4ed074fea9de39ec0edb5329d1a72d9076d9..ef7ff96bfdd0fb776bdb930d91c7e6d3b774c5c0 100644
+--- a/src/core/claude/session.ts
++++ b/src/core/claude/session.ts
+@@ -13,6 +13,7 @@ import { SessionRecordStore } from "../storage/sessionRecordStore";
+ import { assertClaudeWorkSettings } from "./claudeAccess";
+ import { ClaudeCostReports } from "./claudeCostReports";
+ import { withCrewShell } from "./claudeCrewShell";
++import { withShellLock } from "./claudeReadOnly";
+ import { ClaudeOneShotSession } from "./claudeOneShotSession";
+ import {
+   CLAUDE_CONTROL_PROFILE,
+@@ -249,9 +250,9 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
+       // The session's own shell (its task's commands) rides the client's
+       // environment, so every command the client runs carries it, through
+       // the program that names each command's shell to the task channel.
+-      const env = withCrewShell(
+-        withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell),
+-        spec.shell,
++      const env = withShellLock(
++        withCrewShell(withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell), spec.shell),
++        spec.cwd,
+       );
+       // The machine's own client (F14): a session whose client is gone or too
+       // old fails its open with the client's sentence, as any attach does.
+diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
+index b5f35311699742450e88040c68ec029599742cb0..af3dd6a840c7a5f5dc499f6814dde864b26b9cd5 100644
+--- a/src/core/orchestrator/folderProjectWork.ts
++++ b/src/core/orchestrator/folderProjectWork.ts
+@@ -5,6 +5,7 @@ import type { RepoView } from "@shared/repos";
+ import type { TaskShell } from "../session/session";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import type { ReportDeclaration } from "../tasks/taskTurns";
++import { lockedFolderOf } from "../workspace/readOnlyFolders";
+ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
+ import { deliverableOf } from "./workShape";
+@@ -23,9 +24,27 @@ export function folderProjectOf(core: CrewCore, taskId: string): RepoView | unde
+   return repo?.kind === "folder" ? repo : undefined;
+ }
+ 
+-/** Every start of such a task says so on its shape, however the task was filed. */
++/** Whether a task's project is one the crew only reads (`readOnlyFolders.ts`). */
++function readOnlyProjectOf(core: CrewCore, record: TaskRecord): RepoView | undefined {
++  const repo = record.repoId ? core.options.repos.get(record.repoId) : undefined;
++  return repo && lockedFolderOf(repo.path) !== undefined ? repo : undefined;
++}
++
++/** Whether a task only reads: it answers a question and leaves nothing in a folder. */
++const onlyReads = (record: TaskRecord): boolean => deliverableOf(record) === "answer";
++
++/** Work that only reads there, which the lock lets any number of tasks do at once. */
++const readsThere = (core: CrewCore, record: TaskRecord): boolean =>
++  onlyReads(record) && readOnlyProjectOf(core, record) !== undefined;
++
++/**
++ * Every start of such a task says so on its shape, however the task was
++ * filed. One that reads a read-only project works in its folder too: a
++ * working copy of its own would be made in the project's repository.
++ */
+ export function stampFolderWork(core: CrewCore, record: TaskRecord): TaskRecord {
+-  if (!folderProjectOf(core, record.id) || record.shape?.in_place) return record;
++  if (record.shape?.in_place || record.shape?.kind === "review") return record;
++  if (!folderProjectOf(core, record.id) && !readsThere(core, record)) return record;
+   core.options.tasks.placement.recordShape(
+     record.id,
+     { in_place: { folder: true, only: true } },
+@@ -38,7 +57,13 @@ export function stampFolderWork(core: CrewCore, record: TaskRecord): TaskRecord
+ function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord | undefined {
+   return core.options.tasks
+     .listActive()
+-    .find((task) => task.id !== taskId && task.repoId === repo.id && task.kind === "work");
++    .find(
++      (task) =>
++        task.id !== taskId &&
++        task.repoId === repo.id &&
++        task.kind === "work" &&
++        !readsThere(core, task),
++    );
+ }
+ 
+ /** Files the words a start waits with, said once on the task's feed. */
+@@ -62,7 +87,7 @@ export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean,
+  * two starts find the same folder free.
+  */
+ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: boolean): boolean {
+-  const repo = folderProjectOf(core, before.id);
++  const repo = readsThere(core, before) ? undefined : folderProjectOf(core, before.id);
+   const holder = repo && holderOf(core, repo, before.id);
+   if (!holder) return false;
+   return waitFor(
+@@ -86,7 +111,9 @@ export async function heldForFolder(
+   asked: boolean,
+   ignoreAsk: boolean,
+ ): Promise<boolean> {
+-  const repo = folderProjectOf(core, before.id);
++  if (readsThere(core, before)) return false;
++  const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
++  const repo = folderProjectOf(core, before.id) ?? locked;
+   if (!repo) return false;
+   // A folder that is gone is refused by the start itself, in its own words.
+   if (!existsSync(repo.path)) return false;
+@@ -95,10 +122,11 @@ export async function heldForFolder(
+     ? await rules.closed(repo.path)
+     : "Nothing here can say that the captain opened it.";
+   if (closed !== undefined) {
+-    const words = `${repo.name} is read-only for the crew. ${closed}`;
++    const words = `${repo.name} is read-only for the crew. ${closed}${locked ? " A task that only answers, with a read-only constraint in its intent, may read there now." : ""}`;
+     if (asked) throw new Error(words);
+     return waitFor(core, before, ignoreAsk, words);
+   }
++  if (repo.kind !== "folder") return false;
+   if (heldByFolderTask(core, before, ignoreAsk)) return true;
+   const taken = await rules?.takenBy(repo.path);
+   if (taken === undefined) return false;
+diff --git a/src/core/orchestrator/readOnlyWork.test.ts b/src/core/orchestrator/readOnlyWork.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b60a111ebf7c2514043b5498bccc313fbaa4c1a5
+--- /dev/null
++++ b/src/core/orchestrator/readOnlyWork.test.ts
+@@ -0,0 +1,104 @@
++/**
++ * Projects the host lets the crew only read (`readOnlyFolders.ts`): a task
++ * that answers a question reads there, any number at once, in the folder
++ * itself; a task that would change something does not start.
++ */
++
++import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
++import { join, sep } from "node:path";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { git } from "../workspace/git";
++import { nameReadOnlyFolders } from "../workspace/readOnlyFolders";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++const WAIT = { timeout: 8_000, interval: 25 };
++
++function everything(root: string): Record<string, string> {
++  const found: Record<string, string> = {};
++  for (const name of readdirSync(root, { recursive: true, encoding: "utf8" })) {
++    const path = join(root, name);
++    if (statSync(path).isFile()) found[name] = readFileSync(path).toString("base64");
++  }
++  return found;
++}
++
++describe("a read-only project", { timeout: 60_000 }, () => {
++  beforeEach(() => {
++    vi.useRealTimers();
++  });
++  afterEach(() => nameReadOnlyFolders(undefined));
++
++  async function world(withGit: boolean) {
++    const folder = join(scratchDir("read-only-"), "notes");
++    mkdirSync(folder);
++    writeFileSync(join(folder, "rules.md"), "One rule\n");
++    if (withGit) {
++      await git(folder, ["init", "-q", "-b", "main"]);
++      await git(folder, ["add", "."]);
++      await git(folder, ["-c", "user.name=T", "-c", "user.email=t@l", "commit", "-qm", "start"]);
++    }
++    const crewmate = fakeCrewmate();
++    const h = setup(crewmate, {
++      realWorkspace: true,
++      crewmates: [fakeCrewmate()],
++      folders: {
++        withoutGit: async () => (withGit ? undefined : "It is a plain folder."),
++        closed: async () => "Ask the captain to open it.",
++        takenBy: async () => undefined,
++      },
++    });
++    const { repo } = await h.repos.setup({ kind: "adopt", path: folder });
++    nameReadOnlyFolders({
++      lockOf: (path) => (path === repo.path || path.startsWith(repo.path + sep) ? repo.path : undefined),
++      shellLock: () => undefined,
++      shellPrograms: "",
++    });
++    const before = everything(folder);
++    const spawn = async (title: string, readOnly: boolean) => {
++      const task = await h.supervisor.intake.commission({
++        title,
++        intent: {
++          goal: title,
++          userWords: title,
++          constraints: readOnly
++            ? [{ kind: "read-only" as const, text: "Change nothing." }]
++            : [],
++        },
++        repoId: repo.id,
++      });
++      await task.started;
++      return task.taskId;
++    };
++    return { ...h, repo, folder, before, spawn, at: (taskId: string) => h.tasks.get(taskId) };
++  }
++
++  it.each([
++    ["with git", true],
++    ["without git", false],
++  ])("%s: questions are answered in its folder side by side, and work is not started", async (_, withGit) => {
++    const h = await world(withGit);
++    const [first, second] = [
++      await h.spawn("Which rules are there", true),
++      await h.spawn("Who wrote the rules", true),
++    ];
++    for (const taskId of [first, second]) {
++      await vi.waitFor(() => expect(h.at(taskId)?.status).toBe("active"), WAIT);
++      expect(h.at(taskId)).toMatchObject({ worktreeDir: "", branch: "" });
++    }
++    expect(h.sessionSpecs.map(({ cwd }) => cwd)).toEqual([h.repo.path, h.repo.path]);
++
++    const work = await h.spawn("Write another rule", false);
++    expect(h.at(work)?.status).toBe("open");
++    expect(h.ops.join("\n")).toContain("notes is read-only for the crew. Ask the captain");
++    expect(h.sessionSpecs).toHaveLength(2);
++    expect(everything(h.folder)).toEqual(h.before);
++    await h.supervisor.disposeAll();
++  });
++});
+diff --git a/src/core/workspace/readOnlyFolders.ts b/src/core/workspace/readOnlyFolders.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1271e3a27e466f4417fa852c5e0f2e23dad817e3
+--- /dev/null
++++ b/src/core/workspace/readOnlyFolders.ts
+@@ -0,0 +1,38 @@
++import { basename, isAbsolute, resolve } from "node:path";
++import { OwnCoreValue } from "../ownCore";
++
++/**
++ * Folders the host lets the crew read and nobody of it change: the projects
++ * a person added for reading. Without a host's word there are none.
++ */
++export type ReadOnlyFolders = {
++  /** The locked folder that holds an absolute path, links followed, or undefined. */
++  lockOf: (path: string) => string | undefined;
++  /**
++   * The file with the macOS sandbox profile that the shell commands of a
++   * session working in `cwd` run under; an empty file is no lock. It is read
++   * at each command, so a changed choice holds from the next one on.
++   * Undefined where commands run without one.
++   */
++  shellLock: (cwd: string) => string | undefined;
++  /** The folder with the crew shell program, which runs the commands under it. */
++  shellPrograms: string;
++};
++
++const readOnly = new OwnCoreValue<ReadOnlyFolders>();
++
++export const nameReadOnlyFolders = (folders: ReadOnlyFolders | undefined): void =>
++  readOnly.set(folders);
++
++export const readOnlyFolders = (): ReadOnlyFolders | undefined => readOnly.get();
++
++export const lockedFolderOf = (path: string): string | undefined => readOnly.get()?.lockOf(path);
++
++/** Why a session in `cwd` may not write the file `path`, or undefined when it may. */
++export function readOnlyRefusal(cwd: string, path: string): string | undefined {
++  const folder = lockedFolderOf(isAbsolute(path) ? path : resolve(cwd, path));
++  return folder === undefined
++    ? undefined
++    : // i18n-exempt: a refusal served to an agent's own tool
++      `Refused: ${basename(folder)} (${folder}) is read-only for the crew. Read there what you need and change nothing; what should change there, say in your report.`;
++}

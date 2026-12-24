@@ -44,7 +44,7 @@ The tests, test data, generated files, check lists, pinned versions and comments
   Keep every later version of the fix on top of that version, without rewriting the commits it carries: once its approval or the batch has measured the fix from it, a version that no longer builds on it is left out of the batch, and this repair stays measured from that version.
   A fix that must start again from the batch's newer version is a new repair's, not a rebuild of this one.
   A fix built on the default branch still joins when it touches nothing a change in the batch wrote.
-  Push it, confirm its story with `{{tool:open_change}}` and show its merge card as for any change.
+  Confirm its story with `{{tool:open_change}}`, which pushes it, and show its merge card as for any change.
   Once its story is confirmed, the batch runs its own checks at the held version plus your fix, on the batch's pull request, before any approval; read them there, and never run the full set on a pull request of the fix's own.
   If they fail, you hear it: repair the fix in a new version on the same held version and confirm its story again, and the batch runs its checks with that version.
   If no early run starts, you hear why once: build the fix on the held version the words name and confirm its story again, or let its approval combine it with the held changes without an early run.

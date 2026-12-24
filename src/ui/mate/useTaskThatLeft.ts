@@ -17,7 +17,7 @@ export type TaskThatLeft = { key: string; /** Whether it has a tab, also one who
 
 /** The tab its crewmate is in now. The id in its record is followed only while the task is worked on, and a restart of Pomade gives another. */
 export async function tabOfTask(host: HostClient, { crewmate }: Pick<ScreenTask, "crewmate">): Promise<string | undefined> {
-  return crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, await host.agentTabs.list())?.tabId;
+  return crewmate?.tabId === undefined ? undefined : tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, await host.agentTabs.list())?.tabId;
 }
 
 /** Undefined for no task, and until it is read. */
@@ -26,7 +26,9 @@ export function useTaskThatLeft(host: HostClient, taskId: string | undefined): T
     const read = taskId === undefined ? undefined : await readTask(host, { task: taskId });
     if (read?.status !== "ok") return undefined;
     const { task } = read;
-    return { key: task.key, hasTab: (await tabOfTask(host, task)) !== undefined, started: task.crewmate !== undefined };
+    // A session of Crew's own is there without a tab.
+    const own = task.crewmate !== undefined && task.crewmate.tabId === undefined;
+    return { key: task.key, hasTab: own || (await tabOfTask(host, task)) !== undefined, started: task.crewmate !== undefined };
   }, [host, taskId]);
   const { loaded } = useLoaded(host, load, never, movesAgent, EVENTS);
   return loaded.status === "ready" ? loaded.value : undefined;

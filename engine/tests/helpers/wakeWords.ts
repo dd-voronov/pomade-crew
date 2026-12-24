@@ -106,6 +106,7 @@ export type FirstmateWakeKind =
   | "system-wait"
   | "named-model-wait"
   | "computer-left-out"
+  | "outside-wait"
   | "project-setup"
   | "forge-sign-in"
   | "device-add"

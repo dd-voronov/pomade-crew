@@ -119,7 +119,7 @@ describe("the host's own operations, as HostOps runs them", () => {
       '{"kind":"credits","subject":"acct-1","choices":["keep-going"]}',
     );
     expect(hooks.tryAgain).toHaveBeenCalledWith("acct-claude");
-    expect(hooks.askAgain).toHaveBeenCalledWith("abc12345");
+    expect(hooks.askAgain).toHaveBeenCalledWith(["abc12345"]);
     expect(hooks.retryConverse).toHaveBeenCalledTimes(1);
     expect(deferred).toHaveBeenCalledWith("t-later");
 

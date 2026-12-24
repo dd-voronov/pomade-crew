@@ -112,7 +112,7 @@ export type ListenedEvent = {
  */
 // i18n-exempt: served to the first mate's schedule tools; Settings offers no edit or delete for this rule
 export const BROUGHT_RULE_REFUSAL =
-  "This automation comes with the Heartbeat runbook, so it cannot be edited or deleted. Pause it, or turn the runbook off in Settings, Runbooks.";
+  "This automation comes with the Heartbeat runbook, so it cannot be edited or deleted. Pause it, or turn the runbook off.";
 
 /** One look's answer: where to look from next and what arrived. */
 export type EventLook = { cursor: string; items: AutomationEventItem[]; resynced?: boolean };

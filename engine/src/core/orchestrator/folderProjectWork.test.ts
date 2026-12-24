@@ -8,7 +8,13 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
+import {
+  fakeCrewmate,
+  fakeCrewTimersEachTest,
+  SETTLE_DISCARD,
+  SETTLE_MERGE,
+  setup,
+} from "../../../tests/helpers/crewHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { FolderRules } from "../workspace/folderProjects";
 import { git } from "../workspace/git";
@@ -205,6 +211,36 @@ describe("a project without git", { timeout: 60_000 }, () => {
     expect(h.at(taskId)?.shape?.deliverable).toBe("answer");
     expect(h.sessionSpecs.at(-1)?.cwd).toBe(h.folder);
     expect(h.crewmate.promptCalls[0]).toContain("You only read there");
+    await h.supervisor.disposeAll();
+  });
+
+  it.each([
+    ["merge", SETTLE_MERGE],
+    ["discard", SETTLE_DISCARD],
+  ])("a press of %s lands nothing, runs no git and leaves the files as the crewmate wrote them", async (id, effect) => {
+    const h = await world();
+    const taskId = await h.spawn("Write the bread recipe");
+    await vi.waitFor(() => expect(h.crewmate.promptCalls).toHaveLength(1), WAIT);
+    writeFileSync(join(h.folder, "bread.md"), "Flour and water\n");
+    await h.report("The bread recipe is there.", false);
+    await vi.waitFor(() => expect(h.supervisor.facts.crewStatus(taskId)[0]?.status).toBe("idle"), WAIT);
+    const written = everything(h.outer);
+    const card = h.supervisor.addFirstmateCard({
+      requiredActions: [],
+      taskId,
+      title: "The bread recipe",
+      body: "Choose what happens to it.",
+      actions: [{ id, label: id, effect }],
+    });
+    h.supervisor.cardActions.act(card, id);
+    if (id === "discard") await vi.waitFor(() => expect(h.at(taskId)?.status).toBe("dropped"), WAIT);
+    else await new Promise((done) => setTimeout(done, 1_000));
+    expect(h.at(taskId)?.closedReason).not.toBe("merged");
+    expect(everything(h.outer)).toEqual(written);
+    if (id === "discard") {
+      const next = await h.spawn("Write the cake recipe");
+      await vi.waitFor(() => expect(h.at(next)?.status).toBe("active"), WAIT);
+    }
     await h.supervisor.disposeAll();
   });
 

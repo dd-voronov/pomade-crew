@@ -232,6 +232,10 @@ class WatchedSession implements ModelSession {
     return this.inner.isStreaming();
   }
 
+  get givenKept(): ModelSession["givenKept"] {
+    return this.inner.givenKept;
+  }
+
   subscribe(listener: (event: SessionEvent) => void): () => void {
     return this.inner.subscribe(listener);
   }

@@ -261,10 +261,10 @@ export class FirstmateSeat {
   }
 
   /**
-   * The purge (captain decision Q4): let go of the rolling session, forget
-   * every backend's pointer and the digest, and remove the transcripts.
+   * Let go of the rolling session, every backend's pointer to it and the
+   * digest: the next turn begins a new conversation. Its transcripts stay.
    */
-  async forget(): Promise<void> {
+  async startFresh(): Promise<void> {
     const session = this.session;
     this.detach();
     this.creating = undefined;
@@ -276,11 +276,16 @@ export class FirstmateSeat {
     this.options.settings.setFirstmateAntigravitySession(null);
     // The turns the digest carries across belong to the sessions just forgotten.
     this.options.settings.setFirstmateSeatDigest([]);
-    // The Claude seat copies its transcript as the client exits. Wait for that
-    // last write, then remove every Firstmate transcript directory. The
-    // supervision session retired with S7c; a leftover transcripts dir still goes.
-    // The client's own copies under ~/.claude/projects stay.
+    this.options.settings.setFirstmateFreshSince(Date.now());
+    // The Claude seat copies its transcript as the client exits: wait for that last write.
     await session?.closed().catch(() => {});
+  }
+
+  /** The purge (captain decision Q4): let go of the rolling session and remove the transcripts. */
+  async forget(): Promise<void> {
+    await this.startFresh();
+    // The supervision session retired with S7c; a leftover transcripts dir still goes.
+    // The client's own copies under ~/.claude/projects stay.
     await Promise.all([
       rm(this.options.paths.firstmateSessionsDir, { recursive: true, force: true }),
       rm(this.options.paths.firstmateClaudeDir, { recursive: true, force: true }),
@@ -676,7 +681,7 @@ export class FirstmateSeat {
         backendForProvider(model.provider) !== backendForProvider(seat.provider))
     ) {
       flagship?.record("pinned", accountId ?? null, [
-        `the captain picked ${this.providerNameOf(model.provider)} (${model.id}) in Settings`,
+        `the captain picked ${this.providerNameOf(model.provider)} (${model.id})`,
       ]);
       this.pendingMove = {
         from: { provider: this.providerNameOf(seat.provider), model: seat.model },

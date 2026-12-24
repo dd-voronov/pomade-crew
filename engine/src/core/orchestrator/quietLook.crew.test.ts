@@ -16,6 +16,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  type SetupExtras,
   workComputer,
 } from "../../../tests/helpers/crewHarness";
 import { type Frame, framedPlaced, through } from "../../../tests/helpers/framedLink";
@@ -88,11 +89,21 @@ describe("the quiet look (docs/report-sort.md)", () => {
    * last request begun at `start`; `reviewed`, that request follows a shell
    * call the action reviewer read first.
    */
-  async function waiting(captainWait?: { reason: string }, reviewed = false) {
+  async function waiting(
+    captainWait?: { reason: string },
+    reviewed = false,
+    /** It waits for the captain alone; what the host adds to the looks, and its account. */
+    alone?: Pick<SetupExtras, "looks" | "accounts" | "routedModel">,
+  ) {
     const crewmate = fakeCrewmate({
       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
     });
-    const h = wakesThroughInbox(clockedSetup(crewmate, { usageLedger: { at: hostClock } }));
+    const h = wakesThroughInbox(
+      clockedSetup(crewmate, {
+        usageLedger: { at: hostClock },
+        ...alone,
+      }),
+    );
     const { taskId } = await h.supervisor.intake.commission({
       title: "Release",
       intent: intentOf("Publish the release once its run passes"),
@@ -116,7 +127,7 @@ describe("the quiet look (docs/report-sort.md)", () => {
     ended();
     await endTurn(crewmate, taskId);
     // Waiting on the captain, it waits for its change's checks too, which the check watch times.
-    if (captainWait)
+    if (captainWait && !alone)
       seedDelivery(h.tasks, taskId, {
         headSha: HEAD,
         ciWatch: { head: HEAD, since: start, nextAt: start + minutes(240), tries: 0 },
@@ -296,6 +307,47 @@ describe("the quiet look (docs/report-sort.md)", () => {
     expect(h.ops).toHaveLength(ops);
     expect(h.tasks.timeline(h.taskId)).toHaveLength(timeline);
     expect(h.events.slice(events).filter((event) => event.type === "firstmate_note")).toEqual([]);
+  });
+
+  it("where the host asks for it, goes to one that waits for the captain, four times in a row at most", async () => {
+    const h = await waiting({ reason: "Which price?" }, false, {
+      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => 0 },
+    });
+    for (let look = 1; look <= 6; look += 1) {
+      await h.tick(minutes(54 * look));
+      if (h.looks().length < look) break;
+      request(h.crewmate, h.taskId, { cacheRead: 41_200, cacheWrite: 30 })();
+      await endTurn(h.crewmate, h.taskId, "Waiting.");
+    }
+    expect(h.looks()).toHaveLength(4);
+    expect(h.looks()[0]).toContain("You still wait for the captain's answer");
+    expect(h.looks()[0]).toContain("when it comes");
+    expect(h.kept().captainWait).toBeDefined();
+  });
+
+  it("does not go there without the host's word, nor while a limit is nearly used", async () => {
+    const alone = await waiting({ reason: "Which price?" }, false, {});
+    await alone.tick(minutes(54));
+    expect(alone.looks()).toHaveLength(0);
+
+    let used = 0.9;
+    const near = await waiting({ reason: "Which price?" }, false, {
+      accounts: {
+        selectForSpawn: () => "acct_claude",
+        reselectForResume: () => ({ accountId: "acct_claude", changed: false }),
+        labelOf: () => "Personal",
+      },
+      routedModel: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
+      looks: {
+        quietLooks: { forCaptain: true, restAtUse: 0.9 },
+        limitUsed: (accountId) => (accountId === "acct_claude" ? used : 0),
+      },
+    });
+    await near.tick(minutes(54));
+    expect(near.looks()).toHaveLength(0);
+    used = 0.89;
+    await near.tick(minutes(55));
+    expect(near.looks()).toHaveLength(1);
   });
 
   it("goes from the home to a crewmate on a computer that runs work, read from the rows its events record", async () => {

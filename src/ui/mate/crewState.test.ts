@@ -66,6 +66,8 @@ describe("what a crewmate does now", () => {
     expect(nowWords("working", { ...AT_WORK, card: undefined, history: history.slice(0, 2) })).toBe("Wrote the timer.");
     expect(nowWords("idle", { ...AT_WORK, card: undefined, history: [...history, { at: 4, kind: "report", text: "Long.", summary: "It is done." }] })).toBe("It is done.");
     expect(nowWords("asks", { ...AT_WORK, card: DECISION, history })).toBe("Which one?");
+    expect(nowWords("asks", { ...AT_WORK, card: { ...DECISION, title: "Drop `old`?" }, history })).toBe("Drop old?");
+    expect(nowWords("working", { ...AT_WORK, card: undefined, history: [{ at: 1, kind: "progress", text: "`npm test` runs." }] })).toBe("npm test runs.");
     expect(nowWords("working", { ...AT_WORK, card: undefined, history: [] })).toBe("has just started");
     expect(nowWords("idle", { ...AT_WORK, card: undefined, history: [] })).toBe("has said nothing yet");
   });

@@ -105,11 +105,11 @@ describe("plainProblem", () => {
       // The app's own sign-in and the REST forge's words (git integration PR 1.2).
       [
         "Not signed in to GitHub (github.com)",
-        "the app is not signed in where the project lives - sign in under Settings, Projects, or keep the project on this computer",
+        "the app is not signed in where the project lives - sign in there, or keep the project on this computer",
       ],
       [
         "GitHub answered 401 to PUT /repos/o/r/pulls/7/merge: Bad credentials",
-        "the project's host did not accept the sign-in on this computer - sign in again under Settings, Projects",
+        "the project's host did not accept the sign-in on this computer - sign in there again",
       ],
       [
         "GitHub answered 403 to POST /repos/o/r/pulls: Resource not accessible by integration",

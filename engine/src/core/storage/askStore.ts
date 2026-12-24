@@ -129,7 +129,11 @@ export type AskRecord = {
  * of the model's text, so dropping it would show the preview again.
  */
 function factsJson(facts: DeliveryFacts): string | null {
-  return facts.entries.length > 0 || facts.retryOf || facts.receipt !== undefined
+  return facts.entries.length > 0 ||
+    facts.retryOf ||
+    facts.receipt !== undefined ||
+    facts.noticeAt !== undefined ||
+    facts.askAgainOwed
     ? JSON.stringify(facts)
     : null;
 }
@@ -286,13 +290,15 @@ export class AskStore {
     return () => this.captainListeners.delete(listener);
   }
 
+  /** Newest first, and none sent before `since`: the conversation it was in has ended. */
   *originalTurnsBefore(
     id: string,
+    since = 0,
   ): Generator<{ text: string | undefined; reply: string | undefined }> {
     const rows = this.db
       .prepare(`SELECT captain_text, reply FROM captain_asks
-      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) ORDER BY rowid DESC`)
-      .iterate(id) as Iterable<{ captain_text: string | null; reply: string | null }>;
+      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) AND at >= ? ORDER BY rowid DESC`)
+      .iterate(id, since) as Iterable<{ captain_text: string | null; reply: string | null }>;
     for (const row of rows) {
       const reply = replyOf(row.reply);
       yield { text: row.captain_text ?? undefined, reply: reply?.words ?? reply?.text };
@@ -355,6 +361,15 @@ export class AskStore {
       | { captain_text: string | null }
       | undefined;
     return row?.captain_text ?? undefined;
+  }
+
+  /** The reply line kept beside a message, in the first mate's own words. */
+  reply(id: string): string | undefined {
+    const row = this.db.prepare("SELECT reply FROM captain_asks WHERE id = ?").get(id) as
+      | { reply: string | null }
+      | undefined;
+    const reply = replyOf(row?.reply ?? null);
+    return reply?.words ?? reply?.text;
   }
 
   get(id: string): AskRecord | undefined {

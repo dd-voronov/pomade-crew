@@ -6,7 +6,7 @@
 // Nothing waits for a report. What the Agents app did not take stays due and goes with the next report of either kind.
 // A session refused by itself stays unreported until its facts change, or all goes again.
 
-import { checkReportSessionsResult, type JsonValue, PROVIDER_REPORT_AGENT_METHOD, PROVIDER_REPORT_SESSIONS_METHOD, type ProviderSession, REPORT_SESSIONS_MAX, SESSIONS_APP_ID } from "pomade-kit/protocol";
+import { checkReportSessionsResult, type JsonValue, PROVIDER_REPORT_AGENT_METHOD, PROVIDER_REPORT_SESSIONS_METHOD, type ProviderAgent, type ProviderSession, REPORT_SESSIONS_MAX, SESSIONS_APP_ID } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { CREW_AGENT, type SessionFacts } from "./facts.ts";
@@ -29,6 +29,8 @@ export type ReportsPace = {
 export type ReportsOptions = {
   /** Pomade; undefined while it is away. */
   host: () => Pick<HostClient, "apps"> | undefined;
+  /** Crew's agent, with its folder once it has one of its own. */
+  agent?: ProviderAgent;
   facts: SessionFacts;
   say: (words: string) => void;
   pace?: Partial<ReportsPace>;
@@ -42,7 +44,7 @@ type Facts = { session: ProviderSession; text: string };
 /** Trying again changes nothing: the Agents app is not there, or does not take such a call. */
 const FINAL: readonly string[] = ["app-absent", "unknown-method", "invalid-params", "capability-denied"];
 
-export function agentsReports({ host, facts, say, pace }: ReportsOptions): Reports {
+export function agentsReports({ host, agent = CREW_AGENT, facts, say, pace }: ReportsOptions): Reports {
   const { settleMs, retryMs } = { ...PACE, ...pace };
   /** A new object each time the agent is to be reported. */
   let dueAgent: object | undefined;
@@ -62,7 +64,7 @@ export function agentsReports({ host, facts, say, pace }: ReportsOptions): Repor
   const sendAgent = async ({ apps }: Pick<HostClient, "apps">): Promise<void> => {
     const sent = dueAgent;
     try {
-      await apps.call(SESSIONS_APP_ID, PROVIDER_REPORT_AGENT_METHOD, CREW_AGENT as unknown as JsonValue);
+      await apps.call(SESSIONS_APP_ID, PROVIDER_REPORT_AGENT_METHOD, agent as unknown as JsonValue);
     } catch (error) {
       if (!(error instanceof HostError) || error.code !== "invalid-params") throw error;
       say(`the Agents app refused Crew's agent: ${error.message}`);

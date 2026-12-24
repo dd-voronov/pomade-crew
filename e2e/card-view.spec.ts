@@ -343,7 +343,7 @@ test("a card's conversation stands beside it, grows as the agent replies, and st
   await body.getByRole("radio", { name: /Grain/ }).check();
   await card.getByLabel("Anything to add?").pressSequentially("Which one ");
   await crew.put(withReply(DECISION, "Added the delivery days.\nThe prices are the same."));
-  await expect(said.locator("p")).toHaveText([/^Added the delivery days\.\nThe prices are the same\.\d\d:\d\d$/]);
+  await expect(said.locator("p")).toHaveText([/^Added the delivery days\.\nThe prices are the same\.\d{1,2}:\d\d(\s[AP]M)?$/]);
   await expect(said.getByText("crew", { exact: true })).toBeVisible();
   // The foot has gone to the column with the words in it, and the keyboard with them.
   await crew.page.keyboard.type("is cheaper?");
@@ -381,6 +381,19 @@ test("a long conversation scrolls by itself: it follows new lines, and stays whe
   await crew.put(withReply(NOTE, words(11)));
   await expect(list.locator("p")).toHaveCount(11);
   await expect(list).toHaveJSProperty("scrollTop", 0);
+});
+
+test("in a narrow card the title keeps its words whole beside the risk chart, and the text gets as much room", async ({ crew, page }) => {
+  await page.setViewportSize({ width: 284 + 394, height: 760 });
+  await crew.put(MERGE);
+  const card = await openCard(crew, /order form/);
+  expect((await boxOf(card)).width).toBeLessThan(440);
+  const [title, chart] = [await boxOf(card.getByRole("heading", { level: 1 })), await boxOf(card.locator("[data-risk-chart]"))];
+  expect(title.width).toBeGreaterThan(130);
+  // The rings stand in the middle of the chart's box, 80 px wide.
+  expect(title.x + title.width).toBeLessThanOrEqual(chart.x + chart.width / 2 - 40);
+  const room = await boxOf(card.frameLocator("iframe").locator("[data-crew-inset]"));
+  expect(Math.abs(room.x - (title.x + title.width))).toBeLessThanOrEqual(1);
 });
 
 test("in a narrow tab the conversation is under the card's text, and hiding it gives the text its room", async ({ crew, page }) => {
@@ -469,7 +482,7 @@ test("an answered and a withdrawn card say what became of them and are read-only
   const answers = [{ name: "supplier", values: ["grain"], labels: ["Grain & Co"], changed: true }];
   await crew.rewrite(answered, (saved) => changed(answerCard(saved, { button: "go", revision: 1, words: "The 25 kg bags.", answers, at: new Date(2025, 11, 18, 14, 2).getTime() })));
   await expect(card.getByText(/^You chose/)).toHaveText("You chose Go with these");
-  for (const time of await card.getByText("18 Dec 2025").all()) await expect(time).toHaveAttribute("title", "18 Dec 2025, 14:02");
+  for (const time of await card.getByText("18 Dec 2025").all()) await expect(time).toHaveAttribute("title", /^18 Dec 2025, (2:02\sPM|14:02)$/);
   await expect(card.getByRole("log", { name: "Conversation" })).toContainText("youThe 25 kg bags.");
   await expect(bodyOf(crew).getByRole("radio", { name: /Grain/ })).toBeChecked();
   await expect(bodyOf(crew).getByRole("radio", { name: /Grain/ })).toBeDisabled();
@@ -642,7 +655,7 @@ const ROOM = projectRoster({ haiku: 62, sonnet: 62, opus: 62, fable: 38 });
 const levels = async ({ settings }: SettingsWindow): Promise<string[][]> => {
   const rows = settings.getByRole("region", { name: "Models by difficulty" }).getByRole("group");
   await expect(rows).toHaveCount(4);
-  return rows.evaluateAll((all) => all.map((row) => [...[...row.querySelectorAll("select")].map((select) => select.selectedOptions[0]?.text ?? ""), ...[...(row.lastElementChild?.children ?? [])].map((line) => line.textContent)]));
+  return rows.evaluateAll((all) => all.map((row) => [...[...row.querySelectorAll("select")].map((select) => select.selectedOptions[0]?.text ?? ""), ...[...(row.lastElementChild?.children ?? [])].map((line) => line.textContent.replaceAll("\u00a0", " "))]));
 };
 const ticks = ({ settings }: SettingsWindow) => settings.getByRole("region", { name: "Agents for crewmates" }).getByRole("checkbox");
 
@@ -654,6 +667,7 @@ test("the settings show the starting table and what a start gets now, and ask fo
       ["Fable", "Medium", "Fable on claude", "38% left"],
       ["Fable", "Extra high", "Fable on claude", "38% left"],
     ]);
+    await expect(window.settings.getByRole("region", { name: "Models by difficulty" })).toContainText("The agent that starts a crewmate says how hard the task is, else it is Normal.");
     expect(window.asked.every((params) => JSON.stringify(params) === "{}")).toBe(true);
     await expect(window.settings.getByLabel("Model for Normal").locator("option")).toHaveText(["Haiku", "Sonnet", "Opus", "Fable"]);
     await expect(window.settings.getByLabel("Reasoning for Normal").locator("option")).toHaveText(["Low", "Medium", "High", "Extra high", "Max"]);
@@ -711,18 +725,18 @@ test("the settings follow the limits: a used-up model gives way to another level
     window.answers(() => projectRoster({ haiku: 41, sonnet: 41, opus: at(24, 9, 0), fable: at(22, 18, 40) }), "limits.changed");
     await expect.poll(async () => (await levels(window)).map((row) => row.slice(2))).toEqual([
       ["Sonnet on claude", "41% left"],
-      ["Sonnet on claude", "Opus is used up until Thu 09:00"],
-      ["No start until 18:40", "Fable and Opus are used up"],
-      ["No start until 18:40", "Fable is used up"],
+      ["Sonnet on claude", "Opus is used up until Thu 9:00 AM"],
+      ["No start until 6:40 PM", "Fable and Opus are used up"],
+      ["No start until 6:40 PM", "Fable is used up"],
     ]);
     window.answers(() => projectRoster({ haiku: 5, sonnet: at(22, 18, 40), opus: at(22, 18, 40), fable: at(24, 9, 0) }), "limits.changed");
     await expect.poll(async () => (await levels(window)).map((row) => row.slice(2))).toEqual([
-      ["No start until 18:40", "all three models are used up"],
-      ["No start until 18:40", "Opus and Sonnet are used up"],
-      ["No start until 18:40", "Fable and Opus are used up"],
-      ["No start until Thu 09:00", "Fable is used up"],
+      ["No start until 6:40 PM", "all three models are used up"],
+      ["No start until 6:40 PM", "Opus and Sonnet are used up"],
+      ["No start until 6:40 PM", "Fable and Opus are used up"],
+      ["No start until Thu 9:00 AM", "Fable is used up"],
     ]);
-    await expect(window.settings.getByText("No start until Thu 09:00")).toHaveCSS("color", "rgb(209, 73, 91)");
+    await expect(window.settings.getByText("No start until Thu 9:00 AM")).toHaveCSS("color", "rgb(209, 73, 91)");
   });
 });
 

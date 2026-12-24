@@ -741,7 +741,7 @@ ${said}`);
       const refused = await service.checks.readWatched("ab12cd34");
       expect(refused).toMatchObject({ kind: "failed", transient: false, signIn: true });
       expect(refused.kind === "failed" && refused.problem).toContain(
-        "Report this as a blocker: the captain signs in to GitHub in the app's Settings.",
+        "Report this as a blocker: the captain signs in to GitHub on this Mac.",
       );
     });
   });

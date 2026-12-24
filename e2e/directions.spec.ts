@@ -54,7 +54,9 @@ test("a line of the first mate's own is new and reaches the crewmate; once dismi
   const [sent, ...more] = crew.fake.sentAgentTexts.map(({ text }) => text);
   expect(more).toEqual([]);
   expect(sent).toContain('"text":"Ask before a dependency."');
-  expect(sent).not.toContain("Check each price");
+  // The crewmate had it from its brief: it is told that it ended, and the list has it no more.
+  expect(sent).toContain('- taken back: "Check each price twice."');
+  expect(sent).not.toContain('"text":"Check each price');
 
   expect(await crew.crew(add("Check each price twice"))).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("The captain dismissed this direction before") });
   const listed = (await crew.crew(["direction", "list"])).stdout;

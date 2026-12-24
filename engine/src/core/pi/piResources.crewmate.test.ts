@@ -575,11 +575,10 @@ describe("buildCrewmateSystemPrompt (contract v2.0: policy only, one note per ba
       expect(rule, `${backend}`).toBeGreaterThan(prompt.indexOf("First brief yourself"));
       expect(rule, `${backend}`).toBeLessThan(prompt.indexOf("Work autonomously."));
       expect(prompt).toContain(
-        "pushing your branch, opening the pull request and reading its checks when shipping through one",
+        "opening the pull request and reading its checks when shipping through one",
       );
       expect(prompt).toContain("a workflow log or artifact reader");
       expect(prompt).toContain("confirm each with the cheapest call that changes nothing");
-      expect(prompt).toContain("git push --dry-run");
       expect(prompt).toContain("plan only evidence you can gather");
       // A gap someone else closes surfaces before the build, through the
       // existing filing and blocker paths, in a report that ends the turn.
@@ -602,7 +601,6 @@ describe("buildCrewmateSystemPrompt (contract v2.0: policy only, one note per ba
     // no care at all (contract v3.7: care exists only where a change lands
     // through a gate).
     expect(prompt).toContain("# Default rigor\n\nBefore opening or updating a pull request:");
-    expect(prompt).toContain("For a personal workspace task, build in place");
     expect(prompt).not.toContain("delivery is live");
     // The pre-PR procedure is one fixed list; validation is agent-driven,
     // evidence first (the no-mistakes evidence-agent instructions, ported)

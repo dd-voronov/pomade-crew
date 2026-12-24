@@ -1,0 +1,9 @@
+/* The inside of Pomade's frame, over the ground around the popups. */
+.inside {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  overflow: hidden;
+  border-radius: 0 0 9px 9px;
+  background: var(--panel-raised);
+}

@@ -29,6 +29,18 @@
       "upstream": "while it is still working. Interrupt it first, or pass confirm true after the captain chooses.",
       "crew": "while it is still working. Wait until its turn ends, or have the captain interrupt it in its tab.",
       "reason": "Pomade ends no agent that is on a turn, so confirm does not pass this in Crew, and interrupt_crewmate is not built."
+    },
+    {
+      "file": "src/core/orchestrator/wakes.ts",
+      "upstream": "while your turn on the message below was running, so that turn may already have done part of it. Before",
+      "crew": "while your turn on the message below was running, so that turn may already have done part of it. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody. Before",
+      "reason": "An orderly close interrupts a running call, and Claude Code records that as the user's refusal, with the order to wait: crewmates then would not go on."
+    },
+    {
+      "file": "src/core/orchestrator/turnWakes.ts",
+      "upstream": "stopped part way when the app closed - a quit or an update; it is open again.",
+      "crew": "stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody.",
+      "reason": "An orderly close interrupts a running call, and Claude Code records that as the user's refusal, with the order to wait: crewmates then would not go on."
     }
   ]
 }

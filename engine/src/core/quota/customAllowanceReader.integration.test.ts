@@ -68,7 +68,11 @@ async function home() {
     ...(allowanceReader ? { allowanceReader } : {}),
   });
   let runs = 0;
-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+  const served = {
+    read: () => undefined,
+    models: () => undefined,
+    retryDeferred: async () => {},
+  } as never;
   const allowance = ownAllowance(
     { vault: world.vault, served, readAccount: async () => {} },
     {

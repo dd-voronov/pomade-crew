@@ -184,7 +184,11 @@ async function boot(
       providerId === "anthropic-claude" ? claudeAvailableModels() : [],
   });
   let onQuota = () => {};
-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+  const served = {
+    read: () => undefined,
+    models: () => undefined,
+    retryDeferred: async () => {},
+  } as never;
   const own = {
     vault,
     served,

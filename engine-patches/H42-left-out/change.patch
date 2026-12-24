@@ -1,0 +1,1132 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index f168a9d403e2a01e1665c0809b7b80b00fdb28ad..db3e76352e56bac391820995897a0afd91d9c07f 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -978,6 +978,8 @@ export type HostCapabilities = {
+    * Node. Absent, a file is set aside in the core's own process.
+    */
+   readonly setAsideProcess?: HostChildSpawner;
++  /** What of the app its agents are not offered; absent, everything is. */
++  readonly leftOut?: import("./leftOut").LeftOut;
+   /** Absent, the agents are served the app's words alone. */
+   readonly agentTexts?: HostAgentTexts;
+   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+diff --git a/src/core/index.ts b/src/core/index.ts
+index f99923b9cacf4866b3955caaee40d2e88c3b5eae..319212a394f0adc52bbea4cef692f5db482dbe0b 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -19,6 +19,7 @@ import type { HomeHandOver } from "./homeMove/outgoing";
+ import { movePending } from "./homeMove/pendingMove";
+ import { askSignInsAgainAt, homeMoveStaging, outgoingHomeMove } from "./homeMove/wiring";
+ import type { HostCapabilities, HostSecretsRecovery } from "./host";
++import { nameLeftOut } from "./leftOut";
+ import { OwnWindow } from "./ownWindow";
+ import type { AppPaths } from "./paths";
+ import { appPanelGatesOf, appPanelsFor, watchAppPanels } from "./personal/appPanelsServed";
+@@ -118,6 +119,7 @@ function besideRecovery(
+ }
+ 
+ export async function startCore(given: HostCapabilities, options: CoreOptions = {}): Promise<Core> {
++  nameLeftOut(given.leftOut);
+   const events = new CoreEventBus();
+   const signInReturns = new SignInReturns();
+   const elsewhere = () => options.startedByCommand === true || askedFromAView();
+diff --git a/src/core/leftOut.test.ts b/src/core/leftOut.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..55644fcaba56baaee66e793b68bcd74f590bb9d5
+--- /dev/null
++++ b/src/core/leftOut.test.ts
+@@ -0,0 +1,74 @@
++import { afterEach, describe, expect, it } from "vitest";
++import { bundledRunbooks } from "../../tests/helpers/crewHarness";
++import { firstmateTools } from "../../tests/helpers/firstmateTools";
++import { nameLeftOut, offeredCommand, offeredContext, offeredNames, offeredTools } from "./leftOut";
++import { OwnCore } from "./ownCore";
++import { appReadList, runAppRead } from "./pi/appReads";
++
++const names = (tools: readonly { name: string }[]) => tools.map(({ name }) => name);
++
++describe("what the host leaves out", () => {
++  afterEach(() => nameLeftOut(undefined));
++
++  it("is nothing until it is named, and one core's own", () => {
++    const own = new OwnCore();
++    own.run(() => nameLeftOut({ tools: ["one"], commands: ["pomade-crew-load"] }));
++    expect(offeredNames("tools", ["one", "two"])).toEqual(["one", "two"]);
++    expect(offeredCommand("pomade-crew-load", 1)).toBe(1);
++    expect(own.run(() => offeredNames("tools", ["one", "two"]))).toEqual(["two"]);
++    expect(own.run(() => offeredCommand("pomade-crew-load", 1))).toBeUndefined();
++  });
++
++  it("takes a tool away whole, and a field from one that stays", () => {
++    const tool = (name: string) => ({
++      name,
++      parameters: { type: "object", required: ["a"], properties: { a: {}, b: {} } },
++    });
++    const all = [tool("one"), tool("two")];
++    expect(offeredTools(all)).toEqual(all);
++    nameLeftOut({ tools: ["one"], fields: { two: ["b"] } });
++    expect(offeredTools(all)).toEqual([
++      { name: "two", parameters: { type: "object", required: ["a"], properties: { a: {} } } },
++    ]);
++  });
++
++  it("takes a part of a context away", () => {
++    nameLeftOut({ context: ["b"] });
++    expect(offeredContext({ a: 1, b: 2 })).toEqual({ a: 1 });
++  });
++
++  it("reaches the first mate's tools, whose app_change lists no action left out", async () => {
++    const all = await firstmateTools();
++    nameLeftOut({ tools: ["use_integration"], actions: ["theme"] });
++    const offered = await firstmateTools();
++    expect(names(all).filter((name) => !names(offered).includes(name))).toEqual([
++      "use_integration",
++    ]);
++    const actions = (tools: typeof all) =>
++      JSON.stringify(tools.find(({ name }) => name === "app_change")?.parameters);
++    expect(actions(all)).toContain('"theme"');
++    expect(actions(offered)).not.toContain('"theme"');
++  });
++
++  it("leaves a standing direction's history to read without the knowledge tools", async () => {
++    nameLeftOut({ tools: ["knowledge", "record_knowledge"] });
++    const asked: unknown[] = [];
++    const dispatch = async (...request: unknown[]) => {
++      asked.push(request);
++      return { state: "missing" };
++    };
++    expect(appReadList()).toContain('"knowledge.direction"');
++    await runAppRead(dispatch as never, "knowledge.direction", { id: "d:d-abc123" });
++    expect(asked).toEqual([["inf:knowledge:direction", [{ id: "d-abc123" }]]]);
++  });
++
++  it("neither lists nor runs a read, and has no such runbook", async () => {
++    nameLeftOut({ reads: ["update.status"], runbooks: ["feedback"] });
++    expect(appReadList()).not.toContain('"update.status"');
++    const asked = runAppRead((() => Promise.reject(new Error("ran"))) as never, "update.status", {});
++    expect(await asked).toMatch(/^No read "update\.status"/);
++    const runbooks = bundledRunbooks();
++    expect(runbooks.builtins().map(({ id }) => id)).not.toContain("feedback");
++    expect(runbooks.isOn("feedback")).toBe(false);
++  });
++});
+diff --git a/src/core/leftOut.ts b/src/core/leftOut.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7939ffc9e7bb2bae1f4c58965ece5f353d2a5ae6
+--- /dev/null
++++ b/src/core/leftOut.ts
+@@ -0,0 +1,77 @@
++import { OwnCoreValue } from "./ownCore";
++
++/**
++ * What the host doesn't offer its agents, by the app's own names. A tool left
++ * out is served to nobody, a command to no crewmate's shell, an action or a
++ * read of the app is neither listed nor run, a built-in runbook is as if it
++ * weren't there, and a field of a tool that stays is not in its schema. A part
++ * of the first mate's context is not sent, and a project's own files in a
++ * folder of `.crew` are as if they weren't committed.
++ */
++export type LeftOut = {
++  readonly tools?: readonly string[];
++  readonly commands?: readonly string[];
++  readonly actions?: readonly string[];
++  readonly reads?: readonly string[];
++  readonly runbooks?: readonly string[];
++  /** Parts of the first mate's context, and of the turn's own. */
++  readonly context?: readonly string[];
++  /** Folders and files right under a project's `.crew`. */
++  readonly projectFiles?: readonly string[];
++  /** By tool. */
++  readonly fields?: Readonly<Record<string, readonly string[]>>;
++};
++
++const given = new OwnCoreValue<LeftOut>();
++
++/** Named once as the core starts (`HostCapabilities.leftOut`); absent, everything is offered. */
++export function nameLeftOut(leftOut: LeftOut | undefined): void {
++  given.set(leftOut);
++}
++
++/** `names` without those the host leaves out. */
++export function offeredNames<N extends string>(
++  part: Exclude<keyof LeftOut, "fields">,
++  names: readonly N[],
++): N[] {
++  const out = given.get()?.[part] ?? [];
++  return names.filter((name) => !out.includes(name));
++}
++
++/** Whether the host offers this one. */
++export function isOffered(part: Exclude<keyof LeftOut, "fields">, name: string): boolean {
++  return offeredNames(part, [name]).length > 0;
++}
++
++/** The parts of a context the host sends. */
++export function offeredContext<P extends Record<string, unknown>>(parts: P): P {
++  const names = new Set(offeredNames("context", Object.keys(parts)));
++  return Object.fromEntries(Object.entries(parts).filter(([name]) => names.has(name))) as P;
++}
++
++/** What a task's command reaches, or nothing when the host leaves the command out. */
++export function offeredCommand<T>(command: string, reached: T | undefined): T | undefined {
++  return isOffered("commands", command) ? reached : undefined;
++}
++
++/** An agent's tools as the host offers them. */
++export function offeredTools<
++  T extends { readonly name: string; readonly parameters: { readonly properties: object } },
++>(tools: readonly T[]): T[] {
++  const names = new Set(
++    offeredNames(
++      "tools",
++      tools.map(({ name }) => name),
++    ),
++  );
++  return tools
++    .filter(({ name }) => names.has(name))
++    .map((tool) => {
++      const fields = given.get()?.fields?.[tool.name];
++      if (!fields) return tool;
++      const properties = Object.fromEntries(
++        Object.entries(tool.parameters.properties).filter(([field]) => !fields.includes(field)),
++      );
++      return { ...tool, parameters: { ...tool.parameters, properties } };
++    });
++}
+diff --git a/src/core/orchestrator/crewToolHooks.ts b/src/core/orchestrator/crewToolHooks.ts
+index ef0e70801e8813cd0928b67b84cbda1820cc171f..0ca9bfbbdc7857625ece4309a848e312b1feed6f 100644
+--- a/src/core/orchestrator/crewToolHooks.ts
++++ b/src/core/orchestrator/crewToolHooks.ts
+@@ -25,6 +25,7 @@ import type {
+ import { unstepped } from "../freeze/passSteps";
+ import { hostEnv, withTaskGitKey } from "../hostEnv";
+ import { knowledgeBinding } from "../knowledge/knowledgeTools";
++import { isOffered, offeredCommand } from "../leftOut";
+ import {
+   crewmateCardBodiesDir,
+   crewmateCardPicturesDir,
+@@ -392,14 +393,14 @@ export class CrewToolHooks {
+     const {
+       browsers: availableBrowsers,
+       taskCommands,
+-      integrations,
+       machines,
+       load,
+-      files,
+-      secrets,
+       stops,
+-      feedback,
+     } = this.core.options;
++    const integrations = offeredCommand("pomade-crew-integrations", this.core.options.integrations);
++    const files = offeredCommand("pomade-crew-files", this.core.options.files);
++    const secrets = offeredCommand("pomade-crew-secrets", this.core.options.secrets);
++    const feedback = offeredCommand("pomade-crew-feedback", this.core.options.feedback);
+     const browsers = this.core.options.browserDisabled?.(task.id) ? undefined : availableBrowsers;
+     const hasLoad = load?.available(machine) === true;
+     if (machine !== LOCAL_MACHINE_ID) {
+@@ -585,9 +586,11 @@ export class CrewToolHooks {
+   /**
+    * This Mac's knowledge, for a crewmate whose task runs on `machine`: on
+    * this Mac, or a computer that forwards the knowledge pair here. Absent
+-   * when no service was provided, or for a computer on an older contract.
++   * when no service was provided or the host leaves the tools out, or for a
++   * computer on an older contract.
+    */
+   knowledgeFor(taskId: string, machine = this.core.facts.machineOf(taskId)) {
++    if (!isOffered("tools", "knowledge")) return undefined;
+     if (machine === LOCAL_MACHINE_ID || this.core.options.machines?.takesKnowledge?.(machine))
+       return this.core.options.knowledge;
+     return undefined;
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index 02408a85cccc1edb4604e48ef1290b2e07da4596..215a4cb46ff86729422d27750effcbc2f090bbef 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
+ import type { CaptainInputPlace } from "../devices/captainPlaces";
+ import { fromWords } from "../integrations/commandWords";
+ import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
++import { offeredContext } from "../leftOut";
+ import {
+   type SequencesFallback,
+   SequencesSource,
+@@ -961,7 +962,7 @@ export class FirstmateContext {
+       ...(filterLine ? { project_filter: filterLine } : {}),
+       ...(captainAt ? { captain_at: captainAt } : {}),
+     };
+-    return { saved, turn, told };
++    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
+   }
+ 
+   /**
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index f684556fd4c4359e95d9c00a81bf99c238c52521..6a66900eb097a9a8ae615c07d158c63457852dd3 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -14,6 +14,7 @@ import {
+   knowledgeBinding,
+   RECORD_KNOWLEDGE_TOOL,
+ } from "../knowledge/knowledgeTools";
++import { offeredTools } from "../leftOut";
+ import { createAppTools } from "../pi/appTools";
+ import { createSayOnCallTool } from "../pi/callTool";
+ import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
+@@ -1179,7 +1180,7 @@ export function buildFirstmateTools(
+     };
+   });
+   // Outermost, so a refusal pages like any other answer.
+-  return pageToolAnswers(served, answerWhole);
++  return pageToolAnswers(offeredTools(served), answerWhole);
+ }
+ 
+ /**
+diff --git a/src/core/pi/appReads.ts b/src/core/pi/appReads.ts
+index 6c53442fb4143acf1a23a137475cebe81128a8ae..1837c586b642d2e136055a035ec1414cc0b6c0a1 100644
+--- a/src/core/pi/appReads.ts
++++ b/src/core/pi/appReads.ts
+@@ -18,6 +18,7 @@ import {
+   type SavedKeymap,
+   type SavedKeymapRead,
+ } from "@shared/keymap";
++import { type KnowledgeDirectionArgs, knowledgeDirectionArgsSchema } from "@shared/knowledge";
+ import { offModelsOf } from "@shared/modelSlots";
+ import { findOwnTheme, noOwnTheme } from "@shared/ownColorThemes";
+ import type { KeySystem } from "@shared/platform";
+@@ -27,6 +28,7 @@ import { DEFAULT_USAGE_WRAPPED_QUERY } from "@shared/usageWrapped";
+ import { z } from "zod";
+ import { seatWords } from "../axi/appToolWords";
+ import type { CoreDispatch } from "../dispatcher";
++import { offeredNames } from "../leftOut";
+ import { AUTOMATION_RULE_READ } from "../orchestrator/rulePointer";
+ import { FIRSTMATE_GUIDES, type FirstmateGuideName, GUIDE_READ } from "../prompts/firstmateGuides";
+ import type { Runbooks } from "../runbooks/runbooks";
+@@ -212,6 +214,13 @@ export const APP_READS = {
+       throw new Error(`No automation rule has the id "${id}": it may have been deleted.`);
+     },
+   },
++  "knowledge.direction": overChannel(
++    // i18n-exempt: served to the first mate, a model, never shown
++    "One standing direction whole by its d: id, with its history: each revision's words, reason and where it was heard.",
++    "inf:knowledge:direction",
++    knowledgeDirectionArgsSchema,
++    ({ id, ...page }: KnowledgeDirectionArgs) => [{ ...page, id: id.replace(/^d:/, "") }],
++  ),
+   "models.offered": {
+     // i18n-exempt: served to the first mate, a model, never shown
+     about:
+@@ -324,7 +333,7 @@ export const APP_READ_NAMES = Object.keys(APP_READS) as AppReadName[];
+  */
+ export function appReadList(): string {
+   return JSON.stringify(
+-    APP_READ_NAMES.map((name) => {
++    offeredNames("reads", APP_READ_NAMES).map((name) => {
+       const read: AppRead = APP_READS[name];
+       return {
+         read: name,
+@@ -343,7 +352,8 @@ export async function runAppRead(
+   raw: unknown,
+   host: ReadHost = {},
+ ): Promise<string> {
+-  if (!Object.hasOwn(APP_READS, name)) return `No read "${name}". Reads: ${appReadList()}`;
++  if (!offeredNames("reads", APP_READ_NAMES).includes(name as AppReadName))
++    return `No read "${name}". Reads: ${appReadList()}`;
+   const read: AppRead = APP_READS[name as AppReadName];
+   // Only args left out read as Settings opens them; args that are not one
+   // object are refused before any default is merged, never read as none.
+diff --git a/src/core/pi/appTools.ts b/src/core/pi/appTools.ts
+index dc2ce17bfc4374aaa29e3e6c2a5c6e1b341ea68a..482703165a9a6624a57d0d2916069b7d6fe8e0a0 100644
+--- a/src/core/pi/appTools.ts
++++ b/src/core/pi/appTools.ts
+@@ -31,6 +31,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
+ import { LOCAL_CLIENT } from "../connection/connection";
+ import type { CoreDispatch } from "../dispatcher";
+ import { renderSignInRefusal, SignInRequiredError } from "../forge";
++import { offeredNames } from "../leftOut";
+ import { DIRECTION_HEARD_FIELD_REFUSAL } from "../orchestrator/captainOverrides";
+ import { boundTool, stringEnum } from "../session/tools";
+ import { type HostProjects, hostedLine, hostedRefusal } from "../workspace/hostProjects";
+@@ -299,6 +300,18 @@ async function stateOf(
+ }
+ 
+ export function createAppTools(delegate: AppToolsDelegate) {
++  const offered = offeredNames("actions", ACTION_NAMES);
++  const areas = (
++    [
++      "projects",
++      "appearance",
++      "general",
++      "panels",
++      "intelligence",
++      "integrations",
++      "automation",
++    ] as const
++  ).filter((area) => offered.some((name) => ACTIONS[name].area === area));
+   return [
+     boundTool({
+       name: "app_state",
+@@ -307,16 +320,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+         "App actions: schemas, current values, who may act (captainAllowed, firstmateAllowed); asked: the captain asked in any form, own-words: their typed words, judgment: your own reason, each at any wake. area reads lists reads, a runbook's crew part among them, which your runbook text leaves out. No changes.",
+       parameters: Type.Object({
+         area: Type.Optional(
+-          stringEnum([
+-            "projects",
+-            "appearance",
+-            "general",
+-            "panels",
+-            "intelligence",
+-            "integrations",
+-            "automation",
+-            "reads",
+-          ]),
++          stringEnum([...areas, "reads"]),
+         ),
+         read: Type.Optional(Type.String()),
+         args: Type.Optional(Type.Unsafe<Record<string, unknown>>({ type: "object" })),
+@@ -346,7 +350,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+               : undefined;
+           const windowReads = namedWindow ? new Map<string, Promise<unknown>>() : undefined;
+           const lines = await Promise.all(
+-            ACTION_NAMES.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
++            offered.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
+               async (name) => {
+                 const line = ACTIONS[name];
+                 return {
+@@ -390,9 +394,9 @@ export function createAppTools(delegate: AppToolsDelegate) {
+     boundTool({
+       name: "app_change",
+       label: "Change app setting",
+-      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message or card choice), never your own, except a judgment action's reason; ${OWN_WORDS_ACTIONS.join(", ")} need their typed words. For project-settings and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
++      description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message or card choice), never your own, except a judgment action's reason; ${offered.filter((name) => OWN_WORDS_ACTIONS.includes(name)).join(", ")} need their typed words. For project-settings and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
+       parameters: Type.Object({
+-        action: stringEnum(ACTION_NAMES),
++        action: stringEnum(offered),
+         value: Type.Object({}, { additionalProperties: true }),
+         evidence: Type.String({ minLength: 1 }),
+         on_words: Type.Optional(Type.Boolean()),
+@@ -407,7 +411,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
+       run: async (params) => {
+         try {
+           const action = params.action as ActionName;
+-          if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
++          if (!offered.includes(action)) return { text: "No such app action." };
+           const hosted = hostedRefusal(delegate.hostProjects, action, params.value);
+           if (hosted) return { text: hosted };
+           // A proposal changes nothing, so any wake may make one: only the
+diff --git a/src/core/pi/cardTool.ts b/src/core/pi/cardTool.ts
+index e1b07c171637512829efce8bbf7b3cfc3b4232d8..4329028270254d4a330c30459b971eb059430ffe 100644
+--- a/src/core/pi/cardTool.ts
++++ b/src/core/pi/cardTool.ts
+@@ -38,6 +38,7 @@ import { type Static, type TSchema, Type } from "typebox";
+ import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+ import { withoutBrowserActions } from "../browser/browserPolicy";
+ import { browserCommand } from "../browser/commandWords";
++import { offeredNames } from "../leftOut";
+ import { cardMutationText } from "../orchestrator/cardMutationText";
+ import {
+   CARD_PARAMS,
+@@ -828,11 +829,12 @@ export function cardReadsOf(
+   sql: readonly string[] | undefined,
+ ): { reads?: string[]; sql?: SqlViewName[] } {
+   const named = [...new Set((reads ?? []).map((read) => read.trim()).filter(Boolean))];
+-  const unknownRead = named.find((read) => !(PANEL_READ_NAMES as readonly string[]).includes(read));
++  const offered: readonly string[] = offeredNames("reads", PANEL_READ_NAMES);
++  const unknownRead = named.find((read) => !offered.includes(read));
+   if (unknownRead !== undefined)
+     throw cardReadsRefusal(
+       // i18n-exempt: a refusal served only to the crewmate's model
+-      `reads names "${unknownRead}", which is not a read a card may use: name only ${PANEL_READ_NAMES.join(", ")}, and emit it again.`,
++      `reads names "${unknownRead}", which is not a read a card may use: name only ${offered.join(", ")}, and emit it again.`,
+     );
+   const views = [...new Set((sql ?? []).map((view) => view.trim()).filter(Boolean))];
+   const unknownView = views.find((view) => !isPublishedView(view));
+diff --git a/src/core/projectFiles/leftOutRules.git.test.ts b/src/core/projectFiles/leftOutRules.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8455f0e34ed8e0f6eeee30ef91a173da12978f6d
+--- /dev/null
++++ b/src/core/projectFiles/leftOutRules.git.test.ts
+@@ -0,0 +1,110 @@
++/**
++ * A host that leaves a project's own rules out: a repository that declares one
++ * starts nothing, is told no fault of it and has no line on a merge card, while
++ * its settings and its runbooks are read as ever.
++ */
++import { execFileSync } from "node:child_process";
++import { mkdirSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { Scheduler } from "@core/orchestrator/scheduler";
++import type { TypedWake } from "@core/orchestrator/wakes";
++import { ScheduleStore } from "@core/storage/scheduleStore";
++import { afterEach, describe, expect, it } from "vitest";
++import { freshDatabase } from "../../../tests/helpers/database";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { nameLeftOut } from "../leftOut";
++import { ProjectFileRules } from "./projectFileRules";
++import { projectFolderChanges, readProjectFolder } from "./readFolder";
++import { listRunbookFolders } from "./runbookFolders";
++
++const FILES = {
++  ".crew/rules/quiz-check.json": JSON.stringify({
++    name: "Quiz check",
++    when: { kind: "every", minutes: 60 },
++  }),
++  ".crew/rules/quiz-check.md": "Look whether the quizzes still open.",
++  ".crew/rules/broken.json": "{",
++  ".crew/rules/Not A Key.md": "Never read.",
++  ".crew/settings.json": JSON.stringify({ rigor: "reviewed" }),
++  ".crew/runbooks/quiz/runbook.json": JSON.stringify({ name: "Quiz", description: "Quizzes." }),
++};
++
++function repository() {
++  const dir = scratchDir("crew-left-out-rules-");
++  const git = (...args: string[]) =>
++    execFileSync(
++      "git",
++      ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
++      { encoding: "utf8" },
++    ).trim();
++  git("init", "--initial-branch=main");
++  git("commit", "--allow-empty", "-m", "init");
++  const base = git("rev-parse", "HEAD");
++  for (const [path, text] of Object.entries(FILES)) {
++    mkdirSync(dirname(join(dir, path)), { recursive: true });
++    writeFileSync(join(dir, path), text);
++  }
++  git("add", "-A");
++  git("commit", "-m", "files");
++  return { dir, base, head: git("rev-parse", "HEAD") };
++}
++
++async function readOnce({ dir, head }: { dir: string; head: string }) {
++  const db = freshDatabase();
++  const wakes: TypedWake[] = [];
++  const scheduler = new Scheduler({
++    store: new ScheduleStore(db),
++    notify: () => null,
++    broadcastEvent: () => {},
++  });
++  const reader = new ProjectFileRules({
++    scheduler,
++    repositories: () => [{ id: "quizlab", name: "QuizLab", path: dir }],
++    projectOf: () => undefined,
++    head: async () => head,
++    captainMerges: () => [],
++    notify: (wake) => wakes.push(wake),
++    now: () => Date.parse("2026-12-01T12:00:00Z"),
++    zone: () => "Europe/Madrid",
++  });
++  await reader.read("quizlab", { fetch: false });
++  const read = {
++    rules: scheduler.fileRules().map((record) => record.source?.key),
++    listed: scheduler.list().length,
++    faults: reader.faults().flatMap(({ faults }) => faults.map(({ path }) => path)),
++    wakes: wakes.length,
++  };
++  db.close();
++  return read;
++}
++
++describe("a project's own rules", () => {
++  afterEach(() => nameLeftOut(undefined));
++
++  it("are read, faults too, while the host leaves nothing out", async () => {
++    const read = await readOnce(repository());
++    expect(read.rules).toEqual(["quiz-check"]);
++    expect(read.faults).toContain(".crew/rules/broken.json");
++    expect(read.wakes).toBe(1);
++  });
++
++  it("start nothing and show no fault once the host leaves them out", async () => {
++    const repo = repository();
++    nameLeftOut({ projectFiles: ["rules"] });
++    expect(await readOnce(repo)).toEqual({ rules: [], listed: 0, faults: [], wakes: 0 });
++    expect([...(await readProjectFolder(repo.dir, repo.head)).keys()]).toEqual([
++      ".crew/settings.json",
++    ]);
++    const { projectFiles, projectSettings } = await projectFolderChanges(
++      repo.dir,
++      repo.base,
++      repo.head,
++    );
++    expect(projectFiles?.map(({ path }) => path)).toEqual([
++      ".crew/runbooks/quiz/runbook.json",
++      ".crew/settings.json",
++    ]);
++    expect(projectSettings).toHaveLength(1);
++    expect([...(await listRunbookFolders(repo.dir, repo.head)).trees.keys()]).toEqual(["quiz"]);
++  });
++});
+diff --git a/src/core/projectFiles/readFolder.ts b/src/core/projectFiles/readFolder.ts
+index b6e75dfd6ed309148fda33aa05861f95d6e1b2d3..2334d450352880cc5af68b99bc175c4be35d6db6 100644
+--- a/src/core/projectFiles/readFolder.ts
++++ b/src/core/projectFiles/readFolder.ts
+@@ -11,8 +11,15 @@ import {
+   runbookFolderOf,
+   settingsOf,
+ } from "@shared/projectFiles";
++import { isOffered } from "../leftOut";
+ import { git } from "../workspace/git";
+ 
++/** Whether the host takes in this file of a project's `.crew` folder. */
++function takesIn(path: string): boolean {
++  const [name = ""] = path.slice(PROJECT_FOLDER.length + 1).split("/");
++  return isOffered("projectFiles", name);
++}
++
+ /**
+  * A repository's `.crew` folder as committed at one version
+  * (docs/project-files.md, "Reading the files"): every file under it by
+@@ -36,6 +43,7 @@ export async function readProjectFolder(
+     const tab = entry.indexOf("\t");
+     const [, type, object, size] = entry.slice(0, tab).trim().split(/\s+/);
+     const path = entry.slice(tab + 1);
++    if (!takesIn(path)) continue;
+     // A runbook's or panel's folder is read whole as its own (`runbookFolders.ts`), within the installer's bounds.
+     if (runbookFolderOf(path) !== undefined || panelFolderOf(path) !== undefined) continue;
+     if (type !== "blob" || !object) {
+@@ -118,7 +126,7 @@ export async function projectFileChanges(
+   for (let at = 0; at + 1 < parts.length && changes.length < PROJECT_FILE_CHANGES_KEPT; at += 2) {
+     const status = parts[at];
+     const path = parts[at + 1];
+-    if (!status || !path) continue;
++    if (!status || !path || !takesIn(path)) continue;
+     changes.push({ path, change: status === "A" ? "add" : status === "D" ? "remove" : "edit" });
+   }
+   return changes;
+diff --git a/src/core/runbooks/runbooks.ts b/src/core/runbooks/runbooks.ts
+index be494fc7528f770ae21a65523003e876bba1a527..e7f8e95101c95399eaf83bf530add59a6256ce07 100644
+--- a/src/core/runbooks/runbooks.ts
++++ b/src/core/runbooks/runbooks.ts
+@@ -39,6 +39,7 @@ import {
+   type ServedRunbook,
+ } from "../../shared/runbooks";
+ import { renderAppToolMentions } from "../axi/appToolWords";
++import { offeredNames } from "../leftOut";
+ import type { ProjectRunbooks } from "../projectFiles/projectRunbooks";
+ import { skillFolders } from "../session/projectResources";
+ import type { SettingsStore } from "../storage/settingsStore";
+@@ -233,7 +234,7 @@ export class Runbooks {
+      */
+     private readonly blocked: (computer?: ManagedPolicy) => ReadonlySet<string> = () => new Set(),
+   ) {
+-    this.bundled = readdirSync(root)
++    this.bundled = offeredNames("runbooks", readdirSync(root))
+       .sort()
+       .map((name) => {
+         const dir = join(root, name);
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index e79a7708011506775b1073299cd66bb95360fc23..4e0c4ddc424deb839081e9c2fc0956294a247b18 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -41,6 +41,7 @@ import type {
+ import type { GenerateImageInput } from "../image/imageService";
+ import type { TaskIntegrations } from "../integrations";
+ import type { RecordInput } from "../knowledge/writes";
++import { offeredTools } from "../leftOut";
+ import type { PanelCaptureResult, PanelPlaceResult } from "../personal/personalExtensions";
+ import type { MediaProbe, TypefaceProbe } from "../pi/cardImages";
+ import type { SecretsCatalog, UseComputer } from "../secrets/requests";
+@@ -891,7 +892,7 @@ export function bindTools(
+   tools: readonly CrewmateTool[],
+   delegate: CrewmateToolDelegate,
+ ): BoundTool[] {
+-  return tools.flatMap((tool) => tool.bind(delegate) ?? []);
++  return offeredTools(tools.flatMap((tool) => tool.bind(delegate) ?? []));
+ }
+ 
+ /** An entry whose callbacks the caller always supplies. */
+diff --git a/src/crewHost/leftOut.test.ts b/src/crewHost/leftOut.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d66e537c421d262bae3fc21c9968c0a52227578
+--- /dev/null
++++ b/src/crewHost/leftOut.test.ts
+@@ -0,0 +1,172 @@
++/**
++ * What Crew's agents are given, whole, in every state that changes it: no text
++ * names a tool, a command or a screen that isn't there (`src/engine/leftOut.ts`).
++ */
++
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { afterEach, beforeEach, describe, expect, it } from "vitest";
++import { LEFT_OUT } from "../../../src/engine/leftOut";
++import {
++  type CrewState,
++  PUT_OFF,
++  type Served,
++  servedCrewmate,
++  servedFirstmate,
++  servedRunbooks,
++} from "../../tests/helpers/crewAgents";
++import { fakeClockEachTest } from "../../tests/helpers/firstmateHarness";
++import { APP_TOOL_COMMANDS } from "../core/axi/appToolRegistry";
++import { SEAT_COMMANDS } from "../core/axi/seatRegistry";
++import { nameLeftOut } from "../core/leftOut";
++import { FIRSTMATE_TOOLS } from "../core/session/tools";
++
++/** Another agent's, or of another kind of task, which a text may name all the same. */
++const OF_OTHERS = {
++  "first mate": {
++    check_change: "What the first mate reads of a crewmate's checks.",
++    revise_required_action: "The crewmate's own way to do what update_task does here.",
++    github_read: "What the crewmate it starts looks with.",
++    start_program: "What it has a crewmate use.",
++  },
++  crewmate: {
++    update_task: "What the first mate sets of a task.",
++    app_change: "What the first mate does with a finding.",
++    // Said for every task, and served to one that opens a pull request.
++    open_change: "Of a task with a pull request.",
++    check_change: "Of a task with a pull request.",
++    prepare_change: "Of a task with a pull request.",
++    show_merge_card: "Of a task with a change.",
++    read_workflow: "Of a task with a pull request.",
++    "pomade-crew-change": "Of a task with a pull request.",
++  },
++  "a runbook": {},
++} as const;
++
++const CREW_STATES: CrewState[] = [
++  { name: "a local fix", shape: { kind: "fix" } },
++  {
++    name: "careful by pull request",
++    shape: { kind: "implement", rigor_ask: "reviewed" },
++    delivery: "direct-pr",
++  },
++  { name: "a quick chore", shape: { kind: "chore", rigor_ask: "quick" }, delivery: "direct-pr" },
++  { name: "a plan", shape: { kind: "plan" }, readOnly: true },
++  { name: "a look at what is there", shape: { kind: "retrieval" }, readOnly: true },
++  { name: "a reproduction", shape: { kind: "reproduce" }, readOnly: true },
++  { name: "research", shape: { kind: "research" }, readOnly: true },
++  { name: "a reader of strangers' words", shape: { unsafe_data_reader: true }, readOnly: true },
++  { name: "a project without git", shape: { in_folder: true }, plain: true },
++  { name: "a review", reviewer: true, delivery: "direct-pr" },
++  { name: "without a project", alone: true },
++];
++
++const SCREENS =
++  /\bSettings (?:→|->|>)|\b(?:in|from|under|of|Open|Reopen) Settings\b|\bsettings > |<emote>|\bpersonal (?:workspace|project)\b|personal_ui|\b(?:side|custom|captain's|own|a|subject) panels?\b|\bthe rails?\b|\bon a call\b|\bSecrets'|\bintegration's\b|\b[Aa]n automation\b|\b[Aa]utomations\b|\bautomation (?:rule|run|card|id)\b|\bAutomation\b|\bcontext schedule\b|\b[Ss]aved (?:knowledge|sources?)\b|\bknowledge (?:tool|search|record)\b|\bself-source\b|\bself-map\b|github\.com\/infinitary-labs/;
++
++const TOOL_NAMES = [
++  ...FIRSTMATE_TOOLS.map(({ name }) => name),
++  ...APP_TOOL_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
++  ...SEAT_COMMANDS.flatMap(({ verbs }) => verbs.map(({ tool }) => tool)),
++].filter((name) => name.includes("_") || name === "personalize");
++
++/** The left-out actions and reads whose names are no words of a sentence. */
++const LEFT_OUT_NAMES = new Set(
++  [...LEFT_OUT.actions, ...LEFT_OUT.reads].filter((name) => /[.-]/.test(name)),
++);
++
++/** Every tool, command, and left-out action and read that `text` names. */
++function namedIn(text: string): Set<string> {
++  const words = text.match(/\bpomade-crew-[a-z]+\b|\b[a-z]+(?:_[a-z]+)+\b|\bpersonalize\b/g) ?? [];
++  const catalog = text.match(/(?<![\w-])(?:[a-z]+-)+[a-z]+(?![\w-])|\b[a-z]+\.[a-z-]+\b/g) ?? [];
++  const leftOut = catalog.filter((name) => LEFT_OUT_NAMES.has(name));
++  return new Set([...leftOut, ...words.filter((word) => word.startsWith("pomade-crew-") || TOOL_NAMES.includes(word))]);
++}
++
++/** The commands that carry these tools. */
++function commandsOf(tools: readonly string[]): string[] {
++  const carried = [
++    ...APP_TOOL_COMMANDS.filter(({ verbs }) => verbs.some(({ tool }) => tools.includes(tool))),
++    ...SEAT_COMMANDS,
++  ];
++  return carried.map(({ command }) => command);
++}
++
++fakeClockEachTest();
++beforeEach(() => nameLeftOut(LEFT_OUT));
++afterEach(() => nameLeftOut(undefined));
++
++function wrongIn({ who, texts, tools, commands }: Served): string[] {
++  const has = new Set([...tools, ...commands, ...commandsOf(tools)]);
++  const others = Object.entries(OF_OTHERS).find(([role]) => who.startsWith(role))?.[1] ?? {};
++  return Object.entries(texts).flatMap(([where, text]) => {
++    const names = [...namedIn(text)].filter(
++      (name) => !has.has(name) && !(name in others),
++    );
++    const screen = text.match(SCREENS);
++    return [
++      ...names.map((name) => `${who}, ${where}: names ${name}`),
++      ...(screen?.index === undefined
++        ? []
++        : [`${who}, ${where}: …${text.slice(Math.max(0, screen.index - 80), screen.index + 80)}…`]),
++    ];
++  });
++}
++
++/** The left-out parts of its context that a first mate is sent all the same. */
++const partsOf = ({ texts }: Served) =>
++  LEFT_OUT.context.filter((name) => new RegExp(`^\\s*${name}\\b.*:`, "m").test(texts.turn ?? ""));
++
++const DUMP = join(__dirname, "../../test-results/served");
++/** Each agent's texts as files, to read what it is told. */
++const dump = (served: Served) => {
++  mkdirSync(DUMP, { recursive: true });
++  writeFileSync(
++    join(DUMP, `${served.who.replace(/[ ,']+/g, "-")}.txt`),
++    `${Object.entries(served.texts)
++      .map(([k, v]) => `##### ${k}\n${v}`)
++      .join("\n")}\nTOOLS ${served.tools.join(" ")}`,
++  );
++};
++
++describe.each([false, true])("with commands: %s", (commands) => {
++  it("the first mate reads of nothing it doesn't have", async () => {
++    const served = await servedFirstmate(commands);
++    dump(served);
++    expect(partsOf(served)).toEqual([]);
++    expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
++    expect(served.tools).toEqual(expect.arrayContaining(["read_project_file", "search_project"]));
++    expect(wrongIn(served)).toEqual([]);
++  });
++
++  it.each(CREW_STATES)("a crewmate on $name reads of nothing it doesn't have", async (state) => {
++    const served = await servedCrewmate({ ...state, commands });
++    dump(served);
++    expect(served.tools.filter((name) => LEFT_OUT.tools.includes(name))).toEqual([]);
++    expect(wrongIn(served)).toEqual([]);
++    expect(Object.values(served.texts).join("\n")).not.toMatch(/--start <|--start '|--within/);
++  });
++});
++
++it("a crewmate has pages of its own, and reads what they can't do", async () => {
++  const served = await servedCrewmate({ name: "a fix", shape: { kind: "fix" } });
++  expect(served.commands).toContain("pomade-crew-browser");
++  expect(served.texts.prompt).toContain("`pomade-crew-browser`");
++  expect(served.texts["browser help"]).toContain("Google refuses a sign-in");
++});
++
++it("the first mate here has something of each left-out part to be sent", async () => {
++  nameLeftOut(undefined);
++  const served = await servedFirstmate(false);
++  // Nothing is connected here.
++  expect(partsOf(served)).toEqual(LEFT_OUT.context.filter((name) => name !== "integrations"));
++  expect(served.texts.turn).toContain(PUT_OFF.prompt);
++});
++
++it("the runbooks name nothing that is left out", () => {
++  const texts = servedRunbooks();
++  dump({ who: "runbooks", texts, tools: [], commands: [] });
++  const tools = TOOL_NAMES.filter((name) => !LEFT_OUT.tools.includes(name));
++  const commands = ["load", "stops"].map((name) => `pomade-crew-${name}`);
++  expect(wrongIn({ who: "a runbook", texts, tools, commands })).toEqual([]);
++});
+diff --git a/tests/helpers/crewAgents.ts b/tests/helpers/crewAgents.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec89d79265b11296b599fdebf0ea09893306da59
+--- /dev/null
++++ b/tests/helpers/crewAgents.ts
+@@ -0,0 +1,312 @@
++import { readdirSync, readFileSync } from "node:fs";
++import { join } from "node:path";
++import { ACTIONS, type ActionName } from "@shared/actions";
++import { vi } from "vitest";
++import { runTaskAxiCli } from "../../src/core/axi/cli";
++import { type BridgeToolSpec, appToolAxi } from "../../src/core/axi/appToolCommands";
++import { APP_TOOL_COMMANDS, isBridgedAppTool } from "../../src/core/axi/appToolRegistry";
++import { withAppToolWords } from "../../src/core/axi/appToolWords";
++import { browserAxi } from "../../src/core/axi/browserCommands";
++import { offeredNames } from "../../src/core/leftOut";
++import { IntegrationSettingsStore, IntegrationsService } from "../../src/core/integrations";
++import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
++import type { Scheduler } from "../../src/core/orchestrator/scheduler";
++import { appReadList } from "../../src/core/pi/appReads";
++import type { ModelRuntime } from "../../src/core/pi/types";
++import { ShellPreferencesService } from "../../src/core/preferences/shellPreferences";
++import { FIRSTMATE_GUIDES } from "../../src/core/prompts/firstmateGuides";
++import type { SessionBinding, SessionSpec } from "../../src/core/session/session";
++import type { BoundTool } from "../../src/core/session/tools";
++import { InboxStore } from "../../src/core/storage/inboxStore";
++import { SettingsStore } from "../../src/core/storage/settingsStore";
++import type { HostProjects } from "../../src/core/workspace/hostProjects";
++import type { RepoRegistry } from "../../src/core/workspace/repoRegistry";
++import { seedProject } from "../../src/core/workspace/seedProject";
++import {
++  bundledRunbooks,
++  fakeCrewmate,
++  intentOf,
++  type SetupExtras,
++  setup as crewSetup,
++} from "./crewHarness";
++import { createTrackedAgent, fakeSession, seatFactory } from "./firstmateHarness";
++import { toolsCrew } from "./firstmateTools";
++import { scratchDir } from "./scratchDirs";
++
++/** What one agent is given: every text it reads, by where it stands, and the names of what it can call. */
++export type Served = { who: string; texts: Record<string, string>; tools: string[]; commands: string[] };
++
++const toolText = ({ name, description, parameters }: BoundTool) =>
++  `${name}\n${description}\n${JSON.stringify(parameters)}`;
++
++const allFiles = (dir: string): string[] =>
++  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
++    entry.isDirectory() ? allFiles(join(dir, entry.name)) : [join(dir, entry.name)],
++  );
++
++/** Every word a crewmate's app commands answer `--help` with. */
++async function commandHelp(tools: readonly BoundTool[]): Promise<string> {
++  const specs = tools
++    .filter(({ name }) => isBridgedAppTool(name))
++    .map(({ name, description, parameters }) => ({ name, description, parameters })) as unknown as BridgeToolSpec[];
++  let out = "";
++  const before = process.exitCode;
++  for (const { command, verbs } of APP_TOOL_COMMANDS)
++    for (const { verb, tool } of verbs) {
++      if (!specs.some(({ name }) => name === tool)) continue;
++      const axi = appToolAxi(command, specs, "0.0.0", async () => {
++        throw new Error("help asks nobody");
++      });
++      await runTaskAxiCli(axi, [verb, "--help", "--full"], { write: (chunk) => void (out += chunk) });
++    }
++  process.exitCode = before;
++  return out;
++}
++
++/** The same of the command that a crewmate's pages are used with. */
++async function browserHelp(): Promise<string> {
++  let out = "";
++  const before = process.exitCode;
++  const axi = browserAxi("0.0.0", async () => {
++    throw new Error("help asks nobody");
++  });
++  for (const words of [[], ...Object.keys(axi.commands).map((name) => [name])])
++    await runTaskAxiCli(axi, [...words, "--help"], { write: (chunk) => void (out += chunk) });
++  process.exitCode = before;
++  return out;
++}
++
++/** The first mate as the core serves it, with every side of the host there that Crew has. */
++export async function servedFirstmate(commands: boolean): Promise<Served> {
++  const { paths, db, repos, supervisor, tasks } = toolsCrew();
++  // Crew has the list of projects, so the first mate reads their files itself.
++  vi.spyOn(repos, "hostProjects", "get").mockReturnValue({
++    closed: () => undefined,
++    words: { setup: "Propose a project.", fixed: "The list of projects is Pomade's." },
++  } as unknown as HostProjects);
++  const settings = new SettingsStore(db);
++  settings.setFirstRun({ ...settings.getFirstRun(), greetingState: "stage" });
++  const knowledge = new KnowledgeService({
++    projects: { get: (id) => repos.get(id), list: () => repos.list() },
++  });
++  await knowledge.record(
++    { kind: "crewmate", taskId: "t1", repoId: "" },
++    {
++      action: "publish",
++      requestId: "home",
++      kind: "concept",
++      lane: "personal",
++      title: "Where Nora lives",
++      explanation: "Nora lives in Lisbon.",
++    },
++  );
++  const session = fakeSession();
++  const specs: SessionSpec[] = [];
++  const agent = createTrackedAgent({
++    paths,
++    inbox: new InboxStore(db),
++    settings,
++    ...(commands ? { appToolCommands: () => true } : {}),
++    modelRuntime: {} as ModelRuntime,
++    availableModels: () => [{ provider: "fm-mock", id: "mock-1" }],
++    quotaModels: () => undefined,
++    quotaLine: () => "",
++    repos,
++    supervisor,
++    tasks,
++    knowledge,
++    runbooks: bundledRunbooks(),
++    scheduler: { list: () => [PUT_OFF], rules: () => [PUT_OFF] } as unknown as Scheduler,
++    supervisionLog: () => [],
++    flagMissedEscalation: ({ taskId }) => ({ status: "no-outcome", taskId }),
++    flagDuplicate: (input) => supervisor.flagDuplicate(input),
++    broadcastEvent: () => {},
++    selfSourceDir: join(paths.userData, "self-source"),
++    // What the core gives it all the same, and Crew leaves out.
++    integrations: new IntegrationsService({
++      bindings: [],
++      store: new IntegrationSettingsStore(paths.integrationsDir),
++    }),
++    secretAsks: {
++      ask: async (input) => ({ ask: input.id, state: "waiting" }),
++      cancel: () => false,
++    },
++    sayOnCall: () => ({ text: "" }) as never,
++    personalize: {
++      preferences: new ShellPreferencesService(settings, () => {}),
++      personal: () => ({ extensions: [] }),
++      removePersonal: async () => ({ removed: false, committed: false }),
++      uninstallPlugin: async () => ({ removed: false }),
++      personalWorkspaceDir: join(paths.userData, "fleet", "personal"),
++      gates: () => ({ knowledge: true }),
++    },
++    installPlugin: async () => "",
++    seats: {
++      pi: seatFactory("pi", async (spec) => {
++        specs.push(spec);
++        return session;
++      }),
++    },
++  });
++  void agent.converse({ text: "How is the import going?", projectFilter: "all" });
++  await vi.waitFor(() => {
++    if (session.prompts.length === 0) throw new Error("not asked yet");
++  });
++  const spec = specs[0] as SessionSpec;
++  const texts: Record<string, string> = {
++    prompt: spec.instructions.base,
++    served: spec.instructions.served?.text ?? "",
++    turn: session.prompts.join("\n"),
++  };
++  for (const tool of spec.tools) texts[`tool ${tool.name}`] = toolText(tool);
++  withAppToolWords("tools", () => {
++    for (const [name, guide] of Object.entries(FIRSTMATE_GUIDES)) texts[`guide ${name}`] = guide;
++    texts.reads = appReadList();
++    for (const name of offeredNames("actions", Object.keys(ACTIONS) as ActionName[])) {
++      const action = ACTIONS[name];
++      texts[`action ${name}`] = `${action.lineOn?.("darwin") ?? action.line}\n${JSON.stringify(action.value.toJSONSchema())}`;
++    }
++  });
++  // The one tool that carries its commands names each by the tool behind it.
++  const tools = commands ? (await servedFirstmate(false)).tools : spec.tools.map(({ name }) => name);
++  return { who: `first mate with ${commands ? "commands" : "tools"}`, texts, tools, commands: [] };
++}
++
++/** The files of the built-in runbooks the host offers, as their readers open them. */
++export function servedRunbooks(): Record<string, string> {
++  const root = join(__dirname, "../../resources/runbooks");
++  return Object.fromEntries(
++    offeredNames("runbooks", readdirSync(root))
++      .flatMap((name) => allFiles(join(root, name)))
++      .filter((file) => /\.(md|json)$/.test(file) && !file.includes("generated"))
++      .map((file) => [`runbook ${file.slice(root.length + 1)}`, readFileSync(file, "utf8")]),
++  );
++}
++
++/** The rule a card's Not until makes, which the engine keeps for itself. */
++export const PUT_OFF = {
++  id: "put-off",
++  spec: { kind: "every", minutes: 60 },
++  prompt: "Bring the quiz card back.",
++  nextFire: 1,
++  createdAt: 1,
++  state: "enabled",
++  revision: 1,
++};
++
++export type CrewState = {
++  name: string;
++  shape?: Record<string, unknown>;
++  delivery?: "local-only" | "direct-pr" | "queue-pr";
++  /** Without a project of its own. */
++  alone?: true;
++  readOnly?: true;
++  /** The project's folder has no git. */
++  plain?: true;
++  /** The reviewer of the task, not its builder. */
++  reviewer?: true;
++  commands?: boolean;
++  extras?: Partial<SetupExtras>;
++};
++
++/** Pages that nobody opens here. */
++const noPages = {
++  forTask: () => ({}),
++  fact: () => undefined,
++  withCaptain: () => false,
++};
++
++const unreached = {
++  list: async () => [],
++  show: async () => ({ refused: true, text: "" }),
++  call: async () => ({ text: "" }),
++};
++
++/** One crewmate, from its commission to its first turn. */
++export async function servedCrewmate(state: CrewState): Promise<Served> {
++  const builder = fakeCrewmate();
++  const crewmate = state.reviewer ? fakeCrewmate() : builder;
++  const shell = { env: {}, path: [] };
++  const h = crewSetup(builder, {
++    crewmates: [crewmate],
++    alsoServes: ["claude"],
++    bind: async (accountId: string | null): Promise<SessionBinding> => ({
++      backend: "claude",
++      accountId: accountId ?? "acct",
++    }),
++    taskCommands: { grant: () => shell, grantAppTools: () => shell },
++    appToolCommands: () => state.commands === true,
++    runbooks: bundledRunbooks(),
++    githubRead: async () => "",
++    githubWrite: async () => "",
++    webRead: async () => "",
++    openChange: async () => "",
++    prepareChange: async () => "",
++    mergeCardSteps: async () => undefined,
++    checkChange: async () => "",
++    readWorkflow: async () => "",
++    downloadArtifact: async () => "",
++    knowledge: (repos: RepoRegistry) =>
++      new KnowledgeService({
++        projects: { get: (id) => repos.get(id), list: () => repos.list() },
++      }),
++    programProcess: {
++      spawn: () => {
++        throw new Error("no program is started here");
++      },
++    },
++    browsers: noPages,
++    // What the core always gives a crewmate, and Crew leaves out (`leftOut`).
++    integrations: { forTask: () => unreached, forReader: () => unreached },
++    ...(state.plain
++      ? {
++          folders: {
++            withoutGit: async () => "This folder has no git.",
++            closed: async () => undefined,
++            takenBy: async () => undefined,
++          },
++        }
++      : {}),
++    ...state.extras,
++  } as unknown as SetupExtras);
++  if (!state.alone)
++    seedProject(h.db, {
++      id: "quizlab",
++      name: "QuizLab",
++      path: scratchDir("crew-agents-"),
++      origin: "https://github.com/nora/quizlab.git",
++      delivery: state.delivery ?? "local-only",
++    });
++  const built = await h.supervisor.intake.commission({
++    title: "Keep the answers",
++    intent: { ...intentOf("a saved quiz loses its answers"), ...(state.readOnly ? { constraints: [{ kind: "read-only" as const }] } : {}) },
++    ...(state.alone ? {} : { repoId: "quizlab" }),
++    ...(state.shape ? { shape: state.shape } : {}),
++  } as Parameters<typeof h.supervisor.intake.commission>[0]);
++  await vi.waitFor(() => {
++    if (builder.promptCalls.length === 0) throw new Error("not asked yet");
++  });
++  if (state.reviewer) {
++    vi.mocked(h.workspace.branchHead).mockResolvedValue("0123456789abcdef0123456789abcdef01234567");
++    await h.supervisor.intake.commission({
++      title: "Review it",
++      intent: intentOf("read the change before it merges"),
++      shape: { review_of: built.taskId },
++    } as Parameters<typeof h.supervisor.intake.commission>[0]);
++    await vi.waitFor(() => {
++      if (crewmate.promptCalls.length === 0) throw new Error("the reviewer is not asked yet");
++    });
++  }
++  const spec = h.sessionSpecs.at(-1) as SessionSpec;
++  const appTools = spec.appCommands ?? [];
++  const texts: Record<string, string> = { prompt: spec.instructions.base, brief: crewmate.promptCalls.join("\n"), help: await commandHelp(appTools) };
++  for (const tool of spec.tools) texts[`tool ${tool.name}`] = toolText(tool);
++  const hasPages = h.specs.at(-1)?.browser !== undefined;
++  if (hasPages) texts["browser help"] = await browserHelp();
++  return {
++    who: `crewmate, ${state.name}, ${state.commands ? "commands" : "tools"}`,
++    texts,
++    tools: [...spec.tools, ...appTools].map(({ name }) => name),
++    commands: hasPages ? ["pomade-crew-browser"] : [],
++  };
++}

@@ -8,6 +8,7 @@ import { runAntigravityMultiAccount, runComingSoonProviders } from "@shared/prov
 import type { ComputerSignIns } from "@shared/signIns";
 import { startHomeAccountCards } from "./accounts/homeAccountCards";
 import { startHomeAccountUpkeep } from "./accounts/homeAccountUpkeep";
+import { sharedWithHost } from "./accounts/hostAccount";
 import { initAttachmentsDir } from "./attachments";
 import { afterDueTimers, recoverAtBoot, tellFirstmateJobEnd } from "./bootRecovery";
 import { startHomeBrowsers } from "./browser/homeBrowsers";
@@ -61,10 +62,12 @@ import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import { Flagship } from "./orchestrator/flagship";
 import { startHomeAutomation } from "./orchestrator/homeAutomation";
 import { startHomeChangeDelivery } from "./orchestrator/homeChangeDelivery";
+import { followPlaces } from "./orchestrator/crewPlaces";
 import { startHomeCrew } from "./orchestrator/homeCrew";
 import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
 import { LocalOrchestratorService } from "./orchestrator/localOrchestrator";
 import { OfferAnswers } from "./orchestrator/offerAnswers";
+import { followOutside } from "./orchestrator/outsideWaits";
 import { printSlowPass, Ticker, tickPeriodFor } from "./orchestrator/ticker";
 import type { TypedWake } from "./orchestrator/wakes";
 import { initOverflowDir } from "./overflow";
@@ -169,7 +172,7 @@ export async function createServices(
   } = {},
 ): Promise<CoreServices> {
   const startTimings = new StartTimings();
-  const paths = appPathsFor(host.app.userDataDir);
+  const paths = appPathsFor(host.app.userDataDir, host.app.workingCopiesDir);
   // Refuse before account warming, shell probes, counters or any service writes.
   assertSavedDataCompatible(paths.userData);
   startTimings.mark("saved-data-check");
@@ -273,6 +276,8 @@ export async function createServices(
     () => tasks,
     () => repos,
     host.landing,
+    host.clearing,
+    host.pushes,
   );
   const {
     settings,
@@ -290,6 +295,7 @@ export async function createServices(
     policy,
     knownHosts,
     startTimings,
+    ...(host.projects ? { hostProjects: host.projects } : {}),
   });
   // The app's own sign-ins and forges where projects live (docs/forge.md).
   // The wait before an act that cannot be taken back, which the copies on
@@ -306,7 +312,7 @@ export async function createServices(
   });
   startTimings.mark("forges");
   const forgeSignIns = forges.signIns;
-  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns);
+  const gitRoute = await openHomeProjectGit(host.app, paths, forgeSignIns, host.pushes);
   const forgeFor = forges.forgeFor;
   knownForgeHosts = () => forgeSignIns.knownHosts();
   // The host's one clock and one interval (P5, docs/architecture.md §17):
@@ -497,7 +503,7 @@ export async function createServices(
     accountsDir: paths.accountsDir,
   });
   const quotaCatalogModels = homeQuota.catalogModels;
-  const { recordClaudeRateLimit, noteCutOff } = homeQuota;
+  const { recordClaudeRateLimit, noteCutOff } = sharedWithHost(homeQuota, host.account);
   const savedQuota = quota.latest();
   if (savedQuota) placedWork.observe("home", savedQuota);
   // The crew's run-out card, once per spent allowance of an account (docs/quota.md
@@ -518,6 +524,7 @@ export async function createServices(
     pick: () => settings.getCrewApprovalMode(),
   });
   const homeRouting = startHomeRouting({
+    host: host.routing,
     onSpentAt: (piProviders, deviceId) => onSpentAt(piProviders, deviceId),
     onCreditsAt: (piProviders, deviceId) => onCreditsAt(piProviders, deviceId),
     servedStarters: own.servedStarters,
@@ -808,6 +815,7 @@ export async function createServices(
     host,
     paths,
     tasks,
+    repos,
     workDevices,
     devices,
     taskFacts,
@@ -971,6 +979,7 @@ export async function createServices(
     selectors: homeRouting.selectors,
     recordReader,
     noteCutOff,
+    pushed: homeQuota.pushed,
     costLimitStore,
     recordUsage,
     usageStore,
@@ -1496,7 +1505,7 @@ export async function createServices(
     supervisor,
     deviceSetup,
     syncClaudeCards,
-    syncSignInAgain,
+    syncSignInAgain: host.account ? () => {} : syncSignInAgain,
     claudeCards,
     ticker,
     quota,
@@ -1521,9 +1530,15 @@ export async function createServices(
     broadcastEvent,
     offerAnswers,
   });
+  followOutside(host, {
+    tasks,
+    notify: (wake, origin, taskId) => firstmate.notifyOp(wake, origin, taskId),
+    sweep: () => void supervisor.watch.sweepGates(ticker.now()),
+  });
+  followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));
   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
   savedResets = credits.savedResets;
-  onSpentAt = credits.onSpentAt;
+  if (!host.account) onSpentAt = credits.onSpentAt;
   onCreditsAt = credits.onCreditsAt;
   savedResetsSpent = credits.savedResetsSpent;
   onDeviceCredits = credits.onDeviceCredits;

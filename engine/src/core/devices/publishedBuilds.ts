@@ -27,7 +27,7 @@ import { LINUX_APP_FILE } from "./farSystems";
  * universal zip, a Windows x64 app zip, or Linux's AppImage or Ubuntu
  * package on x64 or arm64, from this version's release on the public tap.
  * Its SHA-256 is the one the tap's builds file names for this
- * version (`crew-builds.json`), written after the release fetched
+ * version (`infinitary-builds.json`), written after the release fetched
  * every file back and checked it; a version the file no longer names is
  * checked against the `.sha256` its release publishes beside the file. The
  * bytes are kept only once they match, in this computer's own folder, and
@@ -101,11 +101,11 @@ const LINUX_ASSET_NAMES: Record<
 
 /** The name each kind's file has on a release (`electron-builder.yml`, `electron-builder.linux.yml`, `electron-builder.win.yml`). */
 export function publishedAssetName(version: string, want: PublishedWant): string | null {
-  if (want.kind === "zip" && want.system === "macos") return `Crew-${version}-universal.zip`;
+  if (want.kind === "zip" && want.system === "macos") return `Infinitary-${version}-universal.zip`;
   if (want.kind === "zip" && want.system === "windows" && want.chip === "x64")
-    return `Crew-${version}-windows-x64.zip`;
+    return `Infinitary-${version}-windows-x64.zip`;
   if (want.kind === "exe" && want.chip === "x64")
-    return `Crew-${version}-windows-x64-setup.exe`;
+    return `Infinitary-${version}-windows-x64-setup.exe`;
   if (
     want.system === "linux" &&
     (want.chip === "x64" || want.chip === "arm64") &&
@@ -354,7 +354,7 @@ const RELEASES_PREFIX = `https://github.com/${TAP_REPO}/releases/download/`;
 /**
  * A development run's stand-in for the public tap (docs/devices.md,
  * "Crew for another system"): the builds file and each release's files
- * read from `dir`, laid out as its builds file (`crew-builds.json`) and
+ * read from `dir`, laid out as its builds file (`infinitary-builds.json`) and
  * `<tag>/<file>`, so a test exercises every check with no network. A packaged
  * app never reads one.
  */

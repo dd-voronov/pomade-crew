@@ -50,5 +50,5 @@ export function refusedOpenWords(
     // i18n-exempt: open_change's answer, served to a crewmate, never shown to a person
     return `${refused} Your branch is already on ${place}, so pushing it again will not change this answer. Act on what ${place} said, or report this as a blocker.`;
   // i18n-exempt: open_change's answer, served to a crewmate, never shown to a person
-  return `${refused} Push your branch first (git push)${facts ? "" : " if you have not"}, then call ${appTool("open_change")} again.`;
+  return `${refused} Commit your work first, for the app to push${facts ? "" : " if you have not"}, then call ${appTool("open_change")} again.`;
 }

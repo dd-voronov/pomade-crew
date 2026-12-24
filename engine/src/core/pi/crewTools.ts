@@ -330,7 +330,10 @@ export type CrewDelegate = {
     confirm?: boolean,
     proceedWithOpen?: boolean,
     closingSentence?: string,
+    direction?: string,
   ): Promise<{ text: string; refusal?: SettleRefusal }>;
+  /** Whether a merge may name the standing direction it goes under (`NamedMerges`). */
+  mergesUnderDirections?: boolean;
   /**
    * settle_task done (INF-3169's plan, piece 2): the one close as done,
    * naming why, with the captain's words, when they ask it, passing every
@@ -371,7 +374,7 @@ export function closingSentenceMissing(mode: string): string {
 
 /** What `internal_step` means, shared by spawn_crewmate and create_task. */
 export const INTERNAL_STEP_DESCRIPTION =
-  "True when the captain did not ask for this work: a sequence step, a helper another task needs, a crewmate's request, or work you start unasked. Its drop or finish puts no note up; a merge or release still does. A step's answer goes to the next step, and once that step has started you close it with settle_task done, why answered. Omit it when the captain asked for this result - by message or card choice: that stays theirs to close. Work you file answering an automation, or a report or notice of work one led to, with no words of theirs, is marked for you; pass false only for a run's one answer to them, such as a briefing.";
+  "True when the captain did not ask for this work: a sequence step, a helper another task needs, a crewmate's request, or work you start unasked. Its drop or finish puts no note up; a merge or release still does. A step's answer goes to the next step, and once that step has started you close it with settle_task done, why answered. Omit it when the captain asked for this result - by message or card choice: that stays theirs to close.";
 
 /**
  * What `basis` means, shared by spawn_crewmate and create_task: a planned
@@ -452,10 +455,9 @@ const SHAPE_FIELD_RULES = {
   rigor_ask: "Only when the user said in words how careful to be.",
   autonomy_ask:
     "Only when the user said in words whether this task merges its green work itself (true) or asks first (false). The repository default is unchanged.",
-  runs_on_ask: "As update_task's runs_on.",
   internal_step: INTERNAL_STEP_DESCRIPTION,
   unsafe_data_reader:
-    "True only on a read-only task, given the read-only constraint, whose brief reads words strangers can write, such as its project's issues and pull requests. Its crewmate gets no shell or browser and reads only its own project (or with no repo_id an empty folder of its own), the integrations' reads the captain set to Always allow, and public web pages, each new address waiting for the captain's click once it holds something of theirs; every other call it makes waits for the captain's click. It has no folder for files, so it can never open an email's attachment or any other file an integration saves: a brief that needs one is not a reader's.",
+    "True only on a read-only task, given the read-only constraint, whose brief reads words strangers can write, such as its project's issues and pull requests. Its crewmate gets no shell or browser and reads only its own project (or with no repo_id an empty folder of its own) and public web pages, each new address waiting for the captain's click once it holds something of theirs; every other call it makes waits for the captain's click. It has no folder for files.",
   in_folder: "Operate in the project's folder; ships nothing.",
   skipped_plan_because:
     "For a direct build without a chosen basis, which sequences test parts passed. The host shows it unjudged.",
@@ -499,7 +501,6 @@ const SHAPE_FIELDS = {
   escalate_from: "string",
   rigor_ask: "string",
   autonomy_ask: "boolean",
-  runs_on_ask: "string",
   internal_step: "boolean",
   unsafe_data_reader: "boolean",
   in_folder: "boolean",
@@ -643,11 +644,11 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
     case "model":
       switch (hold.cause) {
         case "update":
-          return `Task ${taskId}'s model is on no level in Settings any more, and the computer it runs on must be updated before its conversation can leave that model, ${kept} once it is. ${seatWords(softHoldWords("model-levels", "firstmate"))} ${tail}`;
+          return `Task ${taskId}'s model is on no level any more, and the computer it runs on must be updated before its conversation can leave that model, ${kept} once it is. ${seatWords(softHoldWords("model-levels", "firstmate"))} ${tail}`;
         case "unread":
           return `Task ${taskId}'s subscriptions have not said yet which models they serve, ${kept} once they have. ${tail}`;
         default:
-          return `Task ${taskId}'s model is on no level in Settings any more and no other model there can take it, ${kept} once one can. ${seatWords(softHoldWords("model-levels", "firstmate"))} ${tail}`;
+          return `Task ${taskId}'s model is on no level any more and no other model there can take it, ${kept} once one can. ${seatWords(softHoldWords("model-levels", "firstmate"))} ${tail}`;
       }
     case "account":
       if (hold.model && hold.limit !== undefined)
@@ -667,7 +668,7 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
       // i18n-exempt: served to the first mate, never shown to a person
       return `Task ${taskId} is paused on ${hold.computer}, because the standing directions keep it off that computer now, ${kept} once they let a computer take it, read again each quarter hour. Moving it with ${seatTool("move_task")} on the captain's word also ends the pause. ${tail}`;
     case "owner":
-      return `${ownerHoldWords(taskId, hold.crashed)} Your message is kept and goes out then. ${tail}`;
+      return `${ownerHoldWords(taskId, hold)} Your message is kept and goes out then. ${tail}`;
     default:
       return `Task ${taskId} cannot take messages right now, ${kept} when it can. ${tail}`;
   }
@@ -682,9 +683,6 @@ export function createCrewTools(delegate: CrewDelegate) {
       "Pass a goal, the user's verbatim words, typed constraints and an optional delivery note;",
       "the crewmate briefs itself; do not author a brief.",
       "Pass repo_id to bind a project, or omit it for the default workspace.",
-      "Lessons and the user's own panels on the rails use personal_ui true: the",
-      "host binds the personal workspace itself (no repo_id) and the crewmate builds in place,",
-      "so name an existing surface's id in the goal for a change.",
       "Before security, codesign or any Keychain command against real keychains or a project's own signing material, ask for consent on a card; never put a secret in a command line; prefer stand-ins under a scratch HOME.",
       "Returns the task id immediately;",
       "the crewmate's results arrive later as [fm-op] messages, so end your turn.",
@@ -748,7 +746,6 @@ export function createCrewTools(delegate: CrewDelegate) {
             escalate_from: Type.Optional(Type.String()),
             rigor_ask: Type.Optional(stringEnum(["quick", "standard", "reviewed"])),
             autonomy_ask: Type.Optional(Type.Boolean()),
-            runs_on_ask: Type.Optional(Type.String()),
             internal_step: Type.Optional(Type.Boolean()),
             unsafe_data_reader: Type.Optional(Type.Boolean()),
             in_folder: Type.Optional(Type.Boolean()),
@@ -1019,6 +1016,17 @@ export function createCrewTools(delegate: CrewDelegate) {
     },
   });
 
+  // Typed as no parameter: only a host with rules for merges has it.
+  const underDirection: Record<never, never> = delegate.mergesUnderDirections
+    ? {
+        direction: Type.Optional(
+          Type.String({
+            description:
+              "For merge-pr and land where the task does not merge on its own: the id of the captain's approved standing direction that covers this merge. The app checks it and merges from the crewmate's open merge card",
+          }),
+        ),
+      }
+    : {};
   const settle = boundTool({
     name: "settle_task",
     label: "Settle task",
@@ -1068,6 +1076,7 @@ export function createCrewTools(delegate: CrewDelegate) {
         }),
       ),
       closing_sentence: Type.Optional(Type.String({ description: CLOSING_SENTENCE_DESCRIPTION })),
+      ...underDirection,
     }),
     run: async (params) => {
       const sentence = params.closing_sentence?.trim();
@@ -1086,12 +1095,14 @@ export function createCrewTools(delegate: CrewDelegate) {
         return { text, ...(refusal ? { details: { refusal } } : {}) };
       }
       if (!sentence) return { text: closingSentenceMissing(params.mode) };
+      const named = "direction" in params ? String(params.direction ?? "").trim() : "";
       const { text, refusal } = await delegate.settleTask(
         params.task_id,
         params.mode,
         params.confirm,
         params.proceed_with_open,
         sentence,
+        ...(named ? [named] : []),
       );
       return { text, ...(refusal ? { details: { refusal } } : {}) };
     },

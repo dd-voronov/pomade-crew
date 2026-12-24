@@ -4,12 +4,12 @@
 
 import type { Page } from "@playwright/test";
 import type { FakeHost } from "pomade-kit/fake-host";
-import { arrangePopups, closePopups, layoutPopups, openBesideAt, type PopupItem, popupRatioAt, type PopupRect, type PopupsModel } from "pomade-kit/protocol";
+import { arrangePopups, closePopups, emptyPopups, layoutPopups, openBesideAt, openPopups, type PopupItem, popupRatioAt, type PopupRect, type PopupsModel } from "pomade-kit/protocol";
 
 import { expose } from "./expose";
 
 type Move = { does: "close" | "project"; item: PopupItem } | { does: "unroll"; at: number } | { does: "expand"; side: "main" | "beside" } | { does: "swap" } | { does: "divide"; x: number };
-type Part = { item: PopupItem; kind: "Terminal" | "File"; title: string; text: string };
+type Part = { item: PopupItem; kind: string; title: string; text: string };
 type View = { layout: { main: PopupRect | null; beside: PopupRect | null; divider: PopupRect | null }; main: Part | null; beside: Part[]; open: number; expanded: PopupsModel["expanded"] };
 declare global {
   interface Window {
@@ -26,6 +26,15 @@ export type PopupLayer = {
   draw(id: string, key: string | undefined): Promise<void>;
 };
 
+/** Opens popups over the screen of `key`, as a call of its frame does. */
+export function openOver(fake: FakeHost, key: string, params: Parameters<typeof openPopups>[1]): void {
+  const held = fake as unknown as Held;
+  const frame = held.screenFrame(key);
+  const next = openPopups(held.popupModels.get(frame) ?? emptyPopups(), params);
+  if (!next.ok) throw new Error(next.error.message);
+  held.setPopups(frame, next.model);
+}
+
 const SESSION = `● I read the ticket and the code it names.
 
   Read  src/roster/limits.ts
@@ -39,10 +48,21 @@ const SESSION = `● I read the ticket and the code it names.
 export async function popupLayer(page: Page, fake: FakeHost, toProject: () => Promise<void>): Promise<PopupLayer> {
   const held = fake as unknown as Held;
   const keys = new Map<string, string | undefined>();
+  const pageOf = (key: string): Pick<Part, "title" | "text"> => {
+    const fact = fake.browsers.facts.find((each) => each.key === key);
+    if (!fact) return { title: "", text: "No page yet" };
+    const { project, title } = fake.browsers.headerOf(key);
+    const held = fact.state === "stopped" ? "Stopped" : fact.control === "user" ? "You have control" : fact.control === "waiting" ? "Waits for you" : "The agent has it";
+    return { title: `${project} · ${title}`, text: `${fact.url}\n\n${held}` };
+  };
   const partOf = (item: PopupItem): Part =>
     item.kind === "file"
       ? { item, kind: "File", title: item.path.slice(item.path.lastIndexOf("/") + 1), text: fake.readFile(item.path) }
-      : { item, kind: "Terminal", title: fake.agentTabs.find(({ tabId }) => tabId === item.tabId)?.title ?? "", text: SESSION };
+      : item.kind === "view"
+        ? { item, kind: item.label ?? "", title: item.title, text: "" }
+        : item.kind === "browser"
+          ? { item, kind: "Agent’s page", ...pageOf(item.key) }
+          : { item, kind: "Terminal", title: fake.agentTabs.find(({ tabId }) => tabId === item.tabId)?.title ?? "", text: SESSION };
   await expose(page, "popupMove", async (id: string, move: Move) => {
     const frame = held.screenFrame(keys.get(id));
     const model = held.popupModels.get(frame);
@@ -131,7 +151,8 @@ export async function popupLayer(page: Page, fake: FakeHost, toProject: () => Pr
             });
           });
           const body = make("div", part.kind === "Terminal" ? "pop-term" : "pop-file", part.text);
-          const made = make("section", "pop-box", head, ...("path" in part.item ? [make("div", "pop-path", part.item.path)] : []), body);
+          // The inside of a view is the app's, in the frame under this layer.
+          const made = make("section", part.item.kind === "view" ? "pop-box pop-view" : "pop-box", head, ...("path" in part.item ? [make("div", "pop-path", part.item.path)] : []), body);
           made.setAttribute("aria-label", `${part.kind} ${part.title}`);
           made.tabIndex = -1;
           made.addEventListener("keydown", ({ key }) => {
@@ -183,6 +204,9 @@ const CSS = `
 .pop-layer { position: fixed; inset: 0; z-index: 2; pointer-events: none; font: 13px/1.45 -apple-system, sans-serif; color: #1f2328; }
 .pop-col { position: absolute; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
 .pop-box { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; outline: none; box-sizing: border-box; background: #fff; border: 1px solid #c9ced6; border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
+.pop-col:has(> .pop-view) { pointer-events: none; }
+.pop-view { background: none; }
+.pop-view > .pop-head { background: #fff; pointer-events: auto; }
 .pop-head { flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 6px 8px 6px 18px; user-select: none; }
 .pop-grab { cursor: grab; }
 .pop-kind { flex: none; padding: 0 6px; border-radius: 4px; font: 11px/18px -apple-system, sans-serif; background: rgb(0 0 0 / 0.07); color: #6b7280; }
@@ -192,7 +216,7 @@ const CSS = `
 .pop-icon { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: #6b7280; font-size: 14px; line-height: 1; }
 .pop-term { flex: 1; min-height: 0; overflow: auto; padding: 12px 18px; background: #1e2127; color: #d7dae0; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; }
 .pop-file { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 18px; border-top: 1px solid #e5e7eb; white-space: pre-wrap; }
-.pop-roll { flex: none; display: flex; align-items: center; box-sizing: border-box; height: 34px; padding-right: 8px; border: 1px solid #c9ced6; border-radius: 8px; background: #fff; }
+.pop-roll { flex: none; pointer-events: auto; display: flex; align-items: center; box-sizing: border-box; height: 34px; padding-right: 8px; border: 1px solid #c9ced6; border-radius: 8px; background: #fff; }
 .pop-unroll { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 0 0 18px; border: 0; background: none; text-align: left; }
 .pop-divider { position: absolute; display: grid; place-items: center; cursor: col-resize; pointer-events: auto; }
 .pop-divider::after { content: ""; width: 3px; height: 40px; border-radius: 2px; background: #c9ced6; }

@@ -1,17 +1,19 @@
 // One card, whole. It takes the saved card and what each press does; it knows nothing of the tab around it.
 
-import { type CardAnswer, type CardFile, mergeEffectOf, type SavedCard, settleEffectOf } from "pomade-kit/cards";
+import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
-import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { type CardNote, ownWords } from "../../cards/notes";
+import { withoutCodeMarks } from "../../cards/codeMarks";
+import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
-import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine } from "../../cards/api";
+import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
 import { Button, IconButton } from "../core/Button";
 import { KindChip } from "../core/Chip";
-import { PointerIcon } from "../core/icons";
+import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
+import { withAnswer } from "./answerLine";
 import { afterMergeStrip } from "./body/afterMerge";
 import type { BodyReading } from "./body/bridge";
 import type { CardPictures } from "./body/document";
@@ -24,6 +26,8 @@ import { Conversation } from "./Conversation";
 import { type FooterButton, footerButtons } from "./footer";
 import { LeftOut, versionOf } from "./LeftOut";
 import { Linked } from "./Linked";
+import { withMarks } from "./news";
+import { NewsStrip } from "./NewsStrip";
 import { NoteBox } from "./notes/NoteBox";
 import type { CardDraft } from "./notes/unsent";
 import { sentNote, useNotes } from "./notes/useNotes";
@@ -58,6 +62,24 @@ export type CardPlace = { top: number; folded?: boolean };
 /** Undefined once it is done, else why it is not, in a sentence for the user. */
 type Refusal = string | undefined;
 
+/** What a press became that is neither the card's plain answer nor refused. */
+export type Pressed = {
+  /** The card waits on, and its buttons take the next press. */
+  stays: boolean;
+  /** For the user, on the card. */
+  words?: string;
+  /** The words and comments that were given with it are in the conversation now. */
+  sent?: boolean;
+};
+
+/** A web page the card points at. */
+export type CardPageRow = {
+  /** The page, and how it is now. */
+  line: string;
+  /** Its button; without one, the card's own buttons open the page. */
+  button?: { label: string; onPress: () => Promise<Refusal> };
+};
+
 export type CardViewProps = {
   saved: SavedCard;
   projectName: string;
@@ -76,14 +98,21 @@ export type CardViewProps = {
   landing?: CardLanding | null;
   /** The copies of private files that are kept out of what the card merges. */
   leftOut?: readonly CardLeftOut[];
+  /** Puts one of them back, or leaves it out again, at once; without it that is a choice that goes with Merge. */
+  onTurnFile?: ((file: CardLeftOut) => Promise<Refusal>) | undefined;
   /** The number of the open pull request the card's Discard closes. */
   pullRequest?: number | null;
+  /** What a card of the crew's own sessions has more. */
+  own?: OwnCard | undefined;
+  page?: CardPageRow | undefined;
+  /** Sends the session on that has not read the answer. */
+  onContinue?: () => Promise<Refusal>;
   /** What was given before, when the card was last on the screen. */
   draft?: CardDraft | undefined;
   /** After each change; undefined once there is nothing left to send. */
   onDraft?: (draft: CardDraft | undefined) => void;
   /** A button of an open card. The buttons take no other press until the card has changed. */
-  onAnswer: (answer: GivenAnswer) => Promise<Refusal>;
+  onAnswer: (answer: GivenAnswer) => Promise<Refusal | Pressed>;
   /** Words under an open card and notes on its parts, which press no button. */
   onComment: (comment: GivenComment) => Promise<Refusal>;
   agent: AgentReach;
@@ -106,18 +135,24 @@ export type CardViewProps = {
 };
 
 const NO_PICKS: [] = [];
+const NEXT_VERSION = "The next version of this card has the files as you chose. Merge that one";
 const NONE_LEFT_OUT: [] = [];
 const NO_LINKS: [] = [];
 /** The space between a name and the menu of its files, in pixels. */
 const UNDER_NAME = 4;
 const NO_NOTES: [] = [];
-/** The thread numbers its messages from 1. */
-const ANSWER_LINE = 0;
+const NO_MARKS: [] = [];
+/** The one button of a card on which nothing waits any more. */
+const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
 const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most a card's answers may weigh: Infinitary's. */
 const ANSWERS_MAX_BYTES = 64 * 1024;
 
+/** Half the width of the chart's rings, which stand in the middle of its box; the rest is room for the names of its axes. */
+const RINGS = 40;
+/** What a title keeps clear of the chart: all of its box, and in a narrow card its rings alone. */
+const CHART_ROOM = { "--chart": `${riskChartBox().width + RISK_CHART_GAP}px`, "--rings": `${riskChartBox().width / 2 + RINGS + RISK_CHART_GAP}px` } as CSSProperties;
 /** The empty band under the chart's lowest dot, which the kit's own inset also lets the body use. */
 const CHART_FOOT = 8;
 /** The space over the body's first line, which an outline of a part takes (`body/style.ts`). */
@@ -136,7 +171,11 @@ export function CardView({
   delivery,
   landing = null,
   leftOut = NONE_LEFT_OUT,
+  onTurnFile,
   pullRequest = null,
+  own,
+  page,
+  onContinue,
   draft,
   onDraft,
   onAnswer,
@@ -156,6 +195,11 @@ export function CardView({
   const { card, revision } = saved;
   const isMates = saved.owner.kind === "group";
   const open = saved.state === "open";
+  const news = own?.news ?? undefined;
+  const isEnded = news?.is === "ended";
+  const byCrew = own?.byCrew === true;
+  const newParts = own?.marks ?? NO_MARKS;
+  const bodyText = useMemo(() => withMarks(card.body, newParts), [card.body, newParts]);
   const [words, setWords] = useState(draft?.words ?? "");
   const [reading, setReading] = useState<BodyReading>({ answers: draft?.answers ?? [], unanswered: 0 });
   const [putBack, setPutBack] = useState(draft?.putBack);
@@ -175,7 +219,7 @@ export function CardView({
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
   const field = useRef<HTMLTextAreaElement>(null);
-  const lines = useMemo(() => withAnswer(thread, saved), [thread, saved]);
+  const lines = useMemo(() => withAnswer(thread, saved, own !== undefined), [thread, saved, own]);
   const waiting = open ? notes.notes.length : 0;
   const hasTalk = lines.length > 0 || waiting > 0;
   /** The conversation is a column of the card, and the card's foot is at its end. */
@@ -221,30 +265,46 @@ export function CardView({
 
   const merges = card.actions.some((action) => mergeEffectOf(action) !== undefined);
   /** What the user chose while the card waits, then what was sent. */
-  const files = open && putBack ? leftOut.map((file) => ({ ...file, back: putBack.includes(versionOf(file)) })) : leftOut;
-  const turn = (file: CardLeftOut): void => setPutBack(files.filter((each) => each.back !== (each === file)).map(versionOf));
+  const files = open && putBack && !onTurnFile ? leftOut.map((file) => ({ ...file, back: putBack.includes(versionOf(file)) })) : leftOut;
+  const turn = (file: CardLeftOut): void => {
+    if (!onTurnFile) return setPutBack(files.filter((each) => each.back !== (each === file)).map(versionOf));
+    once(async () => {
+      setRefusal(undefined);
+      setSending(true);
+      const refused = await onTurnFile(file);
+      setSending(false);
+      setRefusal(refused);
+    });
+  };
 
   const answerWith = async ({ id, label, waits }: FooterButton): Promise<void> => {
     const action = card.actions.find((each) => each.id === id);
     const drops = action !== undefined && settleEffectOf(action) !== undefined;
     if (drops && warned !== `${revision}/${id}`) {
       setWarned(`${revision}/${id}`);
+      if (own) return setRefusal(`${label} closes the task and ends its session. Its work is kept, and nothing of it gets on main. Press ${label} again to do it.`);
       const what = pullRequest === null ? "deletes the branch and its worktree" : `closes pull request #${pullRequest} without merging and deletes the branch, here and on GitHub, and its worktree`;
       return setRefusal(`${label} ${what}, with every commit that is not on main. Press ${label} again to do it.`);
     }
     setWarned(undefined);
     setRefusal(undefined);
-    const read = hasControls(card.body) ? await bodyFrame.current?.read() : NOTHING_ASKED;
+    const read = hasControls(card.body) && !isEnded ? await bodyFrame.current?.read() : NOTHING_ASKED;
     if (!read) return setRefusal("The card’s questions could not be read, so nothing was sent. Press again.");
     if (waits && read.unanswered > 0) {
       return bodyFrame.current?.showUnanswered();
     }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
-    const refused = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
+    const said = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) && !onTurnFile ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
-    if (refused === undefined) setTaken(revision);
-    else setRefusal(refused);
+    const { stays, words: told, sent }: Pressed = typeof said === "string" ? { stays: true, words: said } : (said ?? { stays: false });
+    if (sent) forgetWords();
+    if (!stays) setTaken(revision);
+    setRefusal(told);
+  };
+  const forgetWords = (): void => {
+    setWords("");
+    notes.clear();
   };
   const sendComment = async (): Promise<void> => {
     const { all } = notes;
@@ -254,8 +314,7 @@ export function CardView({
     const refused = await onComment({ words: words.trim(), notes: all.map(sentNote), revision });
     setSending(false);
     if (refused !== undefined) return setRefusal(refused);
-    setWords("");
-    notes.clear();
+    forgetWords();
     fold(false);
   };
   const once = (act: () => Promise<void>) => {
@@ -265,28 +324,56 @@ export function CardView({
   };
   const press = (button: FooterButton) => once(() => answerWith(button));
   const send = () => once(sendComment);
+  const goOn = () =>
+    once(async () => {
+      setRefusal(undefined);
+      setRefusal(await onContinue?.());
+    });
+  const openPage = () =>
+    once(async () => {
+      setRefusal(undefined);
+      setRefusal(await page?.button?.onPress());
+    });
   const openAgent = async () => {
     setRefusal(undefined);
     setRefusal(await onOpenAgent());
   };
 
   const off = open ? "Your answer is being sent" : CLOSED[saved.state];
-  const shownButtons = open ? footerButtons(card) : [];
+  const shownButtons = !open ? [] : isEnded ? [CLOSE] : footerButtons(card);
   const buttons = shownButtons.map((shown) => {
     const held = shown.waits === true && reading.unanswered > 0;
+    const action = card.actions.find((each) => each.id === shown.id);
+    /** A merge of this version would not do what the user chose about its private files. */
+    const isLate = files.some((file) => file.waits) && action !== undefined && mergeEffectOf(action) !== undefined;
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
     const button = (
-      <Button look={look} held={held} hint={done || sending ? off : held ? "Answer the card’s questions first" : shown.hint} onPress={done || sending ? undefined : () => press(shown)}>
+      <Button look={look} held={held} hint={done || sending ? off : isLate ? NEXT_VERSION : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending || isLate ? undefined : () => press(shown)}>
         {shown.label}
       </Button>
     );
     return { id: shown.id, wayOut: shown.wayOut === true, button };
   });
   const toAnswer = reading.unanswered > 0 && shownButtons.some(({ waits }) => waits) ? `${plural(reading.unanswered, "question")} to answer` : "";
+  const footNote = isEnded && words.trim() !== "" ? "Your message goes with Close" : toAnswer;
   const cue = hasTalk && !talk && <Cue last={lines.at(-1)} unsent={open ? notes.notes : NO_NOTES} isMates={isMates} onShow={() => fold(false)} />;
   const undelivered = open && delivery?.status === "waiting" && delivery.why !== "sending" ? `Not delivered yet. ${delivery.reason}` : undefined;
   const isAtWork = open && agentWorks && delivery?.status === "delivered" && lines.at(-1)?.who === "captain";
+  /** The project beside the name; a card about every group has none. */
+  const inPlace = own?.everyGroup ? "" : ` · ${projectName}`;
+  const name = byCrew ? card.meta : (popup?.name ?? card.meta);
+  /** A session of Crew's own, by its button in the head. */
+  const openSession = (press: () => void) => (
+    <span className={styles.collapses}>
+      <Button size="small" name="Open session" hint="Show the session beside the card" onPress={press}>
+        <span className={styles.sign}>
+          <SessionIcon />
+        </span>
+        <span className={styles.words}>Open session</span>
+      </Button>
+    </span>
+  );
   const charted = card.risk !== undefined;
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(charted);
@@ -317,43 +404,60 @@ export function CardView({
 
   return (
     <div className={styles.room}>
-      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={card.title}>
+      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
         <header className={styles.head}>
-          <KindChip kind={shownKind(card)} size={popup ? "medium" : "large"} />
+          {byCrew ? (
+            <span className={styles.app} title="From Crew itself">
+              <WarningIcon />
+            </span>
+          ) : (
+            <KindChip kind={isEnded ? "decision" : shownKind(card)} size={popup ? "medium" : "large"} />
+          )}
           <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
             {popup?.onOpenTask ? (
               <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
-                {popup.name} · {projectName}
+                {name}
+                {inPlace}
               </button>
             ) : (
               <span>
-                {popup?.name ?? card.meta} · {projectName}
+                {name}
+                {inPlace}
               </span>
             )}
           </span>
-          {!done && (
-            <Button
-              size="small"
-              pressed={commenting}
-              hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
-              onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
-            >
-              <PointerIcon />
-              Comment
-            </Button>
+          {!done && !isEnded && !byCrew && (
+            <span className={styles.collapses}>
+              <Button
+                size="small"
+                name="Comment"
+                pressed={commenting}
+                hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
+                onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
+              >
+                <PointerIcon />
+                <span className={styles.words}>Comment</span>
+              </Button>
+            </span>
           )}
           {popup ? (
             <>
-              <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
-                Open terminal
-              </Button>
+              {!own && (
+                <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
+                  Open terminal
+                </Button>
+              )}
+              {own?.lane && openSession(popup.onOpenTerminal)}
               {popup.tools}
             </>
           ) : (
             <>
-              <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
-                Open agent
-              </Button>
+              {!own && (
+                <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
+                  Open agent
+                </Button>
+              )}
+              {own?.lane && openSession(() => void openAgent())}
               <time className={styles.time} title={fullTime(saved.revisedAt)}>
                 {shortTime(saved.revisedAt, now)}
               </time>
@@ -365,10 +469,11 @@ export function CardView({
             {refusal}
           </p>
         )}
+        {news && <NewsStrip news={news} now={now} hint={`Sends ${saved.owner.kind === "group" ? "the first mate" : (card.meta.split(" ")[0] ?? "the crewmate")} on with your answer`} onContinue={goOn} />}
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>
-              <div ref={title} className={styles.titleRow} style={charted ? { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP } : undefined}>
+              <div ref={title} className={styles.titleRow} data-charted={charted || undefined} style={charted ? CHART_ROOM : undefined}>
                 <h1 className={styles.title}>
                   <Linked text={card.title} links={links} onOpenFile={pressFile} />
                 </h1>
@@ -379,15 +484,15 @@ export function CardView({
                 )}
               </div>
               <div ref={body} className={styles.bodyArea}>
-                <div ref={scroller} className={styles.body} data-card-body="" tabIndex={0} role="region" aria-label="Card">
+                <div ref={scroller} className={styles.body} data-bars={newParts.length > 0 || undefined} data-card-body="" tabIndex={0} role="region" aria-label="Card">
                   <div ref={content}>
                     <CardBody
                       ref={bodyFrame}
-                      title={card.title}
-                      body={card.body}
+                      title={withoutCodeMarks(card.title)}
+                      body={bodyText}
                       strip={strip}
                       inset={inset}
-                      locked={!open}
+                      locked={!open || isEnded}
                       picks={open ? undefined : ((saved.state === "answered" ? saved.answered.answers : undefined) ?? NO_PICKS)}
                       pictures={pictures}
                       links={links}
@@ -408,6 +513,19 @@ export function CardView({
                 </div>
                 <div className={styles.fade} data-more={more || undefined} />
               </div>
+              {page && (
+                <div className={`${styles.file} ${styles.page}`}>
+                  <span className={styles.fileTag}>PAGE</span>
+                  <span className={styles.pageLine} title={page.line}>
+                    {page.line}
+                  </span>
+                  {page.button && (
+                    <Button size="small" onPress={openPage}>
+                      {page.button.label}
+                    </Button>
+                  )}
+                </div>
+              )}
               {card.files?.map((file) => (
                 <div key={file.id} className={styles.file}>
                   <span className={styles.fileTag}>FILE</span>
@@ -420,7 +538,7 @@ export function CardView({
                   </Button>
                 </div>
               ))}
-              {files.length > 0 && <LeftOut files={files} landed={landing?.status === "done"} onTurn={open && merges ? (done || sending ? "off" : turn) : undefined} />}
+              {files.length > 0 && <LeftOut files={files} landed={landing?.status === "done"} later={onTurnFile !== undefined} onTurn={open && merges ? (done || sending ? "off" : turn) : undefined} />}
               {commenting && !done && (
                 <div className={styles.hint}>
                   <span>Click a part of the card, or select words in it</span>
@@ -461,7 +579,14 @@ export function CardView({
                     />
                   </>
                 )}
-                {open && (
+                {open && own && !own.replies && (
+                  <footer className={styles.onlyButtons}>
+                    {buttons.map(({ id, button }) => (
+                      <span key={id}>{button}</span>
+                    ))}
+                  </footer>
+                )}
+                {open && own?.replies !== false && (
                   <CardFoot
                     field={field}
                     above={
@@ -474,7 +599,7 @@ export function CardView({
                     onWrite={setWords}
                     off={done || sending}
                     unsent={waiting}
-                    note={toAnswer}
+                    note={footNote}
                     buttons={buttons}
                     onSend={send}
                   />
@@ -507,36 +632,29 @@ export function CardView({
   );
 }
 
-/** The words that came with an answer are the last thing said, before the comments that came with them. */
-function withAnswer(thread: readonly CardLine[], saved: SavedCard): readonly CardLine[] {
-  if (saved.state !== "answered" || !saved.answered.words) return thread;
-  const { words: text, at } = saved.answered;
-  const after = thread.findIndex((line) => line.at >= at);
-  const index = after < 0 ? thread.length : after;
-  return [...thread.slice(0, index), { number: ANSWER_LINE, who: "captain", text: ownWords(text), at }, ...thread.slice(index)];
-}
-
 const sizeWords = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 
-/** The room the chart takes from the body: from the body's top to the chart's foot, however tall the title is. */
+/** The room the chart takes from the body: as wide as beside the title, and from the body's top to the chart's foot, however tall the title is. */
 function useChartInset(charted: boolean) {
   const title = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(riskBodyInset().height);
+  const [inset, setInset] = useState(riskBodyInset);
   useLayoutEffect(() => {
     if (!charted || !title.current) return;
     const measure = () => {
       if (!title.current || !body.current) return;
-      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(getComputedStyle(title.current).paddingTop) + riskChartBox().height;
-      setHeight(Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top)));
+      const row = getComputedStyle(title.current);
+      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(row.paddingTop) + riskChartBox().height;
+      const width = parseFloat(row.paddingRight) - parseFloat(row.paddingLeft);
+      const height = Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top));
+      setInset((now) => (now.width === width && now.height === height ? now : { width, height }));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(title.current);
     return () => observer.disconnect();
   }, [charted]);
-  const { width } = riskBodyInset();
-  return { title, body, inset: charted ? { width, height } : undefined };
+  return { title, body, inset: charted ? inset : undefined };
 }
 
 /** Whether the body goes on below what is seen: then its last lines fade out. The body starts at `place` and keeps it. */

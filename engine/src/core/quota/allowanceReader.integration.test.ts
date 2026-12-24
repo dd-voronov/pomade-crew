@@ -197,7 +197,11 @@ function home(now: () => number = Date.now) {
     modelsForAccount: ({ providerId }) =>
       providerId === "anthropic-claude" ? claudeAvailableModels() : [],
   });
-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+  const served = {
+    read: () => undefined,
+    models: () => undefined,
+    retryDeferred: async () => {},
+  } as never;
   let runs = 0;
   const allowance = ownAllowance(
     { vault, served, readAccount: async () => {} },

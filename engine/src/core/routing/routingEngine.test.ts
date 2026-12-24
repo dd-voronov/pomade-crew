@@ -612,7 +612,7 @@ describe("route - a review's preferred model (INF-5021)", () => {
     });
     expect(decision.choice).toEqual({ provider: "openai-codex", id: "gpt-5.5" });
     expect(decision.preferPassed).toBe(
-      "a model pinned in Settings, openai-codex/gpt-5.5, comes first",
+      "a pinned model, openai-codex/gpt-5.5, comes first",
     );
   });
 });

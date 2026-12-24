@@ -303,7 +303,7 @@ it("takes nothing out of a worktree with uncommitted work, on no branch, or with
   writeFileSync(extra, "mine");
   // A project may tell git not to show untracked files.
   git("config", "status.showUntrackedFiles", "no");
-  expect(await takeOut(worktree, looked)).toMatchObject({ ok: false, cause: "busy", reason: expect.stringContaining("uncommitted work") });
+  expect(await takeOut(worktree, looked)).toMatchObject({ ok: false, cause: "busy", reason: expect.stringContaining("uncommitted work: unsaved.txt.") });
   expect(readFileSync(extra, "utf8")).toBe("mine");
   git("add", "unsaved.txt");
   expect(await takeOut(worktree, looked)).toMatchObject({ ok: false, cause: "busy" });

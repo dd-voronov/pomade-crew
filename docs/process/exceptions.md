@@ -968,7 +968,39 @@ Crew:
 while it is still working. Wait until its turn ends, or have the captain interrupt it in its tab.
 ```
 
-## 57. In `src/core/pi/cardTool.ts`
+## 57. In `src/core/orchestrator/wakes.ts`
+
+An orderly close interrupts a running call, and Claude Code records that as the user's refusal, with the order to wait: crewmates then would not go on.
+
+Infinitary:
+
+```text
+while your turn on the message below was running, so that turn may already have done part of it. Before
+```
+
+Crew:
+
+```text
+while your turn on the message below was running, so that turn may already have done part of it. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody. Before
+```
+
+## 58. In `src/core/orchestrator/turnWakes.ts`
+
+An orderly close interrupts a running call, and Claude Code records that as the user's refusal, with the order to wait: crewmates then would not go on.
+
+Infinitary:
+
+```text
+stopped part way when the app closed - a quit or an update; it is open again.
+```
+
+Crew:
+
+```text
+stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody.
+```
+
+## 59. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -986,7 +1018,7 @@ Crew:
 export function requiredActionsDescription(role: EmitCardRole): string {
 ```
 
-## 58. In `src/core/pi/cardTool.ts`
+## 60. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -1004,7 +1036,7 @@ Crew:
 export const PLAN_PARTS_DESCRIPTION = `
 ```
 
-## 59. In `src/core/pi/cardTool.ts`
+## 61. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -1022,7 +1054,7 @@ Crew:
 export const BROWSER_BUTTON_DESCRIPTION = [
 ```
 
-## 60. In `src/core/pi/cardTool.ts`
+## 62. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -1040,7 +1072,7 @@ Crew:
 export const BROWSER_PAGE_DESCRIPTION = [
 ```
 
-## 61. In `src/core/pi/cardTool.ts`
+## 63. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -1058,7 +1090,7 @@ Crew:
 export const BROWSER_HANDOFF_DESCRIPTION = [
 ```
 
-## 62. In `src/core/pi/cardTool.ts`
+## 64. In `src/core/pi/cardTool.ts`
 
 Upstream only emit_card's parameters read it, and they are the card's schema, not ported (pomade-kit, E-007): exported, so Crew's tool inventory holds the words for whoever builds the card tool.
 
@@ -1076,7 +1108,7 @@ Crew:
 export const BROWSER_SIGN_IN_DESCRIPTION = [
 ```
 
-## 63. In `src/core/pi/crewTools.ts`
+## 65. In `src/core/pi/crewTools.ts`
 
 A crewmate of Crew runs in a tab of Pomade on this computer: it has no tile, waits for no room, and a start that fails says so in its answer.
 
@@ -1092,7 +1124,7 @@ Crew:
 it is starting now, in a background tab of Pomade${
 ```
 
-## 64. In `src/core/axi/appToolAnswers.ts`
+## 66. In `src/core/axi/appToolAnswers.ts`
 
 The calls of the shapes the cut leaves out: Crew serves none of those tools as a command, so none of their answers comes here.
 
@@ -1126,7 +1158,7 @@ Crew:
     case "note_progress":
 ```
 
-## 65. In `src/core/pi/taskTools.ts`
+## 67. In `src/core/pi/taskTools.ts`
 
 Crew has neither guide: a first mate's guides come with its prompt.
 

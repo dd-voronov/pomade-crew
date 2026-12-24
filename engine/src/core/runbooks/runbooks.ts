@@ -39,6 +39,7 @@ import {
   type ServedRunbook,
 } from "../../shared/runbooks";
 import { renderAppToolMentions } from "../axi/appToolWords";
+import { offeredNames } from "../leftOut";
 import type { ProjectRunbooks } from "../projectFiles/projectRunbooks";
 import { skillFolders } from "../session/projectResources";
 import type { SettingsStore } from "../storage/settingsStore";
@@ -202,6 +203,8 @@ export class Runbooks {
   private projects: ProjectRunbookSource | undefined;
   /** Whether the home's policy lets runbooks from a project's own folder serve (`disableRepositorySkills`). */
   private repositoryAllowed: () => boolean = () => true;
+  /** The person's own runbooks are the host's (`hostRunbooks.ts`), and serve whatever a task's policy says of their home. */
+  private servesOwn = false;
   constructor(
     root: string,
     private readonly settings: Pick<SettingsStore, "getRunbookStates" | "setRunbookStates">,
@@ -233,7 +236,7 @@ export class Runbooks {
      */
     private readonly blocked: (computer?: ManagedPolicy) => ReadonlySet<string> = () => new Set(),
   ) {
-    this.bundled = readdirSync(root)
+    this.bundled = offeredNames("runbooks", readdirSync(root))
       .sort()
       .map((name) => {
         const dir = join(root, name);
@@ -292,6 +295,18 @@ export class Runbooks {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+  serveOwn(): void {
+    this.servesOwn = true;
+  }
+  /** Another core of the host's turned a switch or made a copy. */
+  changedElsewhere(): void {
+    this.reread();
+    this.changed();
+  }
+  /** Whether the person's own runbooks serve a task. */
+  private ownAllowed({ personal }: CrewServing): boolean {
+    return this.servesOwn || (personal !== false && this.personalAllowed());
   }
   /** The administrator's policy changed: what serves may have changed with it. */
   policyChanged(): void {
@@ -698,7 +713,7 @@ export class Runbooks {
    */
   private servedStates(entries: Entry[], serving: CrewServing = {}): Record<string, boolean> {
     const locks = this.servingLocks(serving);
-    const allowed = serving.personal !== false && this.personalAllowed();
+    const allowed = this.ownAllowed(serving);
     const blocked = this.blocked(serving.computer);
     const states = { ...this.settings.getRunbookStates(), ...locks };
     const kept = this.replacedByLock(entries, allowed, locks, blocked);
@@ -748,7 +763,7 @@ export class Runbooks {
    */
   projectMayReplace(id: string, serving: CrewServing = {}): boolean {
     const locks = this.servingLocks(serving);
-    const personal = serving.personal !== false && this.personalAllowed();
+    const personal = this.ownAllowed(serving);
     return (
       !Object.hasOwn(locks, id) &&
       !this.replacedByLock(this.entries, personal, locks, this.blocked(serving.computer)).has(id)
@@ -1081,7 +1096,7 @@ export function offerInUse(offer: RunbookOffer, projects: string[]): string {
     projects.length === 1
       ? projects[0]
       : `${projects.slice(0, -1).join(", ")} and ${projects[projects.length - 1]}`;
-  return `${names} still ${projects.length === 1 ? "uses" : "use"} ${OFFER_NAMES[offer]}. Choose another way for changes to go in Settings, under Projects, then turn this runbook off.`;
+  return `${names} still ${projects.length === 1 ? "uses" : "use"} ${OFFER_NAMES[offer]}. Choose another way for its changes to go, then turn this runbook off.`;
 }
 
 /** A runbook panel's title as its manifest names it, or its folder's name. */

@@ -1,0 +1,26 @@
+[
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "${FIRSTMATE_HANDOFF}`;",
+    "crew": "${FIRSTMATE_HANDOFF}\\n\\nThe captain is the person this workspace's documents call the Owner.`;",
+    "reason": "The documents of a group say Owner; the engine's texts say captain."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n",
+    "crew": "    \"The captain is the person this workspace's documents call the Owner.\",\n    ...(backend ? [crewmateBackendNote(backend, commandTool)] : []),\n",
+    "reason": "The documents of a group say Owner; the engine's texts say captain."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": " For one motion reaction, write one emote mark such as <emote>greet</emote> in the same answer as your words, never in an answer of its own; the app plays it and strips it, so the captain never reads it; use it only as fitting visual acknowledgement, never instead of a required card or action. The emotes: greet - hello; celebrate - good news; ponder - thinking; confused - went wrong; fidget - idle; nod - instruction understood; salute - work sent out; tick - a change you made; tuck - something kept; aww - the captain's thanks or praise. The app already nods, tucks or ticks on a captain turn's steer, note or personalize.",
+    "crew": "",
+    "reason": "Crew's screens play no emotes."
+  }
+]

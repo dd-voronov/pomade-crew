@@ -153,13 +153,15 @@ export class CardBrowserActions {
     );
   }
 
+  /** Gives whether the request found no kept sign-in that failed, where its pause is what says so. */
   async pauseForCaptain(
     taskId: string,
-    handoff: { site: string; reason: string; after: string; signIn?: true },
-  ): Promise<void> {
+    handoff: { site: string; reason: string; after: string; signIn?: true; savedFailed?: true },
+  ): Promise<{ unmarked: boolean }> {
     const answer = await this.options.browsers?.requestHelp(taskId, handoff);
     if (!answer) throw new Error("Card refused: this task has no browser to hand over.");
     if (!answer.ok) throw new Error(`Card refused: ${answer.text}`);
+    return { unmarked: answer.marked === false };
   }
 
   /**

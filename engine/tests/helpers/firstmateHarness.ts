@@ -39,6 +39,7 @@ import type {
 } from "../../src/core/session/session";
 import { CardStore } from "../../src/core/storage/cardStore";
 import type { AppDatabase } from "../../src/core/storage/db";
+import { DecisionStore } from "../../src/core/storage/decisionStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../../src/core/storage/inboxStore";
 import { SettingsStore } from "../../src/core/storage/settingsStore";
 import { seedTask, type TaskSeed } from "../../src/core/tasks/seedTask";
@@ -337,6 +338,7 @@ export function setup(
     scheduler?: ConstructorParameters<typeof FirstmateAgent>[0]["scheduler"];
     /** What a restart holds until the captain goes on with it; absent, nothing. */
     restartHold?: ConstructorParameters<typeof FirstmateAgent>[0]["restartHold"];
+    servesCutAgain?: true;
     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
     checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
@@ -366,6 +368,10 @@ export function setup(
     seedTasks?: TaskSeed[];
     /** Open cards the supervisor restores at boot (a crewmate's card on screen). */
     seedCards?: Card[];
+    /** The first mate reads what was recorded of the crew's events, as at home. */
+    outcomes?: boolean;
+    /** Heard after each of the first mate's turns. */
+    turnEnded?: () => void;
     /** The coalescing window (WI-13); 0 (immediate) unless a test exercises it. */
     coalesceMs?: number;
     /** The host's one clock (the ticker's); absent reads `Date.now()`. */
@@ -417,6 +423,8 @@ export function setup(
     machines?: CrewMachines;
     /** The captain's integrations, over this setup's supervisor (docs/integrations.md). */
     integrations?: (supervisor: CrewSupervisor) => IntegrationsService;
+    /** Choices on the first mate's cards the host carries out. */
+    cardChoices?: ConstructorParameters<typeof CrewSupervisor>[0]["cardChoices"];
     /** The home's system, whose words an offered card and a served line follow; a Mac's unless named. */
     platform?: string;
   } = {},
@@ -448,6 +456,7 @@ export function setup(
     ...(options.crewSource ? { source: options.crewSource } : {}),
     ...(options.captainPlaces ? { captainPlaces: options.captainPlaces } : {}),
     ...(options.lineRun ? { lineRun: options.lineRun } : {}),
+    ...(options.cardChoices ? { cardChoices: options.cardChoices } : {}),
     bind: async (accountId) => fakeBinding(accountId),
     workspace: {
       createTaskWorktree: vi.fn(async (taskId: string, repoDir?: string) => ({
@@ -539,9 +548,17 @@ export function setup(
       ...(knowledge ? { knowledge } : {}),
       ...(options.scheduler ? { scheduler: options.scheduler } : {}),
       ...(options.restartHold ? { restartHold: options.restartHold } : {}),
+      ...(options.servesCutAgain ? { servesCutAgain: true as const } : {}),
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),
       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),
+      ...(options.turnEnded ? { turnEnded: options.turnEnded } : {}),
+      ...(options.outcomes
+        ? {
+            supervisionLog: (limit: number) =>
+              new DecisionStore(db).recent(limit, settings.getFirstmateFreshSince()),
+          }
+        : {}),
       flagDuplicate: (input) => supervisor.flagDuplicate(input),
       broadcastEvent: (event) => events.push(event),
       selfSourceDir,

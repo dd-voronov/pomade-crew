@@ -62,7 +62,8 @@ export type ChangeDeliveryOptions = {
    * branch up to date first when it may be stale (`taskChangeReader`);
    * absent in tests, which read as last fetched.
    */
-  workspace?: Pick<WorkspaceService, "reviewChangeReading">;
+  workspace?: Pick<WorkspaceService, "reviewChangeReading"> &
+    Partial<Pick<WorkspaceService, "clearVersion" | "pushesByApp">>;
   presentations?: ChangePresentations;
   /**
    * The line and open batch of projects whose approved changes combine in
@@ -749,5 +750,5 @@ export function placeWords(forge: Forge): string {
 }
 
 export function crewSignInText(fact: SignInFact): string {
-  return `${notSignedInText(fact.name, fact.host)}. Report this as a blocker: the captain signs in to ${fact.name} in the app's Settings. Do not sign in yourself, and do not look for another way in.`;
+  return `${notSignedInText(fact.name, fact.host)}. Report this as a blocker: the captain signs in to ${fact.name} on this Mac. Do not sign in yourself, and do not look for another way in.`;
 }

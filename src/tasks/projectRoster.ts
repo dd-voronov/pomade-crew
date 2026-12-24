@@ -7,6 +7,8 @@ export const AGENTS_APP = "pomade-agents";
 export const ROSTER_OPTIONS = "roster.options";
 /** `ChooseRequest` → `Choice`. */
 export const MODELS_CHOOSE = "models.choose";
+/** No parameters → `{ accounts }`: the accounts with their limits and agents. */
+export const LIMITS_LIST = "limits.list";
 /** The Agents app's events after which its answers may differ. Limits also change with the clock. */
 export const ROSTER_EVENTS = [`${AGENTS_APP}:roster.changed`, `${AGENTS_APP}:limits.changed`, `${AGENTS_APP}:models.changed`] as const;
 
@@ -64,6 +66,19 @@ const isAccount = (value: unknown): value is RosterAccount => isObject(value) &&
 export const isProjectRoster = (value: unknown): value is ProjectRoster => isObject(value) && Array.isArray(value.agents) && value.agents.every(isAgent) && Array.isArray(value.accounts) && value.accounts.every(isAccount);
 
 export const isChoice = (value: unknown): value is Choice => isObject(value) && (value.chosen === true ? isText(value.agent) && isText(value.band) && isPercent(value.leftPercent) : value.chosen === false && isRefused(value));
+
+type AccountOfAgents = { provider: string; email: string; agents: string[] };
+const isAccountOfAgents = (value: unknown): value is AccountOfAgents => isObject(value) && isText(value.provider) && isText(value.email) && Array.isArray(value.agents) && value.agents.every(isText);
+
+/**
+ * The agents on the Claude account with this e-mail, from an answer of `LIMITS_LIST`; none when that app does not have
+ * it. Of two organisations with one e-mail nobody can tell which is meant, so that is none too.
+ */
+export function agentsOnAccount(listed: unknown, email: string): string[] {
+  const accounts = isObject(listed) && Array.isArray(listed.accounts) ? listed.accounts.filter(isAccountOfAgents) : [];
+  const [same, another] = accounts.filter((each) => each.provider === "claude" && each.email.toLowerCase() === email.toLowerCase());
+  return same && !another ? same.agents : [];
+}
 
 /** Crewmates are Claude agents: Codex has no model of the table. */
 export const claudeAgents = (roster: ProjectRoster): RosterAgentOption[] => roster.agents.filter(({ provider }) => provider === "claude");

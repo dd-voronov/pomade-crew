@@ -35,6 +35,13 @@ describe("what a line of a transcript says", () => {
     ["a cut line", '{"type":"us'],
     ["another record", JSON.stringify({ type: "system" })],
   ])("leaves out %s", (_what, line) => expect(saidIn(line)).toEqual([]));
+
+  it("leaves out Claude Code's filler for a cut turn, and neither its failures nor the first mate's own such words", () => {
+    const says = (model: string, text: string) => claude({ type: "assistant", message: { role: "assistant", model, content: [{ type: "text", text }] } });
+    expect(saidIn(says("<synthetic>", "No response requested."))).toEqual([]);
+    expect(texts(says("<synthetic>", "API Error: 429"))).toEqual([{ by: "mate", text: "API Error: 429" }]);
+    expect(texts(says("claude-opus-5-6", "No response requested."))).toEqual([{ by: "mate", text: "No response requested." }]);
+  });
 });
 
 describe("the past conversations of a group", () => {

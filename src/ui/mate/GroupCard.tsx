@@ -1,16 +1,21 @@
-// The group in the main popup: its projects with what the crew may do in each, and its GROUP.md.
+// The group in the main popup: its projects with what the crew may do in each, the discarded work that is kept in them,
+// and its GROUP.md.
 
 import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useState } from "react";
 
 import type { Access, GroupProject, ProjectAccess } from "../../groups/api";
 import { Button } from "../core/Button";
+import { CodeText } from "../core/CodeText";
 import { SelectIcon } from "../core/icons";
+import { BrowserTick, GuardNote, WITH_TICK } from "./BrowserTick";
 import { act, makeDocument, setAccess, writeDocument } from "./crewCalls";
-import { blocksOf, runsOf } from "./document";
+import { blocksOf } from "./document";
 import styles from "./GroupCard.module.css";
+import { KeptOfGroup } from "./KeptWork";
 import { PopupFrame } from "./PopupFrame";
 import type { Crew, GroupDocument } from "./useCrew";
+import { useBrowserChecks } from "./workCalls";
 
 /** What was typed and not saved, over the version it was made from. `there` is what another wrote meanwhile, when a save found it. */
 type Draft = { text: string; version: string | null; there?: GroupDocument };
@@ -27,13 +32,16 @@ export type GroupCardProps = {
   host: HostClient;
   groupId: string;
   crew: Crew;
+  now: number;
   tools: ReactNode;
   width: number | undefined;
   onChanged: () => void;
 };
 
-export function GroupCard({ host, groupId, crew, tools, width, onChanged }: GroupCardProps): ReactElement {
-  const { name, projects, document } = crew;
+export function GroupCard({ host, groupId, crew, now, tools, width, onChanged }: GroupCardProps): ReactElement {
+  const { name, projects, document, mate } = crew;
+  const isOwn = mate.own === true;
+  const checks = useBrowserChecks(host, groupId, isOwn, projects.filter(({ access }) => access === "read-only").map((project) => project.name));
   const [draft, setDraft] = useState(drafts.get(groupId));
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -99,13 +107,16 @@ export function GroupCard({ host, groupId, crew, tools, width, onChanged }: Grou
         ) : (
           <ul className={styles.projects}>
             {projects.map((project) => (
-              <li key={project.id}>
+              <li key={project.id} className={checks && WITH_TICK}>
                 <span>{project.name}</span>
                 <AccessChoice project={project} off={busy} onChoose={(access) => run(() => setAccess(host, project.id, access))} />
+                {checks && project.access === "open" && <BrowserTick project={project} checks={checks} off={busy} />}
               </li>
             ))}
           </ul>
         )}
+        {checks && <GuardNote readOnly={checks.readOnly} />}
+        {isOwn && <KeptOfGroup host={host} groupId={groupId} projects={projects} now={now} />}
         <hr />
         {draft ? (
           <>
@@ -160,7 +171,7 @@ function AccessChoice({ project: { name, access, worksIn }, off, onChoose }: { p
   );
 }
 
-const inline = (text: string): ReactNode => runsOf(text).map((run, at) => (run.code ? <code key={at}>{run.text}</code> : run.text));
+const inline = (text: string): ReactNode => <CodeText>{text}</CodeText>;
 
 function Document({ text }: { text: string }): ReactElement {
   return (

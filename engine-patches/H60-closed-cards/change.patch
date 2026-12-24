@@ -1,0 +1,286 @@
+diff --git a/src/crewHost/answers.test.ts b/src/crewHost/answers.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b0b7e952a50a2333f46334be12ee488fb00747d
+--- /dev/null
++++ b/src/crewHost/answers.test.ts
+@@ -0,0 +1,22 @@
++/** The answers Crew's own tests stand on (`src/backend/engine/*.fixture.ts`) have the shapes the core gives. */
++
++import { cardSchema, cardThreadSchema, pastCardSchema } from "@shared/cards";
++import { describe, expect, it } from "vitest";
++import * as cards from "../../../src/backend/engine/engineCards.fixture";
++
++/** Undefined where the schema takes it, else what it says. */
++const problemOf = (
++  schema: { safeParse: (value: unknown) => { success: boolean; error?: { message: string } } },
++  value: unknown,
++): string | undefined => schema.safeParse(JSON.parse(JSON.stringify(value))).error?.message;
++
++describe("the answers Crew's tests give for the core", () => {
++  it.each(["FEE", "FEE_CHANGED", "PLAN", "STUCK", "ENDED", "NOT_YET", "MERGE"] as const)("%s is a card", (name) => {
++    expect(problemOf(cardSchema, cards[name])).toBeUndefined();
++  });
++
++  it("a closed card and a thread are the core's too", () => {
++    expect(problemOf(pastCardSchema, cards.FEE_PAST)).toBeUndefined();
++    expect(problemOf(cardThreadSchema, { cardId: cards.FEE.id, messages: cards.SAID })).toBeUndefined();
++  });
++});
+diff --git a/src/crewHost/closedCards.test.ts b/src/crewHost/closedCards.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0854e9d9d3bc9b952db8a3c22c10d0f733caabe4
+--- /dev/null
++++ b/src/crewHost/closedCards.test.ts
+@@ -0,0 +1,123 @@
++import { CardStore } from "@core/storage/cardStore";
++import { openInMemoryDatabase } from "@core/storage/db";
++import { InboxStore } from "@core/storage/inboxStore";
++import type { TaskRecord } from "@core/storage/taskRecords";
++import type { Card } from "@shared/cards";
++import { describe, expect, it } from "vitest";
++import { closedCards } from "./closedCards";
++
++const card = (id: string, more: Partial<Card> = {}): Card => ({
++  id,
++  taskId: "t1",
++  author: "crewmate",
++  priority: 30,
++  title: "Which shipping fee?",
++  meta: "SHOP-9",
++  body: "<p>Two ways.</p>",
++  actions: [{ id: "flat", label: "Flat rate", variant: "primary" }],
++  status: "ready",
++  createdAt: 1000,
++  ...more,
++});
++const MERGE = [
++  { id: "merge", label: "Merge", variant: "primary", effect: { kind: "merge", after: "close" } },
++] as unknown as Card["actions"];
++
++function given(tasks: Record<string, unknown> = {}) {
++  const db = openInMemoryDatabase();
++  return {
++    store: new CardStore(db),
++    inbox: new InboxStore(db),
++    closed: closedCards(db, (id) => tasks[id] as TaskRecord | undefined),
++  };
++}
++
++describe("the cards that are off the stage", () => {
++  it("lists the closed ones alone, and gives each whole with how it ended", () => {
++    const { store, closed } = given();
++    store.upsert(card("card-t1-open"));
++    store.upsert(card("card-t1-fee"));
++    store.resolve("card-t1-fee", "flat");
++    expect(closed.closed(10)).toEqual([
++      { id: "card-t1-fee", at: expect.any(Number) as number, unheard: false },
++    ]);
++    expect(closed.whole("card-t1-fee")).toMatchObject({
++      card: { title: "Which shipping fee?", createdAt: 1000 },
++      past: { ending: { how: "chose", label: "Flat rate" } },
++    });
++    expect(closed.whole("card-t1-open")).toBeUndefined();
++    expect(closed.closed(0)).toEqual([]);
++  });
++
++  it("tells an answer that its crewmate, or the first mate, has not read yet", () => {
++    const { store, inbox, closed } = given();
++    for (const [id, lane] of [
++      ["card-t1-fee", "t1"],
++      ["card-fm-plan", "firstmate"],
++    ] as const) {
++      store.upsert(card(id));
++      store.resolve(id, "flat");
++      expect(closed.closed(10).find((each) => each.id === id)?.unheard).toBe(false);
++      inbox.enqueue(
++        lane,
++        { facts: { kind: "card-choice", card: { id } } } as never,
++        undefined,
++        "captain" as never,
++      );
++      expect(closed.closed(10).find((each) => each.id === id)?.unheard).toBe(true);
++    }
++  });
++
++  it("tells a request that closed as its page was given back", () => {
++    const { store, closed } = given();
++    store.upsert(card("card-t1-sign-in"));
++    store.resolve("card-t1-sign-in", "browser-returned");
++    expect(closed.closed(10)[0]?.pageReturned).toBe(true);
++    store.upsert(card("card-t1-fee"));
++    store.resolve("card-t1-fee", "browser-gone");
++    expect(closed.closed(10).find(({ id }) => id === "card-t1-fee")).not.toHaveProperty(
++      "pageReturned",
++    );
++  });
++
++  it("tells the task of a card, also a closed one", () => {
++    const task = { key: "SHOP-9", title: "Shipping", repoId: "r1", status: "done", activity: null };
++    const { closed } = given({ t1: task, t2: { ...task, status: "active", activity: "running" } });
++    const told = { key: "SHOP-9", title: "Shipping", project: "r1" };
++    expect(closed.taskOf("t1")).toEqual({ ...told, closed: true, works: false });
++    expect(closed.taskOf("t2")).toEqual({ ...told, closed: false, works: true });
++    expect(closed.taskOf("t3")).toBeUndefined();
++  });
++
++  it("tells what a merge waits for, and then its commit", () => {
++    const task = {
++      delivery: {
++        mergeAuthorization: {
++          status: "standing",
++          card: { id: "card-t1-merge" },
++          waiting: { on: "checks" },
++        },
++        checks: {
++          items: [
++            { name: "lint", state: "success" },
++            { name: "screen tests", state: "pending" },
++          ],
++        },
++      } as Record<string, unknown>,
++      pendingSettle: null as unknown,
++    };
++    const { store, closed } = given({ t1: task });
++    store.upsert(card("card-t1-merge", { actions: MERGE }));
++    store.resolve("card-t1-merge", "merge");
++    const merge = () => closed.closed(10)[0]?.merge;
++    expect(merge()).toEqual({ is: "waiting", on: "checks", checks: ["screen tests"] });
++    task.delivery = {};
++    task.pendingSettle = { mode: "land" };
++    expect(merge()).toEqual({ is: "waiting", on: "turn", checks: [] });
++    task.pendingSettle = null;
++    task.delivery = { mergedSha: "abc" };
++    expect(merge()).toEqual({ is: "merged", sha: "abc" });
++    store.upsert(card("card-t1-later", { createdAt: 2000 }));
++    expect(merge()).toBeUndefined();
++  });
++});
+diff --git a/src/crewHost/closedCards.ts b/src/crewHost/closedCards.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..63d835dd5a5c1e13e0f1e5f84cafe61da8eb149e
+--- /dev/null
++++ b/src/crewHost/closedCards.ts
+@@ -0,0 +1,91 @@
++import { cardEmitter } from "@core/orchestrator/cardIds";
++import { standingAuthorization } from "@core/orchestrator/mergeAuthorization";
++import { CardStore } from "@core/storage/cardStore";
++import type { AppDatabase } from "@core/storage/db";
++import { FIRSTMATE_RECIPIENT, InboxStore } from "@core/storage/inboxStore";
++import type { TaskRecord } from "@core/storage/taskRecords";
++import type { Card } from "@shared/cards";
++import { mergeEffectOf } from "@shared/cards";
++import type { EngineCards, EngineClosedCard } from "../../../src/engine/contract";
++
++/** The states of a check that has not ended. */
++const RUNNING = "pending";
++/** What the core notes on a request card its captain answered by giving the page back (`CardBrowserClicks`). */
++const PAGE_RETURNED = "browser-returned";
++
++/** What the core has of its cards that are off the stage, which none of its requests lists, and of each card's task. */
++export function closedCards(
++  db: AppDatabase,
++  taskOf: (taskId: string) => TaskRecord | undefined,
++): EngineCards {
++  const cards = new CardStore(db);
++  const inbox = new InboxStore(db);
++
++  /** Whether the choice has not reached the turn of the one who asked. */
++  const isUnheard = (card: Card): boolean => {
++    const fromCrewmate = card.taskId && cardEmitter(card.id, card.taskId) === "crewmate";
++    return inbox.holdsUndeliveredChoice(
++      fromCrewmate ? (card.taskId as string) : FIRSTMATE_RECIPIENT,
++      card.id,
++    );
++  };
++
++  /** What became of the merge the captain chose on this card, while its task has no newer one. */
++  const mergeOf = (card: Card, chosen: string | undefined): EngineClosedCard["merge"] => {
++    if (!card.taskId || !card.actions.some((each) => each.id === chosen && mergeEffectOf(each)))
++      return undefined;
++    const task = taskOf(card.taskId);
++    if (!task || cards.newestForTask(card.taskId)?.id !== card.id) return undefined;
++    const { delivery, pendingSettle } = task;
++    const approval = standingAuthorization(delivery);
++    const checks = (delivery?.checks?.items ?? [])
++      .filter(({ state }) => state === RUNNING)
++      .map(({ name }) => name);
++    if (approval?.card.id === card.id)
++      return { is: "waiting", ...(approval.waiting ? { on: approval.waiting.on } : {}), checks };
++    if (pendingSettle) return { is: "waiting", on: "turn", checks };
++    return delivery?.mergedSha ? { is: "merged", sha: delivery.mergedSha } : undefined;
++  };
++
++  return {
++    taskOf: (id) => {
++      const task = taskOf(id);
++      return (
++        task && {
++          key: task.key,
++          title: task.title,
++          ...(task.repoId ? { project: task.repoId } : {}),
++          closed: task.status === "done" || task.status === "dropped",
++          works: task.activity === "starting" || task.activity === "running",
++        }
++      );
++    },
++    closed: (limit) =>
++      (
++        db
++          .prepare(
++            "SELECT id, resolved_at AS at FROM cards WHERE resolved_at IS NOT NULL AND ended_json IS NULL ORDER BY resolved_at DESC, id LIMIT ?",
++          )
++          .all(limit) as { id: string; at: number }[]
++      ).flatMap(({ id, at }): EngineClosedCard[] => {
++        const card = cards.get(id);
++        if (!card) return [];
++        const chosen = cards.chosenAction(id);
++        const merge = mergeOf(card, chosen);
++        return [
++          {
++            id,
++            at,
++            unheard: isUnheard(card),
++            ...(chosen === PAGE_RETURNED ? { pageReturned: true as const } : {}),
++            ...(merge ? { merge } : {}),
++          },
++        ];
++      }),
++    whole: (id) => {
++      const card = cards.get(id);
++      const past = card && cards.past(id);
++      return past && { card, past };
++    },
++  };
++}
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index f31f0681cd9f24ff89c9c2eabc1155a2b4a43ba4..ef199587e555fc76294d6373bec10904ed7e0fd0 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -7,6 +7,7 @@ import { OwnCore } from "@core/ownCore";
+ import { onStage } from "@shared/cards";
+ import type { StartEngine } from "../../../src/engine/contract";
+ import { tellAtWork } from "./atWork";
++import { closedCards } from "./closedCards";
+ import { firstStart } from "./firstStart";
+ import { crewHost } from "./host";
+ import { crewLimits, loginReplaced } from "./limits";
+@@ -101,6 +102,7 @@ export const startEngine: StartEngine = async ({
+   const unlook = events.subscribe((channel) => {
+     if (channel === "inf:models:changed") own.run(() => choice?.look());
+   });
++  const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
+   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
+   return {
+     facts: () =>
+@@ -110,6 +112,11 @@ export const startEngine: StartEngine = async ({
+           .length,
+         openCards: services.supervisor.cards.snapshot().filter(onStage).length,
+       })),
++    cards: {
++      taskOf: (id) => own.run(() => closed.taskOf(id)),
++      closed: (limit) => own.run(() => closed.closed(limit)),
++      whole: (id) => own.run(() => closed.whole(id)),
++    },
+     ask: (request, args) =>
+       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
+     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),

@@ -175,7 +175,7 @@ export type FirstmateHooks = {
   /** A run-out card's "Use saved resets on their own" (`FirstmateAgentOptions.turnOnSavedResets`). */
   turnOnSavedResets?: (accountKey: string) => "ran" | "sign-in";
   /** The notice's "Ask again": the captain's message sent once more as a new turn. */
-  askAgain?: (askId: string) => void;
+  askAgain?: (askIds: readonly string[]) => void;
   /** Watchdog pass over the Firstmate's own turn, on the shared tick (P4). */
   checkQuiet?: (now: number) => void;
   /** A durable-inbox delivery poke for the firstmate lane, on the shared tick. */
@@ -420,6 +420,8 @@ export type CrewSupervisorOptions = {
   restartingOf?: (deviceId: string) => boolean;
   /** A task began waiting for that computer's update: its Update card returns, even after Not now. */
   recallUpdateCard?: (deviceId: string) => void;
+  /** Choices the host carries out (`HostCapabilities.cardChoices`). */
+  cardChoices?: import("./hostCardChoices").HostCardChoices;
   /**
    * An account's binding, through the one binder: no account binds to the
    * base runtime, and an account that cannot serve throws, so the spawn
@@ -451,6 +453,12 @@ export type CrewSupervisorOptions = {
    */
   crewApproval?: (machineId: string) => import("@shared/approvalMode").CrewApproval;
   mergeDecision?: import("./mergeDirections").MergeDecisionInputs;
+  /** The host's rules in place of the merge question (`HostCapabilities.mergeRules`). */
+  mergeRules?: import("./hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews (`HostCapabilities.outsideWaits`). */
+  outsideWaits?: import("./outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
+  crewPlaces?: import("./crewPlaces").HostCrewPlaces;
   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
   actionGate?: (
     taskId: string,
@@ -540,7 +548,7 @@ export type CrewSupervisorOptions = {
   /**
    * What establishes a spawn's KIND (intelligence-bucket routing S3).
    * Absent is the honest S2 behaviour: every shape stays `unclear` and R8
-   * routes it high - the classifier can make routing cheaper, never
+   * routes it medium - the classifier can make routing finer, never
    * possible.
    */
   classifier?: KindClassifier;
@@ -586,6 +594,10 @@ export type CrewSupervisorOptions = {
     taskId: string,
     limit: number,
   ) => readonly import("../storage/usageStore").CacheReading[];
+  /** What the host adds to the quiet looks (`HostCapabilities.quietLooks`). */
+  quietLooks?: import("./quietLook").HostQuietLooks;
+  /** The largest share used of any limit of the account that has not reset, as its sessions last said. */
+  limitUsed?: (accountId: string) => number;
   /**
    * Each task's cost limit below the app's, the holds it placed, and the
    * app's own limit (docs/usage.md, "The cost limit"); absent, no task is
@@ -593,7 +605,7 @@ export type CrewSupervisorOptions = {
    */
   costLimits?: import("./costLimits").CostLimitFacts;
   /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
-  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
   /** Records per-turn usage for burn tracking (D-18), per account. */
   recordUsage?: (input: {
     taskId: string;
@@ -975,8 +987,11 @@ export type CrewSupervisorOptions = {
         /** A crewmate's card asks the captain to take over (docs/task-browser.md, "Asking for help"). */
         requestHelp: (
           taskId: string,
-          request: TaskBrowserRequest & { site: string },
-        ) => Promise<{ ok: true; handle: TaskBrowserHandle } | { ok: false; text: string }>;
+          request: TaskBrowserRequest & { site: string; savedFailed?: true },
+          /** `marked`: with `savedFailed`, whether there was a kept sign-in to mark. */
+        ) => Promise<
+          { ok: true; handle: TaskBrowserHandle; marked?: boolean } | { ok: false; text: string }
+        >;
         /** The captain's click on a request card's open-browser action. */
         takeControl: (
           taskId: string,

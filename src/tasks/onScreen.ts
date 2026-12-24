@@ -2,6 +2,7 @@
 // (`api.ts`). They are named apart, since the whole record's types reach into the ported process, which is
 // written for Node alone. `onScreen.test.ts` holds the two together.
 
+import type { Sessions } from "../engine/api.ts";
 import type { Held } from "./held.ts";
 import type { Level } from "./models.ts";
 import type { StaysWhy } from "./stays.ts";
@@ -37,7 +38,8 @@ export type ScreenTask = {
   level?: Level;
   model?: string;
   effort?: string;
-  crewmate?: { tabId: string; sessionId?: string };
+  /** `tabId` is absent for a session of Crew's own. */
+  crewmate?: { tabId?: string; sessionId?: string };
   /** The ids of the tasks it waits on. */
   waitsOn?: string[];
   /** An open task with it starts by itself once what it waits on is done. */
@@ -45,7 +47,7 @@ export type ScreenTask = {
   createdAt: number;
 };
 
-export type ScreenTaskListRequest = { groupId: string; state: TaskStatus };
+export type ScreenTaskListRequest = { state: TaskStatus } & ({ groupId: string } | { projectId: string });
 export type ScreenTaskList = { tasks: { id: string; status: "ok" | "newer" | "broken" }[] };
 
 /** The task cannot be named or read. */
@@ -54,9 +56,20 @@ type Refused = { status: "refused"; refusal: string };
 
 export type ScreenTaskRequest = { projectId?: string; task: string };
 export type ScreenTaskRead =
-  /** `queued`: why it waits for its project's folder, a sentence. */
-  | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null }
-  | NotRead;
+  /** `queued`: why it waits for its project's folder, a sentence. `session`: of one of Crew's own; another's is the Agents app's to tell. */
+  | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null; session?: SessionFacts }
+  /** `off`: the way the crew does not work now has it; for sessions of Crew's own, may have it. */
+  | (NotRead & { off?: Sessions });
+/** What is known of a crewmate's session; each is null when it is not. */
+export type SessionFacts = {
+  /** Tokens in the context at the last turn, and the most it holds. */
+  context: { used: number; window: number } | null;
+  /** An estimate. */
+  costUsd: number | null;
+  /** The model's full id. */
+  model: string | null;
+  effort: string | null;
+};
 export type ScreenStop = { status: "stopped" } | (Refused & { why?: StaysWhy; paused?: true }) | NotRead;
 export type ScreenPause = { status: "pausing" | "paused" } | Refused | NotRead;
 export type ScreenContinue = { status: "sent-on" } | Refused | NotRead;

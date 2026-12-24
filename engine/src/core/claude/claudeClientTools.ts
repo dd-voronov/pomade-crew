@@ -311,7 +311,7 @@ export const CLAUDE_WEB_SEARCH_TOOL = "WebSearch";
 /** What a WebSearch call refused by `claudeWebSearchGate` answers; the activity line reads it as nothing searched. */
 // i18n-exempt: served to the crewmate's model as a refused call
 export const WEB_SEARCH_OFF_REFUSAL =
-  "Refused: Claude is switched off for web search in Settings, so nothing was searched. Use web_search if you have it, or addresses you know.";
+  "Refused: Claude is switched off for web search, so nothing was searched. Use web_search if you have it, or addresses you know.";
 
 /**
  * The gate the client asks before each WebSearch call of a session opened

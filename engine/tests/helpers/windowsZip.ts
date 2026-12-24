@@ -16,7 +16,7 @@ export function windowsZip(version: string, program = "Crew.exe"): string {
   writeFileSync(join(from, program), `Crew ${version}\n`);
   mkdirSync(join(from, "resources"));
   writeFileSync(join(from, "resources", "app.asar"), "app\n");
-  const zip = join(scratchDir("windows-zip-out-"), `Crew-${version}-windows-x64.zip`);
+  const zip = join(scratchDir("windows-zip-out-"), `Infinitary-${version}-windows-x64.zip`);
   execFileSync("python3", ["-m", "zipfile", "-c", zip, program, "resources"], { cwd: from });
   return zip;
 }

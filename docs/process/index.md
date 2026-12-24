@@ -20,4 +20,4 @@ What Crew's agents are told, assembled from the text Crew ports from Infinitary,
 | [decision-questions.md](decision-questions.md) | The questions the app puts to decision models, each with its answers. | 6,538 |
 | [inventory.md](inventory.md) | What of Infinitary's process Crew holds, what waits and why, in counts. | 5,190 |
 | [side-by-side.md](side-by-side.md) | Every upstream file the manifest names, with its place in Crew or the reason it has none. | 6,524 |
-| [exceptions.md](exceptions.md) | Each place Crew holds text differently from Infinitary, with its reason. | 4,529 |
+| [exceptions.md](exceptions.md) | Each place Crew holds text differently from Infinitary, with its reason. | 4,761 |

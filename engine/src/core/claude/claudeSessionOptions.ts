@@ -22,6 +22,7 @@ import {
   claudeWebSearchResults,
 } from "./claudeClientTools";
 import { CLAUDE_FENCED_TOOLS, claudeFenceHook } from "./claudeFence";
+import { claudeReadOnlyHook } from "./claudeReadOnly";
 import { type ClaudeRequestedMode, claudeAutoAskRefusal } from "./claudePermissionMode";
 import {
   type ClaudeProjectResources,
@@ -328,6 +329,7 @@ function sessionHooks(
   actionGate?: HookCallback,
   afterGate?: HookCallback,
   summaryInstructions?: string,
+  readOnly?: HookCallback,
 ): Pick<Options, "hooks"> {
   const gates = [
     ...(fence ? [fence] : []),
@@ -336,6 +338,7 @@ function sessionHooks(
     ...(toolGate ? [toolGate] : []),
     ...(actionGate ? [actionGate] : []),
     ...(shellFolder ? [shellFolder] : []),
+    ...(readOnly ? [readOnly] : []),
   ];
   const hooks: NonNullable<Options["hooks"]> = {
     ...(gates.length > 0
@@ -549,6 +552,7 @@ export function claudeSessionOptions(input: ClaudeSessionOptionsInput): Options 
         attachment.actionGate?.hook,
         attachment.actionGate?.after,
         spec.summaryInstructions,
+        coding && !fenced ? claudeReadOnlyHook(spec.cwd) : undefined,
       ),
       ...("resume" in attachment.session
         ? { resume: attachment.session.resume }

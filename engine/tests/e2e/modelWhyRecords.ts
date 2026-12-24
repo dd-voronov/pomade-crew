@@ -17,7 +17,7 @@ import { starterFor } from "./starters";
  * model sat at and the readings it was ranked on, routed again through the
  * real router so the record saves what a decision saves today.
  *
- * - `fixOneHard` (INF-11731): a fix not yet reproduced asks for Hard, where
+ * - `fixOneNormal` (INF-11731): a fix not yet reproduced asks for Normal, where
  *   Claude's Opus is the only model placed, and four offered models sit at
  *   no level.
  * - `reviewFell` (INF-9296): a review asks for Hard; Opus, placed at Hard
@@ -80,16 +80,16 @@ function codexRow(id: string, percent: number, spendPriority: number): CatalogMo
 }
 
 export const MODEL_WHY_RECORDS = {
-  fixOneHard: {
-    id: "why-fix-one-hard",
+  fixOneNormal: {
+    id: "why-fix-one-normal",
     title: "Fix the stuck merge queue",
     shape: { kind: "fix" },
     offered: [
-      { ...OPUS, slots: ["high"] },
+      { ...OPUS, slots: ["medium"] },
       { ...SONNET, slots: ["low"] },
       { ...FABLE, slots: ["premium"] },
       { ...SOL, slots: ["low"] },
-      { ...ASTRA, slots: ["medium"] },
+      { ...ASTRA, slots: ["high"] },
       { ...HAIKU, slots: [] },
       { ...TERRA, slots: [] },
       { ...LUNA, slots: [] },

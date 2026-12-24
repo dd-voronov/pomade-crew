@@ -3,52 +3,62 @@
 
 import { join } from "node:path";
 
-import type { EngineTexts } from "../../engine/contract.ts";
+import type { EngineGivenPiece, EngineTexts } from "../../engine/contract.ts";
+import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 
 /** The first mate reads the document again after each fold and each edit, so a long one costs often. */
 export const DOCUMENT_MAX = 24_000;
 
 const FOR_FIRSTMATE =
-  "GROUP.md, the document of the group you run: what it is for, its projects, how they depend on each other, what is agreed for all of them. Every crewmate finds it in its brief. It is the captain's: never have it edited on your own; to change it, show them the new wording. It replaces every earlier copy, also one a summary quotes.";
+  `GROUP.md, the document of the group you run: what it is for, its projects, how they depend on each other, what is agreed for all of them. Every crewmate finds it in its brief. It is the captain's: never have it edited on your own. To change it, put up a card that shows each change in a <figure data-inf-wording>: <blockquote data-inf-before> with the wording in force, copied exactly, or none when the passage is new, and <blockquote data-inf-after> with the new one, plain text in both. Give the action that says yes the id ${GROUP_DOCUMENT_BUTTON} and no effect: when the captain presses it, the app writes what the card shows and tells you. This document replaces every earlier copy, also one a summary quotes.`;
+const otherGroups = (names: readonly string[]): string =>
+  `The captain's other groups, each with a first mate of its own: ${names.join(", ")}. Their tasks, cards and directions are not yours, and you do not see them. A task of yours can wait for one of theirs: name it by its key and its group, such as "KEY-12 of ${names[0]}", in blocked_by, or in link_tasks from with type blocks. It starts once theirs is done, and you hear when it is done or never will be. No task of theirs is yours to change.`;
 const FOR_CREWMATE = "GROUP.md, the document of the group your project is in: what the group is for, how its projects depend on each other, what is agreed for all of them. It holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.";
 
 const count = (chars: number): string => chars.toLocaleString("en-US");
 
-/** The document as far as `DOCUMENT_MAX`, to the end of a line where there is one near, with a word that says it was cut. */
-function cut(text: string, file: string): string {
-  if (text.length <= DOCUMENT_MAX) return text;
+/** The document as far as `DOCUMENT_MAX`, to the end of a line where there is one near, and a word that says it was cut. */
+export function documentPieces(text: string, file: string): EngineGivenPiece[] {
+  const from = { kind: "group", path: file } as const;
+  if (text.length <= DOCUMENT_MAX) return [{ from, text }];
   const lineEnd = text.lastIndexOf("\n", DOCUMENT_MAX);
   // Never half of a character of two units: the engine refuses a text with one.
   const shown = lineEnd > DOCUMENT_MAX / 2 ? text.slice(0, lineEnd) : text.slice(0, DOCUMENT_MAX).replace(/[\uD800-\uDBFF]$/, "");
-  return `${shown}\n\n[GROUP.md is cut here: it has ${count(text.length)} characters, and only the first ${count(shown.length)} stand above. The whole document is ${file}.]`;
+  return [{ from, text: shown }, { from: { kind: "frame", after: true }, text: `\n\n[GROUP.md is cut here: it has ${count(text.length)} characters, and only the first ${count(shown.length)} stand above. The whole document is ${file}.]` }];
 }
 
 export type GroupTextsOptions = {
   workspace: string;
   documents: Pick<GroupDocuments, "read">;
   groupId: string;
+  /** The names of the other top-level groups. */
+  others: () => readonly string[];
   say: (words: string) => void;
 };
 
-export function groupTexts({ workspace, documents, groupId, say }: GroupTextsOptions): EngineTexts {
+export function groupTexts({ workspace, documents, groupId, others, say }: GroupTextsOptions): EngineTexts {
   let unread = "";
-  const document = (): string | undefined => {
+  const document = (): EngineGivenPiece[] | undefined => {
     try {
       const { path, text } = documents.read(groupId);
       unread = "";
-      return text === null || text.trim() === "" ? undefined : cut(text, join(workspace, path));
+      return text === null || text.trim() === "" ? undefined : documentPieces(text, join(workspace, path));
     } catch (error) {
       // Not as if there were none: the agent is told, and works on.
       const reason = error instanceof Error ? error.message : String(error);
       if (reason !== unread) say(`the GROUP.md of ${groupId} cannot be read: ${reason}`);
       unread = reason;
-      return "[GROUP.md is there and cannot be read now. A copy you read earlier may be out of date.]";
+      return [{ from: { kind: "frame" }, text: "[GROUP.md is there and cannot be read now. A copy you read earlier may be out of date.]" }];
     }
   };
-  const under = (words: string): string | undefined => {
-    const text = document();
-    return text === undefined ? undefined : `${words}\n\n${text}`;
+  const under = (words: string): EngineGivenPiece[] | undefined => {
+    const pieces = document();
+    return pieces && [{ from: { kind: "frame" }, text: `${words}\n\n` }, ...pieces];
   };
-  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE) }), crewmate: () => under(FOR_CREWMATE) };
+  const elsewhere = (): EngineGivenPiece[] | undefined => {
+    const names = others();
+    return names.length > 0 ? [{ from: { kind: "groups" }, text: otherGroups(names) }] : undefined;
+  };
+  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE), other_groups: elsewhere() }), crewmate: () => under(FOR_CREWMATE) };
 }

@@ -1,0 +1,171 @@
+diff --git a/resources/runbooks/computer-cleanup/skills/computer-cleanup/SKILL.md b/resources/runbooks/computer-cleanup/skills/computer-cleanup/SKILL.md
+index ef2e98a7b36568b22aead38f0d2032267849f501..73b62a503f4143627f45666af66ccfac1270d17a 100644
+--- a/resources/runbooks/computer-cleanup/skills/computer-cleanup/SKILL.md
++++ b/resources/runbooks/computer-cleanup/skills/computer-cleanup/SKILL.md
+@@ -44,7 +44,7 @@ Do not start a stopped runtime, machine, simulator or container merely to list i
+ If a command might start a service, omit it and report the visibility gap.
+ Match a candidate’s working folder, parent tree, recorded stop, identifier or named scratch disk against task records and evidence.
+ A program whose working folder or files are in the app’s `kept/` folder, or that `kept/jobs.json` lists, is a job the captain asked to keep running after its task closed: its folder name names the task that set it up, but it is never that task’s leftover, and it is never offered to stop.
+-Include the app’s named `work/worktree-trash/` folder when a candidate’s working folder points there; do not sweep other folders to find it.
++Include the app’s named `work/worktree-trash/` folder, or the `trash/` folder beside your own working copy’s `tasks/` folder, when a candidate’s working folder points there; do not sweep other folders to find it.
+ A retired folder keeps its original basename with a random suffix; task temporary folders can include `<task-id>-temp-<suffix>`, and older folders can include a timestamp before the original basename.
+ Treat the original task id as a lookup lead, not the random suffix; confirm it with {{tool:tasks}} and the task’s recorded paths or timeline.
+ A folder name that resolves to no task has no established owner, uncertain: do not infer finished ownership or offer it just because it is in the trash.
+diff --git a/resources/runbooks/computer-cleanup/skills/disk-cleanup/SKILL.md b/resources/runbooks/computer-cleanup/skills/disk-cleanup/SKILL.md
+index 0b1a04a68b533cbc90d81d275e9f5e6a68fc0b5d..09acf8cf550183e4aa01f44a3bf46697bf8c0684 100644
+--- a/resources/runbooks/computer-cleanup/skills/disk-cleanup/SKILL.md
++++ b/resources/runbooks/computer-cleanup/skills/disk-cleanup/SKILL.md
+@@ -29,7 +29,7 @@ Start with the app’s own folders, by part and by task.
+ Your own evidence folder’s path names the app’s data folder on this computer; measure its parts from there:
+ 
+ - each task’s evidence and temporary folders and its working copy, by task;
+-- the trash and pool of working copies (`worktree-trash`, `worktree-pool`), and the one clean checkout per project that new working copies are cloned from (`worktree-seeds`);
++- the trash and pool of working copies (`worktree-trash`, `worktree-pool`), and the one clean checkout per project that new working copies are cloned from (`worktree-seeds`), or `trash`, `pool` and `seeds` beside `tasks` where the working copies have a folder of their own;
+ - the folder where a move’s files wait (`home-arriving`) and where a move prepares them (`home-moving`);
+ - a first mate’s record an earlier move set aside (`moved-away`), and a kept copy of the record (`standby`);
+ - the jobs the captain asked to keep running (`kept`).
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 4671c63477e84c1e62e48a4147f125dc29d68ef2..7991946e20537764e987ac3f7aa6484bdb8e1c76 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -41,6 +41,12 @@ export type HostAppInfo = {
+   readonly packaged: boolean;
+   /** Root the core stores everything under (see paths.ts). */
+   readonly userDataDir: string;
++  /**
++   * The one folder for every working copy, on the volume of `userDataDir`:
++   * `tasks`, `pool`, `seeds` and `trash` in it (`appPathsFor`). Absent, they
++   * are folders of `userDataDir`.
++   */
++  readonly workingCopiesDir?: string;
+   /** The app bundle root, for resolving the packaged self-source tree. */
+   readonly appDir: string;
+   /** The packaged resources root the self-source bundle sits under. */
+diff --git a/src/core/paths.ts b/src/core/paths.ts
+index bc8ef82e43ea6ea3e054584a5fa20762bb084c1d..e7dede9d472bf5c1fde96917de5dcce643a71f5d 100644
+--- a/src/core/paths.ts
++++ b/src/core/paths.ts
+@@ -198,7 +198,19 @@ export type AppPaths = {
+   knowledgeDir: string;
+ };
+ 
+-export function appPathsFor(userData: string): AppPaths {
++/** The four folders of working copies: in the app's own data, or as a host's one folder for them holds them. */
++function copiesFolders(userData: string, copies: string | undefined) {
++  const at = (own: string, inCopies: string) =>
++    copies === undefined ? join(userData, own) : join(copies, inCopies);
++  return {
++    worktreesDir: at("worktrees", "tasks"),
++    worktreePoolDir: at("worktree-pool", "pool"),
++    worktreeSeedsDir: at("worktree-seeds", "seeds"),
++    worktreeTrashDir: at("worktree-trash", "trash"),
++  };
++}
++
++export function appPathsFor(userData: string, copies?: string): AppPaths {
+   return {
+     userData,
+     authDir: join(userData, "auth"),
+@@ -224,11 +236,8 @@ export function appPathsFor(userData: string): AppPaths {
+     localDoorDir: join(userData, LOCAL_DOOR_FOLDER),
+     piAgentDir: join(userData, "pi-agent"),
+     crewmatesDir: join(userData, "crewmates"),
+-    worktreesDir: join(userData, "worktrees"),
+-    worktreeTrashDir: join(userData, "worktree-trash"),
++    ...copiesFolders(userData, copies),
+     keptFilesDir: join(userData, "kept-files"),
+-    worktreePoolDir: join(userData, "worktree-pool"),
+-    worktreeSeedsDir: join(userData, "worktree-seeds"),
+     fleetDir: join(userData, "fleet"),
+     personalWorkspaceDir: join(userData, "fleet", PERSONAL_WORKSPACE_NAME),
+     personalCacheDir: join(userData, "cache", "personal"),
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 1fc5423080d8e20625083409a8bab9bd85908824..be27bdd28ddc76362a6c2bdc5d90b8e4de7a3d56 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -169,7 +169,7 @@ export async function createServices(
+   } = {},
+ ): Promise<CoreServices> {
+   const startTimings = new StartTimings();
+-  const paths = appPathsFor(host.app.userDataDir);
++  const paths = appPathsFor(host.app.userDataDir, host.app.workingCopiesDir);
+   // Refuse before account warming, shell probes, counters or any service writes.
+   assertSavedDataCompatible(paths.userData);
+   startTimings.mark("saved-data-check");
+diff --git a/src/core/workspace/workingCopiesFolder.test.ts b/src/core/workspace/workingCopiesFolder.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..681755ee8eecb3ca07f5100ea79e7677a42079b0
+--- /dev/null
++++ b/src/core/workspace/workingCopiesFolder.test.ts
+@@ -0,0 +1,71 @@
++/** The working copies in a folder the host names (`HostAppInfo.workingCopiesDir`), over real git. */
++
++import { existsSync, readdirSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { expect, it, vi } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { appPathsFor } from "../paths";
++import { git } from "./git";
++import { WorkspaceService } from "./workspaceService";
++
++vi.setConfig({ testTimeout: 15_000 });
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++it("names tasks, pool, seeds and trash in it, and its own folders without one", () => {
++  const folders = (copies?: string) => {
++    const paths = appPathsFor("/data", copies);
++    return [
++      paths.worktreesDir,
++      paths.worktreePoolDir,
++      paths.worktreeSeedsDir,
++      paths.worktreeTrashDir,
++    ];
++  };
++  expect(folders("/copies")).toEqual([
++    "/copies/tasks",
++    "/copies/pool",
++    "/copies/seeds",
++    "/copies/trash",
++  ]);
++  expect(folders()).toEqual([
++    "/data/worktrees",
++    "/data/worktree-pool",
++    "/data/worktree-seeds",
++    "/data/worktree-trash",
++  ]);
++});
++
++it("keeps every working copy there from the start of a task to the next task's reuse", async () => {
++  const root = scratchDir("crew-copies-");
++  const repo = join(root, "quizlab");
++  await git(root, ["init", "--quiet", "--initial-branch=main", repo]);
++  await git(repo, ["config", "user.name", "Test"]);
++  await git(repo, ["config", "user.email", "user@example.com"]);
++  writeFileSync(join(repo, "README.md"), "# QuizLab\n");
++  await git(repo, ["add", "-A"]);
++  await git(repo, ["commit", "--quiet", "-m", "start"]);
++
++  const data = join(root, "data");
++  const copies = join(root, "copies");
++  const workspace = new WorkspaceService(appPathsFor(data, copies));
++  const first = await workspace.createTaskWorktree("aaaa1111", repo);
++  expect(first.cwd).toBe(join(copies, "tasks", "aaaa1111"));
++
++  expect((await workspace.retireTaskWorktree(first)).outcome).toBe("removed");
++  await workspace.poolSettled();
++  expect(existsSync(first.cwd)).toBe(false);
++  const [parked] = workspace.pooledTrees();
++  expect(dirname(dirname(parked ?? ""))).toBe(join(copies, "pool"));
++
++  const second = await workspace.createTaskWorktree("bbbb2222", repo);
++  expect(second.acquired?.source).toBe("pool");
++  expect(second.cwd).toBe(join(copies, "tasks", "bbbb2222"));
++  await workspace.poolSettled();
++  const kept = existsSync(data) ? readdirSync(data) : [];
++  expect(kept.filter((name) => name.startsWith("worktree"))).toEqual([]);
++});

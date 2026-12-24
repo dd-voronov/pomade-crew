@@ -25,6 +25,7 @@ import { roundLinesWords } from "@shared/vocabulary";
 import { AttachmentUnavailableError, loadImages } from "../attachments";
 import { capWithOverflow } from "../overflow";
 import type { CrewStatusEntry } from "../pi/crewTools";
+import { ownerHoldLine } from "../restartHoldWords";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import { INBOX_ATTEMPT_MAX, INBOX_PENDING_LIMIT, type InboxRow } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -625,7 +626,9 @@ export class CrewFacts {
     if (!hold) return undefined;
     if (this.core.options.inbox.stuck(taskId)?.crashes !== undefined)
       return { kind: "owner", crashed: true };
-    return hold.holds(taskId) ? { kind: "owner", crashed: false } : undefined;
+    if (!hold.holds(taskId)) return undefined;
+    const as = hold.heldAs?.(taskId);
+    return { kind: "owner", crashed: false, ...(as ? { as } : {}) };
   }
 
   /** The captain's own act on a lane ends what a restart holds there. */
@@ -633,6 +636,7 @@ export class CrewFacts {
     const hold = this.core.options.restartHold;
     if (!hold?.holds(lane)) return;
     hold.release(lane);
+    this.core.halts.letGo();
     // An approval they gave before the restart waited with it.
     if (this.core.options.tasks.get(lane)) this.core.settling.kept.goOn(lane);
   }
@@ -937,7 +941,8 @@ export class CrewFacts {
               : (this.waitingOnBlockers(record) ??
                 (record.startPolicy === "on-request" ? "starts on request" : undefined))
             : undefined));
-      const hold = starting ? undefined : servedHoldWords(record);
+      const kept = this.ownerHold(record.id);
+      const hold = kept ? ownerHoldLine(kept) : starting ? undefined : servedHoldWords(record);
       const computer = this.taskComputer(record);
       const away = record.status === "active" ? this.core.moves.awayFact(record) : undefined;
       const rigor = this.core.options.tasks.policiesOf(record)?.rigor.value;
@@ -1207,6 +1212,13 @@ export class CrewFacts {
     return [...this.core.tasks.values()]
       .filter((task) => task.session && (task.clientJobs ?? 0) > 0)
       .map((task) => this.core.options.tasks.get(task.id)?.deviceId ?? null);
+  }
+
+  /** The tasks `clientWorkDevices` counts, by id. */
+  clientWorkTasks(): string[] {
+    return [...this.core.tasks.values()]
+      .filter((task) => task.session && (task.clientJobs ?? 0) > 0)
+      .map(({ id }) => id);
   }
 
   /** When the crewmate's running turn began; null while none runs (the Crewmate tab's clock). */

@@ -14,6 +14,7 @@ import { CorrectionCases } from "./correctionCases";
 import { CorrectionConsumer } from "./correctionConsumer";
 import { CorrectionSources } from "./correctionSources";
 import type { DecisionModels } from "./decisionModel";
+import { repliedSince } from "./repliedSince";
 
 function tabInput(facts: WakeFacts | undefined): { captainText?: string } | undefined {
   if (!facts) return undefined;
@@ -41,6 +42,17 @@ export function startCorrections(options: {
     models,
     ledger: new DecisionStore(options.db),
     now: ticker.now,
+    since: (source) =>
+      repliedSince(
+        {
+          inbox,
+          cards,
+          capture: tasks.capture,
+          directions: () =>
+            knowledge.directions.standing({ kind: "firstmate", origin: "agent", canCreate: false }),
+        },
+        source,
+      ),
     exists: (source) =>
       source.kind === "card"
         ? Boolean(source.observationId && cards.captainInput(source.observationId))
@@ -105,7 +117,7 @@ export function startCorrections(options: {
           ...(ask.hintTaskId ? { taskId: ask.hintTaskId } : {}),
         },
         text,
-        tasks.capture.originalTurnsBefore(ask.id),
+        tasks.capture.originalTurnsBefore(ask.id, settings.getFirstmateFreshSince()),
       ),
     ),
     inbox.onEnqueue((row) => {

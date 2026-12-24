@@ -2,43 +2,150 @@
 // their state. The engine's code is a file of the build beside this one, loaded only here.
 
 import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { stayConnected } from "pomade-kit/node";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { APP_VERSION } from "../../app.ts";
-import { type ContinueParams, ENGINE_METHODS, type EngineStates } from "../../engine/api.ts";
-import type { StartEngine } from "../../engine/contract.ts";
-import type { Group } from "../../groups/api.ts";
+import { CLOCK_CHANGED } from "../../clock.ts";
+import { ENGINE_METHODS, type EngineStates, type LanesParams } from "../../engine/api.ts";
+import type { EngineCode, LaneHeld } from "../../engine/contract.ts";
+import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch.ts";
+import { RUNBOOKS_CHANGED } from "../../engine/runbooks.ts";
+import { WORK_CHANGED } from "../../engine/workApi.ts";
+import type { Group, GroupList } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
-import { enginesOf } from "./engines.ts";
+import { macClock } from "../macClock.ts";
+import { AGENT_FOLDER } from "./agentFolder.ts";
+import { atWork } from "./atWork.ts";
+import { crewBrowsers } from "./browsers.ts";
+import { closedTaskNews } from "./closedTaskNews.ts";
+import { crewAgent } from "./crewAgent.ts";
+import { enginesOf, STARTED_NEWS } from "./engines.ts";
+import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
+import { awakeSetting, generalSetting } from "./fileSwitch.ts";
 import { groupTexts } from "./groupTexts.ts";
+import { keptWorks } from "./keptWork.ts";
+import { leftOutWork } from "./leftOutWork.ts";
+import { projectChoices } from "./projectChoices.ts";
+import { ownersFiles } from "./ownersFiles.ts";
+import { crewRunbooks } from "./runbooks.ts";
+import { crewScreens } from "./screens.ts";
+import { sessionReports } from "./sessionReports.ts";
+import { sessionView } from "./sessionView.ts";
+import { runsOf } from "./sessions.ts";
+import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
+import { ownMates } from "./ownMates.ts";
+import { MATES_CHANGED } from "../../mates/api.ts";
+import { conversations } from "../mates/conversations.ts";
+import { endMate } from "../mates/endMate.ts";
+import { mateStates } from "../mates/mateState.ts";
+import { shelf } from "../mates/shelf.ts";
+import { summaryModels, summaryRuns } from "../mates/summaryRun.ts";
+import { crewSwitch } from "../switch/crewSwitch.ts";
+import { ownNow } from "../switch/ownNow.ts";
 
 /** `dist/engine/entry.mjs`, from `dist/backend/main.mjs`. A variable, so that no bundler takes the engine in. */
 const ENTRY = new URL("../engine/entry.mjs", import.meta.url).href;
 
-/** Pomade ends a backend three seconds after it asked it to stop. */
-const STOP_WITHIN_MS = 2500;
+/** Beside it, where the build puts them. */
+const BUILT_IN_RUNBOOKS = fileURLToPath(new URL("../engine/resources/self-source/resources/runbooks", import.meta.url));
 
-function continueParams(params: JsonValue): ContinueParams {
+/** Less than the manifest's `stopGraceMs`, after which Pomade ends the backend. */
+const STOP_WITHIN_MS = 9500;
+
+function lanesParams(params: JsonValue): LanesParams {
   const { groupId, lane } = (params ?? {}) as { groupId?: unknown; lane?: unknown };
   const text = (value: unknown): value is string | undefined => value === undefined || (typeof value === "string" && value !== "");
   if (!text(groupId) || !text(lane) || (lane !== undefined && groupId === undefined)) throw new HostError("invalid-params", "Give no group, a `groupId`, or a `groupId` with a `lane`.");
   return { ...(groupId === undefined ? {} : { groupId }), ...(lane === undefined ? {} : { lane }) };
 }
 
-export function startOwn(root: string, say: (words: string) => void): void {
-  const load = async (): Promise<StartEngine> => ((await import(/* @vite-ignore */ ENTRY)) as { startEngine: StartEngine }).startEngine;
+/** The answer to the switch goes out before Crew ends. */
+const ANSWERED_WITHIN_MS = 100;
+
+/** `state` is the app's machine-local folder. */
+export function startOwn(root: string, state: string, say: (words: string) => void): void {
+  const code = async (): Promise<EngineCode> => (await import(/* @vite-ignore */ ENTRY)) as EngineCode;
   const workspace = realpathSync(root);
   const documents = groupDocuments(workspace);
   let pomadeRun = "";
   let connected: HostClient | undefined;
-  const engines = enginesOf({ workspace, version: APP_VERSION, load, pomadeRun: () => pomadeRun, textsOf: (groupId) => groupTexts({ workspace, documents, groupId, say }), folders: engineFolders({ workspace, git: gitOf(), host: () => connected }), say });
+  const turned = (event: string) => (): void => void connected?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not told: ${String(error)}`));
+  const clock = macClock({
+    changed() {
+      // Its cards name times.
+      screens.accountChanged();
+      turned(CLOCK_CHANGED)();
+    },
+    say,
+  });
+  void clock.look();
+  const awake = awakeSetting({
+    workspace,
+    changed() {
+      working.awakeTurned();
+      turned(KEEP_AWAKE.changed)();
+    },
+    say,
+  });
+  const working = atWork({ workspace, keepAwake: awake.isOn, say });
+  const browsers = crewBrowsers({ workspace, say });
+  const git = gitOf();
+  const matesOfTerminals = mateStates(state, say);
+  const matesChanged = (): void => void connected?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`the first mates' change was not told: ${String(error)}`));
+  const ended = shelf({ state, workspace, host: () => connected, nameOf: async (groupId) => (await listed()).groups.find(({ id }) => id === groupId)?.name, summarize: summaryRuns({ folder: join(state, "summary-run"), models: summaryModels(() => connected?.state) }), changed: matesChanged, say });
+  const terminals = terminalsCrew({ workspace, mates: matesOfTerminals, ended: ended.ofTab });
+  const mates = ownMates({ state, shelf: ended, say });
+  const lookAtMate = (groupId: string): void => {
+    const engine = engines.engineOf(groupId)?.engine;
+    if (engine) mates.look(groupId, engine.sessions);
+  };
+  const runs = runsOf(state, "own", say);
+  const listed = async (): Promise<GroupList> => {
+    if (!connected) throw new Error("Pomade is away");
+    return groupList(await connected.project.list());
+  };
+  const general = generalSetting({ workspace, changed: turned(GENERAL_INSTRUCTIONS.changed), say });
+  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), general: general.isOn, say });
+  const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
+  const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), accessChanged: () => engines.accessChanged(), say });
+  const saidOnce = new Set<string>();
+  const sayOnce = (words: string): void => {
+    if (!saidOnce.has(words)) say(words);
+    saidOnce.add(words);
+  };
+  let followed = false;
+  const enginesNow = (): { running: string[]; starting: boolean } => {
+    const states = engines.states();
+    return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
+  };
+  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended: lookAtMate, say });
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, browsers, atWork: (group, now) => {
+    working.heard(group, now);
+    reports.look();
+  }, started: (groupId, engine) => mates.started(groupId, engine.sessions), news: (groupId, channel, payload) => {
+    if (channel === "inf:event" || channel === STARTED_NEWS) lookAtMate(groupId);
+    sessions.heard(groupId, channel, payload);
+    screens.heard(groupId, channel, payload);
+    written.heard(groupId, channel, payload);
+    reports.heard(groupId, channel, payload);
+    if (closedTaskNews(engines.running(), groupId, channel, payload)) workChanged();
+  }, say });
+  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
+  const written = engineFiles({ workspace, running: engines.running, say });
+  const reports = sessionReports({ running: engines.running, say });
+  const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));
+  const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git, changed: workChanged });
+  const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
+  const choices = projectChoices({ workspace, git, engineOf: (groupId) => engines.engineOf(groupId) });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
@@ -49,38 +156,93 @@ export function startOwn(root: string, say: (words: string) => void): void {
       }
     return groups;
   };
-  const follow = (host: Pick<HostClient, "project">): void => {
-    host.project
-      .list()
-      .then((listed) => engines.follow(withDocuments(groupList(listed).groups)))
-      .catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
+  const followNow = async (): Promise<void> => {
+    await engines.follow(withDocuments((await listed()).groups));
+    followed = true;
+    screens.started();
   };
+  const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
+  const switching = crewSwitch({
+    workspace,
+    sessions: "own",
+    host: () => connected,
+    still() {
+      engines.freeze(true);
+      return Promise.resolve({ letGo: () => engines.freeze(false) });
+    },
+    now: () => Promise.resolve(() => ownNow(engines.running(), enginesNow().starting)),
+    end: () => void setTimeout(stop, ANSWERED_WITHIN_MS),
+    say,
+  });
   const pomade = stayConnected(
     { role: "backend" },
     {
       async onConnect(host) {
-        pomadeRun = (await host.info()).startId;
+        pomadeRun = runs.nameOf((await host.info()).startId);
+        if (runs.left !== undefined) {
+          const tabs = await host.agentTabs.list();
+          for (const groupId of matesOfTerminals.groups()) endMate({ states: matesOfTerminals, shelf: ended, now: Date.now }, groupId, tabs);
+        }
+        runs.note();
         connected = host;
-        const state = (): EngineStates => ({ engines: engines.states() });
+        working.connected(host);
+        sessions.connected(host);
+        files.connected(host);
+        const states = (): EngineStates => ({ engines: engines.states() });
         const goOn = (params: JsonValue): Promise<JsonValue> => {
-          const { groupId, lane } = continueParams(params);
+          const { groupId, lane } = lanesParams(params);
           if (!engines.goOn(groupId, lane)) throw new HostError("not-found", `No engine runs for the group ${groupId}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve(closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(state() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn }, []));
-        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, () => follow(host));
-        follow(host);
+        const halt = (as: LaneHeld) => (params: JsonValue): Promise<JsonValue> => {
+          const { groupId, lane } = lanesParams(params);
+          if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
+          return Promise.resolve(null);
+        };
+        await host.api.serve({ ...clock.handlers, ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
+        await agent.connected(host);
+        const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
+        // Pomade opens the tabs of its last run again after the backend may have connected.
+        await screens.connected(host, () => {
+          follow();
+          ended.ready();
+          void sayWhoIsLeft().catch((error: unknown) => say(`the tabs were not read: ${String(error)}`));
+        });
+        await reports.connected(host);
+        await browsers.connected(host);
+        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed"] as const) await host.events.subscribe(event, follow);
+        follow();
         say("connected to Pomade; the crew works in its own sessions");
+        await sayWhoIsLeft();
       },
-      onDisconnect: () => void (connected = undefined),
+      onDisconnect() {
+        connected = undefined;
+        working.connected(undefined);
+        sessions.connected(undefined);
+        files.connected(undefined);
+        screens.away();
+        void reports.connected(undefined);
+        void browsers.connected(undefined);
+      },
       onRejected: (reason) => say(`Pomade refused the connection: ${reason}`),
     },
   );
+  let stopping = false;
   const stop = (): void => {
+    if (stopping) return;
+    stopping = true;
+    working.connected(undefined);
     pomade.stop();
+    agent.stop();
+    ended.stop();
+    files.stop();
+    screens.stop();
+    written.stop();
+    reports.stop();
     setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     void engines.stop().finally(() => process.exit(0));
   };
-  process.once("SIGTERM", stop);
-  process.once("SIGINT", stop);
+  // Not `once`: a package in the engine (signal-exit) ends the process by the signal when it finds no listener but its own.
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
 }

@@ -1,0 +1,450 @@
+[
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": " Settings adds its own projects at once.",
+    "crew": "",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": ", and fileSettings.pending is a change to it that applies only after the captain's Apply in Settings.",
+    "crew": ".",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": ", as Settings → Intelligence's Restore does.",
+    "crew": ".",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": " The default lives in Settings → Intelligence.",
+    "crew": "",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings.",
+    "crew": "This action stays with the captain.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/automationActions.ts"
+    ],
+    "upstream": "; enable and standingStarts still work, and pending is a change to its file that runs only after the captain's Apply in Settings.",
+    "crew": "; enable and standingStarts still work.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/noticeWakes.ts"
+    ],
+    "upstream": " Settings → Automation shows the automation as failing with that answer; it keeps looking",
+    "crew": " The automation keeps looking",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/noticeWakes.ts"
+    ],
+    "upstream": " keeps its last applied version, and Settings → Projects names each fault and the commit.",
+    "crew": " keeps its last applied version.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/scheduleTools.ts"
+    ],
+    "upstream": "which needs the captain: in Settings → Automation, or ${seatTool(\"app_change\")} automation-edit enable when asked.",
+    "crew": "which needs the captain: ${seatTool(\"app_change\")} automation-edit enable when asked.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/scheduler.ts"
+    ],
+    "upstream": "Pause it, or turn the runbook off in Settings, Runbooks.",
+    "crew": "Pause it, or turn the runbook off.",
+    "reason": "The Runbooks page is on Crew's own screen, not in settings."
+  },
+  {
+    "files": [
+      "resources/runbooks/delivery/crew.md"
+    ],
+    "upstream": "saying that turning off Merges need a review in Settings, Projects opens the project's pull requests ready.",
+    "crew": "saying that the first mate can open the project's pull requests ready, once the captain asks for it (its project setting reviewGate).",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/startWakes.ts"
+    ],
+    "upstream": "until one is placed at ${facts.requested} in Settings → Intelligence → Models`",
+    "crew": "until one is placed at ${facts.requested} with ${seatTool(\"app_change\")} crew-slots`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/startWakes.ts"
+    ],
+    "upstream": "until a model that reads pictures is placed at ${facts.requested} in Settings → Intelligence → Models`",
+    "crew": "until a model that reads pictures is placed at ${facts.requested} with ${seatTool(\"app_change\")} crew-slots`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/taskHold.ts"
+    ],
+    "upstream": "\"Settings → Intelligence → Models\"",
+    "crew": "\"your first mate's list of models\"",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/holds.ts"
+    ],
+    "upstream": "places a model that can take it on a level in Settings, names one",
+    "crew": "has a model that can take it placed on a level, names one",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "model is on no level in Settings any more, and the computer",
+    "crew": "model is on no level any more, and the computer",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "model is on no level in Settings any more and no other",
+    "crew": "model is on no level any more and no other",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/spentStarts.ts"
+    ],
+    "upstream": "No signed-in model can take this task now. Check your accounts and their allowance in Settings → Intelligence.",
+    "crew": "No signed-in model can take this task now. Check the account of Infinitary and its allowance.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/starts.ts"
+    ],
+    "upstream": "Check your accounts and their allowance in Settings → Intelligence.",
+    "crew": "Check the account of Infinitary and its allowance.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changeContext.ts"
+    ],
+    "upstream": "in the app's Settings. Do not sign in",
+    "crew": "on this Mac. Do not sign in",
+    "reason": "Crew has no page to sign in on."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/costLimits.ts"
+    ],
+    "upstream": "the limit in Settings → Intelligence",
+    "crew": "the app's own limit",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/costLimits.ts"
+    ],
+    "upstream": "The amount is the estimate Settings → Usage shows, at the models' listed prices",
+    "crew": "The amount is an estimate at the models' listed prices",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/seat.ts"
+    ],
+    "upstream": "or choose another model for your first mate in Settings, under Intelligence.",
+    "crew": "or once another model is chosen for your first mate.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/threadWait.ts"
+    ],
+    "upstream": "Sign in from Settings, under Intelligence, and it goes",
+    "crew": "Sign in, and it goes",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/plainProblem.ts"
+    ],
+    "upstream": "sign in under Settings, Projects, or keep",
+    "crew": "sign in there, or keep",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/plainProblem.ts"
+    ],
+    "upstream": "sign in again under Settings, Projects`",
+    "crew": "sign in there again`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/claudeAccess.ts"
+    ],
+    "upstream": "Renew it the way your organization asks, then press Try again on Claude in Settings → Intelligence.",
+    "crew": "Renew it the way your organization asks.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/claudeAccess.ts"
+    ],
+    "upstream": "was refused${there}. Renew it, then press Try again on Claude in Settings → Intelligence.",
+    "crew": "was refused${there}. Renew it.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/repos.ts"
+    ],
+    "upstream": "Batched pull requests is off. Turn it on in Settings, under Runbooks, to choose it for a project.",
+    "crew": "Infinitary has no batched pull requests. Choose another delivery for the project.",
+    "reason": "Crew merges each change by itself."
+  },
+  {
+    "files": [
+      "src/core/workspace/repoRegistry.ts"
+    ],
+    "upstream": "or choose another folder in Settings under Projects.",
+    "crew": "or choose another folder for it.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/runbooks/runbooks.ts"
+    ],
+    "upstream": "Choose another way for changes to go in Settings, under Projects, then",
+    "crew": "Choose another way for its changes to go, then",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeClientTools.ts"
+    ],
+    "upstream": "Claude is switched off for web search in Settings, so",
+    "crew": "Claude is switched off for web search, so",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.ts"
+    ],
+    "upstream": "every source in Settings > Intelligence > Web search is off or not connected.",
+    "crew": "every source of web search is off or not connected.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.ts"
+    ],
+    "upstream": "Codex is off under Image generation in Settings > Intelligence",
+    "crew": "Codex is off for pictures",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.ts"
+    ],
+    "upstream": "Grok is off under Image generation in Settings > Intelligence",
+    "crew": "Grok is off for pictures",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": " or kind open with target settings|subscriptions|projects and sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it",
+    "crew": " or kind open with target projects and sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "${ACTIONS_OPEN_TARGETS}; reader_account (an account id) and reader_command with target subscriptions open that account's allowance reader sheet filled in, which only the captain's Save sets.`",
+    "crew": "${ACTIONS_OPEN_TARGETS}.`",
+    "reason": "Crew runs on the one account of its own folder."
+  },
+  {
+    "files": [
+      "src/core/prompts/cardContract.ts"
+    ],
+    "upstream": "; target wrapped opens the captain's Wrapped picture; an ask to see it gets a decision defaulting to Open Wrapped.",
+    "crew": ".",
+    "reason": "Crew has no picture of the year."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "const settingsPlaceParams = {\n  section: Type.Optional(Type.String()),\n  item: Type.Optional(Type.String()),\n};",
+    "crew": "const settingsPlaceParams = {};",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "const readerFillParams = {\n  reader_account: Type.Optional(Type.String()),\n  reader_command: Type.Optional(Type.String()),\n};",
+    "crew": "const readerFillParams = {};",
+    "reason": "Crew runs on the one account of its own folder."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "stringEnum([\"settings\", \"subscriptions\", \"projects\"])",
+    "crew": "stringEnum([\"projects\"])",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "stringEnum([\"settings\", \"subscriptions\", \"projects\", \"wrapped\"])",
+    "crew": "stringEnum([\"projects\"])",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "stringEnum([\"settings\", \"subscriptions\", \"projects\", \"browser\"])",
+    "crew": "stringEnum([\"projects\", \"browser\"])",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateSeat.ts"
+    ],
+    "upstream": "(${model.id}) in Settings`",
+    "crew": "(${model.id})`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/routing/routingEngine.ts"
+    ],
+    "upstream": "a model pinned in Settings, ",
+    "crew": "a pinned model, ",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/shared/modelReason.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/routing/modelSlots.ts"
+    ],
+    "upstream": "This model is not available. Reopen Settings to try again.",
+    "crew": "This model is not available.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.ts"
+    ],
+    "upstream": "refused the key in Settings",
+    "crew": "refused the key",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.ts"
+    ],
+    "upstream": "\"it is off in Settings\"",
+    "crew": "\"it is off\"",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/projectFiles/projectRunbooks.ts"
+    ],
+    "upstream": "its card was out of date. Turn it on again in Settings.",
+    "crew": "its card was out of date. Turn it on again.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/dispatcher.ts"
+    ],
+    "upstream": "is no longer in Settings → Projects.",
+    "crew": "is no longer on the list.",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/workspace/projectContributions.ts"
+    ],
+    "upstream": "<p>You can change Target project in Settings → Projects later.</p>",
+    "crew": "",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": " Words, choices or clicks from ${INFINITARY_COMMAND} came through the captain's command, with the window's authority.",
+    "crew": "",
+    "reason": "Crew gives the Owner no command of their own."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "import { CREWMATE_INTEGRATIONS_LINE, INFINITARY_COMMAND } from",
+    "crew": "import { CREWMATE_INTEGRATIONS_LINE } from",
+    "reason": "The sentence that named the command is gone."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateContext.ts"
+    ],
+    "upstream": "\"- none placed; settings > models assigns a bucket\"",
+    "crew": "`- none placed; ${seatTool(\"app_change\")} crew-slots assigns one`",
+    "reason": "Crew has no page of settings; the first mate does it, or nobody."
+  }
+]

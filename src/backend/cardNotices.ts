@@ -12,6 +12,7 @@ import { withdrawNotice } from "pomade-kit/node";
 import { NOTICE_TITLE_MAX_LENGTH, type NoticeParams } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
+import { withoutCodeMarks } from "../cards/codeMarks.ts";
 import { cardRoute } from "../cards/cardRoute.ts";
 import type { CardFiles } from "./cardFiles.ts";
 import type { CardIndex } from "./cardIndex.ts";
@@ -31,6 +32,8 @@ export type CardNoticesOptions = {
   state: string;
   index: Pick<CardIndex, "list">;
   files: Pick<CardFiles, "read">;
+  /** The open cards that have no file. Undefined while they are not known: then no notice is posted or taken back. */
+  others?: () => readonly SavedCard[] | undefined;
   host: () => HostClient | undefined;
   /** The app's id: a notice's key belongs to it. */
   source: string;
@@ -44,7 +47,7 @@ type Told = { startId: string | null; posted: Record<string, number> };
 
 /** The notice of an open card: who asks, what, and the way to the card. */
 export function noticeOf({ card, owner }: SavedCard): NoticeParams {
-  const title = (card.meta ? `${card.meta}: ${card.title}` : card.title).replace(/\s+/g, " ").trim();
+  const title = withoutCodeMarks(card.meta ? `${card.meta}: ${card.title}` : card.title).replace(/\s+/g, " ").trim();
   const projectId = owner.kind === "group" ? WORKSPACE_OWNER_ID : owner.id;
   return {
     title: title.length > NOTICE_TITLE_MAX_LENGTH ? `${title.slice(0, NOTICE_TITLE_MAX_LENGTH - 1)}…` : title,
@@ -53,7 +56,7 @@ export function noticeOf({ card, owner }: SavedCard): NoticeParams {
   };
 }
 
-export function cardNotices({ state, index, files, host, source, userData, say }: CardNoticesOptions): CardNotices {
+export function cardNotices({ state, index, files, others = () => [], host, source, userData, say }: CardNoticesOptions): CardNotices {
   const file = join(state, "notices.json");
   const readTold = (): Told => {
     try {
@@ -73,14 +76,21 @@ export function cardNotices({ state, index, files, host, source, userData, say }
 
   const step = async (): Promise<void> => {
     const { cards } = index.list({ state: "open" });
+    const fileless = others();
+    if (!fileless) return;
     // An unreadable file is on the list in any state: whether its card is still open is not known.
-    const waiting = new Set(cards.map(({ cardId }) => cardId));
+    const waiting = new Set([...cards.map(({ cardId }) => cardId), ...fileless.map(({ card }) => card.id)]);
     for (const cardId of Object.keys(told.posted).filter((id) => !waiting.has(id))) {
       const connected = host();
       await withdrawNotice({ key: cardId }, { source, userData, ...(connected ? { host: connected } : {}) });
       delete told.posted[cardId];
       keep();
     }
+    const post = async (connected: HostClient, saved: SavedCard): Promise<void> => {
+      await connected.notices.post(noticeOf(saved));
+      told.posted[saved.card.id] = saved.revision;
+      keep();
+    };
     const seen = new Set<string>();
     for (const row of cards) {
       const connected = host();
@@ -92,9 +102,12 @@ export function cardNotices({ state, index, files, host, source, userData, say }
       const place = cardPlaceOf(row.path);
       const read = place && files.read(place);
       if (read?.status !== "ok" || read.saved.state !== "open") continue;
-      await connected.notices.post(noticeOf(read.saved));
-      told.posted[row.cardId] = read.saved.revision;
-      keep();
+      await post(connected, read.saved);
+    }
+    for (const saved of fileless) {
+      const connected = host();
+      if (!isReady || !connected) return;
+      if (told.posted[saved.card.id] !== saved.revision) await post(connected, saved);
     }
   };
 

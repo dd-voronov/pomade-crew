@@ -44,12 +44,14 @@ import { FIRSTMATE_TASK_CLOSE_WORDS } from "../tasks/firstmateTasks";
 import { TaskService } from "../tasks/taskService";
 import { QUEUED_GO_LINE } from "../tasks/taskStarts";
 import type { TerminalStepRefusal, TerminalSteps } from "../terminalStep/terminalSteps";
+import { askedAgain } from "./answerDelivery";
 import { CardChoiceUnavailableError } from "./cardActions";
 import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
 import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
 import { stallCardId } from "./idleLadder";
+import { outsideStartRefusal } from "./outsideWaits";
 import { awaitsGo } from "./readyGo";
 import { crewRefusedOf } from "./refusedAccounts";
 import { REQUIRED_ACTION_TERMINAL } from "./requiredActionCard";
@@ -488,7 +490,8 @@ export class HostOps {
         if (effect.arg) this.startOnRequest(effect.arg);
         return {};
       case "ask-again":
-        if (effect.arg) this.core.hooks().askAgain?.(effect.arg);
+        // A notice with several messages sends the ticked ones, in its own order.
+        if (effect.arg) this.core.hooks().askAgain?.(askedAgain(effect.arg, answers));
         return {};
       // A task's cost limit card (docs/usage.md, "The cost limit").
       case "allow-cost":
@@ -899,7 +902,7 @@ export class HostOps {
       .filter((blocker) => !TaskService.blockerCleared(blocker));
     return blockers.length > 0
       ? startWaitRefusal(record, handle, blockers, "tool", true)
-      : undefined;
+      : outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
   }
 
   startRefusal(
@@ -934,6 +937,8 @@ export class HostOps {
     // start it, and the turn's end started it without the captain's directions (INF-16076).
     if (blockers.length > 0 && !this.core.options.tasks.graph.approvedBase(record))
       return startWaitRefusal(record, handle, blockers, audience);
+    const elsewhere = outsideStartRefusal(this.core.options.outsideWaits, record.id, handle);
+    if (elsewhere) return elsewhere;
     if (!this.core.options.tasks.graph.tagStartable(record))
       return tagWaitRefusal(handle, audience);
     return undefined;

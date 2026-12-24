@@ -350,7 +350,10 @@ export class IdleLadder {
       askedFirstmate: record ? this.unansweredAsk(record) !== undefined : false,
       captainGateOwed: gate?.kind === "captain" && !screen.decision && !captainWait && !answerReady,
       deliverable:
-        this.host.runtime(taskId)?.turn.stage !== "stopped" && this.host.servesTurn(taskId, now),
+        this.host.runtime(taskId)?.turn.stage !== "stopped" &&
+        // Nothing is served while the lane waits for the captain (`RestartHold`).
+        !this.host.waitsForCaptain?.(taskId) &&
+        this.host.servesTurn(taskId, now),
       jobsRunning: this.jobInBound(taskId, now),
       pendingSettle: Boolean(record?.pendingSettle),
       // A due one is the sweep's, on this same tick: counting it until then
@@ -369,6 +372,17 @@ export class IdleLadder {
       inBacklog: record?.status === "active" && record.backlogSince != null,
       ...(putOff ? { putOff } : {}),
     };
+  }
+
+  /**
+   * The captain's answer is what the task goes on with: a card of its own is
+   * up, or its crewmate said that it waits for them. Not one they put off or
+   * keep in the backlog, whose answer they have said comes later.
+   */
+  waitsForAnswer(taskId: string): boolean {
+    const facts = this.witnesses(taskId, this.host.now());
+    if (facts.inBacklog || facts.putOff) return false;
+    return facts.decisionCardOpen || facts.finishedCardUp || facts.captainGateOwed;
   }
 
   /**

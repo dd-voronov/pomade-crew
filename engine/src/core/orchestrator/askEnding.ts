@@ -2,7 +2,7 @@ import { type Card, mergeEffectOf } from "@shared/cards";
 import type { AskRecord } from "../storage/askStore";
 import type { TaskCoverageFields } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
-import { actionTookEffect, noticeAskId } from "./answerDelivery";
+import { actionTookEffect, noticeAskIds } from "./answerDelivery";
 import { answerTaskChoice } from "./answerTaskResponse";
 import { hasMergeLine } from "./settleWords";
 import { TAKEN_BACK_NAMED } from "./takeBack";
@@ -207,13 +207,21 @@ export class AskEnding {
     return this.host.shownAt(card);
   }
 
-  noticesUp(): { askId: string; shownAt: number }[] {
-    const notices: { askId: string; shownAt: number }[] = [];
-    for (const card of this.host.openCards()) {
-      const askId = noticeAskId(card.id);
-      if (askId) notices.push({ askId, shownAt: this.host.shownAt(card) });
-    }
-    return notices;
+  /** Every message on an open notice, the card first shown before the others, and when it came onto it. */
+  noticesUp(): { askId: string; cardId: string; shownAt: number }[] {
+    return [...this.host.openCards()]
+      .flatMap((card) => {
+        const askIds = noticeAskIds(card);
+        return askIds ? [{ askIds, cardId: card.id, shownAt: this.host.shownAt(card) }] : [];
+      })
+      .sort((a, b) => a.shownAt - b.shownAt)
+      .flatMap(({ askIds, cardId, shownAt }) =>
+        askIds.map((askId) => ({
+          askId,
+          cardId,
+          shownAt: this.host.tasks.capture.getAsk(askId)?.deliveryFacts.noticeAt ?? shownAt,
+        })),
+      );
   }
 
   /** The threads whose work includes a task, newest first. */

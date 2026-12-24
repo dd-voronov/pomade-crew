@@ -1,0 +1,539 @@
+[
+  {
+    "files": [
+      "src/core/releaseNotes/briefing.test.ts"
+    ],
+    "upstream": "Open sourceInfinitary is",
+    "crew": "Open sourceCrew is",
+    "reason": "The name stands against the word before it, where the word map doesn't see it."
+  },
+  {
+    "files": [
+      "src/shared/modelReason.test.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/shared/plainProblem.test.ts"
+    ],
+    "upstream": "sign in under Settings, Projects, or keep the project",
+    "crew": "sign in there, or keep the project",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/shared/plainProblem.test.ts"
+    ],
+    "upstream": "sign in again under Settings, Projects",
+    "crew": "sign in there again",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/shared/threadWait.test.ts"
+    ],
+    "times": 2,
+    "upstream": "Sign in from Settings, under Intelligence, and it goes",
+    "crew": "Sign in, and it goes",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/helper/sessionHostImages.test.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/image/homeImages.test.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/image/homeImages.test.ts"
+    ],
+    "upstream": "Grok is off under Image generation in Settings > Intelligence",
+    "crew": "Grok is off for pictures",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.test.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.test.ts"
+    ],
+    "upstream": "Codex is off under Image generation in Settings > Intelligence",
+    "crew": "Codex is off for pictures",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/image/imageService.test.ts"
+    ],
+    "upstream": "Grok is off under Image generation in Settings > Intelligence",
+    "crew": "Grok is off for pictures",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changePublication.test.ts"
+    ],
+    "upstream": "signs in to GitHub in the app's Settings.",
+    "crew": "signs in to GitHub on this Mac.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/mergeReviews.test.ts"
+    ],
+    "times": 3,
+    "upstream": "signs in to GitHub in the app's Settings.",
+    "crew": "signs in to GitHub on this Mac.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.context.test.ts"
+    ],
+    "upstream": "settings > models assigns a bucket",
+    "crew": "app_change crew-slots assigns one",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.flagship.test.ts"
+    ],
+    "upstream": "the captain picked Claude (claude-opus) in Settings",
+    "crew": "the captain picked Claude (claude-opus)",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.seat.test.ts"
+    ],
+    "times": 2,
+    "upstream": "or choose another model for your first mate in Settings, under Intelligence.",
+    "crew": "or once another model is chosen for your first mate.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/crewSessions.reopen.test.ts"
+    ],
+    "times": 3,
+    "upstream": "Check your accounts and their allowance in Settings → Intelligence.",
+    "crew": "Check the account of Infinitary and its allowance.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/intake.unknownRepo.test.ts"
+    ],
+    "upstream": "in Scratch, the personal workspace, not in any project.",
+    "crew": "in Scratch, not in any project.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.firstmate.starts.test.ts"
+    ],
+    "times": 2,
+    "upstream": "is placed at premium in Settings → Intelligence → Models unless",
+    "crew": "is placed at premium with app_change crew-slots unless",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.test.ts"
+    ],
+    "upstream": "    expect(prompt).toContain(\"completion is a note showing what you built, then your report\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "    expect(prompt).toContain(\"For a personal workspace task, build in place\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "    expect(core).toContain(\"write one emote mark such as <emote>greet</emote>\");\n    expect(core).toContain(\"never instead of a required card or action\");\n",
+    "crew": "    expect(core).not.toContain(\"<emote>\");\n",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/routing/routingEngine.test.ts"
+    ],
+    "upstream": "a model pinned in Settings, openai-codex",
+    "crew": "a pinned model, openai-codex",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/runbooks/runbooks.test.ts"
+    ],
+    "upstream": "Choose another way for changes to go in Settings, under Projects, then turn",
+    "crew": "Choose another way for its changes to go, then turn",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/search/webSearchService.test.ts"
+    ],
+    "upstream": "\"Settings > Intelligence > Web search\"",
+    "crew": "\"every source of web search is off\"",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.test.ts"
+    ],
+    "upstream": "      \"runs_on_ask\",\n      \"internal_step\",",
+    "crew": "      \"internal_step\",",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "  it(\"makes personalization the operate case for the app itself, one call and no card (v2.8)\", () => {\n    // Talk-to-personalize Step 1, captain decision Q5: Tier A is a\n    // `personalize` call and a feed line; a new panel stays crewmate work.\n    expect(core).toContain(\n      \"Personalization is the operate case for the app itself: the theme or a panel's rail, position or visibility is one app_change call (theme or panel); removing a surface is one personalize call, a lasting instruction for the panels built for the captain is one app_change direction scoped to the personal workspace, and the feed line is the whole answer - no card.\",\n    );\n    expect(core).toContain(\n      \"A new panel, or a change to how one draws, is crewmate work on the personal project, never personalize.\",\n    );\n    // The machinery stays out of the persona: no plugin, no extension.\n    expect(core).not.toMatch(/\\bplugin\\b/i);\n    expect(core).not.toMatch(/\\bextension\\b/i);\n  });\n\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "    // Contract v3.7: the personal workspace is a workspace KIND, so the\n    // prompt names no `live` posture anywhere - not as a delivery, not as a\n    // rigor rule.\n    expect(DELIVERY_GUIDE).toContain(\n      \"The personal workspace builds in place without delivery or rigor.\",\n    );\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "${FIRSTMATE_HANDOFF}`,",
+    "crew": "${FIRSTMATE_HANDOFF}\\n\\nThe captain is the person this workspace's documents call the Owner.`,",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.firstmate.notices.test.ts"
+    ],
+    "upstream": "Settings → Automation shows the automation as failing with that answer; it keeps",
+    "crew": "The automation keeps",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.firstmate.notices.test.ts"
+    ],
+    "upstream": ", and Settings → Projects names each fault and the commit.",
+    "crew": ".",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/core.projects.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings.",
+    "crew": "This action stays with the captain.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.actionAuthority.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings\\.",
+    "crew": "This action stays with the captain\\.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.mcpOffers.test.ts"
+    ],
+    "upstream": "This action stays with the captain in Settings\\.",
+    "crew": "This action stays with the captain\\.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changeChecks.watch.test.ts"
+    ],
+    "upstream": "signs in to GitHub in the app's Settings.",
+    "crew": "signs in to GitHub on this Mac.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/tasks/crewActions.test.ts"
+    ],
+    "upstream": "Image generation is off in Settings > Intelligence",
+    "crew": "Making pictures is off",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "target settings|subscriptions|projects",
+    "crew": "target projects",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/routing/modelWhy.test.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/routing/modelReason.test.ts"
+    ],
+    "upstream": "You pinned this model in Settings",
+    "crew": "You pinned this model",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/helper/besideWebSearch.test.ts"
+    ],
+    "upstream": "Brave Search refused the key in Settings",
+    "crew": "Brave Search refused the key",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "times": 2,
+    "upstream": "runs_on_ask: Before start, for task",
+    "crew": "in_folder: Operate in the project",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "runs_on_ask: \"this-mac\"",
+    "crew": "in_folder: true",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "\"runs_on_ask\" at its top, but spawn takes it inside shape, as shape.runs_on_ask",
+    "crew": "\"in_folder\" at its top, but spawn takes it inside shape, as shape.in_folder",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/seatCommands.test.ts"
+    ],
+    "upstream": "{\"runs_on_ask\":…}",
+    "crew": "{\"in_folder\":…}",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "sign_in naming the host whose sign-in the projects section starts",
+    "crew": "sign_in naming the host whose sign-in it starts",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "upstream": "  \"actions[].effect<open>.section\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n  \"actions[].effect<open>.item\":\n    \"section and item with target settings open one Settings row with its control ringed\",\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/placed/placedCallbacks.webSearch.test.ts"
+    ],
+    "upstream": "\"it is off in Settings\"",
+    "crew": "\"it is off\"",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "on a captain message or captain-set schedule.",
+    "crew": "on a captain message.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "Offer deferral as an action; its reminder is schedule_prompt.",
+    "crew": "Offer deferral as an action; its until brings the card back.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/claude/claudeToolSurface.test.ts"
+    ],
+    "times": 3,
+    "upstream": "(any event an automation rule can wait for)",
+    "crew": "(any event a hold can wait for)",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/buildRows.test.ts"
+    ],
+    "upstream": "the captain's standing answer for the automation whose reader proposed it started this",
+    "crew": "the captain's standing answer started this",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/heartbeat.test.ts"
+    ],
+    "upstream": "toContain(\"Settings, Runbooks\")",
+    "crew": "toContain(\"turn the runbook off\")",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.firstmate.test.ts"
+    ],
+    "upstream": "    // The self-source path rides the context block, referenced abstractly.\n    expect(core).toContain(\"the self-source path in the context block\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.appToolWords.test.ts"
+    ],
+    "upstream": "      \"infinitary-crew-axi spawn --title 'A page' --goal 'Add it' --user-words 'what is open?' --shape '{\\\"runs_on_ask\\\":\\\"nowhere\\\"}'\":\n        \"infinitary-app-axi state\",\n",
+    "crew": "",
+    "reason": "Crew offers no other computer, so a first mate can't ask for one and nothing refuses it."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.crewmate.test.ts"
+    ],
+    "upstream": ", with the address and every option you gave it, such as --start and --within;",
+    "crew": ", with the same address;",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/wakes.words.crewmate.test.ts"
+    ],
+    "times": 3,
+    "upstream": ", or with `infinitary-browser-axi open <url> --start '<command>' --within <seconds>` so Infinitary starts it itself next time;",
+    "crew": ";",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/browserCommands.test.ts"
+    ],
+    "upstream": "    [\n      [\"open\", \"http://127.0.0.1:5555/\", \"--start\", \"pnpm dev --port 5555\", \"--within\", \"90\"],\n      \"navigate\",\n      {\n        url: \"http://127.0.0.1:5555/\",\n        start: { command: \"pnpm dev --port 5555\", withinSeconds: 90 },\n      },\n    ],\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/axi/channel.test.ts"
+    ],
+    "upstream": "  it(\"hands a saved start the folder its command's shell was in\", async () => {\n    const channel = await openChannel();\n    const mine = standIn(\"Mine\");\n    const granted = channel.grant(\"task-a\", { browser: mine });\n    const folder = scratchDir(\"infinitary-axi-start-folder-\");\n    const opened = await shell(\n      granted,\n      [\"open\", \"http://127.0.0.1:5555/\", \"--start\", \"pnpm dev\", \"--within\", \"45\"],\n      {},\n      `cd ${JSON.stringify(folder)} && infinitary-browser-axi`,\n    );\n    expect(opened.exitCode).toBe(0);\n    expect(mine.calls).toEqual([\n      {\n        op: \"navigate\",\n        input: {\n          url: \"http://127.0.0.1:5555/\",\n          start: { command: \"pnpm dev\", withinSeconds: 45, cwd: folder },\n        },\n      },\n    ]);\n  });\n\n",
+    "crew": "",
+    "reason": "Infinitary's test of a flag that Crew leaves out."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/cardActions.browser.test.ts"
+    ],
+    "upstream": "\"The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.\"",
+    "crew": "expect.stringContaining(\"control does not come back and your request for help is withdrawn\")",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changePublication.stories.test.ts"
+    ],
+    "upstream": "${pushed}. Push it; the app republishes",
+    "crew": "${pushed}. The app pushes it with show_merge_card and republishes",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "pushing your branch, opening the pull request and",
+    "crew": "opening the pull request and",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/intentBrief.test.ts"
+    ],
+    "upstream": "(git push, then show_merge_card",
+    "crew": "(commit it, and the app pushes it with show_merge_card",
+    "reason": "Infinitary's test of a text that has an exception.",
+    "times": 2
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "      expect(prompt).toContain(\"git push --dry-run\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/openRefusal.test.ts"
+    ],
+    "upstream": "Failed. Push your branch first (git push)",
+    "crew": "Failed. Commit your work first, for the app to push",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/openRefusal.test.ts"
+    ],
+    "upstream": "blank. Push your branch first",
+    "crew": "blank. Commit your work first, for the app to push",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/firstmateSession.realSession.test.ts"
+    ],
+    "upstream": "    expect(loader.getSystemPrompt()).toContain(\"self-map.json\");\n    expect(loader.getSystemPrompt()).toContain(\"it must not modify that packaged copy\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
+  }
+]

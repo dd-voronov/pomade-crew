@@ -32,7 +32,7 @@ export const REBUILD_WORDS = {
   selected: (own: string) =>
     `Rebuild declaration refused: another pull request is this task's current change. Make the task's own change current with ${appTool("check_change")} change first, then declare the rebuild. ${own} stays the task's own branch until then. Nothing moved.`,
   ownRequest: (label: string, branch: string) =>
-    `Rebuild declaration refused: ${label} is open for the task's branch ${branch}, and a pull request keeps its branch. Push the rebuilt work to ${branch} instead, for example with git push --force-with-lease origin HEAD:${branch}. Nothing moved.`,
+    `Rebuild declaration refused: ${label} is open for the task's branch ${branch}, and a pull request keeps its branch. Put the rebuilt work on ${branch} instead; the app pushes it with your next merge card. Nothing moved.`,
   changed:
     "Rebuild declaration refused: the task's record changed while the declaration was read. Read the task's change with check_change, then declare again. Nothing moved.",
   bindings: (branch: string, why: string) =>

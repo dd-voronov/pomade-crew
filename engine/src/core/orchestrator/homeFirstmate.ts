@@ -113,7 +113,7 @@ export function startHomeFirstmate({
   projectSetups,
   projectChanges,
 }: {
-  corrections: Pick<ReturnType<typeof startCorrections>, "cases">;
+  corrections: Pick<ReturnType<typeof startCorrections>, "cases" | "consumer">;
   decisions: Pick<DecisionModels, "active" | "allowsUse">;
   workDevices: Pick<WorkDevices, "runningVersions">;
   /** Your devices' computers, for the versions each one runs. */
@@ -180,10 +180,15 @@ export function startHomeFirstmate({
   /** The freeze recorder's step runner (docs/freeze-recorder.md, "Work outside the pass"). */
   step: StepRunner;
 }): FirstmateAgent {
+  const captainThinking = readFirstmateEffort(paths.userData);
   const firstmate = new FirstmateAgent({
     step,
-    captainThinking: readFirstmateEffort(paths.userData),
+    get captainThinking() {
+      return host.routing?.firstmateEffort() ?? captainThinking;
+    },
     correctionCase: (request) => corrections.cases.handle(request),
+    conversationEnded: () => corrections.consumer.withdraw(),
+    turnEnded: () => void corrections.consumer.drain(),
     computerVersions: () =>
       runningComputerVersions({
         home: {
@@ -201,6 +206,7 @@ export function startHomeFirstmate({
     appToolCommands: (backend) =>
       appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
     ...(host.restartHold ? { restartHold: host.restartHold } : {}),
+    ...(host.servesCutAgain ? { servesCutAgain: true } : {}),
     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
     ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
     inbox,
@@ -287,7 +293,7 @@ export function startHomeFirstmate({
         ...(wokenBy !== undefined ? { wokenBy } : {}),
         ...(observed ? { observed } : {}),
       }),
-    supervisionLog: (limit) => ledger.recent(limit),
+    supervisionLog: (limit) => ledger.recent(limit, settings.getFirstmateFreshSince()),
     flagMissedEscalation: (input) => ledger.flagMissedEscalation(input),
     flagDuplicate: (input) => supervisor.flagDuplicate(input),
     markBatchRepair: (taskId) => {

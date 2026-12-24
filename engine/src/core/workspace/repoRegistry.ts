@@ -115,6 +115,8 @@ export type RepoRegistryOptions = {
    * it: its working copies, sessions and fleet entries are the app's.
    */
   appDataDir?: string;
+  /** The host's own list of projects, which it keeps this one in step with. */
+  hostProjects?: import("./hostProjects").HostProjects;
   /**
    * The hosts on the person's own server the app knows, with each one's
    * kind (`ForgeSignIns.knownHosts`): a new project there is stamped that
@@ -487,6 +489,11 @@ export class RepoRegistry {
     return this.projectsFolder();
   }
 
+  /** The host's own list of projects, when it keeps one. */
+  get hostProjects(): RepoRegistryOptions["hostProjects"] {
+    return this.options.hostProjects;
+  }
+
   /**
    * Whether the captain added a project: any repo but the personal
    * workspace, read as one row, never building a view of each.
@@ -818,7 +825,7 @@ export class RepoRegistry {
    * Where a new repository goes, as a check reads it: the existing project
    * it joins (INF-4220), or the task key chosen for its own; refused in words.
    */
-  private chosenPlace(spec: { key?: string | undefined; project?: string | undefined }): {
+  chosenPlace(spec: { key?: string | undefined; project?: string | undefined }): {
     key?: string;
     project?: { key: string; name: string };
   } {
@@ -958,7 +965,9 @@ export class RepoRegistry {
             origin && repo.kind === "project"
               ? repo.origin
                 ? repo.runsOn
-                : AUTOMATIC_COMPUTER
+                : this.options.hostProjects
+                  ? null
+                  : AUTOMATIC_COMPUTER
               : null,
             JSON.stringify(
               changes.placementRequirements === undefined
@@ -1656,7 +1665,12 @@ export class RepoRegistry {
   }): RepoView {
     const repo = saveNewRepo(
       this.db,
-      { ...spec, id: randomUUID().slice(0, 8) },
+      {
+        ...spec,
+        id: randomUUID().slice(0, 8),
+        // A host's projects run where the host does.
+        ...(this.options.hostProjects ? { runsOn: null } : {}),
+      },
       this.options.knownHosts?.() ?? [],
     );
     this.projection?.delete(repo.id);
@@ -1699,7 +1713,7 @@ export class RepoRegistry {
     }
     if (!isDirectory) {
       throw new Error(
-        `The folder chosen for new projects, ${path}, is not there. Reconnect the drive it is on, or choose another folder in Settings under Projects.`,
+        `The folder chosen for new projects, ${path}, is not there. Reconnect the drive it is on, or choose another folder for it.`,
       );
     }
     return path;

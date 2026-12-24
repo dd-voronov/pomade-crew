@@ -48,11 +48,11 @@ export type TapNames = {
 export const INFINITARY_TAP: TapNames = {
   repo: "infinitary-labs/homebrew-tap",
   tap: "infinitary-labs/tap",
-  stableTagPrefix: "crew-v",
-  alphaTagPrefix: "crew-alpha-v",
+  stableTagPrefix: "infinitary-v",
+  alphaTagPrefix: "infinitary-alpha-v",
   caskTokens: { stable: "infinitary", alpha: "infinitary@alpha" },
-  targetsFile: "crew-updates.json",
-  buildsFile: "crew-builds.json",
+  targetsFile: "infinitary-updates.json",
+  buildsFile: "infinitary-builds.json",
 };
 
 /**
@@ -128,7 +128,7 @@ function rawUrlOf(tap: TapNames, file: string): string {
  * The starter list served beside the update feed (docs/model-lists.md,
  * "The served starter list"), read from this build's own tap.
  */
-export const STARTERS_URL = rawUrlOf(TAP, "crew-starters.json");
+export const STARTERS_URL = rawUrlOf(TAP, "infinitary-starters.json");
 
 export function targetsUrlOf(tap: TapNames): string {
   return rawUrlOf(tap, tap.targetsFile);

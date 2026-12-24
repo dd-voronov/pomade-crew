@@ -82,7 +82,7 @@ export class RequestedStarts {
     let { from, panel } = options;
     if (audience === "captain") this.core.facts.captainActed(record.id);
     const kept = audience === "captain" ? undefined : this.core.facts.ownerHold(record.id);
-    if (kept) return ownerHoldWords(record.id, kept.crashed);
+    if (kept) return ownerHoldWords(record.id, kept);
     if (record.status === "active" && record.backlogSince != null) {
       const waits =
         audience === "captain" ? undefined : this.core.hostOps.backlogStartRefusal(record, handle);

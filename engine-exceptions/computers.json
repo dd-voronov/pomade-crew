@@ -1,0 +1,106 @@
+[
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": "start, stop, continue and drop, and move_task to move started work to another computer.",
+    "crew": "start, stop, continue and drop.",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "resources/runbooks/computer-cleanup/guide.md"
+    ],
+    "upstream": "When the look reports that the move now fits, say so on a note: only the captain’s Move your first mate here in Settings, Devices, starts a move, and you have no tool for it.\n",
+    "crew": "",
+    "reason": "Crew's first mate moves to no other computer."
+  },
+  {
+    "files": [
+      "resources/runbooks/computer-cleanup/skills/disk-cleanup/SKILL.md"
+    ],
+    "upstream": " a kept copy of the record (Stop keeping a copy in Settings, Devices, removes that one),",
+    "crew": "",
+    "reason": "Crew keeps no copy of its record on another computer."
+  },
+  {
+    "files": [
+      "src/core/prompts/firstmateGuides.ts"
+    ],
+    "upstream": "  \"move_task's safe pause: its crewmate's turn and running commands finish first, and a heavy run still waiting in its computer's line leaves it, for its crewmate to run again there, unless the task's own review is open, which may need those runs. A moved task keeps its key, branch, uncommitted work, files and record, and continues in a new conversation there on the same model. cancel stops a move before crossing starts. Files git ignores stay behind and go with the old copy unless keep names them. Offer no move for a task whose crewmate said its next steps need the computer it is on.\",\n",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/prompts/firstmateGuides.ts"
+    ],
+    "upstream": "  \"update_task runs_on (also spawn_crewmate's shape.runs_on_ask): automatic (model preference, then eligible answered basis's current work computer, then room).\",\n",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/prompts/firstmateGuides.ts"
+    ],
+    "upstream": " It runs on its builder's computer: omit runs_on_ask.",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "crew speed, Decision cards, cost limit or runs_on, or moving it to another model, computer or repository;",
+    "crew": "crew speed, Decision cards or cost limit, or moving it to another model or repository;",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "- Quit, restart or update here or on a work computer pauses turns",
+    "crew": "- Quit, restart or update pauses turns",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "  runs_on_ask: \"As update_task's runs_on.\",\n",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "  runs_on_ask: \"string\",\n",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/crewTools.ts"
+    ],
+    "upstream": "            runs_on_ask: Type.Optional(Type.String()),\n",
+    "crew": "",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/planCritiqueWords.ts"
+    ],
+    "upstream": ", or copy single files with infinitary-files-axi when it is on another computer.",
+    "crew": ".",
+    "reason": "Crew works on this Mac alone."
+  },
+  {
+    "files": [
+      "src/core/pi/appTools.ts"
+    ],
+    "upstream": "For project-settings, project-runs-on and project-move,",
+    "crew": "For project-settings and project-move,",
+    "reason": "Crew works on this Mac alone."
+  }
+]

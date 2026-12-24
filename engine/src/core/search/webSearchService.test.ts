@@ -80,7 +80,7 @@ describe("the routed web search", () => {
     const answer = await search.search({ taskId: "task-1" }, "electron showInactive");
     expect(asked).toEqual([]);
     expect(answer.text).toContain("sent nothing");
-    expect(answer.text).toContain("Settings > Intelligence > Web search");
+    expect(answer.text).toContain("every source of web search is off");
   });
 
   it("counts a search on the account it ran on", async () => {

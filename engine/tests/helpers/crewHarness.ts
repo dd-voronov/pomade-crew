@@ -301,6 +301,8 @@ export type SetupExtras = {
    * (`CrewSupervisorOptions.cacheReadings`). `at` stamps each row.
    */
   usageLedger?: { at: () => number };
+  /** What a host adds to the quiet looks, and how far the account's nearest limit is used. */
+  looks?: Pick<CrewSupervisorOptions, "quietLooks" | "limitUsed">;
   /** The cost limits, read off the harness's own database (docs/usage.md, "The cost limit"). */
   costLimits?: (
     db: ReturnType<typeof openInMemoryDatabase>,
@@ -334,6 +336,8 @@ export type SetupExtras = {
     taskId: string,
   ) => { jobId: string; command: string; startedAt: number } | undefined;
   killJobs?: (taskId: string) => void;
+  /** Choices on the first mate's cards the host carries out. */
+  cardChoices?: CrewSupervisorOptions["cardChoices"];
   /** The purge's holds on folders kept across a quit, over the harness's own database. */
   purgedFolders?: (
     db: ReturnType<typeof openInMemoryDatabase>,
@@ -348,6 +352,11 @@ export type SetupExtras = {
   mergeDecision?: (
     db: ReturnType<typeof openInMemoryDatabase>,
   ) => CrewSupervisorOptions["mergeDecision"];
+  /** The host's rules in place of the merge question. */
+  mergeRules?: CrewSupervisorOptions["mergeRules"];
+  /** The host's waits on tasks of other crews, and its limit of crewmates over all of them. */
+  outsideWaits?: CrewSupervisorOptions["outsideWaits"];
+  crewPlaces?: CrewSupervisorOptions["crewPlaces"];
   /** Each computer's copies of task work, as the merge question reads committed file counts there. */
   copiesOf?: CrewSupervisorOptions["copiesOf"];
   reviewGate?: CrewSupervisorOptions["reviewGate"];
@@ -746,12 +755,14 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),
     ...(extras.recordUsage ? { recordUsage: extras.recordUsage } : {}),
     ...(extras.usageLedger ? usageLedgerOptions(db, extras.usageLedger.at) : {}),
+    ...extras.looks,
     ...(extras.costLimits ? { costLimits: extras.costLimits(db) } : {}),
     ...(extras.noteCutOff ? { noteCutOff: extras.noteCutOff } : {}),
     ...(extras.modelName ? { modelName: extras.modelName } : {}),
     ...(extras.serveability ? { serveability: extras.serveability } : {}),
     ...(extras.refusals ? { refusals: extras.refusals } : {}),
     ...(extras.quotaGateCleared ? { quotaGateCleared: extras.quotaGateCleared } : {}),
+    ...(extras.cardChoices ? { cardChoices: extras.cardChoices } : {}),
     ...(extras.quotaGateRefValid ? { quotaGateRefValid: extras.quotaGateRefValid } : {}),
     ...(extras.hasRunningJobs ? { hasRunningJobs: extras.hasRunningJobs } : {}),
     ...(extras.moveChangedLine ? { moveChangedLine: extras.moveChangedLine } : {}),
@@ -766,6 +777,9 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.mergePullRequest ? { mergePullRequest: extras.mergePullRequest } : {}),
     ...(extras.mergeReview ? { mergeReview: extras.mergeReview } : {}),
     ...(extras.mergeDecision ? { mergeDecision: extras.mergeDecision(db) } : {}),
+    ...(extras.mergeRules ? { mergeRules: extras.mergeRules } : {}),
+    ...(extras.outsideWaits ? { outsideWaits: extras.outsideWaits } : {}),
+    ...(extras.crewPlaces ? { crewPlaces: extras.crewPlaces } : {}),
     ...(extras.copiesOf ? { copiesOf: extras.copiesOf } : {}),
     ...(extras.reviewGate ? { reviewGate: extras.reviewGate } : {}),
     ...(extras.closePullRequest ? { closePullRequest: extras.closePullRequest } : {}),

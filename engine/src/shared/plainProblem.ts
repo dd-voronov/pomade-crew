@@ -130,11 +130,11 @@ const GIT_RULES: readonly Rule[] = [
   // REST forges phrase them (`GitHub answered <status> to <request>`).
   {
     test: (error) => /^Not signed in to [^()]+ \([a-z0-9.-]+\)/.test(error),
-    line: `the app is not signed in where the project lives - sign in under Settings, Projects, or keep the project on ${HERE.this}`,
+    line: `the app is not signed in where the project lives - sign in there, or keep the project on ${HERE.this}`,
   },
   {
     test: (error) => answered("401").test(error),
-    line: `the project's host did not accept the sign-in on ${HERE.this} - sign in again under Settings, Projects`,
+    line: `the project's host did not accept the sign-in on ${HERE.this} - sign in there again`,
   },
   {
     test: (error) => answered("403").test(error),

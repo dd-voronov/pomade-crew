@@ -20,18 +20,183 @@ index b52ae66e1d0c2f1b165329c8336cc83d25d6189a..2fd90f87ceda83b806634dfcb1e51c20
          stdio: ["ignore", "inherit", "inherit", "ipc"],
        });
        let stopped = false;
+diff --git a/src/crewHost/atWork.ts b/src/crewHost/atWork.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..02e646614b48cd3c28cea131e12c55609bb39937
+--- /dev/null
++++ b/src/crewHost/atWork.ts
+@@ -0,0 +1,48 @@
++import type { Core } from "@core/index";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import type { EngineAtWork } from "../../../src/engine/contract";
++
++/** News comes with every streamed word; who works is read this long after the first of it. */
++const READ_AFTER_MS = 200;
++
++function atWorkNow({ services }: Core): EngineAtWork {
++  const { tasks, repos, firstmate, supervisor, jobs } = services;
++  const crew = tasks
++    .listActive()
++    .filter(({ activity }) => activity === "starting" || activity === "running")
++    .map(({ id, repoId }) => {
++      const project = repoId ? repos.get(repoId)?.path : undefined;
++      return { lane: id, ...(project ? { project } : {}) };
++    });
++  return {
++    turns: [...(firstmate.isBusy() ? [{ lane: "firstmate" }] : []), ...crew],
++    background:
++      supervisor.facts.clientWorkDevices().length > 0 ||
++      [...jobs.runningByOwner().keys()].some((owner) => owner !== FIRSTMATE_SESSION_ID),
++  };
++}
++
++/** Tells the host who works, once now and after each change. Gives the end of it. */
++export function tellAtWork(core: Core, tell: (now: EngineAtWork) => void): () => void {
++  let told = "";
++  let due: ReturnType<typeof setTimeout> | undefined;
++  const read = (): void => {
++    due = undefined;
++    const now = atWorkNow(core);
++    const words = JSON.stringify(now);
++    if (words === told) return;
++    told = words;
++    tell(now);
++  };
++  const soon = (): void => {
++    if (due) return;
++    due = setTimeout(read, READ_AFTER_MS);
++    due.unref();
++  };
++  const ends = [core.services.tasks.onChange(soon), core.events.subscribe(soon)];
++  read();
++  return () => {
++    clearTimeout(due);
++    for (const end of ends) end();
++  };
++}
+diff --git a/src/crewHost/browserPages.test.ts b/src/crewHost/browserPages.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ceec5eeb63e05c060a12786d7b62e6ffc440b842
+--- /dev/null
++++ b/src/crewHost/browserPages.test.ts
+@@ -0,0 +1,53 @@
++import type { BrowserPagesNews } from "@core/browser/hostPages";
++import { expect, it, vi } from "vitest";
++import type { EngineBrowserNews, EngineBrowsers } from "../../../src/engine/browsers";
++import { crewPages } from "./browserPages";
++import { crewHost } from "./host";
++
++it("tells the core of its pages once it is up, and inside it", () => {
++  let told: EngineBrowserNews | undefined;
++  const browsers = {
++    attach: vi.fn((news: EngineBrowserNews) => void (told = news)),
++  } as unknown as EngineBrowsers;
++  let inside = false;
++  const { pages, up, down } = crewPages(browsers, (work) => {
++    inside = true;
++    try {
++      return work();
++    } finally {
++      inside = false;
++    }
++  });
++  const heard: [string, boolean][] = [];
++  const hear = (what: string) => () => void heard.push([what, inside]);
++  pages.attach({
++    changed: hear("changed"),
++    returned: hear("returned"),
++    slotFree: hear("slotFree"),
++    unanswered: hear("unanswered"),
++    isOpen: () => inside,
++  } satisfies BrowserPagesNews);
++  expect(browsers.attach).not.toHaveBeenCalled();
++  up();
++  told?.changed("t1", undefined, undefined);
++  told?.returned("t1", { site: "quiz.example", once: "pomade:1" });
++  told?.slotFree("t1", { once: "pomade:2" });
++  told?.unanswered("t1", { site: "quiz.example", url: "https://quiz.example/", once: "pomade:3" });
++  expect(heard).toEqual([
++    ["changed", true],
++    ["returned", true],
++    ["slotFree", true],
++    ["unanswered", true],
++  ]);
++  expect(told?.isOpen("t1")).toBe(true);
++  down();
++  expect(() => told?.returned("t1", { site: "quiz.example", once: "pomade:4" })).toThrow();
++  expect(heard).toHaveLength(4);
++});
++
++it("hands the core Crew's pages, and none when Crew has none", () => {
++  const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++  const { pages } = crewPages({} as EngineBrowsers, (work) => work());
++  expect(crewHost({ ...given, browserPages: pages }).browserPages).toBe(pages);
++  expect(crewHost(given)).not.toHaveProperty("browserPages");
++});
+diff --git a/src/crewHost/browserPages.ts b/src/crewHost/browserPages.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..549a17eaee52ba29a8d018434734ddab8f65495d
+--- /dev/null
++++ b/src/crewHost/browserPages.ts
+@@ -0,0 +1,45 @@
++import type { HostBrowserPages } from "@core/browser/hostPages";
++import type { EngineBrowsers } from "../../../src/engine/browsers";
++
++/**
++ * Crew's pages as the core's host has them. What Crew says of them is heard
++ * once the core is up, inside it: a wake that came earlier finds its card.
++ * From `down` on each is refused, so Crew keeps the wake for the next start.
++ */
++export function crewPages(
++  browsers: EngineBrowsers,
++  inCore: <T>(work: () => T) => T,
++): { pages: HostBrowserPages; up: () => void; down: () => void } {
++  let attach: (() => void) | undefined;
++  let ended = false;
++  const hear = <T>(work: () => T): T => {
++    if (ended) throw new Error("the engine ends");
++    return inCore(work);
++  };
++  return {
++    pages: {
++      run: (task, op, input) => browsers.run(task, op, input),
++      request: (task, ask) => browsers.request(task, ask),
++      fact: (task) => browsers.fact(task),
++      stands: (task, handle) => browsers.stands(task, handle),
++      waits: (task) => browsers.waits(task),
++      turn: (task, running) => browsers.turn(task, running),
++      stop: (task) => browsers.stop(task),
++      close: (task) => browsers.close(task),
++      attach: (news) => {
++        attach = () =>
++          browsers.attach({
++            changed: (...now) => hear(() => news.changed(...now)),
++            returned: (...back) => hear(() => news.returned(...back)),
++            slotFree: (...free) => hear(() => news.slotFree(...free)),
++            unanswered: (...page) => hear(() => news.unanswered(...page)),
++            isOpen: (task) => hear(() => news.isOpen(task)),
++          });
++      },
++    },
++    up: () => attach?.(),
++    down: () => {
++      ended = true;
++    },
++  };
++}
 diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38a6c892be
+index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef692c668ab1
 --- /dev/null
 +++ b/src/crewHost/crewHost.test.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,102 @@
 +import { mkdirSync, readFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { readOwnFolder } from "@core/claude/claudeAuth";
 +import { nameHostClaudeFolder } from "@core/claude/hostFolder";
 +import { openCheckedDatabase } from "@core/storage/db";
 +import { SettingsStore } from "@core/storage/settingsStore";
++import type { HostProjects } from "@core/workspace/hostProjects";
 +import { MANAGED_POLICY_KEYS } from "@shared/managedPolicy";
 +import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 +import { afterEach, describe, expect, it } from "vitest";
@@ -85,7 +250,7 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +    expect(crewHost(given)).not.toHaveProperty("restartHold");
 +  });
 +
-+  it("offers the core no window, no Keychain, no browser and no update", async () => {
++  it("offers the core no window, no browser, no update, and in another home no Keychain", async () => {
 +    const host = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
 +    expect(host.asksNobody).toBe(true);
 +    expect(host.app.resourcesDir).toBe(join("/built", "resources"));
@@ -103,6 +268,12 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +    expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
 +  });
 +
++  it("names the core the folder of its working copies, when Crew gives one", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");
++    expect(crewHost(given).app).not.toHaveProperty("workingCopiesDir");
++  });
++
 +  it("hands the core what Crew says of folders without git, and nothing when Crew says nothing", () => {
 +    const started = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
 +    const folders = {
@@ -113,22 +284,39 @@ index 0000000000000000000000000000000000000000..5992b334f013e0eb946c463c3dfc9d38
 +    expect(crewHost({ ...started, folders }).folders).toBe(folders);
 +    expect(crewHost(started)).not.toHaveProperty("folders");
 +  });
++
++  it("hands the core Crew's hand in the list of projects, which is Pomade's", () => {
++    const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
++    const projects = { closed: () => undefined } as unknown as HostProjects;
++    expect(crewHost({ ...given, projects }).projects).toBe(projects);
++    expect(crewHost(given)).not.toHaveProperty("projects");
++  });
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe618f410877
+index 0000000000000000000000000000000000000000..f31f0681cd9f24ff89c9c2eabc1155a2b4a43ba4
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,142 @@
++import { join } from "node:path";
 +import { fileURLToPath } from "node:url";
++import { hostPrograms } from "@core/hostPrograms";
++import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 +import { type Core, startCore } from "@core/index";
 +import { OwnCore } from "@core/ownCore";
 +import { onStage } from "@shared/cards";
 +import type { StartEngine } from "../../../src/engine/contract";
++import { tellAtWork } from "./atWork";
 +import { firstStart } from "./firstStart";
 +import { crewHost } from "./host";
++import { crewLimits, loginReplaced } from "./limits";
++import { crewModels } from "./models";
++import { raiseNote } from "./notes";
++import { crewPages } from "./browserPages";
 +import { crewPolicy } from "./policy";
 +import { readyProcess } from "./process";
++
++export { openLogin } from "./login";
 +
 +/** The folder the build put this file in, with the helpers' files and `resources/` beside it. */
 +const BUILT = fileURLToPath(new URL(".", import.meta.url));
@@ -136,33 +324,70 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +/** Starts one group's core. Several run beside each other in one process (`ownCore.ts`). */
 +export const startEngine: StartEngine = async ({
 +  dataDir,
++  copiesDir,
 +  claudeFolder,
 +  version,
 +  texts,
 +  say,
 +  directions,
++  mergeRules,
++  cardChoices,
++  outsideWaits,
++  crewPlaces,
 +  restartHold,
 +  landing,
++  browsers,
++  clearing,
++  pushes,
 +  folders,
++  readOnly,
++  projects,
++  instructions,
++  models,
++  account,
++  atWork,
++  quietLooks,
++  programs,
++  leftOut,
 +}) => {
-+  readyProcess(claudeFolder);
++  readyProcess(claudeFolder, instructions);
 +  const own = new OwnCore();
++  const limits = crewLimits(account);
++  const choice = models && crewModels(models, say);
++  const pages = browsers && crewPages(browsers, (work) => own.run(work));
 +  // A change of a file comes from outside the core, and is heard inside it.
 +  const heard = directions && {
 +    ...directions,
 +    onChange: (hear: () => void) => directions.onChange(() => own.run(hear)),
 +  };
 +  const core: Core = await own.run(async () => {
++    hostPrograms.set(programs);
 +    firstStart(dataDir, claudeFolder);
++    nameReadOnlyFolders(
++      readOnly && { ...readOnly, shellPrograms: join(BUILT, "resources", "axi-bin") },
++    );
 +    const host = crewHost({
 +      dataDir,
++      copiesDir,
 +      version,
 +      built: BUILT,
 +      say,
 +      ...(heard ? { directions: heard } : {}),
++      ...(mergeRules ? { mergeRules } : {}),
++      ...(cardChoices ? { cardChoices } : {}),
++      ...(outsideWaits ? { outsideWaits } : {}),
++      ...(crewPlaces ? { crewPlaces } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
++      ...(pages ? { browserPages: pages.pages } : {}),
++      ...(clearing ? { clearing } : {}),
++      ...(pushes ? { pushes } : {}),
 +      ...(folders ? { folders } : {}),
++      ...(projects ? { projects } : {}),
++      ...(account || choice ? { account: limits.host } : {}),
++      ...(choice ? { routing: choice.routing } : {}),
++      ...(quietLooks ? { quietLooks } : {}),
++      ...(leftOut ? { leftOut } : {}),
 +    });
 +    return startCore(
 +      { ...host, agentTexts: texts },
@@ -170,6 +395,13 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +    );
 +  });
 +  const { services, events, dispatch } = core;
++  // A page wakes its crewmate, which is opened on its own model only once the account's models were read.
++  if (pages) void own.run(() => services.servedModels.refreshAll()).then(pages.up, pages.up);
++  own.run(() => choice?.follow(services, limits.hear, (work) => own.run(work)));
++  const unlook = events.subscribe((channel) => {
++    if (channel === "inf:models:changed") own.run(() => choice?.look());
++  });
++  const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
 +  return {
 +    facts: () =>
 +      own.run(() => ({
@@ -181,15 +413,39 @@ index 0000000000000000000000000000000000000000..064bcd858c2c6bda7e1662885017fe61
 +    ask: (request, args) =>
 +      own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
 +    onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
-+    stop: () => own.run(() => core.dispose()),
++    task: (ref) =>
++      own.run(() => {
++        const { tasks } = services;
++        const record = tasks.resolve(ref);
++        return (
++          record && {
++            id: record.id,
++            key: record.key || record.id,
++            status: record.status,
++            waitsFor: tasks.graph.waitingOn(record.id).map(({ id }) => id),
++          }
++        );
++      }),
++    note: (note) => own.run(() => raiseNote(core, note)),
++    account: {
++      hear: (limit) => own.run(() => limits.take(limit)),
++      loginReplaced: () => own.run(() => loginReplaced(services)),
++    },
++    stop: () => {
++      unlook();
++      choice?.stop();
++      noMoreWork?.();
++      pages?.down();
++      return own.run(() => core.dispose());
++    },
 +  };
 +};
 diff --git a/src/crewHost/firstStart.ts b/src/crewHost/firstStart.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e41cd46795
+index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4ef8196de4
 --- /dev/null
 +++ b/src/crewHost/firstStart.ts
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { CLAUDE_FOLDER_FILE } from "@core/claude/claudeAuth";
@@ -197,7 +453,8 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +import { SettingsStore } from "@core/storage/settingsStore";
 +import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 +
-+const ACCOUNT = "acct_crew";
++/** The one account of every core, by the same id in each. */
++export const ACCOUNT = "acct_crew";
 +const OWNER_ONLY = { mode: 0o600 } as const;
 +
 +/**
@@ -239,39 +496,66 @@ index 0000000000000000000000000000000000000000..8c2f82cd755664f24f9144cc97fe58e4
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2ed29eef59
+index 0000000000000000000000000000000000000000..321a2cd0cb6604835e2347bf0aea99ab4c3f5aea
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,101 @@
 +import { join } from "node:path";
-+import { absentKeychain, type HostCapabilities } from "@core/host";
++import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
 +import { forkChildProcess } from "@core/sql/forkChildProcess";
++import { crewKeychain } from "./keychain";
 +import { asNode } from "./process";
 +
 +/**
 + * Crew's side of the seam. What is absent here is off in the core: windows,
-+ * the Keychain, updates, voice, screen pictures, secrets, crewmates'
-+ * browsers, side panels and staying awake.
++ * updates, voice, screen pictures, secrets and side panels; the Mac is kept
++ * awake by Crew itself (`atWork.ts`), and crewmates' pages are Pomade's.
 + */
 +export function crewHost({
 +  dataDir,
++  copiesDir,
 +  version,
 +  built,
 +  landing,
++  browserPages,
++  clearing,
++  pushes,
 +  say,
 +  directions,
++  mergeRules,
++  cardChoices,
++  outsideWaits,
++  crewPlaces,
 +  restartHold,
 +  folders,
++  projects,
++  account,
++  routing,
++  quietLooks,
++  leftOut,
 +}: {
 +  dataDir: string;
++  copiesDir?: string | undefined;
 +  version: string;
 +  built: string;
 +  landing?: HostCapabilities["landing"];
++  browserPages?: HostCapabilities["browserPages"];
++  clearing?: HostCapabilities["clearing"];
++  pushes?: HostCapabilities["pushes"];
 +  say: (words: string) => void;
 +  directions?: HostDirections;
++  mergeRules?: HostCapabilities["mergeRules"];
++  cardChoices?: HostCapabilities["cardChoices"];
++  outsideWaits?: HostCapabilities["outsideWaits"];
++  crewPlaces?: HostCapabilities["crewPlaces"];
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
++  projects?: HostCapabilities["projects"] | undefined;
++  account?: HostCapabilities["account"];
++  routing?: HostCapabilities["routing"];
++  quietLooks?: HostCapabilities["quietLooks"];
++  leftOut?: HostCapabilities["leftOut"];
 +}): HostCapabilities {
 +  const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
 +  return {
@@ -281,14 +565,27 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +      // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
 +      packaged: true,
 +      userDataDir: dataDir,
++      ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
 +      appDir: built,
 +      resourcesDir: join(built, "resources"),
 +    },
 +    asksNobody: true,
 +    ...(directions ? { directions } : {}),
++    ...(mergeRules ? { mergeRules } : {}),
++    ...(cardChoices ? { cardChoices } : {}),
++    ...(outsideWaits ? { outsideWaits } : {}),
++    ...(crewPlaces ? { crewPlaces } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
++    ...(browserPages ? { browserPages } : {}),
++    ...(clearing ? { clearing } : {}),
++    ...(pushes ? { pushes } : {}),
 +    ...(folders ? { folders } : {}),
++    ...(projects ? { projects } : {}),
++    ...(account ? { account } : {}),
++    ...(routing ? { routing } : {}),
++    ...(quietLooks ? { quietLooks } : {}),
++    ...(leftOut ? { leftOut } : {}),
 +    openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
 +    notifications: { supported: () => false, focused: () => true, show: () => {} },
 +    presence: {
@@ -296,13 +593,902 @@ index 0000000000000000000000000000000000000000..ac065bf2d33cfbaba392167e3d1f2a2e
 +      setStartAtLogin: () => {},
 +      setShowInDock: () => {},
 +    },
-+    keychain: absentKeychain,
++    keychain: crewKeychain(),
 +    sqlProcess: helper("sqlProcess"),
 +    recordProcess: helper("recordProcess"),
 +    axiProcess: helper("axiProcess"),
 +    programProcess: helper("programProcess"),
 +    setAsideProcess: helper("setAsideProcess"),
 +  };
++}
+diff --git a/src/crewHost/keychain.ts b/src/crewHost/keychain.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..171b23d35818809356d5f0ab2e67931b0e74a3b3
+--- /dev/null
++++ b/src/crewHost/keychain.ts
+@@ -0,0 +1,55 @@
++import { execFile } from "node:child_process";
++import { homedir, userInfo } from "node:os";
++import { absentKeychain, type HostKeychain } from "@core/host";
++
++const SECURITY = "/usr/bin/security";
++/** The tool's exit code for an item that is not there. */
++const NOT_FOUND = 44;
++
++export type RunSecurity = (args: string[]) => Promise<{ code: number; stdout: string }>;
++
++const runSecurity: RunSecurity = (args) =>
++  new Promise((resolve) => {
++    execFile(SECURITY, args, { timeout: 5000 }, (error, stdout) => {
++      const code = error === null ? 0 : typeof error.code === "number" ? error.code : -1;
++      resolve({ code, stdout });
++    });
++  });
++
++/** An attribute as the tool prints it: `"acct"<blob>="nora"`, or a time with its hexadecimal form before it. */
++const attribute = (text: string, name: string): string | undefined =>
++  new RegExp(`"${name}"<[a-z]+>=(?:0x[0-9A-F]+\\s+)?"([^"]*)"`).exec(text)?.[1];
++
++/**
++ * Whether Claude Code keeps a login for a folder in this Mac's Keychain, and
++ * since when. The login itself is never read: the core takes it as one that
++ * is there and cannot be read, which serves, and Claude Code alone uses it.
++ * An attribute read asks the person nothing.
++ */
++export function attributesOnlyKeychain(run: RunSecurity = runSecurity): HostKeychain {
++  return {
++    findGenericPassword: async ({ service, account }) => {
++      const named = account === undefined ? [] : ["-a", account];
++      const { code, stdout } = await run(["find-generic-password", "-s", service, ...named]);
++      if (code === NOT_FOUND) return { kind: "absent" };
++      if (code !== 0) return { kind: "failed", code, message: "the Keychain gave no answer" };
++      const modifiedAt = attribute(stdout, "mdat")?.replace("\\000", "");
++      const found = attribute(stdout, "acct");
++      return {
++        kind: "found",
++        ...(modifiedAt ? { modifiedAt } : {}),
++        ...(found ? { account: found } : {}),
++      };
++    },
++    readGenericPassword: async () => ({
++      kind: "failed",
++      message: "Crew never reads a login",
++    }),
++  };
++}
++
++/** A process with another home, such as a test's, has no business with the Keychain of the one it runs under. */
++export const crewKeychain = (): HostKeychain =>
++  process.platform === "darwin" && homedir() === userInfo().homedir
++    ? attributesOnlyKeychain()
++    : absentKeychain;
+diff --git a/src/crewHost/limits.ts b/src/crewHost/limits.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..df7d1bef3ffa6a46e38c7acf591163e2cbd06b58
+--- /dev/null
++++ b/src/crewHost/limits.ts
+@@ -0,0 +1,67 @@
++import type { AccountLimit, HostAccount } from "@core/accounts/hostAccount";
++import type { CoreServices } from "@core/coreServices";
++import type { EngineAccount, EngineLimit } from "../../../src/engine/contract";
++import { ACCOUNT } from "./firstStart";
++
++/** A core's word on the account, as Crew passes it on. */
++export function limitOf(limit: AccountLimit): EngineLimit | undefined {
++  if ("cutOff" in limit) {
++    const { class: kind, model, limit: named, resetsAt } = limit.cutOff;
++    return {
++      kind: "cut-off",
++      about: model ?? named ?? kind,
++      refused: true,
++      ...(resetsAt === undefined ? {} : { resetsAt }),
++      whole: limit,
++    };
++  }
++  const { windowId, status, resetsAt, utilization } = limit.reading;
++  if (windowId === undefined) return undefined;
++  return {
++    kind: "reading",
++    about: windowId,
++    refused: status === "rejected",
++    ...(resetsAt === undefined ? {} : { resetsAt }),
++    ...(utilization === undefined ? {} : { used: utilization }),
++    whole: limit,
++  };
++}
++
++/** The account's limits between this core and Crew, which has them from every group's. */
++export function crewLimits(account: EngineAccount | undefined): {
++  host: HostAccount;
++  /** Tells this core alone. */
++  hear: (limit: AccountLimit) => void;
++  take: (limit: EngineLimit) => void;
++} {
++  let hear: (limit: AccountLimit) => void = () => {};
++  return {
++    host: {
++      heard: (limit) => {
++        const told = limitOf(limit);
++        if (told) account?.heard(told);
++      },
++      attach: (given) => {
++        hear = given;
++      },
++    },
++    hear: (limit) => hear(limit),
++    take: ({ whole }) => hear(whole as AccountLimit),
++  };
++}
++
++/** Another login is in the crew's folder, or none: this core starts from it anew. */
++export async function loginReplaced({
++  vault,
++  servedModels,
++  firstRun,
++  firstmate,
++}: Pick<CoreServices, "vault" | "servedModels" | "firstRun"> & {
++  firstmate: Pick<CoreServices["firstmate"], "holdSeatFor">;
++}): Promise<void> {
++  await vault.loginReplaced(ACCOUNT);
++  void servedModels.refresh(ACCOUNT);
++  void firstRun.reconcile();
++  // The first mate's session holds the old login until its turn ends; the next one opens on the new.
++  void firstmate.holdSeatFor(ACCOUNT).then((release) => release());
++}
+diff --git a/src/crewHost/login.test.ts b/src/crewHost/login.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8aa72b3b01927ed8cd675781ebbb01d7f2b743e
+--- /dev/null
++++ b/src/crewHost/login.test.ts
+@@ -0,0 +1,116 @@
++import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { accountDir, fakeClient, fakeStore } from "../../tests/helpers/claudeAuthClient";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { attributesOnlyKeychain } from "./keychain";
++import { openLogin } from "./login";
++
++describe("the login of the crew's folder", () => {
++  beforeEach(() => {
++    // Opening the login sets these for the process.
++    vi.stubEnv("PI_OFFLINE", "1");
++    vi.stubEnv("ELECTRON_RUN_AS_NODE", undefined);
++  });
++  afterEach(() => {
++    vi.unstubAllEnvs();
++    nameHostClaudeFolder(undefined);
++  });
++
++  const made = (identity = { email: "nora@example.com", plan: "max" }) => {
++    const folder = join(dirname(accountDir("crew-login")), "Agents", "Crew-agent");
++    const client = fakeClient({ identity });
++    const dataDir = join(scratchDir("crew-login-"), "login");
++    const login = openLogin(
++      { claudeFolder: folder, dataDir },
++      { run: client.run, readStore: fakeStore },
++    );
++    writeFileSync(join(folder, "CLAUDE.md"), "the crew's instructions");
++    return { folder, client, login, dataDir };
++  };
++  const signIn = (login: ReturnType<typeof openLogin>, links: string[] = []) =>
++    login.signIn({
++      link: (url) => links.push(url),
++      code: new Promise(() => {}),
++      signal: new AbortController().signal,
++    });
++
++  it("is nobody's until the Owner signs in, and then says who", async () => {
++    const { login, client, folder } = made();
++    expect(await login.read()).toBeUndefined();
++    const links: string[] = [];
++    await signIn(login, links);
++    expect(links).toEqual(["https://claude.com/cai/oauth/authorize?x=1"]);
++    expect(await login.read()).toEqual({ email: "nora@example.com", plan: expect.any(String) });
++    expect(new Set(client.calls.map(({ configDir }) => configDir))).toEqual(new Set([folder]));
++  });
++
++  it("is replaced by another sign-in over it", async () => {
++    const { login, folder } = made();
++    await signIn(login);
++    const first = readFileSync(join(folder, "credential"), "utf8");
++    await signIn(login);
++    expect(readFileSync(join(folder, "credential"), "utf8")).not.toBe(first);
++  });
++
++  it("goes with a sign-out, and nothing else of the folder does", async () => {
++    const { login, folder } = made();
++    await signIn(login);
++    await login.signOut();
++    expect(await login.read()).toBeUndefined();
++    expect(readFileSync(join(folder, "CLAUDE.md"), "utf8")).toBe("the crew's instructions");
++  });
++
++  it("says why a sign-in did not happen, and leaves the folder", async () => {
++    const { login, client, folder } = made();
++    client.failLogin = true;
++    await expect(signIn(login)).rejects.toThrow("SSO enforced");
++    expect(existsSync(join(folder, "CLAUDE.md"))).toBe(true);
++  });
++
++  it("is not taken as nobody's when Claude Code gives no answer", async () => {
++    const { folder, dataDir } = made();
++    const silent = openLogin(
++      { claudeFolder: folder, dataDir },
++      { run: async () => ({ code: 1, stdout: "", stderr: "" }), readStore: fakeStore },
++    );
++    await expect(silent.read()).rejects.toThrow("did not say who");
++  });
++});
++
++describe("this Mac's Keychain, for the engine", () => {
++  const FOUND = [
++    'keychain: "/Users/me/Library/Keychains/login.keychain-db"',
++    '    "acct"<blob>="nora"',
++    '    "mdat"<timedate>=0x32303236303130323033303430355A00  "20260102030405Z\\000"',
++    '    "svce"<blob>="Claude Code-credentials-0a1b2c3d"',
++  ].join("\n");
++
++  it("tells whether a login is there and since when, and never the login", async () => {
++    const asked: string[][] = [];
++    const keychain = attributesOnlyKeychain(async (args) => {
++      asked.push(args);
++      return { code: 0, stdout: FOUND };
++    });
++    const query = { service: "Claude Code-credentials-0a1b2c3d" };
++    expect(await keychain.findGenericPassword({ ...query, account: "nora" })).toEqual({
++      kind: "found",
++      account: "nora",
++      modifiedAt: "20260102030405Z",
++    });
++    expect((await keychain.readGenericPassword(query)).kind).toBe("failed");
++    expect(asked).toEqual([
++      ["find-generic-password", "-s", "Claude Code-credentials-0a1b2c3d", "-a", "nora"],
++    ]);
++  });
++
++  it("tells an item that is not there from a Keychain that gave no answer", async () => {
++    const at = (code: number) =>
++      attributesOnlyKeychain(async () => ({ code, stdout: "" })).findGenericPassword({
++        service: "any",
++      });
++    expect(await at(44)).toEqual({ kind: "absent" });
++    expect((await at(36)).kind).toBe("failed");
++  });
++});
+diff --git a/src/crewHost/login.ts b/src/crewHost/login.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..41f706d965ab9ebb70110ea77cf156ea065d244d
+--- /dev/null
++++ b/src/crewHost/login.ts
+@@ -0,0 +1,98 @@
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { CLAUDE_FOLDER_FILE, ClaudeAuthBackend, parseStatus } from "@core/claude/claudeAuth";
++import {
++  CLAUDE_AUTH_STATUS_ARGS,
++  checkClaudeClient,
++  type ClaudeClientCheck,
++  claudeClientIssueText,
++  type RunClaude,
++  runClaude,
++} from "@core/claude/claudeCli";
++import type { readClaudeStore } from "@core/claude/claudeQuota";
++import { runExclusiveStoreTask } from "@core/claude/claudeStoreLease";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import type { EngineLogin } from "../../../src/engine/contract";
++import { ACCOUNT } from "./firstStart";
++import { crewKeychain } from "./keychain";
++import { readyProcess } from "./process";
++
++/** What a test puts in the place of Claude Code. */
++export type LoginStandIns = {
++  run: RunClaude;
++  readStore: typeof readClaudeStore;
++  client?: () => Promise<ClaudeClientCheck>;
++};
++
++/**
++ * The one login of the crew's folder, apart from any group's engine: there
++ * may be none yet. Claude Code signs in and out by its own commands, and
++ * says itself who is signed in.
++ */
++export function openLogin(
++  { claudeFolder, dataDir }: { claudeFolder: string; dataDir: string },
++  standIns?: LoginStandIns,
++): EngineLogin {
++  readyProcess(claudeFolder);
++  mkdirSync(claudeFolder, { recursive: true });
++  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
++  const record = { version: 1, configDir: claudeFolder };
++  writeFileSync(join(dataDir, CLAUDE_FOLDER_FILE), `${JSON.stringify(record)}\n`, { mode: 0o600 });
++  const account = { providerId: CLAUDE_PROVIDER_ID, accountId: ACCOUNT, dir: dataDir };
++  const run = standIns?.run ?? runClaude;
++  const backend = new ClaudeAuthBackend({
++    // No browser is opened from here: the Owner's own opens the link a screen shows.
++    pasteCode: true,
++    // A person's own settings name access for their Claude Code, not for the crew's.
++    access: async () => ({}),
++    ...(standIns
++      ? {
++          run,
++          readStore: standIns.readStore,
++          available: () => true,
++          ...(standIns.client ? { client: standIns.client } : {}),
++        }
++      : { keychain: crewKeychain() }),
++  });
++  const client = standIns ? (standIns.client ?? (async () => undefined)) : () => checkClaudeClient();
++  return {
++    read: () =>
++      runExclusiveStoreTask(claudeFolder, async () => {
++        const check = await client();
++        const issue = check && claudeClientIssueText(check);
++        if (issue) throw new Error(issue);
++        const { stdout } = await run([...CLAUDE_AUTH_STATUS_ARGS], claudeFolder);
++        try {
++          JSON.parse(stdout);
++        } catch {
++          throw new Error("Claude Code did not say who is signed in.");
++        }
++        const { connected, identity } = parseStatus(stdout);
++        if (!connected) return undefined;
++        return {
++          ...(identity?.label ? { email: identity.label } : {}),
++          ...(identity?.organization ? { organization: identity.organization } : {}),
++          ...(identity?.plan ? { plan: identity.plan } : {}),
++        };
++      }),
++    signIn: ({ link, code, signal }) =>
++      backend.login({
++        ...account,
++        type: "oauth",
++        again: true,
++        bridge: {
++          signal,
++          prompt: () => code,
++          notify: (notice) => {
++            if (notice.url !== undefined) link(notice.url);
++          },
++          openExternal: async () => {},
++        },
++      }),
++    signOut: async () => {
++      const outcome = await backend.logout(account);
++      if (outcome?.login === "not-signed-out")
++        throw new Error("Claude Code did not sign out. Try again.");
++    },
++  };
++}
+diff --git a/src/crewHost/models.test.ts b/src/crewHost/models.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f7f962943a9b73252b6c1d4069f6ca796bdb3506
+--- /dev/null
++++ b/src/crewHost/models.test.ts
+@@ -0,0 +1,273 @@
++import type { AccountLimit } from "@core/accounts/hostAccount";
++import { ModelSlots } from "@core/routing/modelSlots";
++import { openInMemoryDatabase } from "@core/storage/db";
++import { SettingsStore } from "@core/storage/settingsStore";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { EngineModels, EngineRoom } from "../../../src/engine/contract";
++import { limitOf } from "./limits";
++import { crewModels, effortOf, servedFor } from "./models";
++
++const SERVED = [
++  "claude-fable-5-2",
++  "claude-opus-5-5",
++  "claude-opus-5-6",
++  "claude-sonnet-5-5",
++  "claude-haiku-5-5",
++];
++
++type Table = ReturnType<EngineModels["table"]>;
++const TABLE: Table = {
++  levels: {
++    low: { model: "sonnet", effort: "medium" },
++    medium: { model: "opus[1m]", effort: "medium" },
++    high: { model: "fable", effort: "medium" },
++    premium: { model: "fable", effort: "max" },
++  },
++  firstmate: { model: "fable", effort: "high" },
++  fallback: { low: ["medium", "high"], medium: ["low"], high: ["medium"], premium: [] },
++};
++
++describe("Crew's choice of models in a core", () => {
++  beforeEach(() => vi.useFakeTimers());
++  afterEach(() => vi.useRealTimers());
++
++  const made = () => {
++    let table: Table = TABLE;
++    let changed = () => {};
++    let served = SERVED;
++    const room = vi.fn(async (): Promise<EngineRoom | undefined> => undefined);
++    const settings = new SettingsStore(openInMemoryDatabase());
++    const reasoningCapabilities = { levels: ["low", "medium", "high", "xhigh"] as const };
++    const slots = new ModelSlots({
++      settings,
++      accounts: () => [
++        {
++          accountId: "acct_crew",
++          accountLabel: "Crew",
++          providerId: CLAUDE_PROVIDER_ID,
++          models: served.map((id) => ({
++            provider: CLAUDE_PROVIDER_ID,
++            id,
++            reasoningCapabilities: { levels: [...reasoningCapabilities.levels] },
++          })),
++        },
++      ],
++      quotaModels: () => undefined,
++    });
++    // What the core puts there by itself, for each model it has not seen.
++    slots.reconcile();
++    const applyModelSetting = vi.fn(async (model: { provider: string; id: string } | null) =>
++      settings.setFirstmateModel(model),
++    );
++    const refresh = vi.fn(async () => undefined);
++    const heard: AccountLimit[] = [];
++    const said: string[] = [];
++    const models = crewModels(
++      {
++        table: () => table,
++        room,
++        onChange: (hear) => {
++          changed = hear;
++        },
++      },
++      (words) => said.push(words),
++    );
++    models.follow(
++      { slots, settings, firstmate: { applyModelSetting }, quota: { refresh } } as never,
++      (limit) => heard.push(limit),
++      (work) => work(),
++    );
++    const placed = () =>
++      Object.fromEntries(
++        served.flatMap((id) => {
++          const ref = { provider: CLAUDE_PROVIDER_ID, id };
++          return slots
++            .slotsOf(ref)
++            .map((slot) => [slot, `${id} ${slots.reasoningChoice(ref, slot) ?? "its own"}`]);
++        }),
++      );
++    return {
++      models,
++      room,
++      heard,
++      said,
++      refresh,
++      placed,
++      settings,
++      set: (next: Table) => {
++        table = next;
++        changed();
++      },
++      serve: (ids: string[]) => {
++        served = ids;
++        models.look();
++      },
++    };
++  };
++
++  it("finds the served model a name stands for", () => {
++    expect(servedFor("opus", SERVED)).toBe("claude-opus-5-6");
++    expect(servedFor("opus[1m]", SERVED)).toBe("claude-opus-5-6");
++    expect(servedFor("claude-opus-5-5", SERVED)).toBe("claude-opus-5-5");
++    expect(servedFor("claude-opus-4-1", SERVED)).toBe("claude-opus-5-6");
++    expect(servedFor("opus", ["claude-opus-5-10", "claude-opus-5-9"])).toBe("claude-opus-5-10");
++    expect(servedFor("opus", ["claude-opus-5-5-20260901", "claude-opus-5-5"])).toBe(
++      "claude-opus-5-5",
++    );
++    expect(servedFor("mythos", SERVED)).toBeUndefined();
++    expect(effortOf("max")).toBe("xhigh");
++    expect(effortOf("ultra")).toBeUndefined();
++  });
++
++  it("puts the table in the core's levels, one model at each, and its row on the first mate", () => {
++    const { placed, settings, models } = made();
++    expect(placed()).toEqual({
++      low: "claude-sonnet-5-5 medium",
++      medium: "claude-opus-5-6 medium",
++      high: "claude-fable-5-2 medium",
++      premium: "claude-fable-5-2 xhigh",
++    });
++    expect(settings.getFirstmateModel()?.id).toBe("claude-fable-5-2");
++    expect(models.routing.firstmateEffort()).toBe("high");
++    expect(models.routing.levels("medium")).toEqual(["medium", "low"]);
++    expect(models.routing.levels("premium")).toEqual(["premium"]);
++  });
++
++  it("follows a changed row and a changed list of served models", () => {
++    const { placed, settings, models, set, serve, said } = made();
++    const low = { model: "haiku", effort: "low" };
++    set({ ...TABLE, levels: { ...TABLE.levels, low }, firstmate: { model: "opus", effort: "low" } });
++    expect(placed()).toMatchObject({ low: "claude-haiku-5-5 low" });
++    expect(settings.getFirstmateModel()?.id).toBe("claude-opus-5-6");
++    expect(models.routing.firstmateEffort()).toBe("low");
++    serve(SERVED.filter((id) => id !== "claude-opus-5-6" && id !== "claude-haiku-5-5"));
++    expect(placed()).toMatchObject({ medium: "claude-opus-5-5 medium" });
++    expect(said).toEqual(["the account does not serve haiku"]);
++  });
++
++  it("lays what is used up over the readings until its reset, and takes it off when there is room", async () => {
++    const { models, room, heard, refresh } = made();
++    const resetsAt = Date.now() + 3_600_000;
++    room.mockResolvedValue({ used: [{ model: "fable", resetsAt }] });
++    await models.routing.ready();
++    const at = (windowId: string) =>
++      heard.flatMap((limit) =>
++        "reading" in limit && limit.reading.windowId === windowId ? [limit.reading] : [],
++      );
++    expect(at("model:fable")).toEqual([{ status: "rejected", windowId: "model:fable", resetsAt }]);
++    // What an earlier run of the core laid there does not stay.
++    expect(at("model:opus")).toEqual([{ status: "allowed", windowId: "model:opus" }]);
++    expect(refresh).toHaveBeenCalled();
++
++    heard.length = 0;
++    await models.routing.ready();
++    expect(heard).toEqual([]);
++
++    // Nobody starts anything: it is asked about again all the same.
++    room.mockResolvedValue({ used: [] });
++    await vi.advanceTimersByTimeAsync(60_000);
++    expect(heard.map((limit) => "reading" in limit && limit.reading)).toEqual([
++      { status: "allowed", windowId: "model:fable" },
++    ]);
++    const asked = room.mock.calls.length;
++    // Once more after a lift, for a start that was being weighed at that moment.
++    refresh.mockClear();
++    await vi.advanceTimersByTimeAsync(180_000);
++    expect(refresh).toHaveBeenCalledTimes(1);
++    expect(room).toHaveBeenCalledTimes(asked);
++    models.stop();
++  });
++
++  it("asks again at once when Crew says something changed", async () => {
++    const { models, room, heard, set } = made();
++    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
++    await models.routing.ready();
++    heard.length = 0;
++    room.mockResolvedValue({ used: [] });
++    set(TABLE);
++    await vi.advanceTimersByTimeAsync(0);
++    expect(heard.map((limit) => "reading" in limit && limit.reading.windowId)).toEqual([
++      "model:opus",
++    ]);
++    models.stop();
++  });
++
++  it("holds back whoever weighs the models until the readings have what was laid", async () => {
++    const { models, room, refresh } = made();
++    let read: () => void = () => {};
++    refresh.mockImplementation(
++      () =>
++        new Promise((resolve) => {
++          read = () => resolve(undefined);
++        }),
++    );
++    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: Date.now() + 3_600_000 }] });
++    const first = models.routing.ready();
++    await vi.advanceTimersByTimeAsync(0);
++    let weighed = false;
++    const second = models.routing.ready().then(() => {
++      weighed = true;
++    });
++    await vi.advanceTimersByTimeAsync(0);
++    expect(weighed).toBe(false);
++    read();
++    await vi.advanceTimersByTimeAsync(0);
++    expect(weighed).toBe(false);
++    read();
++    await Promise.all([first, second]);
++    models.stop();
++  });
++
++  it("leaves a model alone for a while when nobody knows its reset", async () => {
++    const { models, room, heard } = made();
++    room.mockResolvedValue({ used: [{ model: "opus", resetsAt: null }] });
++    await models.routing.ready();
++    const until = heard.flatMap((limit) =>
++      "reading" in limit && limit.reading.resetsAt ? [limit.reading.resetsAt] : [],
++    );
++    expect(until).toEqual([Date.now() + 600_000]);
++    models.stop();
++  });
++
++  it("goes by the table alone when nobody can tell, and refuses work only while told to", async () => {
++    const { models, room, heard, said } = made();
++    await models.routing.ready();
++    expect(heard).toEqual([]);
++    room.mockRejectedValueOnce(new Error("gone"));
++    await models.routing.ready();
++    expect(said).toEqual(["the models were not looked at: Error: gone"]);
++    room.mockResolvedValue({ used: [], closed: "Automatic starts are off." });
++    await models.routing.ready();
++    expect(models.routing.refuses()).toBe("Automatic starts are off.");
++    room.mockResolvedValue(undefined);
++    await models.routing.ready();
++    expect(models.routing.refuses()).toBeUndefined();
++    models.stop();
++  });
++});
++
++describe("a core's word on the account, for Crew", () => {
++  it("says which limit, whether it refuses and until when", () => {
++    const reading: AccountLimit = {
++      accountId: "acct_crew",
++      reading: { status: "allowed_warning", windowId: "five_hour", utilization: 0.9, resetsAt: 5 },
++    };
++    expect(limitOf(reading)).toEqual({
++      kind: "reading",
++      about: "five_hour",
++      refused: false,
++      resetsAt: 5,
++      used: 0.9,
++      whole: reading,
++    });
++    const cut: AccountLimit = { accountId: "acct_crew", cutOff: { class: "signed_out" } };
++    expect(limitOf(cut)).toEqual({
++      kind: "cut-off",
++      about: "signed_out",
++      refused: true,
++      whole: cut,
++    });
++    expect(limitOf({ accountId: "acct_crew", reading: { status: "allowed" } })).toBeUndefined();
++  });
++});
+diff --git a/src/crewHost/models.ts b/src/crewHost/models.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dac9dd739eba845ba172dd8386bf346fe542a66
+--- /dev/null
++++ b/src/crewHost/models.ts
+@@ -0,0 +1,217 @@
++import type { HostAccount } from "@core/accounts/hostAccount";
++import type { CoreServices } from "@core/coreServices";
++import type { HostRouting } from "@core/routing/hostRouting";
++import type { ThinkingLevel } from "@core/session/session";
++import { parseOfferingKey } from "@shared/modelSlots";
++import { CLAUDE_PROVIDER_ID } from "@shared/providers";
++import type { EngineModels, EngineRoom } from "../../../src/engine/contract";
++import { ACCOUNT } from "./firstStart";
++
++const LEVELS = ["low", "medium", "high", "premium"] as const;
++const EFFORTS: readonly ThinkingLevel[] = ["low", "medium", "high", "xhigh"];
++
++/** How often a limit that holds work back is asked about again, so that work goes on when it is lifted early. */
++const ASK_AGAIN_MS = 60_000;
++/** How long a model is left alone when nobody knows when its limit resets. */
++const UNKNOWN_RESET_MS = 10 * 60_000;
++
++/** The model's own name, without the window a table may ask for: `opus[1m]` → `opus`. */
++const bare = (model: string): string => model.replace(/\[.*\]$/, "");
++const wordsOf = (id: string): string[] => id.toLowerCase().split(/[-._]/);
++
++/** The served model a table's name stands for: that very one, else the newest of its family. */
++export function servedFor(model: string, served: readonly string[]): string | undefined {
++  const name = bare(model);
++  if (served.includes(name)) return name;
++  const family = wordsOf(name).find((word) => /^[a-z]+$/.test(word) && word !== "claude");
++  const versionOf = (id: string): number[] =>
++    wordsOf(id)
++      .filter((word) => /^\d{1,3}$/.test(word))
++      .map(Number);
++  const newer = (a: number[], b: number[]): number => {
++    for (let at = 0; at < Math.max(a.length, b.length); at += 1) {
++      const by = (a[at] ?? 0) - (b[at] ?? 0);
++      if (by !== 0) return by;
++    }
++    return 0;
++  };
++  return served
++    .filter((id) => family !== undefined && wordsOf(id).includes(family))
++    .sort((a, b) => newer(versionOf(b), versionOf(a)) || a.length - b.length)[0];
++}
++
++/** The effort as the core has it: Claude Code's `max` is above what it opens a session at. */
++export const effortOf = (effort: string): ThinkingLevel | undefined =>
++  effort === "max" ? "xhigh" : EFFORTS.find((each) => each === effort);
++
++type Services = Pick<CoreServices, "slots" | "settings" | "quota"> & {
++  firstmate: Pick<CoreServices["firstmate"], "applyModelSetting">;
++};
++
++export type CrewModels = {
++  routing: HostRouting;
++  /** The core runs: its slots and its first mate take Crew's table from now on. */
++  follow: (
++    services: Services,
++    hear: Parameters<HostAccount["attach"]>[0],
++    /** Runs what comes from outside the core inside it. */
++    inside: <T>(work: () => T) => T,
++  ) => void;
++  /** The served models may have changed. */
++  look: () => void;
++  stop: () => void;
++};
++
++/**
++ * Crew's choice of models in one core. The table goes into the core's own
++ * slot record, and what the Agents app says is used up into its readings, as
++ * a limit of that one model: routing, the wait for a reset and the start
++ * after it are then the core's own.
++ */
++export function crewModels(models: EngineModels, say: (words: string) => void): CrewModels {
++  let core: { services: Services; hear: Parameters<HostAccount["attach"]>[0] } | undefined;
++  let closed: string | undefined;
++  /** Each limit laid over the readings, with the reset it was given. */
++  const held = new Map<string, number>();
++  const told = new Set<string>();
++  let again: ReturnType<typeof setInterval> | undefined;
++  /** Settles once the readings have all that was laid. */
++  let laid: Promise<void> = Promise.resolve();
++  /** A limit was lifted, and whoever weighed the models at that moment may have missed it. */
++  let lifted = false;
++  let lastSaid = "";
++
++  const tellOnce = (words: string): void => {
++    if (words !== lastSaid) say(words);
++    lastSaid = words;
++  };
++
++  const apply = (): void => {
++    if (!core) return;
++    const { slots, settings, firstmate } = core.services;
++    const { levels, firstmate: pick } = models.table();
++    const { models: listed, byName } = slots.view();
++    const served = [...listed, ...byName].flatMap(({ provider, id }) =>
++      provider === CLAUDE_PROVIDER_ID ? [id] : [],
++    );
++    if (served.length === 0) return;
++    const wanted = LEVELS.map((level) => ({
++      level,
++      id: servedFor(levels[level].model, served),
++      effort: effortOf(levels[level].effort),
++    }));
++    const lost = wanted.filter(({ id }) => id === undefined).map(({ level }) => levels[level].model);
++    if (lost.length > 0) tellOnce(`the account does not serve ${[...new Set(lost)].join(", ")}`);
++    for (const id of new Set(served)) {
++      const key = `${CLAUDE_PROVIDER_ID}/${id}`;
++      const has = slots.slotsOf(parseOfferingKey(key));
++      for (const { level, id: chosen, effort } of wanted) {
++        const on = chosen === id;
++        if (has.includes(level) !== on) slots.setSlotMembership(key, level, on);
++        if (!on) continue;
++        const row = [...listed, ...byName].find((model) => model.id === id);
++        const takes = row?.reasoningCapabilities?.levels ?? [];
++        const choice = effort !== undefined && takes.includes(effort) ? effort : null;
++        const now = slots.reasoningChoice(parseOfferingKey(key), level) ?? null;
++        if (now !== choice) slots.setReasoning(key, level, choice);
++      }
++    }
++    const mate = servedFor(pick.model, served);
++    const now = settings.getFirstmateModel();
++    if (mate !== undefined && (now?.provider !== CLAUDE_PROVIDER_ID || now.id !== mate))
++      void firstmate
++        .applyModelSetting({ provider: CLAUDE_PROVIDER_ID, id: mate })
++        .catch((error: unknown) => say(`the first mate did not take ${mate}: ${String(error)}`));
++  };
++
++  const look = (): void => {
++    try {
++      apply();
++    } catch (error) {
++      say(`the table of models was not taken: ${String(error)}`);
++    }
++  };
++
++  /** Lays what was said of the models over the readings; true when anything changed. */
++  const lay = (room: EngineRoom, hear: Parameters<HostAccount["attach"]>[0]): boolean => {
++    const now = Date.now();
++    const used = new Map<string, number | null>(
++      room.used.map(({ model, resetsAt }) => [`model:${bare(model)}`, resetsAt] as const),
++    );
++    let changed = false;
++    const tell = (windowId: string, reading: { resetsAt?: number }): void => {
++      changed = true;
++      const status = reading.resetsAt === undefined ? "allowed" : "rejected";
++      hear({ accountId: ACCOUNT, reading: { status, windowId, ...reading } });
++    };
++    for (const [windowId, resetsAt] of used) {
++      const before = held.get(windowId);
++      const until =
++        resetsAt !== null && resetsAt > now
++          ? resetsAt
++          : before !== undefined && before - now > ASK_AGAIN_MS
++            ? before
++            : now + UNKNOWN_RESET_MS;
++      if (before === until) continue;
++      held.set(windowId, until);
++      tell(windowId, { resetsAt: until });
++    }
++    // What an earlier run of the core laid there may still stand.
++    const all = LEVELS.map((level) => `model:${bare(models.table().levels[level].model)}`);
++    for (const windowId of new Set([...held.keys(), ...all.filter((each) => !told.has(each))])) {
++      told.add(windowId);
++      if (used.has(windowId)) continue;
++      if (held.delete(windowId)) lifted = true;
++      tell(windowId, {});
++    }
++    return changed;
++  };
++
++  const readAgain = async (quota: Services["quota"]): Promise<void> => {
++    // The first may have been under way before; the second reads what was laid.
++    await quota.refresh("pushed");
++    await quota.refresh("pushed");
++  };
++
++  const ready = async (): Promise<void> => {
++    try {
++      apply();
++      const room = await models.room();
++      // With nobody to tell, the table alone holds.
++      closed = room?.closed;
++      if (!room || !core) return;
++      if (lay(room, core.hear)) laid = readAgain(core.services.quota);
++      // Also for one that laid nothing: the readings may not have yet what another did.
++      await laid;
++    } catch (error) {
++      say(`the models were not looked at: ${String(error)}`);
++    }
++  };
++
++  return {
++    routing: {
++      ready,
++      refuses: () => closed,
++      levels: (asked) => [asked, ...models.table().fallback[asked]],
++      firstmateEffort: () => effortOf(models.table().firstmate.effort),
++    },
++    follow(services, hear, inside) {
++      core = { services, hear };
++      look();
++      models.onChange(() => inside(() => void ready()));
++      again = setInterval(() => {
++        if (lifted) {
++          lifted = false;
++          void services.quota.refresh("pushed");
++        }
++        if (held.size > 0 || closed !== undefined) void ready();
++      }, ASK_AGAIN_MS);
++      again.unref();
++    },
++    look,
++    stop: () => {
++      clearInterval(again);
++      core = undefined;
++    },
++  };
++}
+diff --git a/src/crewHost/notes.ts b/src/crewHost/notes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa8514d59f590284823516f5294815130b32f331
+--- /dev/null
++++ b/src/crewHost/notes.ts
+@@ -0,0 +1,21 @@
++import type { Core } from "@core/index";
++import { escapeHtml } from "@shared/cardBodyMarkup";
++import type { EngineNote } from "../../../src/engine/contract";
++
++/** A card of the host's own, in plain words. */
++export function raiseNote(
++  { services }: Core,
++  { id, title, paragraphs, task }: EngineNote,
++): void {
++  services.supervisor.cards.hostCards.raiseHostCard(
++    {
++      id,
++      title,
++      meta: "Crew",
++      body: paragraphs.map((words) => `<p>${escapeHtml(words)}</p>`).join(""),
++      actions: [],
++      ...(task === undefined ? {} : { taskId: task }),
++    },
++    { note: true },
++  );
 +}
 diff --git a/src/crewHost/policy.ts b/src/crewHost/policy.ts
 new file mode 100644
@@ -348,15 +1534,28 @@ index 0000000000000000000000000000000000000000..6b4b264a64fd08145d34e475ab1710a1
 +}
 diff --git a/src/crewHost/process.ts b/src/crewHost/process.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e28258ecee1f16fbb0f1486801e7786c70659649
+index 0000000000000000000000000000000000000000..d8434dcec1c506ec4a416478ef13dcf16fe4c137
 --- /dev/null
 +++ b/src/crewHost/process.ts
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,27 @@
++import { join } from "node:path";
 +import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import { nameHostResources } from "@core/session/hostResources";
 +
 +/** What is set once for the process, whatever number of cores runs in it. */
-+export function readyProcess(claudeFolder: string): void {
++export function readyProcess(
++  claudeFolder: string,
++  instructions?: (cwd: string) => string | undefined,
++): void {
 +  nameHostClaudeFolder(claudeFolder);
++  if (instructions)
++    nameHostResources({
++      instructions: (cwd) => {
++        const content = instructions(cwd);
++        return content === undefined ? undefined : { path: cwd, content };
++      },
++      skillRoots: [join(claudeFolder, "skills")],
++    });
 +  // Pi asks pi.dev for its catalog of models unless told that there is no connection.
 +  process.env.PI_OFFLINE = "1";
 +  // Pomade runs this process as Node by this variable. An agent's shell must not have it: an Electron app started

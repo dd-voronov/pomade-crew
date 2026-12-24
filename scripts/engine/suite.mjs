@@ -1,6 +1,6 @@
 // npm run engine:suite -- [--sum] [--only src/core/tasks,src/shared] [--on] [--workers 1] [--untouched] [--from <tree> --but <file,file>]
 // The engine's whole suite, in runs of a few dozen files and never two at once. Each run is an `engine:test` of
-// about two and a half minutes, with a pause after it in which another worktree's run gets its turn. Every file's
+// about two and a half minutes, and lets every other run that waits go first. Every file's
 // result is written down as its run ends, in `engine/node_modules/.cache/crew-suite/<tree>/`, so a suite that was
 // stopped goes on where it was. The folders that tell most about Crew's crew come first, those of parts Crew has
 // switched off last. A run that held too much memory (guard.mjs) is tried again with one file at a time, as is the
@@ -9,7 +9,7 @@
 //   --sum        runs nothing: the numbers by folder, and every test that failed
 //   --only       the files whose path starts with one of these
 //   --on         without the folders of the parts Crew has switched off
-//   --workers    how many files run at once in a run: 3 when omitted
+//   --workers    how many files run at once in a run: 3 when omitted, 6 at most, for a machine nobody else uses
 //   --untouched  runs the files with failures once more on Infinitary's own files, without Crew's words and patches
 //   --from       takes over the results of another tree, but for the files --but names, which run again: for a change
 //                that can reach no other file
@@ -25,9 +25,7 @@ import { ENGINE, filesUnder, git, isTree, makeTree, readArgs, root } from "./tre
 
 const RUN_SECONDS = 150;
 const FIRST_FILES = 15;
-const MOST_FILES = 60;
-/** Longer than another run takes to see that its turn has come. */
-const PAUSE_MS = 3000;
+const MOST_FILES = 120;
 /** How often a single file is tried when the machine, not the file, ended its run. */
 const TRIES = 5;
 /** How guard.mjs begins its word on a run that held more memory than one may. */
@@ -90,7 +88,7 @@ function resultsOf(report, asked) {
 async function run(asked, tree, atOnce = workers) {
   const [report, log] = [join(results, "last.json"), join(results, "last.log")];
   rmSync(report, { force: true });
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, "--workers", atOnce, ...asked], { stdio: ["ignore", "inherit", "pipe"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./test.mjs", import.meta.url)), ...(tree ? ["--tree", tree] : []), "--report", report, "--log", log, "--workers", atOnce, ...asked], { stdio: ["ignore", "inherit", "pipe"], env: { ...process.env, CREW_RUN_LETS_GO_FIRST: "1" } });
   let said = "";
   child.stderr.on("data", (chunk) => (said += chunk));
   const code = await new Promise((resolve) => child.once("close", resolve));
@@ -140,7 +138,6 @@ async function runAll(asked, ledger, tree, nameIn = (file) => file) {
       tries = 0;
       console.log(`${some[0]} gives no result alone: ${ended.split("\n")[0]}`);
     }
-    await sleep(PAUSE_MS);
   }
 }
 

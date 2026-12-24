@@ -1,0 +1,229 @@
+diff --git a/docs/task-record.md b/docs/task-record.md
+index eb55c86aed5969817a935215c090adf5926910ae..8f2492da6c77b9269262e13cfa3efdd8bcd06210 100644
+--- a/docs/task-record.md
++++ b/docs/task-record.md
+@@ -761,7 +761,7 @@ The calls are never copied into the timeline, whose ordinary history folds into
+ It follows each file as it grows: a read parses only the whole lines appended since the last, and only a line that can be an assistant's.
+ A call to the app's own tools (`CREWMATE_TOOLS`) is left out, because what it did is already an event: a report, an update, a card, a pull request.
+ So is a shell call that runs one of the app's own task commands, such as `pomade-crew-browser` (`runsTaskCommand`, `docs/axi-commands.md`), and a call of the tool that carries them under a sandbox policy, for an unsafe data reader or with no task channel (`app_command`, `docs/axi-commands.md`, "Under a sandbox policy" and "With no task channel"): the task's browser line and timeline already say what its browser did, and never what was typed into a page.
+-A call reads as the one-line description the crewmate wrote with it; a call with none reads plainly from its typed arguments (`Read src/a.ts`, `Ran pnpm test`, a path inside the working copy relative to it, and `Used <tool>` for a tool with no reading).
++A call reads as the one-line description the crewmate wrote with it; a call with none reads plainly from its typed arguments (`Read src/a.ts`, `Ran pnpm test`, a path inside the working copy relative to it, plain words for the app's own tools and the client's (`ownToolLines.ts`), and `Used <tool>` for a tool with no reading).
+ Each line is redacted as an update is and ends in an ellipsis past 160 characters.
+ The Claude client's command tool asks for a description; the app's own command tool for a Pi crewmate takes an optional `description` for the same line (`src/core/pi/bashTool.ts`).
+ 
+diff --git a/src/core/tasks/crewActions.test.ts b/src/core/tasks/crewActions.test.ts
+index 3e55675a184a57c963d10053c48599e3926c8bbb..53585752734e217f0f247a30bba8a38412449502 100644
+--- a/src/core/tasks/crewActions.test.ts
++++ b/src/core/tasks/crewActions.test.ts
+@@ -131,7 +131,7 @@ describe("a crewmate's actions, read from its kept session", () => {
+       { at: T0 + 4000, text: 'Searched for "openKnowledge" in src' },
+       { at: T0 + 5000, text: "Edited tests/e2e/knowledge.spec.ts" },
+       { at: T0 + 6000, text: "Ran pnpm test" },
+-      { at: T0 + 8000, text: "Used ToolSearch" },
++      { at: T0 + 8000, text: "Looked up its tools" },
+     ]);
+   });
+ 
+diff --git a/src/core/tasks/crewActions.ts b/src/core/tasks/crewActions.ts
+index d6440443c83c9af5c0213842f3df40973c94a06e..2c2520f506fced720c994f480a424ce6d14be011 100644
+--- a/src/core/tasks/crewActions.ts
++++ b/src/core/tasks/crewActions.ts
+@@ -19,6 +19,7 @@ import {
+   sessionFilesIn,
+ } from "../storage/sessionReader";
+ import type { TaskRecord } from "../storage/taskRecords";
++import { CLIENT_TOOL_LINES, ownToolLine } from "./ownToolLines";
+ 
+ export type CrewActionsOptions = {
+   /** Where the app keeps a task's sessions (`crewmates/<task>/sessions/`). */
+@@ -449,7 +450,11 @@ function readingOf(call: SessionToolCall, worktree: string): string {
+     case "generate_image":
+       return file ? m.activityMadePicture({ path: file }) : m.activityMadeAPicture();
+     default:
+-      return `Used ${call.name}`;
++      return (
++        ownToolLine(bareToolName(call.name), args) ??
++        CLIENT_TOOL_LINES[call.name] ??
++        `Used ${call.name}`
++      );
+   }
+ }
+ 
+diff --git a/src/core/tasks/crewTranscript.ts b/src/core/tasks/crewTranscript.ts
+index 6ebc771bdd3ee032968d58af8aa8aec220045f8b..f23b4816d0bb5eb32bf24c1f21289f6d4b12c597 100644
+--- a/src/core/tasks/crewTranscript.ts
++++ b/src/core/tasks/crewTranscript.ts
+@@ -41,6 +41,7 @@ import type { TaskEvent } from "../storage/taskEventStore";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { actionText } from "./crewActions";
+ import { TranscriptTails } from "./crewTranscriptTails";
++import { ownToolLine } from "./ownToolLines";
+ 
+ type JsonRecord = Record<string, unknown>;
+ 
+@@ -803,7 +804,7 @@ function callLine(
+   const reading = described
+     ? clip(redactObserveText(described))
+     : target
+-      ? ""
++      ? (ownToolLine(shownName, args) ?? "")
+       : actionText({ at, name: shownName, arguments: args }, worktree);
+   const diff = diffOf(shownName, args);
+   return {
+diff --git a/src/core/tasks/ownToolLines.test.ts b/src/core/tasks/ownToolLines.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e04ea090eea3a5a666520adf2581983c9b21327c
+--- /dev/null
++++ b/src/core/tasks/ownToolLines.test.ts
+@@ -0,0 +1,70 @@
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { expect, it } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { TaskRecord } from "../storage/taskRecords";
++import { CrewTranscripts } from "./crewTranscript";
++
++/** The calls of a session as a person reads them: the tool, what the call was about, and the words beside it. */
++function readings(calls: readonly [name: string, input: Record<string, unknown>][]): string[][] {
++  const root = scratchDir("crew-own-tool-lines-");
++  mkdirSync(join(root, "t1", "sessions"), { recursive: true });
++  const lines = calls.map(([name, input], index) => ({
++    type: "assistant",
++    sessionId: "5a1d2c3e-0f00-4bcd-8e11-2a6f0c9d7b10",
++    isSidechain: false,
++    uuid: `a${index}`,
++    timestamp: new Date(Date.UTC(2026, 9, 9, 10, 0, index)).toISOString(),
++    message: {
++      id: `m${index}`,
++      role: "assistant",
++      content: [{ type: "tool_use", id: `c${index}`, name, input }],
++    },
++  }));
++  writeFileSync(
++    join(root, "t1", "sessions", "5a1d2c3e-0f00-4bcd-8e11-2a6f0c9d7b10.jsonl"),
++    lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
++  );
++  const transcripts = new CrewTranscripts({ recordDirOf: (id) => join(root, id, "sessions") });
++  return transcripts
++    .of({ id: "t1", worktreeDir: "/work/quiz" } as TaskRecord, [], false)
++    .lines.flatMap((line) =>
++      line.kind === "tool" ? [[line.name, line.target, line.reading]] : [],
++    );
++}
++
++it("says in plain words what a call of the app's own did, also where it names what it was about", () => {
++  expect(
++    readings([
++      ["mcp__crew__spawn_crewmate", { title: "Play a sound" }],
++      ["mcp__crew__settle_task", { task_id: "t2", mode: "discard" }],
++      ["mcp__crew__close_card", { card_id: "sound" }],
++      ["mcp__crew__tasks", { key: "QUIZ-3" }],
++      ["mcp__crew__app_command", { command: "pomade-crew-change check" }],
++      ["Bash", { command: "pomade-crew-change check", description: "See whether the checks pass" }],
++    ]),
++  ).toEqual([
++    ["spawn_crewmate", "", "Started a crewmate"],
++    ["settle_task", "", "Discarded a task's work"],
++    ["close_card", "sound", "Took a card down"],
++    ["tasks", "QUIZ-3", "Looked at the tasks"],
++    ["check_change", "pomade-crew-change check", "Looked at its checks and reviews"],
++    ["check_change", "pomade-crew-change check", "See whether the checks pass"],
++  ]);
++});
++
++it("says so of the client's own tools too, and names a tool it has no words for", () => {
++  expect(
++    readings([
++      ["ToolSearch", { query: "select:Monitor" }],
++      ["Skill", { skill: "quiz" }],
++      ["Read", { file_path: "/work/quiz/a.ts" }],
++      ["Sundial", {}],
++    ]),
++  ).toEqual([
++    ["ToolSearch", "", "Looked up its tools"],
++    ["Skill", "", "Loaded a skill"],
++    ["Read", "a.ts", ""],
++    ["Sundial", "", "Used Sundial"],
++  ]);
++});
+diff --git a/src/core/tasks/ownToolLines.ts b/src/core/tasks/ownToolLines.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..91c919a8cf593ce3bcdab42141fdf3733eead848
+--- /dev/null
++++ b/src/core/tasks/ownToolLines.ts
+@@ -0,0 +1,75 @@
++/**
++ * What a call of the app's own tools did, in the words a person reads beside the tool's name in a session.
++ * Each is said of the agent whose session it is. Imports nothing, so that the host's tests can hold it to its list of tools.
++ */
++export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
++  emit_card: "Put up a card",
++  close_card: "Took a card down",
++  tasks: "Looked at the tasks",
++  spawn_crewmate: "Started a crewmate",
++  steer_crewmate: "Sent a crewmate a message",
++  interrupt_crewmate: "Stopped a crewmate's turn",
++  settle_task: "Closed a task's work",
++  crew_status: "Looked at how the crew's work stands",
++  create_task: "Filed a task",
++  update_task: "Changed a task",
++  link_tasks: "Linked tasks",
++  open_work: "Looked at what is still open",
++  locate_project: "Looked for a project's folder",
++  read_project_file: "Read a project's file",
++  search_project: "Searched a project's files",
++  supervision_log: "Looked at what was noticed about the crew",
++  flag_missed_escalation: "Noted a task that needed a stronger model",
++  flag_duplicate: "Noted a card that asked again",
++  correction_case: "Looked into an answer that was corrected",
++  app_state: "Looked at the group's settings",
++  app_change: "Changed the group's settings",
++  read_more: "Read the rest of a long answer",
++  report: "Handed over its work",
++  reply: "Answered under a card",
++  note_progress: "Said where it is",
++  file_followup: "Filed what it found on the side",
++  revise_required_action: "Changed a step it asked you for",
++  start_program: "Started a script",
++  prepare_change: "Wrote what its change is about",
++  show_merge_card: "Put up its merge card",
++  open_change: "Opened its pull request",
++  check_change: "Looked at its checks and reviews",
++  read_workflow: "Read a run on GitHub",
++  download_artifact: "Took a file from a run on GitHub",
++  github_read: "Read on GitHub",
++  github_write: "Wrote on GitHub",
++  web_read: "Read a web page",
++};
++
++/** The same for the client's own tools that write no line of their own. */
++export const CLIENT_TOOL_LINES: Readonly<Record<string, string>> = {
++  Agent: "Started a helper",
++  AskUserQuestion: "Asked a question",
++  CronCreate: "Set a time to run something",
++  CronDelete: "Took away a time to run something",
++  CronList: "Looked at what runs at set times",
++  EnterWorktree: "Went to a working copy of its own",
++  ExitWorktree: "Left its own working copy",
++  Monitor: "Watched a command that goes on",
++  SendMessage: "Wrote to a helper",
++  Skill: "Loaded a skill",
++  Task: "Started a helper",
++  TaskOutput: "Read what runs in the background",
++  TaskStop: "Stopped what ran in the background",
++  TodoWrite: "Updated its list of steps",
++  ToolSearch: "Looked up its tools",
++};
++
++const SETTLED: Readonly<Record<string, string>> = {
++  "merge-pr": "Asked to merge a task's work",
++  land: "Asked to merge a task's work",
++  discard: "Discarded a task's work",
++  done: "Closed a task",
++};
++
++/** The line of one call of the app's own; undefined for any other tool. */
++export function ownToolLine(name: string, args: Readonly<Record<string, unknown>>): string | undefined {
++  const settled = name === "settle_task" ? SETTLED[String(args.mode)] : undefined;
++  return settled ?? OWN_TOOL_LINES[name];
++}

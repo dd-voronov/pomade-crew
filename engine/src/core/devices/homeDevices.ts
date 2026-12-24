@@ -73,6 +73,7 @@ import {
   systemProcessReader,
   taskOfProcess,
 } from "../privacy/appDataWatch";
+import { sharedPrivacyLog } from "../privacy/sharedPrivacyLog";
 import { restClock } from "../restClock";
 import type { StandIns } from "../standIns";
 import { keptLoadRunOf } from "../tasks/keptLoadRuns";
@@ -787,7 +788,7 @@ export async function startHomeDevices(options: {
   const privacyLog = standIns.privacyLog || (hostPlatform() === "darwin" ? SYSTEM_LOG : undefined);
   const privacyWatch = privacyLog
     ? new AppDataWatch({
-        run: runPrivacyLog(privacyLog),
+        run: sharedPrivacyLog(privacyLog, runPrivacyLog(privacyLog)),
         self: process.pid,
         findTask: (pid) =>
           taskOfProcess(pid, {

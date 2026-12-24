@@ -36,7 +36,14 @@ function fixture(receipt: DecisionAnswer, hold = false) {
   });
   const inbox = new InboxStore(db, { now: () => 1_000 });
   const ledger = new DecisionStore(db);
-  const options = { inbox, ledger, models, exists: () => true, now: () => 1_000 };
+  const options = {
+    inbox,
+    ledger,
+    models,
+    exists: () => true,
+    since: () => ({ state: "answered" as const }),
+    now: () => 1_000,
+  };
   const consumer = new CorrectionConsumer(options);
   stops.push(() => consumer.dispose());
   const state = correctionState(

@@ -1,0 +1,362 @@
+/* What is inside a session, over its lines and its box. */
+
+.inside {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: var(--fs-base) / 20px var(--font-ui);
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 12px 8px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+  padding: 0 12px var(--space-5) 20px;
+}
+
+.page:focus-visible {
+  outline: none;
+}
+
+.page > * {
+  max-width: 860px;
+}
+
+.section {
+  padding-top: 20px;
+}
+
+.section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.about {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.section h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.note,
+.names,
+.small {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.page > .note {
+  padding-top: 20px;
+}
+
+.small {
+  margin: var(--space-2) 0 0;
+}
+
+.bad {
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  display: flex;
+  gap: 1px;
+  height: 10px;
+  margin-bottom: var(--space-2);
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.bar span {
+  flex: 0 1 0;
+  min-width: 3px;
+}
+
+.share {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 48px;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: 24px;
+  font-size: var(--fs-sm);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+[data-share="instructions"] {
+  background: var(--badge-fg);
+}
+
+[data-share="tools"] {
+  background: var(--accent);
+}
+
+[data-share="files"] {
+  background: var(--ok);
+}
+
+[data-share="messages"] {
+  background: var(--warning);
+}
+
+[data-share="other"] {
+  background: var(--text-faint);
+}
+
+[data-share="free"] {
+  background: var(--border);
+}
+
+[data-share="buffer"] {
+  background: var(--border-strong);
+}
+
+.number,
+.percent {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.percent {
+  color: var(--text-faint);
+}
+
+.fold,
+.still,
+.file {
+  border-bottom: 1px solid var(--border);
+}
+
+.row,
+.still,
+.file {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 7px 0;
+}
+
+.row {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover-bg);
+}
+
+/* Under the words of the rows that open. */
+.still {
+  padding-left: 20px;
+}
+
+.caret {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  width: 12px;
+  color: var(--text-faint);
+}
+
+.fold[data-open] .caret {
+  transform: rotate(90deg);
+}
+
+.what,
+.tool {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.what b {
+  font-weight: var(--fw-medium);
+}
+
+.tool code {
+  font: var(--fs-sm) / 20px var(--font-mono);
+}
+
+.from {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--git-modified);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.body {
+  padding: 0 0 var(--space-3) 20px;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.acts:empty {
+  display: none;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font: var(--fs-sm) / 18px var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--accent-active);
+}
+
+.around {
+  margin: var(--space-2) 0;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.written {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text-muted);
+  font: var(--fs-xs) / 16px var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pair {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--text-muted);
+  font: var(--fs-sm) / 18px var(--font-mono);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.path {
+  color: var(--badge-fg);
+  cursor: pointer;
+}
+
+button.path:hover {
+  color: var(--accent-active);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A narrow popup: the size goes under the words. */
+@container session (max-width: 479px) {
+  .fold > .row,
+  .still {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .fold > .row > :is(.what, .tool) {
+    flex-basis: calc(100% - 24px);
+  }
+
+  .still > :is(.what, .tool) {
+    flex-basis: 100%;
+  }
+
+  .fold > .row > .caret + :is(.what, .tool) ~ * {
+    margin-left: 20px;
+  }
+
+  .fold > .row > .badge ~ .number {
+    margin-left: 0;
+  }
+}

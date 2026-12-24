@@ -38,7 +38,6 @@ text of a conversation tells it to read the instructions; the instructions name 
 | Line | Holds |
 |---|---|
 | `[fm-op] context (not the user)` | the facts, below |
-| `[fm-op] summary` | its own summary of the conversation before, in the first turn after Start fresh |
 | `[fm-op] news` | what its crew reported or asked, and who stopped without a report |
 | `[captain] answer` | the Owner's answer on a card of its own, or their words and comments under it |
 | `[captain] message:<id>` | the Owner's words from the message box |
@@ -70,7 +69,6 @@ off, and its line on the screen says so; a restart of Crew alone cuts nobody off
 - **The Owner's message** sends it on as well: the same text stands before their words, and Continue all has nothing more to send it.
 - **It is cut off no more** once it has got either, or works again by the Owner's words in its terminal, for five seconds
   without a break (`src/backend/lastingWork.ts`): a session that is brought back may look at work for a moment.
-- **In the middle of Start fresh** the rules below hold instead.
 
 ## Its conversation folds
 
@@ -81,7 +79,7 @@ then, each the command `pomade-crew-fold`, which asks the backend (`mates.fold`)
 |---|---|---|
 | `PreCompact` | `before` | gives the model Infinitary's instructions for the summary, `FIRSTMATE_SUMMARY_INSTRUCTIONS` |
 | `SessionStart`, `compact` | `after` | tells it to read its instructions again, and gives it GROUP.md as it is now |
-| `PostCompact` | `done` | hands the summary to Crew, whose next turn brings all facts whole |
+| `PostCompact` | `done` | tells Crew, whose next turn brings all facts whole |
 
 Claude Code takes 10,000 characters of a hook. A GROUP.md that does not fit is named as a file to read. The texts are in
 `src/mates/foldTexts.ts`.
@@ -95,31 +93,27 @@ only in the tab of the group's first mate, so another session in the folder gets
 
 ## Start fresh
 
-The Owner's press in the menu beside the first mate's name (`mates.fresh`). It needs a conversation that has begun.
+The Owner's press in the menu beside the first mate's name (`mates.fresh`). It needs a conversation, and is refused in the middle of a turn.
+The conversation ends there and then and goes on [the shelf](crew-switch.md#the-shelf), and the next message begins another. That one
+has its instructions and the facts, and nothing of the old conversation. The crew goes on; its reports wait for that message.
 
-1. **The summary.** Once the first mate is idle, Crew types `/compact`, and the summary comes by the `done` hook. When none has
-   come after a minute of rest, Crew asks for it in words, to be written to a file of Crew's.
-2. **The new session** opens with that summary and all facts, on the agent and model the settings give now. A summary too long for the
-   text is a file it names.
-3. **The old one** is written down, and its tab closes once its agent is idle.
-
-The crew goes on. Its reports, and the Owner's messages, wait meanwhile and go to the new session, once. When no summary comes, or Pomade opens
-no new session, the old conversation goes on and gets what waited; the screen says why. After a restart of Pomade it goes on
-once the Owner acts, and the summary is asked for again if it had not come.
+**What was over is not told.** Of the time before, the new one gets the open tasks, the open cards and the Owner's messages nobody
+answered, each with what happened on it: the Owner's answers, clicks and words count only on a task that is still open. A
+closed task, a card that was read or answered, and news that only says what was done are left out. The standing directions stay: what the Owner had the
+old one remember for good is there. In [own sessions](crew-switch.md#what-the-next-first-mate-is-told) the engine keeps the same rule.
 
 ## Past conversations
 
-`conversations.ts` writes each conversation that ended, by Start fresh or by `/clear`, as Markdown to
-`Apps/pomade-crew/groups/<group's id>/conversations/`: what the Owner, the first mate and Crew said, with the times, and the
-summary for the next one. The facts of each turn and the first mate's own work are left out. It is a file of the workspace because
-an agent deletes its transcripts after a while and has them on one Mac. The Agents app tells where the transcript is
-(`sessions.get`); without that app the conversation is written down once it answers.
+`conversations.ts` writes each conversation that ended, by Start fresh, by `/clear` or by [the switch](crew-switch.md), as Markdown to
+`Apps/pomade-crew/groups/<group's id>/conversations/`: what the Owner, the first mate and Crew said, with the times, and at the end
+its summary once that is made. The facts of each turn and the first mate's own work are left out. It is a file of the workspace because
+an agent deletes its transcripts after a while and has them on one Mac. The Agents app tells where a terminal's transcript is
+(`sessions.get`); without that app the conversation is written down once it answers. Both ways of working write there, and both list all.
 
 ## An agent that is not Claude Code
 
 It does not know the hooks. It folds in its own way, without the summary's instructions, and reads neither its own instructions nor GROUP.md
-again. Start fresh works: it is asked for its summary in words. So is any agent while the Agents app does not
-say which one it is. Past conversations are read from Codex's transcripts too.
+again. Its past conversations have no summary; they are read from Codex's transcripts too.
 
 ## The Owner's messages
 
@@ -204,7 +198,7 @@ Types in `src/mates/api.ts`; the handlers in `mateService.ts`. They answer Crew 
 |---|---|
 | `mates.read` | what the first mate does, its tab, and the last exchange with every message that still waits |
 | `mates.send` | the Owner's message |
-| `mates.fresh` | starts a new conversation from a summary, or says why not |
+| `mates.fresh` | ends the conversation, or says why not |
 | `mates.past` | the past conversations: the file of each, when it began and ended, and the Owner's first message in it |
 | `mates.fold` | what a conversation that folds is given to read, for `pomade-crew-fold`; blank in a tab that is no first mate's |
 
@@ -221,7 +215,7 @@ The event `mates.changed` says that something of this may have changed.
   was taken meanwhile, a changed and an imitated card, two presses with a stop.
 - `e2e/merge-by-direction.spec.ts`: a folder without git opened because the Owner asked for it in chat.
 - `e2e/first-mate-session.spec.ts`: one request over two projects, split, delivered and reported back as cards; a restart;
-  the Owner's words to a crewmate, GROUP.md, a message that waits; Start fresh, with a report that reaches the new session and the old conversation read. A stand-in plays the agent.
+  the Owner's words to a crewmate, GROUP.md, a message that waits; Start fresh, with the old conversation read and nothing of it in the new one. A stand-in plays the agent.
 
 ## Known limits
 

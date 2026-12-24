@@ -517,7 +517,7 @@ describe("FirstmateAgent flagship binding (broker phase 6)", () => {
       taskId: "firstmate",
       provider: "anthropic-claude",
       accountId: CLAUDE_ACCOUNT,
-      reasons: ["seat pinned", "the captain picked Claude (claude-opus) in Settings"],
+      reasons: ["seat pinned", "the captain picked Claude (claude-opus)"],
     });
     // Codex to Claude crosses backends, so the feed says the conversation is new (#1523).
     expect(notes(t.events)).toContain(

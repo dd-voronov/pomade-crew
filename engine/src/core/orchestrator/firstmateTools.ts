@@ -14,6 +14,7 @@ import {
   knowledgeBinding,
   RECORD_KNOWLEDGE_TOOL,
 } from "../knowledge/knowledgeTools";
+import { offeredTools } from "../leftOut";
 import { createAppTools } from "../pi/appTools";
 import { createSayOnCallTool } from "../pi/callTool";
 import { lintFirstmateCard, steerNotAnswerRefusal } from "../pi/cardLint";
@@ -30,7 +31,7 @@ import { createLocateProjectTool } from "../pi/locateTool";
 import { createOpenWorkTool } from "../pi/openWorkTool";
 import { createPersonalizeTool } from "../pi/personalizeTool";
 import { createInstallPluginTool } from "../pi/pluginTools";
-import { createProjectReadTools, projectFolders } from "../pi/projectReadTools";
+import { createProjectReadTools, hostedProjectFolders, projectFolders } from "../pi/projectReadTools";
 import { createScheduleTools } from "../pi/scheduleTools";
 import { createSecretTools } from "../pi/secretTools";
 import {
@@ -260,7 +261,7 @@ export function buildFirstmateTools(
       if (
         input.shape?.autonomy_ask === true &&
         direction &&
-        supervisor.mergeDirections?.enabled()
+        supervisor.directionsMerge()
       ) {
         // INF-15301: a direction heard from the captain may set merging by
         // itself as the work starts; its merge card is still read to hold.
@@ -281,11 +282,13 @@ export function buildFirstmateTools(
         };
       } else if (
         input.shape?.autonomy_ask !== undefined &&
-        supervisor.mergeDirections?.enabled() &&
+        supervisor.directionsMerge() &&
         (direction || !host.authority().asked.some((words) => words.trim() !== ""))
       )
         throw new Error(
-          "Nothing spawned: while the merge decision use is on, autonomy_ask is only for the captain's own words for this task, or true with a heard direction naming its kind. Omit it otherwise: the app reads standing directions at the merge offer.",
+          supervisor.namedMerges
+            ? "Nothing spawned: autonomy_ask is only for the captain's own words for this task, or true with a heard direction that lets its kind merge on its own. Omit it otherwise, and name the direction as you settle the task."
+            : "Nothing spawned: while the merge decision use is on, autonomy_ask is only for the captain's own words for this task, or true with a heard direction naming its kind. Omit it otherwise: the app reads standing directions at the merge offer.",
         );
       // The message's pictures ride the brief, which goes out before the
       // message attaches to the new task below.
@@ -428,7 +431,8 @@ export function buildFirstmateTools(
     // label read, so `escalate_from` is reachable only from a turn that
     // carries the captain's own words.
     isCaptainTurn: () => host.authority().origin === "captain-turn",
-    settleTask: async (taskId, mode, confirm, proceedWithOpen, closingSentence) => {
+    ...(supervisor.namedMerges ? { mergesUnderDirections: true } : {}),
+    settleTask: async (taskId, mode, confirm, proceedWithOpen, closingSentence, direction) => {
       // About the task even when refused; its work once it takes effect.
       host.asks.attach(taskId, "settle_task", undefined, "tie");
       // A discard ends the captain's merge clicks as a done close does; a
@@ -438,7 +442,12 @@ export function buildFirstmateTools(
         if (refused) return { text: refused };
       }
       const settle = (): Promise<{ text: string; ok: boolean; refusal?: SettleRefusal }> =>
-        supervisor.settling.settle.settleTaskDetailed(taskId, mode, confirm, proceedWithOpen);
+        direction && mode !== "discard"
+          ? supervisor.crewmateCards.mergeUnderDirection(
+              host.options.tasks.resolve(taskId)?.id ?? taskId,
+              direction,
+            )
+          : supervisor.settling.settle.settleTaskDetailed(taskId, mode, confirm, proceedWithOpen);
       const { ok, ...result } = await settled(taskId, closingSentence, settle);
       if (ok) host.asks.attach(taskId, "settle_task");
       return result;
@@ -622,6 +631,8 @@ export function buildFirstmateTools(
       // Someone else's card keeps its own rules: the contribution refuses
       // what its writer may not change, so this card's lint is not its.
       if (supervisor.writesOnOthersCard(card.id)) return undefined;
+      const unfit = supervisor.hostCardRefusal(card);
+      if (unfit !== undefined) return unfit;
       let crewCard: { id: string; title: string; taskId: string } | undefined;
       // A message the turn read from the main message box; one typed under a
       // card is answered in that card's thread.
@@ -731,6 +742,12 @@ export function buildFirstmateTools(
       }
     },
   };
+  const projectReads = () => {
+    const { repos } = host.options;
+    if (repos.hostProjects)
+      return createProjectReadTools(hostedProjectFolders(repos, repos.hostProjects));
+    return commands ? createProjectReadTools(projectFolders(repos)) : [];
+  };
   const tools = [
     // The emit_card boundary runs the card lint: attach-first, the
     // carded-task refusal (WI-12), the settle-needs-a-task check, and the
@@ -837,6 +854,7 @@ export function buildFirstmateTools(
     createOpenWorkTool((input) =>
       readOpenWork(
         {
+          freshSince: host.options.settings.getFirstmateFreshSince(),
           tasks: host.options.tasks,
           ending: supervisor.askEnding,
           openCards: () => supervisor.cards.snapshot(),
@@ -988,6 +1006,7 @@ export function buildFirstmateTools(
         : { status: "unavailable", message: "Correction cases are not connected." },
     ),
     ...createAppTools({
+      hostProjects: host.options.repos.hostProjects,
       ...(host.options.platform ? { platform: host.options.platform } : {}),
       ...(host.options.installedKeys ? { installedKeys: host.options.installedKeys } : {}),
       ...(host.options.runbooks ? { runbooks: host.options.runbooks } : {}),
@@ -1139,7 +1158,7 @@ export function buildFirstmateTools(
           },
         )
       : []),
-    ...(commands ? createProjectReadTools(projectFolders(host.options.repos)) : []),
+    ...projectReads(),
   ];
   // The one retry only shows an answer, and nothing more is done for a
   // message the captain took back: every work-changing tool answers with a
@@ -1168,7 +1187,7 @@ export function buildFirstmateTools(
     };
   });
   // Outermost, so a refusal pages like any other answer.
-  return pageToolAnswers(served, answerWhole);
+  return pageToolAnswers(offeredTools(served), answerWhole);
 }
 
 /**

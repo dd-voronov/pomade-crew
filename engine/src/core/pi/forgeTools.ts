@@ -47,7 +47,7 @@ export const OPEN_CHANGE_TOOL_NAME = "open_change";
 export const CHECK_CHANGE_TOOL_NAME = "check_change";
 
 export const OPEN_CHANGE_TOOL_DESCRIPTION = [
-  "Offer your branch as a GitHub PR, GitLab MR, or pushed branch on a plain Git host. On GitHub or GitLab, push first; the app's sign-in answers the host.",
+  "Offer your branch as a GitHub PR, GitLab MR, or pushed branch on a plain Git host. Commit first: the app pushes the branch itself, with its own sign-in.",
   "Native-media hosts upload inspected media before opening or replacing a story, unless card-only. A failed or uncertain upload opens no PR (even a draft): report the blocker, never omit evidence. Other hosts publish text; plain Git keeps the story on its card.",
   "body replaces the description and is read back. Saved-story replacement preserves surrounding text (edit with around). Held writes are read first; a closed story PR stops publication.",
 ].join(" ");
@@ -131,7 +131,7 @@ export const SKIP_RULES_DESCRIPTION = [
  * a crewmate writes them; the card draws them, so no prose repeats them.
  */
 export const AFTER_MERGE_STORY_RULE =
-  "Optional afterMerge: work started once this merges, not repeated in prose; task: an unstarted task's key; doer firstmate for a change in the app itself (Automation, settings, directions): it files a task assigned to the first mate, which may name blockedBy. When shipping a slice, holds names tasks waiting on yours (tasks key, blocked tasks) that still need the step's work: they wait for the step, not this merge. uses names what a step needs the captain's yes to use (resource, check, possible cost or change): their merge click allows it, so the step does not ask again; a merge the app makes alone allows nothing.";
+  "Optional afterMerge: work started once this merges, not repeated in prose; task: an unstarted task's key; doer firstmate for a change in the app itself (settings, directions): it files a task assigned to the first mate, which may name blockedBy. When shipping a slice, holds names tasks waiting on yours (tasks key, blocked tasks) that still need the step's work: they wait for the step, not this merge. uses names what a step needs the captain's yes to use (resource, check, possible cost or change): their merge click allows it, so the step does not ask again; a merge the app makes alone allows nothing.";
 
 /**
  * INF-3749's free-form part, as the captain amended it: "a freeform
@@ -627,7 +627,7 @@ const BITBUCKET_READ_SCOPE =
   "Bitbucket API after /2.0: /repositories/{workspace}/{repo_slug}/..., with page size pagelen. Bitbucket Data Center: the path after the server's address, /rest/api/latest/projects/{KEY}/repos/{slug}/..., and build statuses under /rest/build-status/latest/commits/{commit}.";
 
 function githubWriteScope(mode?: AppToolWordsMode): string {
-  return `Your project: /repos/{owner}/{repo}/... on GitHub, /projects/<url-encoded group/name>/... on GitLab or /repositories/{workspace}/{repo_slug}/... on Bitbucket (/rest/api/latest/projects/{KEY}/repos/{slug}/... on Bitbucket Data Center). A shipping task sends writes at once, including workflows, other branches, settings and permissions; an answer task sends only run starts and reruns. Merges and default-branch moves or deletion are refused: use ${appTool("check_change", mode)} pull and your merge card. Other writes (another project, account, organization, or a task without a project API) ask the captain on the app's approval card with your reason, under the same yeses as an integration's write: give reason, emit no card of your own, and hear the answer once. A yes named in allowance where that parameter allows it sends it once with no card. A write the answer says was kept with an ask id waits on an ${appTool("emit_card", mode)} action with {kind: request_write, ask}, beside Not now.`;
+  return `Your project: /repos/{owner}/{repo}/... on GitHub, /projects/<url-encoded group/name>/... on GitLab or /repositories/{workspace}/{repo_slug}/... on Bitbucket (/rest/api/latest/projects/{KEY}/repos/{slug}/... on Bitbucket Data Center). A shipping task sends writes at once, including workflows, other branches, settings and permissions; an answer task sends only run starts and reruns. Merges and default-branch moves or deletion are refused: use ${appTool("check_change", mode)} pull and your merge card. Other writes (another project, account, organization, or a task without a project API) ask the captain on the app's approval card with your reason: give reason, emit no card of your own, and hear the answer once. A yes named in allowance where that parameter allows it sends it once with no card. A write the answer says was kept with an ask id waits on an ${appTool("emit_card", mode)} action with {kind: request_write, ask}, beside Not now.`;
 }
 
 export const GITHUB_READ_TOOL = crewmateTool({
@@ -672,7 +672,7 @@ export function githubWriteToolFor(mode?: AppToolWordsMode) {
       allowance: Type.Optional(
         Type.String({
           description:
-            "Only for a write your task would keep, on your own project or through the github.com sign-in: a yes still standing whose words cover it - a heard direction's d: id, an Already allowed card, or standing. It then goes once with no card; the app checks only that the yes stands. A yes the action gate kept lets only its own call run and passes no write. Never for an unsafe data reader, an integration, or another project outside the github.com sign-in.",
+            "Only for a write your task would keep, on your own project or through the github.com sign-in: a yes still standing whose words cover it - a heard direction's d: id, an Already allowed card, or standing. It then goes once with no card; the app checks only that the yes stands. A yes the action gate kept lets only its own call run and passes no write. Never for an unsafe data reader or another project outside the github.com sign-in.",
         }),
       ),
       reason: Type.Optional(

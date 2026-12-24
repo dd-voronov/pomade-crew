@@ -45,7 +45,7 @@ function publication(
   return {
     channel,
     version,
-    assetName: `Crew-${version}-universal.zip`,
+    assetName: `Infinitary-${version}-universal.zip`,
     sha256: SHA_A,
     sourceCommit: COMMIT,
     ...overrides,
@@ -53,7 +53,7 @@ function publication(
 }
 
 function download(tag: string, version: string): string {
-  return `https://github.com/infinitary-labs/homebrew-tap/releases/download/${tag}/Crew-${version}-universal.zip`;
+  return `https://github.com/infinitary-labs/homebrew-tap/releases/download/${tag}/Infinitary-${version}-universal.zip`;
 }
 
 /** What Homebrew reads from a rendered cask: the stanzas the tests care about. */
@@ -81,7 +81,7 @@ function readCask(cask: string) {
 describe("the channel casks", () => {
   const stable = renderCask(
     "stable",
-    { version: "0.1.25", sha256: SHA_A, downloadUrl: download("crew-v0.1.25", "0.1.25") },
+    { version: "0.1.25", sha256: SHA_A, downloadUrl: download("infinitary-v0.1.25", "0.1.25") },
     NOTICE,
   );
   const alpha = renderCask(
@@ -89,7 +89,7 @@ describe("the channel casks", () => {
     {
       version: "0.1.26-alpha.43",
       sha256: SHA_B,
-      downloadUrl: download("crew-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43"),
+      downloadUrl: download("infinitary-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43"),
     },
     NOTICE,
   );
@@ -99,19 +99,19 @@ describe("the channel casks", () => {
       token: "infinitary",
       version: "0.1.25",
       sha256: SHA_A,
-      url: download("crew-v0.1.25", "0.1.25"),
+      url: download("infinitary-v0.1.25", "0.1.25"),
       conflicts: "infinitary@alpha",
     });
     expect(readCask(alpha)).toMatchObject({
       token: "infinitary@alpha",
       version: "0.1.26-alpha.43",
       sha256: SHA_B,
-      url: download("crew-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43"),
+      url: download("infinitary-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43"),
       conflicts: "infinitary",
     });
     // Homebrew's audit wants the version interpolated into the URL.
     expect(stable).toContain(
-      'url "https://github.com/infinitary-labs/homebrew-tap/releases/download/infinitary-v#{version}/Crew-#{version}-universal.zip"',
+      'url "https://github.com/infinitary-labs/homebrew-tap/releases/download/infinitary-v#{version}/Infinitary-#{version}-universal.zip"',
     );
     expect(caskPathFor("stable")).toBe("Casks/infinitary.rb");
     expect(caskPathFor("alpha")).toBe("Casks/infinitary@alpha.rb");
@@ -150,14 +150,14 @@ describe("the channel casks", () => {
       {
         version: "0.1.25",
         sha256: SHA_A,
-        downloadUrl: download("crew-v0.1.25", "0.1.25"),
+        downloadUrl: download("infinitary-v0.1.25", "0.1.25"),
       },
       NOTICE,
     );
     expect(readCask(handed)).toMatchObject({
       token: "infinitary@alpha",
       version: "0.1.25",
-      url: download("crew-v0.1.25", "0.1.25"),
+      url: download("infinitary-v0.1.25", "0.1.25"),
       marker: { schemaVersion: 1, channel: "alpha" },
     });
   });
@@ -188,7 +188,7 @@ describe("the channel casks", () => {
       (channel: "stable" | "alpha", version: string, downloadUrl: string, sha256 = SHA_A) =>
       () =>
         renderCask(channel, { version, sha256, downloadUrl }, NOTICE);
-    const alphaUrl = download("crew-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43");
+    const alphaUrl = download("infinitary-alpha-v0.1.26-alpha.43", "0.1.26-alpha.43");
     expect(refused("stable", "0.1.26-alpha.43", alphaUrl)).toThrow(/not a stable version/);
     // Neither channel carries anything but X.Y.Z or X.Y.Z-alpha.N.
     for (const version of [
@@ -200,13 +200,13 @@ describe("the channel casks", () => {
       "0.1.25+b1",
     ]) {
       for (const channel of ["stable", "alpha"] as const) {
-        expect(refused(channel, version, download(`crew-v${version}`, version))).toThrow(
+        expect(refused(channel, version, download(`infinitary-v${version}`, version))).toThrow(
           TapPublicationRefusal,
         );
       }
     }
     for (const sha256 of ["abc123", SHA_A.toUpperCase(), `${SHA_A}0`, "g".repeat(64)]) {
-      expect(refused("stable", "0.1.25", download("crew-v0.1.25", "0.1.25"), sha256)).toThrow(
+      expect(refused("stable", "0.1.25", download("infinitary-v0.1.25", "0.1.25"), sha256)).toThrow(
         /sha256/,
       );
     }
@@ -220,8 +220,8 @@ describe("the channel casks", () => {
       "https://github.com/infinitary-labs/homebrew-tap/archive/infinitary-v0.1.25.zip",
       download("v0.1.25", "0.1.25"),
       download("other-tool-v0.1.25", "0.1.25"),
-      download("crew-v0.1.24", "0.1.25"),
-      download("crew-alpha-v0.1.25", "0.1.25"),
+      download("infinitary-v0.1.24", "0.1.25"),
+      download("infinitary-alpha-v0.1.25", "0.1.25"),
       // Not a zip asset, or a path that leaves the release.
       "https://github.com/infinitary-labs/homebrew-tap/releases/download/infinitary-v0.1.25/Infinitary-0.1.25-universal.dmg",
       "https://github.com/infinitary-labs/homebrew-tap/releases/download/infinitary-v0.1.25/../other/x.zip",
@@ -233,7 +233,7 @@ describe("the channel casks", () => {
       refused(
         "alpha",
         "0.1.26-alpha.43",
-        download("crew-v0.1.26-alpha.43", "0.1.26-alpha.43"),
+        download("infinitary-v0.1.26-alpha.43", "0.1.26-alpha.43"),
       ),
     ).toThrow(/public release asset/);
   });
@@ -314,7 +314,7 @@ describe("the update targets writer", () => {
     for (const conflicting of [
       publication("stable", "0.1.25", { sha256: SHA_B }),
       publication("stable", "0.1.25", { sourceCommit: OTHER_COMMIT }),
-      publication("stable", "0.1.25", { assetName: "Crew-universal.zip" }),
+      publication("stable", "0.1.25", { assetName: "Infinitary-universal.zip" }),
     ]) {
       expect(() => advance(first, conflicting)).toThrow(/a published version's bytes never change/);
     }
@@ -367,7 +367,7 @@ describe("the update targets writer", () => {
       },
     ]) {
       expect(() => advanceUpdateTargets(current, publication("stable", "0.1.26"))).toThrow(
-        /crew-updates.json is invalid/,
+        /infinitary-updates.json is invalid/,
       );
     }
   });
@@ -426,9 +426,9 @@ describe("the tap files of one publication", () => {
     expect(Object.keys(first.files).sort()).toEqual([
       "Casks/infinitary.rb",
       "Casks/infinitary@alpha.rb",
-      "crew-updates.json",
+      "infinitary-updates.json",
     ]);
-    const targets = parseUpdateTargets(JSON.parse(first.files["crew-updates.json"] ?? ""));
+    const targets = parseUpdateTargets(JSON.parse(first.files["infinitary-updates.json"] ?? ""));
     expect(targets).toEqual(first.targets);
     for (const channel of ["stable", "alpha"] as const) {
       const cask = readCask(first.files[caskPathFor(channel)] ?? "");
@@ -444,7 +444,7 @@ describe("the tap files of one publication", () => {
     const alpha = tapFilesFor(first.targets, publication("alpha", "0.1.26-alpha.43"), NOTICE);
     expect(Object.keys(alpha.files).sort()).toEqual([
       "Casks/infinitary@alpha.rb",
-      "crew-updates.json",
+      "infinitary-updates.json",
     ]);
     expect(readCask(alpha.files["Casks/infinitary@alpha.rb"] ?? "").version).toBe(
       "0.1.26-alpha.43",
@@ -510,7 +510,7 @@ describe("the transition from the single stable cask", () => {
       {
         version: "0.1.24",
         sha256: SHA_A,
-        downloadUrl: download("crew-v0.1.24", "0.1.24"),
+        downloadUrl: download("infinitary-v0.1.24", "0.1.24"),
       },
       NOTICE,
     );
@@ -653,7 +653,7 @@ describe("republishing the casks", () => {
         {
           version: "0.1.24",
           sha256: SHA_A,
-          downloadUrl: download("crew-v0.1.24", "0.1.24"),
+          downloadUrl: download("infinitary-v0.1.24", "0.1.24"),
         },
         NOTICE,
       ),
@@ -664,7 +664,7 @@ describe("republishing the casks", () => {
       new RegExp(`installs 0\\.1\\.25 from .* \\(${SHA_B}\\), not stable's target`),
     );
     refused(
-      stable.replace("/releases/download/crew-v", "/releases/download/other-tool-v"),
+      stable.replace("/releases/download/infinitary-v", "/releases/download/other-tool-v"),
       /installs 0\.1\.25 from .*other-tool-v0\.1\.25.*, not stable's target 0\.1\.25/,
     );
     refused('cask "infinitary" do\nend\n', /installs something unreadable, not stable's target/);
@@ -683,7 +683,7 @@ describe("republishing the casks", () => {
     ]);
 
     expect(() => republishCasks(undefined, casks, NOTICE)).toThrow(
-      /the tap has no crew-updates.json; only a publication writes the first one/,
+      /the tap has no infinitary-updates.json; only a publication writes the first one/,
     );
     expect(() =>
       republishCasks({ schemaVersion: 1, targets: { beta: {} } }, casks, NOTICE),
@@ -703,7 +703,7 @@ describe("activating the alpha channel", () => {
   it("refuses a live alpha until a protected stable is stable's target", () => {
     expect(LAST_UNPROTECTED_STABLE).toBe("0.1.24");
     expect(alphaActivationProblem(undefined)).toMatch(
-      /no crew-updates.json yet; a protected stable \(newer than 0.1.24\) has to be published first/,
+      /no infinitary-updates.json yet; a protected stable \(newer than 0.1.24\) has to be published first/,
     );
     expect(alphaActivationProblem(targetsAfter(publication("alpha", "0.1.25-alpha.3")))).toMatch(
       /names no stable target/,
@@ -731,7 +731,7 @@ describe("activating the alpha channel", () => {
       }),
     ).toBeNull();
     expect(alphaActivationProblem(undefined, { archivedStable: "0.1.24" })).toMatch(
-      /no crew-updates.json yet/,
+      /no infinitary-updates.json yet/,
     );
   });
 });
@@ -742,7 +742,7 @@ describe("activating the alpha channel", () => {
 // update notice keeps naming the command those people use.
 describe("Firstmate 3000's casks after the old-cask switch", () => {
   const oldDownload = (tag: string, version: string) =>
-    `https://github.com/kunchenguid/homebrew-tap/releases/download/${tag}/Crew-${version}-universal.zip`;
+    `https://github.com/kunchenguid/homebrew-tap/releases/download/${tag}/Infinitary-${version}-universal.zip`;
   const switched = renderCask(
     "alpha",
     {
@@ -777,7 +777,7 @@ describe("Firstmate 3000's casks after the old-cask switch", () => {
         {
           version: "0.4.2-alpha.3",
           sha256: SHA_A,
-          downloadUrl: download("crew-alpha-v0.4.2-alpha.3", "0.4.2-alpha.3"),
+          downloadUrl: download("infinitary-alpha-v0.4.2-alpha.3", "0.4.2-alpha.3"),
         },
         NOTICE,
         FIRSTMATE_TAP,
@@ -825,9 +825,9 @@ describe("Firstmate 3000's casks after the old-cask switch", () => {
     ).toBeNull();
   });
 
-  // INF-9050 part arm64-publish: crew-builds.json carries linux -> arm64
+  // INF-9050 part arm64-publish: infinitary-builds.json carries linux -> arm64
   // beside linux -> x64 and enforces channel-neutral byte agreement on both chips.
-  it("writes linux x64 and arm64 builds into crew-builds.json and enforces arm64 channel agreement", () => {
+  it("writes linux x64 and arm64 builds into infinitary-builds.json and enforces arm64 channel agreement", () => {
     const version = "0.8.15";
     const x64Deb = { asset: `infinitary-${version}-linux-amd64.deb`, sha256: SHA_A };
     const arm64Deb = { asset: `infinitary-${version}-linux-arm64.deb`, sha256: SHA_B };

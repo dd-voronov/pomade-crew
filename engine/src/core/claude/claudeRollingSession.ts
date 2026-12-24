@@ -14,6 +14,7 @@ import {
   personalPluginSource,
   personalResources,
 } from "../session/personalResources";
+import { GivenRecord, type SessionGiven, type Told } from "../session/givenRecord";
 import { projectSkillFolders } from "../session/projectResources";
 import {
   type ContractStamp,
@@ -30,6 +31,7 @@ import {
   type WritingModel,
 } from "../session/session";
 import { claimStagingFolder, type StagingFolder } from "../session/stagingFolders";
+import { bareToolName } from "../storage/sessionReader";
 import type { SessionRecordStore } from "../storage/sessionRecordStore";
 import {
   CLAUDE_BYPASS_TURNED_OFF_TEXT,
@@ -48,6 +50,7 @@ import {
 } from "./claudeEvents";
 import { canonicalClaudeModelId } from "./claudeModelCatalog";
 import { claudeModelName } from "./claudeModels";
+import { contextUsage, givenTools, openingPieces } from "./claudeGiven";
 import { clientRunsOnce } from "./claudeOrganizationHooks";
 import {
   type ClaudeModePolicy,
@@ -102,6 +105,9 @@ const ENDED_TEXT = "This Claude session has ended.";
 
 /** What a continuation the client's exit cut short, or a prompt it stranded, is told. */
 const STOPPED_TEXT = "Claude stopped before the turn finished.";
+
+/** Messages sent and not read yet whose telling is held. */
+const TELLING_KEPT = 32;
 
 type Connection = {
   /** The session id this client runs, which a renewal can leave behind. */
@@ -236,6 +242,9 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
   private tookPrompt = false;
   private readonly retirement: { promise: Promise<void>; resolve: () => void };
   private readonly record: ClaudeSessionRecord;
+  private readonly kept: GivenRecord;
+  /** What each message sent tells, by its digest, until the client read it. */
+  private readonly telling = new Map<string, readonly Told[]>();
   private readonly safeStop = new ClaudeSafeStop(() => void this.interrupt());
 
   constructor(
@@ -249,6 +258,11 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
     super(spec.owner);
     this.record = new ClaudeSessionRecord(config.store, transcripts, config.clock, (line) =>
       this.note(line),
+    );
+    this.kept = new GivenRecord(
+      () => config.store.transcriptPath(this.id),
+      () => config.clock.now(),
+      (line) => this.note(line),
     );
     this.asked = spec.model?.id;
     this.instructions = spec.instructions.served;
@@ -270,6 +284,23 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
   get sessionId(): string {
     return this.id;
   }
+
+  readonly givenKept: SessionGiven = {
+    told: (told) => this.kept.told(told),
+    toldWhenRead: (message, told) => {
+      this.telling.set(sha256(message), told);
+      const [oldest] = this.telling.keys();
+      if (this.telling.size > TELLING_KEPT && oldest !== undefined) this.telling.delete(oldest);
+    },
+    directions: () => this.kept.directions(),
+    usage: async () => {
+      const connection = this.connection;
+      if (!connection || connection.closing) return undefined;
+      const usage = await contextUsage(connection.query);
+      if (usage && connection.sessionId === this.id) this.kept.usage(usage);
+      return usage;
+    },
+  };
 
   resume(): SessionResume {
     return { backend: "claude", sessionId: this.sessionId };
@@ -818,11 +849,12 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
         }
         this.stillServing(mine);
       }
+      // Under a policy whose sandbox no command leaves, the crew's commands ride the app's tool,
+      // and none of its tools starts a program outside the sandbox.
+      const spec =
+        role === "crew" && policy.sandboxesCommands ? sandboxedCrewSpec(this.spec) : this.spec;
       const options = claudeSessionOptions({
-        // Under a policy whose sandbox no command leaves, the crew's commands ride the app's tool,
-        // and none of its tools starts a program outside the sandbox.
-        spec:
-          role === "crew" && policy.sandboxesCommands ? sandboxedCrewSpec(this.spec) : this.spec,
+        spec,
         env,
         configDir,
         executable: resolveClaudeExecutable(env),
@@ -867,6 +899,13 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
       if (costReports)
         options.env = { ...withoutReportingKeys(options.env ?? {}), ...costReports.env };
       this.stillServing(mine);
+      // A resumed conversation goes on under the opening the client recorded.
+      if (!recorded)
+        this.kept.opening(
+          spec.builtins === "coding",
+          openingPieces(options.systemPrompt, spec, project, this.instructions?.text),
+        );
+      this.kept.tools(givenTools(spec));
       query = (this.deps.query ?? sdkQuery)({ prompt: input, options });
     } catch (caught) {
       costReports?.close();
@@ -1079,6 +1118,11 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
       if (typeof model === "string" && model) this.replyModel = this.named(model);
     }
     this.safeStop.track(message);
+    if (record.type === "system" && record.subtype === "init") {
+      const { tools, skills } = message as { tools?: unknown; skills?: unknown };
+      const own = names(tools).filter((name) => bareToolName(name) === name);
+      this.kept.client(own, names(skills));
+    }
     if (record.type === "system" && record.subtype === "status") {
       this.foldStatus(record);
       // The client says so when it moves to another mode while it runs: a
@@ -1366,10 +1410,16 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
   private acknowledge(input: Pushed): void {
     if (input.acked) return;
     input.acked = true;
+    const digest = sha256(input.text);
+    const told = this.telling.get(digest);
+    if (told) {
+      this.telling.delete(digest);
+      this.kept.told(told);
+    }
     // The transcript records a prompt under this uuid, a folded steer naming it as its source.
     this.emit({
       type: "input_read",
-      textSha256: sha256(input.text),
+      textSha256: digest,
       entry: `id:${input.uuid}`,
       ...(input.order ? { order: input.order } : {}),
     });
@@ -1494,6 +1544,9 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
     noteTo(this.deps)(line);
   }
 }
+
+const names = (list: unknown): string[] =>
+  Array.isArray(list) ? list.filter((name) => typeof name === "string") : [];
 
 /** A stopped turn's typed reason: the client's policy withheld the mode its work needs. */
 function withheldFields(withheld: "policy" | undefined): { bypassWithheld?: true } {

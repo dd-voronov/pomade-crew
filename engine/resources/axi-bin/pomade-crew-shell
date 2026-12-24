@@ -83,4 +83,17 @@ if [ -n "$windows" ]; then
   "$shell" -c "$command"
   exit $?
 fi
+# The host's lock on folders the crew only reads: a macOS sandbox profile,
+# read anew for each command. An empty file is no lock; one that is gone, or
+# a system without the program, runs nothing rather than something unlocked.
+lock=${INFINITARY_SHELL_LOCK:-}
+if [ -n "$lock" ]; then
+  if [ ! -r "$lock" ] || { [ -s "$lock" ] && [ ! -x /usr/bin/sandbox-exec ]; }; then
+    printf 'error: the lock of the read-only folders cannot be set, so the command did not run\ncode: LOCK_UNAVAILABLE\n' >&2
+    exit 126
+  fi
+  if [ -s "$lock" ]; then
+    exec /usr/bin/sandbox-exec -f "$lock" "$shell" -c "$command"
+  fi
+fi
 exec "$shell" -c "$command"

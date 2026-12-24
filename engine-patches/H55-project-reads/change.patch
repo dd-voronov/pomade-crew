@@ -1,0 +1,135 @@
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index e0a86c6ebf124a05837bd84c9e599b1c0f08c132..e4b5ac796e09be0b5e6a566e47b9f29ec57f53e2 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -31,7 +31,7 @@ import { createLocateProjectTool } from "../pi/locateTool";
+ import { createOpenWorkTool } from "../pi/openWorkTool";
+ import { createPersonalizeTool } from "../pi/personalizeTool";
+ import { createInstallPluginTool } from "../pi/pluginTools";
+-import { createProjectReadTools, projectFolders } from "../pi/projectReadTools";
++import { createProjectReadTools, hostedProjectFolders, projectFolders } from "../pi/projectReadTools";
+ import { createScheduleTools } from "../pi/scheduleTools";
+ import { createSecretTools } from "../pi/secretTools";
+ import {
+@@ -740,6 +740,12 @@ export function buildFirstmateTools(
+       }
+     },
+   };
++  const projectReads = () => {
++    const { repos } = host.options;
++    if (repos.hostProjects)
++      return createProjectReadTools(hostedProjectFolders(repos, repos.hostProjects));
++    return commands ? createProjectReadTools(projectFolders(repos)) : [];
++  };
+   const tools = [
+     // The emit_card boundary runs the card lint: attach-first, the
+     // carded-task refusal (WI-12), the settle-needs-a-task check, and the
+@@ -1149,7 +1155,7 @@ export function buildFirstmateTools(
+           },
+         )
+       : []),
+-    ...(commands ? createProjectReadTools(projectFolders(host.options.repos)) : []),
++    ...projectReads(),
+   ];
+   // The one retry only shows an answer, and nothing more is done for a
+   // message the captain took back: every work-changing tool answers with a
+diff --git a/src/core/pi/hostProjectReads.test.ts b/src/core/pi/hostProjectReads.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a45e05468d4ccfe9862de74a55d79003f73544a2
+--- /dev/null
++++ b/src/core/pi/hostProjectReads.test.ts
+@@ -0,0 +1,50 @@
++/**
++ * What the first mate reads itself where the host has the list of projects:
++ * the files of the projects on it, and nothing beside them.
++ */
++
++import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { describe, expect, it } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { createProjectReadTools, hostedProjectFolders } from "./projectReadTools";
++
++const MOVED = "The captain moved it to the group Shop.";
++
++function world() {
++  const root = scratchDir("crew-host-reads-");
++  const project = (id: string, kind = "repo") => {
++    const path = join(root, id);
++    mkdirSync(path, { recursive: true });
++    writeFileSync(join(path, "README.md"), `# ${id}\n`);
++    return { id: `repo-${id}`, name: id, path, kind };
++  };
++  const repos = [project("quizlab"), project("bakery"), project("own", "personal")];
++  project("notes");
++  symlinkSync(join(root, "notes"), join(root, "quizlab/notes"));
++  const lookup = hostedProjectFolders(
++    { list: () => repos },
++    { closed: (path) => (path === join(root, "bakery") ? MOVED : undefined) },
++  );
++  const [read, search] = createProjectReadTools(lookup);
++  return { root, read, search };
++}
++
++describe("the first mate's reading, with the host's projects", () => {
++  it("opens and searches a project of its own, by name or id", async () => {
++    const { read, search } = world();
++    expect((await read.run({ project: "QuizLab", path: "README.md" })).text).toContain("# quizlab");
++    const found = await search.run({ project: "repo-quizlab", text: "quizlab" });
++    expect(found.text).toContain("README.md,1");
++  });
++
++  it("opens nothing of a project that left, of the app's own folder, or outside a project", async () => {
++    const { root, read, search } = world();
++    await expect(read.run({ project: "bakery", path: "README.md" })).rejects.toThrow(MOVED);
++    await expect(search.run({ project: "bakery", text: "a" })).rejects.toThrow(MOVED);
++    await expect(read.run({ project: "own", path: "README.md" })).rejects.toThrow("No project");
++    await expect(read.run({ project: "notes", path: "README.md" })).rejects.toThrow("No project");
++    for (const path of ["notes/README.md", "../notes/README.md", join(root, "notes/README.md")])
++      await expect(read.run({ project: "quizlab", path })).rejects.toThrow("outside this project");
++  });
++});
+diff --git a/src/core/pi/projectReadTools.ts b/src/core/pi/projectReadTools.ts
+index 876e3684e1a045d9a3f0b1ce3077974ddbc7c66e..6ceb6950b1a9482dd5d12285ad9b09ff50f26709 100644
+--- a/src/core/pi/projectReadTools.ts
++++ b/src/core/pi/projectReadTools.ts
+@@ -8,12 +8,13 @@ import {
+   SEARCH_SKIPPED_FOLDERS,
+   searchProject,
+ } from "../workspace/projectReads";
++import type { HostProjects } from "../workspace/hostProjects";
+ 
+ /**
+  * The first mate's reads of a project's folder (docs/axi-commands.md, "The
+- * first mate's commands"). They are served only as verbs of its command
+- * tool, never as typed tools: a first mate whose commands are off hands a
+- * read to a crewmate as before. When to read rather than hand the ask on is
++ * first mate's commands"). They are served as verbs of its command tool, and
++ * as typed tools only where the host has the list of projects: elsewhere a
++ * first mate whose commands are off hands a read to a crewmate. When to read rather than hand the ask on is
+  * the first mate's judgment, said once, in the read's own description.
+  */
+ 
+@@ -36,6 +37,22 @@ export function projectFolders(repos: {
+   };
+ }
+ 
++/** The host's projects alone: not the app's own workspace, and not one the host has taken out of this crew. */
++export function hostedProjectFolders(
++  repos: { list(): readonly (RepoView & { kind: string })[] },
++  host: Pick<HostProjects, "closed">,
++): ProjectFolderOf {
++  return (project) => {
++    const its = repos.list().filter(({ kind }) => kind !== "personal");
++    const found = projectFolders({ get: (id) => its.find((repo) => repo.id === id), list: () => its })(
++      project,
++    );
++    const why = found && host.closed(found.path);
++    if (why) throw new Error(why);
++    return found;
++  };
++}
++
+ const PROJECT_PARAM = Type.String({
+   description: "The project's repo id from the context block, or its name",
+ });

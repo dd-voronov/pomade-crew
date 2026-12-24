@@ -18,6 +18,7 @@ import {
   refuse,
 } from "./access";
 import { StandingDirections } from "./directions";
+import type { HeldDirection } from "./endedDirections";
 import type { HostDirection, HostDirections, HostReach } from "./hostDirections";
 import type { KnowledgeHandle } from "./knowledgeService";
 
@@ -76,6 +77,15 @@ export class FileDirections extends StandingDirections {
   /** Throws when they cannot be read, since one of them may say to ask. */
   override forMerge(repoId: string): KnowledgeDirectionRow[] {
     return super.applying(repoId);
+  }
+
+  override held(actor: KnowledgeActor): HeldDirection[] | undefined {
+    try {
+      this.rows();
+    } catch {
+      return undefined;
+    }
+    return super.held(actor);
   }
 
   override block(actor: KnowledgeActor): string | undefined {

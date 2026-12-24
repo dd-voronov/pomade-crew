@@ -5,6 +5,9 @@ import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
+import { groupScope } from "../../cards/ofCrew";
+import { MATE_LANE } from "../../engine/sessionApi";
 import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
@@ -12,12 +15,15 @@ import { Button } from "../core/Button";
 import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
+import { openSessionTab, sessionOpener } from "../session/openSession";
+import { SessionPopups } from "../session/SessionPopups";
 import { CardPage } from "../tab/CardPage";
-import { continueAll, readTask, startFresh, tellMate } from "./crewCalls";
+import { continueAll, continueCrewmate, readTask, startFresh, tellMate } from "./crewCalls";
+import { CutOff, cutOffWords, waitingWords } from "./CutOff";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
 import { GroupCard } from "./GroupCard";
-import { CutOff, cutOffWords, MateBox } from "./MateBox";
+import { MateBox } from "./MateBox";
 import styles from "./MatePage.module.css";
 import { PastCard } from "./PastCard";
 import { PopupTools } from "./PopupFrame";
@@ -26,7 +32,7 @@ import { ProjectIcons, useProjectIcons } from "./projectIcons";
 import { isMain, itemOf, type MainItem, nextAfter, popupOf, stepBack, stepFrom } from "./popups";
 import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
-import { type Crew, type Crewmate, type CrewProject, type MateCard, useCrew } from "./useCrew";
+import { type Crew, type Crewmate, type MateCard, projectIn, useCrew } from "./useCrew";
 import { usePopups } from "./usePopups";
 import { tabOfTask, useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
@@ -87,6 +93,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const main = useMemo(() => itemOf(popups.main), [popups.main]);
   const two = popups.beside.length > 0 && expanded === null;
   const { crewmates, everywhere } = crew;
+  /** The crew works in sessions of Crew's own. */
+  const isOwn = crew.mate.own === true;
 
   // An answered card waits no more, also before the list is read again.
   const [answeredNow, setAnsweredNow] = useState<ReadonlySet<string>>(new Set());
@@ -116,6 +124,16 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     const refused = await openBeside(terminal);
     if (refused) tell(refused === "not-found" ? NO_TAB : "Pomade could not show its terminal.");
   };
+  /** What a crewmate or the first mate of Crew's own sessions does, in full. */
+  const openSession = sessionOpener({ host, group: crew.name, now: popupsNow, ask, openBeside, tell });
+  /** A card named in a session: the card is in front, and the session goes beside it. */
+  const showCardBeside = (cardId: string, key: string) => {
+    const { main: now, beside } = popupsNow();
+    const session = [now, ...beside].find((each) => each?.kind === "view" && each.key === key);
+    setCameByItself(undefined);
+    setList(false);
+    void ask((to) => to.open({ main: popupOf({ kind: "card", cardId }), ...(session?.kind === "view" ? { beside: session } : {}) })).then((refused) => refused && tell("Pomade could not open it."));
+  };
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -127,7 +145,6 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     return () => window.removeEventListener("keydown", press);
   }, [confirming, popupsNow, ask]);
 
-  const projectOf = (id: string): CrewProject => everywhere.find((project) => project.id === id) ?? { id, name: "" };
   const crewmateOf = (taskId: string): Crewmate | undefined => crewmates.find(({ task }) => task.id === taskId);
   /** Also of a task that has left the crew. */
   const openTerminalOf = async (taskId: string): Promise<void> => {
@@ -139,8 +156,15 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       ));
     await openTerminal(task && (await tabOfTask(host, task).catch(() => task.crewmate?.tabId)));
   };
-  const openInProject = async ({ task }: Crewmate): Promise<string | undefined> => {
+  /** A crewmate's by its task, else the first mate's. */
+  const goToSession = (taskId: string | undefined): void =>
+    void (isOwn ? openSession({ groupId, lane: taskId ?? MATE_LANE }) : taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId));
+  const openInProject = async ({ task, own }: Crewmate): Promise<string | undefined> => {
     try {
+      if (own) {
+        await openSessionTab(host, { groupId, lane: task.id });
+        return undefined;
+      }
       const tabId = await tabOfTask(host, task);
       if (tabId !== undefined) await host.agentTabs.focus(tabId);
       return undefined;
@@ -159,11 +183,13 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       cardId: card.cardId,
       status: "ok",
       kind: card.kind,
-      title: card.title,
-      by: [card.taskId === null ? "First mate" : project.name, ...(card.answerLabel === null ? [] : [card.answerLabel])].join(" · "),
+      title: withoutCodeMarks(card.title),
+      by: fromWords(card),
       at: card.closedAt ?? card.revisedAt,
       unread: state === "open" && !answeredNow.has(revisionOf(card)) && seenOf !== undefined && seenOf[card.cardId] !== card.revision,
       withdrawn: state === "withdrawn",
+      byCrew: card.own?.byCrew,
+      news: card.own?.news,
     };
   };
   /** The next one opens in the place of a card that was answered, unless the Owner went to another popup meanwhile; what was beside the card goes. */
@@ -184,22 +210,23 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     <PopupTools whole={expanded === "main"} onWhole={() => void ask((to) => to.arrange({ expanded: expanded === "main" ? null : "main" }))} close={close} onClose={clearAll} />
   );
   const alone = popups.beside.length === 0 && expanded === null;
-  const drawMain = (item: Exclude<MainItem, { kind: "terminal" }>) => {
+  const drawMain = (item: Exclude<MainItem, { kind: "terminal" | "view" }>) => {
     switch (item.kind) {
       case "card": {
         const card = shownCard;
         const taskId = card?.taskId ?? undefined;
-        const agent = taskId === undefined ? { hasTab: crew.mate.tabId !== undefined, started: true } : (crewmateOf(taskId) ?? left);
+        const agent = taskId === undefined ? { hasTab: isOwn || crew.mate.tabId !== undefined, started: true } : (crewmateOf(taskId) ?? left);
         return (
           <CardPage
             key={item.cardId}
             host={host}
-            project={card?.project ?? { id: "", name: "" }}
+            // One that left the lists is still asked for under its group.
+            project={card?.project ?? { id: groupScope(groupId), name: "" }}
             cardId={item.cardId}
             covered={expanded === "beside"}
             cameByItself={cameByItself === item.cardId}
-            onOpenBeside={async ({ path }) => {
-              const refused = await openBeside({ kind: "file", path });
+            onOpenBeside={async (item) => {
+              const refused = await openBeside(item);
               if (refused) throw new Error(refused);
             }}
             onAnswered={(comments) => {
@@ -213,7 +240,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             popup={{
               name: card && taskId === undefined ? "First mate" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
-              onOpenTerminal: () => void (taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId)),
+              onOpenTerminal: () => goToSession(taskId),
               onConversation: () => alone && (area.current?.clientWidth ?? Infinity) < CONVERSATION_FITS && setList(false),
               terminalOff: card && agent && noTerminal(agent),
               tools: toolsFor("Put aside"),
@@ -227,7 +254,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           <TaskCard
             key={item.taskId}
             host={host}
-            project={projectOf(item.projectId)}
+            project={projectIn(everywhere, item.projectId)}
+            groupId={groupId}
             taskId={item.taskId}
             known={crewmateOf(item.taskId)}
             now={now}
@@ -236,13 +264,14 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             confirming={confirming === item.taskId}
             onConfirm={(asks) => setConfirming(asks ? item.taskId : undefined)}
             onOpenCard={({ card }) => card && open(mainOf(card))}
-            onOpenTerminal={() => void openTerminalOf(item.taskId)}
+            onOpenTerminal={() => goToSession(item.taskId)}
             onOpenInProject={openInProject}
+            onOpenPage={(page) => void openBeside(page).then((refused) => refused && tell("Pomade could not open the page."))}
             onChanged={reload}
           />
         );
       case "group":
-        return <GroupCard host={host} groupId={groupId} crew={crew} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
+        return <GroupCard host={host} groupId={groupId} crew={crew} now={now} tools={toolsFor("Close")} width={alone ? GROUP_WIDTH : undefined} onChanged={reload} />;
       case "conversations":
         return (
           <PastCard
@@ -252,6 +281,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             now={now}
             tools={toolsFor("Close")}
             width={alone ? PAST_WIDTH : undefined}
+            onOpenSession={(past) => void openSession({ groupId, lane: MATE_LANE, past })}
             onOpen={(path) => void openBeside({ kind: "file", path }).then((refused) => refused && tell(refused === "not-found" ? "Its file is not there any more." : "Pomade could not open it."))}
           />
         );
@@ -260,7 +290,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     }
   };
   const working = crewmates.filter(({ state }) => state === "working" || state === "pausing").length;
-  const cutOff = cutOffWords(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
+  const cutOff = (isOwn ? waitingWords : cutOffWords)(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
   const { doing, tabId: mateTab } = crew.mate;
   return (
     <div ref={screen} className={styles.screen}>
@@ -282,12 +312,14 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               doing={doing}
               screen={width}
               covered={main !== undefined}
-              onOpenMate={mateTab === undefined ? undefined : () => void openTerminal(mateTab)}
+              onOpenMate={isOwn ? () => goToSession(undefined) : mateTab === undefined ? undefined : () => void openTerminal(mateTab)}
               onOpen={(crewmate) => open(taskOf(crewmate))}
               onOpenPast={() => open({ kind: "conversations" })}
               onStartFresh={() =>
                 void startFresh(host, groupId).then((said) => {
-                  if (said !== undefined) tell(said);
+                  // In the terminals' way the line under the first mate tells how it goes on.
+                  const words = said ?? (isOwn ? "Your next message begins a new conversation." : undefined);
+                  if (words !== undefined) tell(words);
                   reload();
                 })
               }
@@ -295,8 +327,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
             <div ref={area} className={styles.area} />
             {main && (
               <PopupPlace
-                mainKey={main.kind === "terminal" ? undefined : JSON.stringify(main)}
-                main={main.kind === "terminal" ? null : drawMain(main)}
+                mainKey={main.kind === "terminal" || main.kind === "view" ? undefined : JSON.stringify(main)}
+                main={main.kind === "terminal" || main.kind === "view" ? null : drawMain(main)}
                 at={alone ? null : cardAt}
                 covered={expanded === "beside"}
                 two={two}
@@ -322,10 +354,17 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
                 onClear={clearAll}
               />
             )}
+            <SessionPopups host={host} views={popups.views} onShowCard={showCardBeside} />
           </div>
           {cutOff && !main && (
             <CutOff
               words={cutOff}
+              crewmates={isOwn ? crewmates : undefined}
+              onContinueOne={async (crewmate) => {
+                const said = await continueCrewmate(host, crewmate);
+                reload();
+                return said;
+              }}
               onContinue={async () => {
                 const said = await continueAll(host, groupId);
                 reload();
@@ -368,6 +407,12 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       </div>
     </div>
   );
+}
+
+/** Whose card it is, then the answer it got; one whose answer waits says that in its place. */
+function fromWords({ taskId, project, answerLabel, own }: MateCard): string {
+  const from = own?.byCrew ? ["Crew", ...(own.everyGroup ? ["All groups"] : taskId === null ? [] : [project.name])] : [taskId === null ? "First mate" : project.name];
+  return [...from, ...(answerLabel === null || own?.news ? [] : [answerLabel])].join(" · ");
 }
 
 const revisionOf = ({ project, cardId, revision }: MateCard): string => `${project.id}/${cardId}@${revision}`;

@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { tellHostOf } from "../hostPrograms";
 import { processRoots } from "../placed/processRoots";
 import { asTaskProgram } from "../taskPrograms";
 
@@ -74,6 +75,7 @@ export function claudeClientSpawn(input: {
       stdio: ["pipe", "pipe", "pipe"],
     });
     input.exit?.watch(child);
+    tellHostOf(child, options.args);
     if (input.owner !== undefined && child.pid) {
       const release = processRoots.add(child.pid, input.owner, true);
       child.once("exit", release);

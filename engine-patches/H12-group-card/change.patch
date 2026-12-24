@@ -1,0 +1,302 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index c7d9bf2f212ce0b6ba3957e4a18b057660ac44e3..c8bf6e20b394915194cf8d5275a9e4c6aa64a9ad 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -800,6 +800,8 @@ export type HostCapabilities = {
+    * returns `absent`.
+    */
+   readonly keychain: HostKeychain;
++  /** Choices on the first mate's cards the host carries out itself; absent, each goes back to the first mate alone. */
++  readonly cardChoices?: import("./orchestrator/hostCardChoices").HostCardChoices;
+   /**
+    * Native Secrets capabilities: the app supplies them on macOS and Linux for the
+    * person's own data folder (src/main/host/nativeSecrets.ts); absent elsewhere.
+diff --git a/src/core/orchestrator/captainWakes.ts b/src/core/orchestrator/captainWakes.ts
+index 6297c9e86e20d105a8f6b700b607b4f6ce3427c8..a93d55bb6b1d7de0bfce88fdcf2988fb73b1eb79 100644
+--- a/src/core/orchestrator/captainWakes.ts
++++ b/src/core/orchestrator/captainWakes.ts
+@@ -150,6 +150,8 @@ export type CaptainFacts =
+        * that step's task (INF-7234), with the steps still waiting on it.
+        */
+       declinedStep?: { waiting: { key: string; title: string }[] };
++      /** The host carried the choice out: what came of it, in its words (`HostCardChoices`). */
++      hostSaid?: string;
+       /**
+        * The captain's Yes, and make it standing beside a crewmate's kept
+        * write (docs/forge.md, "A yes that still stands"): how the write's send
+@@ -1028,7 +1030,7 @@ export const CAPTAIN_WORDS: KindWords<CaptainFacts> = {
+       const about = `card "${facts.card.title}"${facts.card.id ? ` (${facts.card.id})` : ""}${facts.card.taskId ? ` on task ${facts.card.taskId}` : ""}`;
+       return facts.source === "frame"
+         ? `[fm-op] a script chose "${facts.choice.label}" (${facts.choice.id}) on ${about}.${valueText(facts.choice)}${answersText(facts.choice, facts.source)}`
+-        : `[user]\n${facts.choice.label}\nChoice on ${about}${facts.through ? `, ${fromWords(facts.through)}` : ""}.${declined}${declinedStepText(facts.declinedStep)}${facts.carriedOut ? ` ${CARRIED_OUT_WORDS}` : ""}${standingText(facts)}${valueText(facts.choice)}${answersText(facts.choice)}${carriedText(facts.choice.carried, "firstmate")}`;
++        : `[user]\n${facts.choice.label}\nChoice on ${about}${facts.through ? `, ${fromWords(facts.through)}` : ""}.${declined}${declinedStepText(facts.declinedStep)}${facts.hostSaid ? ` ${facts.hostSaid}` : ""}${facts.carriedOut ? ` ${CARRIED_OUT_WORDS}` : ""}${standingText(facts)}${valueText(facts.choice)}${answersText(facts.choice)}${carriedText(facts.choice.carried, "firstmate")}`;
+     }
+     if (facts.browserGone) return renderBrowserGone(facts);
+     if (facts.automatic) return renderAutomaticChoice(facts, facts.automatic);
+diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
+index 3445d870f805f3628144fe917bbd06d347f326da..6c3af0ffb150519695de58443dde8976684b77f2 100644
+--- a/src/core/orchestrator/cardActions.ts
++++ b/src/core/orchestrator/cardActions.ts
+@@ -1323,6 +1323,9 @@ export class CardActions {
+       return {};
+     }
+     if (cardId.startsWith(FIRSTMATE_CARD_PREFIX)) {
++      const hostSaid = captains
++        ? this.core.options.cardChoices?.chosen(chosen.id, card.body)
++        : undefined;
+       const wake: TypedWake = {
+         facts: {
+           kind: "card-choice",
+@@ -1337,6 +1340,7 @@ export class CardActions {
+           ...(declinesStep && card.taskId
+             ? { declinedStep: { waiting: this.waitingSteps(card.taskId) } }
+             : {}),
++          ...(hostSaid ? { hostSaid } : {}),
+           // A choice the captain's own command made says so (INF-3898 piece 2).
+           ...(captains ? throughFact() : {}),
+           ...(captains ? this.captainPlace() : {}),
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..fafceb4bb20285aac1ee37f0b481e8928e30eaec 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -1001,6 +1001,14 @@ export class CrewSupervisor {
+     this.ladder.checkCutOffs();
+   }
+ 
++  /** Why the host lets no such card of the first mate's be shown (`HostCardChoices`). */
++  hostCardRefusal(card: { actions: readonly { id: string }[]; body: string }): string | undefined {
++    return this.options.cardChoices?.refusal(
++      card.actions.map(({ id }) => id),
++      card.body,
++    );
++  }
++
+   /**
+    * Whether the first mate's emit_card names a card that is not its own -
+    * someone else's open or closed card, or a card id the record lacks -
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index 8d5583603e7623f4443c2ba46455edc649a8e518..fd7ff4f7f2a815e22c6df9ab48dc92ef65973944 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -420,6 +420,8 @@ export type CrewSupervisorOptions = {
+   restartingOf?: (deviceId: string) => boolean;
+   /** A task began waiting for that computer's update: its Update card returns, even after Not now. */
+   recallUpdateCard?: (deviceId: string) => void;
++  /** Choices the host carries out (`HostCapabilities.cardChoices`). */
++  cardChoices?: import("./hostCardChoices").HostCardChoices;
+   /**
+    * An account's binding, through the one binder: no account binds to the
+    * base runtime, and an account that cannot serve throws, so the spawn
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 1e91776d87c78a45408ba94994a944e135af914e..ebd66b0fea516e46e6cc075848d392c805dd4ae8 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -622,6 +622,8 @@ export function buildFirstmateTools(
+       // Someone else's card keeps its own rules: the contribution refuses
+       // what its writer may not change, so this card's lint is not its.
+       if (supervisor.writesOnOthersCard(card.id)) return undefined;
++      const unfit = supervisor.hostCardRefusal(card);
++      if (unfit !== undefined) return unfit;
+       let crewCard: { id: string; title: string; taskId: string } | undefined;
+       // A message the turn read from the main message box; one typed under a
+       // card is answered in that card's thread.
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index 8ed4bc75ab1cc0ab86153f36690cb18790422e9a..3f3e64be0d2448e40076f8bd946f3efc185626ca 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -297,6 +297,7 @@ export function startHomeCrew({
+     fileRules: (repoId) => later.fileRules(repoId),
+     ...(later.projectRunbooks ? { projectRunbooks: later.projectRunbooks } : {}),
+     ...(later.projectPanels ? { projectPanels: later.projectPanels } : {}),
++    ...(host.cardChoices ? { cardChoices: host.cardChoices } : {}),
+     commitName: (cwd, taskId) => {
+       const task = tasks.get(taskId);
+       const facts = task?.shape?.in_place;
+diff --git a/src/core/orchestrator/hostCardChoices.test.ts b/src/core/orchestrator/hostCardChoices.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcfe3cb1ba55109f8cdeb56f9b1ff3bbb37742c9
+--- /dev/null
++++ b/src/core/orchestrator/hostCardChoices.test.ts
+@@ -0,0 +1,123 @@
++/**
++ * A choice on the first mate's card which the host carries out
++ * (`HostCardChoices`), with Crew's own hand in it: a group's `GROUP.md`
++ * changes to the wording the captain saw, and to nothing else.
++ */
++
++import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
++import { dirname, join } from "node:path";
++import { pathToFileURL } from "node:url";
++import { beforeAll, expect, it, vi } from "vitest";
++import { fakeCrewmate, fakeCrewTimersEachTest, setup } from "../../../tests/helpers/crewHarness";
++import {
++  drained,
++  notifyProse,
++  setup as setupFirstmate,
++  toolsOf,
++} from "../../../tests/helpers/firstmateHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import type { HostCardChoices } from "./hostCardChoices";
++
++fakeCrewTimersEachTest();
++
++const YES = "change-group-document";
++type Card = {
++  refusal(groupId: string, actionIds: readonly string[], body: string): string | undefined;
++  change(groupId: string, body: string): string;
++};
++
++// Read by Node itself: Crew's code is no part of the engine's type check or bundle.
++let documentCard: (options: { documents: object; changed: () => void }) => Card;
++let documentsOf: (workspace: string) => object;
++beforeAll(async () => {
++  const load = (name: string) =>
++    import(
++      /* @vite-ignore */ pathToFileURL(join(import.meta.dirname, "../../../../src/backend", name))
++        .href
++    );
++  documentCard = (
++    (await load("groupDocumentCard.ts")) as { groupDocumentCard: typeof documentCard }
++  ).groupDocumentCard;
++  documentsOf = ((await load("groupDocuments.ts")) as { groupDocuments: typeof documentsOf })
++    .groupDocuments;
++});
++
++function group(text: string) {
++  const workspace = realpathSync(scratchDir("crew-group-card-"));
++  const path = join(workspace, "Apps/pomade-crew/groups/g-quiz/GROUP.md");
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(path, text);
++  const card = documentCard({ documents: documentsOf(workspace), changed: vi.fn() });
++  const cardChoices: HostCardChoices = {
++    refusal: (ids, body) => card.refusal("g-quiz", ids, body),
++    chosen: (id, body) => (id === YES ? card.change("g-quiz", body) : undefined),
++  };
++  return { cardChoices, read: () => readFileSync(path, "utf8"), write: (to: string) => writeFileSync(path, to) };
++}
++
++const change = (before: string, after: string) =>
++  `<p>Every crewmate reads this.</p><figure data-inf-wording><blockquote data-inf-before>${before}</blockquote><blockquote data-inf-after>${after}</blockquote></figure>`;
++const ACTIONS = [
++  { id: YES, label: "Change it", default: true },
++  { id: "keep", label: "Keep it" },
++];
++
++function shown(at: ReturnType<typeof group>, body: string) {
++  const h = setup(fakeCrewmate(), { cardChoices: at.cardChoices });
++  const id = h.supervisor.cards.addFirstmateCard({
++    id: "fm-ship-day",
++    title: "Change the day we ship",
++    body,
++    actions: ACTIONS,
++  });
++  h.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
++  const press = (action: string, source: "chrome" | "frame" = "chrome") => {
++    const before = h.ops.length;
++    h.supervisor.cardActions.act(id, action, source);
++    return h.ops.slice(before).join("\n");
++  };
++  return { press };
++}
++
++it("puts the wording the captain saw into the document on their press, and says so", () => {
++  const at = group("# Quiz\n\nShip on Fridays &amp; never late.\n");
++  const said = shown(at, change("Ship on Fridays", "Ship on Mondays")).press(YES);
++  expect(at.read()).toBe("# Quiz\n\nShip on Mondays &amp; never late.\n");
++  expect(said).toContain("Crew put the wording the card shows into the group's document.");
++});
++
++it("changes nothing on another choice, on a script's, and when the wording is not there any more", () => {
++  const text = "# Quiz\n\nShip on Fridays.\n";
++  const at = group(text);
++  const body = change("Ship on Fridays", "Ship on Mondays");
++  expect(shown(at, body).press("keep")).not.toContain("Crew");
++  expect(shown(at, body).press(YES, "frame")).not.toContain("Crew");
++  expect(at.read()).toBe(text);
++
++  const late = shown(at, body);
++  at.write("# Quiz\n\nShip when ready.\n");
++  expect(late.press(YES)).toContain("Crew did not change the group's document.");
++  expect(at.read()).toBe("# Quiz\n\nShip when ready.\n");
++});
++
++it("refuses the first mate a card whose change cannot be made, before anybody sees it", async () => {
++  const at = group("# Quiz\n\nShip on Fridays.\n");
++  const f = setupFirstmate({ silent: true, cardChoices: at.cardChoices });
++  notifyProse(f.db, f.agent, "[fm-op] the crew is quiet.", "agent");
++  await drained(f.session, 1);
++  const emit = async (body: string) => {
++    try {
++      const card = { id: "ship-day", title: "Change the day we ship", body, actions: ACTIONS };
++      const result = await toolsOf(f.specs).get("emit_card")?.execute("emit_card", card);
++      return result?.content[0]?.text ?? "";
++    } catch (error) {
++      return (error as Error).message;
++    }
++  };
++  expect(await emit(change("Ship on Sundays", "Ship on Mondays"))).toContain(
++    'The wording in force "Ship on Sundays" is in the document nowhere.',
++  );
++  expect(f.supervisor.cards.snapshot()).toEqual([]);
++  expect(await emit(change("Ship on Fridays", "Ship on Mondays"))).not.toContain("refused");
++  expect(f.supervisor.cards.snapshot()).toHaveLength(1);
++});
+diff --git a/src/core/orchestrator/hostCardChoices.ts b/src/core/orchestrator/hostCardChoices.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb5386e05d42ac3fa5d4110e5f9c71ef8c875131
+--- /dev/null
++++ b/src/core/orchestrator/hostCardChoices.ts
+@@ -0,0 +1,11 @@
++/**
++ * Choices on the first mate's cards which the host carries out
++ * (`HostCapabilities.cardChoices`): it knows them by an action's id and reads
++ * what to do from the card the captain saw.
++ */
++export type HostCardChoices = {
++  /** Why a card with these actions cannot be shown, for the first mate. */
++  refusal(actionIds: readonly string[], body: string): string | undefined;
++  /** The captain pressed it: what came of it, a sentence for the first mate; undefined when the choice is not the host's. Never throws. */
++  chosen(actionId: string, body: string): string | undefined;
++};
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index 53f700c8e7de1f27e476ecb7fc69746eb83f7804..cd70e77bda459462cd7ae812b68b28d7e26be047 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -334,6 +334,8 @@ export type SetupExtras = {
+     taskId: string,
+   ) => { jobId: string; command: string; startedAt: number } | undefined;
+   killJobs?: (taskId: string) => void;
++  /** Choices on the first mate's cards the host carries out. */
++  cardChoices?: CrewSupervisorOptions["cardChoices"];
+   /** The purge's holds on folders kept across a quit, over the harness's own database. */
+   purgedFolders?: (
+     db: ReturnType<typeof openInMemoryDatabase>,
+@@ -746,6 +748,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.serveability ? { serveability: extras.serveability } : {}),
+     ...(extras.refusals ? { refusals: extras.refusals } : {}),
+     ...(extras.quotaGateCleared ? { quotaGateCleared: extras.quotaGateCleared } : {}),
++    ...(extras.cardChoices ? { cardChoices: extras.cardChoices } : {}),
+     ...(extras.quotaGateRefValid ? { quotaGateRefValid: extras.quotaGateRefValid } : {}),
+     ...(extras.hasRunningJobs ? { hasRunningJobs: extras.hasRunningJobs } : {}),
+     ...(extras.moveChangedLine ? { moveChangedLine: extras.moveChangedLine } : {}),
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index ac023317ac96d189e134e4ba93da3689e96dacc9..534d0a6c3338c84e6c920f0e959b4fc25afafec7 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -412,6 +412,8 @@ export function setup(
+     machines?: CrewMachines;
+     /** The captain's integrations, over this setup's supervisor (docs/integrations.md). */
+     integrations?: (supervisor: CrewSupervisor) => IntegrationsService;
++    /** Choices on the first mate's cards the host carries out. */
++    cardChoices?: ConstructorParameters<typeof CrewSupervisor>[0]["cardChoices"];
+     /** The home's system, whose words an offered card and a served line follow; a Mac's unless named. */
+     platform?: string;
+   } = {},
+@@ -442,6 +444,7 @@ export function setup(
+     ...(options.crewSource ? { source: options.crewSource } : {}),
+     ...(options.captainPlaces ? { captainPlaces: options.captainPlaces } : {}),
+     ...(options.lineRun ? { lineRun: options.lineRun } : {}),
++    ...(options.cardChoices ? { cardChoices: options.cardChoices } : {}),
+     bind: async (accountId) => fakeBinding(accountId),
+     workspace: {
+       createTaskWorktree: vi.fn(async (taskId: string, repoDir?: string) => ({

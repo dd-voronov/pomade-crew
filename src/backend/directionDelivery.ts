@@ -2,7 +2,8 @@
 // turn after they changed or its session was opened again. Nothing is sent for a change alone, since a text to an agent
 // begins a turn of its own. The list goes with the next text there is for the crewmate - a message, the Owner's answer on
 // a card, a Continue - so several changes in between are one delivery, an idle crewmate is not woken, and a paused one
-// has it once it goes on. A turn the Owner begins in the crewmate's terminal has no text of Crew's: the answer to its
+// has it once it goes on. Above the list stand the lines it was told that hold no more, once, by their words, since its
+// conversation still has them. A turn the Owner begins in the crewmate's terminal has no text of Crew's: the answer to its
 // next call on its task carries the list then.
 //
 // What each crewmate was given last is in the app's machine-local state, `directions-told.json`.
@@ -14,7 +15,8 @@ import { join } from "node:path";
 import { AGENT_PROMPT_MAX, type AgentTabInfo } from "pomade-kit/protocol";
 
 import type { Caller } from "../cards/api.ts";
-import { directionsText, reachesProject } from "../directions/texts.ts";
+import { endedDirections, type HeldDirection } from "../directions/ended.ts";
+import { directionsText, heldOf, reachesProject } from "../directions/texts.ts";
 import { listInFile } from "../directions/words.ts";
 import type { GroupProject } from "../groups/api.ts";
 import type { CrewmateAnswer } from "../tasks/api.ts";
@@ -30,6 +32,8 @@ import { type TaskFiles, whenThere, writeWhole } from "./taskFiles.ts";
 const LONG_LIST_FILE = "directions.md";
 /** What stands for a list the crewmate had in a session that was opened again: no list is the same. */
 const AGAIN = "again";
+/** What a crewmate was given last: the whole list, and its lines one by one, unknown for one of an older Crew. */
+type Told = { digest: string; lines?: readonly HeldDirection[] };
 
 export type DirectionDelivery = {
   /** The list for a brief that is being written; undefined when there are no lines. */
@@ -44,7 +48,7 @@ export type DirectionDelivery = {
   /** Its task closed. */
   forget(folder: string): void;
   /** Every line of the group's and of every group's, for its first mate. */
-  forFirstMate(groupId: string): Promise<string>;
+  forFirstMate(groupId: string): Promise<{ text: string; lines: HeldDirection[] }>;
 };
 
 export type DirectionDeliveryOptions = {
@@ -67,19 +71,20 @@ const digestOf = (text: string): string => createHash("sha256").update(text).dig
 
 export function directionDelivery({ state, files, lists, projects, groupOf, atWork, ownTask, isHeld, say }: DirectionDeliveryOptions): DirectionDelivery {
   const file = join(state, "directions-told.json");
-  const readKept = (): Record<string, string> => {
+  const readKept = (): Record<string, Told> => {
     try {
-      return JSON.parse(whenThere(() => readFileSync(file, "utf8")) ?? "{}") as Record<string, string>;
+      const kept = JSON.parse(whenThere(() => readFileSync(file, "utf8")) ?? "{}") as Record<string, Told | string>;
+      return Object.fromEntries(Object.entries(kept).map(([folder, last]) => [folder, typeof last === "string" ? { digest: last } : last]));
     } catch (error) {
       say(`what the crewmates were given of the standing directions cannot be read: ${String(error)}`);
       return {};
     }
   };
   const told = new Map(Object.entries(readKept()));
-  const tell = (folder: string, digest: string | undefined): void => {
-    if (told.get(folder) === digest) return;
-    if (digest === undefined) told.delete(folder);
-    else told.set(folder, digest);
+  const tell = (folder: string, given: Told | undefined): void => {
+    if (told.get(folder)?.digest === given?.digest) return;
+    if (given === undefined) told.delete(folder);
+    else told.set(folder, given);
     try {
       writeWhole(file, `${JSON.stringify(Object.fromEntries(told))}\n`);
     } catch (error) {
@@ -87,20 +92,20 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
     }
   };
 
-  /** Undefined with no lines for it. */
-  const listFor = async (task: TaskRecord): Promise<string | undefined> => {
+  const listFor = async (task: TaskRecord): Promise<{ text: string; told: Told; isEmpty: boolean }> => {
     const lines = lists.lines(groupOf(task), await projects()).filter((line) => reachesProject(line, task.projectId));
-    return lines.length > 0 ? directionsText(lines) : undefined;
+    const text = directionsText(lines);
+    return { text, told: { digest: digestOf(text), lines: heldOf(lines) }, isEmpty: lines.length === 0 };
   };
   /** The list when it is not what the crewmate was given last. One that never had a line is told of none. */
-  const due = async (folder: string): Promise<{ text: string; digest: string } | undefined> => {
+  const due = async (folder: string): Promise<{ text: string; told: Told } | undefined> => {
     const read = files.read(folder);
     if (read.status !== "ok" || read.task.status !== "active") return undefined;
     const last = told.get(folder);
-    const text = (await listFor(read.task)) ?? (last === undefined ? undefined : directionsText([]));
-    if (text === undefined) return undefined;
-    const digest = digestOf(text);
-    return digest === last ? undefined : { text, digest };
+    const list = await listFor(read.task);
+    if ((list.isEmpty && last === undefined) || list.told.digest === last?.digest) return undefined;
+    const ended = endedDirections(last?.lines, list.told.lines);
+    return { text: ended === undefined ? list.text : `${ended}\n\n${list.text}`, told: list.told };
   };
   /** A list that cannot be read holds up no text and no answer; the crewmate gets it with a later one. */
   const dueOrNone = (folder: string): ReturnType<typeof due> =>
@@ -115,12 +120,13 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
 
   return {
     async forBrief(task) {
-      const text = await listFor(task).catch((error: unknown) => {
+      const list = await listFor(task).catch((error: unknown) => {
         say(`the standing directions were not read for ${task.key}: ${String(error)}`);
         return undefined;
       });
-      tell(taskFolderOf(task), text === undefined ? undefined : digestOf(text));
-      return text;
+      const given = list?.isEmpty === false ? list : undefined;
+      tell(taskFolderOf(task), given?.told);
+      return given?.text;
     },
     async carry(folder, text) {
       const read = files.read(folder);
@@ -131,7 +137,7 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
       return {
         text: whole.length <= AGENT_PROMPT_MAX ? whole : `${text}\n\n${listInFile(files.putText(folder, LONG_LIST_FILE, `${list.text}\n`))}`,
         sent() {
-          tell(folder, list.digest);
+          tell(folder, list.told);
           without.delete(folder);
         },
       };
@@ -141,13 +147,14 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
       if (made.status !== "answered" || !own || "broken" in own || !without.has(own.folder) || isHeld(own.folder)) return made;
       const list = await dueOrNone(own.folder);
       if (!list) return made;
-      tell(own.folder, list.digest);
+      tell(own.folder, list.told);
       without.delete(own.folder);
       return { ...made, text: `${made.text}\n\n${list.text}` };
     },
     opening(task) {
       const folder = taskFolderOf(task);
-      if (told.has(folder)) tell(folder, AGAIN);
+      const last = told.get(folder);
+      if (last) tell(folder, { ...last, digest: AGAIN });
     },
     tabChanged(tab) {
       for (const { folder, task } of atWork()) {
@@ -170,6 +177,9 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
       seen.delete(folder);
       without.delete(folder);
     },
-    forFirstMate: async (groupId) => directionsText(lists.lines(groupId, await projects())),
+    async forFirstMate(groupId) {
+      const lines = lists.lines(groupId, await projects());
+      return { text: directionsText(lines), lines: heldOf(lines) };
+    },
   };
 }

@@ -9,6 +9,8 @@ import type { ToolObservation } from "@shared/toolCompletion";
 import type { RunbookSkillFiles, ServedRunbook } from "../../shared/runbooks";
 import type { ServedInstructions, ServedState } from "../orchestrator/seat";
 import type { ModelRuntime } from "../pi/types";
+import type { GivenPiece } from "./given";
+import type { SessionGiven } from "./givenRecord";
 import type { BoundTool, CrewmateToolDelegate } from "./tools";
 
 /**
@@ -270,7 +272,8 @@ export type SessionSpec = {
   };
   thinking: { level: ThinkingLevel | "off"; perTurn?: boolean; quick?: boolean };
   /** The base prompt the role built, and the captain-owned text served after it. */
-  instructions: { base: string; served?: ServedInstructions };
+  /** `pieces`: the parts `base` begins with, by where each came from; what follows them is the role's. */
+  instructions: { base: string; served?: ServedInstructions; pieces?: readonly GivenPiece[] };
   /** Beyond the app's tools: nothing, or the backend's own coding set. */
   builtins: "none" | "coding";
   /**
@@ -518,6 +521,8 @@ export type ModelSession = {
   /** The request executing a tool on this attachment, where the backend can identify it. */
   writingModel?(): WritingModel | undefined;
   isStreaming(): boolean;
+  /** What it keeps of what it is given; absent where the backend keeps none. */
+  readonly givenKept?: SessionGiven;
   subscribe(listener: (event: SessionEvent) => void): () => void;
   /**
    * The shell commands its agent asks for, read from the harness's own view

@@ -57,7 +57,7 @@ import {
   type TaskSelectionInput,
 } from "../storage/taskSelection";
 import { isLean } from "./boardRecords";
-import { compactBrief, expandBrief, reportHash } from "./briefReceipt";
+import { compactBrief, expandBrief, receiptPieces, reportHash } from "./briefReceipt";
 import { admitUnderParent, type ContainerLoop, reopenHeldContainers } from "./containerParents";
 import { CrewFilings, type FileFollowupInput, type FileFollowupResult } from "./crewFilings";
 import { GateAllowances } from "./gateAllowances";
@@ -852,10 +852,12 @@ export class TaskService {
    */
   recordBrief(id: string, brief: readonly BriefPart[], row?: number): void {
     const { text, refs } = compactBrief(brief);
+    const given = receiptPieces(brief);
     // The lane row that carries the brief - the first turn's leading row, as `Starts` mints it - so
     // a turn knows it serves the brief by its rows alone.
     const data = {
       ...(refs.length > 0 ? { reports: refs } : {}),
+      ...(given ? { given } : {}),
       ...(row !== undefined ? { row } : {}),
     };
     const run = this.writer.write(() => {
@@ -871,6 +873,11 @@ export class TaskService {
       });
     });
     run();
+  }
+
+  /** The newest receipt of the task's brief. */
+  briefReceipt(id: string): TaskEvent | undefined {
+    return this.writer.events.latestOfKind(id, "briefed");
   }
 
   /** The brief a `briefed` receipt served, each referenced report read back off the record. */

@@ -8,6 +8,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { documentPathOf } from "../groupDocuments.ts";
+import type { HeldDirection } from "../../directions/ended.ts";
 import type { TaskAgent } from "../../tasks/record.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import type { View } from "./contextView.ts";
@@ -27,17 +28,6 @@ export type Item =
   | { kind: "answer"; id: string; text: string }
   /** Crew's news of its crew; one that does not wake it waits for a turn that something else begins. */
   | { kind: "news"; text: string; wakes: boolean };
-
-/** A conversation that ended, until it is written down (`conversations.ts`) and its tab, when it still has one, is closed. */
-export type Ended = { sessionId: string; at: number; summary?: string; tabId?: string; kept?: boolean };
-
-/** The Owner pressed Start fresh. */
-export type Fresh = {
-  /** How the conversation was asked for its summary, and in which run of Pomade: by its own fold, or in words. */
-  asked?: { how: "fold" | "words"; run: string };
-  /** The summary is there, or there is none to be had: the new conversation can begin. */
-  ready?: boolean;
-};
 
 export type MateState = {
   session?: MateSession | undefined;
@@ -60,13 +50,16 @@ export type MateState = {
   /** What the conversation has read of the facts, and when. */
   view?: View | undefined;
   readAt?: number | undefined;
-  fresh?: Fresh | undefined;
-  /** What the next conversation opens with, until it has begun. */
-  summary?: string | undefined;
-  ended?: Ended[];
+  /** The standing directions it was told last. A fold keeps them: its summary may have the words of older ones. */
+  directions?: readonly HeldDirection[] | undefined;
+  /** When its last conversation ended: what was said before is not of the one there is. */
+  endedAt?: number;
   /** Its last words to the Owner. */
   reply?: { text: string; at: number };
 };
+
+/** Of a conversation that begins. */
+export const READ_NOTHING = { view: undefined, readAt: undefined, directions: undefined } satisfies Partial<MateState>;
 
 const NOTHING: MateState = { waiting: [], told: [], answered: {} };
 

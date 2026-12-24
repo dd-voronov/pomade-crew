@@ -26,6 +26,12 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
   },
   {
     kind: "app-name",
+    upstream: /(?<=\/\^)inf(?=\\\/)/g,
+    crew: "crew",
+    why: "The same, in an expression that a test looks for one with (`/^inf\\//`).",
+  },
+  {
+    kind: "app-name",
     upstream: /(?<=\bmcp_)infinitary(?=_(?!_))|(?<![\w./-])infinitary(?=\/(?:report\b|[a-z]+_[a-z_]+)(?![/.-]))|(?<=")infinitary(?=(?:\.note_progress|:card)")|(?<=\b(?:serverName: |eagerMcpServers: \[)")infinitary(?=")|(?<=\btype: "http",\s+name: ")infinitary(?=")/g,
     crew: "crew",
     why: "The app's tool server, by which other programs than Claude Code name a tool (`mcp_infinitary_report`, `infinitary/report`) and a policy or a session names the server.",
@@ -34,13 +40,14 @@ const ENGINE_WORDS: readonly WordMapEntry[] = [
 
 /**
  * The company and its GitHub organisation: whose code this is, never Crew's name. And the words a phone's letters are
- * sealed with, which Infinitary's phone app holds too.
+ * sealed with, which Infinitary's phone app holds too. And the tags and files of its releases, which stand at the end
+ * of addresses under that organisation and are compared with them.
  */
-const KEPT = /infinitary-push letter (?:box|seal) v1|Infinitary Labs|\b[Ii]nfinitary-[Ll]abs(?:\/[\w.-]+)?/g;
+const KEPT = /infinitary-(?:alpha-)?v(?=[$#]\{|\d|["'`])|infinitary-(?:updates|builds|starters)\.json|Infinitary-(?=[$#]\{|\d+\.|universal\.zip)|infinitary-push letter (?:box|seal) v1|Infinitary Labs|\b[Ii]nfinitary-[Ll]abs(?:\/[\w.-]+)?/g;
 
 /** `text` in Crew's words. */
 export function engineWords(text: string): string {
-  if (!/infinitary|inf(?:\/|%2F)/i.test(text)) return text;
+  if (!/infinitary|inf(?:\\?\/|%2F)/i.test(text)) return text;
   const kept: string[] = [];
   const open = text.replace(KEPT, (name) => `\u{E000}${kept.push(name) - 1}\u{E001}`);
   return applyWordMap(open, ENGINE_WORDS).replace(/\u{E000}(\d+)\u{E001}/gu, (_, number: string) => kept[Number(number)] ?? "");

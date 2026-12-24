@@ -1,18 +1,19 @@
 diff --git a/biome.json b/biome.json
-index fa8769fd44578054702c9ea677f664d5f03c783a..4acae5225bcc76e457c474447887779e60f2bfa7 100644
+index fa8769fd44578054702c9ea677f664d5f03c783a..2e624e4fb7f044586059c01fcde67a09c266d86f 100644
 --- a/biome.json
 +++ b/biome.json
-@@ -431,6 +431,8 @@
+@@ -431,6 +431,9 @@
          "!src/core/core.intelligence.test.ts",
          "!src/core/core.projects.test.ts",
          "!src/core/core.savedWork.test.ts",
 +        "!src/core/restartHold.core.test.ts",
 +        "!src/core/orchestrator/restartHold.test.ts",
++        "!src/core/orchestrator/captainHalts.test.ts",
          "!src/core/core.projectAccountChoices.integration.test.ts",
          "!src/core/core.settings.doors.test.ts",
          "!src/core/core.settings.test.ts",
 diff --git a/src/core/host.ts b/src/core/host.ts
-index b1faffdb7865de8062ffc69faf495df00275bf45..e4586506e2a17ff9d7d72020cf94bf312f36ef41 100644
+index 56b4f4fcdba9f1dbcf76c642b4c53c7a83f365bf..8817f859b5a365649e5a07f196ac399235da92d5 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -748,6 +748,8 @@ export type HostCapabilities = {
@@ -24,8 +25,423 @@ index b1faffdb7865de8062ffc69faf495df00275bf45..e4586506e2a17ff9d7d72020cf94bf31
    /**
     * Opens a sign-in's already-vetted page whose provider sends the browser
     * back to this computer's loopback address, at the port `to` names
+diff --git a/src/core/orchestrator/captainHalts.test.ts b/src/core/orchestrator/captainHalts.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4196290516d529c8d5ff4e2840dd10b08b27a54
+--- /dev/null
++++ b/src/core/orchestrator/captainHalts.test.ts
+@@ -0,0 +1,304 @@
++/**
++ * The captain's Pause and Stop (`CaptainHalts`): the host holds a lane that
++ * is at work, and each case reads what became of its turn and its client.
++ */
++
++import type { ModelSession } from "@core/session/session";
++import { expect, it, vi } from "vitest";
++import {
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  reboot,
++} from "../../../tests/helpers/crewHarness";
++import { deferred } from "../../../tests/helpers/deferred";
++import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
++import { heldSteerText } from "../pi/crewTools";
++import { attachRestartHold, type CaptainHeld, type RestartHold } from "../restartHold";
++import { InboxStore } from "../storage/inboxStore";
++import { TaskService } from "../tasks/taskService";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++const { clock, hostClock, clockedSetup } = idleLadderHarness();
++
++type SafeStop = { stop: () => void; signal: AbortSignal | undefined };
++
++/** A crewmate whose safe stop ends when the test says its step is over, or when it is taken back. */
++function mate(): FakeCrewmate & { stops: SafeStop[] } {
++  const crewmate = fakeCrewmate();
++  const stops: SafeStop[] = [];
++  crewmate.stopSafely = (options) =>
++    new Promise((resolve) => {
++      const signal = options?.signal;
++      signal?.addEventListener("abort", () => resolve("withdrawn"));
++      const stop = () => {
++        resolve("stopped");
++        crewmate.finishPrompt();
++      };
++      stops.push({ stop, signal });
++    });
++  const { abort } = crewmate;
++  crewmate.abort = async (failure) => {
++    await abort(failure);
++    crewmate.finishPrompt();
++  };
++  return Object.assign(crewmate, { stops });
++}
++
++/**
++ * Two crewmates in the middle of their first turn, under a host that holds
++ * what it is told to; still preparing it while `install` is not done.
++ */
++async function atWork(install?: Promise<{ outcome: "skipped" }>) {
++  const over = clockedSetup(fakeCrewmate());
++  if (install) vi.mocked(over.workspace.installDependencies).mockReturnValue(install);
++  const inbox = new InboxStore(over.db, { now: hostClock });
++  const tasks = new TaskService({ db: over.db, strict: true, now: hostClock });
++  const held = new Map<string, CaptainHeld>();
++  let core: Parameters<RestartHold["attach"]>[0] | undefined;
++  const restartHold: RestartHold = {
++    begin: () => {},
++    holds: (lane) => held.has(lane),
++    heldAs: (lane) => held.get(lane),
++    release: (lane) => void held.delete(lane),
++    attach: (given) => {
++      core = given;
++    },
++  };
++  const mates: ReturnType<typeof mate>[] = [];
++  const killJobs = vi.fn();
++  const notifyOp = vi.fn();
++  const said: { type: string }[] = [];
++  const supervisor = reboot(
++    { paths: over.paths, db: over.db, workspace: over.workspace },
++    vi.fn(async (): Promise<ModelSession> => {
++      const made = mate();
++      mates.push(made);
++      return made;
++    }),
++    {
++      now: hostClock,
++      cardStore: over.cardStore,
++      inbox,
++      tasks,
++      restartHold,
++      killJobs,
++      broadcastEvent: (event) => void said.push(event),
++    },
++  );
++  supervisor.setFirstmateHooks({ notifyOp, retryConverse: vi.fn(), pokeInbox: vi.fn() });
++  attachRestartHold(restartHold, {
++    supervisor,
++    firstmate: { pokeInbox: vi.fn() },
++    inbox,
++    tasks,
++    now: hostClock,
++  });
++  const ids: string[] = [];
++  for (const title of ["Publish", "Measure"]) {
++    const { taskId } = await supervisor.intake.commission({
++      title,
++      intent: intentOf(`Start ${title}`),
++    });
++    ids.push(taskId);
++    await settle();
++  }
++  const [publish, measure] = ids as [string, string];
++  const [first, second] = mates as [ReturnType<typeof mate>, ReturnType<typeof mate>];
++  const halt = (as: CaptainHeld, ...lanes: string[]) => {
++    for (const lane of lanes) held.set(lane, as);
++    core?.halt(lanes, as);
++  };
++  const goOn = (lane?: string) => {
++    if (lane === undefined) held.clear();
++    else held.delete(lane);
++    core?.goOn(lane);
++  };
++  /** The ticker's passes, an hour on: past every grace and every idle rung. */
++  const hour = async () => {
++    clock.now += minutes(60);
++    await supervisor.watch.sweepInbox(clock.now);
++    supervisor.watch.reconcileIdle(clock.now);
++    supervisor.watch.sendQuietLooks();
++    await supervisor.watch.sweepGates(clock.now);
++    await settle();
++    await settle();
++  };
++  const busy = (taskId: string) => supervisor.facts.turnStartedAt(taskId) !== null;
++  const resumed = (taskId: string) =>
++    inbox
++      .allFor(taskId)
++      .flatMap(({ facts }) => (facts?.kind === "turn-resumed" ? [facts.stopped] : []));
++  return {
++    supervisor,
++    tasks,
++    inbox,
++    held,
++    publish,
++    measure,
++    first,
++    second,
++    mates,
++    killJobs,
++    notifyOp,
++    said,
++    halt,
++    goOn,
++    hour,
++    busy,
++    resumed,
++    lanes: () => core?.lanes() ?? [],
++    waiting: () => core?.waiting() ?? [],
++  };
++}
++
++it("Pause lets the step end, then nothing moves, however long, and nobody asks", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish);
++  expect(at.first.aborts).toEqual([]);
++  expect(at.waiting()).toEqual([
++    { lane: at.publish, title: "Publish", crashed: false, held: "paused", ending: true },
++  ]);
++  at.first.stops[0]?.stop();
++  await settle();
++  expect(at.busy(at.publish)).toBe(false);
++  expect(at.waiting()).toEqual([
++    { lane: at.publish, title: "Publish", crashed: false, held: "paused" },
++  ]);
++  const prompts = at.first.promptCalls.length;
++  for (let hours = 0; hours < 5; hours += 1) await at.hour();
++  expect(at.first.promptCalls).toHaveLength(prompts);
++  expect(at.notifyOp).not.toHaveBeenCalled();
++  expect(at.killJobs).not.toHaveBeenCalled();
++  // The other one works on.
++  expect(at.busy(at.measure)).toBe(true);
++  await at.supervisor.disposeAll();
++});
++
++it("Continue wakes it once, with the reason its turn stopped", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish);
++  at.first.stops[0]?.stop();
++  await settle();
++  const prompts = at.first.promptCalls.length;
++  at.goOn(at.publish);
++  await vi.waitFor(() => expect(at.first.promptCalls).toHaveLength(prompts + 1));
++  expect(at.first.promptCalls.at(-1)).toContain("because the captain paused you");
++  expect(at.waiting()).toEqual([]);
++  await at.supervisor.disposeAll();
++});
++
++it("a pause taken back before the step ended leaves the turn as it was", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish, at.measure);
++  at.goOn(at.publish);
++  await settle();
++  expect(at.first.stops[0]?.signal?.aborted).toBe(true);
++  expect(at.busy(at.publish)).toBe(true);
++  expect(at.resumed(at.publish)).toEqual([]);
++  expect(at.second.stops[0]?.signal?.aborted).toBe(false);
++  // The captain's own words to the other end its pause as well.
++  await at.supervisor.steer.steerCrewmate(at.measure, "use the new key", "captain");
++  await settle();
++  expect(at.second.stops[0]?.signal?.aborted).toBe(true);
++  expect(at.busy(at.measure)).toBe(true);
++  // Both can be paused again.
++  at.halt("paused", at.publish);
++  expect(at.first.stops).toHaveLength(2);
++  await at.supervisor.disposeAll();
++});
++
++it("Stop cuts the turn at once and ends the client with what it left running", async () => {
++  const at = await atWork();
++  at.halt("stopped", at.publish);
++  await settle();
++  expect(at.first.aborts).toHaveLength(1);
++  expect(at.first.stops).toEqual([]);
++  expect(at.first.detaches).toBe(1);
++  expect(at.killJobs).toHaveBeenCalledWith(at.publish);
++  expect(at.busy(at.publish)).toBe(false);
++  expect(at.resumed(at.publish)).toEqual(["captain-stopped"]);
++  await at.hour();
++  expect(at.busy(at.publish)).toBe(false);
++  expect(at.notifyOp).not.toHaveBeenCalled();
++  at.goOn();
++  await vi.waitFor(() =>
++    expect(at.mates.flatMap(({ promptCalls }) => promptCalls).join("\n")).toContain(
++      "The captain stopped your last turn part way",
++    ),
++  );
++  await at.supervisor.disposeAll();
++});
++
++it("Stop after Pause does not wait for the step, and leaves one reason", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish);
++  at.halt("stopped", at.publish);
++  await settle();
++  expect(at.first.aborts).toHaveLength(1);
++  expect(at.busy(at.publish)).toBe(false);
++  expect(at.resumed(at.publish)).toEqual(["captain-stopped"]);
++  expect(at.waiting()).toEqual([
++    { lane: at.publish, title: "Publish", crashed: false, held: "stopped" },
++  ]);
++  await at.supervisor.disposeAll();
++});
++
++it("the first mate reads why it is still, and its own message waits", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish);
++  at.first.stops[0]?.stop();
++  await settle();
++  expect(await at.supervisor.steer.steerCrewmate(at.publish, "carry on please")).toBe(
++    "recorded-held",
++  );
++  expect(heldSteerText(at.publish, at.supervisor.facts.laneHold(at.publish))).toContain(
++    "paused by the captain",
++  );
++  expect(at.supervisor.facts.crewStatus(at.publish)[0]?.hold).toBe(
++    "paused by the captain, until the captain continues it or writes to its crewmate",
++  );
++  expect(at.supervisor.facts.crewStatus(at.measure)[0]?.hold).toBeUndefined();
++  expect(at.tasks.timeline(at.publish).map(({ text }) => text)).toContain("paused by the captain");
++  await at.supervisor.disposeAll();
++});
++
++it("a turn that begins by itself on a held lane is ended too", async () => {
++  const at = await atWork();
++  at.halt("paused", at.publish);
++  at.first.stops[0]?.stop();
++  await settle();
++  at.first.emit({ type: "continuation_started" });
++  expect(at.busy(at.publish)).toBe(true);
++  expect(at.first.stops).toHaveLength(2);
++  await at.supervisor.disposeAll();
++});
++
++it.each([
++  "paused",
++  "stopped",
++] as const)("a turn still being prepared does not begin once %s, and goes whole on Continue", async (as) => {
++  const install = deferred<{ outcome: "skipped" }>();
++  const at = await atWork(install.promise);
++  const prompts = () => at.mates.flatMap(({ promptCalls }) => promptCalls).join("\n");
++  at.halt(as, at.publish);
++  install.resolve({ outcome: "skipped" });
++  await settle();
++  await at.hour();
++  expect(prompts()).toContain("Start Measure");
++  expect(prompts()).not.toContain("Start Publish");
++  at.goOn(at.publish);
++  await vi.waitFor(() => expect(prompts()).toContain("Start Publish"));
++  await at.supervisor.disposeAll();
++});
++
++it("names every lane there is", async () => {
++  const at = await atWork();
++  expect(new Set(at.lanes())).toEqual(new Set(["firstmate", at.publish, at.measure]));
++  await at.supervisor.disposeAll();
++});
+diff --git a/src/core/orchestrator/captainHalts.ts b/src/core/orchestrator/captainHalts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..50375e54bbdbbfcb5e8c5c8d86a71a4866db9ccc
+--- /dev/null
++++ b/src/core/orchestrator/captainHalts.ts
+@@ -0,0 +1,99 @@
++import type { CaptainHeld } from "../restartHold";
++import type { CrewCore } from "./crewCore";
++import type { TaskRuntime } from "./crewRuntime";
++
++/** A turn that is ending: its lane row, and how a pause not carried out yet is taken back. */
++type Ending = { as: CaptainHeld; row: number | undefined; back: AbortController };
++
++/**
++ * The captain's Pause and Stop (`RestartHold`): the host holds the lanes,
++ * and this ends the crewmates' turns on them. Paused, a turn stops where
++ * nothing is lost: the calls it runs finish and keep their results, and no
++ * other starts. Stopped, it is cut at once, and its client goes with
++ * whatever it left running. Either way its end is a pause, never a report or
++ * an interrupt, so a kept merge approval stands, and a lane row carries it on
++ * once the captain lets it go on (`turn-resumed`). The first mate's own turn
++ * is short and ends by itself.
++ */
++export class CaptainHalts {
++  private readonly endings = new Map<string, Ending>();
++
++  constructor(private readonly core: CrewCore) {}
++
++  halt(lanes: readonly string[], as: CaptainHeld): void {
++    for (const lane of lanes) {
++      const record = this.core.options.tasks.get(lane);
++      if (!record) continue;
++      this.core.options.tasks.note(lane, `${as} by the captain`, { news: true, actor: "captain" });
++      const task = this.core.tasks.get(lane);
++      if (!task) continue;
++      this.end(task, as);
++      if (as === "stopped") this.endClient(task);
++    }
++    this.core.facts.broadcastCrewCounts();
++  }
++
++  /** A turn its client began by itself, such as on the end of a background command. */
++  turnBegan(task: TaskRuntime): void {
++    const hold = this.core.facts.ownerHold(task.id);
++    if (hold) this.end(task, hold.as ?? "paused");
++  }
++
++  /** Whether the lane's turn is still ending. */
++  ending(lane: string): boolean {
++    return this.endings.has(lane);
++  }
++
++  /** Lanes the host no longer holds: a pause that has not stopped its turn yet is taken back. */
++  letGo(): void {
++    for (const [lane, { back }] of [...this.endings])
++      if (!this.core.facts.ownerHold(lane)) back.abort();
++  }
++
++  private end(task: TaskRuntime, as: CaptainHeld): void {
++    const { session, turn } = task;
++    if (!session || !turn.running || turn.closing) return;
++    const { inbox } = this.core.options;
++    const before = this.endings.get(task.id);
++    if (before && (before.as === as || before.as === "stopped")) return;
++    // An update or a cost limit already ends it, with a row of its own.
++    if (turn.pause && !before) return;
++    if (before?.row !== undefined) inbox.withdraw([before.row]);
++    // A quiet look leaves nothing to carry on.
++    const row =
++      task.quietLook === undefined
++        ? inbox.enqueue(task.id, { facts: { kind: "turn-resumed", stopped: `captain-${as}` } })
++        : undefined;
++    turn.hold({ halted: true, ...(row === undefined ? {} : { row }) });
++    const ending: Ending = { as, row, back: new AbortController() };
++    this.endings.set(task.id, ending);
++    const stopped =
++      as === "paused" && session.stopSafely
++        ? session.stopSafely({ signal: ending.back.signal })
++        : session.abort().then(() => "stopped" as const);
++    void stopped
++      .then((outcome) => {
++        if (outcome === "stopped") return this.core.turns.untilTurnOver(task);
++        // Taken back before it was cut: the turn goes on as if never asked.
++        if (this.endings.get(task.id) !== ending) return;
++        if (turn.pause?.halted) turn.takePause();
++        if (row !== undefined) inbox.withdraw([row]);
++      })
++      .catch((caught: unknown) => {
++        console.warn("[crew] a turn the captain halted could not be stopped:", caught);
++      })
++      .finally(() => {
++        if (this.endings.get(task.id) === ending) this.endings.delete(task.id);
++      });
++  }
++
++  /** The client goes once its turn is over, and its background commands with it. */
++  private endClient(task: TaskRuntime): void {
++    this.core.options.killJobs?.(task.id);
++    if (!task.session) return;
++    task.clientLetGo = true;
++    void task.session.detach().catch((caught: unknown) => {
++      console.warn(`[crew] could not end ${task.id}'s client:`, caught);
++    });
++  }
++}
 diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
-index 3445d870f805f3628144fe917bbd06d347f326da..75fe27a8682480bce57880501d95c594c88f9ab1 100644
+index 6c3af0ffb150519695de58443dde8976684b77f2..364e2a2e214b2252b849bf3bf7b799aaf77cadc4 100644
 --- a/src/core/orchestrator/cardActions.ts
 +++ b/src/core/orchestrator/cardActions.ts
 @@ -47,6 +47,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
@@ -48,11 +464,39 @@ index 3445d870f805f3628144fe917bbd06d347f326da..75fe27a8682480bce57880501d95c594
      // The yes waits on the crewmate's lane ahead of the choice, as the
      // whole list it now reads; a yes to a check joins that list (INF-4446).
      if ((allowanceOffer || checkYes) && card.taskId)
+diff --git a/src/core/orchestrator/crewCore.ts b/src/core/orchestrator/crewCore.ts
+index 71c611874d2272e9d8cad0293c2c4fefba72bd08..2cfff8c257ad007075a815c79ed44386236a5620 100644
+--- a/src/core/orchestrator/crewCore.ts
++++ b/src/core/orchestrator/crewCore.ts
+@@ -5,6 +5,7 @@ import type { CrewPrograms, ProgramRunner } from "../program/programRunner";
+ import type { JobEnds } from "../session/conversationRules";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import type { BuildRows } from "./buildRows";
++import type { CaptainHalts } from "./captainHalts";
+ import type { CaptainOverrides } from "./captainOverrides";
+ import type { CardActions } from "./cardActions";
+ import type { CardService } from "./cardService";
+@@ -84,6 +85,7 @@ export type CrewCore = {
+   readonly ladder: IdleLadder;
+   readonly moves: TaskMoves;
+   readonly hoursEnd: HoursEnd | undefined;
++  readonly halts: CaptainHalts;
+   readonly overrides: CaptainOverrides;
+   readonly placement: TaskPlacement;
+   readonly postures: WorkPostures;
 diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
-index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..69ec1616996a8209ee6de041bb620c0b80940853 100644
+index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..8daaf9149d130053279cb0f41ed5b16be6b843a4 100644
 --- a/src/core/orchestrator/crewFacts.ts
 +++ b/src/core/orchestrator/crewFacts.ts
-@@ -615,12 +615,36 @@ export class CrewFacts {
+@@ -25,6 +25,7 @@ import { roundLinesWords } from "@shared/vocabulary";
+ import { AttachmentUnavailableError, loadImages } from "../attachments";
+ import { capWithOverflow } from "../overflow";
+ import type { CrewStatusEntry } from "../pi/crewTools";
++import { ownerHoldLine } from "../restartHoldWords";
+ import { LOCAL_MACHINE_ID } from "../session/session";
+ import { INBOX_ATTEMPT_MAX, INBOX_PENDING_LIMIT, type InboxRow } from "../storage/inboxStore";
+ import type { TaskRecord } from "../storage/taskRecords";
+@@ -615,12 +616,39 @@ export class CrewFacts {
      return this.laneHold(taskId) !== undefined;
    }
  
@@ -66,7 +510,9 @@ index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..69ec1616996a8209ee6de041bb620c0b
 +    if (!hold) return undefined;
 +    if (this.core.options.inbox.stuck(taskId)?.crashes !== undefined)
 +      return { kind: "owner", crashed: true };
-+    return hold.holds(taskId) ? { kind: "owner", crashed: false } : undefined;
++    if (!hold.holds(taskId)) return undefined;
++    const as = hold.heldAs?.(taskId);
++    return { kind: "owner", crashed: false, ...(as ? { as } : {}) };
 +  }
 +
 +  /** The captain's own act on a lane ends what a restart holds there. */
@@ -74,6 +520,7 @@ index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..69ec1616996a8209ee6de041bb620c0b
 +    const hold = this.core.options.restartHold;
 +    if (!hold?.holds(lane)) return;
 +    hold.release(lane);
++    this.core.halts.letGo();
 +    // An approval they gave before the restart waited with it.
 +    if (this.core.options.tasks.get(lane)) this.core.settling.kept.goOn(lane);
 +  }
@@ -89,8 +536,18 @@ index 5f80712fb5ff9fd3b01b703cd257b428a91d35ae..69ec1616996a8209ee6de041bb620c0b
      const record = this.core.options.tasks.get(taskId);
      // The task, or a task above it, passed its cost limit: nothing starts
      // until the captain answers its card (docs/usage.md, "The cost limit").
+@@ -913,7 +941,8 @@ export class CrewFacts {
+               : (this.waitingOnBlockers(record) ??
+                 (record.startPolicy === "on-request" ? "starts on request" : undefined))
+             : undefined));
+-      const hold = starting ? undefined : servedHoldWords(record);
++      const kept = this.ownerHold(record.id);
++      const hold = kept ? ownerHoldLine(kept) : starting ? undefined : servedHoldWords(record);
+       const computer = this.taskComputer(record);
+       const away = record.status === "active" ? this.core.moves.awayFact(record) : undefined;
+       const rigor = this.core.options.tasks.policiesOf(record)?.rigor.value;
 diff --git a/src/core/orchestrator/crewRenewals.ts b/src/core/orchestrator/crewRenewals.ts
-index 9bc38a7d91bc52b81ef2072c846d8fae5342cf61..ef7d9e68f5f0967aa5df59d6a478a4825cd9a6aa 100644
+index 9bc38a7d91bc52b81ef2072c846d8fae5342cf61..810b3ab39fbf0ab8ea769d6d63862d55da11a7f7 100644
 --- a/src/core/orchestrator/crewRenewals.ts
 +++ b/src/core/orchestrator/crewRenewals.ts
 @@ -1,5 +1,6 @@
@@ -114,27 +571,30 @@ index 9bc38a7d91bc52b81ef2072c846d8fae5342cf61..ef7d9e68f5f0967aa5df59d6a478a482
      if (!record) return { ok: false, text: `Unknown task "${taskId}".` };
      const handle = `${record.key || record.id} "${record.title}"`;
 +    const waits = this.core.facts.ownerHold(taskId);
-+    if (waits) return { ok: false, text: ownerHoldWords(taskId, waits.crashed) };
++    if (waits) return { ok: false, text: ownerHoldWords(taskId, waits) };
      const words = refusal?.trim();
      if (words && how === "restart")
        return {
 diff --git a/src/core/orchestrator/crewRuntime.ts b/src/core/orchestrator/crewRuntime.ts
-index b84e633cfd7727a7446ec027b40a0a1a6071756f..72d08e19df034b2a83d9b0971241f59b9e632990 100644
+index b84e633cfd7727a7446ec027b40a0a1a6071756f..c6d2d9d48e81c29e389af00cac0a6b72f7be7d57 100644
 --- a/src/core/orchestrator/crewRuntime.ts
 +++ b/src/core/orchestrator/crewRuntime.ts
-@@ -73,7 +73,9 @@ export type LaneHold =
+@@ -73,7 +73,12 @@ export type LaneHold =
    /** Its computer waits for its person's yes (docs/managed-policy.md, "A yes on this computer"). */
    | { kind: "local-yes"; computer: string }
    /** The standing directions keep it off its computer now and none they allow can take it (`WorkShape.hours_watch`). */
 -  | { kind: "hours"; computer: string };
 +  | { kind: "hours"; computer: string }
-+  /** Only the captain sets it going again (`RestartHold`); `crashed` after the app stopped under its turn twice. */
-+  | { kind: "owner"; crashed: boolean };
++  /**
++   * Only the captain sets it going again (`RestartHold`); `crashed` after the app stopped under
++   * its turn twice, `as` when they paused or stopped it.
++   */
++  | { kind: "owner"; crashed: boolean; as?: import("../restartHold").CaptainHeld };
  
  /** Who issued a steer, how it arrived, and the decision behind it (R2 capture). */
  export type SteerSource = {
 diff --git a/src/core/orchestrator/crewSessions.ts b/src/core/orchestrator/crewSessions.ts
-index 0b160f11cdda99f2e60b7c565454b837e4e5ec43..078b5febec35efc5ef640f293082540eacdbba8c 100644
+index 0b160f11cdda99f2e60b7c565454b837e4e5ec43..688790b4f73786cbb3eae213aa58f7808fce683c 100644
 --- a/src/core/orchestrator/crewSessions.ts
 +++ b/src/core/orchestrator/crewSessions.ts
 @@ -16,6 +16,7 @@ import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines
@@ -151,7 +611,7 @@ index 0b160f11cdda99f2e60b7c565454b837e4e5ec43..078b5febec35efc5ef640f293082540e
    resumeTask(taskId: string, move?: MoveTarget, restart?: CrewmateRestart): Promise<TaskRuntime> {
 +    // Nothing opens a conversation that waits for the captain, whoever asks.
 +    const waits = this.core.facts.ownerHold(taskId);
-+    if (waits) return Promise.reject(new Error(ownerHoldWords(taskId, waits.crashed)));
++    if (waits) return Promise.reject(new Error(ownerHoldWords(taskId, waits)));
      const replaces = move !== undefined || restart !== undefined;
      const opening = this.resuming.get(taskId);
      if (opening && !replaces) return opening;
@@ -172,7 +632,7 @@ index 7ac3ada2b86e8b1cda22d196ed81d8b62b36f902..b82228c92aa63f9536608f77f92a3666
        actor,
        via: source.via ?? "tool",
 diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
-index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..901a4cf6a792e6d366091e79e62c4950d1204a3d 100644
+index e9a04b32f2d4e88895b167a50984ab17dbd5a4a9..dfc425900a31bc06f7c83ad0e3c48a70ed6dd9da 100644
 --- a/src/core/orchestrator/crewSupervisor.ts
 +++ b/src/core/orchestrator/crewSupervisor.ts
 @@ -21,6 +21,7 @@ import { resolveFirstmateCardId } from "../pi/cardTool";
@@ -183,19 +643,54 @@ index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..901a4cf6a792e6d366091e79e62c4950
  import { JobEnds, memoryJobRows } from "../session/conversationRules";
  import type { WritingModel } from "../session/session";
  import { LOCAL_MACHINE_ID } from "../session/session";
-@@ -528,6 +529,11 @@ export class CrewSupervisor {
+@@ -32,6 +33,7 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { type AskEnding, askEndingOf } from "./askEnding";
+ import { BuildRows } from "./buildRows";
++import { CaptainHalts } from "./captainHalts";
+ import { CaptainOverrides } from "./captainOverrides";
+ import { CardActions } from "./cardActions";
+ import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
+@@ -157,6 +159,8 @@ export class CrewSupervisor {
+   readonly updates: CrewUpdates;
+   /** Each task's cost limit: the hold a task past it meets, and the captain's answer. */
+   readonly costLimits: CostLimits;
++  /** The turns the captain's own pause or stop ends (`RestartHold`). */
++  readonly halts: CaptainHalts;
+   /** The crew a restart or an update cut, watched until each carries on or stops. */
+   private readonly restarts: RestartWatch;
+   private readonly placedSessions: CrewSessionPlacement;
+@@ -335,6 +339,9 @@ export class CrewSupervisor {
+       get hoursEnd() {
+         return supervisor.hoursEnd;
+       },
++      get halts() {
++        return supervisor.halts;
++      },
+       get overrides() {
+         return supervisor.overrides;
+       },
+@@ -398,6 +405,7 @@ export class CrewSupervisor {
+     this.placedSessions = new CrewSessionPlacement(core, (taskId, held) =>
+       this.placedLetGo(taskId, held),
+     );
++    this.halts = new CaptainHalts(core);
+     this.costLimits = new CostLimits(options, {
+       now: this.now,
+       runtimes: () => this.tasks.values(),
+@@ -542,6 +550,11 @@ export class CrewSupervisor {
        modelName: (model) => this.turns.modelName(model),
        beingUpdated: (deviceId) => this.updates.isUpdating(deviceId),
        laneHeld: (taskId) => this.facts.laneHeld(taskId),
 +      ownerKeeps: (taskId, by) => {
 +        if (by === "captain") this.facts.captainActed(taskId);
 +        const waits = by === "captain" ? undefined : this.facts.ownerHold(taskId);
-+        return waits && ownerHoldWords(taskId, waits.crashed);
++        return waits && ownerHoldWords(taskId, waits);
 +      },
        clearSignInCard: (taskId) =>
          this.cards.hostCards.clearAuthDecisionCard(crewSignInCardId(taskId)),
        disposed: () => this.disposed,
-@@ -550,6 +556,7 @@ export class CrewSupervisor {
+@@ -565,6 +578,7 @@ export class CrewSupervisor {
          options.cardStore.offer(cardId, offerId)?.payload.afterMerge ?? [],
        askEnding: this.askEnding,
        asksMoved: () => this.hooks.asksMoved?.(),
@@ -203,7 +698,7 @@ index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..901a4cf6a792e6d366091e79e62c4950
        runtimeState: (taskId) => {
          const turn = this.tasks.get(taskId)?.turn;
          return !turn ? undefined : !turn.busy ? "idle" : turn.running ? "streaming" : "starting";
-@@ -867,6 +874,10 @@ export class CrewSupervisor {
+@@ -883,6 +897,10 @@ export class CrewSupervisor {
        threadsAwaitingAuthor: (taskId) => this.cards.threadsAwaitingAuthor(taskId),
        ownMergeCard: (cardId) => ownMergeThread(this.cards.get(cardId), options.cardStore),
        bypassesSupervision: (taskId) => this.bypassesSupervision(taskId),
@@ -215,18 +710,65 @@ index 1b2354627bb070a0f9d32952e73bfb62ff75e47b..901a4cf6a792e6d366091e79e62c4950
        premiumCanServe: () => this.facts.premiumCanServe(),
        recordSort: (taskId, title, wake, verdict, reason, rule, effect) =>
 diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
-index 8d5583603e7623f4443c2ba46455edc649a8e518..c714f2af2edb0606923c009d49d94e1cb0831789 100644
+index 37eb935c30dd25abd6918d651844a59f992fba5f..6c4b0e8cbdbf840dbe676287dc61f29ac40d59bc 100644
 --- a/src/core/orchestrator/crewSupervisorOptions.ts
 +++ b/src/core/orchestrator/crewSupervisorOptions.ts
-@@ -592,6 +592,8 @@ export type CrewSupervisorOptions = {
+@@ -598,6 +598,8 @@ export type CrewSupervisorOptions = {
     * held.
     */
    costLimits?: import("./costLimits").CostLimitFacts;
 +  /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
-+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
++  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
    /** Records per-turn usage for burn tracking (D-18), per account. */
    recordUsage?: (input: {
      taskId: string;
+diff --git a/src/core/orchestrator/crewTurn.ts b/src/core/orchestrator/crewTurn.ts
+index acbbd0786e182a1765a50fe34483d0291937b690..7e710bfafc1b15086d8837ad054c835914228128 100644
+--- a/src/core/orchestrator/crewTurn.ts
++++ b/src/core/orchestrator/crewTurn.ts
+@@ -3,6 +3,8 @@ export type TurnPause = {
+   row?: number;
+   unstarted?: true;
+   cost?: true;
++  /** The captain paused or stopped it (`CaptainHalts`). */
++  halted?: true;
+   /** The computer must be updated before it takes the turn (`waitForUpdateThere`). */
+   behind?: true;
+   /** The computer's update is a restart (`Computers.restartingOf`): its words say restarted. */
+diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
+index f7fefad7ea728286d1aa06fb4fc646c423a19cdb..ab429cd26e43db232c3ab0104781f055fdc8eb05 100644
+--- a/src/core/orchestrator/crewTurns.ts
++++ b/src/core/orchestrator/crewTurns.ts
+@@ -339,8 +339,10 @@ export class CrewTurns {
+       }
+       // This computer is being updated: the turn never reaches its model,
+       // and its rows go again once the update is over (`saveForUpdate`).
+-      if (this.core.updates.heldForUpdate(task.id)) {
+-        if (!task.turn.pause) task.turn.hold({});
++      // Nor does one the captain paused or stopped while it was prepared (`CaptainHalts`).
++      const halted = this.core.facts.ownerHold(task.id) !== undefined;
++      if (halted || this.core.updates.heldForUpdate(task.id)) {
++        if (!task.turn.pause) task.turn.hold(halted ? { halted } : {});
+         throw new StoppedBeforeStartError();
+       }
+       // Held once the session reads this input (`heardDirections`).
+@@ -742,6 +744,7 @@ export class CrewTurns {
+     this.beginTurn(task, inboxIds, true);
+     // Its computer is being updated: the turn it began there stops too.
+     this.core.updates.turnBegan(task);
++    this.core.halts.turnBegan(task);
+   }
+ 
+   /**
+@@ -1301,6 +1304,8 @@ export class CrewTurns {
+     } else if (paused?.cost && !report) {
+       // Its cost limit stopped it: the hold's card already asks the
+       // captain, and the lane carries it on once they answer.
++    } else if (paused?.halted && !report) {
++      // The captain did it themselves, and its timeline says so.
+     } else if (paused?.notOpen && !report) {
+       // Its conversation did not open there again, or its computer waits for
+       // its person's yes: the let-go, the wait for a model or the task's
 diff --git a/src/core/orchestrator/crewWatch.ts b/src/core/orchestrator/crewWatch.ts
 index 6022319982f6a8a53649cfb56cbc7d0e574c004d..7bd9a3a15dab5eae226980bc522f5729d6718561 100644
 --- a/src/core/orchestrator/crewWatch.ts
@@ -310,7 +852,7 @@ index 3fb47c9263d747d4706c3d82965fc3633751d248..ca4099e8fa6389d268e55f9e4714dcad
        return "your first mate is waiting out a provider outage";
      return undefined;
 diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
-index d1c99c3c8761cc2ecdfd1d52af002314c565a5db..e0e7dcc479fe51e98e87aa70d7c1c29d09fe4c77 100644
+index d1c99c3c8761cc2ecdfd1d52af002314c565a5db..4ad4c846134c773f2c485efa0cf8ade07dd8ad46 100644
 --- a/src/core/orchestrator/firstmateAgentOptions.ts
 +++ b/src/core/orchestrator/firstmateAgentOptions.ts
 @@ -60,6 +60,8 @@ export type FirstmateAgentOptions = {
@@ -318,7 +860,7 @@ index d1c99c3c8761cc2ecdfd1d52af002314c565a5db..e0e7dcc479fe51e98e87aa70d7c1c29d
    /** The durable inbox; the agent drains its own "firstmate" lane. */
    inbox: InboxStore;
 +  /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
-+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
++  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
    /**
     * The host's one clock (the ticker's): what the lane's drains read the
     * inbox's due rows and the coalescing window against. Absent reads
@@ -364,10 +906,10 @@ index ad5d25a5840aa9b66b2d9b62651da7528626c3e0..3bd1332363800f03f725dcc0bcf84c73
      raise: (cardId) => void supervisor.cards.putOffs.raiseCard(cardId),
      // A hold's event rule ends its task's hold (docs/automation.md, "A rule that ends a hold").
 diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
-index d8a7d5cfca55112f49ab9dddc46a7faf143ea771..c3db4c301ab4f28e061ccbd9faa41ea45149b799 100644
+index b90a4da487332a9ee325a97286f5239fcd655be2..e43334ab4deddbc591a86ce8543972fdb76af612 100644
 --- a/src/core/orchestrator/homeCrew.ts
 +++ b/src/core/orchestrator/homeCrew.ts
-@@ -339,6 +339,7 @@ export function startHomeCrew({
+@@ -342,6 +342,7 @@ export function startHomeCrew({
        directions: (repo) => knowledge.directions.applying(repo).map((row) => row.text),
        computers: () => automaticPlacement.hoursComputers(),
      },
@@ -376,10 +918,10 @@ index d8a7d5cfca55112f49ab9dddc46a7faf143ea771..c3db4c301ab4f28e061ccbd9faa41ea4
      ...(host.programProcess ? { programProcess: host.programProcess } : {}),
      ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),
 diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
-index d890240f78b4041fd487a0e5454efc42acf518c0..56c201ea8a942c0fbf559c2c3ca5d29e32875d98 100644
+index ab8e4f6696945dedbc1e76d3485a286d406e70f2..c9f4fb8205d6fe943a6d138001f6b302d0ec2c70 100644
 --- a/src/core/orchestrator/homeFirstmate.ts
 +++ b/src/core/orchestrator/homeFirstmate.ts
-@@ -200,6 +200,7 @@ export function startHomeFirstmate({
+@@ -203,6 +203,7 @@ export function startHomeFirstmate({
      platform: host.app.platform,
      appToolCommands: (backend) =>
        appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
@@ -388,10 +930,10 @@ index d890240f78b4041fd487a0e5454efc42acf518c0..56c201ea8a942c0fbf559c2c3ca5d29e
      ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
      inbox,
 diff --git a/src/core/orchestrator/hostOps.ts b/src/core/orchestrator/hostOps.ts
-index be3a234315baf2f00746f2bc215be74fb1b70bd3..9254f558f22963040ba0496343ba737d2695947b 100644
+index fd17dda7906edc26cb64dcac7fa816d509e05a74..2b0dcdbbbecf2921a9378031acdd26617552dff8 100644
 --- a/src/core/orchestrator/hostOps.ts
 +++ b/src/core/orchestrator/hostOps.ts
-@@ -836,6 +836,10 @@ export class HostOps {
+@@ -837,6 +837,10 @@ export class HostOps {
      handle = `${record.key || record.id} "${record.title}"`,
      basis?: BacklogStart,
    ): string {
@@ -402,7 +944,7 @@ index be3a234315baf2f00746f2bc215be74fb1b70bd3..9254f558f22963040ba0496343ba737d
      // The crash hold keeps the lane's rows back, so the left line waits too.
      const crashHeld = this.core.options.inbox.stuck(record.id)?.crashes !== undefined;
      const left = this.core.options.tasks.starts.leaveBacklog(record.id, {
-@@ -1324,7 +1328,12 @@ export class HostOps {
+@@ -1327,7 +1331,12 @@ export class HostOps {
      from: "card" | typeof TASK_CARD_VIA,
      panel?: string,
    ): string | undefined {
@@ -417,7 +959,7 @@ index be3a234315baf2f00746f2bc215be74fb1b70bd3..9254f558f22963040ba0496343ba737d
        .steerCrewmate(
          taskId,
 diff --git a/src/core/orchestrator/idleLadder.ts b/src/core/orchestrator/idleLadder.ts
-index c79d16d318a6c298f3ab073f6967649a82b5b849..7c84ded2ee870e608bfdb228b409c8b26eb30f47 100644
+index c79d16d318a6c298f3ab073f6967649a82b5b849..5b2650cbbf7c0ccfc176a930fd78a57a8489c5ac 100644
 --- a/src/core/orchestrator/idleLadder.ts
 +++ b/src/core/orchestrator/idleLadder.ts
 @@ -206,6 +206,8 @@ export type IdleLadderHost = Pick<
@@ -429,7 +971,19 @@ index c79d16d318a6c298f3ab073f6967649a82b5b849..7c84ded2ee870e608bfdb228b409c8b2
    /** Deliver a task lane's due rows now, resuming the task when no runtime holds it. */
    deliverLane(taskId: string): void;
    /**
-@@ -806,7 +808,7 @@ export class IdleLadder {
+@@ -348,7 +350,10 @@ export class IdleLadder {
+       askedFirstmate: record ? this.unansweredAsk(record) !== undefined : false,
+       captainGateOwed: gate?.kind === "captain" && !screen.decision && !captainWait && !answerReady,
+       deliverable:
+-        this.host.runtime(taskId)?.turn.stage !== "stopped" && this.host.servesTurn(taskId, now),
++        this.host.runtime(taskId)?.turn.stage !== "stopped" &&
++        // Nothing is served while the lane waits for the captain (`RestartHold`).
++        !this.host.waitsForCaptain?.(taskId) &&
++        this.host.servesTurn(taskId, now),
+       jobsRunning: this.jobInBound(taskId, now),
+       pendingSettle: Boolean(record?.pendingSettle),
+       // A due one is the sweep's, on this same tick: counting it until then
+@@ -806,7 +811,7 @@ export class IdleLadder {
          // ahead, so the check after it would read every open part again row
          // by row (INF-15995). The check reads no idle clock, so it sees the
          // same record either way.
@@ -438,7 +992,7 @@ index c79d16d318a6c298f3ab073f6967649a82b5b849..7c84ded2ee870e608bfdb228b409c8b2
        } finally {
          this.clocksToStart = undefined;
          // A turn that began later in the pass ended the stretch a clock would
-@@ -828,6 +830,7 @@ export class IdleLadder {
+@@ -828,6 +833,7 @@ export class IdleLadder {
      if (!record || TaskService.isClosed(record) || record.kind !== "work") return;
      // A review task bypasses supervision, as the sort does.
      if (this.host.bypassesSupervision(taskId)) return;
@@ -447,10 +1001,10 @@ index c79d16d318a6c298f3ab073f6967649a82b5b849..7c84ded2ee870e608bfdb228b409c8b2
      const runtime = this.host.runtime(taskId);
      if (runtime ? runtime.turn.busy : !TaskService.isResumable(record)) return;
 diff --git a/src/core/orchestrator/keptMerge.ts b/src/core/orchestrator/keptMerge.ts
-index faa22f4c4ceba87023c18e2679456f5f24a1a91a..e5177e1256f0b855243ab4ee6eb88fa2f865f537 100644
+index f4764c265cc126a418e6ea9e6d07803cc3abeab0..61f3fa822a3c1f02e7e0ba605fd6b815fe768762 100644
 --- a/src/core/orchestrator/keptMerge.ts
 +++ b/src/core/orchestrator/keptMerge.ts
-@@ -143,6 +143,7 @@ export class KeptMerge {
+@@ -144,6 +144,7 @@ export class KeptMerge {
     * It reads no review (INF-1876).
     */
    async runMergeAuthorization(taskId: string): Promise<void> {
@@ -458,7 +1012,7 @@ index faa22f4c4ceba87023c18e2679456f5f24a1a91a..e5177e1256f0b855243ab4ee6eb88fa2
      await this.approvals.queueMarksSettled(taskId);
      // Each approved pull request on the task goes ahead on its own
      // (INF-2746): the one in front runs, and when it did not merge or end
-@@ -778,6 +779,14 @@ export class KeptMerge {
+@@ -784,6 +785,14 @@ export class KeptMerge {
      }
    }
  
@@ -473,8 +1027,49 @@ index faa22f4c4ceba87023c18e2679456f5f24a1a91a..e5177e1256f0b855243ab4ee6eb88fa2
    /**
     * At boot: contract 4.66's unversioned kept click names no approved head,
     * so it is retired and said, never carried forward; every standing
+diff --git a/src/core/orchestrator/mergeCardActions.ts b/src/core/orchestrator/mergeCardActions.ts
+index 2d37107e0b81664bed65679d777a67b2c92d14d3..cc18a8ca3518ee0efcf6c1ff1ed094fd33747fc5 100644
+--- a/src/core/orchestrator/mergeCardActions.ts
++++ b/src/core/orchestrator/mergeCardActions.ts
+@@ -17,6 +17,7 @@ import { offersReviewDraft } from "@shared/pullReview";
+ import { opensPullRequest } from "@shared/repos";
+ import type { Rigor } from "@shared/rigor";
+ import { MERGE_WORDS, mergeWordsFor, REVIEW_CAREFULLY_WORDS } from "@shared/vocabulary";
++import type { CardResolution } from "../storage/cardStore";
+ import { currentChange } from "../storage/changeProjection";
+ import { TaskGraphRefusal } from "../tasks/taskGraph";
+ import { TaskService } from "../tasks/taskService";
+@@ -432,6 +433,28 @@ export class MergeCardActions {
+     }
+   }
+ 
++  /**
++   * After a restart: the reviews the captain chose on a merge card whose
++   * start the app was cut in, for one task or for all. The care is on the
++   * record before the review exists, so its lack since the choice is the
++   * fact that it never began. A lane that is held keeps its own until it is let go.
++   */
++  startCutReviews(only?: string): void {
++    const { tasks, cardStore } = this.core.options;
++    for (const { id } of only === undefined ? tasks.listLive() : [{ id: only }]) {
++      const record = tasks.get(id);
++      if (!record || TaskService.isClosed(record) || this.core.facts.ownerHold(id)) continue;
++      if (tasks.policiesOf(record)?.rigor.value !== "reviewed") continue;
++      const careOf = ({ card, offer, action }: CardResolution) =>
++        (offer?.actions ?? card.actions).find((entry) => entry.id === action && entry.care);
++      const [chosen] = cardStore.resolvedSince(0, 1, (each) => careOf(each) !== undefined, id);
++      const since = chosen?.resolvedAt ?? 0;
++      const reviews = tasks.graph.children(id).filter((child) => child.shape?.kind === "review");
++      if (!chosen || reviews.some((review) => review.createdAt >= since)) continue;
++      void this.reviewFromCard(chosen.card, id, careOf(chosen)?.label ?? REVIEW_CAREFULLY_WORDS);
++    }
++  }
++
+   /**
+    * The builder hears what its card's Review carefully press started, on its
+    * durable lane: guidance its next or running turn reads, never a turn of
 diff --git a/src/core/orchestrator/requestedStarts.ts b/src/core/orchestrator/requestedStarts.ts
-index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..c3827ba5d18096e925c4dd7cd29afc696db9f91e 100644
+index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..19f2e2e575a96d83ffcb7f63c770dab236f5de46 100644
 --- a/src/core/orchestrator/requestedStarts.ts
 +++ b/src/core/orchestrator/requestedStarts.ts
 @@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
@@ -491,16 +1086,16 @@ index fff1e87ff2a302fa5a406bb258d1f4eaacce2f16..c3827ba5d18096e925c4dd7cd29afc69
      let { from, panel } = options;
 +    if (audience === "captain") this.core.facts.captainActed(record.id);
 +    const kept = audience === "captain" ? undefined : this.core.facts.ownerHold(record.id);
-+    if (kept) return ownerHoldWords(record.id, kept.crashed);
++    if (kept) return ownerHoldWords(record.id, kept);
      if (record.status === "active" && record.backlogSince != null) {
        const waits =
          audience === "captain" ? undefined : this.core.hostOps.backlogStartRefusal(record, handle);
 diff --git a/src/core/orchestrator/restartHold.test.ts b/src/core/orchestrator/restartHold.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146252fccd2
+index 0000000000000000000000000000000000000000..00a4d50635b133ca5fa9b3bdae6b2829c2ea124a
 --- /dev/null
 +++ b/src/core/orchestrator/restartHold.test.ts
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,406 @@
 +/**
 + * What a restart holds until the captain goes on with it
 + * (`HostCapabilities.restartHold`, src/core/restartHold.ts): each case leaves
@@ -521,6 +1116,7 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 +import { heldSteerText } from "../pi/crewTools";
 +import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
++import type { CardStore } from "../storage/cardStore";
 +import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 +import { TaskService } from "../tasks/taskService";
 +import { createChangeDelivery } from "./changeDelivery";
@@ -563,7 +1159,9 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +async function restarted(options: {
 +  keeps: "all" | "none" | "no host's word";
 +  crashes?: number;
-+  before?: (tasks: TaskService) => void;
++  before?: (tasks: TaskService, cards: CardStore) => void;
++  /** Nothing passes after the start: the cut turns' rows are still in the grace of their last attempt. */
++  soon?: true;
 +}) {
 +  const first = clockedSetup(fakeCrewmate(), { crewmates: [fakeCrewmate(), fakeCrewmate()] });
 +  const ids: string[] = [];
@@ -575,7 +1173,7 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +    ids.push(taskId);
 +    await settle();
 +  }
-+  options.before?.(first.tasks);
++  options.before?.(first.tasks, first.cardStore);
 +  let running = first.supervisor;
 +  let mates: FakeCrewmate[] = [];
 +  let host = hostHold("none");
@@ -615,7 +1213,7 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +    });
 +    running.watch.announceCarryOn();
 +    running.turns.tellCrashHolds();
-+    await pass(running);
++    if (!options.soon) await pass(running);
 +  }
 +  const [publish, measure] = ids as [string, string];
 +  return {
@@ -695,6 +1293,18 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +  await vi.waitFor(() => expect(at.served()).toContain("Start Measure"));
 +  expect(at.pokeInbox).toHaveBeenCalled();
 +  expect(at.host.waiting()).toEqual([]);
++  await at.supervisor.disposeAll();
++});
++
++it("goes on at once, also right after the restart", async () => {
++  const at = await restarted({ keeps: "all", soon: true });
++  at.host.goOn(at.publish);
++  await settle();
++  expect(at.served()).toContain("Start Publish");
++  expect(at.served()).not.toContain("Start Measure");
++  at.host.goOn();
++  await settle();
++  expect(at.served()).toContain("Start Measure");
 +  await at.supervisor.disposeAll();
 +});
 +
@@ -835,6 +1445,63 @@ index 0000000000000000000000000000000000000000..6374022a6e2e2852db1cc535d1663146
 +  await vi.waitFor(() => expect(h.forge.merges).toEqual([REPAIRED]));
 +  await supervisor.disposeAll();
 +});
++
++/** The captain chose Review carefully on a merge card, and the app was cut before the review existed. */
++function reviewChosen(tasks: TaskService, cards: CardStore): void {
++  const publish = tasks.list().find(({ title }) => title === "Publish");
++  if (!publish) throw new Error("Publish is not there");
++  cards.upsert({
++    id: "merge-publish",
++    author: "crewmate",
++    priority: 50,
++    meta: "",
++    status: "ready",
++    title: "Publish",
++    body: "<p>It is ready.</p>",
++    taskId: publish.id,
++    createdAt: clock.now,
++    actions: [{ id: "review-carefully", label: "Review carefully", care: "reviewed" }],
++  });
++  cards.resolve("merge-publish", "review-carefully");
++  tasks.updateFields(publish.id, { policies: { rigor: "reviewed" } }, "captain");
++}
++
++it("starts the review the captain chose and the app was cut in, once they go on", async () => {
++  const at = await restarted({ keeps: "all", before: reviewChosen });
++  const commissioned = vi.spyOn(at.supervisor.intake, "commissionReview");
++  commissioned.mockImplementation(async (_brief, builder) => {
++    const review = at.tasks.create({
++      id: "review-1",
++      repoId: null,
++      title: "Review: Publish",
++      kind: "work",
++      parentId: builder,
++      shape: { kind: "review" },
++      prompt: "Review it",
++    });
++    return { taskId: review.id, review: { head: "a".repeat(40) } } as never;
++  });
++  at.host.goOn(at.measure);
++  await settle();
++  expect(commissioned).not.toHaveBeenCalled();
++  at.host.goOn(at.publish);
++  await settle();
++  expect(commissioned.mock.calls.map(([, builder]) => builder)).toEqual([at.publish]);
++  // It is there now: another Continue starts no second one.
++  at.host.goOn();
++  await settle();
++  expect(commissioned).toHaveBeenCalledTimes(1);
++  await at.supervisor.disposeAll();
++});
++
++it("starts a cut review by itself where nothing is held, and says what stops it", async () => {
++  const at = await restarted({ keeps: "none", before: reviewChosen });
++  // The work has no repository here, so the review can't be made, and the first mate hears it.
++  expect(at.notifyOp.mock.calls.map(([wake]) => wake.facts)).toContainEqual(
++    expect.objectContaining({ kind: "card-action-undone", undone: "start-review" }),
++  );
++  await at.supervisor.disposeAll();
++});
 diff --git a/src/core/orchestrator/scheduler.test.ts b/src/core/orchestrator/scheduler.test.ts
 index 941af28f7d856aba2a19178417c8c66a508b3c77..0d5005420a3ada048900f5106c79dfd249886697 100644
 --- a/src/core/orchestrator/scheduler.test.ts
@@ -867,7 +1534,7 @@ index 941af28f7d856aba2a19178417c8c66a508b3c77..0d5005420a3ada048900f5106c79dfd2
    it("advances a recurring schedule from the given moment", () => {
      expect(computeNextFire({ kind: "every", minutes: 30 }, 1_000_000)).toBe(
 diff --git a/src/core/orchestrator/scheduler.ts b/src/core/orchestrator/scheduler.ts
-index 14f33c1c7b90e69abb5ad31b0378aeca48cd62c5..8cbc11fa21add64f9757fe57e05a3b4fa231dd18 100644
+index 8cf54ea8a1b20a08f26f50da9bb6afef1f785931..6963e26677f61eb4971a9fd63972d6c77887520c 100644
 --- a/src/core/orchestrator/scheduler.ts
 +++ b/src/core/orchestrator/scheduler.ts
 @@ -162,6 +162,8 @@ export type SchedulerEvents = {
@@ -888,7 +1555,7 @@ index 14f33c1c7b90e69abb5ad31b0378aeca48cd62c5..8cbc11fa21add64f9757fe57e05a3b4f
      this.retire();
      this.ticks += 1;
 diff --git a/src/core/orchestrator/settleHost.ts b/src/core/orchestrator/settleHost.ts
-index d35ba3b43a49621e06d69106e8b397e5450e2128..efeadd0d01e994026154595c28893647c7714f4c 100644
+index c3ebd7e9aa0245f360f569b514f625272be1eb55..a0369229b7e245062d50fb4cb93b60f20ddc5002 100644
 --- a/src/core/orchestrator/settleHost.ts
 +++ b/src/core/orchestrator/settleHost.ts
 @@ -154,6 +154,8 @@ export type SettleServiceHost = {
@@ -901,10 +1568,10 @@ index d35ba3b43a49621e06d69106e8b397e5450e2128..efeadd0d01e994026154595c28893647
    runtimeState(taskId: string): "starting" | "streaming" | "idle" | undefined;
    /**
 diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
-index bf1096221e7ddabfd9c8bca83292ed209962447d..adc6d22c813d67cf9da5df0f27bcf99b7e56b96e 100644
+index 8765ef8089d850b15177215f08e260c671cb41a2..d2a7505f7fe188e3edeef4d866789c9ecd22ac15 100644
 --- a/src/core/orchestrator/settleService.ts
 +++ b/src/core/orchestrator/settleService.ts
-@@ -264,9 +264,11 @@ export class SettleService {
+@@ -265,9 +265,11 @@ export class SettleService {
     * A merge or land the captain asked for that a quit interrupted: resumed
     * once the Firstmate's wake path is attached, so its outcome is not lost.
     */
@@ -919,10 +1586,10 @@ index bf1096221e7ddabfd9c8bca83292ed209962447d..adc6d22c813d67cf9da5df0f27bcf99b
        // whether its approval still stands or ended since. A standing one's
        // kept run reads that merge back at boot; an ended one keeps it for
 diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
-index a72542afa22735bc642d3566a49ab1455c713589..9910b54659ff5fc96042d4f96aa28c536a90a5c3 100644
+index 6353e7e009219f4c4a3c45a74617fbc3c189afaf..08ad9ed7fcd509c95e8cbc4f0afa1d89924e7ee8 100644
 --- a/src/core/orchestrator/starts.ts
 +++ b/src/core/orchestrator/starts.ts
-@@ -1214,6 +1214,9 @@ export class CrewStarts {
+@@ -1216,6 +1216,9 @@ export class CrewStarts {
    ): Promise<boolean | undefined> {
      // The quit starts nothing; the next launch's sweep starts it.
      if (this.core.disposed()) return;
@@ -954,8 +1621,32 @@ index 1f424d28aadab36f758ed4067f84be2a57fccecc..693552a6db2efa2c5702893e32ed2d21
      return this.requestPreparedMove(taskId, ask, await this.planMove(taskId, ask.model, ask.level));
    }
  
+diff --git a/src/core/orchestrator/turnWakes.ts b/src/core/orchestrator/turnWakes.ts
+index edf4bbb2022dd96a7a73a9a0bd36130f3c702dbf..66d562f5354784cf3644844f713052832c24fa42 100644
+--- a/src/core/orchestrator/turnWakes.ts
++++ b/src/core/orchestrator/turnWakes.ts
+@@ -184,8 +184,9 @@ export type TurnFacts =
+        * `cost-limit`: the task passed its cost limit and the captain let it go on (docs/usage.md).
+        * `time-limit`: one of the first mate's own time limits cut its last turn (`seat.ts`); only
+        * the first mate's lane carries it.
++       * `captain-paused`, `captain-stopped`: the captain did, and let it go on (`CaptainHalts`).
+        */
+-      stopped: "update" | "quit" | "cost-limit" | "time-limit";
++      stopped: "update" | "quit" | "cost-limit" | "time-limit" | "captain-paused" | "captain-stopped";
+       /** The computer that was updated, as Devices names it. */
+       computer?: string;
+       /** For `time-limit`: which of the seat's watched bounds cut the turn, and its length. */
+@@ -392,7 +393,7 @@ export const TURN_WORDS: KindWords<TurnFacts> = {
+   "turn-resumed": (facts) =>
+     facts.stopped === "time-limit"
+       ? timeLimitWords(facts.limit)
+-      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : "Your last turn stopped part way when the app closed - a quit or an update; it is open again."} ${RESUME_CHECK}`,
++      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : facts.stopped === "captain-paused" ? "Your last turn stopped at a safe point because the captain paused you, and they let you go on." : facts.stopped === "captain-stopped" ? "The captain stopped your last turn part way, with what it left running, and now lets you go on." : "Your last turn stopped part way when the app closed - a quit or an update; it is open again."} ${RESUME_CHECK}`,
+ };
+ 
+ /** What of a failed hand-over reached the task (INF-3060). */
 diff --git a/src/core/pi/crewTools.ts b/src/core/pi/crewTools.ts
-index d18c3072bf9bd851ada493d1b55cd36c40b84fb8..954a3137b85c3bc30fa40dc4d4b0349288faab5b 100644
+index 70a6f3dd679e6bfac58943025fcf599cc95b5f33..dea686b338bc40e5ecc304575a71ed43d3b70df2 100644
 --- a/src/core/pi/crewTools.ts
 +++ b/src/core/pi/crewTools.ts
 @@ -13,6 +13,7 @@ import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
@@ -966,21 +1657,21 @@ index d18c3072bf9bd851ada493d1b55cd36c40b84fb8..954a3137b85c3bc30fa40dc4d4b03492
  import { boundTool, stringEnum } from "../session/tools";
  import type { CardRefusalReason } from "../storage/taskRecords";
  import type { SettleRefusal } from "../tasks/taskGraph";
-@@ -665,6 +666,8 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
+@@ -666,6 +667,8 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
      case "hours":
        // i18n-exempt: served to the first mate, never shown to a person
        return `Task ${taskId} is paused on ${hold.computer}, because the standing directions keep it off that computer now, ${kept} once they let a computer take it, read again each quarter hour. Moving it with ${seatTool("move_task")} on the captain's word also ends the pause. ${tail}`;
 +    case "owner":
-+      return `${ownerHoldWords(taskId, hold.crashed)} Your message is kept and goes out then. ${tail}`;
++      return `${ownerHoldWords(taskId, hold)} Your message is kept and goes out then. ${tail}`;
      default:
        return `Task ${taskId} cannot take messages right now, ${kept} when it can. ${tail}`;
    }
 diff --git a/src/core/restartHold.core.test.ts b/src/core/restartHold.core.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..21010535c970452cbc5a8b10154a93174b376eb9
+index 0000000000000000000000000000000000000000..508cc29483bdb4542156f7b17e36ef374459f314
 --- /dev/null
 +++ b/src/core/restartHold.core.test.ts
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,80 @@
 +/** The whole core under a host that holds what a restart left (`HostCapabilities.restartHold`). */
 +
 +import { afterEach, describe, expect, it } from "vitest";
@@ -1009,14 +1700,31 @@ index 0000000000000000000000000000000000000000..21010535c970452cbc5a8b10154a9317
 +    quotaFixture("restart-hold-quota-");
 +    process.env.PI_OFFLINE = "1";
 +    const db = openDatabase(userDataDir);
-+    const { id } = new TaskService({ db, strict: true }).create({
++    const service = new TaskService({ db, strict: true });
++    const { id } = service.create({
 +      id: "later",
 +      repoId: null,
 +      title: "Later",
 +      kind: "work",
 +      prompt: "Start Later",
 +    });
-+    new InboxStore(db).enqueue(FIRSTMATE_RECIPIENT, "The build on main is red.");
++    const inbox = new InboxStore(db);
++    inbox.enqueue(FIRSTMATE_RECIPIENT, "The build on main is red.");
++    // Neither starts by itself: each waits for Later. One has a word to go on with, one a standing notice alone.
++    for (const [title, wake] of [
++      ["Told", "Use the new list."],
++      ["Quiet", { facts: { kind: "task-allowed-changed", task: { id: "quiet", key: null, title: "Quiet" } } }],
++    ] as const) {
++      const task = service.create({
++        id: title.toLowerCase(),
++        repoId: null,
++        title,
++        kind: "work",
++        prompt: title,
++        blockedBy: [id],
++      });
++      inbox.enqueue(task.id, wake as never);
++    }
 +    db.close();
 +
 +    const held = new Set<string>();
@@ -1034,26 +1742,28 @@ index 0000000000000000000000000000000000000000..21010535c970452cbc5a8b10154a9317
 +        },
 +      },
 +    });
-+    expect([...held]).toEqual([FIRSTMATE_RECIPIENT, id]);
++    expect([...held]).toEqual([FIRSTMATE_RECIPIENT, id, "told", "quiet"]);
 +    await core.services.supervisor.watch.sweepGates(Date.now() + 60 * 60_000);
 +    expect(core.services.tasks.get(id)?.status).toBe("open");
 +    expect(side?.waiting()).toEqual([
 +      { lane: FIRSTMATE_RECIPIENT, crashed: false },
++      { lane: "told", title: "Told", crashed: false },
 +      { lane: id, title: "Later", crashed: false },
 +    ]);
 +  });
 +});
 diff --git a/src/core/restartHold.ts b/src/core/restartHold.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f964694f04f4d
+index 0000000000000000000000000000000000000000..949cc0889a367fc21057cdddbbb0708a75db322a
 --- /dev/null
 +++ b/src/core/restartHold.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,123 @@
 +import { AsyncResource } from "node:async_hooks";
++import { isStandingNotice } from "./orchestrator/crewFacts";
 +import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 +import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 +import { standingAuthorization } from "./orchestrator/mergeAuthorization";
-+import { FIRSTMATE_RECIPIENT, type InboxStore } from "./storage/inboxStore";
++import { FIRSTMATE_RECIPIENT, INBOX_GRACE_MS, type InboxStore } from "./storage/inboxStore";
 +import type { TaskService } from "./tasks/taskService";
 +
 +/** A lane that waits for the captain, and what would go on with it. */
@@ -1063,7 +1773,14 @@ index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f9646
 +  title?: string;
 +  /** The app stopped unexpectedly under its turn twice in a row: going on with all leaves it out. */
 +  crashed: boolean;
++  /** The captain paused or stopped it; absent, a restart holds it. */
++  held?: CaptainHeld;
++  /** Its turn has not ended yet. */
++  ending?: true;
 +};
++
++/** How the captain keeps a lane still: its turn ended at a safe point, or at once with its client. */
++export type CaptainHeld = "paused" | "stopped";
 +
 +/**
 + * The host's word on what a restart holds until the captain goes on with it.
@@ -1077,6 +1794,8 @@ index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f9646
 +  /** Once at the start, before anything can move: every lane there is. */
 +  begin(lanes: readonly string[]): void;
 +  holds(lane: string): boolean;
++  /** For a lane it holds: the captain's own pause or stop; undefined, a restart's. */
++  heldAs?(lane: string): CaptainHeld | undefined;
 +  /** The captain acted on this lane: it waits no more. */
 +  release(lane: string): void;
 +  /** The core's side of the captain's Continue, once the crew and the first mate exist. */
@@ -1086,6 +1805,10 @@ index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f9646
 +     * all of them. One lane named also answers its crash hold.
 +     */
 +    goOn(lane?: string): void;
++    /** Every lane there is now: `firstmate`, and each task that is not closed. */
++    lanes(): string[];
++    /** Ends the crewmates' turns on lanes the host has just begun to hold (`CaptainHalts`). */
++    halt(lanes: readonly string[], as: CaptainHeld): void;
 +    /** The lanes that wait and have something to go on with. */
 +    waiting(): WaitingLane[];
 +  }): void;
@@ -1102,53 +1825,84 @@ index 0000000000000000000000000000000000000000..0b9a7741e4e8dc02ceac3b58b07f9646
 +  },
 +): void {
 +  const { supervisor, firstmate, inbox, tasks, now } = core;
++  // The captain's word does not wait out the grace a cut turn's rows have from their last attempt.
++  const deliver = async (lanes: readonly string[]): Promise<void> => {
++    for (const lane of lanes) await supervisor.watch.sweepTaskLane(lane, now() + INBOX_GRACE_MS);
++  };
 +  const goOn = (lane?: string): void => {
++    supervisor.halts.letGo();
 +    if (lane === undefined || lane === FIRSTMATE_RECIPIENT) firstmate.pokeInbox();
 +    if (lane === FIRSTMATE_RECIPIENT) return;
-+    if (lane === undefined) void supervisor.watch.sweepInbox(now());
-+    else {
-+      inbox.unstick(lane);
-+      supervisor.watch.deliverLane(lane);
-+    }
++    if (lane !== undefined) inbox.unstick(lane);
++    void deliver(lane === undefined ? inbox.recipientsWithRows() : [lane]);
 +    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }]) {
 +      const task = tasks.get(id);
 +      if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
 +    }
++    supervisor.cardActions.merges.startCutReviews(lane);
 +    // Work that waited to start, and timed waits that ended meanwhile.
 +    void supervisor.watch.sweepGates(now());
 +  };
 +  const waiting = (): WaitingLane[] => {
-+    const lanes = new Set(inbox.recipientsWithRows().filter((lane) => tasks.get(lane)));
++    // A standing notice alone starts no turn: a lane with nothing else has nothing to go on with.
++    const goesOn = (lane: string) => !inbox.allFor(lane).every(isStandingNotice);
++    const lanes = new Set(
++      inbox.recipientsWithRows().filter((lane) => tasks.get(lane) && goesOn(lane)),
++    );
 +    for (const { id } of tasks.graph.listReady()) lanes.add(id);
++    for (const { id } of tasks.listLive()) if (hold.heldAs?.(id)) lanes.add(id);
 +    const found = [...lanes].flatMap((lane): WaitingLane[] => {
 +      const held = supervisor.facts.ownerHold(lane);
++      if (!held) return [];
 +      const title = tasks.get(lane)?.title;
-+      return held ? [{ lane, ...(title ? { title } : {}), crashed: held.crashed }] : [];
++      return [
++        {
++          lane,
++          ...(title ? { title } : {}),
++          crashed: held.crashed,
++          ...(held.as ? { held: held.as } : {}),
++          ...(supervisor.halts.ending(lane) ? { ending: true as const } : {}),
++        },
++      ];
 +    });
-+    const firstmateWaits =
-+      hold.holds(FIRSTMATE_RECIPIENT) && inbox.allFor(FIRSTMATE_RECIPIENT).length > 0;
-+    return firstmateWaits ? [{ lane: FIRSTMATE_RECIPIENT, crashed: false }, ...found] : found;
++    if (!hold.holds(FIRSTMATE_RECIPIENT)) return found;
++    const held = hold.heldAs?.(FIRSTMATE_RECIPIENT);
++    if (!held && inbox.allFor(FIRSTMATE_RECIPIENT).length === 0) return found;
++    return [{ lane: FIRSTMATE_RECIPIENT, crashed: false, ...(held ? { held } : {}) }, ...found];
 +  };
 +  // The host calls from outside this core: each call runs as this core's own (`OwnCore`).
-+  hold.attach({ goOn: AsyncResource.bind(goOn), waiting: AsyncResource.bind(waiting) });
++  hold.attach({
++    goOn: AsyncResource.bind(goOn),
++    waiting: AsyncResource.bind(waiting),
++    lanes: AsyncResource.bind(() => [FIRSTMATE_RECIPIENT, ...tasks.listLive().map(({ id }) => id)]),
++    halt: AsyncResource.bind((lanes: readonly string[], as: CaptainHeld) =>
++      supervisor.halts.halt(lanes, as),
++    ),
++  });
++  supervisor.cardActions.merges.startCutReviews();
 +}
 diff --git a/src/core/restartHoldWords.ts b/src/core/restartHoldWords.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7266957b8fa31de7f6adc0f6f38fe8aa2314c149
+index 0000000000000000000000000000000000000000..66125843eeca0eb7bb26e2e354d0a14ea269661a
 --- /dev/null
 +++ b/src/core/restartHoldWords.ts
-@@ -0,0 +1,6 @@
-+/** What the first mate is told of a task only the captain can set going. It imports nothing: the tools stand on it. i18n-exempt: served to the agent */
-+export function ownerHoldWords(taskId: string, crashed: boolean): string {
-+  return crashed
-+    ? `Task ${taskId} is stopped, because the app ended unexpectedly twice in a row during its turn, and only the captain can set it going again.`
-+    : `Task ${taskId} is stopped since the app was closed, until the captain continues it or writes to its crewmate.`;
+@@ -0,0 +1,11 @@
++type OwnerHold = { crashed: boolean; as?: "paused" | "stopped" | undefined };
++
++/** What the first mate reads beside a task only the captain can set going. This file imports nothing: the tools stand on it. i18n-exempt: served to the agent */
++export function ownerHoldLine({ crashed, as }: OwnerHold): string {
++  if (crashed)
++    return "stopped, because the app ended unexpectedly twice in a row during its turn, and only the captain can set it going again";
++  return `${as ? `${as} by the captain` : "stopped since the app was closed"}, until the captain continues it or writes to its crewmate`;
 +}
++
++export const ownerHoldWords = (taskId: string, hold: OwnerHold): string =>
++  `Task ${taskId} is ${ownerHoldLine(hold)}.`;
 diff --git a/src/core/services.ts b/src/core/services.ts
-index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61f6737205 100644
+index ec2b29e4e68a491edb1b36de0cd33f126d669995..579a3285e348c197e878be77d8d3af08975c1866 100644
 --- a/src/core/services.ts
 +++ b/src/core/services.ts
-@@ -105,6 +105,7 @@ import { restClock } from "./restClock";
+@@ -107,6 +107,7 @@ import { restClock } from "./restClock";
  import { startHomeRouting } from "./routing/homeRouting";
  import { PlacedWorkScores } from "./routing/placedWork";
  import { startHomeRunbooks } from "./runbooks/homeRunbooks";
@@ -1156,7 +1910,7 @@ index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61
  import { beginRunNote } from "./runNote";
  import { openHomeWebSearch } from "./search/openHomeWebSearch";
  import type { SecretBroker } from "./secrets/brokers";
-@@ -395,6 +396,8 @@ export async function createServices(
+@@ -398,6 +399,8 @@ export async function createServices(
        .map((record) => record.id),
      { unexpected: runNote.endedUnexpectedly },
    );
@@ -1165,7 +1919,7 @@ index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61
    // Retire only the obsolete typed composition request, not prose or other work.
    inbox.retireTypedWakes(FIRSTMATE_RECIPIENT, ["welcome"]);
    // The Crewmate tab's transcripts: what each crewmate is writing now, fed from the seam below.
-@@ -1249,6 +1252,7 @@ export async function createServices(
+@@ -1253,6 +1256,7 @@ export async function createServices(
      repos,
      defaultBranchHead: (repoDir, fetch) => workspace.projectFilesHead(repoDir, fetch),
      offerAnswers,
@@ -1173,7 +1927,7 @@ index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61
    });
    automationScheduler = scheduler;
    // Restored cards drew their project-files lines before the rules had names.
-@@ -1501,6 +1505,8 @@ export async function createServices(
+@@ -1505,6 +1509,8 @@ export async function createServices(
    workComputers = () => deviceSignIns.deviceIds().map((deviceId) => computerPort.at(deviceId));
    imageSignIns = (machineId) => computerPort.atMachine(machineId).signIns.now();
    firstmate.startDeliveryAtBoot();
@@ -1183,7 +1937,7 @@ index 35a93593ca0380cb89c181f8fc173f01446574e5..d3081b7c50f5ab2149bf2d99c0063c61
      homeQuota,
      vault,
 diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
-index 00d335b5604956e62721fdf64ecfa5fc2648c8d5..29910b1f1758af6be1d22bc413aefefe2ab76251 100644
+index bb843f09b9c37d186862631c9d71304e90115583..77906d70e35d0a5d1771c22939a34787ad67b27f 100644
 --- a/tests/helpers/firstmateHarness.ts
 +++ b/tests/helpers/firstmateHarness.ts
 @@ -335,6 +335,8 @@ export function setup(
@@ -1195,7 +1949,7 @@ index 00d335b5604956e62721fdf64ecfa5fc2648c8d5..29910b1f1758af6be1d22bc413aefefe
      selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
      selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
      checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
-@@ -536,6 +538,7 @@ export function setup(
+@@ -539,6 +541,7 @@ export function setup(
        tasks,
        ...(knowledge ? { knowledge } : {}),
        ...(options.scheduler ? { scheduler: options.scheduler } : {}),

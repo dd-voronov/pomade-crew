@@ -26,6 +26,8 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
+import { endedDirections, type HeldDirection } from "../knowledge/endedDirections";
+import { offeredContext } from "../leftOut";
 import {
   type SequencesFallback,
   SequencesSource,
@@ -41,6 +43,8 @@ import {
   surfaceOwner,
   surfaceState,
 } from "../pi/personalizeTool";
+import { type Given, givenPieces, givenText } from "../session/given";
+import type { Told } from "../session/givenRecord";
 import { captainLanguageFact } from "../prompts/captainLanguage";
 import { timeZoneFact } from "../prompts/timeZone";
 import type { SelfSourceFacts } from "../selfSource/resolve";
@@ -63,7 +67,8 @@ import {
   DELIVERY_COMPLETE,
 } from "./contextDelivery";
 import type { FirstmateAgentOptions } from "./firstmateAgent";
-import { asksInTurn, IN_TURN } from "./openWork";
+import { isOfThisConversation } from "./beforeFresh";
+import { asksInTurn, endedBefore, IN_TURN } from "./openWork";
 import type { ProjectFilter } from "./projectFilter";
 import {
   answersWithAuthorWordsMarked,
@@ -115,6 +120,52 @@ function contextText(context: Record<string, unknown>): string {
   // An unsafe data reader's words sit inline between reader-data marks
   // wherever a line names them; one reminder after everything covers them all.
   return withReaderDataReminder(`[fm-op] context (not the user)\n${encode(context)}`);
+}
+
+/** Names the account, which nothing the app keeps of a session may. */
+const ACCOUNT_SECTIONS = ["quota"];
+const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/i;
+
+/**
+ * What a context tells, for the session to keep: the host's sections in
+ * their parts, the directions, and, from a complete context, the first
+ * mate's facts as they stood, in the encoding it reads. A section that
+ * names an account or an e-mail address is left out of those by its name.
+ */
+function toldParts(
+  { removed_sections: removed, ...payload }: Record<string, unknown>,
+  host: Readonly<Record<string, Given | undefined>>,
+  held: readonly HeldDirection[] | undefined,
+  complete: boolean,
+): Told[] {
+  const told: Told[] = [];
+  const facts: Record<string, unknown> = {};
+  const without: string[] = [];
+  const apart = (name: string) => name === "directions" || name in host;
+  for (const [name, value] of Object.entries(payload)) {
+    const given = host[name];
+    // One of the app's own names keeps the app's words.
+    if (given !== undefined && value === givenText(given))
+      told.push({ section: name, pieces: givenPieces(given, { kind: "role" }) });
+    else if (name === "directions" && typeof value === "string")
+      told.push({
+        section: name,
+        pieces: [{ from: { kind: "directions" }, text: value }],
+        ...(held ? { held } : {}),
+      });
+    else if (ACCOUNT_SECTIONS.includes(name) || EMAIL.test(JSON.stringify(value)))
+      without.push(name);
+    else facts[name] = value;
+  }
+  if (complete)
+    told.push({
+      section: "state",
+      pieces: [{ from: { kind: "state" }, text: encode(facts) }],
+      ...(without.length > 0 ? { without } : {}),
+    });
+  if (Array.isArray(removed))
+    for (const name of removed.map(String).filter(apart)) told.push({ section: name, pieces: [] });
+  return told;
 }
 
 /**
@@ -250,6 +301,10 @@ export class FirstmateContext {
     private readonly now: () => number,
     /** Hears the card choices a read context listed in `captain_resolutions`. */
     private readonly onChoicesRead: (told: readonly TurnOrigin[]) => void = () => {},
+    /** Hears what a read context told, in its parts. */
+    private readonly onRead: (told: readonly Told[]) => void = () => {},
+    /** The standing directions this conversation was told last. */
+    private readonly toldDirections: () => readonly HeldDirection[] | undefined = () => undefined,
   ) {}
 
   /**
@@ -298,7 +353,9 @@ export class FirstmateContext {
       ...rendered.payload,
       ...parts.turn,
     });
+    const given = toldParts(rendered.payload, parts.host, parts.held, rendered.complete);
     this.delivery.offer(body, rendered.offer, () => {
+      this.onRead(given);
       this.onChoicesRead(parts.told);
       this.resolutionsSeenThrough = Math.max(this.resolutionsSeenThrough, builtAt);
       this.threadsSeenThrough = Math.max(this.threadsSeenThrough, builtAt);
@@ -325,6 +382,7 @@ export class FirstmateContext {
     const cardLines = cards
       .captainResolutionHeadsSince(since)
       .filter(({ cardId, taskId }) => taskId !== undefined || cardId.startsWith("card-fm-"))
+      .filter(({ resolvedAt, taskId }) => isOfThisConversation(this.options, resolvedAt, taskId))
       .map((head) => ({
         at: head.resolvedAt,
         cardId: head.cardId,
@@ -340,12 +398,15 @@ export class FirstmateContext {
           };
         },
       }));
-    const clickLines = this.options.tasks.taskCardClicksSince(since).map((click) => ({
-      at: click.at,
-      shown: (): { lines: string[]; told?: TurnOrigin } => ({
-        lines: [this.taskCardClickLine(click, now)],
-      }),
-    }));
+    const clickLines = this.options.tasks
+      .taskCardClicksSince(since)
+      .filter(({ at, taskId }) => isOfThisConversation(this.options, at, taskId))
+      .map((click) => ({
+        at: click.at,
+        shown: (): { lines: string[]; told?: TurnOrigin } => ({
+          lines: [this.taskCardClickLine(click, now)],
+        }),
+      }));
     const entries = [...cardLines, ...clickLines].sort((a, b) => b.at - a.at);
     if (entries.length === 0) return { lines: [], told: [] };
     const rest = entries.length - RESOLVED_CONTEXT_LIMIT;
@@ -470,10 +531,17 @@ export class FirstmateContext {
    */
   private renderThreadActivity(now: number): string[] {
     const since = Math.max(this.threadsSeenThrough + 1, now - THREAD_CONTEXT_WINDOW_MS);
-    const summaries = this.options.supervisor.cards.threadActivitySince(
-      since,
-      THREAD_CONTEXT_LIMIT,
-    );
+    // Of the time before this conversation most lines may go: read more, so the few that stay are found.
+    const reachesBack = since < this.options.settings.getFirstmateFreshSince();
+    const summaries = this.options.supervisor.cards
+      .threadActivitySince(since, reachesBack ? THREAD_CONTEXT_LIMIT * 8 : THREAD_CONTEXT_LIMIT)
+      .filter(
+        ({ card, last, owed }) =>
+          owed === "author" ||
+          owed === "firstmate" ||
+          isOfThisConversation(this.options, last.at, card.taskId),
+      )
+      .slice(0, THREAD_CONTEXT_LIMIT);
     if (summaries.length === 0) return [];
     const cards = this.options.supervisor.cards;
     return [
@@ -527,7 +595,7 @@ export class FirstmateContext {
     }
     const off = this.offModelsLine();
     if (byBucket.size === 0)
-      return ["- none placed; settings > models assigns a bucket", ...(off ? [off] : [])];
+      return [`- none placed; ${seatTool("app_change")} crew-slots assigns one`, ...(off ? [off] : [])];
     const lines: string[] = [];
     for (const bucket of SLOTS) {
       const rows = byBucket.get(bucket);
@@ -681,7 +749,12 @@ export class FirstmateContext {
     saved: Record<string, ContextSection>;
     turn: Record<string, unknown>;
     told: TurnOrigin[];
+    /** The host's own sections, in the parts it gave them in. */
+    host: Readonly<Record<string, Given | undefined>>;
+    /** The standing directions as the conversation has them once it read this. */
+    held: readonly HeldDirection[] | undefined;
   } {
+    const host = this.options.hostSections?.() ?? {};
     const repos = this.options.repos.list();
     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
     const schedules = this.options.scheduler?.list() ?? [];
@@ -808,6 +881,10 @@ export class FirstmateContext {
     const directions =
       block &&
       [block, ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
+    const toldBefore = this.toldDirections();
+    // While they cannot be read, the conversation has those it was told last.
+    const held = this.options.knowledge?.directions.held(reader) ?? toldBefore;
+    const ended = endedDirections(toldBefore, held);
     const surfaces = this.renderSurfaces();
     const integrations = this.options.integrations?.rosterLine();
     const { lines: captainResolutions, told } = this.renderCaptainResolutions(Date.now());
@@ -831,9 +908,9 @@ export class FirstmateContext {
     const saved: Record<string, ContextSection> = {
       // The host's own come first, so none stands in for one of the app's.
       ...Object.fromEntries(
-        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
+        Object.entries(host).map(([name, text]) => [
           name,
-          whole(text),
+          whole(text === undefined ? undefined : givenText(text)),
         ]),
       ),
       project_scopes: whole({
@@ -931,7 +1008,11 @@ export class FirstmateContext {
             }))
           : undefined,
       ),
-      directions: whole(directions),
+      directions: {
+        kind: "whole",
+        value: ended && directions ? `${ended}\n${directions}` : directions,
+        same: directions,
+      },
       // How much is saved, never a saved word: the first mate searches when a
       // message needs it (docs/knowledge.md, "Knowledge as needed").
       saved_knowledge: whole(
@@ -961,7 +1042,7 @@ export class FirstmateContext {
       ...(filterLine ? { project_filter: filterLine } : {}),
       ...(captainAt ? { captain_at: captainAt } : {}),
     };
-    return { saved, turn, told };
+    return { saved: offeredContext(saved), turn: offeredContext(turn), told, host, held };
   }
 
   /**
@@ -1104,6 +1185,7 @@ export class FirstmateContext {
       }
       for (const thread of threads) {
         const state = ending.state(thread);
+        if (endedBefore(this.options.settings.getFirstmateFreshSince(), thread, state)) continue;
         const live = ending.listedWork(thread).filter((task) => !TaskService.isClosed(task));
         rows.push({
           at: thread.ask.at,

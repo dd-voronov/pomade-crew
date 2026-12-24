@@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
 import type { FreshAuthentication } from "./secrets/approvals";
 import type { SecretCustody } from "./secrets/custody";
 import type { MacUpdateDriver } from "./update/macUpdates";
+import type { Given } from "./session/given";
 import type { FolderRules } from "./workspace/folderProjects";
 /**
  * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
@@ -41,6 +42,12 @@ export type HostAppInfo = {
   readonly packaged: boolean;
   /** Root the core stores everything under (see paths.ts). */
   readonly userDataDir: string;
+  /**
+   * The one folder for every working copy, on the volume of `userDataDir`:
+   * `tasks`, `pool`, `seeds` and `trash` in it (`appPathsFor`). Absent, they
+   * are folders of `userDataDir`.
+   */
+  readonly workingCopiesDir?: string;
   /** The app bundle root, for resolving the packaged self-source tree. */
   readonly appDir: string;
   /** The packaged resources root the self-source bundle sits under. */
@@ -758,6 +765,10 @@ export type HostCapabilities = {
   openExternal: (url: string) => Promise<void>;
   /** Lands approved local work itself, as one commit (`hostLanding.ts`). Absent, the core merges the branch. */
   readonly landing?: import("./workspace/hostLanding").HostLanding;
+  /** Looks through a task's branch before a version of it is fixed (`hostClearing.ts`). Absent, nobody does. */
+  readonly clearing?: import("./workspace/hostClearing").ClearVersion;
+  /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). Absent, crewmates push. */
+  readonly pushes?: true;
   /**
    * The folder the host keeps temporary files in, read when it is asked:
    * the app's own, which can differ from the system's. Absent, the system's.
@@ -765,6 +776,14 @@ export type HostCapabilities = {
   temporaryDir?: () => string;
   /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
   readonly restartHold?: import("./restartHold").RestartHold;
+  /**
+   * A message of the captain's that a quit or a crash cut before anything came
+   * of it is served again, whole, as a new one would be. Absent, the first
+   * mate may only show its answer.
+   */
+  readonly servesCutAgain?: true;
+  /** What the host adds to the quiet looks; absent, only a wait the app times has them. */
+  readonly quietLooks?: import("./orchestrator/quietLook").HostQuietLooks;
   /**
    * Opens a sign-in's already-vetted page whose provider sends the browser
    * back to this computer's loopback address, at the port `to` names
@@ -800,6 +819,15 @@ export type HostCapabilities = {
   resetForController?: () => Promise<void>;
   /** Signed Mac update effects; absent outside an installed release. */
   macUpdates?: MacUpdateDriver;
+  /** The host's hand in an account it shares among several cores; absent, the account is this core's alone. */
+  readonly account?: import("./accounts/hostAccount").HostAccount;
+  /**
+   * After a start an account's models are those its last list named, until
+   * the list is read again; absent, those this app was shipped with.
+   */
+  readonly goesByLastModels?: true;
+  /** The host's hand in which model work runs on; absent, the slots and readings alone decide. */
+  readonly routing?: import("./routing/hostRouting").HostRouting;
   readonly notifications: HostNotifications;
   readonly presence: HostPresence;
   /** Desktop-served voice model; absent on hosts without voice capture. */
@@ -813,6 +841,8 @@ export type HostCapabilities = {
    * returns `absent`.
    */
   readonly keychain: HostKeychain;
+  /** Choices on the first mate's cards the host carries out itself; absent, each goes back to the first mate alone. */
+  readonly cardChoices?: import("./orchestrator/hostCardChoices").HostCardChoices;
   /**
    * Native Secrets capabilities: the app supplies them on macOS and Linux for the
    * person's own data folder (src/main/host/nativeSecrets.ts); absent elsewhere.
@@ -863,6 +893,12 @@ export type HostCapabilities = {
      */
     approver?: SecretCustody;
   };
+  /** Its rules for a merge without the captain's click; absent, the merge question decides (`mergeDirections.ts`). */
+  readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+  /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
+  readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+  /** The one limit of crewmates over the person's crews; absent, there is none. */
+  readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
   /**
    * The frame realm's library this build made (docs/ui-plugins.md, "The
    * frame realm"): where its files are and the pins they must match. The
@@ -926,6 +962,12 @@ export type HostCapabilities = {
    */
   readonly browser?: HostTaskBrowser;
   /**
+   * The tasks' browsers where the host keeps the pages and shows them itself,
+   * in place of `browser`: the core has only the crewmate's command, its cards
+   * and its wakes (`browser/hostPages.ts`).
+   */
+  readonly browserPages?: import("./browser/hostPages").HostBrowserPages;
+  /**
    * Starts the query process behind the `sql` read (src/core/sql/): a real
    * process, because a runaway SQLite statement is stopped only by killing
    * what runs it. Electron spawns a utility process; a headless host or a
@@ -963,6 +1005,8 @@ export type HostCapabilities = {
    * same entry with Node. Absent, no panel's background work runs.
    */
   readonly panelProcess?: HostChildSpawner;
+  /** Its own list of projects, which this core's follows; absent, the core's list is the list. */
+  readonly projects?: import("./workspace/hostProjects").HostProjects;
   /**
    * Starts the process one file the files command copies is set aside in
    * (src/core/files/setAsideProcess.ts, docs/files.md "How a copy
@@ -972,18 +1016,23 @@ export type HostCapabilities = {
    * Node. Absent, a file is set aside in the core's own process.
    */
   readonly setAsideProcess?: HostChildSpawner;
+  /** What of the app its agents are not offered; absent, everything is. */
+  readonly leftOut?: import("./leftOut").LeftOut;
   /** Absent, the agents are served the app's words alone. */
   readonly agentTexts?: HostAgentTexts;
   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
   readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
   readonly folders?: FolderRules;
+  /** The runbooks' switches and the person's own runbooks, kept by the host; absent, by the core's settings and the personal workspace. */
+  readonly runbooks?: import("./runbooks/hostRunbooks").HostRunbooks;
 };
 
 /**
  * The host's own words for the agents, asked for each time they are served,
  * so what the host reads from a file is never older than the turn. Neither
- * may throw: a turn or a start would fail with it.
+ * may throw: a turn or a start would fail with it. A text made of several
+ * sources comes in its parts, which the session keeps (`GivenRecord`).
  */
 export type HostAgentTexts = {
   /**
@@ -992,9 +1041,9 @@ export type HostAgentTexts = {
    * words change (`ContextDelivery`); undefined is an empty section. A
    * section of the app's own name is not served.
    */
-  firstmate?: () => Readonly<Record<string, string | undefined>>;
+  firstmate?: () => Readonly<Record<string, Given | undefined>>;
   /** A section of every fresh crewmate's brief; undefined adds none. */
-  crewmate?: () => string | undefined;
+  crewmate?: () => Given | undefined;
 };
 
 /** A child process the core talks to by messages and may kill at any moment. */

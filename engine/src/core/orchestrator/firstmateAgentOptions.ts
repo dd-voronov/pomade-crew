@@ -61,7 +61,9 @@ export type FirstmateAgentOptions = {
   /** The durable inbox; the agent drains its own "firstmate" lane. */
   inbox: InboxStore;
   /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
-  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "release">;
+  restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
+  /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
+  servesCutAgain?: true;
   /**
    * The host's one clock (the ticker's): what the lane's drains read the
    * inbox's due rows and the coalescing window against. Absent reads
@@ -191,6 +193,10 @@ export type FirstmateAgentOptions = {
   /** Synchronous acceptance witness; applies to main input and card-thread turns alike. */
   onCaptainTurnAccepted?: () => void;
   correctionCase?: (request: CorrectionCaseRequest) => Promise<unknown>;
+  /** A conversation was ended for a new one: what still waited to be judged of its words goes with it. */
+  conversationEnded?: () => void;
+  /** A turn has ended and its records stand: what waited for them can go on. */
+  turnEnded?: () => void;
   /**
    * Hands the first mate's words to a live call as the reply beside message
    * `askId` (`Calls.say`); whether a spoken request took them. Late-bound:

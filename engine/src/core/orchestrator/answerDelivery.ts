@@ -1,5 +1,6 @@
-import { type Card, FIRSTMATE_CARD_META } from "@shared/cards";
+import { type Card, type CardAnswer, FIRSTMATE_CARD_META } from "@shared/cards";
 import { cardWordsMark, englishOf, type Said, said, saidMark } from "@shared/i18n/said";
+import { formatDateTime } from "@shared/i18n/format";
 import { cutText } from "@shared/textCut";
 import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
 import { escapeCardText } from "./cardText";
@@ -57,6 +58,10 @@ export type DeliveryFacts = {
   retryOf?: string;
   /** The readable receipt when the saved turn text also carries model-only detail. */
   receipt?: string;
+  /** When it came onto the notice, which holds several messages (`noticeOf`). */
+  noticeAt?: number;
+  /** The captain pressed Ask again for it, and it was not sent again yet. */
+  askAgainOwed?: true;
 };
 
 /** An entry as the recorder takes it: the check stamps `at`. */
@@ -109,7 +114,7 @@ function entryOf(value: unknown): DeliveryEntry | undefined {
 export function parseDeliveryFacts(json: string | null | undefined): DeliveryFacts {
   if (!json) return { entries: [] };
   try {
-    const parsed = JSON.parse(json) as { entries?: unknown; retryOf?: unknown; receipt?: unknown };
+    const parsed = JSON.parse(json) as Partial<Record<keyof DeliveryFacts, unknown>>;
     const entries = Array.isArray(parsed.entries)
       ? parsed.entries.flatMap((value) => entryOf(value) ?? [])
       : [];
@@ -117,6 +122,8 @@ export function parseDeliveryFacts(json: string | null | undefined): DeliveryFac
       entries,
       ...(typeof parsed.retryOf === "string" ? { retryOf: parsed.retryOf } : {}),
       ...(typeof parsed.receipt === "string" ? { receipt: parsed.receipt } : {}),
+      ...(typeof parsed.noticeAt === "number" ? { noticeAt: parsed.noticeAt } : {}),
+      ...(parsed.askAgainOwed === true ? { askAgainOwed: true as const } : {}),
     };
   } catch {
     return { entries: [] };
@@ -226,9 +233,25 @@ export function noticeCardId(askId: string): string {
   return `${NOTICE_CARD_PREFIX}${askId}`;
 }
 
-export function noticeAskId(cardId: string): string | undefined {
-  if (!cardId.startsWith(NOTICE_CARD_PREFIX)) return undefined;
-  return cardId.slice(NOTICE_CARD_PREFIX.length);
+const ASK_AGAIN = "ask-again";
+
+/** The messages a notice holds, oldest first, which its Ask again names; undefined for any other card. */
+export function noticeAskIds(card: Pick<Card, "id" | "actions">): string[] | undefined {
+  if (!card.id.startsWith(NOTICE_CARD_PREFIX)) return undefined;
+  const effect = card.actions.find((action) => action.id === ASK_AGAIN)?.effect;
+  const named = effect?.kind === "host" ? effect.arg : undefined;
+  return (named ?? card.id.slice(NOTICE_CARD_PREFIX.length)).split(",");
+}
+
+/** The question of a notice with several messages: which of them are sent again. */
+export const NOTICE_FIELD = "messages";
+
+/** Of the messages an Ask again names, those the captain ticked; one alone has no tick. */
+export function askedAgain(arg: string, answers: readonly CardAnswer[] = []): string[] {
+  const ids = arg.split(",");
+  if (ids.length === 1) return ids;
+  const ticked = answers.find((answer) => answer.name === NOTICE_FIELD)?.values ?? [];
+  return ids.filter((id) => ticked.includes(id));
 }
 
 /** How much of the captain's message the notice and the wake quote. */
@@ -307,7 +330,7 @@ export function noticeCard(
     ].join(""),
     actions: [
       {
-        id: "ask-again",
+        id: ASK_AGAIN,
         label: englishOf(NOTICE_SAID.askAgain),
         variant: "primary",
         default: true,
@@ -315,5 +338,65 @@ export function noticeCard(
       },
       { id: "leave-it", label: englishOf(NOTICE_SAID.leaveIt) },
     ],
+  };
+}
+
+/** One message on the notice. */
+export type NoticeMessage = {
+  askId: string;
+  text: string;
+  entries: readonly DeliveryEntry[];
+  seen: NoticeSeen;
+};
+
+/** How much of each message a notice with several quotes. */
+const ROW_CHARS = 120;
+
+/**
+ * The first mate's one notice: the message alone as `noticeCard` draws it,
+ * or several as rows with a tick, oldest first. One press then settles them
+ * all: Ask again sends the ticked ones and leaves the rest.
+ * i18n-exempt: Crew's own words, which are English
+ */
+export function noticeOf(
+  cardId: string,
+  messages: readonly NoticeMessage[],
+): ReturnType<typeof noticeCard> {
+  const [first] = messages;
+  if (!first) throw new Error("A notice needs a message.");
+  const alone = noticeCard(first.askId, first.text, first.entries, first.seen);
+  if (messages.length === 1) return { ...alone, id: cardId };
+  const rows = messages.map(({ askId, text, seen }) => {
+    const flat = text.replace(/\s+/g, " ").trim();
+    const short = flat.length <= ROW_CHARS ? flat : `${cutText(flat, ROW_CHARS - 1)}…`;
+    const sent = formatDateTime(seen.at, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return `<label><input type="checkbox" name="${NOTICE_FIELD}" value="${escapeCardText(askId)}" checked required> ${escapeCardText(short)}<br><small>${escapeCardText(sent)}</small></label>`;
+  });
+  return {
+    ...alone,
+    id: cardId,
+    title: `Your first mate may have missed ${messages.length} messages`,
+    body: [
+      `<fieldset><legend>Which ones should be asked again?</legend>${rows.join("")}</fieldset>`,
+      "<p>Ask again sends each ticked one once more as a new message and leaves the others. Leave it leaves them all.</p>",
+      cardWordsMark([NOTICE_SAID.askAgain, NOTICE_SAID.leaveIt]),
+    ].join(""),
+    actions: alone.actions.map((action) =>
+      action.id === ASK_AGAIN
+        ? {
+            ...action,
+            effect: {
+              kind: "host" as const,
+              op: "ask-again" as const,
+              arg: messages.map(({ askId }) => askId).join(","),
+            },
+          }
+        : action,
+    ),
   };
 }

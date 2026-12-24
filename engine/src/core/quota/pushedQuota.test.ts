@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { openInMemoryDatabase } from "../storage/db";
 import { effectiveFromProvider } from "./catalog";
 import {
+  limitUsed,
   PUSHED_STALE_AFTER_MS,
   PushedQuotaStore,
   pushedCredits,
@@ -336,5 +337,30 @@ describe("extra usage a session pushed (INF-4104 piece 1)", () => {
     // A row that is not a reading is left as it stands.
     const unread = { ...sensed, status: "unavailable" as const, credits: undefined };
     expect(withPushedCredits(unread, [onExtra], NOW)).toBe(unread);
+  });
+});
+
+describe("how far the nearest limit is used", () => {
+  const reading = { windowId: "five_hour", at: NOW };
+
+  it("is the most used window's share, and all of one the provider refused", () => {
+    const later = { resetsAt: NOW + 1 };
+    expect(limitUsed([], NOW)).toBe(0);
+    expect(
+      limitUsed(
+        [
+          { ...reading, ...later, utilization: 0.4 },
+          { ...reading, ...later, windowId: "seven_day", utilization: 0.92 },
+        ],
+        NOW,
+      ),
+    ).toBe(0.92);
+    expect(limitUsed([{ ...reading, ...later, status: "rejected" }], NOW)).toBe(1);
+  });
+
+  it("counts no window that has reset, and one without a reset only while it is current", () => {
+    expect(limitUsed([{ ...reading, utilization: 1, resetsAt: NOW }], NOW)).toBe(0);
+    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS - 1)).toBe(0.9);
+    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS)).toBe(0);
   });
 });

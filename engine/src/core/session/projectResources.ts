@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { GivenPiece } from "./given";
+import { hostResources } from "./hostResources";
 
 /**
  * A working copy's own instructions and skills, which every crewmate's
@@ -22,9 +24,16 @@ export const PROJECT_INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
 /** The folders a working copy keeps its skills in, the first one holding a name winning. */
 export const PROJECT_SKILL_DIRS = [join(".claude", "skills"), join(".agents", "skills")] as const;
 
-export type ProjectInstructions = { path: string; content: string };
+/** `pieces`: the parts `content` is made of, where more than one file is behind it. */
+export type ProjectInstructions = {
+  path: string;
+  content: string;
+  pieces?: readonly GivenPiece[];
+};
 
 export function projectInstructions(cwd: string): ProjectInstructions | undefined {
+  const host = hostResources();
+  if (host) return host.instructions(cwd);
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const path = join(cwd, name);
     try {
@@ -47,8 +56,9 @@ export type SkillPlace = { cwd: string; noRepositorySkills?: true };
 
 /** The working copy's skill folders, in the order a name is decided; none under the policy. */
 export function projectSkillRoots(place: SkillPlace): string[] {
-  if (place.noRepositorySkills) return [];
-  return PROJECT_SKILL_DIRS.map((dir) => join(place.cwd, dir));
+  const host = hostResources()?.skillRoots ?? [];
+  if (place.noRepositorySkills) return [...host];
+  return [...host, ...PROJECT_SKILL_DIRS.map((dir) => join(place.cwd, dir))];
 }
 
 /**

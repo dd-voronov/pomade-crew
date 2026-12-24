@@ -50,6 +50,7 @@ import { SECRETS_FROM_A_VIEW } from "../secrets/fromAWindow";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import { checklistApprovesNothing, StaleValidationDecisionError } from "../tasks/liveValidation";
 import { TaskService } from "../tasks/taskService";
+import { askedAgain, noticeAskIds } from "./answerDelivery";
 import { answerTaskChoice } from "./answerTaskResponse";
 import { cardClickHolds } from "./automaticChoice";
 import { carriedText, type WakeChoice } from "./captainWakes";
@@ -101,6 +102,7 @@ export class CardChoiceUnavailableError extends Error {
       | "merge-behind"
       | "merge-redrawn"
       | "nothing-ticked"
+      | "no-message-ticked"
       | "click-only" = "not-ready",
     behind?: MergeBehind,
   ) {
@@ -114,13 +116,15 @@ export class CardChoiceUnavailableError extends Error {
               "This choice stays the captain's own click on the screen, even after a spoken yes."
             : reason === "nothing-ticked"
               ? "Tick at least one check to accept it, or choose another option."
-              : reason === "action-changed"
-                ? "This action changed or still waits for other work. Read its current card before confirming."
-                : reason === "undeclared"
-                  ? "This choice is not offered on this card. Choose one of its available options."
-                  : reason === "task-closed"
-                    ? "This choice is not available. Its task is no longer open."
-                    : "This choice is not ready. Wait for the card to return.",
+              : reason === "no-message-ticked"
+                ? "Tick at least one message to ask again, or choose Leave it."
+                : reason === "action-changed"
+                  ? "This action changed or still waits for other work. Read its current card before confirming."
+                  : reason === "undeclared"
+                    ? "This choice is not offered on this card. Choose one of its available options."
+                    : reason === "task-closed"
+                      ? "This choice is not available. Its task is no longer open."
+                      : "This choice is not ready. Wait for the card to return.",
     );
   }
 }
@@ -615,6 +619,19 @@ export class CardActions {
       chosen.effect.op === "secrets-decision"
         ? secretRowsProblem(answers, chosen.effect.arg)
         : undefined;
+    // The first mate's notice (`answerDelivery.ts`, `noticeOf`): a press settles every message on it, so one on an
+    // older offer, which did not show them all, is refused.
+    const onNotice = noticeAskIds(card);
+    if (onNotice && submission !== undefined) {
+      const gesture = gestureSchema.safeParse(submission);
+      if (!gesture.success || gesture.data.remounted || gesture.data.offerId !== card.offerId)
+        throw new CardChoiceUnavailableError("action-changed");
+    }
+    const sentAgain =
+      onNotice && chosen.effect?.kind === "host" && chosen.effect.op === "ask-again"
+        ? askedAgain(chosen.effect.arg ?? "", answers)
+        : undefined;
+    if (sentAgain?.length === 0) throw new CardChoiceUnavailableError("no-message-ticked");
     if (rows === "nothing-ticked") throw new CardChoiceUnavailableError("nothing-ticked");
     if (rows) unreadable.push(...rows.unreadable);
     if (unreadable.length > 0)
@@ -973,6 +990,7 @@ export class CardActions {
         evidence,
         () => {
           if (chosen.until) this.core.cards.putOffs.keep(card, actionId, chosen.until);
+          if (sentAgain) this.core.options.tasks.capture.oweAskAgain(sentAgain);
           // The captain's click on a merge card of the task's own change is
           // their last act there, which a returning merge card names
           // (INF-5035, `sinceSeen.ts`), with or without a sighting before it.
@@ -1329,6 +1347,9 @@ export class CardActions {
       return {};
     }
     if (cardId.startsWith(FIRSTMATE_CARD_PREFIX)) {
+      const hostSaid = captains
+        ? this.core.options.cardChoices?.chosen(chosen.id, card.body)
+        : undefined;
       const wake: TypedWake = {
         facts: {
           kind: "card-choice",
@@ -1343,6 +1364,7 @@ export class CardActions {
           ...(declinesStep && card.taskId
             ? { declinedStep: { waiting: this.waitingSteps(card.taskId) } }
             : {}),
+          ...(hostSaid ? { hostSaid } : {}),
           // A choice the captain's own command made says so (INF-3898 piece 2).
           ...(captains ? throughFact() : {}),
           ...(captains ? this.captainPlace() : {}),

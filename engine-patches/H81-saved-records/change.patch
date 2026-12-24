@@ -1,0 +1,271 @@
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index f11c0b1427d446dda053dc6d4586647ed3828fd9..9085d02568e93ead33938e5aba54d36b8b2e4f18 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -14,6 +14,7 @@ import { crewModels } from "./models";
+ import { crewPages } from "./browserPages";
+ import { crewPolicy } from "./policy";
+ import { readyProcess } from "./process";
++import { crewRecords } from "./records";
+ 
+ export { openLogin } from "./login";
+ 
+@@ -99,6 +100,7 @@ export const startEngine: StartEngine = async ({
+     if (channel === "inf:models:changed") own.run(() => choice?.look());
+   });
+   const sessions = agentSessions(services);
++  const records = crewRecords(services);
+   const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
+   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
+   return {
+@@ -126,6 +128,12 @@ export const startEngine: StartEngine = async ({
+       closed: (limit) => own.run(() => closed.closed(limit)),
+       whole: (id) => own.run(() => closed.whole(id)),
+     },
++    records: {
++      tasks: () => own.run(() => records.tasks()),
++      task: (id) => own.run(() => records.task(id)),
++      cards: () => own.run(() => records.cards()),
++      onChange: (hear) => own.run(() => records.onChange(hear)),
++    },
+     ask: (request, args) =>
+       own.run(async () => dispatch(request as Parameters<typeof dispatch>[0], args as never)),
+     onNews: (hear) => events.subscribe((channel, payload) => hear(channel, payload)),
+diff --git a/src/crewHost/records.test.ts b/src/crewHost/records.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c37e97ac0b9bfc439063a9a8a6d1dfdf373a35a
+--- /dev/null
++++ b/src/crewHost/records.test.ts
+@@ -0,0 +1,111 @@
++import { CardStore } from "@core/storage/cardStore";
++import { seedTask } from "@core/tasks/seedTask";
++import { TaskService } from "@core/tasks/taskService";
++import { seedProject } from "@core/workspace/seedProject";
++import { describe, expect, it } from "vitest";
++import { freshDatabase } from "../../tests/helpers/database";
++import { crewRecords } from "./records";
++
++function world() {
++  const db = freshDatabase();
++  seedProject(db, { id: "r1", name: "shop", path: "/work/shop", delivery: "direct-pr", addedAt: 1 });
++  const tasks = new TaskService({
++    db,
++    repos: { get: () => ({ delivery: "direct-pr" as const }) },
++    strict: true,
++  });
++  return { db, tasks, records: crewRecords({ tasks, recordDatabase: db }) };
++}
++const intent = { goal: "A flat fee", userWords: "one price for all please" };
++
++describe("the records of the crew's work for its files", () => {
++  it("gives a task whole: what was asked, how it goes, its sessions and what happened", () => {
++    const { tasks, records } = world();
++    seedTask(tasks, { id: "aaaaaaaa", title: "First", repoId: "r1", status: "queued" });
++    seedTask(tasks, {
++      id: "bbbbbbbb",
++      title: "Shipping fee",
++      prompt: "The brief.",
++      repoId: "r1",
++      status: "running",
++      intent,
++      difficulty: "medium",
++      model: { provider: "anthropic", id: "claude-sonnet-5" },
++      repoDir: "/work/shop",
++      worktreeDir: "/copies/b",
++      branch: "crew/fee",
++      blockedBy: ["aaaaaaaa"],
++      outcome: "It is in.",
++    });
++    for (const file of ["s-1", "s-2"])
++      tasks.turns.setSessionFile("bbbbbbbb", file, {
++        file,
++        computer: null,
++        device_id: null,
++        provider: "anthropic",
++        model: null,
++        account_id: null,
++        began: "start",
++      });
++    expect(records.tasks()).toEqual(expect.arrayContaining(["aaaaaaaa", "bbbbbbbb"]));
++    const task = records.task("bbbbbbbb");
++    expect(task).toMatchObject({
++      ...intent,
++      title: "Shipping fee",
++      prompt: "The brief.",
++      project: "r1",
++      status: "active",
++      level: "medium",
++      model: expect.stringContaining("claude-sonnet-5"),
++      delivery: "direct-pr",
++      worktreeDir: "/copies/b",
++      branch: "crew/fee",
++      waitsOn: ["aaaaaaaa"],
++      sessions: ["s-1", "s-2"],
++    });
++    expect(task?.events.map(({ kind }) => kind)).toEqual(
++      expect.arrayContaining(["created", "dispatched", "report"]),
++    );
++    expect(task).not.toHaveProperty("closedAt");
++    tasks.close("bbbbbbbb", { status: "done", reason: "settled", actor: "host" });
++    expect(records.task("bbbbbbbb")).toMatchObject({ status: "done", closedAt: expect.any(Number) });
++  });
++
++  it("gives no question of the captain's, and nothing for a task that is not there", () => {
++    const { tasks, records } = world();
++    seedTask(tasks, { id: "cccccccc", title: "Why?", status: "queued", kind: "question" });
++    expect(records.task("cccccccc")).toBeUndefined();
++    expect(records.task("dddddddd")).toBeUndefined();
++  });
++
++  it("names every card, with when it closed", () => {
++    const { db, records } = world();
++    const cards = new CardStore(db);
++    const card = { author: "crewmate", priority: 30, title: "Fee?", meta: "", body: "", actions: [], status: "ready", createdAt: 1 } as const;
++    cards.upsert({ ...card, id: "card-b-1", taskId: "bbbbbbbb", actions: [] });
++    cards.upsert({ ...card, id: "card-fm-2", author: "firstmate", actions: [] });
++    cards.resolve("card-fm-2", "ok");
++    expect(records.cards()).toEqual(
++      expect.arrayContaining([
++        { id: "card-b-1", task: "bbbbbbbb" },
++        { id: "card-fm-2", closedAt: expect.any(Number) },
++      ]),
++    );
++  });
++
++  it("tells of each change once it is saved, and of a task that is gone", () => {
++    const { tasks, records } = world();
++    const heard: unknown[] = [];
++    const end = records.onChange((change) =>
++      heard.push({ ...change, there: change.tasks.map((id) => records.task(id) !== undefined) }),
++    );
++    seedTask(tasks, { id: "aaaaaaaa", title: "First", repoId: "r1", status: "queued" });
++    expect(heard.at(-1)).toEqual({ tasks: ["aaaaaaaa"], removed: [], all: false, there: [true] });
++    tasks.archive.discardFailedSpawn("aaaaaaaa");
++    expect(heard.at(-1)).toMatchObject({ tasks: [], removed: ["aaaaaaaa"] });
++    end();
++    const before = heard.length;
++    seedTask(tasks, { id: "bbbbbbbb", title: "Second", repoId: "r1", status: "queued" });
++    expect(heard).toHaveLength(before);
++  });
++});
+diff --git a/src/crewHost/records.ts b/src/crewHost/records.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..64fc38d11284d4740aa019537c1c679d7a2bb230
+--- /dev/null
++++ b/src/crewHost/records.ts
+@@ -0,0 +1,100 @@
++import type { Core } from "@core/index";
++import { prepared } from "@core/storage/statements";
++import type { TaskRecord } from "@core/storage/taskRecords";
++import { TaskSessionStore } from "@core/storage/taskSessionStore";
++import { reasoningSchema } from "@shared/reasoning";
++import type { EngineRecords, EngineTaskRecord } from "../../../src/engine/contract";
++
++/** The core's empty text for a field that is not set. */
++const orNone = (text: string | null | undefined): string | undefined => text || undefined;
++
++/** A record's fields that have a value. */
++function set<Fields extends object>(fields: Fields): { [Name in keyof Fields]?: NonNullable<Fields[Name]> } {
++  return Object.fromEntries(
++    Object.entries(fields).filter(([, value]) => value !== undefined && value !== null),
++  ) as { [Name in keyof Fields]?: NonNullable<Fields[Name]> };
++}
++
++/** Each task and card as the host writes it into files, read from the saved record; and word of each change once it is saved. */
++export function crewRecords({
++  tasks,
++  recordDatabase,
++}: Pick<Core["services"], "tasks" | "recordDatabase">): EngineRecords {
++  const sessions = new TaskSessionStore(recordDatabase);
++
++  const whole = (record: TaskRecord): EngineTaskRecord => {
++    const { id, delivery } = record;
++    const policies = tasks.policiesOf(record);
++    const events = tasks.timeline(id);
++    const to = tasks.graph.linksTo(id);
++    const from = tasks.graph.linksFrom(id);
++    const effort = reasoningSchema.safeParse(
++      events.findLast(({ kind }) => kind === "dispatched")?.data?.reasoning,
++    );
++    return {
++      id,
++      key: record.key,
++      seq: record.seq,
++      title: record.title,
++      goal: record.goal ?? record.intent?.goal ?? "",
++      userWords: record.intent?.userWords ?? "",
++      prompt: record.prompt,
++      status: record.status,
++      startsByItself: record.startPolicy === "when-ready",
++      rigor: policies?.rigor.value ?? "standard",
++      delivery: policies?.delivery.value ?? "local-only",
++      createdAt: record.createdAt,
++      updatedAt: record.updatedAt,
++      ...set({
++        shortTitle: orNone(record.shortTitle),
++        constraints: record.intent?.constraints,
++        deliveryNote: record.intent?.deliveryNote,
++        project: orNone(record.repoId),
++        level: record.difficulty,
++        model: orNone(record.model),
++        effort: effort.success ? effort.data.level : undefined,
++        repoDir: orNone(record.repoDir),
++        worktreeDir: orNone(record.worktreeDir),
++        branch: orNone(record.branch),
++        testPath: orNone(record.testPath),
++        pullRequest:
++          delivery?.prNumber !== undefined && delivery.prUrl
++            ? { number: delivery.prNumber, url: delivery.prUrl }
++            : undefined,
++        startedAt: record.startedAt,
++        closedAt: record.closedAt,
++        discoveredFrom: from.find(({ type }) => type === "discovered-from")?.toId,
++        replacedBy: from.find(({ type }) => type === "replaced-by")?.toId,
++      }),
++      waitsOn: to.filter(({ type }) => type === "blocks").map(({ fromId }) => fromId),
++      relatedTo: [
++        ...to.filter(({ type }) => type === "related").map(({ fromId }) => fromId),
++        ...from.filter(({ type }) => type === "related").map(({ toId }) => toId),
++      ],
++      sessions: sessions.list(id).map(({ conversation }) => conversation),
++      events: events.map(({ at, actor, kind, text, data }) => ({ at, actor, kind, text, data })),
++    };
++  };
++
++  return {
++    tasks: () => [...tasks.statuses().keys()],
++    task(id) {
++      const record = tasks.get(id);
++      // The captain's questions and the core's own steps are rows of the same table.
++      return record?.kind === "work" ? whole(record) : undefined;
++    },
++    cards: () =>
++      (
++        prepared(
++          recordDatabase,
++          "SELECT id, task_id AS task, resolved_at AS at, ended_json IS NOT NULL AS ended FROM cards",
++        ).all() as { id: string; task: string | null; at: number | null; ended: number }[]
++      ).map(({ id, task, at, ended }) => ({
++        id,
++        ...(task === null ? {} : { task }),
++        ...(at === null || ended ? {} : { closedAt: at }),
++      })),
++    onChange: (hear) =>
++      tasks.onChange(({ taskIds, removed, reset }) => hear({ tasks: taskIds, removed, all: reset })),
++  };
++}
+diff --git a/tests/helpers/statementWalks.ts b/tests/helpers/statementWalks.ts
+index 9a79207764c35e9682bc4152870a124f5d744cd4..68883c4d3bb6c7ae5cdc529ed5e524265f79638f 100644
+--- a/tests/helpers/statementWalks.ts
++++ b/tests/helpers/statementWalks.ts
+@@ -309,6 +309,10 @@ export const WALKS: Record<string, { walks: string[]; reason: string }> = {
+     walks: ["SCAN task_sessions", "USE TEMP B-TREE FOR ORDER BY"],
+     reason: "every session is what the host reports (crewHost/agentSessions.ts); one short row per session",
+   },
++  "SELECT id, task_id AS task, resolved_at AS at, ended_json IS NOT NULL AS ended FROM cards": {
++    walks: ["SCAN cards"],
++    reason: "the host keeps a file of every card (crewHost/records.ts); three short columns of each",
++  },
+   "SELECT 1 FROM repos WHERE kind != 'personal' LIMIT 1": {
+     walks: ["SCAN repos"],
+     reason:

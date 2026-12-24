@@ -42,6 +42,9 @@ import { updatePauseLine } from "./crewUpdates";
 import { closeOnReport } from "./folderProjectWork";
 import { HeldWords } from "./heldWords";
 import { JOB_BOUND_MS } from "./idleLadder";
+import { frame } from "../session/given";
+import type { Told } from "../session/givenRecord";
+import { servedPieces } from "../tasks/briefReceipt";
 import { type BriefPart, briefText } from "./intentBrief";
 import { checkBackAsk, checkBackAskOnce } from "./jobWakes";
 import { outageFailedWake } from "./outageWakes";
@@ -51,6 +54,7 @@ import {
   composePrompt,
   computersNoteFor,
   directionsFor,
+  type ServedDirections,
   timeZoneNoteFor,
 } from "./promptContext";
 import { closingWords } from "./readerData";
@@ -195,6 +199,27 @@ export class CrewTurns {
     await this.runTurn(task, briefText(brief), inboxIds, images);
   }
 
+  /** The brief a prompt serves, in its parts: with the lane's row that carries it, or in the words that open a new conversation. */
+  private briefTold(
+    taskId: string,
+    lane: string,
+    rows: readonly number[],
+    leading: readonly InboxRow[],
+  ): Told[] {
+    const { tasks } = this.core.options;
+    const receipt = tasks.briefReceipt(taskId);
+    if (!receipt) return [];
+    const restart = leading.find((row) => row.facts?.kind === "conversation-restart")?.facts;
+    const again = restart?.kind === "conversation-restart" ? restart.brief : undefined;
+    const row = receipt.data?.row;
+    if (again === undefined && !(typeof row === "number" && rows.includes(row))) return [];
+    const served = tasks.servedBrief(receipt);
+    const pieces = servedPieces(again ?? served, receipt.data);
+    // The words before it, such as those for a turn cut short, are the app's.
+    const before = again === undefined && lane.endsWith(served) ? lane.slice(0, -served.length) : "";
+    return [{ section: "brief", pieces: before ? [frame(before), ...pieces] : pieces }];
+  }
+
   /**
    * The note a turn opens with when the last turn called report and then
    * stopped before it ended clean (INF-3165, docs/inbox.md "A report a
@@ -270,7 +295,7 @@ export class CrewTurns {
       ({ text: laneText, images: laneImages } = laneOf(options.rows));
     const foldsHeard = this.core.facts.foldsHeard(task.id);
     const compose = (
-      directions?: string,
+      directions?: ServedDirections,
       computers?: string,
       timeZone?: string,
       assignment?: string,
@@ -317,7 +342,7 @@ export class CrewTurns {
       // A limit saved while the review refreshed counts too: nothing is handed over yet.
       if (boundLeftOut(this.core, task.id, task.accountId)) throw new UseOnRefusal(task.id);
       task.servedAssignment = assignment;
-      let { served, lane, pending } = compose(directions, computers, timeZone, assignment);
+      let { served, lane, told, pending } = compose(directions, computers, timeZone, assignment);
       // The rows it delivers name the turn, so a conversation on another
       // computer starts it once however often it is asked.
       let order = laneOrder(ids);
@@ -335,19 +360,21 @@ export class CrewTurns {
         laneIds = laneIds.filter((id) => id !== left.id);
         ids = ids.filter((id) => id !== left.id);
         ({ text: laneText, images: laneImages } = laneOf(rows));
-        ({ served, lane, pending } = compose(directions, computers, timeZone, assignment));
+        ({ served, lane, told, pending } = compose(directions, computers, timeZone, assignment));
         order = laneOrder(ids);
       }
       // This computer is being updated: the turn never reaches its model,
       // and its rows go again once the update is over (`saveForUpdate`).
-      if (this.core.updates.heldForUpdate(task.id)) {
-        if (!task.turn.pause) task.turn.hold({});
+      // Nor does one the captain paused or stopped while it was prepared (`CaptainHalts`).
+      const halted = this.core.facts.ownerHold(task.id) !== undefined;
+      if (halted || this.core.updates.heldForUpdate(task.id)) {
+        if (!task.turn.pause) task.turn.hold(halted ? { halted } : {});
         throw new StoppedBeforeStartError();
       }
       // Held once the session reads this input (`heardDirections`).
       const conversation = task.session?.sessionId;
       if (directions && conversation)
-        task.directions = handedDirections(conversation, directions, served);
+        task.directions = handedDirections(conversation, directions.block, served);
       if (computers && conversation)
         task.heldComputers = handedDirections(conversation, computers, served);
       if (timeZone && conversation)
@@ -370,6 +397,8 @@ export class CrewTurns {
       const taken = () => this.noteKeptGuidance(task.id, ids, options.announce === true);
       const readsLater = task.session?.answersPrompts === true;
       if (!readsLater) taken();
+      const brief = this.briefTold(task.id, laneText, ids, leading);
+      task.session?.givenKept?.toldWhenRead(served, [...brief, ...told]);
       this.core.steer.handPrompt(
         task,
         ids,
@@ -743,6 +772,7 @@ export class CrewTurns {
     this.beginTurn(task, inboxIds, true);
     // Its computer is being updated: the turn it began there stops too.
     this.core.updates.turnBegan(task);
+    this.core.halts.turnBegan(task);
   }
 
   /**
@@ -1302,6 +1332,8 @@ export class CrewTurns {
     } else if (paused?.cost && !report) {
       // Its cost limit stopped it: the hold's card already asks the
       // captain, and the lane carries it on once they answer.
+    } else if (paused?.halted && !report) {
+      // The captain did it themselves, and its timeline says so.
     } else if (paused?.notOpen && !report) {
       // Its conversation did not open there again, or its computer waits for
       // its person's yes: the let-go, the wait for a model or the task's

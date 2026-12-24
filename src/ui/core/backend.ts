@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type AnswerAnswer,
   type AnswerRequest,
+  type CardLane,
+  type CardLeftOut,
   type CardList,
   type FileAnswer,
   type CardsChanged,
@@ -16,11 +18,15 @@ import {
   type CommentRequest,
   CARDS_CHANGED,
   type OpenAgentAnswer,
+  type OpenPageAnswer,
   type PictureAnswer,
   type ReadAnswer,
   type ReviewRequest,
 } from "../../cards/api";
 import { APP_ID } from "../../app";
+import { ENGINE_METHODS } from "../../engine/api";
+import { type PutBackAnswer, WORK_METHODS } from "../../engine/workApi";
+import { onBackendStart } from "./backendStarts";
 
 /** `silent`: the backend has not answered for a while; asking goes on. */
 export type Loaded<T> = { status: "loading" | "silent" } | { status: "ready"; value: T };
@@ -52,15 +58,27 @@ export const readPicture = (host: HostClient, projectId: string, cardId: string,
 export const findFile = (host: HostClient, projectId: string, cardId: string, link: number, at: number): Promise<FileAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.file, { projectId, cardId, link, at }) as Promise<FileAnswer>;
 
+export const openCardPage = (host: HostClient, projectId: string, cardId: string): Promise<OpenPageAnswer> => host.apps.call(APP_ID, CARD_METHODS.openPage, { projectId, cardId }) as Promise<OpenPageAnswer>;
+
 export const tellReview = (host: HostClient, { projectId, cardId, view, from, to, over }: ReviewRequest & { projectId: string }): Promise<unknown> =>
   host.apps.call(APP_ID, CARD_METHODS.review, { projectId, cardId, view, from, to, over });
+
+/** Sends on a session of Crew's own that waits for the Owner. */
+export const continueLane = (host: HostClient, { groupId, lane }: CardLane): Promise<unknown> => host.apps.call(APP_ID, ENGINE_METHODS.continue, { groupId, lane });
+
+/** Puts a copy of a private file back into a crewmate's work, or leaves it out again. Answers what the user has to know, or undefined. */
+export async function turnLeftOut(host: HostClient, { groupId, lane }: CardLane, { path, hash, back }: CardLeftOut): Promise<string | undefined> {
+  const said = (await host.apps.call(APP_ID, back ? WORK_METHODS.leaveOut : WORK_METHODS.putBack, { groupId, task: lane, files: [{ path, hash }] })) as PutBackAnswer;
+  if (said.files.length === 0) return "Nothing was changed. The files that are left out are no longer those the card showed.";
+  return said.told ? undefined : `Your choice is kept, but the crewmate could not be asked for a new version of this card. Its next one follows your choice.`;
+}
 
 export const openAgent = (host: HostClient, projectId: string, cardId: string): Promise<OpenAgentAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.openAgent, { projectId, cardId }, { timeoutMs: OPEN_AGENT_MS }) as Promise<OpenAgentAnswer>;
 
 /**
  * What `load` answers, read again after each change of cards `concerns` picks, each change of an agent's tab
- * `tabConcerns` picks, each of Crew's events in `also`, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
+ * `tabConcerns` picks, each of Crew's events in `also`, each start of the backend, and at `reload`. Another `load` starts from nothing, and an answer that comes after it is dropped. A read that fails keeps what was shown.
  */
 export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns: (change: CardsChanged) => boolean, tabConcerns?: (change: AgentTabChangedPayload) => boolean, also: readonly string[] = NO_EVENTS): { loaded: Loaded<T>; reload: () => void } {
   const [state, setState] = useState<{ load: () => Promise<T>; loaded: Loaded<T> }>();
@@ -101,6 +119,7 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
     };
 
     askNow.current = ask;
+    const starts = onBackendStart(host, ask);
     const subscriptions = [
       host.events.subscribe(`${APP_ID}:${CARDS_CHANGED}`, (payload) => {
         if (current && concerns(payload as CardsChanged)) ask();
@@ -119,13 +138,14 @@ export function useLoaded<T>(host: HostClient, load: () => Promise<T>, concerns:
       ),
     ];
     // The first read starts once changes are heard, so none falls between the two.
-    Promise.all(subscriptions).then(ask, (error: unknown) => {
+    Promise.all([starts.heard, ...subscriptions]).then(ask, (error: unknown) => {
       console.error("Crew: changes are not heard", error);
       ask();
     });
     return () => {
       current = false;
       clearTimeout(timer);
+      starts.off();
       for (const subscription of subscriptions) subscription.then((heard) => heard.close()).catch(() => undefined);
     };
   }, [host, load, concerns, tabConcerns, also]);

@@ -330,7 +330,11 @@ async function world(holder: Holder) {
     holder.kind === "access" ? accessVault(root) : await customHolder(holder.baseUrl);
   let hub: Answer = { kind: "reading", windows: [] };
   const runs: { at: number; end: () => void; answer?: Answer }[] = [];
-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+  const served = {
+    read: () => undefined,
+    models: () => undefined,
+    retryDeferred: async () => {},
+  } as never;
   const allowance = ownAllowance(
     { vault, served, readAccount: async () => {} },
     {

@@ -1,0 +1,10 @@
+[
+  {
+    "files": [
+      "src/core/tasks/taskTags.ts"
+    ],
+    "upstream": "has no tags; Settings or ${seatTool(\"app_change\")} project-tags adds them.`",
+    "crew": "has no tags, and Infinitary makes none.`",
+    "reason": "Crew has no tags."
+  }
+]

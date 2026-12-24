@@ -177,7 +177,7 @@ describe("Why this model over the eight real routing rows (INF-11730)", () => {
   });
 
   it("says a pinned model was pinned, with what the work still asked for", () => {
-    expect(drawn(row("INF-8132"))?.line).toBe("You pinned this model in Settings");
+    expect(drawn(row("INF-8132"))?.line).toBe("You pinned this model");
     expect(seen(drawn(row("INF-8132")))).toMatchObject({
       kind: { used: true, word: "Review" },
       level: { used: true, asked: "high", served: "high" },
@@ -252,10 +252,10 @@ describe("a decision saved today keeps each model's levels and outcome (INF-1173
   });
 
   it("counts the offered models a fix's level could never reach", () => {
-    const { why } = routed(MODEL_WHY_RECORDS.fixOneHard);
+    const { why } = routed(MODEL_WHY_RECORDS.fixOneNormal);
     expect(why).toMatchObject({
       kind: { used: true, word: "Fix" },
-      model: "The only model at Hard that could take it",
+      model: "The only model at Normal that could take it",
       others: [],
       unplaced: 4,
     });

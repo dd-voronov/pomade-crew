@@ -35,7 +35,11 @@ async function home(cost: { input?: number; output?: number } | null = PRICED) {
   const db = freshDatabase();
   const usage = new UsageStore(db);
   const root = scratchDir("budget-home-");
-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+  const served = {
+    read: () => undefined,
+    models: () => undefined,
+    retryDeferred: async () => {},
+  } as never;
   const allowance = ownAllowance(
     { vault: world.vault, served, readAccount: async () => {} },
     {
@@ -188,7 +192,11 @@ describe("a spending budget on one of two OpenRouter accounts", () => {
     const world = vault();
     const db = freshDatabase();
     const root = scratchDir("budget-openrouter-home-");
-    const served = { read: () => undefined, retryDeferred: async () => {} } as never;
+    const served = {
+      read: () => undefined,
+      models: () => undefined,
+      retryDeferred: async () => {},
+    } as never;
     const allowance = ownAllowance(
       { vault: world.vault, served, readAccount: async () => {} },
       {

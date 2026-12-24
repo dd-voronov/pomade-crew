@@ -566,11 +566,11 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
     "kind close with task (a task key; back when that task closes, merged or not)",
   "actions[].until.at": "date with at (an ISO time)",
   "actions[].until.integration":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].until.event":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].until.filter":
-    "event with integration, event and filter (any event an automation rule can wait for)",
+    "event with integration, event and filter (any event a hold can wait for)",
   "actions[].effect<merge>.after":
     "kind merge with after close (ends the task once nothing else is open) or continue",
   "actions[].effect<merge>.review": "review (check_change pull's id; omit for your current change)",
@@ -584,15 +584,11 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
     "confirm true only when the body already says there are unmerged commits or uncommitted edits",
   "actions[].effect<settle>.proceed_with_open":
     "proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it",
-  "actions[].effect<open>.target": "target settings|subscriptions|projects",
+  "actions[].effect<open>.target": "target projects",
   "actions[].effect<open>.sign_in":
-    "sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it",
+    "sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it",
   "actions[].effect<open>.folder":
     "folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project",
-  "actions[].effect<open>.section":
-    "section and item with target settings open one Settings row with its control ringed",
-  "actions[].effect<open>.item":
-    "section and item with target settings open one Settings row with its control ringed",
 };
 
 describe("what the Claude client serves the Firstmate equals the source (contract v4.13)", () => {

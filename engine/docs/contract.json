@@ -6347,6 +6347,12 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 16
+                  },
+                  "git": {
+                    "type": "boolean"
+                  },
+                  "isNew": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -48008,6 +48014,9 @@
               "session",
               "generation"
             ]
+          },
+          "file": {
+            "type": "string"
           }
         }
       }

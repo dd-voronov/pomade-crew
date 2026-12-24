@@ -18,6 +18,7 @@ import {
   recordCarefulRepair,
   requireRepairAttestation,
 } from "./carefulRepair";
+import type { ChangePublication } from "./changePublication";
 import type { ChangeChecks } from "./changeChecks";
 import {
   type ChangeContext,
@@ -140,6 +141,7 @@ export class CheckChangeTool {
     private readonly context: ChangeContext,
     private readonly checks: ChangeChecks,
     private readonly reviews: MergeReviews,
+    private readonly publication: Pick<ChangePublication, "sendRepair">,
   ) {
     this.options = context.options;
   }
@@ -272,6 +274,8 @@ export class CheckChangeTool {
       return this.declareOwnAbsence(taskId, input.absentChecks);
     }
     const { conflictRepair: declaredRepair, captainGuidance, ...checkInput } = input;
+    const unsent = await this.publication.sendRepair(taskId, declaredRepair !== undefined);
+    if (unsent) return unsent;
     let declared = "";
     // The captain's guidance is declared first: it may ride beside a repair.
     if (captainGuidance) {

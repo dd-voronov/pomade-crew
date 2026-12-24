@@ -39,6 +39,7 @@ import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
 import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
 import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
+import { heldForPlace } from "./crewPlaces";
 import type { TaskRuntime } from "./crewRuntime";
 import { CrewTurn } from "./crewTurn";
 import { handToFirstmate } from "./firstmateHandoff";
@@ -54,6 +55,8 @@ import {
 } from "./intentBrief";
 import { unnamedBackgroundWork } from "./jobWakes";
 import { lostComputer, lostStartLine, lostTwiceReason, type StartStep } from "./lostStarts";
+import { heldForLeaving } from "./leavingProjects";
+import { heldForOutside } from "./outsideWaits";
 import { namedModelDiffers, namedModelServed } from "./namedModel";
 import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
 import { heldForGo, keepAskedGo } from "./readyGo";
@@ -685,7 +688,7 @@ export class CrewStarts {
         this.core.options.accountlessServes?.(routedModel) !== true
       ) {
         throw new Error(
-          "No eligible account can serve the selected model now. Check your accounts and their allowance in Settings → Intelligence.",
+          "No eligible account can serve the selected model now. Check the account of Crew and its allowance.",
         );
       }
       if (accountId) task.accountId = accountId;
@@ -1230,6 +1233,8 @@ export class CrewStarts {
     // holds its merged work; it is checked again just before the crewmate
     // starts, since a start can wait while the record changes.
     if (!this.core.options.tasks.graph.tagStartable(record)) return;
+    // Nor while it waits for a task of another crew.
+    if (heldForOutside(this.core, record)) return;
     // A program runs in the host's runner, never on a model; a running one is left alone.
     if (record.shape?.program) {
       this.core.programs.run(taskId);
@@ -1290,6 +1295,8 @@ export class CrewStarts {
         options.ignoreAsk ||
         lost?.ignoreAsk === true ||
         record.shape?.placement_fallback_accepted === true;
+      // Nothing new starts in a project the host took from this crew.
+      if (heldForLeaving(this.core, record, options.requested !== undefined, ignoreAsk)) return;
       // Before Automatic reserves a computer for a part that cannot start.
       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
       // Nor for one whose source's work is still on its way home.
@@ -1476,6 +1483,8 @@ export class CrewStarts {
       const standing = this.core.options.tasks.get(taskId);
       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
       if (heldByFolderTask(this.core, record, ignoreAsk)) return;
+      // Last, since a place given is a crewmate that starts.
+      if (heldForPlace(this.core, record, this.captainStarts.has(taskId), ignoreAsk)) return;
       if (
         !this.core.options.tasks.starts.claimForDispatch(
           taskId,

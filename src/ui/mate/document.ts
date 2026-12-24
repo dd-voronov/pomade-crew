@@ -5,14 +5,6 @@ export type Block = { kind: "heading"; text: string } | { kind: "list"; ordered:
 const HEADING = /^#{1,6}\s+(.*?)\s*#*$/;
 const ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
 
-export type Run = { text: string; code: boolean };
-
-/** A text's runs: what stands between backticks is code. One without its pair is a letter like any other. */
-export function runsOf(text: string): Run[] {
-  // The parts at odd places are what the pattern took.
-  return text.split(/(`[^`]+`)/).flatMap((part, at) => (part === "" ? [] : [at % 2 === 1 ? { text: part.slice(1, -1), code: true } : { text: part, code: false }]));
-}
-
 export function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];
   let ended = true;

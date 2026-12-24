@@ -117,13 +117,14 @@ npm run engine:suite                     # all its tests, a part at a time; star
 npm run engine:suite -- --sum            # the numbers so far, and each failure
 npm run engine:suite -- --untouched      # the failed files once more, on Infinitary's own files
 npm run engine:build                     # dist/engine/ alone; npm run build includes it
-npm run engine:roundtrip                 # after a build: one change from words to merge, with a stand-in for the API
+npm run engine:roundtrip                 # after a build: three groups from words to a push and a merge, with a stand-in for the API;
+                                         # then an engine left alone for eight days (`-- trip`, `-- alone` for one of the two)
 ```
 
 `engine:take`, `engine:check`, `engine:patch` and `engine:refit` read a checkout of Infinitary beside this repo, or the one
-`--repo` names. The type check, the tests, the build and the round trip wait for each other and need no more than 8 GB of swap in use.
+`--repo` names. The type check, the tests, the build and the round trip wait for each other and need no more than 12 GB of swap in use.
 
-The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4337 by default); give a second checkout another base.
+The e2e serves on two ports from `CREW_E2E_PORT_BASE` (4347 by default); give a second checkout another base.
 
 ## License
 

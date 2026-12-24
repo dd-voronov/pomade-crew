@@ -302,4 +302,4 @@ The first mate's per-turn context block is built by Crew (`src/backend/mates/mat
 
 ## Exceptions
 
-Crew holds text differently from Infinitary in 65 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.
+Crew holds text differently from Infinitary in 67 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.

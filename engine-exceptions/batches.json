@@ -1,0 +1,10 @@
+[
+  {
+    "files": [
+      "src/shared/actions.ts"
+    ],
+    "upstream": " as soon as a change is approved; for one early batch, use project-batch-control's start-now instead; a held",
+    "crew": " as soon as a change is approved; a held",
+    "reason": "Crew merges each change by itself."
+  }
+]

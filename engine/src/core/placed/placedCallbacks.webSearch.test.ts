@@ -117,7 +117,7 @@ describe("the home's answers to a search run on a computer that runs work", () =
     expect(await ask("inf:work:web-search-service", { ...brave, service: "exa-key" })).toEqual({
       searched: false,
       sources: [],
-      failure: "it is off in Settings",
+      failure: "it is off",
     });
     choice.brave = false;
     expect(await ask("inf:work:web-search-service", brave)).toMatchObject({ searched: false });

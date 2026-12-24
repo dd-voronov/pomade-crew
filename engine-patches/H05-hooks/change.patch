@@ -1,0 +1,197 @@
+diff --git a/src/core/hooks/homeHooks.ts b/src/core/hooks/homeHooks.ts
+index 1c17dccc8e708de73ddcc113087e98e5f69e3ee2..07b46af5803c296699d24e25f57c7e1ae13bb191 100644
+--- a/src/core/hooks/homeHooks.ts
++++ b/src/core/hooks/homeHooks.ts
+@@ -31,8 +31,10 @@ import {
+   UNMANAGED,
+ } from "@shared/managedPolicy";
+ import type { ResolveClaudeSettings } from "../claude/claudeAccess";
++import { hostClaudeFolder } from "../claude/hostFolder";
+ import { keptCopyPath } from "./hookCommand";
+ import { type FoundHookFiles, findHooks, type HookProject } from "./hookSources";
++import { hostHookRuns } from "./hostHooks";
+ import { organizationRows, organizationRuns } from "./organizationHooks";
+ 
+ /**
+@@ -111,6 +113,8 @@ export class HomeHooks {
+    */
+   runsFor(projectId: string | null, policy: EffectivePolicy = NO_POLICY): HookRun[] {
+     const organization = organizationRuns(policy.hooks);
++    const host = hostClaudeFolder();
++    if (host !== undefined) return [...organization, ...hostHookRuns(host, this.options.home)];
+     const saved = this.options.saved.get();
+     if (!saved.enabled || policy.allowManagedHooksOnly) return organization;
+     return [
+diff --git a/src/core/hooks/hostHooks.test.ts b/src/core/hooks/hostHooks.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc6e887d8073aad5d40631162223f170ba319840
+--- /dev/null
++++ b/src/core/hooks/hostHooks.test.ts
+@@ -0,0 +1,81 @@
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import type { SavedHooks } from "@shared/hooks";
++import { afterEach, describe, expect, it } from "vitest";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { nameHostClaudeFolder } from "../claude/hostFolder";
++import { HomeHooks } from "./homeHooks";
++import { hostHookRuns } from "./hostHooks";
++
++describe("the hooks of the folder the host names", () => {
++  afterEach(() => nameHostClaudeFolder(undefined));
++  const settings = (hooks: unknown) => {
++    const folder = scratchDir("crew-host-hooks-");
++    writeFileSync(join(folder, "settings.json"), JSON.stringify({ hooks }));
++    return folder;
++  };
++  const command = (words: string, more = {}) => ({ type: "command", command: words, ...more });
++
++  it("are the only ones that run, as written, whatever was turned on before", () => {
++    const folder = settings({
++      PreToolUse: [{ matcher: "Bash", hooks: [command("node ~/check.js", { timeout: 5 })] }],
++    });
++    const approved = {
++      id: "project-1",
++      source: "project",
++      event: "PreToolUse",
++      matcher: "",
++      command: "true",
++      timeout: 60,
++      files: [],
++      parts: ["true"],
++      project: { id: "quizlab", name: "QuizLab" },
++      fingerprint: "x",
++    };
++    const hooks = new HomeHooks({
++      saved: {
++        get: () => ({ enabled: true, approved: [approved] }) as unknown as SavedHooks,
++        set: () => {},
++      },
++      copies: scratchDir("crew-host-copies-"),
++      home: "/Users/me",
++      projects: () => [],
++      now: () => 0,
++    });
++    expect(hooks.runsFor("quizlab").map(({ id }) => id)).toEqual(["project-1"]);
++    nameHostClaudeFolder(folder);
++    expect(hooks.runsFor("quizlab")).toEqual([
++      {
++        id: expect.any(String),
++        name: "node ~/check.js",
++        event: "PreToolUse",
++        matcher: "Bash",
++        timeout: 5,
++        parts: ["node ~/check.js"],
++        files: [],
++      },
++    ]);
++  });
++
++  it("leaves out one that cannot run, and says so once until the file changes", () => {
++    const said: string[] = [];
++    const note = (line: string) => void said.push(line);
++    const folder = settings({
++      Stop: [{ hooks: [command("true")] }],
++      PreToolUse: [{ matcher: "(", hooks: [command("true")] }, { hooks: [{ type: "prompt" }] }],
++      PostToolUse: [{ hooks: [command("echo done")] }],
++    });
++    const read = () => hostHookRuns(folder, "/Users/me", note).map(({ name }) => name);
++    expect(read()).toEqual(["echo done"]);
++    expect(read()).toEqual(["echo done"]);
++    expect(said).toHaveLength(1);
++    expect(said[0]).toContain("Stop is not a moment");
++    expect(said[0]).toContain("not a regular expression");
++    expect(said[0]).toContain("type prompt");
++    writeFileSync(join(folder, "settings.json"), "{");
++    expect(read()).toEqual([]);
++    expect(said[1]).toContain("it is not JSON");
++    expect(hostHookRuns(scratchDir("crew-host-none-"), "/Users/me", note)).toEqual([]);
++    expect(said).toHaveLength(2);
++  });
++});
+diff --git a/src/core/hooks/hostHooks.ts b/src/core/hooks/hostHooks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..04f2ca2c103d08f750606f9e0caa601f6a1eaa7c
+--- /dev/null
++++ b/src/core/hooks/hostHooks.ts
+@@ -0,0 +1,80 @@
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++import {
++  HOOK_COMMAND_MAX,
++  HOOK_EVENTS,
++  type HookRun,
++} from "@shared/hooks";
++import { readHooksKey } from "./hookSources";
++import { matcherReads } from "./hookWire";
++
++/** What was said of each settings file last, so that a file is not spoken of at every tool call. */
++const said = new Map<string, string>();
++
++/**
++ * The hooks of the Claude Code folder the host names (`claude/hostFolder.ts`):
++ * the `hooks` key of its `settings.json`, read at each tool call. That file is
++ * the person's own and outside every project, so its commands run as written,
++ * with no copy kept and nothing to turn on. One that cannot run is left out
++ * and named in the log.
++ */
++export function hostHookRuns(
++  folder: string,
++  home: string,
++  note: (line: string) => void = (line) => console.warn(line),
++): HookRun[] {
++  const file = join(folder, "settings.json");
++  const problems: string[] = [];
++  const runs = readHooksKey(hooksOf(file, problems), { source: "user", home }).flatMap(
++    ({ id, event, matcher, command, type, timeout, notRun }): HookRun[] => {
++      const known = (HOOK_EVENTS as readonly string[]).includes(event);
++      const problem = !known
++        ? `${event} is not a moment Crew runs hooks at`
++        : type !== "command"
++          ? `it is of the type ${type || "?"}, not a command`
++          : command === "" || notRun === "long-command"
++            ? `its command is empty or over ${HOOK_COMMAND_MAX} characters`
++            : matcherReads(matcher)
++              ? undefined
++              : "its matcher is not a regular expression";
++      if (problem !== undefined) {
++        problems.push(`a hook at ${event} does not run: ${problem}`);
++        return [];
++      }
++      return [
++        {
++          id,
++          name: command.length > 400 ? `${command.slice(0, 399)}…` : command,
++          event: event as HookRun["event"],
++          matcher,
++          timeout,
++          parts: [command],
++          files: [],
++        },
++      ];
++    },
++  );
++  const words = problems.join("; ");
++  if (words !== (said.get(file) ?? "")) {
++    said.set(file, words);
++    if (words) note(`[hooks] ${file}: ${words}`);
++  }
++  return runs;
++}
++
++function hooksOf(file: string, problems: string[]): unknown {
++  let text: string;
++  try {
++    text = readFileSync(file, "utf8");
++  } catch (caught) {
++    if ((caught as NodeJS.ErrnoException).code !== "ENOENT")
++      problems.push("it cannot be read, so its hooks do not run");
++    return undefined;
++  }
++  try {
++    return (JSON.parse(text) as { hooks?: unknown } | null)?.hooks;
++  } catch {
++    problems.push("it is not JSON, so its hooks do not run");
++    return undefined;
++  }
++}

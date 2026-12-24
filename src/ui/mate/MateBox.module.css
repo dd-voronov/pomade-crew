@@ -1,12 +1,7 @@
-.say,
-.cutOff {
+.say {
   flex: none;
   width: min(680px, calc(100% - 32px));
-  margin: 0 auto;
-}
-
-.say {
-  margin-bottom: 14px;
+  margin: 0 auto 14px;
 }
 
 .line {
@@ -60,25 +55,4 @@
 
 .box input::placeholder {
   color: var(--text-muted);
-}
-
-.cutOff {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 10px 10px 10px 14px;
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(var(--warning-soft), var(--warning-soft)), var(--panel-raised);
-}
-
-.cutOff > div {
-  flex: 1;
-}
-
-.cutOff small {
-  display: block;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
 }

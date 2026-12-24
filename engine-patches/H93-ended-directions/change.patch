@@ -1,0 +1,567 @@
+diff --git a/src/core/claude/claudeRollingSession.ts b/src/core/claude/claudeRollingSession.ts
+index e31fbdaa8b2e779b79754c29c538ccd331b6d32b..95c526eb049cd9dc1e4f8b98ab6887301854fa64 100644
+--- a/src/core/claude/claudeRollingSession.ts
++++ b/src/core/claude/claudeRollingSession.ts
+@@ -292,6 +292,7 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+       const [oldest] = this.telling.keys();
+       if (this.telling.size > TELLING_KEPT && oldest !== undefined) this.telling.delete(oldest);
+     },
++    directions: () => this.kept.directions(),
+     usage: async () => {
+       const connection = this.connection;
+       if (!connection || connection.closing) return undefined;
+diff --git a/src/core/knowledge/directions.ts b/src/core/knowledge/directions.ts
+index c740ff39ecf94648cfbc15052fc1a0ede0a715ff..a87c12e77a0f92f748c4ba1c84be251a40b4e0d9 100644
+--- a/src/core/knowledge/directions.ts
++++ b/src/core/knowledge/directions.ts
+@@ -25,6 +25,7 @@ import {
+ } from "./access";
+ import { pageOf } from "./browse";
+ import type { KnowledgeHandle } from "./knowledgeService";
++import type { HeldDirection } from "./endedDirections";
+ 
+ /**
+  * Standing directions (primitives/standing-directions.md): the captain's
+@@ -189,6 +190,11 @@ export class StandingDirections {
+     return renderDirections(this.standing(actor));
+   }
+ 
++  /** What `block` serves, for its conversation to keep; undefined when they cannot be told now. */
++  held(actor: KnowledgeActor): HeldDirection[] | undefined {
++    return this.standing(actor).map(({ id, text, scopeName }) => ({ id, text, scopeName }));
++  }
++
+   /** A paged browser view of the authoritative directions. */
+   page(args: KnowledgeDirectionsArgs): KnowledgeDirections {
+     return this.handle.browsing((store) => {
+diff --git a/src/core/knowledge/endedDirections.ts b/src/core/knowledge/endedDirections.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..79036eb5e1da6bd423412260051f0a5f7f2b1218
+--- /dev/null
++++ b/src/core/knowledge/endedDirections.ts
+@@ -0,0 +1,31 @@
++/** A standing direction as a conversation was told it last. */
++export type HeldDirection = { id: string; text: string; scopeName: string };
++
++/**
++ * What a conversation is told once of the directions it was told that hold no
++ * more. The list it gets with this shows only what holds now, while its older
++ * messages still have the old words, which a model goes on keeping to.
++ * Undefined when every one still holds, and for a conversation that was told none.
++ */
++export function endedDirections(
++  told: readonly HeldDirection[] | undefined,
++  now: readonly HeldDirection[] | undefined,
++): string | undefined {
++  if (!told || !now) return undefined;
++  const lines = told.flatMap((was) => {
++    // One written anew in the same words, for the same place or another, is no other direction.
++    const is = now.find(({ id }) => id === was.id) ?? now.find(({ text }) => text === was.text);
++    if (!is) return [`- taken back: ${JSON.stringify(was.text)}`];
++    if (is.text !== was.text)
++      return [`- changed: ${JSON.stringify(was.text)} is now ${JSON.stringify(is.text)}`];
++    return is.scopeName === was.scopeName
++      ? []
++      : [`- ${JSON.stringify(was.text)} was for ${was.scopeName} and is now for ${is.scopeName}`];
++  });
++  if (lines.length === 0) return undefined;
++  return [
++    // i18n-exempt: served to the first mate and crew, which stays English
++    "Standing directions you were told before have ended or changed. From now on their old words hold no more, wherever this conversation still has them, in a message, a card, a task or a summary: do not act on them and do not name them as a reason. The list after these lines is what holds.",
++    ...lines,
++  ].join("\n");
++}
+diff --git a/src/core/knowledge/fileDirections.agents.test.ts b/src/core/knowledge/fileDirections.agents.test.ts
+index 8c77223ee9f4a5eb82d93eaf6a1d2eca91e50e86..b5d0aadff7e7e183dfd12a27c5367211a2546b0d 100644
+--- a/src/core/knowledge/fileDirections.agents.test.ts
++++ b/src/core/knowledge/fileDirections.agents.test.ts
+@@ -3,6 +3,7 @@
+  * an engine (`src/backend/engine/directions.ts`), over real files, with a first
+  * mate and a crewmate at work.
+  */
++import { createHash } from "node:crypto";
+ import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+@@ -24,6 +25,8 @@ import {
+ } from "../../../tests/helpers/firstmateHarness";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
+ import { mergeQuestion } from "../decisions/mergeQuestion";
++import { GivenRecord, type Told } from "../session/givenRecord";
++import type { ModelSession } from "../session/session";
+ import { seedTask } from "../tasks/seedTask";
+ import type { HostDirections } from "./hostDirections";
+ import { KnowledgeService } from "./knowledgeService";
+@@ -57,6 +60,28 @@ function files(root = "quizlab") {
+   };
+ }
+ 
++/** Has a session keep what it was given in a file, as Claude's do; one opened again over the same file goes on with it. */
++function keepsGiven(session: ModelSession, transcript: string, readsAtOnce = false) {
++  const record = new GivenRecord(() => transcript, Date.now, () => {});
++  const whenRead = new Map<string, readonly Told[]>();
++  session.subscribe((event) => {
++    if (event.type === "input_read") record.told(whenRead.get(event.textSha256) ?? []);
++  });
++  Object.assign(session, {
++    givenKept: {
++      told: (told) => record.told(told),
++      toldWhenRead: (message, told) => {
++        // The crewmates' stand-in reads a message as it is handed it, and says nothing of it.
++        if (readsAtOnce) record.told(told);
++        else whenRead.set(createHash("sha256").update(message).digest("hex"), told);
++      },
++      directions: () => record.directions(),
++      usage: async () => undefined,
++    } satisfies ModelSession["givenKept"],
++  });
++}
++const ENDED = "their old words hold no more";
++
+ describe("a first mate over Crew's files", () => {
+   fakeClockEachTest();
+ 
+@@ -89,6 +114,48 @@ describe("a first mate over Crew's files", () => {
+     expect(await turn(mate, "and now?")).toContain("Keep questions very short.");
+   });
+ 
++  it("is told once that a direction it was told is gone or changed, also after a restart", async () => {
++    const at = files();
++    const transcript = join(at.workspace, "conversation.jsonl");
++    writeFileSync(at.path, "- Start two crewmates at most.\n- Keep questions short.\n");
++    const mate = setup({ directions: at.directions });
++    keepsGiven(mate.session, transcript);
++    expect(await turn(mate, "hello")).not.toContain(ENDED);
++
++    writeFileSync(at.path, "- Keep questions short.\n");
++    const told = await turn(mate, "start four");
++    expect(told).toContain(ENDED);
++    expect(told).toContain('- taken back: "Start two crewmates at most."');
++    expect(told.split("Start two crewmates at most.")).toHaveLength(2);
++    expect(await turn(mate, "and now?")).toBe("undefined");
++
++    // The conversation goes on after a restart, whose first context is whole again.
++    const again = setup({ directions: at.directions });
++    keepsGiven(again.session, transcript);
++    expect(await turn(again, "back again")).not.toContain(ENDED);
++
++    // Nor do they hold no more only because their file can't be read for a while.
++    chmodSync(at.path, 0);
++    expect(await turn(again, "still there?")).not.toContain(ENDED);
++    chmodSync(at.path, 0o600);
++    const { knowledge } = again;
++    const id = knowledge?.directions.standing({ kind: "firstmate", origin: "agent", canCreate: false })[0]?.id;
++    if (!id) throw new Error("no direction stands");
++    knowledge?.directions.change({ op: "revise", id, text: "Ask one question at a time.", reason: "r", heard: { from: "turn" } });
++    expect(await turn(again, "and now?")).toContain(
++      '- changed: "Keep questions short." is now "Ask one question at a time."',
++    );
++
++    writeFileSync(at.path, "");
++    const none = await turn(again, "and the rest?");
++    expect(none).toContain('- taken back: "Ask one question at a time."');
++    expect(none).toContain("No current standing directions.");
++
++    const fresh = setup({ directions: at.directions });
++    keepsGiven(fresh.session, join(at.workspace, "another.jsonl"));
++    expect(await turn(fresh, "good morning")).not.toContain(ENDED);
++  });
++
+   it("writes its own idea as a new line of the file", async () => {
+     const at = files();
+     const { knowledge } = setup({ silent: true, directions: at.directions });
+@@ -169,6 +236,7 @@ describe("a crewmate over Crew's files", () => {
+       "- Keep questions short.\n- Start small. [first mate only]\n- Test in Safari. [project: QuizLab]\n",
+     );
+     if (broken) chmodSync(at.path, 0);
++    keepsGiven(crewmate, join(at.workspace, "crewmate.jsonl"), true);
+     const { supervisor, repos } = crewSetup(crewmate, {
+       knowledge: (registry) =>
+         new KnowledgeService({
+@@ -181,25 +249,45 @@ describe("a crewmate over Crew's files", () => {
+         }),
+     });
+     const { repo } = await repos.setup({ kind: "adopt", path: dir, name: "quizlab" });
+-    await supervisor.intake.commission({
++    const { taskId } = await supervisor.intake.commission({
+       title: "Fix smoke",
+       intent: intentOf("Fix the flaky smoke test."),
+       repoId: repo.id,
+     });
+     await crewTick();
+-    return crewmate.promptCalls[0] ?? "";
++    return { at, crewmate, supervisor, taskId, brief: crewmate.promptCalls[0] ?? "" };
+   }
+ 
+   it("starts with the group's lines and its project's, and none of the first mate's own", async () => {
+-    const brief = await start(false);
++    const { brief } = await start(false);
+     expect(brief).toContain("Fix the flaky smoke test.");
+     expect(brief).toContain("Keep questions short.");
+     expect(brief).toContain("Test in Safari.");
+     expect(brief).not.toContain("Start small.");
+   });
+ 
++  it("is told once with its next turn that a direction it was told holds no more", async () => {
++    const { at, crewmate, supervisor, taskId, brief } = await start(false);
++    expect(brief).not.toContain(ENDED);
++    const next = async (words: string) => {
++      crewmate.finishPrompt();
++      await crewTick();
++      await supervisor.steer.steerCrewmate(taskId, words);
++      await crewTick();
++      return crewmate.promptCalls.at(-1) ?? "";
++    };
++    writeFileSync(at.path, "- Keep questions short.\n- Test in Safari. [project: QuizLab]\n");
++    // One it never had is no news for it.
++    expect(await next("Go on.")).not.toContain(ENDED);
++    writeFileSync(at.path, "- Test in Safari. [project: QuizLab]\n");
++    const told = await next("Go on, please.");
++    expect(told).toContain('- taken back: "Keep questions short."');
++    expect(told).toContain("Test in Safari.");
++    expect(await next("And on.")).not.toContain(ENDED);
++  });
++
+   it("starts all the same when they cannot be read, and is not told that there are none", async () => {
+-    const brief = await start(true);
++    const { brief } = await start(true);
+     expect(brief).toContain("Fix the flaky smoke test.");
+     expect(brief).not.toContain("tanding directions.");
+   });
+diff --git a/src/core/knowledge/fileDirections.test.ts b/src/core/knowledge/fileDirections.test.ts
+index f0810d91b0f8521336b16c1d0c8877d9379c347c..31282ae56211af97198f0ef7274aa69ce8cf9613 100644
+--- a/src/core/knowledge/fileDirections.test.ts
++++ b/src/core/knowledge/fileDirections.test.ts
+@@ -118,6 +118,7 @@ describe("who reads the host's directions", () => {
+         "every",
+         "forMerge",
+         "freshId",
++        "held",
+         "known",
+         "newId",
+         "page",
+diff --git a/src/core/knowledge/fileDirections.ts b/src/core/knowledge/fileDirections.ts
+index 4131527d593f68c7e3794a9c58d4d908ca40d245..6c372c0a06d640eb4e183b5e6de25985f64aa232 100644
+--- a/src/core/knowledge/fileDirections.ts
++++ b/src/core/knowledge/fileDirections.ts
+@@ -18,6 +18,7 @@ import {
+   refuse,
+ } from "./access";
+ import { StandingDirections } from "./directions";
++import type { HeldDirection } from "./endedDirections";
+ import type { HostDirection, HostDirections, HostReach } from "./hostDirections";
+ import type { KnowledgeHandle } from "./knowledgeService";
+ 
+@@ -78,6 +79,15 @@ export class FileDirections extends StandingDirections {
+     return super.applying(repoId);
+   }
+ 
++  override held(actor: KnowledgeActor): HeldDirection[] | undefined {
++    try {
++      this.rows();
++    } catch {
++      return undefined;
++    }
++    return super.held(actor);
++  }
++
+   override block(actor: KnowledgeActor): string | undefined {
+     try {
+       this.rows();
+diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
+index d40433b772c732b389f2763bf3de3318cb3f598f..401bfbb34c3cd5b05e5031ae48a7a73e98cb347c 100644
+--- a/src/core/orchestrator/crewTurns.ts
++++ b/src/core/orchestrator/crewTurns.ts
+@@ -54,6 +54,7 @@ import {
+   composePrompt,
+   computersNoteFor,
+   directionsFor,
++  type ServedDirections,
+   timeZoneNoteFor,
+ } from "./promptContext";
+ import { closingWords } from "./readerData";
+@@ -294,7 +295,7 @@ export class CrewTurns {
+       ({ text: laneText, images: laneImages } = laneOf(options.rows));
+     const foldsHeard = this.core.facts.foldsHeard(task.id);
+     const compose = (
+-      directions?: string,
++      directions?: ServedDirections,
+       computers?: string,
+       timeZone?: string,
+       assignment?: string,
+@@ -373,7 +374,7 @@ export class CrewTurns {
+       // Held once the session reads this input (`heardDirections`).
+       const conversation = task.session?.sessionId;
+       if (directions && conversation)
+-        task.directions = handedDirections(conversation, directions, served);
++        task.directions = handedDirections(conversation, directions.block, served);
+       if (computers && conversation)
+         task.heldComputers = handedDirections(conversation, computers, served);
+       if (timeZone && conversation)
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index b73ead8e1ec5ef374d5002c4fe1e0bca5a5e6f84..92b467b90edc775a0bd1433f0eff6d13bdbf0bf6 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -312,6 +312,7 @@ export class FirstmateAgent {
+       this.now,
+       (told) => this.turn.toldChoices.push(...told),
+       (told) => this.seat.session?.givenKept?.told(told),
++      () => this.seat.session?.givenKept?.directions(),
+     );
+     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
+     this.seat = new FirstmateSeat(options, {
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index e73aff25b299ea430ccf877f92a76911ee4a4bae..98edaa8c71df09806c6754fa693d4739ef9f87b7 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -26,6 +26,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
+ import type { CaptainInputPlace } from "../devices/captainPlaces";
+ import { fromWords } from "../integrations/commandWords";
+ import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
++import { endedDirections, type HeldDirection } from "../knowledge/endedDirections";
+ import { offeredContext } from "../leftOut";
+ import {
+   type SequencesFallback,
+@@ -133,6 +134,7 @@ const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/i;
+ function toldParts(
+   { removed_sections: removed, ...payload }: Record<string, unknown>,
+   host: Readonly<Record<string, Given | undefined>>,
++  held: readonly HeldDirection[] | undefined,
+   complete: boolean,
+ ): Told[] {
+   const told: Told[] = [];
+@@ -145,7 +147,11 @@ function toldParts(
+     if (given !== undefined && value === givenText(given))
+       told.push({ section: name, pieces: givenPieces(given, { kind: "role" }) });
+     else if (name === "directions" && typeof value === "string")
+-      told.push({ section: name, pieces: [{ from: { kind: "directions" }, text: value }] });
++      told.push({
++        section: name,
++        pieces: [{ from: { kind: "directions" }, text: value }],
++        ...(held ? { held } : {}),
++      });
+     else if (ACCOUNT_SECTIONS.includes(name) || EMAIL.test(JSON.stringify(value)))
+       without.push(name);
+     else facts[name] = value;
+@@ -296,6 +302,8 @@ export class FirstmateContext {
+     private readonly onChoicesRead: (told: readonly TurnOrigin[]) => void = () => {},
+     /** Hears what a read context told, in its parts. */
+     private readonly onRead: (told: readonly Told[]) => void = () => {},
++    /** The standing directions this conversation was told last. */
++    private readonly toldDirections: () => readonly HeldDirection[] | undefined = () => undefined,
+   ) {}
+ 
+   /**
+@@ -344,7 +352,7 @@ export class FirstmateContext {
+       ...rendered.payload,
+       ...parts.turn,
+     });
+-    const given = toldParts(rendered.payload, parts.host, rendered.complete);
++    const given = toldParts(rendered.payload, parts.host, parts.held, rendered.complete);
+     this.delivery.offer(body, rendered.offer, () => {
+       this.onRead(given);
+       this.onChoicesRead(parts.told);
+@@ -731,6 +739,8 @@ export class FirstmateContext {
+     told: TurnOrigin[];
+     /** The host's own sections, in the parts it gave them in. */
+     host: Readonly<Record<string, Given | undefined>>;
++    /** The standing directions as the conversation has them once it read this. */
++    held: readonly HeldDirection[] | undefined;
+   } {
+     const host = this.options.hostSections?.() ?? {};
+     const repos = this.options.repos.list();
+@@ -859,6 +869,10 @@ export class FirstmateContext {
+     const directions =
+       block &&
+       [block, ...(readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [])].join("\n");
++    const toldBefore = this.toldDirections();
++    // While they cannot be read, the conversation has those it was told last.
++    const held = this.options.knowledge?.directions.held(reader) ?? toldBefore;
++    const ended = endedDirections(toldBefore, held);
+     const surfaces = this.renderSurfaces();
+     const integrations = this.options.integrations?.rosterLine();
+     const { lines: captainResolutions, told } = this.renderCaptainResolutions(Date.now());
+@@ -982,7 +996,11 @@ export class FirstmateContext {
+             }))
+           : undefined,
+       ),
+-      directions: whole(directions),
++      directions: {
++        kind: "whole",
++        value: ended && directions ? `${ended}\n${directions}` : directions,
++        same: directions,
++      },
+       // How much is saved, never a saved word: the first mate searches when a
+       // message needs it (docs/knowledge.md, "Knowledge as needed").
+       saved_knowledge: whole(
+@@ -1012,7 +1030,7 @@ export class FirstmateContext {
+       ...(filterLine ? { project_filter: filterLine } : {}),
+       ...(captainAt ? { captain_at: captainAt } : {}),
+     };
+-    return { saved: offeredContext(saved), turn: offeredContext(turn), told, host };
++    return { saved: offeredContext(saved), turn: offeredContext(turn), told, host, held };
+   }
+ 
+   /**
+diff --git a/src/core/orchestrator/hostAgentTexts.test.ts b/src/core/orchestrator/hostAgentTexts.test.ts
+index ace1655b4157aa2610c502ea072c32760d235aab..337d8f99a9eb53d339db98b21ff7f5f934b4e961 100644
+--- a/src/core/orchestrator/hostAgentTexts.test.ts
++++ b/src/core/orchestrator/hostAgentTexts.test.ts
+@@ -129,6 +129,7 @@ const keeping = (session: object) => {
+     givenKept: {
+       told: (each: readonly Told[]) => told.push(...each),
+       toldWhenRead: (message: string, each: readonly Told[]) => whenRead.set(message, each),
++      directions: () => undefined,
+       usage: async () => undefined,
+     } satisfies SessionGiven,
+   });
+diff --git a/src/core/orchestrator/promptContext.ts b/src/core/orchestrator/promptContext.ts
+index 5774bef4ae4947defdb44d16c8721f1082e406f4..282a0d5c332feea0a03809886cece2b0c7fa35e7 100644
+--- a/src/core/orchestrator/promptContext.ts
++++ b/src/core/orchestrator/promptContext.ts
+@@ -1,5 +1,6 @@
+ import { CONNECTION_MAX_FRAME_BYTES } from "@shared/connection";
+ import { FIRST_REQUEST_ID, orderFrameBytes, shortestChannel } from "../connection/orderFrame";
++import { endedDirections, type HeldDirection } from "../knowledge/endedDirections";
+ import { capWithOverflow } from "../overflow";
+ import {
+   CREWMATE_NO_OTHER_COMPUTERS,
+@@ -46,7 +47,7 @@ export type PromptParts = {
+   /** The rows whose lines `lane` holds, and every row the prompt carries. */
+   laneIds: readonly number[];
+   ids: readonly number[];
+-  directions?: string;
++  directions?: ServedDirections;
+   /** The captain's computers, whole, when the conversation does not hold the current list. */
+   computers?: string;
+   /** The captain's time zone, when the conversation does not hold its current offset. */
+@@ -83,12 +84,17 @@ export function composePrompt(
+     kind: "directions" | "note" | "brief",
+     text: string | undefined,
+     lead = "\n\n",
++    held?: readonly HeldDirection[],
+   ) => {
+     if (!text) return;
+     served += `${lead}${text}`;
+-    told.push({ section, pieces: [frame(lead), { from: { kind }, text }] });
++    told.push({
++      section,
++      pieces: [frame(lead), { from: { kind }, text }],
++      ...(held ? { held } : {}),
++    });
+   };
+-  tell("directions", "directions", parts.directions);
++  tell("directions", "directions", parts.directions?.text, undefined, parts.directions?.held);
+   tell("computers", "note", parts.computers);
+   tell("time zone", "note", parts.timeZone);
+   // A request already in this prompt's guidance is served there once.
+@@ -257,6 +263,14 @@ function answeredWhileQueued(core: CrewCore, inboxIds: readonly number[]): strin
+   });
+ }
+ 
++export type ServedDirections = {
++  /** What the turn says of them. */
++  text: string;
++  /** The set alone, by which a later turn knows that the conversation holds it. */
++  block: string;
++  held?: readonly HeldDirection[];
++};
++
+ /**
+  * The everywhere and project directions a turn carries, or undefined when its
+  * conversation already holds the current set. A task with no project still
+@@ -268,19 +282,24 @@ export function directionsFor(
+   core: CrewCore,
+   taskId: string,
+   task: TaskRuntime | undefined,
+-): string | undefined {
++): ServedDirections | undefined {
+   const repoId = core.options.tasks.get(taskId)?.repoId ?? "";
+   if (!core.options.knowledge) return undefined;
+-  const block = core.options.knowledge.directions.block({ kind: "crewmate", taskId, repoId });
++  const reader = { kind: "crewmate", taskId, repoId } as const;
++  const block = core.options.knowledge.directions.block(reader);
+   if (!block) return undefined;
+-  return servesDirections(
+-    task?.directions,
+-    task?.session?.sessionId,
+-    block,
+-    core.facts.foldsHeard(taskId),
++  if (
++    !servesDirections(
++      task?.directions,
++      task?.session?.sessionId,
++      block,
++      core.facts.foldsHeard(taskId),
++    )
+   )
+-    ? block
+-    : undefined;
++    return undefined;
++  const held = core.options.knowledge.directions.held(reader);
++  const ended = endedDirections(task?.session?.givenKept?.directions(), held);
++  return { text: ended ? `${ended}\n${block}` : block, block, ...(held ? { held } : {}) };
+ }
+ 
+ /** Whether an open on `machine` now would give its crewmate the files command (`CrewToolHooks`). */
+diff --git a/src/core/session/givenRecord.ts b/src/core/session/givenRecord.ts
+index ffc566c99c89c9a9a4515774f727e005aad3efe9..31b070701a38eca643694d9ee7e1696e6e4c7a41 100644
+--- a/src/core/session/givenRecord.ts
++++ b/src/core/session/givenRecord.ts
+@@ -1,5 +1,6 @@
+ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { dirname } from "node:path";
++import type { HeldDirection } from "../knowledge/endedDirections";
+ import type { GivenPiece } from "./given";
+ 
+ /**
+@@ -34,7 +35,7 @@ export type GivenLine =
+   /** What the client says it has of its own. */
+   | { kind: "client"; at: number; tools: string[]; skills: string[] }
+   /** Told in a message. A later one of the same section stands for it; no pieces: it holds no more. */
+-  | { kind: "told"; at: number; section: string; pieces: GivenPiece[]; without?: string[] }
++  | ({ kind: "told"; at: number } & Told)
+   | { kind: "usage"; at: number; usage: ContextUsage };
+ 
+ const SUFFIX = ".given.ndjson";
+@@ -59,7 +60,13 @@ export function readGiven(transcriptPath: string): GivenLine[] | undefined {
+     });
+ }
+ 
+-export type Told = { section: string; pieces: GivenPiece[]; without?: string[] };
++export type Told = {
++  section: string;
++  pieces: GivenPiece[];
++  without?: string[];
++  /** The standing directions the section named, one by one. */
++  held?: readonly HeldDirection[];
++};
+ 
+ /** One conversation's file, by the path of its transcript, which a renewal changes. */
+ export class GivenRecord {
+@@ -97,6 +104,16 @@ export class GivenRecord {
+       this.addNew(`told ${each.section}`, { kind: "told", at: this.now(), ...each });
+   }
+ 
++  /** The standing directions this conversation was told last; undefined when it was told of none. */
++  directions(): readonly HeldDirection[] | undefined {
++    try {
++      const told = this.held().last.get("told directions");
++      return told === undefined ? undefined : (JSON.parse(told) as Told).held;
++    } catch {
++      return undefined;
++    }
++  }
++
+   usage(usage: ContextUsage): void {
+     this.add({ kind: "usage", at: this.now(), usage });
+   }
+@@ -145,6 +162,8 @@ export type SessionGiven = {
+   told(told: readonly Told[]): void;
+   /** Kept once the client read the message with exactly this text. */
+   toldWhenRead(message: string, told: readonly Told[]): void;
++  /** The standing directions it was told last. */
++  directions(): readonly HeldDirection[] | undefined;
+   /** The client's own count, kept too. Starts no client and no turn: undefined while none runs. */
+   usage(): Promise<ContextUsage | undefined>;
+ };

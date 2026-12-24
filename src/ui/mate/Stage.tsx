@@ -3,6 +3,8 @@
 
 import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
+import { CodeText } from "../core/CodeText";
 import { WheelIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { modelName } from "../../tasks/modelTexts";
@@ -94,7 +96,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
                   type="button"
                   className={styles.crewmate}
                   data-dashed={STATES[state].dashed}
-                  aria-label={`${task.title}, ${project.name}, ${STATES[state].label}`}
+                  aria-label={`${withoutCodeMarks(task.title)}, ${project.name}, ${STATES[state].label}`}
                   aria-describedby={summed?.task.id === task.id ? SUMMARY.id : undefined}
                   onPointerEnter={({ currentTarget }) => rest(task.id, currentTarget)}
                   onPointerLeave={leave}
@@ -107,7 +109,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
                 >
                   <Face state={state} project={project} />
                   <span className={styles.lines}>
-                    <span className={styles.title}>{task.title}</span>
+                    <span className={styles.title}>{withoutCodeMarks(task.title)}</span>
                     <span className={styles.now}>
                       {project.name} · {now}
                     </span>
@@ -124,7 +126,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
           label="First mate actions"
           items={[
             { label: "Past conversations", run: onOpenPast },
-            { label: "Start fresh", note: "A new conversation from a summary. The crew keeps working.", run: onStartFresh },
+            { label: "Start fresh", note: "A new, clean conversation. The crew keeps working.", run: onStartFresh },
           ]}
           onClose={() => setMenu(undefined)}
         />
@@ -181,7 +183,9 @@ function Summary({ crewmate: { task, project, state, now }, beside }: { crewmate
       </div>
       <dl>
         <dt>Task</dt>
-        <dd>{task.title}</dd>
+        <dd>
+          <CodeText>{task.title}</CodeText>
+        </dd>
         <dt>Project</dt>
         <dd>{project.name}</dd>
         <dt>Now</dt>

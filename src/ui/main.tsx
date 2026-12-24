@@ -8,6 +8,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { followMacClock } from "./core/macClock";
 import { holdPresses } from "./core/presses";
 
 const root = document.getElementById("root");
@@ -15,7 +16,10 @@ if (!root) throw new Error("Crew: index.html has no #root");
 
 holdPresses(window);
 const connection = await connect();
-if (connection.status === "connected") followTheme(connection.host);
+if (connection.status === "connected") {
+  followTheme(connection.host);
+  followMacClock(connection.host);
+}
 createRoot(root).render(
   <StrictMode>
     <App connection={connection} />

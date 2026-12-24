@@ -18,6 +18,7 @@ import type { HeldState } from "../../src/tasks/held";
 import type { TaskRecord } from "../../src/tasks/record";
 import type { TaskTimes } from "../../src/tasks/times";
 import type { MateAnswer, MateSend } from "../../src/mates/api";
+import { stageClock } from "./clock";
 import { APP_PORT } from "./ports";
 import { type ScreenPlace, screenPlace } from "./screenPlace";
 
@@ -157,7 +158,7 @@ A page of its own for the limits, and a limit for each project.
 export type CardSketch = { key: string; projectId: string; time: number; params: EmitCardParams; pressed?: string };
 
 const low = (why: string) => ({ level: "low" as const, why });
-const RISK: NonNullable<EmitCardParams["risk"]> = {
+export const RISK: NonNullable<EmitCardParams["risk"]> = {
   blast: low("One field of the job file and its reader."),
   behavior: low("Off by default, so today's jobs run as they did."),
   undo: low("A plain revert; an unknown field is ignored."),
@@ -268,6 +269,8 @@ export type MateStage = {
   asked: { method: string; params: unknown }[];
   /** What the scripted Crew has changes from now on; the screen is told. */
   tell(): void;
+  /** One of Crew's events, as its backend publishes it. */
+  publish(event: string, payload: JsonValue): Promise<void>;
 };
 
 export type StageOptions = {
@@ -284,10 +287,12 @@ export type StageOptions = {
   more?: readonly CardSketch[];
   /** By the project's id. */
   icons?: Readonly<Record<string, ProjectIcon>>;
+  /** What else the scripted Crew answers, or answers otherwise. */
+  api?: Readonly<Record<string, ApiHandler>>;
 };
 
 /** Puts the screen in Pomade's full-screen place, over the window with a tab of Crew's. */
-export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, mateCutOff, empty = false, more = [], icons = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
+export async function withMateStage(page: Page, { prompted = false, queue = false, restarted = false, mateCutOff, empty = false, more = [], icons = {}, api: given = {} }: StageOptions, use: (stage: MateStage) => Promise<void>): Promise<void> {
   const tasks = empty ? [] : [...tasksAtWork(), ...(queue ? tasksInQueue() : [])];
   if (restarted && mateCutOff !== "alone") for (const task of tasks) if (task.crewmate === "working") Object.assign(task, { crewmate: "closed", held: "cut-off" });
   const cards = empty ? [] : [...more, ...CARDS()].map(cardOf);
@@ -329,6 +334,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   };
   const heldOf = ({ held, queued, crewmate }: StageTask) => ({ ...(crewmate ? { crewmate } : {}), ...(held ? { held: { state: held, since: ago(5) } } : {}), ...(queued === undefined ? {} : { queued }) });
   const api: Record<string, ApiHandler> = {
+    ...stageClock().handlers,
     "groups.list": () => sent({ groups: [{ id: GROUP, name: "Pomade", projects: PROJECTS.map(refOf) } satisfies Group], ungrouped: [] } satisfies GroupList),
     "groups.access": () => sent(projectsOf(PROJECTS.map(({ id }) => id))),
     "groups.document": () => sent(documentAnswer("ok")),
@@ -465,6 +471,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
       asked.push({ method: "cards.review", params });
       return { status: "kept" };
     },
+    ...given,
   };
   const fake = createFakeHost({
     manifest: { ...manifest, api: [...new Set([...manifest.api, ...Object.keys(api)])] },
@@ -497,7 +504,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   try {
     await page.goto(relay.url);
     const place = await screenPlace(page, fake);
-    await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell });
+    await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell, publish: (event, payload) => backend.host.events.publish(event, payload) });
   } finally {
     backend.host.close();
     await relay.close();

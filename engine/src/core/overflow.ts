@@ -132,6 +132,14 @@ export const CUT_FILE_FIRSTMATE_HINT =
   "[First mate: only the part above reached you. If the ask needs the rest, start a crewmate from this message; it gets the whole file. Do not ask for the text again.]";
 
 /**
+ * The line under a file of more than the usual preview that reached the first
+ * mate whole. It would else repeat all of it in a crewmate's task, as it does
+ * a preview.
+ */
+export const WHOLE_FILE_FIRSTMATE_HINT =
+  "[First mate: the whole file stands above. A crewmate you start or steer from this message gets it too: name the file in user_words and do not repeat its text there.]";
+
+/**
  * The line under attached non-text or >5 MB files in the first mate's copy
  * only: the first mate cannot open files, and a crewmate started or steered
  * from the message gets the kept copy through the verified hand-over.
@@ -155,6 +163,7 @@ export const REFERENCED_FILE_FIRSTMATE_HINT =
 export function withoutFirstmateHint(files: string): string {
   return files
     .replaceAll(`\n${CUT_FILE_FIRSTMATE_HINT}`, "")
+    .replaceAll(`\n${WHOLE_FILE_FIRSTMATE_HINT}`, "")
     .replaceAll(`\n${ATTACHED_FILE_FIRSTMATE_HINT}`, "")
     .replaceAll(`\n${REFERENCED_FILE_FIRSTMATE_HINT}`, "");
 }
@@ -192,13 +201,16 @@ export function withKeptFiles(
   return [text, block].filter(Boolean).join("\n\n");
 }
 
+const FILE_PREVIEW = 2000;
+
 export function withPastedFiles(
   text: string,
   files: readonly { text: string; name?: string }[] = [],
   kept?: MessageFile[],
   reader: "firstmate" | "crewmate" = "crewmate",
+  /** The characters of each file that stand in the words. */
+  preview = FILE_PREVIEW,
 ): string {
-  const preview = 2000;
   return [
     text,
     ...files.map((file) => {
@@ -218,8 +230,8 @@ export function withPastedFiles(
       });
       // A short many-line paste is written to a file too, with nothing cut.
       const spilled =
-        reader === "firstmate" && file.text.length > preview
-          ? `${capped}\n${CUT_FILE_FIRSTMATE_HINT}`
+        reader === "firstmate" && file.text.length > FILE_PREVIEW
+          ? `${capped}\n${file.text.length > preview ? CUT_FILE_FIRSTMATE_HINT : WHOLE_FILE_FIRSTMATE_HINT}`
           : capped;
       return name ? `[attached file: ${name}]\n${spilled}` : spilled;
     }),

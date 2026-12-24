@@ -17,7 +17,13 @@ import {
 import { approved, REPAIRED, repair } from "../../../tests/helpers/crewHarnessGit";
 import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 import { heldSteerText } from "../pi/crewTools";
-import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
+import {
+  attachRestartHold,
+  type CaptainHeld,
+  type RestartHold,
+  type WaitingLane,
+} from "../restartHold";
+import type { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { TaskService } from "../tasks/taskService";
 import { createChangeDelivery } from "./changeDelivery";
@@ -33,12 +39,14 @@ const { clock, hostClock, clockedSetup } = idleLadderHarness();
 /** A host that holds what it is told to, and goes on as the captain's Continue does. */
 function hostHold(keeps: "all" | "none") {
   const held = new Set<string>();
+  const halted = new Map<string, CaptainHeld>();
   let core: Parameters<RestartHold["attach"]>[0] | undefined;
   const hold: RestartHold = {
     begin: (lanes) => {
       if (keeps === "all") for (const lane of lanes) held.add(lane);
     },
     holds: (lane) => held.has(lane),
+    heldAs: (lane) => (held.has(lane) ? halted.get(lane) : undefined),
     release: (lane) => void held.delete(lane),
     attach: (given) => {
       core = given;
@@ -48,6 +56,11 @@ function hostHold(keeps: "all" | "none") {
     hold,
     held,
     waiting: (): WaitingLane[] => core?.waiting() ?? [],
+    halt: (as: CaptainHeld, lane: string) => {
+      held.add(lane);
+      halted.set(lane, as);
+      core?.halt([lane], as);
+    },
     goOn: (lane?: string) => {
       if (lane === undefined) held.clear();
       else held.delete(lane);
@@ -60,7 +73,9 @@ function hostHold(keeps: "all" | "none") {
 async function restarted(options: {
   keeps: "all" | "none" | "no host's word";
   crashes?: number;
-  before?: (tasks: TaskService) => void;
+  before?: (tasks: TaskService, cards: CardStore) => void;
+  /** Nothing passes after the start: the cut turns' rows are still in the grace of their last attempt. */
+  soon?: true;
 }) {
   const first = clockedSetup(fakeCrewmate(), { crewmates: [fakeCrewmate(), fakeCrewmate()] });
   const ids: string[] = [];
@@ -72,7 +87,7 @@ async function restarted(options: {
     ids.push(taskId);
     await settle();
   }
-  options.before?.(first.tasks);
+  options.before?.(first.tasks, first.cardStore);
   let running = first.supervisor;
   let mates: FakeCrewmate[] = [];
   let host = hostHold("none");
@@ -91,6 +106,11 @@ async function restarted(options: {
       { paths: first.paths, db: first.db, workspace: first.workspace },
       vi.fn(async (): Promise<ModelSession> => {
         const mate = fakeCrewmate();
+        const { abort } = mate;
+        mate.abort = async (failure) => {
+          await abort(failure);
+          mate.finishPrompt();
+        };
         mates.push(mate);
         return mate;
       }),
@@ -112,7 +132,7 @@ async function restarted(options: {
     });
     running.watch.announceCarryOn();
     running.turns.tellCrashHolds();
-    await pass(running);
+    if (!options.soon) await pass(running);
   }
   const [publish, measure] = ids as [string, string];
   return {
@@ -195,12 +215,57 @@ it("goes on with one crewmate alone, then with all", async () => {
   await at.supervisor.disposeAll();
 });
 
+it("goes on at once, also right after the restart", async () => {
+  const at = await restarted({ keeps: "all", soon: true });
+  at.host.goOn(at.publish);
+  await settle();
+  expect(at.served()).toContain("Start Publish");
+  expect(at.served()).not.toContain("Start Measure");
+  at.host.goOn();
+  await settle();
+  expect(at.served()).toContain("Start Measure");
+  await at.supervisor.disposeAll();
+});
+
 it("goes on by itself after a restart that holds nothing", async () => {
   const at = await restarted({ keeps: "none" });
   expect(at.served()).toContain("Start Publish");
   expect(at.served()).toContain("Start Measure");
   await at.supervisor.disposeAll();
 });
+
+it("says that the closing app cut the turn and nobody else, and of the captain's own Stop that it was theirs", async () => {
+  const at = await restarted({ keeps: "none" });
+  const nobody = "Nobody refused or interrupted you";
+  expect(at.served().split(nobody)).toHaveLength(3);
+  at.host.halt("stopped", at.publish);
+  await settle();
+  await pass(at.supervisor);
+  at.host.goOn(at.publish);
+  await vi.waitFor(() =>
+    expect(at.served()).toContain("The captain stopped your last turn part way"),
+  );
+  expect(at.served().split(nobody)).toHaveLength(3);
+  await at.supervisor.disposeAll();
+});
+
+it.each(["stopped", "paused"] as const)(
+  "a crewmate %s in the wait after a restart stays still until the captain goes on with it",
+  async (as) => {
+    const at = await restarted({ keeps: "none", soon: true });
+    expect(at.opened()).toBe(0);
+    at.host.halt(as, at.publish);
+    for (let hour = 0; hour < 3; hour += 1) await pass(at.supervisor);
+    expect(at.served()).not.toContain("Start Publish");
+    expect(at.served()).toContain("Start Measure");
+    expect(at.host.waiting()).toEqual([
+      { lane: at.publish, title: "Publish", crashed: false, held: as },
+    ]);
+    at.host.goOn(at.publish);
+    await vi.waitFor(() => expect(at.served()).toContain("Start Publish"));
+    await at.supervisor.disposeAll();
+  },
+);
 
 it("the captain's own message goes on with that crewmate alone", async () => {
   const at = await restarted({ keeps: "all" });
@@ -331,4 +396,61 @@ it("sends no kept merge while its task waits, and sends it once the captain goes
   host.goOn(h.taskId);
   await vi.waitFor(() => expect(h.forge.merges).toEqual([REPAIRED]));
   await supervisor.disposeAll();
+});
+
+/** The captain chose Review carefully on a merge card, and the app was cut before the review existed. */
+function reviewChosen(tasks: TaskService, cards: CardStore): void {
+  const publish = tasks.list().find(({ title }) => title === "Publish");
+  if (!publish) throw new Error("Publish is not there");
+  cards.upsert({
+    id: "merge-publish",
+    author: "crewmate",
+    priority: 50,
+    meta: "",
+    status: "ready",
+    title: "Publish",
+    body: "<p>It is ready.</p>",
+    taskId: publish.id,
+    createdAt: clock.now,
+    actions: [{ id: "review-carefully", label: "Review carefully", care: "reviewed" }],
+  });
+  cards.resolve("merge-publish", "review-carefully");
+  tasks.updateFields(publish.id, { policies: { rigor: "reviewed" } }, "captain");
+}
+
+it("starts the review the captain chose and the app was cut in, once they go on", async () => {
+  const at = await restarted({ keeps: "all", before: reviewChosen });
+  const commissioned = vi.spyOn(at.supervisor.intake, "commissionReview");
+  commissioned.mockImplementation(async (_brief, builder) => {
+    const review = at.tasks.create({
+      id: "review-1",
+      repoId: null,
+      title: "Review: Publish",
+      kind: "work",
+      parentId: builder,
+      shape: { kind: "review" },
+      prompt: "Review it",
+    });
+    return { taskId: review.id, review: { head: "a".repeat(40) } } as never;
+  });
+  at.host.goOn(at.measure);
+  await settle();
+  expect(commissioned).not.toHaveBeenCalled();
+  at.host.goOn(at.publish);
+  await settle();
+  expect(commissioned.mock.calls.map(([, builder]) => builder)).toEqual([at.publish]);
+  // It is there now: another Continue starts no second one.
+  at.host.goOn();
+  await settle();
+  expect(commissioned).toHaveBeenCalledTimes(1);
+  await at.supervisor.disposeAll();
+});
+
+it("starts a cut review by itself where nothing is held, and says what stops it", async () => {
+  const at = await restarted({ keeps: "none", before: reviewChosen });
+  // The work has no repository here, so the review can't be made, and the first mate hears it.
+  expect(at.notifyOp.mock.calls.map(([wake]) => wake.facts)).toContainEqual(
+    expect.objectContaining({ kind: "card-action-undone", undone: "start-review" }),
+  );
+  await at.supervisor.disposeAll();
 });

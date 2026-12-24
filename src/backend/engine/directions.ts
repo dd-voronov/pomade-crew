@@ -17,7 +17,9 @@ const WORDS = [
   "One you save without from is new: it guides work at once, is no yes, and waits for the captain, who keeps or dismisses it on their screen. Do not save again what they turned down.",
   "One with authority instruction is approved: revise or retire it only with from.",
   "scope also takes group: every crewmate of this group. everywhere is every group.",
+  "A merge under a direction is yours to name: once the crewmate's merge card is open, settle_task with the direction's id as direction. You judge what its words ask of the work; the app checks that the captain approved them, that they reach the project, the ratings they name, and that no other direction says to ask.",
   "until is not kept here: retire the direction yourself once it is over.",
+  "When the captain hands you a text and asks for directions from it, save none yet: put up one card with those that matter for the crew's work, each a short line of its own with its scope, and say in it what kind of thing you left out because it is no direction. Save what they agree to, as they changed it, with from.",
 ].join(" ");
 
 const APPROVED = (id: string): string => `d:${id} is approved by the captain. Revising or retiring it needs from: turn, or the id of a card where they said or chose it. On your own idea, ask on a card first. Nothing was changed.`;
@@ -37,7 +39,12 @@ function crewHeard({ from, card, task }: EngineHeard): Heard {
   }
 }
 
+/** A line with the name an engine knows it by. */
+export type NamedLine = { line: ListedLine; name: string; direction: EngineDirection };
+
 export type GroupDirections = EngineDirections & {
+  /** As `read`, with Crew's own lines. */
+  lines: () => NamedLine[];
   /** The lists, the record or the group's projects may have changed. */
   changed(): void;
   /** Nobody hears of a change any more. */
@@ -58,7 +65,7 @@ export function groupDirections({ workspace, group, say, ...clock }: GroupDirect
   const listeners = new Set<() => void>();
   let unread: string | undefined;
 
-  const linesNow = (): { line: ListedLine; name: string; direction: EngineDirection }[] => {
+  const linesNow = (): NamedLine[] => {
     const { id: groupId, projects } = group();
     const nameOf = directionNames(lists.events(groupId));
     const savedAt = (list: ListOf): number => Math.round(whenThere(() => statSync(join(workspace, listPathOf(list))).mtimeMs) ?? 0);
@@ -118,21 +125,24 @@ export function groupDirections({ workspace, group, say, ...clock }: GroupDirect
     return linesNow().find(({ line }) => line.id === id)?.name ?? id;
   };
 
+  const lines = (): NamedLine[] => {
+    try {
+      const now = linesNow();
+      unread = undefined;
+      return now;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      // Every turn reads them: said once until they can be read again.
+      if (unread !== why) say(`the standing directions cannot be read: ${why}`);
+      unread = why;
+      throw error;
+    }
+  };
+
   return {
     words: WORDS,
-    read() {
-      try {
-        const directions = linesNow().map(({ direction }) => direction);
-        unread = undefined;
-        return directions;
-      } catch (error) {
-        const why = error instanceof Error ? error.message : String(error);
-        // Every turn reads them: said once until they can be read again.
-        if (unread !== why) say(`the standing directions cannot be read: ${why}`);
-        unread = why;
-        throw error;
-      }
-    },
+    lines,
+    read: () => lines().map(({ direction }) => direction),
     change(change) {
       try {
         return { id: make(change) };

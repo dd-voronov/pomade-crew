@@ -19,6 +19,7 @@ import {
   sessionFilesIn,
 } from "../storage/sessionReader";
 import type { TaskRecord } from "../storage/taskRecords";
+import { CLIENT_TOOL_LINES, ownToolLine } from "./ownToolLines";
 
 export type CrewActionsOptions = {
   /** Where the app keeps a task's sessions (`crewmates/<task>/sessions/`). */
@@ -449,7 +450,11 @@ function readingOf(call: SessionToolCall, worktree: string): string {
     case "generate_image":
       return file ? m.activityMadePicture({ path: file }) : m.activityMadeAPicture();
     default:
-      return `Used ${call.name}`;
+      return (
+        ownToolLine(bareToolName(call.name), args) ??
+        CLIENT_TOOL_LINES[call.name] ??
+        `Used ${call.name}`
+      );
   }
 }
 

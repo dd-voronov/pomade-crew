@@ -1,0 +1,370 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index b7a939f989c6c2617d7eca609f28bdc00a26e68f..9f39a0052fb9e1239a60716c21b3a87abfaa5a1e 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -765,6 +765,8 @@ export type HostCapabilities = {
+   temporaryDir?: () => string;
+   /** What a restart holds until the captain goes on with it; absent, all goes on by itself. */
+   readonly restartHold?: import("./restartHold").RestartHold;
++  /** What the host adds to the quiet looks; absent, only a wait the app times has them. */
++  readonly quietLooks?: import("./orchestrator/quietLook").HostQuietLooks;
+   /**
+    * Opens a sign-in's already-vetted page whose provider sends the browser
+    * back to this computer's loopback address, at the port `to` names
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index 9893cc6612b48af915cb8dd8746a3c81c31c14c6..0d5c4b768286b12bfdbbd5df14f8ae200cc9efb1 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -586,6 +586,10 @@ export type CrewSupervisorOptions = {
+     taskId: string,
+     limit: number,
+   ) => readonly import("../storage/usageStore").CacheReading[];
++  /** What the host adds to the quiet looks (`HostCapabilities.quietLooks`). */
++  quietLooks?: import("./quietLook").HostQuietLooks;
++  /** The largest share used of any limit of the account that has not reset, as its sessions last said. */
++  limitUsed?: (accountId: string) => number;
+   /**
+    * Each task's cost limit below the app's, the holds it placed, and the
+    * app's own limit (docs/usage.md, "The cost limit"); absent, no task is
+diff --git a/src/core/orchestrator/crewWatch.ts b/src/core/orchestrator/crewWatch.ts
+index 7bd9a3a15dab5eae226980bc522f5729d6718561..aa61982b02d782cc0ffbb15372e73dadf9e6c370 100644
+--- a/src/core/orchestrator/crewWatch.ts
++++ b/src/core/orchestrator/crewWatch.ts
+@@ -1109,7 +1109,7 @@ export class CrewWatch {
+    * no look goes.
+    */
+   sendQuietLooks(): void {
+-    const readings = this.core.options.cacheReadings;
++    const { cacheReadings: readings, quietLooks, limitUsed } = this.core.options;
+     if (!readings || this.core.disposed()) return;
+     sendQuietLooks({
+       now: () => this.core.now(),
+@@ -1120,6 +1120,17 @@ export class CrewWatch {
+       laneHeld: (taskId) => this.core.facts.laneHeld(taskId),
+       rests: (taskId) => this.core.facts.laneRest(taskId)?.rest.rests === true,
+       bypassesSupervision: (taskId) => this.core.bypassesSupervision(taskId),
++      ...(quietLooks?.forCaptain
++        ? { waitsForCaptain: (taskId: string) => this.core.ladder.waitsForAnswer(taskId) }
++        : {}),
++      ...(quietLooks && limitUsed
++        ? {
++            limitNear: (taskId: string) => {
++              const account = this.core.ladder.accountOf(taskId);
++              return account !== undefined && limitUsed(account) >= quietLooks.restAtUse;
++            },
++          }
++        : {}),
+       steer: (taskId, wake) => this.core.steer.steerInternal(taskId, wake, SUPERVISOR_STEER),
+     });
+   }
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index c3db4c301ab4f28e061ccbd9faa41ea45149b799..19d461457aa5eec71649003855b8b2aa8d700b16 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -42,6 +42,7 @@ import { taskPolicy } from "../policy/computerPolicies";
+ import type { ProgramQuestions } from "../program/programQuestions";
+ import { timeZoneFact } from "../prompts/timeZone";
+ import type { HomeQuota } from "../quota/homeQuota";
++import { limitUsed } from "../quota/pushedQuota";
+ import type { QuotaService } from "../quota/quotaService";
+ import type { RecordReader } from "../recordReads/recordReader";
+ import type { DecisionKindClassifier } from "../routing/decisionKindClassifier";
+@@ -127,6 +128,7 @@ export function startHomeCrew({
+   selectors,
+   recordReader,
+   noteCutOff,
++  pushed,
+   costLimitStore,
+   recordUsage,
+   usageStore,
+@@ -206,6 +208,7 @@ export function startHomeCrew({
+   selectors: HomeRouting["selectors"];
+   recordReader: Pick<RecordReader, "tasks">;
+   noteCutOff: HomeQuota["noteCutOff"];
++  pushed: Pick<HomeQuota["pushed"], "windowsFor">;
+   costLimitStore: CostLimitStore;
+   recordUsage: HomeUsage["recordUsage"];
+   usageStore: Pick<UsageStore, "latestForTask" | "cacheReadings">;
+@@ -464,6 +467,8 @@ export function startHomeCrew({
+     recordUsage,
+     latestUsage: (taskId) => usageStore.latestForTask(taskId),
+     cacheReadings: (taskId, limit) => usageStore.cacheReadings(taskId, limit),
++    ...(host.quietLooks ? { quietLooks: host.quietLooks } : {}),
++    limitUsed: (accountId) => limitUsed(pushed.windowsFor(accountId), ticker.now()),
+     paths,
+     now: ticker.now,
+     onWatchdogTick: (now) => {
+diff --git a/src/core/orchestrator/idleLadder.ts b/src/core/orchestrator/idleLadder.ts
+index 5b2650cbbf7c0ccfc176a930fd78a57a8489c5ac..7bd63216540bf3872721422b2a6032d80583957c 100644
+--- a/src/core/orchestrator/idleLadder.ts
++++ b/src/core/orchestrator/idleLadder.ts
+@@ -374,6 +374,17 @@ export class IdleLadder {
+     };
+   }
+ 
++  /**
++   * The captain's answer is what the task goes on with: a card of its own is
++   * up, or its crewmate said that it waits for them. Not one they put off or
++   * keep in the backlog, whose answer they have said comes later.
++   */
++  waitsForAnswer(taskId: string): boolean {
++    const facts = this.witnesses(taskId, this.host.now());
++    if (facts.inBacklog || facts.putOff) return false;
++    return facts.decisionCardOpen || facts.finishedCardUp || facts.captainGateOwed;
++  }
++
+   /**
+    * A delivery child still has a turn to run. An idle reviewer has handed
+    * work back to its builder, including proof after a code pass: keeping
+diff --git a/src/core/orchestrator/quietLook.crew.test.ts b/src/core/orchestrator/quietLook.crew.test.ts
+index bfc56d9496cb8743495551b4d034b81e9406a74e..d3bfbc28db9ca58d0200b24d9e422147dd9f6cb7 100644
+--- a/src/core/orchestrator/quietLook.crew.test.ts
++++ b/src/core/orchestrator/quietLook.crew.test.ts
+@@ -16,6 +16,7 @@ import {
+   fakeCrewmate,
+   fakeCrewTimersEachTest,
+   intentOf,
++  type SetupExtras,
+   workComputer,
+ } from "../../../tests/helpers/crewHarness";
+ import { type Frame, framedPlaced, through } from "../../../tests/helpers/framedLink";
+@@ -88,11 +89,21 @@ describe("the quiet look (docs/report-sort.md)", () => {
+    * last request begun at `start`; `reviewed`, that request follows a shell
+    * call the action reviewer read first.
+    */
+-  async function waiting(captainWait?: { reason: string }, reviewed = false) {
++  async function waiting(
++    captainWait?: { reason: string },
++    reviewed = false,
++    /** It waits for the captain alone; what the host adds to the looks, and its account. */
++    alone?: Pick<SetupExtras, "looks" | "accounts" | "routedModel">,
++  ) {
+     const crewmate = fakeCrewmate({
+       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
+     });
+-    const h = wakesThroughInbox(clockedSetup(crewmate, { usageLedger: { at: hostClock } }));
++    const h = wakesThroughInbox(
++      clockedSetup(crewmate, {
++        usageLedger: { at: hostClock },
++        ...alone,
++      }),
++    );
+     const { taskId } = await h.supervisor.intake.commission({
+       title: "Release",
+       intent: intentOf("Publish the release once its run passes"),
+@@ -116,7 +127,7 @@ describe("the quiet look (docs/report-sort.md)", () => {
+     ended();
+     await endTurn(crewmate, taskId);
+     // Waiting on the captain, it waits for its change's checks too, which the check watch times.
+-    if (captainWait)
++    if (captainWait && !alone)
+       seedDelivery(h.tasks, taskId, {
+         headSha: HEAD,
+         ciWatch: { head: HEAD, since: start, nextAt: start + minutes(240), tries: 0 },
+@@ -298,6 +309,47 @@ describe("the quiet look (docs/report-sort.md)", () => {
+     expect(h.events.slice(events).filter((event) => event.type === "firstmate_note")).toEqual([]);
+   });
+ 
++  it("where the host asks for it, goes to one that waits for the captain, four times in a row at most", async () => {
++    const h = await waiting({ reason: "Which price?" }, false, {
++      looks: { quietLooks: { forCaptain: true, restAtUse: 0.9 }, limitUsed: () => 0 },
++    });
++    for (let look = 1; look <= 6; look += 1) {
++      await h.tick(minutes(54 * look));
++      if (h.looks().length < look) break;
++      request(h.crewmate, h.taskId, { cacheRead: 41_200, cacheWrite: 30 })();
++      await endTurn(h.crewmate, h.taskId, "Waiting.");
++    }
++    expect(h.looks()).toHaveLength(4);
++    expect(h.looks()[0]).toContain("You still wait for the captain's answer");
++    expect(h.looks()[0]).toContain("when it comes");
++    expect(h.kept().captainWait).toBeDefined();
++  });
++
++  it("does not go there without the host's word, nor while a limit is nearly used", async () => {
++    const alone = await waiting({ reason: "Which price?" }, false, {});
++    await alone.tick(minutes(54));
++    expect(alone.looks()).toHaveLength(0);
++
++    let used = 0.9;
++    const near = await waiting({ reason: "Which price?" }, false, {
++      accounts: {
++        selectForSpawn: () => "acct_claude",
++        reselectForResume: () => ({ accountId: "acct_claude", changed: false }),
++        labelOf: () => "Personal",
++      },
++      routedModel: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
++      looks: {
++        quietLooks: { forCaptain: true, restAtUse: 0.9 },
++        limitUsed: (accountId) => (accountId === "acct_claude" ? used : 0),
++      },
++    });
++    await near.tick(minutes(54));
++    expect(near.looks()).toHaveLength(0);
++    used = 0.89;
++    await near.tick(minutes(55));
++    expect(near.looks()).toHaveLength(1);
++  });
++
+   it("goes from the home to a crewmate on a computer that runs work, read from the rows its events record", async () => {
+     const crewmate = fakeCrewmate({
+       model: { provider: CLAUDE_PROVIDER_ID, id: "claude-opus-5-5" },
+diff --git a/src/core/orchestrator/quietLook.ts b/src/core/orchestrator/quietLook.ts
+index 4f34dd64dd5675548c269bfe0b70f0f9e99a396b..d43258e12f6864effa2d18d84e902de1836d7a3d 100644
+--- a/src/core/orchestrator/quietLook.ts
++++ b/src/core/orchestrator/quietLook.ts
+@@ -39,7 +39,16 @@ export type QuietLookWait =
+   /** Its own check-back, whose time the at-time gate keeps. */
+   | { kind: "check-back"; waitingFor: string; until: number }
+   /** The first mate's hold on it until a time. */
+-  | { kind: "hold"; reason?: string; until: number };
++  | { kind: "hold"; reason?: string; until: number }
++  /** The captain's answer, where the host wants the conversation ready for it (`HostQuietLooks`). */
++  | { kind: "captain" };
++
++/**
++ * What a host adds to the looks: they also go while a crewmate waits for the
++ * captain, and none goes once a limit of the account it runs on is used to
++ * `restAtUse`, a share of one. Absent, only a wait the app times has them.
++ */
++export type HostQuietLooks = { forCaptain: boolean; restAtUse: number };
+ 
+ export type QuietLookFacts = {
+   /** The wait the app times, if the record holds one. */
+@@ -188,6 +197,8 @@ function lookFills(facts: QuietLookFactsKind): { what: string; when: string } {
+         what: `the first mate's hold${wait.reason ? `: "${wait.reason}"` : ""}`,
+         when: `in about ${minutes} minutes, when the hold ends`,
+       };
++    case "captain":
++      return { what: "the captain's answer", when: "when it comes" };
+   }
+ }
+ 
+@@ -222,6 +233,10 @@ export type QuietLookHost = {
+    * no wake is coming that a look could keep the cache for.
+    */
+   rests(taskId: string): boolean;
++  /** It waits for the captain's answer, and the host wants looks for that. */
++  waitsForCaptain?(taskId: string): boolean;
++  /** A limit of its account is used so far that looks rest (`HostQuietLooks.restAtUse`). */
++  limitNear?(taskId: string): boolean;
+   /** A review task bypasses supervision and keeps no wait of its own. */
+   bypassesSupervision(taskId: string): boolean;
+   /** The host's own steer on the task's lane. */
+@@ -230,7 +245,11 @@ export type QuietLookHost = {
+ 
+ /** The facts `quietLookDue` reads for one task, from its record, lane and ledger. */
+ export function quietLookFacts(host: QuietLookHost, record: TaskRecord): QuietLookFacts {
+-  const wait = quietLookWait(record);
++  const wait =
++    quietLookWait(record) ??
++    (record.status === "active" && host.waitsForCaptain?.(record.id)
++      ? { kind: "captain" as const }
++      : undefined);
+   const runtime = host.runtime(record.id);
+   const held =
+     record.kind !== "work" ||
+@@ -241,6 +260,7 @@ export function quietLookFacts(host: QuietLookHost, record: TaskRecord): QuietLo
+     (runtime?.unreadSteers.length ?? 0) > 0 ||
+     host.inbox.allFor(record.id).length > 0 ||
+     host.laneHeld(record.id) ||
++    host.limitNear?.(record.id) === true ||
+     host.rests(record.id);
+   let readings: readonly CacheReading[] | undefined;
+   return {
+diff --git a/src/core/quota/pushedQuota.test.ts b/src/core/quota/pushedQuota.test.ts
+index 634b88e481a926d1b3008ff544ebb6f3975da290..60d97ef409a1bc3fdc4211abb3d3efabff5c071f 100644
+--- a/src/core/quota/pushedQuota.test.ts
++++ b/src/core/quota/pushedQuota.test.ts
+@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
+ import { openInMemoryDatabase } from "../storage/db";
+ import { effectiveFromProvider } from "./catalog";
+ import {
++  limitUsed,
+   PUSHED_STALE_AFTER_MS,
+   PushedQuotaStore,
+   pushedCredits,
+@@ -338,3 +339,28 @@ describe("extra usage a session pushed (INF-4104 piece 1)", () => {
+     expect(withPushedCredits(unread, [onExtra], NOW)).toBe(unread);
+   });
+ });
++
++describe("how far the nearest limit is used", () => {
++  const reading = { windowId: "five_hour", at: NOW };
++
++  it("is the most used window's share, and all of one the provider refused", () => {
++    const later = { resetsAt: NOW + 1 };
++    expect(limitUsed([], NOW)).toBe(0);
++    expect(
++      limitUsed(
++        [
++          { ...reading, ...later, utilization: 0.4 },
++          { ...reading, ...later, windowId: "seven_day", utilization: 0.92 },
++        ],
++        NOW,
++      ),
++    ).toBe(0.92);
++    expect(limitUsed([{ ...reading, ...later, status: "rejected" }], NOW)).toBe(1);
++  });
++
++  it("counts no window that has reset, and one without a reset only while it is current", () => {
++    expect(limitUsed([{ ...reading, utilization: 1, resetsAt: NOW }], NOW)).toBe(0);
++    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS - 1)).toBe(0.9);
++    expect(limitUsed([{ ...reading, utilization: 0.9 }], NOW + PUSHED_STALE_AFTER_MS)).toBe(0);
++  });
++});
+diff --git a/src/core/quota/pushedQuota.ts b/src/core/quota/pushedQuota.ts
+index 8eb5e84d4b5395a0e9142d393060679737c77d90..ce8a2f3987f3209dbd68903c2dd8163b290578bb 100644
+--- a/src/core/quota/pushedQuota.ts
++++ b/src/core/quota/pushedQuota.ts
+@@ -177,6 +177,17 @@ export class PushedQuotaStore {
+   }
+ }
+ 
++/** The largest share used of any window that has not reset, `1` for one the provider refused; 0 with none. */
++export function limitUsed(readings: readonly PushedWindow[], now: number): number {
++  return Math.max(
++    0,
++    ...readings
++      // One that names no reset counts while it is current.
++      .filter(({ resetsAt, at }) => now < (resetsAt ?? at + PUSHED_STALE_AFTER_MS))
++      .map(({ status, utilization }) => (status === "rejected" ? 1 : (utilization ?? 0))),
++  );
++}
++
+ /**
+  * Render pushed readings as the same QuotaProviderView the sensor produces,
+  * so one account row looks the same whichever way its quota was measured.
+diff --git a/src/core/services.ts b/src/core/services.ts
+index 0a2193f9b82807132e704ef39a99b8171f9b4718..48a707adb44f061985de29c0ee9950659970b9b0 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -971,6 +971,7 @@ export async function createServices(
+     selectors: homeRouting.selectors,
+     recordReader,
+     noteCutOff,
++    pushed: homeQuota.pushed,
+     costLimitStore,
+     recordUsage,
+     usageStore,
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index da32e9a1ea478e3ce5b34d382c1c1e063987cb7e..06f4c2c897e91c7d6c7f19babbbf0f09add5b16b 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -301,6 +301,8 @@ export type SetupExtras = {
+    * (`CrewSupervisorOptions.cacheReadings`). `at` stamps each row.
+    */
+   usageLedger?: { at: () => number };
++  /** What a host adds to the quiet looks, and how far the account's nearest limit is used. */
++  looks?: Pick<CrewSupervisorOptions, "quietLooks" | "limitUsed">;
+   /** The cost limits, read off the harness's own database (docs/usage.md, "The cost limit"). */
+   costLimits?: (
+     db: ReturnType<typeof openInMemoryDatabase>,
+@@ -746,6 +748,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),
+     ...(extras.recordUsage ? { recordUsage: extras.recordUsage } : {}),
+     ...(extras.usageLedger ? usageLedgerOptions(db, extras.usageLedger.at) : {}),
++    ...extras.looks,
+     ...(extras.costLimits ? { costLimits: extras.costLimits(db) } : {}),
+     ...(extras.noteCutOff ? { noteCutOff: extras.noteCutOff } : {}),
+     ...(extras.modelName ? { modelName: extras.modelName } : {}),

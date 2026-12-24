@@ -43,7 +43,7 @@ describe("tierFor: the captain's table", () => {
 
   it("does not treat a script's premium choice as premium consent", () => {
     const part = { call: 0, hash: "call", label: "read", intelligence: "premium" as const };
-    expect(tierFor(shape({ program_part: part }))).toMatchObject({ rule: "R8", bucket: "high" });
+    expect(tierFor(shape({ program_part: part }))).toMatchObject({ rule: "R8", bucket: "medium" });
     expect(tierFor(shape({ program_part: part, premium_ask: true }))).toMatchObject({
       rule: "R1a",
       bucket: "premium",
@@ -120,9 +120,9 @@ describe("tierFor: the captain's table", () => {
     },
     {
       rule: "R3",
-      why: "implementing an unplanned feature",
+      why: "implementing with no verified basis",
       shape: shape({ kind: "implement" }),
-      bucket: "high",
+      bucket: "medium",
     },
     {
       rule: "R4",
@@ -132,9 +132,9 @@ describe("tierFor: the captain's table", () => {
     },
     {
       rule: "R5",
-      why: "fixing a bug not yet reproduced or understood",
+      why: "fixing a bug with no verified basis",
       shape: shape({ kind: "fix" }),
-      bucket: "high",
+      bucket: "medium",
     },
     {
       rule: "R6",
@@ -149,7 +149,7 @@ describe("tierFor: the captain's table", () => {
       bucket: "low",
     },
     { rule: "R10", why: "bounded fact lookup", shape: shape({ kind: "retrieval" }), bucket: "low" },
-    { rule: "R8", why: "unclear defaults high", shape: shape(), bucket: "high" },
+    { rule: "R8", why: "unclear defaults medium", shape: shape(), bucket: "medium" },
   ];
 
   for (const row of table) {
@@ -183,18 +183,19 @@ describe("tierFor: the captain's table", () => {
     expect(tierFor(escalationOnly).rule).toBe("R1b");
   });
 
-  it("retrieval stays low with or without a basis while investigative answers stay high", () => {
+  it("retrieval stays low with or without a basis while investigative answers stay high and an unclear kind medium", () => {
     for (const basis of [{}, { basis: "FM3K-7", basis_verified: true }]) {
       expect(tierFor(shape({ kind: "retrieval", ...basis }))).toMatchObject({
         rule: "R10",
         bucket: "low",
       });
-      for (const kind of ["research", "reproduce", "unclear"] as const)
+      for (const kind of ["research", "reproduce"] as const)
         expect(tierFor(shape({ kind, ...basis })).bucket).toBe("high");
+      expect(tierFor(shape({ kind: "unclear", ...basis })).bucket).toBe("medium");
     }
   });
 
-  it("an unverified basis never buys the cheaper tier", () => {
+  it("an unverified basis is treated as absent", () => {
     expect(tierFor(shape({ kind: "implement", basis: "FM3K-7" })).rule).toBe("R3");
     expect(tierFor(shape({ kind: "fix", basis: "FM3K-9", basis_verified: false })).rule).toBe("R5");
   });
@@ -276,7 +277,7 @@ describe("the kind classifier seam", () => {
 describe("legacyShapeFromDifficulty", () => {
   it("keeps the facts a pre-S2 judgment carried and drops the judgment itself", () => {
     // low, medium and high were the model's own reading of the work, which
-    // the table does not read; unclear (R8, high) is the honest shape. The
+    // the table does not read; unclear (R8, medium) is the honest shape. The
     // rigor is quick (delivery rigor phase 2): nothing derived one then.
     expect(legacyShapeFromDifficulty("low")).toEqual({
       kind: "unclear",
@@ -304,9 +305,9 @@ describe("legacyShapeFromDifficulty", () => {
     });
   });
 
-  it("routes a translated premium ask to premium and everything else high", () => {
+  it("routes a translated premium ask to premium and everything else medium", () => {
     expect(tierFor(legacyShapeFromDifficulty("premium")).bucket).toBe("premium");
-    expect(tierFor(legacyShapeFromDifficulty("low")).bucket).toBe("high");
+    expect(tierFor(legacyShapeFromDifficulty("low")).bucket).toBe("medium");
     expect(tierFor(legacyShapeFromDifficulty("high", "gpt-6-astra")).pin).toBe("gpt-6-astra");
   });
 });

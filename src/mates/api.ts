@@ -8,7 +8,7 @@ export const MATE_METHODS = {
   read: "mates.read",
   /** `MateSendRequest` → `MateSend`: the Owner's message, kept and on its way. */
   send: "mates.send",
-  /** `MateRequest` → `MateSend`: a new conversation from a summary the one there is writes. */
+  /** `MateRequest` → `MateSend`: the conversation there is ends and is put away; the next message begins another, which knows nothing of it. */
   fresh: "mates.fresh",
   /** `MateRequest` → `PastConversations`. */
   past: "mates.past",
@@ -29,6 +29,8 @@ export type MateAnswer = {
   doing: string;
   /** Pomade quit in the middle of its turn, and it waits to be sent on. */
   cutOff?: true;
+  /** It works in a session of Crew's own, which no tab has. */
+  own?: true;
   /** The tab its session is open in, if any. */
   tabId?: string;
   /** The last lines with the Owner, the oldest first. */
@@ -36,13 +38,16 @@ export type MateAnswer = {
 };
 export type MateSend = { status: "done" } | { status: "refused"; reason: string };
 
-/** `path` is a Markdown file, relative to the workspace. `about` is how the Owner began it. */
-export type PastConversation = { path: string; startedAt: number; endedAt: number; about: string };
+/**
+ * `path` is a Markdown file, relative to the workspace. `about` is how the Owner began it. `session`: it was one of
+ * Crew's own sessions, which is read as such by this id (`sessions.read`), and its `path` is empty.
+ */
+export type PastConversation = { path: string; session?: string; startedAt: number; endedAt: number; about: string };
 /** The last ended first. */
 export type PastConversations = { conversations: PastConversation[] };
 
 /** Before a conversation folds, after it did, and once its summary is written. */
 export type FoldMoment = "before" | "after" | "done";
-export type FoldRequest = { caller: Caller; moment: FoldMoment; summary?: string };
+export type FoldRequest = { caller: Caller; moment: FoldMoment };
 /** What the folding conversation is given to read. Blank in a terminal that is no first mate's. */
 export type FoldAnswer = { text: string };

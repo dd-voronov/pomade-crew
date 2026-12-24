@@ -70,7 +70,7 @@ describe("the task graph (R1)", () => {
     expect(record && tasks.graph.basisOf(record)).toEqual({ ref: spec?.key, verified: true });
   });
 
-  it("treats an unknown or still-running basis as unverified, never as a cheaper tier (S2)", async () => {
+  it("treats an unknown or still-running basis as unverified (S2)", async () => {
     const crewmate = fakeCrewmate();
     const decideCalls: { shape: WorkShape }[] = [];
     const { supervisor, tasks } = setup(crewmate, {
@@ -84,8 +84,7 @@ describe("the task graph (R1)", () => {
       shape: { basis: "wip1" },
     });
     await tick();
-    // Named, recorded, and not believed: a claimed spec never buys a
-    // cheaper tier by itself.
+    // Named, recorded, and not believed.
     expect(decideCalls.at(-1)?.shape).toMatchObject({ basis: "wip1", basis_verified: false });
 
     await supervisor.intake.commission({
@@ -575,7 +574,7 @@ describe("the task graph (R1)", () => {
       kind: "unclear",
       kind_source: "classifier-failed:timeout",
     });
-    // The work still started, on the R8 tier S2 already routed everything to.
+    // The work still started, on the tier R8 gives an unclear kind.
     expect(sessions.open).toHaveBeenCalled();
     expect(tasks.get(taskId)?.status).toBe("active");
   });
@@ -633,7 +632,7 @@ describe("the task graph (R1)", () => {
         choice: { provider: "openai-codex", id: "gpt-5.5-mini" },
         bucket: "high",
         servedBucket: "medium",
-        rule: "R8",
+        rule: "R2",
       },
     });
     // High is what the table computed, not something the captain asked

@@ -49,7 +49,7 @@ export async function unmergedWork(
     // No folder is no working copy here: `git -C ""` would read the
     // process's own folder instead.
     if (!copy.cwd) throw new Error(`The task has no working copy on ${HERE.this}.`);
-    dirty = (await git(copy.cwd, ["status", "--porcelain"])) !== "";
+    dirty = (await git(copy.cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== "";
   } catch (caught) {
     if (strict) throw caught;
   }

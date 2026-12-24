@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { whenWords } from "../../tasks/modelTexts";
-import { type ModelTable, STARTING_TABLE } from "../../tasks/models";
+import { candidatesOf, firstMateCandidates, type ModelTable, STARTING_TABLE } from "../../tasks/models";
 import type { ProjectRoster, Refused, RosterAgentOption } from "../../tasks/projectRoster";
-import { startNow } from "./startNow";
+import { setMacHours } from "../core/macClock";
+import { type CrewLogin, crewStartNow, startNow } from "./startNow";
+
+// These sentences are read with 24 hours; `src/ui/core/time.test.ts` holds both.
+setMacHours("h23");
 
 const at = (day: number, hour: number, minute = 0): Date => new Date(2026, 11, day, hour, minute);
 /** A Tuesday. */
@@ -93,5 +97,28 @@ describe("a start right now", () => {
     expect(now("low", roster, { ticked: [] })).toEqual({ text: "No start", why: "no agent is chosen below", bad: true });
     expect(now("low", roster, { ticked: ["gone"] })).toEqual({ text: "No start", why: "the agents chosen below are missing", bad: true });
     expect(now("low", undefined)).toEqual({ text: "Sonnet", why: "limits not known", bad: false });
+  });
+});
+
+describe("a start right now in the crew's own sessions", () => {
+  const LOGIN: CrewLogin = { signedIn: true, agents: ["claude", "nora"] };
+  const roster = rosterOf(agent("claude", { sonnet: 50, opus: 20, fable: usedUp(at(24, 9)) }), agent("other", { fable: 90 }));
+
+  it("is on the crew's account, and names no agent", () => {
+    expect(crewStartNow(candidatesOf("medium", STARTING_TABLE), roster, LOGIN, NOW)).toEqual({ text: "Opus", why: "20% left", bad: false });
+    expect(crewStartNow(candidatesOf("premium", STARTING_TABLE), roster, LOGIN, NOW)).toEqual({ text: "No start until Thu 09:00", why: "Fable is used up", bad: true });
+  });
+
+  it("has the first mate on Normal's model while its own is used up", () => {
+    const mate = firstMateCandidates({ model: "fable", effort: "high" }, STARTING_TABLE);
+    expect(crewStartNow(mate, roster, LOGIN, NOW)).toEqual({ text: "Opus", why: "Fable is used up until Thu 09:00", bad: false });
+    expect(firstMateCandidates({ model: "opus", effort: "high" }, STARTING_TABLE)).toEqual([{ model: "opus", effort: "high" }]);
+  });
+
+  it("does not know the limits of an account the Agents app does not have, and starts nothing without a login", () => {
+    const low = candidatesOf("low", STARTING_TABLE);
+    expect(crewStartNow(low, roster, { signedIn: true, agents: [] }, NOW)).toEqual({ text: "Sonnet", why: "limits not known", bad: false });
+    expect(crewStartNow(low, undefined, LOGIN, NOW)).toEqual({ text: "Sonnet", why: "limits not known", bad: false });
+    expect(crewStartNow(low, roster, { signedIn: false, agents: [] }, NOW)).toEqual({ text: "No start", why: "not signed in", bad: true });
   });
 });

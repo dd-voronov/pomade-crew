@@ -9,6 +9,7 @@ import {
   correctionInputSchema,
 } from "./correctionTypes";
 import type { DecisionModels } from "./decisionModel";
+import { type RepliedSince, withDone } from "./repliedSince";
 
 export const CORRECTION_QUESTIONS = "correction-questions";
 export const CORRECTION_CASES = "correction-cases";
@@ -26,6 +27,8 @@ export class CorrectionConsumer {
       models: Pick<DecisionModels, "decide" | "allowsUse">;
       exists: (source: CorrectionSource) => boolean;
       now: () => number;
+      /** What the first mate made of the reply by now; a reply it still works on is checked later. */
+      since: (source: CorrectionSource) => RepliedSince;
     },
   ) {
     options.inbox.reserveServiceRecipient(CORRECTION_QUESTIONS);
@@ -67,13 +70,12 @@ export class CorrectionConsumer {
     this.busy = true;
     try {
       for (;;) {
-        const row = this.options.inbox.pending(CORRECTION_QUESTIONS, this.options.now(), {
-          limit: 1,
-        })[0];
-        if (!row || this.stopped) break;
-        const parsed = correctionInputSchema.safeParse(row.facts);
+        const next = this.next();
+        if (!next || this.stopped) break;
+        const { row, parsed, since } = next;
         if (
           !parsed.success ||
+          since?.state === "kept" ||
           this.options.ledger.correction(parsed.data.source.key) ||
           !this.options.models.allowsUse("reply-checks") ||
           !this.options.exists(parsed.data.source)
@@ -91,7 +93,7 @@ export class CorrectionConsumer {
             use: "reply-checks",
             ...(input.source.taskId ? { taskId: input.source.taskId } : {}),
           },
-          input.state,
+          withDone(input.state, since?.state === "answered" ? since.did : undefined),
           { correction: CORRECTION_QUESTION },
           controller.signal,
         );
@@ -139,6 +141,16 @@ export class CorrectionConsumer {
       this.controller = undefined;
       this.busy = false;
     }
+  }
+
+  /** The oldest question whose reply the first mate has done with. */
+  private next() {
+    for (const row of this.options.inbox.pending(CORRECTION_QUESTIONS, this.options.now())) {
+      const parsed = correctionInputSchema.safeParse(row.facts);
+      const since = parsed.success ? this.options.since(parsed.data.source) : undefined;
+      if (since?.state !== "waiting") return { row, parsed, since };
+    }
+    return undefined;
   }
 
   input(id: number): CorrectionInput | undefined {

@@ -1,3 +1,4 @@
+import { followHourCycle } from "@shared/i18n/format";
 import { taskStatusOf } from "@shared/taskPresentation";
 import { describe, expect, it } from "vitest";
 import { openInMemoryDatabase } from "../storage/db";
@@ -149,6 +150,22 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
       );
     } finally {
       f.protocol.dispose();
+      f.db.close();
+    }
+  });
+
+  it("says the wait's start in the hours the host names, as they are now", () => {
+    const f = fixture();
+    let hours: "h12" | "h23" = "h12";
+    followHourCycle(() => hours);
+    try {
+      f.create("build", "when-ready");
+      f.tasks.placement.setPlacementWait("build", { kind: "room", words: "Waiting for room" });
+      expect(f.line("build")?.line).toMatch(/\d:\d\d\s[AP]M$/);
+      hours = "h23";
+      expect(f.line("build")?.line).toMatch(/ \d\d:\d\d$/);
+    } finally {
+      followHourCycle(undefined);
       f.db.close();
     }
   });

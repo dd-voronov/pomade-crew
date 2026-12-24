@@ -32,7 +32,7 @@ export const cardMoveLines = {
     change: "inf:cards:show",
     current: "inf:cards:places",
     value: cardIdSchema,
-    line: "Bring a card forward when the captain asks to show or revisit it: an open card comes to the front of their stack, from aside too, and a row of an automation card brings that card. A card waiting for a merge or its author's answer stays off the stack until then; a closed card comes back read-only. current lists each open card off the stack by its place: aside, waiting, or inside <automation card> (<its place>). To bring every card back when asked, bring forward each card whose place is aside. Read cardId from open cards or resolution.card.id in tasks by key. It makes no new card and runs nothing.",
+    line: "Bring a card forward when the captain asks to show or revisit it: an open card comes to the front of their stack, from aside too. A card waiting for a merge or its author's answer stays off the stack until then; a closed card comes back read-only. current lists each open card off the stack by its place: aside or waiting. To bring every card back when asked, bring forward each card whose place is aside. Read cardId from open cards or resolution.card.id in tasks by key. It makes no new card and runs nothing.",
     alwaysTrail: true,
     toRequest: (v) => [v.cardId],
     readValue: offStack,
@@ -46,7 +46,7 @@ export const cardMoveLines = {
     current: "inf:cards:places",
     value: cardIdSchema,
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "Put a card aside, off the captain's stack until they or you bring it forward or its author answers on it, only when the captain asks you to; never on your own judgment. A row of an automation card puts that card aside; a card waiting for a merge or a close-out stays waiting and arrives aside, while one waiting for its author's answer comes back when they answer. current lists each open card off the stack by its place. It closes, answers and runs nothing.",
+    line: "Put a card aside, off the captain's stack until they or you bring it forward or its author answers on it, only when the captain asks you to; never on your own judgment. A card waiting for a merge or a close-out stays waiting and arrives aside, while one waiting for its author's answer comes back when they answer. current lists each open card off the stack by its place. It closes, answers and runs nothing.",
     alwaysTrail: true,
     toRequest: (v) => [v.cardId, true],
     readValue: offStack,

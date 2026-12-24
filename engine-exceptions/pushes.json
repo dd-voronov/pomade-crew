@@ -1,0 +1,151 @@
+[
+  {
+    "files": [
+      "src/core/orchestrator/briefLines.ts"
+    ],
+    "upstream": "(git push, then ${appTool(",
+    "crew": "(commit it, and the app pushes it with ${appTool(",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing.",
+    "times": 2
+  },
+  {
+    "files": [
+      "src/core/orchestrator/crewBrief.ts"
+    ],
+    "upstream": "Use git fetch and git push without a remote argument.",
+    "crew": "Use git fetch without a remote argument; the app pushes the branch itself.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "pushing your branch, opening the pull request and reading its checks",
+    "crew": "opening the pull request and reading its checks",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "tool availability, git push --dry-run, a host read",
+    "crew": "tool availability, a host read",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/pi/forgeTools.ts"
+    ],
+    "upstream": "On GitHub or GitLab, push first; the app's sign-in answers the host.",
+    "crew": "Commit first: the app pushes the branch itself, with its own sign-in.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/openRefusalWords.ts"
+    ],
+    "upstream": "Push your branch first (git push)",
+    "crew": "Commit your work first, for the app to push",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changeRebuild.ts"
+    ],
+    "upstream": "Push the rebuilt work to ${branch} instead, for example with git push --force-with-lease origin HEAD:${branch}.",
+    "crew": "Put the rebuilt work on ${branch} instead; the app pushes it with your next merge card.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/changePresentations.ts"
+    ],
+    "upstream": "${pushed}. Push it; the app republishes",
+    "crew": "${pushed}. The app pushes it with ${appTool(\"show_merge_card\")} and republishes",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/delivery/crew.md",
+      "src/core/runbooks/fallback.generated.ts"
+    ],
+    "upstream": "For direct-pr or queue-pr: push, then call {{tool:show_merge_card}} to open the pull request",
+    "crew": "For direct-pr or queue-pr: commit, never push, and call {{tool:show_merge_card}}: the app pushes your branch itself, there and with {{tool:check_change}}, to open the pull request",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/delivery/crew.md",
+      "src/core/runbooks/fallback.generated.ts"
+    ],
+    "upstream": "fix on the branch, push and recheck, then call",
+    "crew": "fix on the branch, commit and recheck, then call",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/delivery/crew.md",
+      "src/core/runbooks/fallback.generated.ts"
+    ],
+    "upstream": "revalidate and push; follow",
+    "crew": "revalidate and commit; follow",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/pull-comments/crew.md"
+    ],
+    "upstream": "run the project's gate, push, and bring the checks to passing as for any push.",
+    "crew": "run the project's gate, call {{tool:check_change}}, which pushes it, and bring the checks to passing as for any fix.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/naming/guide.md",
+      "src/core/runbooks/fallback.generated.ts"
+    ],
+    "upstream": "Name a temporary branch pushed only to request checks tmp/ plus a few hyphenated lowercase words by default, such as tmp/check-windows-overlay.",
+    "crew": "Make no temporary branch only to request checks: the app pushes a task's own branch alone.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/care/skills/careful-change/SKILL.md"
+    ],
+    "upstream": "Push and declare the repair with {{tool:check_change}} conflictRepair before asking for delivery;",
+    "crew": "Commit and declare the repair with {{tool:check_change}} conflictRepair, which pushes it, before asking for delivery;",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/care/skills/careful-change/SKILL.md"
+    ],
+    "upstream": "After fixes, push once to the same pull request after the pass, and call {{tool:show_merge_card}} when the fresh checks pass.",
+    "crew": "After fixes and the pass, call {{tool:show_merge_card}}, which pushes to the same pull request, and again when the fresh checks pass.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/batches/careful.md"
+    ],
+    "upstream": "Push your fix and confirm its story with `{{tool:open_change}}`",
+    "crew": "Confirm your fix's story with `{{tool:open_change}}`, which pushes it,",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/batches/skills/batch-repair/SKILL.md"
+    ],
+    "upstream": "Push it, confirm its story with `{{tool:open_change}}`",
+    "crew": "Confirm its story with `{{tool:open_change}}`, which pushes it,",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  },
+  {
+    "files": [
+      "resources/runbooks/care/skills/careful-change/SKILL.md"
+    ],
+    "upstream": "Proof that only runs on a pushed branch runs after the push, beside the checks, then call {{tool:show_merge_card}} when the checks pass.",
+    "crew": "Proof that only runs on a pushed branch runs once {{tool:show_merge_card}} has pushed it, beside the checks; call it again when the checks pass.",
+    "reason": "Crew pushes each task's branch itself; its crewmates push nothing."
+  }
+]

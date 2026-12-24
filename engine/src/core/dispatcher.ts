@@ -39,7 +39,7 @@ import { seatTool } from "./axi/appToolWords";
 import { batchesViewOf } from "./batches/viewSources";
 import { browserPolicyResult, withoutBrowserAttachment } from "./browser/browserPolicy";
 import { type BrowserViewer, BrowserViews } from "./browser/browserViews";
-import { prepareComposerTurn } from "./composerTurn";
+import { prepareComposerTurn, WHOLE_FILE_CHARS } from "./composerTurn";
 import { CONTRACT_CHANGES, contractChange, listsChange } from "./connection/contractChanges";
 import type { CoreServices } from "./coreServices";
 import { setDeviceAbility } from "./devices/abilityChanges";
@@ -397,7 +397,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       const projectFilter = projectFilterOf(turn, services.captainPlaces.fromPhone());
       const captainPlace = services.captainPlaces.place();
       await services.firstmate.converse({
-        ...prepareComposerTurn(turn, services.captainPlaces.sourceComputer()),
+        ...prepareComposerTurn(turn, services.captainPlaces.sourceComputer(), WHOLE_FILE_CHARS),
         projectFilter,
         ...(captainPlace ? { captainPlace } : {}),
       });
@@ -848,7 +848,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       }
       const record = services.tasks.get(page.taskId);
       const repo = record?.repoId ? services.repos.get(record.repoId) : undefined;
-      if (!repo) return { refusal: "This page's project is no longer in Settings → Projects." };
+      if (!repo) return { refusal: "This page's project is no longer on the list." };
       const found = projectPageFile(repo.path, page.path);
       if ("refusal" in found) return { refusal: found.refusal };
       if (services.browserDisabled?.(page.taskId)) return { refusal: browserPolicyResult().text };
@@ -857,7 +857,8 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
         folder: repo.path,
         path: page.path,
       });
-      return opened.ok ? { browser: opened.handle } : { refusal: opened.text };
+      if (!opened.ok) return { refusal: opened.text };
+      return "file" in opened ? { file: opened.file } : { browser: opened.handle };
     },
 
     "inf:cards:file": (cardId, fileId, offset) => services.cardFiles.piece(cardId, fileId, offset),

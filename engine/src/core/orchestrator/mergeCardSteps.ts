@@ -161,6 +161,8 @@ export class MergeCardSteps {
     } catch (caught) {
       return stop("commit", wordsOf(caught), "crewmate");
     }
+    const cleared = this.publication.clearedWords(taskId);
+    if (cleared) did.push(cleared);
     // A takeover at the very commit an earlier task's review passed shows
     // that pass, and the proof accepted with it (INF-6536 finding 3).
     const carried = options.proofDir
@@ -377,7 +379,13 @@ export class MergeCardSteps {
         if (isSignInForgeFailure(caught)) return signIn(forge);
         if (!(caught instanceof ForgeError)) return stop("push", wordsOf(caught), "app");
       }
-      if (pushed !== head)
+      const sent =
+        pushed === head
+          ? undefined
+          : await this.publication.sendVersion(taskId, branch, head, forge, pushed);
+      if (sent?.sent) did.push(`Pushed ${branch} at the committed version.`);
+      else if (sent) return stop("push", sent.reason, "crewmate");
+      else if (pushed !== head)
         return stop(
           "push",
           pushed

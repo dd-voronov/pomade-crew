@@ -1,0 +1,857 @@
+diff --git a/src/core/orchestrator/answerDelivery.ts b/src/core/orchestrator/answerDelivery.ts
+index d92f9c14d55dd2c7ae7b8b37ef0fad50c8990d16..831105fd1b47cd75282fbd76298b91d37ce06cba 100644
+--- a/src/core/orchestrator/answerDelivery.ts
++++ b/src/core/orchestrator/answerDelivery.ts
+@@ -1,5 +1,6 @@
+-import { type Card, FIRSTMATE_CARD_META } from "@shared/cards";
++import { type Card, type CardAnswer, FIRSTMATE_CARD_META } from "@shared/cards";
+ import { cardWordsMark, englishOf, type Said, said, saidMark } from "@shared/i18n/said";
++import { formatDateTime } from "@shared/i18n/format";
+ import { cutText } from "@shared/textCut";
+ import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+ import { escapeCardText } from "./cardText";
+@@ -57,6 +58,10 @@ export type DeliveryFacts = {
+   retryOf?: string;
+   /** The readable receipt when the saved turn text also carries model-only detail. */
+   receipt?: string;
++  /** When it came onto the notice, which holds several messages (`noticeOf`). */
++  noticeAt?: number;
++  /** The captain pressed Ask again for it, and it was not sent again yet. */
++  askAgainOwed?: true;
+ };
+ 
+ /** An entry as the recorder takes it: the check stamps `at`. */
+@@ -109,7 +114,7 @@ function entryOf(value: unknown): DeliveryEntry | undefined {
+ export function parseDeliveryFacts(json: string | null | undefined): DeliveryFacts {
+   if (!json) return { entries: [] };
+   try {
+-    const parsed = JSON.parse(json) as { entries?: unknown; retryOf?: unknown; receipt?: unknown };
++    const parsed = JSON.parse(json) as Partial<Record<keyof DeliveryFacts, unknown>>;
+     const entries = Array.isArray(parsed.entries)
+       ? parsed.entries.flatMap((value) => entryOf(value) ?? [])
+       : [];
+@@ -117,6 +122,8 @@ export function parseDeliveryFacts(json: string | null | undefined): DeliveryFac
+       entries,
+       ...(typeof parsed.retryOf === "string" ? { retryOf: parsed.retryOf } : {}),
+       ...(typeof parsed.receipt === "string" ? { receipt: parsed.receipt } : {}),
++      ...(typeof parsed.noticeAt === "number" ? { noticeAt: parsed.noticeAt } : {}),
++      ...(parsed.askAgainOwed === true ? { askAgainOwed: true as const } : {}),
+     };
+   } catch {
+     return { entries: [] };
+@@ -226,9 +233,25 @@ export function noticeCardId(askId: string): string {
+   return `${NOTICE_CARD_PREFIX}${askId}`;
+ }
+ 
+-export function noticeAskId(cardId: string): string | undefined {
+-  if (!cardId.startsWith(NOTICE_CARD_PREFIX)) return undefined;
+-  return cardId.slice(NOTICE_CARD_PREFIX.length);
++const ASK_AGAIN = "ask-again";
++
++/** The messages a notice holds, oldest first, which its Ask again names; undefined for any other card. */
++export function noticeAskIds(card: Pick<Card, "id" | "actions">): string[] | undefined {
++  if (!card.id.startsWith(NOTICE_CARD_PREFIX)) return undefined;
++  const effect = card.actions.find((action) => action.id === ASK_AGAIN)?.effect;
++  const named = effect?.kind === "host" ? effect.arg : undefined;
++  return (named ?? card.id.slice(NOTICE_CARD_PREFIX.length)).split(",");
++}
++
++/** The question of a notice with several messages: which of them are sent again. */
++export const NOTICE_FIELD = "messages";
++
++/** Of the messages an Ask again names, those the captain ticked; one alone has no tick. */
++export function askedAgain(arg: string, answers: readonly CardAnswer[] = []): string[] {
++  const ids = arg.split(",");
++  if (ids.length === 1) return ids;
++  const ticked = answers.find((answer) => answer.name === NOTICE_FIELD)?.values ?? [];
++  return ids.filter((id) => ticked.includes(id));
+ }
+ 
+ /** How much of the captain's message the notice and the wake quote. */
+@@ -307,7 +330,7 @@ export function noticeCard(
+     ].join(""),
+     actions: [
+       {
+-        id: "ask-again",
++        id: ASK_AGAIN,
+         label: englishOf(NOTICE_SAID.askAgain),
+         variant: "primary",
+         default: true,
+@@ -317,3 +340,63 @@ export function noticeCard(
+     ],
+   };
+ }
++
++/** One message on the notice. */
++export type NoticeMessage = {
++  askId: string;
++  text: string;
++  entries: readonly DeliveryEntry[];
++  seen: NoticeSeen;
++};
++
++/** How much of each message a notice with several quotes. */
++const ROW_CHARS = 120;
++
++/**
++ * The first mate's one notice: the message alone as `noticeCard` draws it,
++ * or several as rows with a tick, oldest first. One press then settles them
++ * all: Ask again sends the ticked ones and leaves the rest.
++ * i18n-exempt: Crew's own words, which are English
++ */
++export function noticeOf(
++  cardId: string,
++  messages: readonly NoticeMessage[],
++): ReturnType<typeof noticeCard> {
++  const [first] = messages;
++  if (!first) throw new Error("A notice needs a message.");
++  const alone = noticeCard(first.askId, first.text, first.entries, first.seen);
++  if (messages.length === 1) return { ...alone, id: cardId };
++  const rows = messages.map(({ askId, text, seen }) => {
++    const flat = text.replace(/\s+/g, " ").trim();
++    const short = flat.length <= ROW_CHARS ? flat : `${cutText(flat, ROW_CHARS - 1)}…`;
++    const sent = formatDateTime(seen.at, {
++      month: "short",
++      day: "numeric",
++      hour: "numeric",
++      minute: "2-digit",
++    });
++    return `<label><input type="checkbox" name="${NOTICE_FIELD}" value="${escapeCardText(askId)}" checked required> ${escapeCardText(short)}<br><small>${escapeCardText(sent)}</small></label>`;
++  });
++  return {
++    ...alone,
++    id: cardId,
++    title: `Your first mate may have missed ${messages.length} messages`,
++    body: [
++      `<fieldset><legend>Which ones should be asked again?</legend>${rows.join("")}</fieldset>`,
++      "<p>Ask again sends each ticked one once more as a new message and leaves the others. Leave it leaves them all.</p>",
++      cardWordsMark([NOTICE_SAID.askAgain, NOTICE_SAID.leaveIt]),
++    ].join(""),
++    actions: alone.actions.map((action) =>
++      action.id === ASK_AGAIN
++        ? {
++            ...action,
++            effect: {
++              kind: "host" as const,
++              op: "ask-again" as const,
++              arg: messages.map(({ askId }) => askId).join(","),
++            },
++          }
++        : action,
++    ),
++  };
++}
+diff --git a/src/core/orchestrator/answerDeliveryCheck.ts b/src/core/orchestrator/answerDeliveryCheck.ts
+index 4de6e9960220d4e26a9b9a6e4d3a15766e9291c5..5e79078f23ee33bee3d14313bd52dc003b7b12c1 100644
+--- a/src/core/orchestrator/answerDeliveryCheck.ts
++++ b/src/core/orchestrator/answerDeliveryCheck.ts
+@@ -8,8 +8,8 @@ import {
+   excerptOf,
+   JUDGEABLE_DELIVERY,
+   judgeDelivery,
+-  noticeCard,
+   noticeCardId,
++  noticeOf,
+   refusalOf,
+   shownCardOf,
+ } from "./answerDelivery";
+@@ -366,7 +366,7 @@ export class AnswerDeliveryCheck {
+    * The captain took the message back, on its own or by sending its
+    * replacement (docs/task-capture.md, "Taking back a message"): it has
+    * ended, so a retry still waiting on the lane for it leaves the lane, and
+-   * its notice, if one is up, comes down. A retry a turn was already handed
++   * it leaves the notice, if it is on one. A retry a turn was already handed
+    * finds the message covered when that turn ends, and raises nothing.
+    */
+   takenBack(askId: string): void {
+@@ -379,39 +379,52 @@ export class AnswerDeliveryCheck {
+   }
+ 
+   /**
+-   * A notice up for a message whose work now shows an answering card on the
+-   * stage, offered after the notice, is taken back (INF-2664): a card still
+-   * held for its author's close-out waits until it is released. The message
+-   * waits on that card again, as one that never had a notice would. The notice keeps its id on the message, so if that card closes
+-   * with no answer the same notice comes back, with no second reminder.
+-   * A notice for a message the captain took back comes down for good.
++   * A message on the notice whose work now shows an answering card on the
++   * stage, offered after the message came onto the notice, leaves it
++   * (INF-2664): a card still held for its author's close-out waits until it
++   * is released. The message waits on that card again, as one that never had
++   * a notice would, so if that card closes with no answer it comes back onto
++   * the notice, with no second reminder. One that was answered, or that the
++   * captain took back, leaves for good. The last one to leave takes the
++   * notice down.
+    */
+   withdrawNotices(): void {
+-    const withdraw = this.host.withdrawNotice;
+-    if (this.host.observe || !withdraw) return;
+-    for (const notice of this.host.ending.noticesUp()) {
+-      try {
+-        const ask = this.host.tasks.capture.getAsk(notice.askId);
+-        if (ask?.takenBackAt !== undefined) {
+-          // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
+-          withdraw(noticeCardId(ask.id), "the captain took the message back");
+-          continue;
++    if (this.host.observe || !this.host.withdrawNotice) return;
++    const up = this.host.ending.noticesUp();
++    for (const cardId of new Set(up.map((notice) => notice.cardId))) {
++      const notices = up.filter((notice) => notice.cardId === cardId);
++      const why = new Map<string, string>();
++      for (const notice of notices) {
++        try {
++          const left = this.leaves(notice);
++          if (left) why.set(notice.askId, left);
++        } catch (caught) {
++          console.warn("[firstmate] answer delivery could not take back a notice:", caught);
+         }
+-        if (!ask?.followed || ask.delivery !== "unresolved") continue;
+-        if (ask.noticeCardId !== noticeCardId(ask.id)) continue;
+-        const thread = this.host.ending.thread(ask.id);
+-        const card = thread ? this.host.ending.waitingCard(thread) : undefined;
+-        if (!thread || !card || !onStage(card)) continue;
+-        if (this.host.ending.offeredAt(card) < notice.shownAt) continue;
+-        this.host.tasks.capture.setAskDelivery(ask.id, "covered");
+-        // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
+-        withdraw(noticeCardId(ask.id), "an answering card went up");
+-      } catch (caught) {
+-        console.warn("[firstmate] answer delivery could not take back a notice:", caught);
+       }
++      if (why.size === 0) continue;
++      const stay = notices.flatMap(({ askId }) => (why.has(askId) ? [] : [askId]));
++      if (stay.length > 0) this.draw(cardId, stay);
++      else this.host.withdrawNotice(cardId, [...why.values()].at(-1) ?? "");
+     }
+   }
+ 
++  /** Why a message leaves the notice, and what that makes of it; undefined while it stays. */
++  private leaves(notice: { askId: string; shownAt: number }): string | undefined {
++    // i18n-exempt: closing reasons kept on the notice's record, never shown to a person
++    const ask = this.host.tasks.capture.getAsk(notice.askId);
++    if (!ask) return undefined;
++    if (ask.takenBackAt !== undefined) return "the captain took the message back";
++    if (ask.answeredAt !== null || ask.delivery === "covered") return "the message was answered";
++    if (!ask.followed || ask.delivery !== "unresolved") return undefined;
++    const thread = this.host.ending.thread(ask.id);
++    const card = thread ? this.host.ending.waitingCard(thread) : undefined;
++    if (!card || !onStage(card)) return undefined;
++    if (this.host.ending.offeredAt(card) < notice.shownAt) return undefined;
++    this.host.tasks.capture.setAskDelivery(ask.id, "covered");
++    return "an answering card went up";
++  }
++
+   /** Whether the first mate has nothing queued: a choice waiting on it may still start work. */
+   private laneEmpty(): boolean {
+     return this.host.inbox.allFor(FIRSTMATE_RECIPIENT).length === 0;
+@@ -489,23 +502,75 @@ export class AnswerDeliveryCheck {
+   }
+ 
+   /**
+-   * The one notice, raised under a fixed id and marked on the message so it
+-   * is never raised twice at once; the message ends unanswered with it. One
+-   * taken back comes back under the same id.
++   * The message goes onto the first mate's one notice: the one that is up,
++   * else its own, whose id is fixed so that a restart never raises a second.
++   * The card goes first and the mark after it, so a stop between the two
++   * leaves a message that is judged again and finds itself on the card.
+    */
+   private notify(id: string): void {
+     const ask = this.host.tasks.capture.getAsk(id);
+     if (!ask || ask.delivery === "unresolved") return;
+-    const entries = ask.deliveryFacts.entries;
+-    const shown = shownCardOf(entries);
+-    const withdrawnCard = shown ? this.host.withdrawnTitle?.(shown) : undefined;
++    // Covered until now, it would leave the notice in the moment it is drawn (`withdrawNotices`).
++    if (ask.delivery === "covered") this.host.tasks.capture.setAskDelivery(id, "retrying");
++    this.join([id]);
++  }
++
++  private join(askIds: readonly string[]): void {
++    const up = this.host.ending.noticesUp();
++    const since = new Map(up.map(({ askId, shownAt }) => [askId, shownAt]));
++    const [first] = askIds;
++    if (first === undefined) return;
++    const cardId = up[0]?.cardId ?? noticeCardId(first);
++    const others = up.filter((notice) => notice.cardId === cardId).map(({ askId }) => askId);
++    this.draw(cardId, [...others, ...askIds]);
++    for (const id of askIds)
++      // An answering card that is up already took it off in the drawing.
++      if (this.host.tasks.capture.getAsk(id)?.delivery !== "covered")
++        this.host.tasks.capture.markAskUnresolved(id, cardId, since.get(id));
++  }
++
++  /** The notice with these messages, each once, oldest first. */
++  private draw(cardId: string, askIds: readonly string[]): void {
++    const asks = [...new Set(askIds)]
++      .flatMap((id) => this.host.tasks.capture.getAsk(id) ?? [])
++      .sort((a, b) => a.at - b.at);
+     this.host.raiseNotice(
+-      noticeCard(id, askReceipt(ask), entries, {
+-        at: ask.at,
+-        ...(withdrawnCard !== undefined ? { withdrawnCard } : {}),
+-      }),
++      noticeOf(
++        cardId,
++        asks.map((ask) => {
++          const entries = ask.deliveryFacts.entries;
++          const shown = shownCardOf(entries);
++          const withdrawnCard = shown ? this.host.withdrawnTitle?.(shown) : undefined;
++          return {
++            askId: ask.id,
++            text: askReceipt(ask),
++            entries,
++            seen: { at: ask.at, ...(withdrawnCard !== undefined ? { withdrawnCard } : {}) },
++          };
++        }),
++      ),
+     );
+-    this.host.tasks.capture.markAskUnresolved(id, noticeCardId(id));
++  }
++
++  /**
++   * Boot, after the messages were judged: what a stop cut off goes back onto
++   * the notice (an Ask again that was pressed and not sent), and notices that
++   * each hold their own messages become one, the first shown.
++   */
++  private oneNotice(): void {
++    const owed = this.host.tasks.capture
++      .listAsksByDelivery("unresolved")
++      .filter((ask) => ask.deliveryFacts.askAgainOwed)
++      .map((ask) => ask.id);
++    if (owed.length > 0) this.join(owed);
++    const up = this.host.ending.noticesUp();
++    const kept = up[0]?.cardId;
++    const rest = up.filter((notice) => notice.cardId !== kept);
++    if (rest.length === 0) return;
++    this.join(rest.map(({ askId }) => askId));
++    for (const cardId of new Set(rest.map((notice) => notice.cardId)))
++      // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
++      this.host.withdrawNotice?.(cardId, "its message is on the first mate's one notice");
+   }
+ 
+   /**
+@@ -553,6 +618,7 @@ export class AnswerDeliveryCheck {
+         console.warn("[firstmate] answer delivery could not judge a retried message:", caught);
+       }
+     }
++    if (!this.host.observe) this.oneNotice();
+     this.sweep();
+   }
+ }
+diff --git a/src/core/orchestrator/answerNotice.test.ts b/src/core/orchestrator/answerNotice.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..528477b68711ac983da7eca013a845d8f3031349
+--- /dev/null
++++ b/src/core/orchestrator/answerNotice.test.ts
+@@ -0,0 +1,168 @@
++import type { Card } from "@shared/cards";
++import { expect, it } from "vitest";
++import { freshDatabase } from "../../../tests/helpers/database";
++import { InboxStore } from "../storage/inboxStore";
++import { TaskService } from "../tasks/taskService";
++import { askedAgain, noticeAskIds } from "./answerDelivery";
++import { AnswerDeliveryCheck } from "./answerDeliveryCheck";
++import { askEndingOf } from "./askEnding";
++
++/** The check over a stack of cards that outlives it, as the saved cards do; `cut` ends the app in that write. */
++function fixture() {
++  const db = freshDatabase();
++  let at = 1_000;
++  const tasks = new TaskService({ db, strict: true, now: () => at });
++  const inbox = new InboxStore(db);
++  const up = new Map<string, Card>();
++  const down: string[] = [];
++  let cut: "before-card" | "after-card" | undefined;
++  let check: AnswerDeliveryCheck;
++  const boot = () => {
++    check = new AnswerDeliveryCheck({
++      tasks,
++      inbox,
++      now: () => at,
++      raiseNotice: (card) => {
++        if (cut === "before-card") throw new Error("the app ended");
++        const createdAt = up.get(card.id)?.createdAt ?? at;
++        up.set(card.id, { ...card, author: "host", priority: 1, status: "ready", createdAt });
++        if (cut === "after-card") throw new Error("the app ended");
++        // As the app does at each card it puts up.
++        check.withdrawNotices();
++      },
++      withdrawNotice: (id) => {
++        up.delete(id);
++        down.push(id);
++      },
++      cardTitle: () => undefined,
++      ending: askEndingOf(tasks, {
++        values: () => up.values(),
++        stored: (id) => up.get(id),
++        shownAt: (card) => card.createdAt,
++        seenCards: () => [],
++      }),
++    });
++    return check;
++  };
++  boot();
++  const notices = () => [...up.values()].filter((card) => noticeAskIds(card));
++  return {
++    tasks,
++    boot,
++    up,
++    down,
++    notices,
++    cutAt: (where: typeof cut) => {
++      cut = where;
++    },
++    tick: () => (at += 1_000),
++    /** Asked, not answered, asked once more and not answered again. */
++    missed(id: string) {
++      at += 1_000;
++      tasks.capture.openAsk({ id, text: `message ${id}` });
++      tasks.capture.closeAsk(id, "closed");
++      check.endTurn({ asks: [id], held: false, unread: [] });
++      inbox.ack(inbox.allFor("firstmate").map((row) => row.id));
++      check.endTurn({ asks: [id], held: false, unread: [] });
++    },
++    answered(id: string) {
++      at += 1_000;
++      const card: Card = {
++        id: `card-firstmate-${id}`,
++        author: "firstmate",
++        priority: 30,
++        title: "Yes",
++        meta: "",
++        body: "<p>Yes.</p>",
++        actions: [],
++        status: "ready",
++        createdAt: at,
++        answersAsk: id,
++      } as Card;
++      up.set(card.id, card);
++      tasks.capture.markAnswered(id, card.id);
++      check.withdrawNotices();
++    },
++    on: () => notices().map((card) => [card.id, noticeAskIds(card)]),
++  };
++}
++
++it("puts every missed message on the one open notice, oldest first", () => {
++  const f = fixture();
++  f.missed("m1");
++  expect(f.notices()[0]?.title).toBe("Your first mate may have missed your message");
++  f.missed("m2");
++  f.missed("m3");
++  expect(f.on()).toEqual([["card-ask-m1", ["m1", "m2", "m3"]]]);
++  const [card] = f.notices();
++  expect(card?.title).toBe("Your first mate may have missed 3 messages");
++  expect(card?.body.match(/message m\d/g)).toEqual(["message m1", "message m2", "message m3"]);
++  expect(card?.actions.map(({ id, label }) => [id, label])).toEqual([
++    ["ask-again", "Ask again"],
++    ["leave-it", "Leave it"],
++  ]);
++  for (const id of ["m1", "m2", "m3"])
++    expect(f.tasks.capture.getAsk(id)).toMatchObject({
++      delivery: "unresolved",
++      noticeCardId: "card-ask-m1",
++    });
++});
++
++it("lets an answered or a taken back message leave, and the last one closes the notice", () => {
++  const f = fixture();
++  for (const id of ["m1", "m2", "m3"]) f.missed(id);
++  f.answered("m1");
++  expect(f.on()).toEqual([["card-ask-m1", ["m2", "m3"]]]);
++  f.tasks.capture.takeBack("m2");
++  f.boot().takenBack("m2");
++  f.answered("m3");
++  expect(f.on()).toEqual([]);
++  expect(f.down).toEqual(["card-ask-m1"]);
++});
++
++it("neither doubles nor loses a message when the app ends while it joins", () => {
++  for (const where of ["before-card", "after-card"] as const) {
++    const f = fixture();
++    f.missed("m1");
++    f.cutAt(where);
++    f.missed("m2");
++    f.cutAt(undefined);
++    f.boot().reconcile([]);
++    f.boot().reconcile([]);
++    expect(f.on()).toEqual([["card-ask-m1", ["m1", "m2"]]]);
++    expect(f.tasks.capture.getAsk("m2")?.noticeCardId).toBe("card-ask-m1");
++  }
++});
++
++it("puts back what was pressed and not sent again, and only that", () => {
++  const f = fixture();
++  for (const id of ["m1", "m2", "m3"]) f.missed(id);
++  // The press closes the card and owes the ticked ones in one write; the app ends after the first is sent.
++  f.up.delete("card-ask-m1");
++  f.tasks.capture.oweAskAgain(["m1", "m2"]);
++  f.tasks.capture.openAsk({ id: "m1-again", text: "message m1", retryOf: "m1" });
++  f.boot().reconcile([]);
++  expect(f.on().map(([, asks]) => asks)).toEqual([["m2"]]);
++  f.up.clear();
++  f.boot().reconcile([]);
++  expect(f.on()).toEqual([]);
++});
++
++it("makes one notice of several that each hold a message", () => {
++  const f = fixture();
++  f.missed("m1");
++  const first = f.up.get("card-ask-m1") as Card;
++  f.up.clear();
++  f.missed("m2");
++  f.up.set("card-ask-m1", first);
++  f.boot().reconcile([]);
++  expect(f.on()).toEqual([["card-ask-m1", ["m1", "m2"]]]);
++  expect(f.down).toEqual(["card-ask-m2"]);
++});
++
++it("sends the ticked ones in the notice's order, and one alone without a tick", () => {
++  const ticked = [{ name: "messages", values: ["m3", "m1", "other"], changed: true }];
++  expect(askedAgain("m1,m2,m3", ticked)).toEqual(["m1", "m3"]);
++  expect(askedAgain("m1,m2")).toEqual([]);
++  expect(askedAgain("m1")).toEqual(["m1"]);
++});
+diff --git a/src/core/orchestrator/askEnding.ts b/src/core/orchestrator/askEnding.ts
+index 9d10d6eb65242be76283ff492b661c38868636f0..a4d8d43dc8d96ef6322315234ba03310fc0c5a66 100644
+--- a/src/core/orchestrator/askEnding.ts
++++ b/src/core/orchestrator/askEnding.ts
+@@ -2,7 +2,7 @@ import { type Card, mergeEffectOf } from "@shared/cards";
+ import type { AskRecord } from "../storage/askStore";
+ import type { TaskCoverageFields } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+-import { actionTookEffect, noticeAskId } from "./answerDelivery";
++import { actionTookEffect, noticeAskIds } from "./answerDelivery";
+ import { answerTaskChoice } from "./answerTaskResponse";
+ import { hasMergeLine } from "./settleWords";
+ import { TAKEN_BACK_NAMED } from "./takeBack";
+@@ -207,13 +207,21 @@ export class AskEnding {
+     return this.host.shownAt(card);
+   }
+ 
+-  noticesUp(): { askId: string; shownAt: number }[] {
+-    const notices: { askId: string; shownAt: number }[] = [];
+-    for (const card of this.host.openCards()) {
+-      const askId = noticeAskId(card.id);
+-      if (askId) notices.push({ askId, shownAt: this.host.shownAt(card) });
+-    }
+-    return notices;
++  /** Every message on an open notice, the card first shown before the others, and when it came onto it. */
++  noticesUp(): { askId: string; cardId: string; shownAt: number }[] {
++    return [...this.host.openCards()]
++      .flatMap((card) => {
++        const askIds = noticeAskIds(card);
++        return askIds ? [{ askIds, cardId: card.id, shownAt: this.host.shownAt(card) }] : [];
++      })
++      .sort((a, b) => a.shownAt - b.shownAt)
++      .flatMap(({ askIds, cardId, shownAt }) =>
++        askIds.map((askId) => ({
++          askId,
++          cardId,
++          shownAt: this.host.tasks.capture.getAsk(askId)?.deliveryFacts.noticeAt ?? shownAt,
++        })),
++      );
+   }
+ 
+   /** The threads whose work includes a task, newest first. */
+diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
+index 364e2a2e214b2252b849bf3bf7b799aaf77cadc4..7c65217dcc503c888628f54ba232e1816419e2ee 100644
+--- a/src/core/orchestrator/cardActions.ts
++++ b/src/core/orchestrator/cardActions.ts
+@@ -50,6 +50,7 @@ import { SECRETS_FROM_A_VIEW } from "../secrets/fromAWindow";
+ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
+ import { checklistApprovesNothing, StaleValidationDecisionError } from "../tasks/liveValidation";
+ import { TaskService } from "../tasks/taskService";
++import { askedAgain, noticeAskIds } from "./answerDelivery";
+ import { answerTaskChoice } from "./answerTaskResponse";
+ import { cardClickHolds } from "./automaticChoice";
+ import { carriedText, type WakeChoice } from "./captainWakes";
+@@ -101,6 +102,7 @@ export class CardChoiceUnavailableError extends Error {
+       | "merge-behind"
+       | "merge-redrawn"
+       | "nothing-ticked"
++      | "no-message-ticked"
+       | "click-only" = "not-ready",
+     behind?: MergeBehind,
+   ) {
+@@ -114,13 +116,15 @@ export class CardChoiceUnavailableError extends Error {
+               "This choice stays the captain's own click on the screen, even after a spoken yes."
+             : reason === "nothing-ticked"
+               ? "Tick at least one check to accept it, or choose another option."
+-              : reason === "action-changed"
+-                ? "This action changed or still waits for other work. Read its current card before confirming."
+-                : reason === "undeclared"
+-                  ? "This choice is not offered on this card. Choose one of its available options."
+-                  : reason === "task-closed"
+-                    ? "This choice is not available. Its task is no longer open."
+-                    : "This choice is not ready. Wait for the card to return.",
++              : reason === "no-message-ticked"
++                ? "Tick at least one message to ask again, or choose Leave it."
++                : reason === "action-changed"
++                  ? "This action changed or still waits for other work. Read its current card before confirming."
++                  : reason === "undeclared"
++                    ? "This choice is not offered on this card. Choose one of its available options."
++                    : reason === "task-closed"
++                      ? "This choice is not available. Its task is no longer open."
++                      : "This choice is not ready. Wait for the card to return.",
+     );
+   }
+ }
+@@ -615,6 +619,19 @@ export class CardActions {
+       chosen.effect.op === "secrets-decision"
+         ? secretRowsProblem(answers, chosen.effect.arg)
+         : undefined;
++    // The first mate's notice (`answerDelivery.ts`, `noticeOf`): a press settles every message on it, so one on an
++    // older offer, which did not show them all, is refused.
++    const onNotice = noticeAskIds(card);
++    if (onNotice && submission !== undefined) {
++      const gesture = gestureSchema.safeParse(submission);
++      if (!gesture.success || gesture.data.remounted || gesture.data.offerId !== card.offerId)
++        throw new CardChoiceUnavailableError("action-changed");
++    }
++    const sentAgain =
++      onNotice && chosen.effect?.kind === "host" && chosen.effect.op === "ask-again"
++        ? askedAgain(chosen.effect.arg ?? "", answers)
++        : undefined;
++    if (sentAgain?.length === 0) throw new CardChoiceUnavailableError("no-message-ticked");
+     if (rows === "nothing-ticked") throw new CardChoiceUnavailableError("nothing-ticked");
+     if (rows) unreadable.push(...rows.unreadable);
+     if (unreadable.length > 0)
+@@ -973,6 +990,7 @@ export class CardActions {
+         evidence,
+         () => {
+           if (chosen.until) this.core.cards.putOffs.keep(card, actionId, chosen.until);
++          if (sentAgain) this.core.options.tasks.capture.oweAskAgain(sentAgain);
+           // The captain's click on a merge card of the task's own change is
+           // their last act there, which a returning merge card names
+           // (INF-5035, `sinceSeen.ts`), with or without a sighting before it.
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index b7a1fb94a8ed6fd420d5f3c581a5792df3ecab5c..49db189ea0bf214ab199bc1cdc7c363e23e0f383 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -175,7 +175,7 @@ export type FirstmateHooks = {
+   /** A run-out card's "Use saved resets on their own" (`FirstmateAgentOptions.turnOnSavedResets`). */
+   turnOnSavedResets?: (accountKey: string) => "ran" | "sign-in";
+   /** The notice's "Ask again": the captain's message sent once more as a new turn. */
+-  askAgain?: (askId: string) => void;
++  askAgain?: (askIds: readonly string[]) => void;
+   /** Watchdog pass over the Firstmate's own turn, on the shared tick (P4). */
+   checkQuiet?: (now: number) => void;
+   /** A durable-inbox delivery poke for the firstmate lane, on the shared tick. */
+diff --git a/src/core/orchestrator/firstmateAgent.delivery.test.ts b/src/core/orchestrator/firstmateAgent.delivery.test.ts
+index 6b185ead9b79b980da673a99a17f62ffb1015d92..10c35b609f71c7f3ae4383dca6d5f5daf59d6c9d 100644
+--- a/src/core/orchestrator/firstmateAgent.delivery.test.ts
++++ b/src/core/orchestrator/firstmateAgent.delivery.test.ts
+@@ -493,6 +493,48 @@ describe("FirstmateAgent answer delivery", () => {
+     expect(g.tasks.capture.getAsk(original?.id ?? "")?.delivery).toBe("unresolved");
+   });
+ 
++  it("holds several missed messages on one notice, and Ask again sends the ticked ones, oldest first", async () => {
++    const f = setup({ silent: true });
++    for (const [at, text] of ["first?", "second?", "third?"].entries()) {
++      vi.advanceTimersByTime(1_000);
++      await f.agent.converse(text);
++      await finish(f);
++      await drained(f.session, 2 * at + 2);
++      await finish(f);
++      await vi.waitFor(() => expect(states(f)[at]).toBe("unresolved"));
++    }
++    const missed = f.tasks.capture.listAsks();
++    const ids = missed.map((ask) => ask.id);
++    const notices = () => f.supervisor.cards.snapshot().filter(({ id }) => id.startsWith("card-ask-"));
++    expect(notices()).toHaveLength(1);
++    const notice = notices()[0];
++    const cardId = `card-ask-${ids[0]}`;
++    expect(notice?.id).toBe(cardId);
++    const press = (values: string[], offerId = notice?.offerId) =>
++      f.supervisor.cardActions.act(
++        cardId,
++        "ask-again",
++        "chrome",
++        { answers: [{ name: "messages", values, changed: true }] },
++        { id: "press-of-the-notice", offerId, lifecycleId: notice?.lifecycleId },
++      );
++    expect(() => press(ids, "an-older-offer")).toThrow(/Read its current card/);
++    expect(() => press([])).toThrow(/Tick at least one message/);
++    expect(notices()).toHaveLength(1);
++
++    press([ids[2] as string, ids[0] as string]);
++    expect(notices()).toEqual([]);
++    await vi.waitFor(() => expect(f.tasks.capture.listAsks()).toHaveLength(5));
++    const again = f.tasks.capture.listAsks().slice(3);
++    expect(again.map((ask) => [ask.text, ask.deliveryFacts.retryOf])).toEqual([
++      ["first?", ids[0]],
++      ["third?", ids[2]],
++    ]);
++    expect(
++      ids.map((id) => f.tasks.capture.getAsk(id)?.deliveryFacts.askAgainOwed ?? false),
++    ).toEqual([false, false, false]);
++  });
++
+   // INF-1433: Ask again must send the retained pictures, even with no words.
+   it.each(["What is in these pictures?", ""])(
+     "resends the original pictures and their names with Ask again (%j)",
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index 419040081d7e8d7b6c787bfade67b1d7282ef81a..b73ead8e1ec5ef374d5002c4fe1e0bca5a5e6f84 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -201,6 +201,11 @@ export class FirstmateAgent {
+     this.replyEmote(action === "direction" && value?.op !== "retire" ? "tuck" : "tick");
+   }
+ 
++  /** One after the other, so that they reach the first mate in the order they were written. */
++  private async askAllAgain(askIds: readonly string[]): Promise<void> {
++    for (const askId of askIds) await this.askAgain(askId);
++  }
++
+   /**
+    * The notice's Ask again: the captain's message sent once more, as a fresh
+    * captain turn that keeps the same hint and links back to it. It runs with
+@@ -236,6 +241,7 @@ export class FirstmateAgent {
+         type: "firstmate_note",
+         text: `Your message could not be sent again. ${why}`,
+       });
++      this.options.tasks.capture.settleAskAgain(askId);
+     }
+   }
+ 
+@@ -406,7 +412,7 @@ export class FirstmateAgent {
+       firstmateCannotAnswer: () => this.cannotAnswerNow(),
+       notifyCaptainChoice: (wake, ref) => this.notifyCaptainChoice(wake, ref),
+       premiumCanServe: () => premiumCanServe(this.options),
+-      askAgain: (askId) => this.askAgain(askId),
++      askAgain: (askIds) => void this.askAllAgain(askIds),
+       retryConverse: () => {
+         this.seat.runawayRefused = false;
+         this.seat.runawayStreak = 0;
+diff --git a/src/core/orchestrator/hostOps.test.ts b/src/core/orchestrator/hostOps.test.ts
+index 32a67eaa74ca2bbdbc1fc030294a8cf54965635d..19b722a6dfbae967299879fa184be67c6c96da1f 100644
+--- a/src/core/orchestrator/hostOps.test.ts
++++ b/src/core/orchestrator/hostOps.test.ts
+@@ -119,7 +119,7 @@ describe("the host's own operations, as HostOps runs them", () => {
+       '{"kind":"credits","subject":"acct-1","choices":["keep-going"]}',
+     );
+     expect(hooks.tryAgain).toHaveBeenCalledWith("acct-claude");
+-    expect(hooks.askAgain).toHaveBeenCalledWith("abc12345");
++    expect(hooks.askAgain).toHaveBeenCalledWith(["abc12345"]);
+     expect(hooks.retryConverse).toHaveBeenCalledTimes(1);
+     expect(deferred).toHaveBeenCalledWith("t-later");
+ 
+diff --git a/src/core/orchestrator/hostOps.ts b/src/core/orchestrator/hostOps.ts
+index 2b0dcdbbbecf2921a9378031acdd26617552dff8..97ff9a9e22c3655a8d9f473bc698a35c0bbce8a4 100644
+--- a/src/core/orchestrator/hostOps.ts
++++ b/src/core/orchestrator/hostOps.ts
+@@ -44,6 +44,7 @@ import { FIRSTMATE_TASK_CLOSE_WORDS } from "../tasks/firstmateTasks";
+ import { TaskService } from "../tasks/taskService";
+ import { QUEUED_GO_LINE } from "../tasks/taskStarts";
+ import type { TerminalStepRefusal, TerminalSteps } from "../terminalStep/terminalSteps";
++import { askedAgain } from "./answerDelivery";
+ import { CardChoiceUnavailableError } from "./cardActions";
+ import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
+ import type { CrewCore } from "./crewCore";
+@@ -489,7 +490,8 @@ export class HostOps {
+         if (effect.arg) this.startOnRequest(effect.arg);
+         return {};
+       case "ask-again":
+-        if (effect.arg) this.core.hooks().askAgain?.(effect.arg);
++        // A notice with several messages sends the ticked ones, in its own order.
++        if (effect.arg) this.core.hooks().askAgain?.(askedAgain(effect.arg, answers));
+         return {};
+       // A task's cost limit card (docs/usage.md, "The cost limit").
+       case "allow-cost":
+diff --git a/src/core/storage/askStore.ts b/src/core/storage/askStore.ts
+index c0e64b38573d95d19f5546327fe9b759767274f3..c78f02655dee2730eb9f4b3b6e84fa9cd479aaad 100644
+--- a/src/core/storage/askStore.ts
++++ b/src/core/storage/askStore.ts
+@@ -129,7 +129,11 @@ export type AskRecord = {
+  * of the model's text, so dropping it would show the preview again.
+  */
+ function factsJson(facts: DeliveryFacts): string | null {
+-  return facts.entries.length > 0 || facts.retryOf || facts.receipt !== undefined
++  return facts.entries.length > 0 ||
++    facts.retryOf ||
++    facts.receipt !== undefined ||
++    facts.noticeAt !== undefined ||
++    facts.askAgainOwed
+     ? JSON.stringify(facts)
+     : null;
+ }
+diff --git a/src/core/tasks/taskCapture.ts b/src/core/tasks/taskCapture.ts
+index ff56c7deb542764941a4c7016514bce106e2e37b..f67a1755604f043d6e019261adbb016b3b5b47cd 100644
+--- a/src/core/tasks/taskCapture.ts
++++ b/src/core/tasks/taskCapture.ts
+@@ -831,13 +831,14 @@ export class TaskCapture {
+       ...(input.typedUnder ? { typedUnder: input.typedUnder } : {}),
+       ...(input.correctionOf ? { correctionOf: input.correctionOf } : {}),
+     };
+-    const correctionOf = input.correctionOf;
+-    if (correctionOf === undefined) {
++    const { correctionOf, retryOf } = input;
++    if (correctionOf === undefined && retryOf === undefined) {
+       this.writer.asks.insert(record, input.captainText);
+       return record;
+     }
+     this.writer.write(() => {
+-      this.takeBackIn(correctionOf, record.at);
++      if (correctionOf !== undefined) this.takeBackIn(correctionOf, record.at);
++      if (retryOf !== undefined) this.settleAskAgain(retryOf);
+       this.writer.asks.insert(record, input.captainText);
+     })();
+     return record;
+@@ -1004,20 +1005,50 @@ export class TaskCapture {
+     run();
+   }
+ 
+-  /** The one notice raised for a message: set once, in the same write that marks it unresolved. */
+-  markAskUnresolved(askId: string, cardId: string): boolean {
++  /**
++   * The message is on the first mate's notice, whichever card that is now:
++   * the card, when it came onto it and the unresolved state in one write.
++   */
++  markAskUnresolved(askId: string, cardId: string, since?: number): boolean {
+     const run = this.writer.write((): boolean => {
+       const ask = this.writer.asks.get(askId);
+-      // A notice taken back when an answering card went up comes back under its own id.
+-      if (!ask || ask.delivery === "unresolved") return false;
+-      if (ask.noticeCardId && ask.noticeCardId !== cardId) return false;
+-      this.writer.asks.setDelivery(askId, "unresolved");
++      if (!ask) return false;
++      const { askAgainOwed: _sent, ...facts } = ask.deliveryFacts;
++      const known = ask.delivery === "unresolved" ? facts.noticeAt : undefined;
++      this.writer.asks.setDelivery(askId, "unresolved", {
++        ...facts,
++        noticeAt: known ?? since ?? this.writer.now(),
++      });
+       this.writer.asks.setNoticeCard(askId, cardId);
+       return true;
+     });
+     return run();
+   }
+ 
++  /** Ask again was pressed for these: owed until each is sent (`openAsk`), so a stop between the two loses none. */
++  oweAskAgain(askIds: readonly string[]): void {
++    this.writer.write(() => {
++      for (const id of askIds) {
++        const ask = this.writer.asks.get(id);
++        if (ask)
++          this.writer.asks.setDelivery(id, ask.delivery, {
++            ...ask.deliveryFacts,
++            askAgainOwed: true,
++          });
++      }
++    })();
++  }
++
++  /** It was sent again, or cannot be. */
++  settleAskAgain(askId: string): void {
++    this.writer.write(() => {
++      const ask = this.writer.asks.get(askId);
++      if (!ask?.deliveryFacts.askAgainOwed) return;
++      const { askAgainOwed: _sent, ...facts } = ask.deliveryFacts;
++      this.writer.asks.setDelivery(askId, ask.delivery, facts);
++    })();
++  }
++
+   /** The turn ended; the ask's state is final. */
+   closeAsk(askId: string, turnState: Exclude<AskTurnState, "open">): AskRecord | undefined {
+     const run = this.writer.write(() => {

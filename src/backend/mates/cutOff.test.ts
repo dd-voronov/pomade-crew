@@ -159,20 +159,17 @@ describe("a first mate that was not cut off", () => {
     expect((await at.crew.mates.read(GROUP)).doing).toBe("not running");
   });
 
-  it("was starting fresh, which goes on by its own rules", async () => {
+  it("was started fresh since, which leaves nothing to go on with", async () => {
     const at = await mateWorld();
     await at.begin();
-    at.idle();
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    at.fake.updateAgentTab(at.mateTab(), { state: "working" });
     await quiet(50);
     at.crew.stop();
     at.fake.updateAgentTab(at.mateTab(), { state: "exited" });
     await quiet(50);
     await at.open("run-2");
+    expect((await at.crew.mates.read(GROUP)).cutOff).toBe(true);
+    expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "done" });
     const now = await at.crew.mates.read(GROUP);
-    expect(now.doing).toContain("starts fresh with your next message");
-    expect(now.cutOff).toBeUndefined();
+    expect(now).toEqual({ doing: "starts with your first message", exchange: [] });
   });
 });

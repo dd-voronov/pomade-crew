@@ -1,0 +1,110 @@
+/* A class is doubled where the popups' own rules for lists and texts give way to it. */
+
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: 10px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.box b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.box p {
+  font-size: var(--fs-sm);
+}
+
+/* One long name takes several lines; a short one is never cut in two. */
+.branch.branch {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--active-bg);
+  color: var(--text);
+  font: var(--fs-sm) / 16px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.list.list.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 40px;
+}
+
+.list .words {
+  line-height: 18px;
+}
+
+.list .words > * {
+  display: block;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.where {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.refusal.refusal {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.faint.faint {
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.either {
+  display: grid;
+}
+
+.either > * {
+  grid-area: 1 / 1;
+}
+
+.either > [data-off] {
+  visibility: hidden;
+}

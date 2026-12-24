@@ -105,6 +105,8 @@ export type Landings = {
   of(task: string): LandingNow | undefined;
   /** Something changed that an operation may wait for. */
   tryAll(): void;
+  /** The tasks an operation of which is taking a step at this moment. */
+  atWork(): string[];
   /** Resolves when nothing is being done: every operation is over or waits. */
   settled(): Promise<void>;
   stop(): void;
@@ -280,6 +282,7 @@ export function landings({ state, work, changed: cardChanged, say, now = Date.no
       return { kind, ...(place ? { place } : {}), waits: entry.waits, ...(putBack ? { putBack } : {}) };
     },
     tryAll,
+    atWork: () => [...entries].flatMap(([task, { running }]) => (running ? [task] : [])),
     settled: () => ([...entries.values()].some(({ running }) => running) ? new Promise((done) => heard.push(done)) : Promise.resolve()),
     stop() {
       stopped = true;

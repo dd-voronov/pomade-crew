@@ -12,6 +12,8 @@ it("compares with the project's private files, the Knowledge folder and Crew's f
   const compared = [
     "Apps/pomade-crew/cards/project-quizlab/card-0000000a-merge.card.json",
     "Apps/pomade-crew/cards/project-quizlab/card-0000000b-merge/a1.png",
+    "Apps/pomade-crew/own-sessions/cards/project-quizlab/card-0000000b-merge/a1.png",
+    "Apps/pomade-crew/own-sessions/tasks/project-quizlab/QUIZ-1-0000000a/brief.md",
     "Apps/pomade-crew/tasks/project-quizlab/QUIZ-1-0000000a/brief.md",
     "Apps/pomade-crew/tasks/project-quizlab/QUIZ-2-0000000b/brief.md",
     "Knowledge/notes/crewmate.md",
@@ -21,6 +23,7 @@ it("compares with the project's private files, the Knowledge folder and Crew's f
     "Apps/pomade-crew/cards/project-quizlab/card-0000000a-merge/b2.png",
     "Apps/pomade-crew/tasks/project-quizlab/QUIZ-1-0000000a/crewmate.md",
     "Apps/pomade-crew/tasks/project-quizlab/QUIZ-2-0000000b/crewmate.md",
+    "Apps/pomade-crew/own-sessions/cards/project-quizlab/card-0000000a-merge/b2.png",
     "Projects/quizlab/README.md",
     "Projects/bakery/private/prices.md",
   ];

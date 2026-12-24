@@ -5,7 +5,9 @@ import { afterMergeStrip } from "./afterMerge";
 import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy, FORBIDDEN_SANDBOX_TOKENS, FRAME_SANDBOX } from "./containment";
 import { bodyDocument, withPictures } from "./document";
+import { ENGINE_PARTS } from "./engineParts";
 import { PAGE_SCRIPT, PAGE_SCRIPT_HASH } from "./pageScript";
+import { BODY_STYLE } from "./style";
 
 const made = (parts: Partial<Parameters<typeof bodyDocument>[0]> = {}): string => bodyDocument({ body: "<p>Flour</p>", strip: { lead: "", trail: "" }, locked: true, ...parts });
 
@@ -68,4 +70,13 @@ describe("the strip of what follows a merge", () => {
     expect(afterMergeStrip({ actions: [], requiredActions: [step] }).lead).toContain("Steps only you can do");
     expect(afterMergeStrip({ actions: merge, requiredActions: [] })).toEqual({ lead: "", trail: "" });
   });
+});
+
+it("dresses the parts of a card an engine draws by itself", () => {
+  const drawn = "inf-facts inf-fact inf-foot-line inf-check-name inf-merge-closes inf-followup inf-plan-parts inf-plan-steps inf-gantt-rows inf-call-line inf-ask inf-asks-buttons inf-quote-k";
+  expect(drawn.split(" ").filter((name) => !new RegExp(`\\.${name}[ .,:>{]`).test(BODY_STYLE))).toEqual([]);
+  // A name of Infinitary's that no token stands for would leave the part without its colour. The kit's own names:
+  const kit = ["--accent", "--danger", "--font-mono", "--ok", "--space-1", "--space-2", "--space-3", "--space-4", "--space-5"];
+  const defined = new Set([...kit, ...[...BODY_STYLE.matchAll(/(--[a-z\d-]+):/g)].map(([, name]) => name)]);
+  expect([...ENGINE_PARTS.matchAll(/var\((--[a-z\d-]+)/g)].map(([, name = ""]) => name).filter((name) => !defined.has(name))).toEqual([]);
 });

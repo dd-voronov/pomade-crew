@@ -1,26 +1,31 @@
 // One card, in the tab or in a popup of the first mate's screen: what it shows comes from Crew's backend, what it does goes there or to Pomade.
 
-import type { AgentTabChangedPayload } from "pomade-kit/protocol";
+import type { AgentTabChangedPayload, PopupItem } from "pomade-kit/protocol";
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useCallback, useRef } from "react";
 
-import type { CardRow, CardsChanged, ReadAnswer } from "../../cards/api";
+import type { CardLeftOut, CardRow, CardsChanged, MissingAnswer, ReadAnswer } from "../../cards/api";
 import type { CardPictures } from "../cards/body/document";
-import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment } from "../cards/CardView";
+import { type CardPlace, type CardPopup, CardView, type GivenAnswer, type GivenComment, type Pressed } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useDraft } from "../cards/notes/useDraft";
 import { useMarkSeen } from "../cards/seen";
+import { cardPageLine, pageButton, pageItem, type PagePress, pressPage, type TaskPage } from "../cards/taskPage";
+import { usePage } from "../cards/usePage";
 import { useReview } from "../cards/useReview";
-import { answerCard, commentOnCard, findFile, isSilent, listCards, openAgent, readCard, readPicture, useLoaded } from "../core/backend";
+import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, openCardPage, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
+import { CARD_OVER, notHereWords } from "../core/offWords";
+import { SETTINGS_ROUTE } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
+import { openSessionTab } from "../session/openSession";
 import styles from "./CardPage.module.css";
 
 type OkCard = Extract<ReadAnswer, { status: "ok" }>;
 type UnreadableRow = Exclude<CardRow, { status: "ok" }>;
-type Shown = { status: "ok"; card: OkCard; pictures: CardPictures } | { status: "missing" } | UnreadableRow;
+type Shown = { status: "ok"; card: OkCard; pictures: CardPictures } | MissingAnswer | UnreadableRow;
 
 /**
  * The bytes of a card's pictures as `data:` addresses. A kept picture never changes, so one that is in `had` is
@@ -49,6 +54,7 @@ const placeOf = (key: string): CardPlace => {
 };
 
 const SILENT = "Crew’s background part does not answer.";
+const PAGE_WAS_GONE = "The page had stopped. The crewmate is told to open it again and to ask you anew.";
 
 /** Whether an agent can be opened follows from which tabs there are and the session in each, whether it works from its tab's state. */
 const movesAgent = ({ changes }: AgentTabChangedPayload): boolean => changes.some((change) => change === "opened" || change === "closed" || change === "session" || change === "state");
@@ -65,8 +71,8 @@ export type CardPageProps = {
   covered?: boolean;
   /** It opened with no press of the Owner's on it. */
   cameByItself?: boolean;
-  /** Shows a file beside the card, and throws when Pomade refuses; without it a file opens in its project. `path` is relative to the workspace. */
-  onOpenBeside?: (file: { path: string }) => Promise<void>;
+  /** Shows a file or a crewmate's page beside the card, and throws when Pomade refuses; without it each opens in its project. */
+  onOpenBeside?: (item: PopupItem) => Promise<void>;
   /** An answer of the Owner's was taken, with this many comments. */
   onAnswered?: (comments: number) => void;
 };
@@ -81,7 +87,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       return { status: "ok", card: read, pictures: pictures.current };
     }
     const { cards } = await listCards(host, project.id);
-    return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? { status: "missing" };
+    return cards.find((row): row is UnreadableRow => row.cardId === cardId && row.status !== "ok") ?? (read.status === "missing" ? read : { status: "missing" });
   }, [host, project.id, cardId]);
   const concerns = useCallback(({ cards }: CardsChanged) => cards.some((changed) => changed.cardId === cardId), [cardId]);
   const { loaded, reload } = useLoaded(host, load, concerns, movesAgent);
@@ -93,6 +99,8 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   useArrival(holder, shown?.status === "ok" && shown.card.saved.state === "open" ? shown.card.saved.revision : undefined, cameByItself);
   const acted = useReview(host, project.id, holder, shown?.status === "ok" && !covered ? cardId : undefined);
   const { kept, keep } = useDraft(host, project.id, cardId);
+  const webPage = shown?.status === "ok" ? shown.card.own?.page : undefined;
+  const pageNow = usePage(host, webPage?.of === "task" ? webPage.page : undefined);
   const placeKey = `${project.id}/${cardId}`;
 
   /** What stands in the card's place; a popup keeps its frame and its buttons. */
@@ -107,7 +115,10 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
     );
   if (loaded.status === "silent") return instead(<StatePage tone="warning" title={SILENT.slice(0, -1)}>Asking again…</StatePage>);
   if (!shown || !kept) return instead(null);
-  if (shown.status === "missing") return instead(<StatePage title="This card is not here any more">Its file is gone from the cards folder.</StatePage>);
+  if (shown.status === "missing") {
+    const { title, text } = shown.over ? CARD_OVER : notHereWords("card", shown.off);
+    return instead(<StatePage title={title}>{text}</StatePage>);
+  }
   if (shown.status !== "ok") {
     const path = `${CARDS_FOLDER}/${shown.path}`;
     return instead(
@@ -123,14 +134,18 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   }
 
   const { card } = shown;
-  const answer = async (given: GivenAnswer): Promise<string | undefined> => {
+  const send = async (given: GivenAnswer): Promise<string | Pressed | undefined> => {
     try {
       const said = await answerCard(host, { projectId: project.id, cardId, ...given });
       if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
       if (said.status === "missing") return "Your answer was not taken. The card’s file is gone.";
+      if (said.opens === "settings") {
+        inBackground(host.tabs.openApp({ route: SETTINGS_ROUTE, ...(popup ? {} : { projectId: project.id }) }), "the settings were not opened");
+        // The card stays until what it tells of is over.
+        if (said.saved.state === "open") return { stays: true };
+      }
       places.delete(placeKey);
       keep(undefined);
-      onAnswered?.(given.notes.length);
       return undefined;
     } catch (error) {
       if (!isSilent(error)) console.error("Crew: the answer was not taken", error);
@@ -138,6 +153,61 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
     } finally {
       // The card as it is now, whether or not its change is heard.
       reload();
+    }
+  };
+  const answer = async (given: GivenAnswer): Promise<string | Pressed | undefined> => {
+    const action = card.saved.card.actions.find(({ id }) => id === given.button);
+    const button = action && pageButton(action);
+    if (button && webPage?.of === "task" && webPage.asks) return handOver(given, button, webPage);
+    const said = await send(given);
+    if (said === undefined) onAnswered?.(given.notes.length);
+    return said;
+  };
+  /** The press on a card that asks the Owner to take its page. What they wrote goes first: the card may leave with the press. */
+  const handOver = async (given: GivenAnswer, button: PagePress["button"], { page, handle }: { page: TaskPage; handle: PagePress["handle"] }): Promise<string | Pressed> => {
+    const sent = given.words !== "" || given.notes.length > 0;
+    if (sent) {
+      const refused = await comment(given);
+      if (refused !== undefined) return refused;
+    }
+    let untold: string | Pressed | undefined;
+    try {
+      const pressed = await pressPage(host, { page, handle, button, act: async () => (untold = await send({ ...given, words: "", notes: [] })) });
+      if (pressed.done === "refused") return { stays: true, words: pressed.words, sent };
+      if (pressed.done === "told") return untold === undefined ? { stays: false, words: PAGE_WAS_GONE, sent } : { stays: true, words: `The page had stopped. ${typeof untold === "string" ? untold : ""}`.trim(), sent };
+    } catch (error) {
+      console.error("Crew: the page was not handed over", error);
+      return { stays: true, words: "Pomade could not hand you the page. Press again.", sent };
+    }
+    // Pomade shows it already; the screen makes room for it.
+    if (onOpenBeside) inBackground(onOpenBeside(pageItem(page)), "the page was not brought to the front");
+    return { stays: button === "take", sent };
+  };
+  const showPage = async (page: TaskPage): Promise<string | undefined> => {
+    const { key } = pageItem(page);
+    if ((await host.browsers.get(key)) === null) return "The page is not there any more.";
+    if (onOpenBeside) await onOpenBeside(pageItem(page));
+    else await host.tabs.openBrowser({ key });
+    return undefined;
+  };
+  const showFile = async (path: string, projectId: string): Promise<void> => {
+    if (onOpenBeside) await onOpenBeside({ kind: "file", path });
+    else await host.tabs.openFile({ path, projectId });
+  };
+  /** The button of the card's page, which answers nothing. */
+  const openPage = async (): Promise<string | undefined> => {
+    if (!webPage) return undefined;
+    try {
+      if (webPage.of === "task") return await showPage(webPage.page);
+      const said = await openCardPage(host, project.id, cardId);
+      if (said.status === "refused") return said.reason;
+      if (said.status === "missing") return "The card is gone.";
+      if (said.status === "file") await showFile(said.path, said.projectId);
+      else if (card.own?.lane) return await showPage({ groupId: card.own.lane.groupId, task: card.own.lane.lane });
+      return undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: a card's page was not opened", error);
+      return isSilent(error) ? SILENT : "Pomade could not open the page.";
     }
   };
   const comment = async (given: GivenComment): Promise<string | undefined> => {
@@ -152,7 +222,41 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       reload();
     }
   };
+  const goOn = async (): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (!lane) return undefined;
+    try {
+      await continueLane(host, lane);
+      return undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the session was not sent on", error);
+      return isSilent(error) ? SILENT : "It was not sent on. Something went wrong in Crew.";
+    } finally {
+      reload();
+    }
+  };
+  const turnFile = async (file: CardLeftOut): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (!lane) return undefined;
+    try {
+      return await turnLeftOut(host, lane, file);
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: the file was not chosen", error);
+      return isSilent(error) ? `${SILENT} Your choice may not be saved.` : "Your choice was not saved. Something went wrong in Crew.";
+    } finally {
+      reload();
+    }
+  };
   const goToAgent = async (): Promise<string | undefined> => {
+    const lane = card.own?.lane;
+    if (lane)
+      try {
+        await openSessionTab(host, lane);
+        return undefined;
+      } catch (error) {
+        console.error("Crew: the session was not opened", error);
+        return "Pomade could not open its session.";
+      }
     try {
       const said = await openAgent(host, project.id, cardId);
       return said.status === "unavailable" ? said.reason : undefined;
@@ -167,7 +271,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       const file = await findFile(host, project.id, cardId, link, at);
       if (file.status === "missing") return `File not found: ${named} was moved or deleted.`;
       const { path, projectId } = file;
-      if (onOpenBeside && !apart) await onOpenBeside({ path });
+      if (onOpenBeside && !apart) await onOpenBeside({ kind: "file", path });
       else await host.tabs.openFile({ path, projectId });
       return undefined;
     } catch (error) {
@@ -190,7 +294,11 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         delivery={card.delivery}
         landing={card.landing}
         leftOut={card.leftOut}
+        onTurnFile={card.own ? turnFile : undefined}
         pullRequest={card.pullRequest}
+        own={card.own}
+        page={webPage && { line: webPage.of === "file" ? webPage.path : cardPageLine(webPage, pageNow), ...(webPage.of === "task" && webPage.asks ? {} : { button: { label: webPage.label, onPress: openPage } }) }}
+        onContinue={goOn}
         draft={kept.draft}
         onDraft={keep}
         onAnswer={answer}

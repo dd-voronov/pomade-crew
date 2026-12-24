@@ -42,7 +42,7 @@ import { holdsReaderData } from "./readerData";
 /** The bundled runbooks, Outside work items' declared offers among them. */
 const RUNBOOKS = join(__dirname, "../../../resources/runbooks");
 const STANDING_PROVENANCE =
-  "Where this comes from: the captain's standing answer for the automation whose reader proposed it started this, with no card.";
+  "Where this comes from: the captain's standing answer started this, with no card.";
 
 /** A card's answers picking `choice` on row `askId`, with its From now on ticked when `always`. */
 function picks(askId: string, choice: string, always = false) {

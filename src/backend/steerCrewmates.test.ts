@@ -19,7 +19,7 @@ const MINUTE = 60_000;
 /** How long a held crewmate works before it counts as going on. */
 const WORK_LASTS_MS = 150;
 /** Nothing is sent again after a restart: the text says of no message that it is below. */
-const AFTER_RESTART = "The app closed - a quit or a crash - in the middle of your last turn, which may already have done part of it. Before you repeat a step, check what already took effect";
+const AFTER_RESTART = "The app closed - a quit or a crash - in the middle of your last turn, which may already have done part of it.";
 const PAUSE = "This is Crew's message on your task QUIZ-1.\n\nThis task is paused.";
 const TASK = "0a1b2c3d";
 type State = "working" | "needs-you" | "idle" | "exited";
@@ -178,6 +178,7 @@ describe("a crewmate that is paused", () => {
     expect(await held()).toBeUndefined();
     expect((await toCrewmate()).at(-1)).toContain("The pause is over.");
     expect((await toCrewmate()).at(-1)).not.toContain(AFTER_RESTART);
+    expect((await toCrewmate()).at(-1)).not.toContain("Nobody refused");
     await tab("working");
     expect(await toStarter()).toEqual([]);
     await tab("idle");
@@ -279,6 +280,7 @@ describe("a restart of Pomade", () => {
     expect(await toCrewmate()).toEqual([]);
     expect(await call("tasks.continueAll", {})).toEqual({ status: "done", sentOn: ["QUIZ-1"], left: [] });
     expect(await toCrewmate()).toEqual([expect.stringContaining(AFTER_RESTART)]);
+    expect((await toCrewmate()).at(-1)).toMatch(/Nobody refused or interrupted you[^]*Before you repeat a step, check what already took effect/);
     expect(fake.openedAgentTabs).toHaveLength(1);
     expect(await held()).toBeUndefined();
   });

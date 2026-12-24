@@ -67,6 +67,8 @@ export type CrewWorld = {
    */
   onGitHub(repository?: Partial<StandInRepository>): Promise<StandInGitHub>;
   startBackend(): Promise<void>;
+  /** What the backend that runs has said since its start. */
+  log(): string;
   stopBackend(): Promise<void>;
   /**
    * Pomade goes away and comes back with no notices: in the run `startId` names, with the first agent's tab alone, or
@@ -77,6 +79,8 @@ export type CrewWorld = {
   killBackendAt(op: GitOp): Promise<void>;
   /** What Crew asks Pomade for with `project.create`. */
   projectCalls: ProjectCalls;
+  /** The backend ends by itself, well. */
+  backendEnds(): Promise<void>;
   /** Kills the backend where it is. */
   killBackend(): Promise<void>;
   /** An agent of another app's works in the project's own folder, or no longer does. */
@@ -244,6 +248,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       await writeFile(join(repo, ".crew/settings.json"), '{ "delivery": "direct-pr" }\n');
       return hub;
     },
+    log: () => said,
     async startBackend() {
       backend = spawn(process.execPath, [join(app, manifest.backend.entry)], { env: { ...base, ...pomade.env() }, stdio: ["ignore", "pipe", "inherit"] });
       said = "";
@@ -261,6 +266,11 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       killAt = op;
       await expect.poll(() => backend?.signalCode, { message: "the backend is killed" }).toBe("SIGKILL");
       backend = undefined;
+    },
+    async backendEnds() {
+      const child = backend;
+      backend = undefined;
+      if (child) expect(await ended(child)).toBe(0);
     },
     async killBackend() {
       const child = backend;

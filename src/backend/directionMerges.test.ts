@@ -222,9 +222,8 @@ describe("a merge under a standing direction", () => {
     const id = await at.approved(DOCS);
     expect(await at.merge(id)).toMatch(/^Merged/);
     expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "done" });
-    await expect.poll(() => at.fake.sentAgentTexts.at(-1)?.text).toBe("/compact");
-    await at.crew.mates.fold(at.mate, await at.host.agentTabs.list(), "done", "<summary>Docs may merge.</summary>");
-    await expect.poll(() => at.crew.mates.agentOf(GROUP)?.tabId).not.toBe(at.mate.tabId);
+    await at.crew.mates.send(GROUP, "What is next?");
+    await expect.poll(() => at.crew.mates.agentOf(GROUP)?.tabId ?? at.mate.tabId).not.toBe(at.mate.tabId);
     const next: Caller = { tabId: at.crew.mates.agentOf(GROUP)?.tabId ?? "", projectId: "__workspace__" };
     at.fake.updateAgentTab(next.tabId, { state: "working", sessionId: "m-2" }, "first");
     await expect.poll(() => at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-2");

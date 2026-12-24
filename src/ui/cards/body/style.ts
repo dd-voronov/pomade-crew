@@ -6,6 +6,8 @@
 
 import tokens from "pomade-kit/tokens.css?raw";
 
+import { ENGINE_PARTS } from "./engineParts";
+
 /** Infinitary's token names, which the card guide tells authors to draw with, as Pomade's tokens. */
 const AUTHOR_TOKENS = `
   :root {
@@ -37,6 +39,11 @@ const MARKUP = `
   ::selection, ::highlight(crew-selecting) { background-color: var(--selection); }
   :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   [data-crew-inset] { float: right; }
+  /* A bar beside what is new, in the card's margin, which the frame reaches into (CardView.module.css). */
+  [data-crew-bars] body { padding-left: 12px; }
+  [data-crew-new] { position: relative; }
+  [data-crew-new]::before { content: ""; position: absolute; top: 1px; bottom: 1px; left: -10px; width: 2px; border-radius: 2px; background: var(--accent); }
+  li[data-crew-new]::before { left: -30px; }
   body > :not([data-crew-inset]):is(:first-child, [data-crew-inset] + *) { margin-top: 0; }
   body > :last-child { margin-bottom: 0; }
 
@@ -196,4 +203,4 @@ const AFTER_MERGE = `
   [data-crew-lead="captain"] { color: var(--warning); }
 `;
 
-export const BODY_STYLE = [tokens, AUTHOR_TOKENS, MARKUP, QUESTIONS, AFTER_MERGE].join("\n");
+export const BODY_STYLE = [tokens, AUTHOR_TOKENS, MARKUP, QUESTIONS, AFTER_MERGE, ENGINE_PARTS].join("\n");

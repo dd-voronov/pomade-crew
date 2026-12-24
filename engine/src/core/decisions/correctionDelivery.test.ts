@@ -44,6 +44,7 @@ describe("correction checks do not hold author delivery", () => {
       ledger: new DecisionStore(h.db),
       now: () => Date.now(),
       exists: () => true,
+      since: () => ({ state: "answered" as const }),
       models: { allowsUse: () => true, decide },
     });
     const sources = new CorrectionSources({

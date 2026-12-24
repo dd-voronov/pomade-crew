@@ -18,6 +18,7 @@ import type { DecisionStore } from "../storage/decisionStore";
 import type { SettingsStore } from "../storage/settingsStore";
 import type { AccountSelector, AccountSelectorOptions } from "./accountRouter";
 import { computerBoardModels, computerServedSpeed } from "./computerPool";
+import type { HostRouting } from "./hostRouting";
 import { ModelSlots } from "./modelSlots";
 import type { PlacedWorkScores } from "./placedWork";
 import { Router } from "./router";
@@ -77,6 +78,7 @@ export function startHomeRouting(options: {
   onSpentAt?: (piProviders: string[], deviceId?: string) => void;
   /** A committed crew decision chose an account that keeps going on credits (`RoutePreview.creditsAt`). */
   onCreditsAt?: (piProviders: string[], deviceId?: string) => void;
+  host?: HostRouting | undefined;
 }): HomeRouting {
   const { servedStarters, settings, vault, served, auth, quota, placedWork, ledger, ticker } =
     options;
@@ -253,6 +255,7 @@ export function startHomeRouting(options: {
       accounts.crewAccount(provider, model, evaluation, taskId),
     ...(options.onSpentAt ? { onSpentAt: options.onSpentAt } : {}),
     ...(options.onCreditsAt ? { onCreditsAt: options.onCreditsAt } : {}),
+    ...(options.host ? { host: options.host } : {}),
   });
   return {
     availableModels,

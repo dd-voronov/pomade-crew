@@ -1,0 +1,258 @@
+diff --git a/src/core/tasks/queueWait.test.ts b/src/core/tasks/queueWait.test.ts
+index 3fc5426f0ada135f09a59ea90bb5e5d235e6a9be..97a3a8cf906ee593c0143b3f43520d9cac6a1187 100644
+--- a/src/core/tasks/queueWait.test.ts
++++ b/src/core/tasks/queueWait.test.ts
+@@ -1,3 +1,4 @@
++import { followHourCycle } from "@shared/i18n/format";
+ import { taskStatusOf } from "@shared/taskPresentation";
+ import { describe, expect, it } from "vitest";
+ import { openInMemoryDatabase } from "../storage/db";
+@@ -153,6 +154,22 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
+     }
+   });
+ 
++  it("says the wait's start in the hours the host names, as they are now", () => {
++    const f = fixture();
++    let hours: "h12" | "h23" = "h12";
++    followHourCycle(() => hours);
++    try {
++      f.create("build", "when-ready");
++      f.tasks.placement.setPlacementWait("build", { kind: "room", words: "Waiting for room" });
++      expect(f.line("build")?.line).toMatch(/\d:\d\d\s[AP]M$/);
++      hours = "h23";
++      expect(f.line("build")?.line).toMatch(/ \d\d:\d\d$/);
++    } finally {
++      followHourCycle(undefined);
++      f.db.close();
++    }
++  });
++
+   it("dates placement once per kind, not once per reading, and removes the line after starting", () => {
+     const f = fixture();
+     try {
+diff --git a/src/core/tasks/queueWait.ts b/src/core/tasks/queueWait.ts
+index b421754fb52d76a582484293956657b15c00261e..1b84251eac03f9dde9cf0ab80816fb09c880a93b 100644
+--- a/src/core/tasks/queueWait.ts
++++ b/src/core/tasks/queueWait.ts
+@@ -1,5 +1,5 @@
+ import { regionalLocale } from "@shared/i18n/current";
+-import { dateTimeFormat, formatList } from "@shared/i18n/format";
++import { dateTimeFormat, formatList, namedHours } from "@shared/i18n/format";
+ import * as m from "@shared/i18n/messages.generated";
+ import { saidPart, wordSaid } from "@shared/i18n/said";
+ import { levelModel } from "@shared/levelWords";
+@@ -79,7 +79,8 @@ export function hasStartQueueWait(
+  * zone. `toLocaleString` with options builds a new formatter on every call,
+  * about half a millisecond each, and a board build reads one for every
+  * unstarted row (INF-3453), so the formatter is kept for the zone and
+- * language it was built in and built again once either moves.
++ * language it was built in, and the hours the host names, and built again
++ * once one of them moves.
+  */
+ const SINCE_FORMAT = {
+   month: "short",
+@@ -101,7 +102,7 @@ function sinceWords(since: number): string {
+     });
+   }
+   const { locale, timeZone } = resolvedPlace;
+-  const place = `${regionalLocale() ?? locale} ${timeZone}`;
++  const place = `${regionalLocale() ?? locale} ${timeZone} ${namedHours() ?? ""}`;
+   if (sinceFormat?.place !== place) sinceFormat = { place, format: dateTimeFormat(SINCE_FORMAT) };
+   return sinceFormat.format.format(since);
+ }
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 562b1eceb0cb55a565404c8899d6f54649345606..aa5c92cdc94f8b95f8e928fed27152831914d2d7 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -5,6 +5,7 @@ import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
+ import { type Core, startCore } from "@core/index";
+ import { OwnCore } from "@core/ownCore";
+ import { onStage } from "@shared/cards";
++import { followHourCycle } from "@shared/i18n/format";
+ import type { StartEngine } from "../../../src/engine/contract";
+ import { agentSessions } from "./agentSessions";
+ import { tellAtWork } from "./atWork";
+@@ -52,11 +53,14 @@ export const startEngine: StartEngine = async ({
+   account,
+   atWork,
+   quietLooks,
++  hourCycle,
+   programs,
+   leftOut,
+   runbooks,
+ }) => {
+   readyProcess(claudeFolder, instructions);
++  // One computer, and so one answer for every core.
++  followHourCycle(hourCycle);
+   const own = new OwnCore();
+   const limits = crewLimits(account);
+   const choice = models && crewModels(models, say);
+diff --git a/src/shared/i18n/format.ts b/src/shared/i18n/format.ts
+index a43f81d3e2538186eeba2ed7a7ee78acb8231108..989673bef77b564446d1abe0361ad57f411653a4 100644
+--- a/src/shared/i18n/format.ts
++++ b/src/shared/i18n/format.ts
+@@ -13,6 +13,32 @@ import { languageFormatTag, SOURCE_LANGUAGE } from "./languages.ts";
+ 
+ type When = Date | number;
+ 
++let hourCycle: (() => "h12" | "h23") | undefined;
++
++/**
++ * Names who knows whether this computer shows 12 or 24 hours, for every
++ * time of day a person reads. The runtime's own formats go by a language and
++ * miss the computer's own switch; absent, they stand as they are.
++ */
++export function followHourCycle(read: (() => "h12" | "h23") | undefined): void {
++  hourCycle = read;
++}
++
++/** The hours the host names now, for a caller that keeps a format; undefined where nobody said them. */
++export const namedHours = (): "h12" | "h23" | undefined => hourCycle?.();
++
++/** A time of day in this computer's hours, for the texts with a form of their own; undefined where nobody said them. */
++export function clockInHours(at: When): string | undefined {
++  return hourCycle && formatTime(at, { hour: "numeric", minute: "2-digit" });
++}
++
++/** `options` with the computer's hours, unless they name some; without a time of day they change nothing. */
++function inHours(
++  options: Intl.DateTimeFormatOptions | undefined,
++): Intl.DateTimeFormatOptions | undefined {
++  return hourCycle ? { hourCycle: hourCycle(), ...options } : options;
++}
++
+ /** A count or amount in the language's own digits and grouping: `1,234` in English. */
+ export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
+   return value.toLocaleString(languageLocale(), options);
+@@ -47,11 +73,11 @@ export function formatDate(at: When, options?: Intl.DateTimeFormatOptions): stri
+ }
+ 
+ export function formatTime(at: When, options?: Intl.DateTimeFormatOptions): string {
+-  return new Date(at).toLocaleTimeString(regionalLocale(), options);
++  return new Date(at).toLocaleTimeString(regionalLocale(), inHours(options));
+ }
+ 
+ export function formatDateTime(at: When, options?: Intl.DateTimeFormatOptions): string {
+-  return new Date(at).toLocaleString(regionalLocale(), options);
++  return new Date(at).toLocaleString(regionalLocale(), inHours(options));
+ }
+ 
+ /** A date in the language's own form, US English while the app speaks English, for the places that always wrote it so. */
+@@ -60,12 +86,12 @@ export function formatLanguageDate(at: When, options?: Intl.DateTimeFormatOption
+ }
+ 
+ export function formatLanguageDateTime(at: When, options?: Intl.DateTimeFormatOptions): string {
+-  return new Date(at).toLocaleString(languageLocale(), options);
++  return new Date(at).toLocaleString(languageLocale(), inHours(options));
+ }
+ 
+ /** A date-time formatter for a place that formats many times, in the computer's own form as `formatDate`. */
+ export function dateTimeFormat(options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+-  return new Intl.DateTimeFormat(regionalLocale(), options);
++  return new Intl.DateTimeFormat(regionalLocale(), inHours(options));
+ }
+ 
+ /**
+diff --git a/src/shared/i18n/hourCycle.test.ts b/src/shared/i18n/hourCycle.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f62c99c33f873904faa508ebd46da682a432354
+--- /dev/null
++++ b/src/shared/i18n/hourCycle.test.ts
+@@ -0,0 +1,49 @@
++import { afterEach, expect, it } from "vitest";
++import { resetWhen } from "../modelWhy.ts";
++import { formatResetText } from "../quota.ts";
++import { followHourCycle, formatDate, formatDateTime, formatTime } from "./format.ts";
++import { englishOf, said } from "./said.ts";
++
++const AT = new Date(2026, 10, 11, 5, 24).getTime();
++const LATE = new Date(2026, 10, 11, 15, 11).getTime();
++const TIME = { hour: "numeric", minute: "2-digit" } as const;
++
++/** Every form a person reads a time of day in. */
++const forms = (at: number) => [
++  formatTime(at, TIME),
++  formatDateTime(at, { month: "short", day: "numeric", ...TIME }),
++  formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }),
++  formatResetText(at, at),
++  resetWhen(at, at),
++  englishOf(said("cardAskNoticeQuoteLabel", { time: { time: at } })),
++];
++
++afterEach(() => followHourCycle(undefined));
++
++it("writes every time of day in the hours the host names, as they are at that moment", () => {
++  let hours: "h12" | "h23" = "h23";
++  followHourCycle(() => hours);
++  expect(forms(AT)).toEqual([
++    "05:24",
++    "Nov 11, 05:24",
++    "Nov 11, 2026, 05:24",
++    "resets 05:24",
++    "05:24",
++    "Your message, 05:24",
++  ]);
++  expect(formatTime(new Date(2026, 10, 11, 0, 5), TIME)).toBe("00:05");
++  expect(formatDate(AT, { month: "short", day: "numeric" })).toBe("Nov 11");
++  hours = "h12";
++  expect(forms(LATE)).toEqual([
++    "3:11 PM",
++    "Nov 11, 3:11 PM",
++    "Nov 11, 2026, 3:11 PM",
++    "resets 3:11 PM",
++    "3:11 PM",
++    "Your message, 3:11 PM",
++  ]);
++});
++
++it("keeps the forms there are where no host names any", () => {
++  expect([formatResetText(LATE, LATE), resetWhen(LATE, LATE)]).toEqual(["resets 3:11pm", "15:11"]);
++});
+diff --git a/src/shared/modelWhy.ts b/src/shared/modelWhy.ts
+index 594f69275ded06cfdb9d88d5d3ba2247c8036502..f1d29e1a99aa687d8c3d08e34f8907e999e99bd5 100644
+--- a/src/shared/modelWhy.ts
++++ b/src/shared/modelWhy.ts
+@@ -1,4 +1,4 @@
+-import { formatDate, formatNumber } from "./i18n/format.ts";
++import { clockInHours, formatDate, formatNumber } from "./i18n/format.ts";
+ import * as m from "./i18n/messages.generated.ts";
+ import { levelWord } from "./levelWords";
+ import type { ModelChoice, ModelChoiceCandidate } from "./modelChoice";
+@@ -208,10 +208,12 @@ export function couldNotTake(candidate: ModelChoiceCandidate): boolean {
+   return candidate.passedOver === true;
+ }
+ 
+-/** A reset's time on a 24-hour clock, the day too when it is not today. */
++/** A reset's time in the hours the host names, else on a 24-hour clock, the day too when it is not today. */
+ export function resetWhen(at: number, now = Date.now()): string {
+   const day = new Date(at);
+-  const clock = `${String(day.getHours()).padStart(2, "0")}:${String(day.getMinutes()).padStart(2, "0")}`;
++  const clock =
++    clockInHours(at) ??
++    `${String(day.getHours()).padStart(2, "0")}:${String(day.getMinutes()).padStart(2, "0")}`;
+   return day.toDateString() === new Date(now).toDateString()
+     ? clock
+     : `${formatDate(day, { month: "short", day: "numeric" })}, ${clock}`;
+diff --git a/src/shared/quota.ts b/src/shared/quota.ts
+index 1892441ab06f6ff6acebfd355fd720c19ba194f9..6ae82192a7dff45657f473cd30474f55ec11999d 100644
+--- a/src/shared/quota.ts
++++ b/src/shared/quota.ts
+@@ -1,5 +1,6 @@
+ import { z } from "zod";
+ import { quotaBudgetSchema } from "./budget";
++import { clockInHours } from "./i18n/format.ts";
+ import { panelSignInNameSchema } from "./panelSignIns";
+ import type {
+   PanelQuotaProvider,
+@@ -27,8 +28,10 @@ export {
+  * one formatter, shared by the usage readings the core builds and the
+  * waiting line a card thread derives (docs/card-threads.md).
+  */
+-/** A moment's local time of day the way the allowance words write it: "6pm", "2:30pm". */
++/** A moment's local time of day the way the allowance words write it, "6pm", "2:30pm", or in the hours the host names. */
+ export function clockTime(at: number): string {
++  const inHours = clockInHours(at);
++  if (inHours !== undefined) return inHours;
+   const date = new Date(at);
+   const hours = date.getHours();
+   const minutes = date.getMinutes();

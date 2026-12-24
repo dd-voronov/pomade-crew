@@ -360,7 +360,7 @@ describe("models by intelligence bucket (only shown on change)", () => {
       slotsOf: () => [],
     });
     await agent.converse("what can you route to?");
-    expect(session.prompts[0]).toContain("none placed; settings > models assigns a bucket");
+    expect(session.prompts[0]).toContain("none placed; app_change crew-slots assigns one");
     session.resolveNextPrompt();
     await tick();
   });

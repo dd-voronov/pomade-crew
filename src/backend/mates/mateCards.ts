@@ -4,13 +4,14 @@
 
 import { createHash } from "node:crypto";
 
-import { cardPaths, type CardPlace, type CardWriter, type EmitCardParams, MAX_CARD_BODY_LENGTH, type SavedCard } from "pomade-kit/cards";
+import { cardPaths, type CardPlace, type CardWriter, type EmitCardParams, MAX_CARD_BODY_LENGTH } from "pomade-kit/cards";
 
 import type { CardDelivery } from "../../cards/api.ts";
-import { GROUP_DOCUMENT_BUTTON, withShownChanges } from "../../mates/groupChange.ts";
+import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import { withMergedList } from "../../cards/mergedWithoutAsking.ts";
 import type { DirectionMergesShown } from "../directionMergesShown.ts";
 import type { CardStore } from "../emitCard.ts";
+import { groupDocumentCard } from "../groupDocumentCard.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 import type { Mates } from "./mates.ts";
 
@@ -37,28 +38,16 @@ export type MateCardsOptions = {
   merges: Pick<DirectionMergesShown, "of" | "shown">;
 };
 
-const NOT_SHOWN = "Nothing was shown.";
-
 export function mateCards({ mates, documents, store, documentChanged, merges }: MateCardsOptions): MateCards {
-  /** What came of the press for the group's document, for the first mate. */
-  const changeDocument = (groupId: string, { card }: SavedCard): string => {
-    const { text, version } = documents.read(groupId);
-    const made = withShownChanges(text ?? "", card.body);
-    if (!made.ok) return `Crew did not change the group's document. ${made.why} It may have changed since the card was made.`;
-    if (!documents.write(groupId, made.text, version)) return "Crew did not change the group's document: somebody changed it just now.";
-    documentChanged();
-    return "Crew put the wording the card shows into the group's document.";
-  };
+  const documentCard = groupDocumentCard({ documents, changed: documentChanged });
   return {
     groupOf: mates.groupOf,
     writerOf: (groupId) => ({ role: "crewmate", scope: createHash("sha256").update(`first mate of ${groupId}`).digest("hex").slice(0, 8), meta: "First mate" }),
     refusalOf(groupId, { actions = [], body = "" }) {
       if (actions.some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle")) {
-        return `Card refused: a merge or a discard is chosen on the crewmate's own card, or as a plain choice on yours that you then carry out. Leave the effect out. ${NOT_SHOWN}`;
+        return `Card refused: a merge or a discard is chosen on the crewmate's own card, or as a plain choice on yours that you then carry out. Leave the effect out. Nothing was shown.`;
       }
-      if (!actions.some(({ id }) => id === GROUP_DOCUMENT_BUTTON)) return undefined;
-      const made = withShownChanges(documents.read(groupId).text ?? "", body);
-      return made.ok ? undefined : `Card refused: ${GROUP_DOCUMENT_BUTTON} puts the shown wording into the group's document. ${made.why} ${NOT_SHOWN}`;
+      return documentCard.refusal(groupId, actions.map(({ id }) => id), body);
     },
     withMerges(groupId, own, { isNote, before }) {
       const waiting = isNote ? merges.of(groupId) : [];
@@ -70,7 +59,7 @@ export function mateCards({ mates, documents, store, documentChanged, merges }: 
     answer(place, text) {
       const read = store.files.read(place);
       const changes = read.status === "ok" && read.saved.state === "answered" && read.saved.answered.button.id === GROUP_DOCUMENT_BUTTON;
-      mates.answer(place.owner.id, cardPaths(place).card, changes ? `${text}\n\n${changeDocument(place.owner.id, read.saved)}` : text);
+      mates.answer(place.owner.id, cardPaths(place).card, changes ? `${text}\n\n${documentCard.change(place.owner.id, read.saved.card.body)}` : text);
     },
     of: (place) => mates.answerOf(cardPaths(place).card),
   };

@@ -33,7 +33,13 @@ export default defineConfig({
     { name: "file-links", testMatch: "file-links.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "card-foot", testMatch: "card-foot.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "card-notes", testMatch: "card-notes.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "crew-settings", testMatch: "crew-settings.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
+    { name: "crew-switch", testMatch: "crew-switch.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
+    { name: "session-view", testMatch: "session-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
+    { name: "session-inside", testMatch: "session-inside.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "both-ways", testMatch: "both-ways.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "own-cards", testMatch: ["own-cards.spec.ts", "own-crew.spec.ts", "own-pages.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [
     {

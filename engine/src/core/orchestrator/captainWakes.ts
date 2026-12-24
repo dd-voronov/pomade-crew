@@ -150,6 +150,8 @@ export type CaptainFacts =
        * that step's task (INF-7234), with the steps still waiting on it.
        */
       declinedStep?: { waiting: { key: string; title: string }[] };
+      /** The host carried the choice out: what came of it, in its words (`HostCardChoices`). */
+      hostSaid?: string;
       /**
        * The captain's Yes, and make it standing beside a crewmate's kept
        * write (docs/forge.md, "A yes that still stands"): how the write's send
@@ -592,7 +594,7 @@ export const BROWSER_RETURNED_OPENING = "The captain returned control of this ta
 function renderBrowserReturned(facts: Extract<WakeFacts, { kind: "browser-returned" }>): string {
   if (facts.cancelled)
     // i18n-exempt: a wake spoken only to the model.
-    return "The disableBrowser policy closed the task browser and cancelled its handoff. The captain did not act on its request.";
+    return `This task's browser ended while it was paused for the captain, so control does not come back and your request for help is withdrawn. Nothing says that the captain did what you asked. If you still need the page, open its address again, look at what it shows, and ask anew on a card. ${UNKNOWN_OUTCOME_WORDS}`;
   const after = facts.after
     ? ` You said that next you would: ${facts.after.replace(/\.$/, "")}.`
     : "";
@@ -1028,7 +1030,7 @@ export const CAPTAIN_WORDS: KindWords<CaptainFacts> = {
       const about = `card "${facts.card.title}"${facts.card.id ? ` (${facts.card.id})` : ""}${facts.card.taskId ? ` on task ${facts.card.taskId}` : ""}`;
       return facts.source === "frame"
         ? `[fm-op] a script chose "${facts.choice.label}" (${facts.choice.id}) on ${about}.${valueText(facts.choice)}${answersText(facts.choice, facts.source)}`
-        : `[user]\n${facts.choice.label}\nChoice on ${about}${facts.through ? `, ${fromWords(facts.through)}` : ""}.${declined}${declinedStepText(facts.declinedStep)}${facts.carriedOut ? ` ${CARRIED_OUT_WORDS}` : ""}${standingText(facts)}${valueText(facts.choice)}${answersText(facts.choice)}${carriedText(facts.choice.carried, "firstmate")}`;
+        : `[user]\n${facts.choice.label}\nChoice on ${about}${facts.through ? `, ${fromWords(facts.through)}` : ""}.${declined}${declinedStepText(facts.declinedStep)}${facts.hostSaid ? ` ${facts.hostSaid}` : ""}${facts.carriedOut ? ` ${CARRIED_OUT_WORDS}` : ""}${standingText(facts)}${valueText(facts.choice)}${answersText(facts.choice)}${carriedText(facts.choice.carried, "firstmate")}`;
     }
     if (facts.browserGone) return renderBrowserGone(facts);
     if (facts.automatic) return renderAutomaticChoice(facts, facts.automatic);

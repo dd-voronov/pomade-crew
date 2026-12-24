@@ -152,6 +152,35 @@
   white-space: nowrap;
 }
 
+/* The state of a card of the crew's own sessions. */
+.word {
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+}
+
+.word[data-tone="changed"] {
+  color: var(--badge-fg);
+}
+
+.word[data-tone="acts"] {
+  color: var(--git-modified);
+}
+
+.list .row[data-ended] .title {
+  color: var(--text-muted);
+  font-weight: var(--fw-normal);
+}
+
+.foldWait {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--git-modified);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+}
+
 .file {
   font-family: var(--font-mono);
 }
@@ -160,6 +189,7 @@
   flex: none;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .warning {

@@ -65,7 +65,8 @@ export type CrewScreens = {
   accountChanged: () => void;
   /** Every group's engine was started, or could not be: what is open is known now. */
   started: () => void;
-  connected: (host: HostClient) => Promise<void>;
+  /** `ready`: Pomade has the tabs of its last run open again. One subscription for all, as only the first is told of what was before it. */
+  connected: (host: HostClient, ready?: () => void) => Promise<void>;
   away: () => void;
   stop: () => void;
 };
@@ -144,10 +145,11 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
         void rowCounts.follow();
       });
     },
-    async connected(pomade) {
+    async connected(pomade, ready = () => {}) {
       await pomade.events.subscribe("agentTab.changed", ({ tab }) => ordinary.tabChanged(tab));
       await pomade.events.subscribe("pomade.ready", ({ startId }) => {
         notices.ready(startId);
+        ready();
         ordinary.tryAll();
         void rowCounts.setAll();
       });

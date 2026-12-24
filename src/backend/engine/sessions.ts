@@ -62,11 +62,11 @@ export function writeSessions(workspace: string, sessions: Sessions): { problem:
 const LAST_WAY = "sessions.json";
 
 export type Runs = {
-  /** The way the crew worked last, when that is not the present one: what it left is ended before `note`. */
+  /** The way the crew worked last, when that is not the present one: what it left is ended before `note`, after which there is none. */
   readonly left: Sessions | undefined;
   /** The name of a run of Pomade for what is held after a restart, from Pomade's own (`startId`). */
   nameOf: (startId: string) => string;
-  /** Records the present way, the last step of a change: a stop before it has the next start do them all again. */
+  /** Records the present way, at every start and as the last step of a change: a stop before it has the next start do them all again. */
   note: () => void;
 };
 
@@ -82,7 +82,8 @@ export function runsOf(state: string, sessions: Sessions, say: (words: string) =
   let left: Sessions | undefined;
   try {
     const text = whenThere(() => readFileSync(file, "utf8"));
-    const last = text === undefined ? { sessions, since } : (JSON.parse(text) as { sessions?: unknown; since?: unknown } | null);
+    // With nothing recorded the crew has only ever been in Pomade's terminals.
+    const last = text === undefined ? { sessions: "terminals", since } : (JSON.parse(text) as { sessions?: unknown; since?: unknown } | null);
     since = last?.sessions === sessions && typeof last.since === "string" ? last.since : mark();
     if (last?.sessions !== sessions) left = sessions === "own" ? "terminals" : "own";
   } catch (error) {
@@ -91,8 +92,13 @@ export function runsOf(state: string, sessions: Sessions, say: (words: string) =
     left = sessions === "own" ? "terminals" : "own";
   }
   return {
-    left,
+    get left() {
+      return left;
+    },
     nameOf: (startId) => (since === "" ? startId : `${startId} ${since}`),
-    note: () => writeWhole(file, `${JSON.stringify({ sessions, since })}\n`),
+    note() {
+      writeWhole(file, `${JSON.stringify({ sessions, since })}\n`);
+      left = undefined;
+    },
   };
 }

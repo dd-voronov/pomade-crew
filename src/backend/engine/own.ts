@@ -155,8 +155,8 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         if (runs.left !== undefined) {
           const tabs = await host.agentTabs.list();
           for (const groupId of matesOfTerminals.groups()) endMate({ states: matesOfTerminals, shelf: ended, now: Date.now }, groupId, tabs);
-          runs.note();
         }
+        runs.note();
         connected = host;
         working.connected(host);
         sessions.connected(host);
@@ -174,17 +174,17 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         };
         await host.api.serve({ ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
         await agent.connected(host);
-        await screens.connected(host);
-        await reports.connected(host);
-        await browsers.connected(host);
-        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed", "pomade.ready"] as const) await host.events.subscribe(event, follow);
-        follow();
         const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
         // Pomade opens the tabs of its last run again after the backend may have connected.
-        await host.events.subscribe("pomade.ready", () => {
+        await screens.connected(host, () => {
+          follow();
           ended.ready();
           void sayWhoIsLeft().catch((error: unknown) => say(`the tabs were not read: ${String(error)}`));
         });
+        await reports.connected(host);
+        await browsers.connected(host);
+        for (const event of ["project.updated", "project.created", "project.removed", "project.renamed"] as const) await host.events.subscribe(event, follow);
+        follow();
         say("connected to Pomade; the crew works in its own sessions");
         await sayWhoIsLeft();
       },

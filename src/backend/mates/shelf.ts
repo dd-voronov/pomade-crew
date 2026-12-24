@@ -198,14 +198,16 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
   const sum = async (): Promise<void> => {
     while (!stopped && summarize) {
       const waiting = kept.filter(({ written }) => written);
-      const next = waiting.find(({ nextAt = 0 }) => nextAt <= now());
+      const isSummed = ({ groupId, sessionId = "" }: Kept): boolean => past.isSummed(groupId, sessionId);
+      // One that has its summary is done: Crew ended before it could take it off.
+      const next = waiting.find((each) => (each.nextAt ?? 0) <= now() || isSummed(each));
       if (!next?.written) {
         if (waiting.length > 0) later("sum", Math.min(...waiting.map(({ nextAt = 0 }) => nextAt)) - now(), go);
         return;
       }
       const { groupId, sessionId = "", tries = 0, written: { transcript } } = next;
       const which = `the conversation ${sessionId} of the first mate of ${groupId}`;
-      if (past.isSummed(groupId, sessionId)) {
+      if (isSummed(next)) {
         edit(next, undefined);
         continue;
       }

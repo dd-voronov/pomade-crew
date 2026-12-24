@@ -73,7 +73,10 @@ describe("a run of Pomade, for what is held after a restart", () => {
     expect(runsOf(workspace, "terminals", say).left).toBeUndefined();
     run("terminals");
     for (const _start of [1, 2]) expect(runsOf(workspace, "own", say).left).toBe("terminals");
-    run("own");
+    const runs = runsOf(workspace, "own", say);
+    runs.note();
+    // Pomade may come back to the same Crew, whose new first mates are not the ones to end.
+    expect(runs.left).toBeUndefined();
     expect(runsOf(workspace, "own", say).left).toBeUndefined();
     expect(runsOf(workspace, "terminals", say).left).toBe("own");
   });

@@ -221,10 +221,8 @@ function start(root: string, state: string): void {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         const { startId } = await connected.info();
         const run = runs.nameOf(startId);
-        if (runs.left !== undefined) {
-          endOwnMates({ state, shelf: crew.shelf, say });
-          runs.note();
-        }
+        if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say });
+        runs.note();
         steering.pomadeRuns(run);
         mates.pomadeRuns(run);
         host = stillness.through(connected);

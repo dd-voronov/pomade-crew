@@ -6,6 +6,7 @@ import { connect } from "pomade-kit/sdk";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import manifest from "../../../app/manifest.json" with { type: "json" };
+import { givenText } from "../../engine/givenText.ts";
 import { ACCOUNT_CHANGED, ENGINE_METHODS } from "../../engine/api.ts";
 import type { EngineLogin } from "../../engine/contract.ts";
 import { MODEL_TABLE_KEY } from "../../tasks/models.ts";
@@ -77,9 +78,9 @@ it("gives the first mate the common instructions, and a crewmate those of its fo
   const texts = agent.withInstructions({ firstmate: () => ({ group_document: "the group" }), crewmate: () => "the group" });
   const { group_document, crew_instructions } = texts.firstmate();
   expect(group_document).toBe("the group");
-  expect(crew_instructions).toContain("Write plainly.");
-  expect(crew_instructions).not.toContain("Run the quiz.");
-  expect(agent.start.instructions(join(workspace, "Projects/quizlab"))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
+  expect(givenText(crew_instructions)).toContain("Write plainly.");
+  expect(givenText(crew_instructions)).not.toContain("Run the quiz.");
+  expect(givenText(agent.start.instructions(join(workspace, "Projects/quizlab")))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
 });
 
 it("follows the table a screen changes, opens the login only when asked, and tells of a new one without a name", async () => {

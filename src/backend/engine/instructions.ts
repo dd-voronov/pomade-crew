@@ -1,11 +1,13 @@
 // What a session of the crew reads before its work: the `CLAUDE.md` of `Agents/Crew-agent`, that of the workspace, those
 // of the folders on the way to the project, and the project's own, each with the files it imports. Claude Code reads
 // them so by itself, but it would bring a person's `~/.claude` and a project's settings along, so the engine keeps
-// that off and Crew gives the text. The files are read anew each time.
+// that off and Crew gives the text, a part for each file. The files are read anew each time.
 
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import type { EngineGivenPiece } from "../../engine/contract.ts";
 
 /** A file may import others, and those others again, this many times. */
 export const IMPORT_HOPS = 4;
@@ -24,9 +26,9 @@ export type InstructionsOptions = {
 
 export type Instructions = {
   /** For who works in no project: the crew's and the workspace's. */
-  common: () => string | undefined;
+  common: () => EngineGivenPiece[] | undefined;
   /** For who works in `cwd`, a project's folder or a working copy of it. */
-  forFolder: (cwd: string) => string | undefined;
+  forFolder: (cwd: string) => EngineGivenPiece[] | undefined;
 };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -57,7 +59,8 @@ function tried<T>(read: () => T): T | undefined {
     return undefined;
   }
 }
-const textAt = (path: string): string | undefined => {
+/** The text of a file as an agent is given it; undefined when it can't be read or is none. */
+export const textAt = (path: string): string | undefined => {
   const text = tried(() => (statSync(path).isFile() ? readFileSync(path, "utf8") : undefined));
   // A picture or another file that is no text.
   return text === undefined || text.includes("\0") ? undefined : text.replace(/^\uFEFF/, "");
@@ -88,13 +91,14 @@ export function crewInstructions({ workspace, agentFolder, say, home = homedir()
     say(`${what}; the crew works without it`);
   };
 
-  const gather = (): { add: (folder: string, stand?: string) => void; text: () => string | undefined } => {
+  const gather = (): { add: (folder: string, stand?: string) => void; pieces: () => EngineGivenPiece[] | undefined } => {
     const seen = new Set<string>();
-    const parts: string[] = [];
+    const parts: EngineGivenPiece[] = [];
     /** `stand`: the folder that has what a working copy of it lacks, such as files git does not keep. */
-    const take = (path: string, text: string, hops: number, from: string, stand: string): void => {
+    const take = (path: string, text: string, hops: number, from: string, stand: string, importedBy?: string): void => {
       seen.add(realOf(path));
-      if (text.trim() !== "") parts.push(`Contents of ${path}:\n\n${text.trimEnd()}`);
+      if (text.trim() !== "")
+        parts.push({ from: { kind: "frame" }, text: `${parts.length > 0 ? "\n\n" : ""}Contents of ${path}:\n\n` }, { from: { kind: "file", path, ...(importedBy === undefined ? {} : { importedBy }) }, text: text.trimEnd() });
       if (hops === IMPORT_HOPS) return;
       for (const named of importsOf(text)) {
         const inside = relative(from, dirname(path));
@@ -104,7 +108,7 @@ export function crewInstructions({ workspace, agentFolder, say, home = homedir()
         // Any word may follow an @: a name with neither a slash nor a dot is nobody's file.
         if (found?.text === undefined) {
           if (/[/.]/.test(named)) miss(`${path} imports ${named}, which cannot be read`);
-        } else take(found.place, found.text, hops + 1, from, stand);
+        } else take(found.place, found.text, hops + 1, from, stand, path);
       }
     };
     return {
@@ -120,7 +124,7 @@ export function crewInstructions({ workspace, agentFolder, say, home = homedir()
           return;
         }
       },
-      text: () => (parts.length > 0 ? parts.join("\n\n") : undefined),
+      pieces: () => (parts.length > 0 ? parts : undefined),
     };
   };
 
@@ -129,7 +133,7 @@ export function crewInstructions({ workspace, agentFolder, say, home = homedir()
       const all = gather();
       all.add(agentFolder);
       all.add(workspace);
-      return all.text();
+      return all.pieces();
     },
     forFolder(cwd) {
       const all = gather();
@@ -138,7 +142,7 @@ export function crewInstructions({ workspace, agentFolder, say, home = homedir()
       all.add(workspace);
       for (const folder of between(realOf(workspace), realOf(project))) all.add(folder);
       all.add(cwd, project);
-      return all.text();
+      return all.pieces();
     },
   };
 }

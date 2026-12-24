@@ -67,8 +67,8 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates
     handlers: account.handlers,
     withInstructions: ({ firstmate, crewmate }) => ({
       firstmate: () => {
-        const text = instructions.common();
-        return { ...firstmate(), crew_instructions: text === undefined ? undefined : `${FOR_FIRSTMATE}\n\n${text}` };
+        const pieces = instructions.common();
+        return { ...firstmate(), crew_instructions: pieces && [{ from: { kind: "frame" }, text: `${FOR_FIRSTMATE}\n\n` }, ...pieces] };
       },
       crewmate,
     }),

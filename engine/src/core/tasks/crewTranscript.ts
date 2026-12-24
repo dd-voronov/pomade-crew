@@ -41,6 +41,7 @@ import type { TaskEvent } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { actionText } from "./crewActions";
 import { TranscriptTails } from "./crewTranscriptTails";
+import { ownToolLine } from "./ownToolLines";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -803,7 +804,7 @@ function callLine(
   const reading = described
     ? clip(redactObserveText(described))
     : target
-      ? ""
+      ? (ownToolLine(shownName, args) ?? "")
       : actionText({ at, name: shownName, arguments: args }, worktree);
   const diff = diffOf(shownName, args);
   return {

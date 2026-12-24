@@ -131,7 +131,7 @@ describe("a crewmate's actions, read from its kept session", () => {
       { at: T0 + 4000, text: 'Searched for "openKnowledge" in src' },
       { at: T0 + 5000, text: "Edited tests/e2e/knowledge.spec.ts" },
       { at: T0 + 6000, text: "Ran pnpm test" },
-      { at: T0 + 8000, text: "Used ToolSearch" },
+      { at: T0 + 8000, text: "Looked up its tools" },
     ]);
   });
 

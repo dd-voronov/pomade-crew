@@ -1,3 +1,30 @@
+diff --git a/docs/contract.json b/docs/contract.json
+index 701aab95704eb760dfcf744c858a280e082e0f27..76d4242bd4851d541c5cca099a9d4cd00c33c02b 100644
+--- a/docs/contract.json
++++ b/docs/contract.json
+@@ -6347,6 +6347,12 @@
+                     "type": "string",
+                     "minLength": 1,
+                     "maxLength": 16
++                  },
++                  "git": {
++                    "type": "boolean"
++                  },
++                  "isNew": {
++                    "type": "boolean"
+                   }
+                 },
+                 "required": [
+@@ -48008,6 +48014,9 @@
+               "session",
+               "generation"
+             ]
++          },
++          "file": {
++            "type": "string"
+           }
+         }
+       }
 diff --git a/src/core/browser/homeBrowsers.ts b/src/core/browser/homeBrowsers.ts
 index e1eee87a79e0799055af6ae1ccdc020501bc894d..38d9e7c911ad0300c57148cee7e39accc413e2ff 100644
 --- a/src/core/browser/homeBrowsers.ts
@@ -763,10 +790,10 @@ index 287187b275237f8f4ae3ece321a90c189633ff11..edea4b24b89495db834c2bb15ffb72aa
  
      "inf:cards:file": (cardId, fileId, offset) => services.cardFiles.piece(cardId, fileId, offset),
 diff --git a/src/core/host.ts b/src/core/host.ts
-index 7e3778f72f73c2e2c266b6fac18924863d591a54..e8cf6e473e6ecb4f51c56c9d1128379c92d9bbde 100644
+index 145b07ba872c144e464288d7a22e440250192c95..431593f4b61ad2191636fc504bbeb8d5059cf2db 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
-@@ -935,6 +935,12 @@ export type HostCapabilities = {
+@@ -945,6 +945,12 @@ export type HostCapabilities = {
     * have no browser tools.
     */
    readonly browser?: HostTaskBrowser;
@@ -802,10 +829,10 @@ index 6d27afe9b031425359f7620342a98278366c5416..cec641bf1a0b520e1db6eb1f7bb59fd5
  
    /**
 diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
-index 9893cc6612b48af915cb8dd8746a3c81c31c14c6..1655699defd149adce6906e15b1fea5bfe75aab0 100644
+index 6c4b0e8cbdbf840dbe676287dc61f29ac40d59bc..311453b3e34e7d6d9c5540586bf8d41153c9ec82 100644
 --- a/src/core/orchestrator/crewSupervisorOptions.ts
 +++ b/src/core/orchestrator/crewSupervisorOptions.ts
-@@ -975,8 +975,11 @@ export type CrewSupervisorOptions = {
+@@ -981,8 +981,11 @@ export type CrewSupervisorOptions = {
          /** A crewmate's card asks the captain to take over (docs/task-browser.md, "Asking for help"). */
          requestHelp: (
            taskId: string,
@@ -820,10 +847,10 @@ index 9893cc6612b48af915cb8dd8746a3c81c31c14c6..1655699defd149adce6906e15b1fea5b
          takeControl: (
            taskId: string,
 diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
-index ad8ad649946e3df0f00b20054dfde92666e890e2..714263070e2d41c1f6311a6c8b947d28e2144063 100644
+index cbef9e8b8aba8bfb782f6943ca664e562471b197..a51a73deaaac8fe08089e459faff94e3f7e15aa3 100644
 --- a/src/core/orchestrator/crewmateCards.ts
 +++ b/src/core/orchestrator/crewmateCards.ts
-@@ -913,10 +913,9 @@ export class CrewmateCards {
+@@ -918,10 +918,9 @@ export class CrewmateCards {
      // The crewmate says the saved sign-in its browser was given did not
      // sign the page in: that save keeps the mark before anything is offered
      // (docs/task-browser.md, "Signed-in sites").
@@ -837,7 +864,7 @@ index ad8ad649946e3df0f00b20054dfde92666e890e2..714263070e2d41c1f6311a6c8b947d28
      // A saved sign-in is offered after the lint: the crewmate never learns
      // which sites are saved, so it is never counted for an action it could
      // not declare.
-@@ -1174,8 +1173,13 @@ export class CrewmateCards {
+@@ -1187,8 +1186,13 @@ export class CrewmateCards {
          : "";
      const placeWords = captainPlaceWords(this.options.captainPlaces?.latest(), this.host.now());
      const startLine = this.browser.startReminder(task.id, attachment);
@@ -853,7 +880,7 @@ index ad8ad649946e3df0f00b20054dfde92666e890e2..714263070e2d41c1f6311a6c8b947d28
      // A revision that went up while the checks run says what still holds
      // the merge, and what to do once they pass.
      const decideThenPublish = (
-@@ -1216,7 +1220,10 @@ export class CrewmateCards {
+@@ -1229,7 +1233,10 @@ export class CrewmateCards {
        });
      const show = (risk?: RiskAssessment) => (gate ? gated(risk) : decideThenPublish(false, risk));
      const result = paused
@@ -915,10 +942,10 @@ index 18bf6d293cf87b18b78eb0588472508507f1e600..11f15a5564ed0cccd6dbf2db76a106bd
        ? this.there.requestHelp(taskId, request)
        : this.local.requestHelp(taskId, request);
 diff --git a/src/core/services.ts b/src/core/services.ts
-index 244b1732ff87b36c54348a8cbd14df948912b696..d42d1c2af302ebbe1857cb1832237056a02b07e7 100644
+index ecf78c96a5ab772e8b9e7a7aa8c8337b897fa6ef..0a44b1cd614e10794339fa5700e769f1bf779dae 100644
 --- a/src/core/services.ts
 +++ b/src/core/services.ts
-@@ -811,6 +811,7 @@ export async function createServices(
+@@ -814,6 +814,7 @@ export async function createServices(
      host,
      paths,
      tasks,

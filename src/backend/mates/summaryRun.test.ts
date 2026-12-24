@@ -3,9 +3,10 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { FIRSTMATE_SUMMARY_INSTRUCTIONS } from "../../process/ported/core/prompts/firstmateSummary.ts";
+import { beforeFold, forOwner, HOOK_TEXT_MAX } from "../../mates/foldTexts.ts";
+import { MODEL_TABLE_KEY } from "../../tasks/models.ts";
 import { tempFolder } from "../tasks.fixture.ts";
-import { summaryRuns } from "./summaryRun.ts";
+import { summaryModels, summaryRuns } from "./summaryRun.ts";
 
 const LINES = [
   { type: "user", cwd: "", message: { role: "user", content: "Plan the shelf" } },
@@ -35,7 +36,7 @@ function world(what: string, more: { runMs?: number; home?: boolean } = {}) {
   writeFileSync(transcript, LINES.map((line) => JSON.stringify("cwd" in line ? { ...line, cwd } : line)).join("\n"));
   const folder = join(root, "run");
   const stop = new AbortController();
-  const run = summaryRuns({ folder, home, env: { PATH: `${bin}:/usr/bin:/bin`, POMADE_SOCKET: "x", CLAUDECODE: "1", ANTHROPIC_API_KEY: "key", CLAUDE_CONFIG_DIR: "/else", LANG: "en" }, ...(more.runMs === undefined ? {} : { runMs: more.runMs }) });
+  const run = summaryRuns({ folder, models: summaryModels(() => ({ get: (key) => Promise.resolve(key === MODEL_TABLE_KEY ? { low: [{ model: "haiku", effort: "low" }] } : null) })), home, env: { PATH: `${bin}:/usr/bin:/bin`, POMADE_SOCKET: "x", CLAUDECODE: "1", ANTHROPIC_API_KEY: "key", CLAUDE_CONFIG_DIR: "/else", LANG: "en" }, ...(more.runMs === undefined ? {} : { runMs: more.runMs }) });
   return { cwd, configDir, folder, transcript, stop, run: () => run(transcript, stop.signal), noted: () => JSON.parse(readFileSync(noted, "utf8")) as { args: string[]; cwd: string; env: Record<string, string>; pid: number; instructions: string } };
 }
 
@@ -45,8 +46,8 @@ it("folds a copy of the finished conversation that is not saved, with no tools, 
   expect(await at.run()).toEqual({ ok: true, summary: { text: "Thursdays.", costUsd: 0.25 } });
   const { args, cwd, env, instructions } = at.noted();
   expect(args.slice(0, 9)).toEqual(["-p", "/compact", "--resume", "s-1", "--fork-session", "--no-session-persistence", "--tools", "", "--strict-mcp-config"]);
-  expect(args.slice(-2)).toEqual(["--model", "claude-opus-5-6"]);
-  expect(instructions).toBe(FIRSTMATE_SUMMARY_INSTRUCTIONS);
+  expect(args.slice(-4)).toEqual(["--model", "haiku", "--effort", "low"]);
+  expect(instructions).toBe(forOwner());
   expect(cwd).toBe(at.cwd);
   expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: at.configDir, LANG: "en" });
   expect(Object.keys(env).filter((name) => /POMADE|CLAUDECODE|ANTHROPIC/.test(name))).toEqual([]);
@@ -56,6 +57,20 @@ it("folds a copy of the finished conversation that is not saved, with no tools, 
 
 it("tells the cost without the dust of the subtraction", async () => {
   expect(await world(FOLDS.replace("1.75", "1.787078")).run()).toMatchObject({ summary: { costUsd: 0.287078 } });
+});
+
+it("asks for a short note in plain words, which no fold gets", () => {
+  const words = forOwner();
+  expect(words).not.toBe(beforeFold());
+  for (const asked of ["at most ten short lines", 'Call the captain "you"', 'never "he" or "she"', "Write no ids", "What stayed open"]) expect(words).toContain(asked);
+  // Claude Code gives a hook's longer text as a short preview.
+  expect(words.length).toBeLessThan(HOOK_TEXT_MAX);
+});
+
+it.each(["Error during compaction: Conversation too long. The context limit was reached.", "There's an issue with the selected model (haiku). It may not exist or you may not have access to it."])("leaves it to the next level's model when this one can't: %s", async (said) => {
+  const at = world(FOLDS.replace("note.instructions", `if (args.includes("haiku")) { console.log(JSON.stringify({ type: "result", result: ${JSON.stringify(said)}, total_cost_usd: 1.5 })); process.exit(1); }\nnote.instructions`));
+  expect(await at.run()).toEqual({ ok: true, summary: { text: "Thursdays.", costUsd: 0.25 } });
+  expect(at.noted().args.slice(-4)).toEqual(["--model", "opus", "--effort", "medium"]);
 });
 
 it("names no folder for the login of the person's own Claude Code", async () => {

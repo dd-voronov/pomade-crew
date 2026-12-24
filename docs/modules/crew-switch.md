@@ -53,8 +53,11 @@ A first mate's conversation ends by the switch, by Start fresh, or when it is cl
 
 **The summary** is made by a run of its own (`summaryRun.ts`): `claude -p /compact --resume <session> --fork-session`, on a copy that is not
 saved, with no tools, no MCP servers and no settings but the user's. It is no agent of the crew: it has no lane and no tab, is reported to
-nobody, and ends. No first mate is told of it. Its instructions are those of a fold.
+nobody, and ends. No first mate is told of it. It is a note for the Owner: at most ten short lines in plain words on what was
+talked about, what was decided and what stayed open (`forOwner` in `foldTexts.ts`). The whole conversation stands beside it.
 
+- The model and effort are those of Simple tasks in Settings. When Claude Code says that the conversation is too long for the model, or
+  that the account does not have it, the next level's is asked, in the order a Simple crewmate's start takes (`summaryModels`).
 - One run at a time, at most 6 minutes each, 3 tries 5 minutes apart. A stop of Crew ends the run, and that was no try.
 - Signed out or with its limits used up, the account is asked again every 15 minutes for a week. That costs no try.
 - What it cost stands in the file's head (`summary_cost_usd`) and in Crew's log. `total_cost_usd` of such a run has the old
@@ -95,7 +98,7 @@ Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alo
 |---|---|
 | `src/backend/switch/switch.test.ts` | Crew's whole backend as a process, with stand-ins for the engine's build and for `claude`: there and back, the holds, a file that cannot be read, a signed-out account, a change by hand, and a kill after each file that is written, both ways |
 | `src/backend/switch/parts.test.ts` | the counts, who holds it, the gate, the press, own first mates |
-| `src/backend/mates/shelf.test.ts`, `summaryRun.test.ts` | the tab, the tries, a stop, a kill; the run's call, its cost, its limit |
+| `src/backend/mates/shelf.test.ts`, `summaryRun.test.ts` | the tab, the tries, a stop, a kill; the run's call, its words, its model and the next one, its cost, its limit |
 | `src/backend/mates/startFresh.test.ts`, the engine's `firstmateFresh.test.ts` | the whole first request of the next first mate, after cards, tasks and words that were over before |
 | `npm run engine:roundtrip -- fresh` | the engine's own first mate: its conversation is put away, and no request of the next one has a word of it or its summary |
 | `e2e/crew-switch.spec.ts` | the section in each state at two widths; the switch there and back over the built backends with pages open |
@@ -105,4 +108,4 @@ Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alo
 - Words of the Owner's that wait unread in an own first mate's inbox when it is cut go to the next one of own sessions.
 - Tasks, open cards and messages that nobody answered are open work, not the conversation: the next first mate is told of them, and
   a card may quote the Owner.
-- A conversation too long for one more fold gets no summary, nor does one of a single exchange: Claude Code folds neither. It is not tried twice.
+- A conversation too long for each of those models gets no summary, nor does one of a single exchange: Claude Code folds neither. It is not tried twice.

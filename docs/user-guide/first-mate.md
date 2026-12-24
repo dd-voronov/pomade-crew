@@ -63,7 +63,7 @@ the first mate knows the group's document, your standing directions and the open
 keep working. While the first mate is in the middle of a turn, wait until it is done.
 
 **To read an old conversation,** press **⋯**, then **Past conversations**, and click one. They are listed by your first message and their
-dates. A summary is added at the end of each a few minutes after it ended. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.
+dates. A short summary, of ten lines at most, is added at the end of each a few minutes after it ended. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.
 
 ## After Pomade restarts
 

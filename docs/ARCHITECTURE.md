@@ -558,7 +558,9 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   switch, and `instructions.changed` tells the screens and carries nothing. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
   those of `Agents/Crew-agent/settings.json` (patch `H05`).
 - **Models** (`models.ts`; patch `H07`): the table of Settings, and a row for the first mates (`firstMateModel` in Crew's state)
-  that follows Hard until it is saved. Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
+  that follows Hard until it is saved. A task whose level the first mate does not name has that of its kind: a plan, research,
+  a reproduction or a review is Hard, retrieval and a chore Simple, all else Normal, a kind that is unclear too
+  (`DEFAULT_ROUTING_POLICY`; patch `H96`). Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
   Crew finds the account by its e-mail in `limits.list` and calls `models.choose` with the agents on it. A used-up model
   counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself within
   two minutes of the reset or of the limit's lift. The first mates run on Normal's model and effort meanwhile, unless that is used up too

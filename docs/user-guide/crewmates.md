@@ -33,9 +33,13 @@ one". Before you change anything, the four levels are:
 | Level | Model | Effort |
 |---|---|---|
 | **Simple** | Sonnet | Medium |
-| **Normal**, when nobody says | Opus | Medium |
+| **Normal** | Opus | Medium |
 | **Hard** | Fable | Medium |
 | **On demand** | Fable | Extra high |
+
+When nobody says how hard it is, a task is Normal. In
+[Crew's own sessions](first-mate.md#terminals-or-crews-own-sessions) that holds for a change; a plan, research or a
+review is then Hard, and a quick look or a chore is Simple.
 
 **On demand** is yours alone to ask for: say that you want the on demand model, or the best one. An agent does not choose
 it by itself.

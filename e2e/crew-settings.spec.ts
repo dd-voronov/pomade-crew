@@ -142,6 +142,9 @@ test("the first mates have a row of their own beside the levels, which follows H
       const mate = models.getByRole("group", { name: "First mate" });
       await expect(models.getByRole("group")).toHaveCount(5);
       await expect(mate).toContainText("Talks with you and leads the crew");
+      await expect(models).toContainText("The first mate says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.");
+      await expect(models.getByRole("group", { name: "Normal" })).toContainText("Building and fixing");
+      await expect(models.getByRole("group", { name: "Hard" })).toContainText("Plans, research, reviews");
       await expect(mate.getByLabel("Model for First mate")).toHaveValue("fable");
       await expect(mate).toContainText("38% left");
       await expect(models).not.toContainText(" on claude");

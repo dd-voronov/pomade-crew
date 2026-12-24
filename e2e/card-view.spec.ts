@@ -667,6 +667,7 @@ test("the settings show the starting table and what a start gets now, and ask fo
       ["Fable", "Medium", "Fable on claude", "38% left"],
       ["Fable", "Extra high", "Fable on claude", "38% left"],
     ]);
+    await expect(window.settings.getByRole("region", { name: "Models by difficulty" })).toContainText("The agent that starts a crewmate says how hard the task is, else it is Normal.");
     expect(window.asked.every((params) => JSON.stringify(params) === "{}")).toBe(true);
     await expect(window.settings.getByLabel("Model for Normal").locator("option")).toHaveText(["Haiku", "Sonnet", "Opus", "Fable"]);
     await expect(window.settings.getByLabel("Reasoning for Normal").locator("option")).toHaveText(["Low", "Medium", "High", "Extra high", "Max"]);

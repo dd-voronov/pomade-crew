@@ -277,7 +277,7 @@ test("the card it waits at comes in front, with the session beside it", async ({
   await expect(view).toContainText("Waiting on you");
   await open.stage.page.screenshot({ path: info.outputPath("waiting.png") });
   await open.box.fill("Half a thought");
-  await view.getByText("Waiting on you·Show the card").getByRole("button").click();
+  await view.getByText("Waiting on you·Show the card").getByRole("button", { name: "Show the card" }).click();
   await expect(stage.page.getByRole("region", { name: "Session Pm-Crew · Theme toggle" })).toBeVisible();
   // Its words are there still.
   await expect(open.box).toHaveValue("Half a thought");

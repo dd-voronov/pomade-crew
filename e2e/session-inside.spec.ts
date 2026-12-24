@@ -141,6 +141,39 @@ test("a conversation that ended shows what was known last; one from before says 
   await expect(inside).toContainText("has not begun yet");
 });
 
+test("a past conversation of the first mate: what it was told in messages, what was taken back, and what Crew keeps no copy of", async ({ open, session }, info) => {
+  const { inside, enter, stage, view } = open;
+  const usual = insideOf();
+  const [role, agents, workspace, me] = usual.opening.parts;
+  const told = usual.opening.at + 60_000;
+  const state: InsidePart = { kind: "state", title: "The group as it stood", from: "Crew: tasks, cards and crewmates at that moment", before: "", text: `tasks[1]{key,title}:\n  QUIZ-3,${"A long title of a task ".repeat(12)}`, after: "" };
+  session.answer = { standing: "closed", since: null, title: "", project: null };
+  session.inside = {
+    ...usual,
+    context: { ...usual.context, live: false },
+    opening: { ...usual.opening, parts: [role].flatMap((part) => (part ? [{ ...part, title: "What a first mate does" }] : [])) },
+    told: [
+      { section: "crew_instructions", at: told, replaces: 0, without: [], parts: [agents, workspace, me].filter((part) => part !== undefined) },
+      { section: "group_document", at: told, replaces: 1, without: [], parts: [] },
+      { section: "state", at: told, replaces: 4, without: ["quota"], parts: [state] },
+    ],
+    own: { preset: null, notes: [] },
+  };
+  openOver(stage.fake, "g-pomade", { main: { kind: "view", key: "session:g-pomade:firstmate:c-1", title: "Pomade · Plan the week", label: "Session" } });
+  await expect(view).toContainText("This conversation has ended");
+  await enter();
+  await expect(inside.getByRole("heading", { name: "Inside this first mate" })).toBeVisible();
+  expect(session.asked.at(-1)).toMatchObject({ method: "sessions.inside", params: { lane: "firstmate", past: "c-1" } });
+  const parts = inside.getByRole("region", { name: "Instructions" });
+  await expect(parts).toContainText("GROUP.mdtaken back");
+  await expect(parts).toContainText("in place of 4 earlier ones · Crew keeps no copy of: quota");
+  await parts.getByRole("button", { name: /The group as it stood/ }).click();
+  await parts.getByRole("heading", { name: "In messages" }).scrollIntoViewIfNeeded();
+  await inside.getByRole("region", { name: "Tools" }).scrollIntoViewIfNeeded();
+  await fits(inside);
+  await shoot(inside, info, "first-mate-past");
+});
+
 test("says so when it can't be read", async ({ open, session }) => {
   const { inside, enter } = open;
   session.away = true;

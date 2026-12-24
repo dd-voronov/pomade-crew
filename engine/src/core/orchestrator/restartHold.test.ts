@@ -17,7 +17,12 @@ import {
 import { approved, REPAIRED, repair } from "../../../tests/helpers/crewHarnessGit";
 import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 import { heldSteerText } from "../pi/crewTools";
-import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
+import {
+  attachRestartHold,
+  type CaptainHeld,
+  type RestartHold,
+  type WaitingLane,
+} from "../restartHold";
 import type { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { TaskService } from "../tasks/taskService";
@@ -34,12 +39,14 @@ const { clock, hostClock, clockedSetup } = idleLadderHarness();
 /** A host that holds what it is told to, and goes on as the captain's Continue does. */
 function hostHold(keeps: "all" | "none") {
   const held = new Set<string>();
+  const halted = new Map<string, CaptainHeld>();
   let core: Parameters<RestartHold["attach"]>[0] | undefined;
   const hold: RestartHold = {
     begin: (lanes) => {
       if (keeps === "all") for (const lane of lanes) held.add(lane);
     },
     holds: (lane) => held.has(lane),
+    heldAs: (lane) => (held.has(lane) ? halted.get(lane) : undefined),
     release: (lane) => void held.delete(lane),
     attach: (given) => {
       core = given;
@@ -49,6 +56,11 @@ function hostHold(keeps: "all" | "none") {
     hold,
     held,
     waiting: (): WaitingLane[] => core?.waiting() ?? [],
+    halt: (as: CaptainHeld, lane: string) => {
+      held.add(lane);
+      halted.set(lane, as);
+      core?.halt([lane], as);
+    },
     goOn: (lane?: string) => {
       if (lane === undefined) held.clear();
       else held.delete(lane);
@@ -94,6 +106,11 @@ async function restarted(options: {
       { paths: first.paths, db: first.db, workspace: first.workspace },
       vi.fn(async (): Promise<ModelSession> => {
         const mate = fakeCrewmate();
+        const { abort } = mate;
+        mate.abort = async (failure) => {
+          await abort(failure);
+          mate.finishPrompt();
+        };
         mates.push(mate);
         return mate;
       }),
@@ -216,6 +233,39 @@ it("goes on by itself after a restart that holds nothing", async () => {
   expect(at.served()).toContain("Start Measure");
   await at.supervisor.disposeAll();
 });
+
+it("says that the closing app cut the turn and nobody else, and of the captain's own Stop that it was theirs", async () => {
+  const at = await restarted({ keeps: "none" });
+  const nobody = "Nobody refused or interrupted you";
+  expect(at.served().split(nobody)).toHaveLength(3);
+  at.host.halt("stopped", at.publish);
+  await settle();
+  await pass(at.supervisor);
+  at.host.goOn(at.publish);
+  await vi.waitFor(() =>
+    expect(at.served()).toContain("The captain stopped your last turn part way"),
+  );
+  expect(at.served().split(nobody)).toHaveLength(3);
+  await at.supervisor.disposeAll();
+});
+
+it.each(["stopped", "paused"] as const)(
+  "a crewmate %s in the wait after a restart stays still until the captain goes on with it",
+  async (as) => {
+    const at = await restarted({ keeps: "none", soon: true });
+    expect(at.opened()).toBe(0);
+    at.host.halt(as, at.publish);
+    for (let hour = 0; hour < 3; hour += 1) await pass(at.supervisor);
+    expect(at.served()).not.toContain("Start Publish");
+    expect(at.served()).toContain("Start Measure");
+    expect(at.host.waiting()).toEqual([
+      { lane: at.publish, title: "Publish", crashed: false, held: as },
+    ]);
+    at.host.goOn(at.publish);
+    await vi.waitFor(() => expect(at.served()).toContain("Start Publish"));
+    await at.supervisor.disposeAll();
+  },
+);
 
 it("the captain's own message goes on with that crewmate alone", async () => {
   const at = await restarted({ keeps: "all" });

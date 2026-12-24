@@ -1110,7 +1110,7 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
       name: "after a quit",
       wake: { facts: { kind: "turn-resumed", stopped: "quit" } },
       words:
-        "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Carry on where you left off. Before you repeat a step, check what already took effect - your working copy and branch, a push, a pull request, a job or workflow you started, a card you showed - rather than doing it twice.",
+        "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody. Carry on where you left off. Before you repeat a step, check what already took effect - your working copy and branch, a push, a pull request, a job or workflow you started, a card you showed - rather than doing it twice.",
     },
   ],
   "browser-returned": [

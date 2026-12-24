@@ -1,0 +1,123 @@
+diff --git a/src/core/orchestrator/restartHold.test.ts b/src/core/orchestrator/restartHold.test.ts
+index 00a4d50635b133ca5fa9b3bdae6b2829c2ea124a..eb4c5384ad1257613fffa66ebce41726c1bb56f7 100644
+--- a/src/core/orchestrator/restartHold.test.ts
++++ b/src/core/orchestrator/restartHold.test.ts
+@@ -17,7 +17,12 @@ import {
+ import { approved, REPAIRED, repair } from "../../../tests/helpers/crewHarnessGit";
+ import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
+ import { heldSteerText } from "../pi/crewTools";
+-import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
++import {
++  attachRestartHold,
++  type CaptainHeld,
++  type RestartHold,
++  type WaitingLane,
++} from "../restartHold";
+ import type { CardStore } from "../storage/cardStore";
+ import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
+ import { TaskService } from "../tasks/taskService";
+@@ -34,12 +39,14 @@ const { clock, hostClock, clockedSetup } = idleLadderHarness();
+ /** A host that holds what it is told to, and goes on as the captain's Continue does. */
+ function hostHold(keeps: "all" | "none") {
+   const held = new Set<string>();
++  const halted = new Map<string, CaptainHeld>();
+   let core: Parameters<RestartHold["attach"]>[0] | undefined;
+   const hold: RestartHold = {
+     begin: (lanes) => {
+       if (keeps === "all") for (const lane of lanes) held.add(lane);
+     },
+     holds: (lane) => held.has(lane),
++    heldAs: (lane) => (held.has(lane) ? halted.get(lane) : undefined),
+     release: (lane) => void held.delete(lane),
+     attach: (given) => {
+       core = given;
+@@ -49,6 +56,11 @@ function hostHold(keeps: "all" | "none") {
+     hold,
+     held,
+     waiting: (): WaitingLane[] => core?.waiting() ?? [],
++    halt: (as: CaptainHeld, lane: string) => {
++      held.add(lane);
++      halted.set(lane, as);
++      core?.halt([lane], as);
++    },
+     goOn: (lane?: string) => {
+       if (lane === undefined) held.clear();
+       else held.delete(lane);
+@@ -94,6 +106,11 @@ async function restarted(options: {
+       { paths: first.paths, db: first.db, workspace: first.workspace },
+       vi.fn(async (): Promise<ModelSession> => {
+         const mate = fakeCrewmate();
++        const { abort } = mate;
++        mate.abort = async (failure) => {
++          await abort(failure);
++          mate.finishPrompt();
++        };
+         mates.push(mate);
+         return mate;
+       }),
+@@ -217,6 +234,39 @@ it("goes on by itself after a restart that holds nothing", async () => {
+   await at.supervisor.disposeAll();
+ });
+ 
++it("says that the closing app cut the turn and nobody else, and of the captain's own Stop that it was theirs", async () => {
++  const at = await restarted({ keeps: "none" });
++  const nobody = "Nobody refused or interrupted you";
++  expect(at.served().split(nobody)).toHaveLength(3);
++  at.host.halt("stopped", at.publish);
++  await settle();
++  await pass(at.supervisor);
++  at.host.goOn(at.publish);
++  await vi.waitFor(() =>
++    expect(at.served()).toContain("The captain stopped your last turn part way"),
++  );
++  expect(at.served().split(nobody)).toHaveLength(3);
++  await at.supervisor.disposeAll();
++});
++
++it.each(["stopped", "paused"] as const)(
++  "a crewmate %s in the wait after a restart stays still until the captain goes on with it",
++  async (as) => {
++    const at = await restarted({ keeps: "none", soon: true });
++    expect(at.opened()).toBe(0);
++    at.host.halt(as, at.publish);
++    for (let hour = 0; hour < 3; hour += 1) await pass(at.supervisor);
++    expect(at.served()).not.toContain("Start Publish");
++    expect(at.served()).toContain("Start Measure");
++    expect(at.host.waiting()).toEqual([
++      { lane: at.publish, title: "Publish", crashed: false, held: as },
++    ]);
++    at.host.goOn(at.publish);
++    await vi.waitFor(() => expect(at.served()).toContain("Start Publish"));
++    await at.supervisor.disposeAll();
++  },
++);
++
+ it("the captain's own message goes on with that crewmate alone", async () => {
+   const at = await restarted({ keeps: "all" });
+   await at.supervisor.steer.steerCrewmate(at.publish, "use the new key", "captain");
+diff --git a/src/core/orchestrator/turnWakes.ts b/src/core/orchestrator/turnWakes.ts
+index 66d562f5354784cf3644844f713052832c24fa42..22377526e5cffa5bed2ffd3a263420d12431c347 100644
+--- a/src/core/orchestrator/turnWakes.ts
++++ b/src/core/orchestrator/turnWakes.ts
+@@ -393,7 +393,7 @@ export const TURN_WORDS: KindWords<TurnFacts> = {
+   "turn-resumed": (facts) =>
+     facts.stopped === "time-limit"
+       ? timeLimitWords(facts.limit)
+-      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : facts.stopped === "captain-paused" ? "Your last turn stopped at a safe point because the captain paused you, and they let you go on." : facts.stopped === "captain-stopped" ? "The captain stopped your last turn part way, with what it left running, and now lets you go on." : "Your last turn stopped part way when the app closed - a quit or an update; it is open again."} ${RESUME_CHECK}`,
++      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : facts.stopped === "captain-paused" ? "Your last turn stopped at a safe point because the captain paused you, and they let you go on." : facts.stopped === "captain-stopped" ? "The captain stopped your last turn part way, with what it left running, and now lets you go on." : "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody."} ${RESUME_CHECK}`,
+ };
+ 
+ /** What of a failed hand-over reached the task (INF-3060). */
+diff --git a/src/core/orchestrator/wakes.words.crewmate.test.ts b/src/core/orchestrator/wakes.words.crewmate.test.ts
+index 9d4afb86715ff69777e90184997d85e3c0a1e473..6625c91cf6b8a0b66e22994525f8f39e4dc69061 100644
+--- a/src/core/orchestrator/wakes.words.crewmate.test.ts
++++ b/src/core/orchestrator/wakes.words.crewmate.test.ts
+@@ -1110,7 +1110,7 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
+       name: "after a quit",
+       wake: { facts: { kind: "turn-resumed", stopped: "quit" } },
+       words:
+-        "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Carry on where you left off. Before you repeat a step, check what already took effect - your working copy and branch, a push, a pull request, a job or workflow you started, a card you showed - rather than doing it twice.",
++        "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody. Carry on where you left off. Before you repeat a step, check what already took effect - your working copy and branch, a push, a pull request, a job or workflow you started, a card you showed - rather than doing it twice.",
+     },
+   ],
+   "browser-returned": [

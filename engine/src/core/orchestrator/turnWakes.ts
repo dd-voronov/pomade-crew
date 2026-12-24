@@ -393,7 +393,7 @@ export const TURN_WORDS: KindWords<TurnFacts> = {
   "turn-resumed": (facts) =>
     facts.stopped === "time-limit"
       ? timeLimitWords(facts.limit)
-      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : facts.stopped === "captain-paused" ? "Your last turn stopped at a safe point because the captain paused you, and they let you go on." : facts.stopped === "captain-stopped" ? "The captain stopped your last turn part way, with what it left running, and now lets you go on." : "Your last turn stopped part way when the app closed - a quit or an update; it is open again."} ${RESUME_CHECK}`,
+      : `${facts.stopped === "cost-limit" ? "Your last turn stopped at a safe point when this task passed its cost limit, and the captain let it go on." : facts.stopped === "update" ? updateResumedWords(facts.computer) : facts.stopped === "captain-paused" ? "Your last turn stopped at a safe point because the captain paused you, and they let you go on." : facts.stopped === "captain-stopped" ? "The captain stopped your last turn part way, with what it left running, and now lets you go on." : "Your last turn stopped part way when the app closed - a quit or an update; it is open again. Nobody refused or interrupted you: where a call of that turn reads as refused or interrupted by the user, with the order to stop and wait for them, the closing app left those words, and they do not hold. Wait for nobody."} ${RESUME_CHECK}`,
 };
 
 /** What of a failed hand-over reached the task (INF-3060). */

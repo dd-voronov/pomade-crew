@@ -76,6 +76,28 @@ export const PLAN = { ...base, id: "card-fm-plan", author: "firstmate", priority
 /** The core's own, about a crewmate that says nothing. */
 export const STUCK = { ...base, id: "card-stuck-9f2c1a7b", taskId: "9f2c1a7b", author: "host", answeredBy: "firstmate", priority: 40, title: "SHOP-9 has said nothing for 80 minutes", meta: "", body: "<p>Its last step was a search.</p>", actions: [{ id: "nudge", label: "Nudge", variant: "primary" }], createdAt: AT + 5000, offerId: OFFERS[3] } as unknown as EngineCard;
 
+const MISSED = [
+  { id: "a1c0ffee", text: "Which of the two shipping fees do we take for orders abroad?", at: "Sep 21, 9:12 AM" },
+  { id: "b2c0ffee", text: "Tell the crewmate of the quiz to keep the old timer until I have seen the new one, please, and to send me a picture of …", at: "Sep 21, 10:56 AM" },
+  { id: "c3c0ffee", text: "And the basket?", at: "Sep 21, 12:48 PM" },
+];
+/** The first mate's one notice with several messages, as the engine draws it (`answerDelivery.ts`, `noticeOf`). */
+export const MISSED_MESSAGES = {
+  ...base,
+  id: "card-ask-a1c0ffee",
+  author: "host",
+  priority: 100,
+  title: "Your first mate may have missed 3 messages",
+  meta: "first mate",
+  body: `<fieldset><legend>Which ones should be asked again?</legend>${MISSED.map(({ id, text, at }) => `<label><input type="checkbox" name="messages" value="${id}" checked required> ${text}<br><small>${at}</small></label>`).join("")}</fieldset><p>Ask again sends each ticked one once more as a new message and leaves the others. Leave it leaves them all.</p>`,
+  actions: [
+    { id: "ask-again", label: "Ask again", variant: "primary", default: true, effect: { kind: "host", op: "ask-again", arg: MISSED.map(({ id }) => id).join(",") } },
+    { id: "leave-it", label: "Leave it" },
+  ],
+  createdAt: AT + 6000,
+  offerId: OFFERS[3],
+} as unknown as EngineCard;
+
 /** A crewmate's finished work. */
 export const MERGE = {
   ...base,

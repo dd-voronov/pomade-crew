@@ -831,13 +831,14 @@ export class TaskCapture {
       ...(input.typedUnder ? { typedUnder: input.typedUnder } : {}),
       ...(input.correctionOf ? { correctionOf: input.correctionOf } : {}),
     };
-    const correctionOf = input.correctionOf;
-    if (correctionOf === undefined) {
+    const { correctionOf, retryOf } = input;
+    if (correctionOf === undefined && retryOf === undefined) {
       this.writer.asks.insert(record, input.captainText);
       return record;
     }
     this.writer.write(() => {
-      this.takeBackIn(correctionOf, record.at);
+      if (correctionOf !== undefined) this.takeBackIn(correctionOf, record.at);
+      if (retryOf !== undefined) this.settleAskAgain(retryOf);
       this.writer.asks.insert(record, input.captainText);
     })();
     return record;
@@ -1004,18 +1005,48 @@ export class TaskCapture {
     run();
   }
 
-  /** The one notice raised for a message: set once, in the same write that marks it unresolved. */
-  markAskUnresolved(askId: string, cardId: string): boolean {
+  /**
+   * The message is on the first mate's notice, whichever card that is now:
+   * the card, when it came onto it and the unresolved state in one write.
+   */
+  markAskUnresolved(askId: string, cardId: string, since?: number): boolean {
     const run = this.writer.write((): boolean => {
       const ask = this.writer.asks.get(askId);
-      // A notice taken back when an answering card went up comes back under its own id.
-      if (!ask || ask.delivery === "unresolved") return false;
-      if (ask.noticeCardId && ask.noticeCardId !== cardId) return false;
-      this.writer.asks.setDelivery(askId, "unresolved");
+      if (!ask) return false;
+      const { askAgainOwed: _sent, ...facts } = ask.deliveryFacts;
+      const known = ask.delivery === "unresolved" ? facts.noticeAt : undefined;
+      this.writer.asks.setDelivery(askId, "unresolved", {
+        ...facts,
+        noticeAt: known ?? since ?? this.writer.now(),
+      });
       this.writer.asks.setNoticeCard(askId, cardId);
       return true;
     });
     return run();
+  }
+
+  /** Ask again was pressed for these: owed until each is sent (`openAsk`), so a stop between the two loses none. */
+  oweAskAgain(askIds: readonly string[]): void {
+    this.writer.write(() => {
+      for (const id of askIds) {
+        const ask = this.writer.asks.get(id);
+        if (ask)
+          this.writer.asks.setDelivery(id, ask.delivery, {
+            ...ask.deliveryFacts,
+            askAgainOwed: true,
+          });
+      }
+    })();
+  }
+
+  /** It was sent again, or cannot be. */
+  settleAskAgain(askId: string): void {
+    this.writer.write(() => {
+      const ask = this.writer.asks.get(askId);
+      if (!ask?.deliveryFacts.askAgainOwed) return;
+      const { askAgainOwed: _sent, ...facts } = ask.deliveryFacts;
+      this.writer.asks.setDelivery(askId, ask.delivery, facts);
+    })();
   }
 
   /** The turn ended; the ask's state is final. */

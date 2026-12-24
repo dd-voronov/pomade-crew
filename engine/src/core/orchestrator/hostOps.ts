@@ -44,6 +44,7 @@ import { FIRSTMATE_TASK_CLOSE_WORDS } from "../tasks/firstmateTasks";
 import { TaskService } from "../tasks/taskService";
 import { QUEUED_GO_LINE } from "../tasks/taskStarts";
 import type { TerminalStepRefusal, TerminalSteps } from "../terminalStep/terminalSteps";
+import { askedAgain } from "./answerDelivery";
 import { CardChoiceUnavailableError } from "./cardActions";
 import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
 import type { CrewCore } from "./crewCore";
@@ -489,7 +490,8 @@ export class HostOps {
         if (effect.arg) this.startOnRequest(effect.arg);
         return {};
       case "ask-again":
-        if (effect.arg) this.core.hooks().askAgain?.(effect.arg);
+        // A notice with several messages sends the ticked ones, in its own order.
+        if (effect.arg) this.core.hooks().askAgain?.(askedAgain(effect.arg, answers));
         return {};
       // A task's cost limit card (docs/usage.md, "The cost limit").
       case "allow-cost":

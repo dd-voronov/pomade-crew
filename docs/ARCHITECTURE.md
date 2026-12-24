@@ -277,6 +277,9 @@ its own store alone. An agent of the terminals' crew is refused ("Both ways side
   project in Pomade's viewer, and answers nothing.
 - **After a restart** the bar of `src/ui/mate/CutOff.tsx` stands on the first mate's screen and, for that project's crewmates alone, in
   the side panel.
+- **Messages that may have been missed.** A first mate has one open card for the Owner's messages that got no proper answer, however many
+  they are (patch `H88`): one alone is quoted; several stand as rows with a tick, oldest first. Ask again sends the ticked ones and leaves the rest,
+  Leave it leaves all. A message that is answered or taken back leaves the card, and the last one closes it.
 - **Not told by the engine:** how full a crewmate's context is, and how long the Owner had its cards open. The task card has no line for
   the context then, which its session shows under "Inside", and says of the review that it is not recorded.
 

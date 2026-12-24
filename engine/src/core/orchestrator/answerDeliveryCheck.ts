@@ -8,8 +8,8 @@ import {
   excerptOf,
   JUDGEABLE_DELIVERY,
   judgeDelivery,
-  noticeCard,
   noticeCardId,
+  noticeOf,
   refusalOf,
   shownCardOf,
 } from "./answerDelivery";
@@ -366,7 +366,7 @@ export class AnswerDeliveryCheck {
    * The captain took the message back, on its own or by sending its
    * replacement (docs/task-capture.md, "Taking back a message"): it has
    * ended, so a retry still waiting on the lane for it leaves the lane, and
-   * its notice, if one is up, comes down. A retry a turn was already handed
+   * it leaves the notice, if it is on one. A retry a turn was already handed
    * finds the message covered when that turn ends, and raises nothing.
    */
   takenBack(askId: string): void {
@@ -379,37 +379,50 @@ export class AnswerDeliveryCheck {
   }
 
   /**
-   * A notice up for a message whose work now shows an answering card on the
-   * stage, offered after the notice, is taken back (INF-2664): a card still
-   * held for its author's close-out waits until it is released. The message
-   * waits on that card again, as one that never had a notice would. The notice keeps its id on the message, so if that card closes
-   * with no answer the same notice comes back, with no second reminder.
-   * A notice for a message the captain took back comes down for good.
+   * A message on the notice whose work now shows an answering card on the
+   * stage, offered after the message came onto the notice, leaves it
+   * (INF-2664): a card still held for its author's close-out waits until it
+   * is released. The message waits on that card again, as one that never had
+   * a notice would, so if that card closes with no answer it comes back onto
+   * the notice, with no second reminder. One that was answered, or that the
+   * captain took back, leaves for good. The last one to leave takes the
+   * notice down.
    */
   withdrawNotices(): void {
-    const withdraw = this.host.withdrawNotice;
-    if (this.host.observe || !withdraw) return;
-    for (const notice of this.host.ending.noticesUp()) {
-      try {
-        const ask = this.host.tasks.capture.getAsk(notice.askId);
-        if (ask?.takenBackAt !== undefined) {
-          // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
-          withdraw(noticeCardId(ask.id), "the captain took the message back");
-          continue;
+    if (this.host.observe || !this.host.withdrawNotice) return;
+    const up = this.host.ending.noticesUp();
+    for (const cardId of new Set(up.map((notice) => notice.cardId))) {
+      const notices = up.filter((notice) => notice.cardId === cardId);
+      const why = new Map<string, string>();
+      for (const notice of notices) {
+        try {
+          const left = this.leaves(notice);
+          if (left) why.set(notice.askId, left);
+        } catch (caught) {
+          console.warn("[firstmate] answer delivery could not take back a notice:", caught);
         }
-        if (!ask?.followed || ask.delivery !== "unresolved") continue;
-        if (ask.noticeCardId !== noticeCardId(ask.id)) continue;
-        const thread = this.host.ending.thread(ask.id);
-        const card = thread ? this.host.ending.waitingCard(thread) : undefined;
-        if (!thread || !card || !onStage(card)) continue;
-        if (this.host.ending.offeredAt(card) < notice.shownAt) continue;
-        this.host.tasks.capture.setAskDelivery(ask.id, "covered");
-        // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
-        withdraw(noticeCardId(ask.id), "an answering card went up");
-      } catch (caught) {
-        console.warn("[firstmate] answer delivery could not take back a notice:", caught);
       }
+      if (why.size === 0) continue;
+      const stay = notices.flatMap(({ askId }) => (why.has(askId) ? [] : [askId]));
+      if (stay.length > 0) this.draw(cardId, stay);
+      else this.host.withdrawNotice(cardId, [...why.values()].at(-1) ?? "");
     }
+  }
+
+  /** Why a message leaves the notice, and what that makes of it; undefined while it stays. */
+  private leaves(notice: { askId: string; shownAt: number }): string | undefined {
+    // i18n-exempt: closing reasons kept on the notice's record, never shown to a person
+    const ask = this.host.tasks.capture.getAsk(notice.askId);
+    if (!ask) return undefined;
+    if (ask.takenBackAt !== undefined) return "the captain took the message back";
+    if (ask.answeredAt !== null || ask.delivery === "covered") return "the message was answered";
+    if (!ask.followed || ask.delivery !== "unresolved") return undefined;
+    const thread = this.host.ending.thread(ask.id);
+    const card = thread ? this.host.ending.waitingCard(thread) : undefined;
+    if (!card || !onStage(card)) return undefined;
+    if (this.host.ending.offeredAt(card) < notice.shownAt) return undefined;
+    this.host.tasks.capture.setAskDelivery(ask.id, "covered");
+    return "an answering card went up";
   }
 
   /** Whether the first mate has nothing queued: a choice waiting on it may still start work. */
@@ -489,23 +502,75 @@ export class AnswerDeliveryCheck {
   }
 
   /**
-   * The one notice, raised under a fixed id and marked on the message so it
-   * is never raised twice at once; the message ends unanswered with it. One
-   * taken back comes back under the same id.
+   * The message goes onto the first mate's one notice: the one that is up,
+   * else its own, whose id is fixed so that a restart never raises a second.
+   * The card goes first and the mark after it, so a stop between the two
+   * leaves a message that is judged again and finds itself on the card.
    */
   private notify(id: string): void {
     const ask = this.host.tasks.capture.getAsk(id);
     if (!ask || ask.delivery === "unresolved") return;
-    const entries = ask.deliveryFacts.entries;
-    const shown = shownCardOf(entries);
-    const withdrawnCard = shown ? this.host.withdrawnTitle?.(shown) : undefined;
+    // Covered until now, it would leave the notice in the moment it is drawn (`withdrawNotices`).
+    if (ask.delivery === "covered") this.host.tasks.capture.setAskDelivery(id, "retrying");
+    this.join([id]);
+  }
+
+  private join(askIds: readonly string[]): void {
+    const up = this.host.ending.noticesUp();
+    const since = new Map(up.map(({ askId, shownAt }) => [askId, shownAt]));
+    const [first] = askIds;
+    if (first === undefined) return;
+    const cardId = up[0]?.cardId ?? noticeCardId(first);
+    const others = up.filter((notice) => notice.cardId === cardId).map(({ askId }) => askId);
+    this.draw(cardId, [...others, ...askIds]);
+    for (const id of askIds)
+      // An answering card that is up already took it off in the drawing.
+      if (this.host.tasks.capture.getAsk(id)?.delivery !== "covered")
+        this.host.tasks.capture.markAskUnresolved(id, cardId, since.get(id));
+  }
+
+  /** The notice with these messages, each once, oldest first. */
+  private draw(cardId: string, askIds: readonly string[]): void {
+    const asks = [...new Set(askIds)]
+      .flatMap((id) => this.host.tasks.capture.getAsk(id) ?? [])
+      .sort((a, b) => a.at - b.at);
     this.host.raiseNotice(
-      noticeCard(id, askReceipt(ask), entries, {
-        at: ask.at,
-        ...(withdrawnCard !== undefined ? { withdrawnCard } : {}),
-      }),
+      noticeOf(
+        cardId,
+        asks.map((ask) => {
+          const entries = ask.deliveryFacts.entries;
+          const shown = shownCardOf(entries);
+          const withdrawnCard = shown ? this.host.withdrawnTitle?.(shown) : undefined;
+          return {
+            askId: ask.id,
+            text: askReceipt(ask),
+            entries,
+            seen: { at: ask.at, ...(withdrawnCard !== undefined ? { withdrawnCard } : {}) },
+          };
+        }),
+      ),
     );
-    this.host.tasks.capture.markAskUnresolved(id, noticeCardId(id));
+  }
+
+  /**
+   * Boot, after the messages were judged: what a stop cut off goes back onto
+   * the notice (an Ask again that was pressed and not sent), and notices that
+   * each hold their own messages become one, the first shown.
+   */
+  private oneNotice(): void {
+    const owed = this.host.tasks.capture
+      .listAsksByDelivery("unresolved")
+      .filter((ask) => ask.deliveryFacts.askAgainOwed)
+      .map((ask) => ask.id);
+    if (owed.length > 0) this.join(owed);
+    const up = this.host.ending.noticesUp();
+    const kept = up[0]?.cardId;
+    const rest = up.filter((notice) => notice.cardId !== kept);
+    if (rest.length === 0) return;
+    this.join(rest.map(({ askId }) => askId));
+    for (const cardId of new Set(rest.map((notice) => notice.cardId)))
+      // i18n-exempt: a closing reason kept on the notice's record, never shown to a person
+      this.host.withdrawNotice?.(cardId, "its message is on the first mate's one notice");
   }
 
   /**
@@ -553,6 +618,7 @@ export class AnswerDeliveryCheck {
         console.warn("[firstmate] answer delivery could not judge a retried message:", caught);
       }
     }
+    if (!this.host.observe) this.oneNotice();
     this.sweep();
   }
 }

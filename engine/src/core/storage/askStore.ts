@@ -129,7 +129,11 @@ export type AskRecord = {
  * of the model's text, so dropping it would show the preview again.
  */
 function factsJson(facts: DeliveryFacts): string | null {
-  return facts.entries.length > 0 || facts.retryOf || facts.receipt !== undefined
+  return facts.entries.length > 0 ||
+    facts.retryOf ||
+    facts.receipt !== undefined ||
+    facts.noticeAt !== undefined ||
+    facts.askAgainOwed
     ? JSON.stringify(facts)
     : null;
 }

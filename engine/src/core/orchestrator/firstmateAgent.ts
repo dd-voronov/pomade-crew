@@ -201,6 +201,11 @@ export class FirstmateAgent {
     this.replyEmote(action === "direction" && value?.op !== "retire" ? "tuck" : "tick");
   }
 
+  /** One after the other, so that they reach the first mate in the order they were written. */
+  private async askAllAgain(askIds: readonly string[]): Promise<void> {
+    for (const askId of askIds) await this.askAgain(askId);
+  }
+
   /**
    * The notice's Ask again: the captain's message sent once more, as a fresh
    * captain turn that keeps the same hint and links back to it. It runs with
@@ -236,6 +241,7 @@ export class FirstmateAgent {
         type: "firstmate_note",
         text: `Your message could not be sent again. ${why}`,
       });
+      this.options.tasks.capture.settleAskAgain(askId);
     }
   }
 
@@ -406,7 +412,7 @@ export class FirstmateAgent {
       firstmateCannotAnswer: () => this.cannotAnswerNow(),
       notifyCaptainChoice: (wake, ref) => this.notifyCaptainChoice(wake, ref),
       premiumCanServe: () => premiumCanServe(this.options),
-      askAgain: (askId) => this.askAgain(askId),
+      askAgain: (askIds) => void this.askAllAgain(askIds),
       retryConverse: () => {
         this.seat.runawayRefused = false;
         this.seat.runawayStreak = 0;

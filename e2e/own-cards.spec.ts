@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { answerFee, ENDED, FEE, FEE_CHANGED, PLAN, SAID, STUCK } from "../src/backend/engine/engineCards.fixture";
+import { answerFee, ENDED, FEE, FEE_CHANGED, MISSED_MESSAGES, PLAN, SAID, STUCK } from "../src/backend/engine/engineCards.fixture";
 import { withOwnCrew } from "./support/ownCrew";
 
 for (const theme of ["light", "dark"] as const)
@@ -142,3 +142,48 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
       },
     );
   });
+
+test("one card holds every message the first mate may have missed; the ticked ones are asked again", async ({ page }, info) => {
+  await withOwnCrew(
+    page,
+    async ({ engine, screen, page }) => {
+      const place = await screen();
+      await place.getByText("Your first mate may have missed 3 messages").click();
+      const body = place.frameLocator("iframe");
+      const rows = body.getByRole("checkbox");
+      await expect(rows).toHaveCount(3);
+      await expect(body.locator("label").first()).toContainText("Sep 21, 9:12 AM");
+      await page.screenshot({ path: info.outputPath("missed-wide.png") });
+      for (const row of await rows.all()) await row.uncheck();
+      await expect(place.getByRole("button", { name: "Leave it" })).toBeEnabled();
+      await page.screenshot({ path: info.outputPath("missed-none.png") });
+      await rows.nth(0).check();
+      await rows.nth(2).check();
+      await place.getByRole("button", { name: "Ask again" }).click();
+      const presses = () => engine.asked.filter(([request]) => request === "inf:cards:act");
+      await expect.poll(presses).toHaveLength(1);
+      expect(presses()[0]?.slice(1, 5)).toMatchObject([MISSED_MESSAGES.id, "ask-again", "chrome", { answers: [{ name: "messages", values: ["a1c0ffee", "c3c0ffee"] }] }]);
+    },
+    (engine) => {
+      engine.open = [MISSED_MESSAGES];
+    },
+  );
+});
+
+test("the messages of that card keep to a narrow tab", async ({ page }, info) => {
+  await page.setViewportSize({ width: AROUND + 374, height: 900 });
+  await withOwnCrew(
+    page,
+    async ({ panel, tab, page }) => {
+      await panel.getByText(MISSED_MESSAGES.title).click();
+      const body = tab.frameLocator("iframe");
+      await expect(body.getByRole("checkbox")).toHaveCount(3);
+      expect(await body.locator("html").evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath("missed-narrow.png") });
+    },
+    (engine) => {
+      // Under a task it stands in the project's panel too, whose cards open in a tab.
+      engine.open = [{ ...MISSED_MESSAGES, taskId: "9f2c1a7b" }];
+    },
+  );
+});

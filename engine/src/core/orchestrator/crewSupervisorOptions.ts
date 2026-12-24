@@ -175,7 +175,7 @@ export type FirstmateHooks = {
   /** A run-out card's "Use saved resets on their own" (`FirstmateAgentOptions.turnOnSavedResets`). */
   turnOnSavedResets?: (accountKey: string) => "ran" | "sign-in";
   /** The notice's "Ask again": the captain's message sent once more as a new turn. */
-  askAgain?: (askId: string) => void;
+  askAgain?: (askIds: readonly string[]) => void;
   /** Watchdog pass over the Firstmate's own turn, on the shared tick (P4). */
   checkQuiet?: (now: number) => void;
   /** A durable-inbox delivery poke for the firstmate lane, on the shared tick. */

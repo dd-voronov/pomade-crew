@@ -46,6 +46,8 @@ export function useSwitch(host: HostClient, sessions: Sessions | undefined): Swi
   const [refusal, setRefusal] = useState<string>();
   const [isDone, setDone] = useState(false);
   const askNow = useRef<() => void>(undefined);
+  /** The press that waits for the other way, and whether Crew has started since. */
+  const press = useRef<{ to: Sessions; restarted: boolean }>(undefined);
 
   useEffect(() => {
     let current = true;
@@ -59,6 +61,11 @@ export function useSwitch(host: HostClient, sessions: Sessions | undefined): Swi
           if (!current || mine !== last) return;
           setLook(now);
           setAsked(true);
+          // The way is written down before Crew ends: a start on the old one shows that Crew ended before that.
+          if (!press.current?.restarted || now.sessions === press.current.to) return;
+          press.current = undefined;
+          setPressed(false);
+          setRefusal("Crew started again before it could switch. Try again.");
         },
         (error: unknown) => {
           if (!current || mine !== last) return;
@@ -69,7 +76,10 @@ export function useSwitch(host: HostClient, sessions: Sessions | undefined): Swi
       );
     };
     askNow.current = ask;
-    const starts = onBackendStart(host, ask);
+    const starts = onBackendStart(host, () => {
+      if (press.current) press.current.restarted = true;
+      ask();
+    });
     const subscriptions = [CARDS_CHANGED, SCREEN_EVENT].map((event) => host.events.subscribe(`${APP_ID}:${event}`, ask));
     inBackground(Promise.all([starts.heard, ...subscriptions]), "changes of the crew are not heard");
     ask();
@@ -93,12 +103,14 @@ export function useSwitch(host: HostClient, sessions: Sessions | undefined): Swi
   const isThere = pressed && chosen !== undefined && sessions === chosen && look?.sessions === chosen;
   useEffect(() => {
     if (!isThere) return;
+    press.current = undefined;
     setPressed(false);
     setDone(true);
   }, [isThere]);
   useEffect(() => {
     if (!pressed) return;
     const timer = setTimeout(() => {
+      press.current = undefined;
       setPressed(false);
       setRefusal("Crew is not back yet. Look here again in a moment.");
     }, BACK_WITHIN_MS);
@@ -121,16 +133,20 @@ export function useSwitch(host: HostClient, sessions: Sessions | undefined): Swi
     if (chosen === undefined) return;
     setRefusal(undefined);
     setPressed(true);
+    const mine = { to: chosen, restarted: false };
+    press.current = mine;
     (host.apps.call(APP_ID, SWITCH_METHODS.go, { to: chosen } satisfies JsonValue, { timeoutMs: ANSWER_WITHIN_MS }) as Promise<unknown> as Promise<SwitchAnswer>).then(
       (answer) => {
-        if (answer.status === "switching") return;
+        if (answer.status === "switching" || press.current !== mine) return;
+        press.current = undefined;
         setPressed(false);
         setLook(answer.look);
         setRefusal(answer.look.problem);
       },
       (error: unknown) => {
         // It may have ended before its answer was through: whether it switched, the next look tells.
-        if (error instanceof HostError && isSilent(error)) return;
+        if (press.current !== mine || (error instanceof HostError && isSilent(error))) return;
+        press.current = undefined;
         console.error("Crew: the crew was not switched", error);
         setPressed(false);
         setRefusal("Crew could not switch. Try again.");

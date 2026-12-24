@@ -141,6 +141,12 @@ test("a press that comes to nothing says why, and the settings stand still throu
       await expect(part).toContainText("Not now: 2 crewmates are at work");
       way.refuses = undefined;
       way.look = TERMINALS;
+      // Crew was ended before it wrote anything, and started again as it was.
+      await part.getByRole("button", { name: "Switch" }).click();
+      await expect(part).toContainText("Switching…");
+      await way.starts(TERMINALS);
+      await expect(part.getByRole("alert")).toHaveText("Crew started again before it could switch. Try again.");
+      await expect(part.getByRole("button", { name: "Switch" })).toBeEnabled();
       await expect(settings.getByRole("button", { name: "Runbooks" })).toHaveCount(0);
       await part.getByRole("button", { name: "Switch" }).click();
       const box = await part.boundingBox();

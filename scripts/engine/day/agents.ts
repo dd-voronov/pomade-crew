@@ -121,7 +121,11 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
     const work = works.find(({ goal }) => said.includes(goal));
     const role = `crewmate: ${work?.title ?? "of no work of the day"}`;
     const done = new Set(calls.flatMap(({ input, result }) => (result === undefined ? [] : [input.description])));
+    // In a new conversation that goes on with a task whose card the Owner answered, what led to the card is done.
+    const answered = said.includes("You are continuing your task, not starting it") && /Card "[^"]*": the user chose/.test(said);
+    const from = answered ? Math.max(0, work?.steps.findIndex(({ when }) => when) ?? 0) : 0;
     for (const [at, { when, ...step }] of (work?.steps ?? []).entries()) {
+      if (at < from) continue;
       const name = `${work?.title} ${at + 1}`;
       if (step.call && done.has(name)) continue;
       if (when && !when.test(said)) break;

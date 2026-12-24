@@ -385,7 +385,7 @@ message of 25 MB; the backend holds them in memory until their words come, ten m
 the instructions with the source of each part, the tools and the files read. The view reads it when it opens and at Refresh.
 
 - **The parts are kept where they are joined.** Crew gives the engine its texts as parts that name their source
-  (`EngineGiven` in `contract.ts`), the engine adds its own (`engine/src/core/session/given.ts`, patch `H82`), and checks that
+  (`EngineGiven` in `contract.ts`), the engine adds its own (`engine/src/core/session/given.ts`, patch `H83`), and checks that
   they are the text it hands to Claude; were they not, the text would stand as one. Nothing looks for a source in a finished text.
 - **What was given stays with the session**, as `<session>.given.ndjson` beside the engine's copy of its transcript, for the Owner's
   account alone (mode 0600), and goes with that folder. It holds what the conversation opened with, its tools, what messages told

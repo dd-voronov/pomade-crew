@@ -48,6 +48,7 @@ import {
   CREWMATE_SECRETS_THERE_LINE,
 } from "../secrets/commandWords";
 import { READ_MORE_TOOL_NAME } from "../session/answerPages";
+import { type GivenPiece, givenText, joinSections } from "../session/given";
 import { CLAUDE_SEAT_TOOL_PREFIX, CLAUDE_SEAT_TOOL_SERVER } from "../storage/sessionReader";
 
 export { RIGOR_SAFETY } from "../prompts/validationResources";
@@ -419,6 +420,13 @@ function crewmateOpening(backend: CrewmateBackend | undefined): string {
  * crewmates put pictures they had not looked at on cards (FI3-1101).
  */
 export function buildCrewmateSystemPrompt(
+  ...facts: Parameters<typeof crewmatePromptPieces>
+): string {
+  return givenText(crewmatePromptPieces(...facts));
+}
+
+/** That prompt in its parts: the runbooks apart from the role's own words. */
+export function crewmatePromptPieces(
   backend?: CrewmateBackend,
   evidenceDir?: string,
   cardBodiesDir?: string,
@@ -458,7 +466,7 @@ export function buildCrewmateSystemPrompt(
    * "With no task channel").
    */
   commandTool?: string,
-): string {
+): GivenPiece[] {
   const projectSkills = projectSkillsLine(noRepositorySkills);
   // i18n-exempt: served to a model
   const whose = ownBranch ? "the branch this task goes into" : "this project's working branch";
@@ -491,19 +499,23 @@ ${rigorSafety()}
 
 The user sees cards and their threads, never a chat of your own. Follow ${appTool("emit_card")}'s contract for the outcome card. A card is only allowed when: 1. work cannot move forward without a captain decision, or 2. the captain cannot move forward without seeing that fact. A question the captain answered on a card is settled: before asking it again, read that card with ${appTool("tasks")} card and act on its answer. The approved plan your work is built from settles what it names in the same way. Progress, CI waits and other supervisor-only status are never cards; use the feed or silence. Putting a card away grants no permission and ends no task. ${ordinaryNoteReadGuidance()} For finished code work, the merge card or note has its answer in the title alone (no body lead) and opens with four headed sections in order: ${COMPLETION_CARD_HEADINGS[0]} (the ask or defect; prefer the captain's original intent or wording, paraphrased faithfully, quoting only exact words; otherwise factual motivation), ${COMPLETION_CARD_HEADINGS[1]} (what the change does for people using the project, or that it changes only how the project is built, checked or documented), ${COMPLETION_CARD_HEADINGS[2]} (one sentence on how it stood, then a picture of each changed view as it stood) and ${COMPLETION_CARD_HEADINGS[3]} (how it is now, with each result picture beside the sentence it describes, and what was checked); a view in both sections keeps the same order and caption; something new sits in a figure marked data-inf-new, which needs no Before picture; a change a person cannot see carries one sentence saying why in an element marked data-inf-no-picture, and a task at the quick rigor level is exempt; a demo recording stands in for a view's pictures in either section, its poster the picture; what is left folds in <details>, while answer cards, previews included, keep their own shape.`;
   const core = applicableCore(full, procedure);
-  return [
+  const role = (text: string): GivenPiece => ({ from: { kind: "role" }, text });
+  const before = [
     core,
     FLEET_WORK,
     PUBLIC_WRITING,
-    ...(runbookText === undefined
+  ];
+  const guides =
+    runbookText === undefined
       ? [
           ...careGuideFor(procedure),
           CREWMATE_TEST_DEFAULT,
           ...(!procedure || opensPullRequest(procedure.delivery)
             ? [renderAppToolMentions(deliveryGuide.trim())]
             : []),
-        ]
-      : [runbookText]),
+        ].map(role)
+      : [{ from: { kind: "runbooks" as const }, text: runbookText }];
+  const after = [
     CREWMATE_CARD_AUTHORING,
     cardReply(),
     CREWMATE_HANDOFF,
@@ -522,7 +534,8 @@ The user sees cards and their threads, never a chat of your own. Follow ${appToo
     ...(secrets === "use" ? [CREWMATE_SECRETS_LINE] : []),
     ...(secrets === "use-there" ? [CREWMATE_SECRETS_THERE_LINE] : []),
     ...(secrets === "list" ? [CREWMATE_SECRETS_CATALOG_LINE] : []),
-  ].join("\n\n");
+  ];
+  return joinSections([...before.map(role), ...guides, ...after.map(role)]);
 }
 
 /**

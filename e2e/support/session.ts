@@ -3,6 +3,7 @@
 
 import type { ApiHandler, JsonValue } from "pomade-kit/sdk";
 
+import type { InsideAnswer, InsidePart } from "../../src/engine/insideApi";
 import { SESSION_METHODS, type SessionAnswer, type SessionEarlier, type SessionFound, type SessionKey, type SessionLine, type SessionResult, type SessionSend } from "../../src/engine/sessionApi";
 
 export const KEY: SessionKey = { groupId: "g-pomade", lane: "t-1" };
@@ -60,13 +61,16 @@ export type SessionStand = {
   asked: Asked[];
   found: SessionFound;
   missing: boolean;
+  inside: InsideAnswer;
+  /** What is inside can't be read. */
+  away: boolean;
   api: Record<string, ApiHandler>;
   /** Of the lines, the last this many go in one answer. */
   part: number;
 };
 
 export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}): SessionStand {
-  const stand: SessionStand = { lines, oldest: 0, answer, asked: [], found: { status: "missing" }, missing: false, api: {}, part: Infinity };
+  const stand: SessionStand = { lines, oldest: 0, answer, asked: [], found: { status: "missing" }, missing: false, inside: insideOf(), away: false, api: {}, part: Infinity };
   const say = (method: string, reply: (params: Record<string, JsonValue>) => unknown): void => {
     stand.api[method] = (params) => {
       stand.asked.push({ method, params: params as Record<string, JsonValue> });
@@ -109,9 +113,76 @@ export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}):
     if (!stand.goesOn) stand.answer = { ...stand.answer, standing: "idle", since: null, live: "" };
     return { status: "done" };
   });
+  say(SESSION_METHODS.inside, () => {
+    if (stand.away) throw new Error("away");
+    return stand.inside;
+  });
   say(SESSION_METHODS.find, () => stand.found);
   return stand;
 }
 
 /** A PNG of two by one pixels. */
 export const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAD0lEQVR42mNk+M9QzwAEAAmGAYB3wQnUAAAAAElFTkSuQmCC";
+
+const part = (sketch: Pick<InsidePart, "kind" | "title" | "from" | "text"> & Partial<InsidePart>): InsidePart => ({ before: "", after: "", ...sketch });
+const file = (path: string, more: { changed?: true; from: string; text: string; kind?: "file" | "group" }): InsidePart =>
+  part({ kind: "file", title: path, before: `\n\nContents of /Users/me/Work/${path}:\n\n`, file: { path, projectId: "__workspace__", shown: path, gone: false }, ...more });
+
+const ME = `# me.md
+
+**What this is:** who Nora is, and how to work with them.
+
+## How to work with Nora
+
+- **Lead with the answer.** Then the reasons, *shortly*.
+- Ask before what can't be undone:
+  - a deletion
+  - a message to somebody else
+- Keep \`docs/\` in step with the code.
+
+| Folder | What is in it |
+|---|---|
+| \`Projects/\` | the work |
+| \`Knowledge/\` | what was learned |
+
+> Small steps, each one whole.
+`;
+
+type Inside = Extract<InsideAnswer, { status: "ok" }>;
+/** What is inside a crewmate's session, each kind of source once. */
+export function insideOf(): Inside & { context: NonNullable<Inside["context"]>; opening: NonNullable<Inside["opening"]> } {
+  const at = Date.now() - 50 * 60_000;
+  return {
+    status: "ok",
+    context: {
+      model: "claude-opus-4-8", total: 20_800, max: 1_000_000, foldsAt: 967_000, buffer: 33_000, free: 946_200, deferred: 8074, live: true, at: Date.now(),
+      shares: [{ kind: "instructions", name: "Instructions", tokens: 11_106 }, { kind: "tools", name: "Tools", tokens: 3381 }, { kind: "files", name: "Files it read", tokens: 1890 }, { kind: "messages", name: "Messages", tokens: 4423 }],
+    },
+    full: { tokens: 20_640, at },
+    opening: {
+      at,
+      parts: [
+        part({ kind: "role", title: "What a crewmate does", from: "Crew’s own text, the same in every group", text: "You are a crewmate.\n\nWork on the task you are given, and report when it is done." }),
+        file("Agents/Crew-agent/CLAUDE.md", { from: "for every agent of the crew", text: "# The crew\n\nWork as a careful colleague would." }),
+        file("CLAUDE.md", { from: "the workspace’s, for every agent in it", text: "# Workspace\n\nRead @Knowledge/_rules/me.md first." }),
+        file("Knowledge/_rules/me.md", { from: "imported by CLAUDE.md", text: ME.trimEnd(), changed: true }),
+        file("Projects/QuizLab/CLAUDE.md", { from: "the project’s own", text: "Use tabs. Run \`pnpm test\` before a report." }),
+      ],
+    },
+    told: [
+      { section: "brief", at, replaces: 0, without: [], parts: [part({ kind: "brief", title: "The task’s brief", from: "the task, as its crewmate was given it", text: "Add a Theme toggle to the settings.\n\nLight, Dark and System, under Appearance.\nKeep the rows as they are." }), file("Groups/Quiz/GROUP.md", { kind: "group", from: "the group’s document", text: "# Quiz\n\nQuizLab makes quizzes for schools." })] },
+      { section: "directions", at: at + 60_000, replaces: 1, without: [], parts: [part({ kind: "directions", title: "Your directions", from: "the standing directions that reach this agent", text: `Standing directions.\n${JSON.stringify({ id: "d:d-4k2m9x", scope: "private", project: "everywhere", text: "Keep cards short." })}` })] },
+    ],
+    own: { preset: { tokens: 11_106 }, notes: [{ name: "environment", tokens: 71 }, { name: "total_tokens_reminder", tokens: 23 }] },
+    tools: {
+      crew: [{ name: "emit_card", words: "puts up a card or changes it", text: "Puts up a card for the captain.\n\nGive it a title and a body.", tokens: 412 }],
+      commands: [{ name: "report", words: "hands over its work", text: "Hands over the work.", tokens: null }, { name: "note_progress", words: "says where it is, against its plan", text: "Says where the work is.", tokens: null }],
+      claude: [{ name: "Bash", words: "runs a command in the shell", text: null, tokens: null }, { name: "Read", words: "reads a file", text: null, tokens: null }],
+      skills: ["dataviz", "claude-api"],
+    },
+    files: [
+      { path: "Apps/Crew/data/settings/SettingsPage.tsx", projectId: "__workspace__", shown: "QuizLab/src/settings/SettingsPage.tsx", gone: false, times: 3, at },
+      { path: "Projects/QuizLab/docs/old-plan.md", projectId: "quizlab", shown: "Projects/QuizLab/docs/old-plan.md", gone: true, times: 1, at },
+    ],
+  };
+}

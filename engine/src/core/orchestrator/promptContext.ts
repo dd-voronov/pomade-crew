@@ -8,6 +8,8 @@ import {
 } from "../pi/piResources";
 import { promptOrderArgs } from "../placed/placedSession";
 import { SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
+import { frame } from "../session/given";
+import type { Told } from "../session/givenRecord";
 import { LOCAL_MACHINE_ID, type SessionCompaction } from "../session/session";
 import { INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
 import type { CrewCore } from "./crewCore";
@@ -67,7 +69,7 @@ export function composePrompt(
   taskId: string,
   parts: PromptParts,
   measure = false,
-): { served: string; lane: number; pending?: string } {
+): { served: string; lane: number; told: Told[]; pending?: string } {
   let served = [parts.leading, parts.kept, parts.fold, parts.lane]
     .filter((part) => part !== undefined)
     .join("\n\n");
@@ -75,9 +77,20 @@ export function composePrompt(
   // A captain question someone else answered while this steer waited is
   // told now, so its answerer does not answer it twice ("Shared cards").
   for (const answered of answeredWhileQueued(core, parts.laneIds)) served += `\n\n${answered}`;
-  if (parts.directions) served += `\n\n${parts.directions}`;
-  if (parts.computers) served += `\n\n${parts.computers}`;
-  if (parts.timeZone) served += `\n\n${parts.timeZone}`;
+  const told: Told[] = [];
+  const tell = (
+    section: string,
+    kind: "directions" | "note" | "brief",
+    text: string | undefined,
+    lead = "\n\n",
+  ) => {
+    if (!text) return;
+    served += `${lead}${text}`;
+    told.push({ section, pieces: [frame(lead), { from: { kind }, text }] });
+  };
+  tell("directions", "directions", parts.directions);
+  tell("computers", "note", parts.computers);
+  tell("time zone", "note", parts.timeZone);
   // A request already in this prompt's guidance is served there once.
   // Only other pending requests need the recovery-context snapshot.
   const requests = core.facts
@@ -89,10 +102,14 @@ export function composePrompt(
   // i18n-exempt: the recovery-context snapshot is served to the crewmate's model
   if (pending)
     served += `${PENDING_RESPONSES_OPENING}${parts.label} after context loss):\n${capWithOverflow(pending, "pending-responses", { measure })}${PENDING_RESPONSES_END}`;
-  // i18n-exempt: the review assignment is served to the crewmate's model
-  if (parts.assignment)
-    served += `\n\nCurrent review assignment (supersedes earlier heads):\n${parts.assignment}`;
-  return { served, lane, ...(pending ? { pending } : {}) };
+  tell(
+    "assignment",
+    "brief",
+    parts.assignment,
+    // i18n-exempt: the review assignment is served to the crewmate's model
+    "\n\nCurrent review assignment (supersedes earlier heads):\n",
+  );
+  return { served, lane, told, ...(pending ? { pending } : {}) };
 }
 
 /** The mark a row would go back under, with its approval scope (`KeptApproval.resendStranded`). */

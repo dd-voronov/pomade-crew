@@ -4,9 +4,9 @@
 /** Crew's words for the group's agents. The engine asks anew each time it serves them; neither may throw. */
 export type EngineTexts = {
   /** Sections of the first mate's context, by name: whole at first and after its conversation folds, then when one changed. */
-  firstmate: () => Readonly<Record<string, string | undefined>>;
+  firstmate: () => Readonly<Record<string, EngineGiven | undefined>>;
   /** A section of every new crewmate's brief. */
-  crewmate: () => string | undefined;
+  crewmate: () => EngineGiven | undefined;
 };
 
 /** Where the Owner's own words for a direction were heard, as the engine tells it. */
@@ -329,7 +329,7 @@ export type EngineStart = {
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
   projects?: EngineProjects;
   /** What a crewmate reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
-  instructions?: (cwd: string) => string | undefined;
+  instructions?: (cwd: string) => EngineGiven | undefined;
   /** Without it the engine keeps a table of its own. */
   models?: EngineModels;
   /** Without it the engine shows the account's state in cards of its own. */
@@ -433,12 +433,64 @@ export type EngineFacts = {
 /** A conversation of the first mate's that ended. `about`: the Owner's first words, or empty. */
 export type EngineConversation = { id: string; startedAt: number; endedAt: number; about: string };
 
+/** Where a part of what an agent reads came from; `whole`: its parts could not be told apart. */
+export type EngineGivenFrom =
+  | { kind: "role" | "runbooks" | "groups" | "directions" | "brief" | "state" | "note" | "whole" }
+  /** Crew's or the engine's words around a part: the next one, or with `after` the one before. */
+  | { kind: "frame"; after?: true }
+  | { kind: "file"; path: string; importedBy?: string }
+  | { kind: "group"; path: string };
+export type EngineGivenPiece = { from: EngineGivenFrom; text: string };
+/** A text for an agent: whole, or in its parts, which the session keeps apart. Joined, they are the text. */
+export type EngineGiven = string | readonly EngineGivenPiece[];
+
+/** Claude Code's own count of a context, in tokens. */
+export type EngineContextUsage = {
+  model: string;
+  total: number;
+  max: number;
+  percentage: number;
+  /** Where Claude Code sums the conversation up by itself. */
+  foldsAt?: number;
+  /** `id` and `kind` are Claude Code's names for what the category is. */
+  categories: { id?: string; name: string; tokens: number; kind?: string; deferred?: true }[];
+  /** The engine's own tools. */
+  tools: { name: string; tokens: number }[];
+  calls: { name: string; call: number; result: number }[];
+  /** What Claude Code put in messages by itself. */
+  attachments: { name: string; tokens: number }[];
+};
+
+/** A file the agent read with its reading tool. `at`: when last, in ms. */
+export type EngineRead = { path: string; times: number; at: number };
+
+/** What one session of an agent's was given, and what it holds. */
+export type EngineInside = {
+  session: string;
+  /** The folder a crewmate works in, a project's or a working copy of it; null for the first mate and once it has none. */
+  folder: string | null;
+  /** What it opened with; null for one that began before the engine kept it. `preset`: Claude Code's own coding instructions stand before the parts. */
+  opening: { at: number; preset: boolean; pieces: EngineGivenPiece[] } | null;
+  /** Told in messages, in their order. A later one of a `section` stands for the earlier; without pieces it is taken back. `without`: what of it was not kept, by name. */
+  told: { at: number; section: string; pieces: EngineGivenPiece[]; without?: string[] }[];
+  tools: { name: string; description: string; way: "tool" | "command" }[] | null;
+  /** What Claude Code said it has of its own. */
+  client: { tools: string[]; skills: string[] } | null;
+  /** `live`: counted now; else what was counted last. */
+  usage: (EngineContextUsage & { at: number; live: boolean }) | null;
+  /** What the last answer's request held, from the transcript. */
+  full: { tokens: number; at: number } | null;
+  reads: EngineRead[];
+};
+
 /** The agents' own sessions, where no request of the engine's answers. A transcript and its parts are in the engine's form. */
 export type EngineSessions = {
   /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
   all: () => { id: string; lane: string; past?: true }[];
   /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the first mate's, with `past` when it ended. */
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
+  /** Undefined when there is no such session yet. Asks a client that runs for its count of the context; starts no client and no turn. */
+  inside: (lane: string, past?: string) => Promise<EngineInside | undefined>;
   /** `past`: the id of a conversation that ended; undefined: the present one. */
   mate: {
     /** The id of the one that goes on, also between a start and its next turn; undefined until a new one has begun. */

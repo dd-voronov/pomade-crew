@@ -681,7 +681,7 @@ export class CrewBrief {
     const notes = await this.host.ruleNotesSection?.(taskId);
     if (notes) sections.push([notes]);
     const hosts = this.options.hostBriefSection?.();
-    if (hosts) sections.push([hosts]);
+    if (hosts?.length) sections.push(typeof hosts === "string" ? [hosts] : [...hosts]);
     const knowledge = this.host.knowledgeFor(taskId);
     if (knowledge) {
       // Only how much is saved, never a saved word (docs/knowledge.md,

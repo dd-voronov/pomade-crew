@@ -21,7 +21,7 @@ type Open = Exclude<SessionStanding, "closed">;
 const MARKS: Record<Open, ReactElement> = { working: <WorkingMark />, waiting: <WaitingMark />, idle: <IdleMark />, paused: <PausedMark /> };
 const WORDS: Record<Open, string> = { working: "Working…", waiting: "Waiting on you", idle: "Idle", paused: "Paused · you hold its browser" };
 
-export function Standing({ is, since, stopping, onStop, onShowCard }: { is: Open; since: number | null; stopping: boolean; /** Undefined for an agent whose turn is not the Owner's to end. */ onStop: (() => void) | undefined; onShowCard: (() => void) | undefined }): ReactElement {
+export function Standing({ is, since, stopping, onStop, onShowCard, onInside }: { is: Open; since: number | null; stopping: boolean; /** Undefined for an agent whose turn is not the Owner's to end. */ onStop: (() => void) | undefined; onShowCard: (() => void) | undefined; onInside: () => void }): ReactElement {
   return (
     <div className={styles.standing} data-is={is}>
       <span className={styles.sign}>{MARKS[is]}</span>
@@ -48,9 +48,17 @@ export function Standing({ is, since, stopping, onStop, onShowCard }: { is: Open
           </button>
         </>
       )}
+      <InsideButton onPress={onInside} />
     </div>
   );
 }
+
+/** Shows what the session's agent was given and holds. */
+export const InsideButton = ({ onPress }: { onPress: () => void }): ReactElement => (
+  <button type="button" className={`${styles.fold} ${styles.toInside}`} title="What this agent was given to read, its tools and files, and how full its context is" onClick={onPress}>
+    Inside
+  </button>
+);
 
 function Elapsed({ since }: { since: number }): ReactElement {
   const [now, setNow] = useState(Date.now);

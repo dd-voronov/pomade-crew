@@ -38,6 +38,10 @@ type OptionalMember<T> = {
  */
 // i18n-exempt: reasons for the build and its readers, never shown to a person
 export const PLACED_SESSION_MEMBERS = {
+  givenKept: {
+    stays: "one-record",
+    why: "what a session was given is kept beside its record, which the computer that runs it holds",
+  },
   writingModel: {
     stays: "one-record",
     why: "only the home holds the first mate’s writing session; its saved card carries the writer to every view",

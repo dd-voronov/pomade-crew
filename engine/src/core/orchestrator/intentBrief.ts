@@ -17,6 +17,7 @@ import { RESULT_WORDS, resultText } from "../tasks/taskResult";
 import { deliveryText, USER_WORDS_PRECEDENCE } from "./briefLines";
 import { FLEET_STARTED_ANSWER_WORDS, FLEET_STARTED_OPERATION_WORDS } from "./crewStartedWords";
 import { IN_PLACE_OPENING } from "./inPlaceBriefs";
+import type { GivenPiece } from "../session/given";
 import { holdsReaderData, READER_DATA_LABEL } from "./readerData";
 
 /**
@@ -1104,8 +1105,23 @@ export function codeElsewhereLine({ repository, change, merged }: CodeElsewhere)
  */
 export type ServedReport = { taskId: string; eventId: number; text: string };
 
-/** A brief in pieces: host text, or a report's text off the record. */
-export type BriefPart = string | ServedReport;
+/** A brief in pieces: host text, one that says where it came from, or a report's text off the record. */
+export type BriefPart = string | GivenPiece | ServedReport;
+
+/** A brief's parts by where each came from: the task's own words, and what the host put among them. */
+export function briefPieces(parts: readonly BriefPart[]): GivenPiece[] {
+  const pieces: GivenPiece[] = [];
+  for (const part of parts) {
+    const piece: GivenPiece =
+      typeof part !== "string" && "from" in part
+        ? part
+        : { from: { kind: "brief" }, text: typeof part === "string" ? part : part.text };
+    const last = pieces.at(-1);
+    if (last?.from.kind === "brief" && piece.from.kind === "brief") last.text += piece.text;
+    else pieces.push({ ...piece });
+  }
+  return pieces;
+}
 
 export function briefText(parts: readonly BriefPart[]): string {
   return parts.map((part) => (typeof part === "string" ? part : part.text)).join("");

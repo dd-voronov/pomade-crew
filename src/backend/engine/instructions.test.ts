@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { givenText } from "../../engine/givenText.ts";
 import { crewInstructions, importsOf } from "./instructions.ts";
 
 let root = "";
@@ -13,7 +14,12 @@ const file = (path: string, text: string): string => {
   writeFileSync(at, text);
   return at;
 };
-const made = () => crewInstructions({ workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), home: join(root, "home"), say: (words) => void said.push(words) });
+/** What the crew reads as its agents get it, one text. */
+const made = () => {
+  const { common, forFolder } = parts();
+  return { common: () => givenText(common()), forFolder: (cwd: string) => givenText(forFolder(cwd)) };
+};
+const parts = () => crewInstructions({ workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), home: join(root, "home"), say: (words) => void said.push(words) });
 /** The files a text is of, in its order. */
 const filesOf = (text: string | undefined): string[] => [...(text ?? "").matchAll(/^Contents of (.+):$/gm)].map(([, path = ""]) => path.slice(root.length + 1));
 
@@ -37,6 +43,21 @@ describe("the imports of a text", () => {
 });
 
 describe("what the crew reads", () => {
+  it("is kept apart by file, each import with the file that names it", () => {
+    file("ws/Agents/Crew-agent/CLAUDE.md", "be brief\n");
+    const workspace = file("ws/CLAUDE.md", "the workspace\n@rules/me.md\n@gone.md");
+    const me = file("ws/rules/me.md", "about Nora\n@more.md");
+    const more = file("ws/rules/more.md", "more of Nora");
+    const given = parts().common() ?? [];
+    expect(given.filter(({ from }) => from.kind === "file")).toEqual([
+      { from: { kind: "file", path: join(root, "ws/Agents/Crew-agent/CLAUDE.md") }, text: "be brief" },
+      { from: { kind: "file", path: workspace }, text: "the workspace\n@rules/me.md\n@gone.md" },
+      { from: { kind: "file", path: me, importedBy: workspace }, text: "about Nora\n@more.md" },
+      { from: { kind: "file", path: more, importedBy: me }, text: "more of Nora" },
+    ]);
+    expect(givenText(given)).toBe(given.filter(({ from }) => from.kind === "file").map(({ from, text }) => `Contents of ${from.kind === "file" ? from.path : ""}:\n\n${text}`).join("\n\n"));
+  });
+
   it("is its own agent's instructions, the workspace's, those on the way and the project's, in this order", () => {
     file("ws/Agents/Crew-agent/CLAUDE.md", "be brief");
     file("ws/CLAUDE.md", "the workspace");

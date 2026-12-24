@@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
 import type { FreshAuthentication } from "./secrets/approvals";
 import type { SecretCustody } from "./secrets/custody";
 import type { MacUpdateDriver } from "./update/macUpdates";
+import type { Given } from "./session/given";
 import type { FolderRules } from "./workspace/folderProjects";
 /**
  * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
@@ -1019,7 +1020,8 @@ export type HostCapabilities = {
 /**
  * The host's own words for the agents, asked for each time they are served,
  * so what the host reads from a file is never older than the turn. Neither
- * may throw: a turn or a start would fail with it.
+ * may throw: a turn or a start would fail with it. A text made of several
+ * sources comes in its parts, which the session keeps (`GivenRecord`).
  */
 export type HostAgentTexts = {
   /**
@@ -1028,9 +1030,9 @@ export type HostAgentTexts = {
    * words change (`ContextDelivery`); undefined is an empty section. A
    * section of the app's own name is not served.
    */
-  firstmate?: () => Readonly<Record<string, string | undefined>>;
+  firstmate?: () => Readonly<Record<string, Given | undefined>>;
   /** A section of every fresh crewmate's brief; undefined adds none. */
-  crewmate?: () => string | undefined;
+  crewmate?: () => Given | undefined;
 };
 
 /** A child process the core talks to by messages and may kill at any moment. */

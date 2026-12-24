@@ -1,18 +1,23 @@
 import { join } from "node:path";
 import { nameHostClaudeFolder } from "@core/claude/hostFolder";
+import { givenText } from "@core/session/given";
 import { nameHostResources } from "@core/session/hostResources";
+import type { EngineStart } from "../../../src/engine/contract";
 
 /** What is set once for the process, whatever number of cores runs in it. */
 export function readyProcess(
   claudeFolder: string,
-  instructions?: (cwd: string) => string | undefined,
+  instructions?: EngineStart["instructions"],
 ): void {
   nameHostClaudeFolder(claudeFolder);
   if (instructions)
     nameHostResources({
       instructions: (cwd) => {
         const content = instructions(cwd);
-        return content === undefined ? undefined : { path: cwd, content };
+        if (content === undefined) return undefined;
+        return typeof content === "string"
+          ? { path: cwd, content }
+          : { path: cwd, content: givenText(content), pieces: content };
       },
       skillRoots: [join(claudeFolder, "skills")],
     });

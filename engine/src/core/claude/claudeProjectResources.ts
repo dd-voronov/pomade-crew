@@ -74,11 +74,17 @@ export function stagedSkillPlugins(project: ClaudeProjectResources | undefined):
   ].flatMap((path) => (path ? [path] : []));
 }
 
+/** What stands before and after the instructions of a working copy. */
+export function claudeProjectInstructionsFrame({ path }: Pick<ProjectInstructions, "path">) {
+  return {
+    before: `Project-specific instructions and guidelines:\n\n<project_instructions path="${path}">\n`,
+    after: "\n</project_instructions>",
+  };
+}
+
 export function claudeProjectInstructionsText(instructions: ProjectInstructions): string {
-  return [
-    "Project-specific instructions and guidelines:",
-    `<project_instructions path="${instructions.path}">\n${instructions.content}\n</project_instructions>`,
-  ].join("\n\n");
+  const { before, after } = claudeProjectInstructionsFrame(instructions);
+  return `${before}${instructions.content}${after}`;
 }
 
 /**

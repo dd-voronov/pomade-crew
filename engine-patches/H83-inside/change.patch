@@ -1,0 +1,1944 @@
+diff --git a/src/core/claude/claudeGiven.test.ts b/src/core/claude/claudeGiven.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4c1114b7e7669a90b19d89225192f3ea189dbf6
+--- /dev/null
++++ b/src/core/claude/claudeGiven.test.ts
+@@ -0,0 +1,225 @@
++import { mkdirSync, statSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { afterEach, describe, expect, it } from "vitest";
++import { answering, result } from "../../../tests/helpers/claudeCrewmateScript";
++import { codingSpec } from "../../../tests/helpers/codingSession";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import {
++  scriptedClaudeFactory,
++  scriptedClaudeQuery,
++  scriptedRecordsFlushed,
++} from "../../../tests/helpers/scriptedClaudeQuery";
++import { crewmatePromptPieces } from "../pi/piResources";
++import { frame, type GivenPiece, givenText } from "../session/given";
++import { type GivenLine, givenPathOf, GivenRecord, readGiven } from "../session/givenRecord";
++import { nameHostResources } from "../session/hostResources";
++import { handedText } from "./claudeGiven";
++
++const FILES: GivenPiece[] = [
++  frame("Contents of /ws/CLAUDE.md:\n\n"),
++  { from: { kind: "file", path: "/ws/CLAUDE.md" }, text: "the workspace\n@me.md" },
++  frame("\n\nContents of /ws/me.md:\n\n"),
++  {
++    from: { kind: "file", path: "/ws/me.md", importedBy: "/ws/CLAUDE.md" },
++    text: "about Nora </project_instructions>\n\nRunbook 👋",
++  },
++];
++const USAGE = {
++  categories: [
++    { id: "system_prompt", name: "System prompt", tokens: 9000, color: "x", kind: "used" },
++    { name: "MCP tools", tokens: 50, color: "x", isDeferred: true },
++  ],
++  totalTokens: 9500,
++  maxTokens: 200000,
++  rawMaxTokens: 200000,
++  percentage: 5,
++  gridRows: [[]],
++  model: "claude-opus-5-5",
++  memoryFiles: [],
++  mcpTools: [{ name: "mcp__crew__report", serverName: "crew", tokens: 40 }],
++  agents: [],
++  isAutoCompactEnabled: true,
++  autoCompactThreshold: 160000,
++  apiUsage: null,
++};
++
++function world(getContextUsage: () => Promise<unknown> = async () => USAGE) {
++  const scripted = scriptedClaudeQuery({
++    onInput: answering(() => [
++      {
++        type: "system",
++        subtype: "init",
++        tools: ["Read", "mcp__crew__report"],
++        skills: ["shared"],
++      },
++      result({ cost: 0.1, input: 10, output: 1 }),
++    ]),
++  });
++  const recordDir = scratchDir("crew-given-");
++  const cwd = join(recordDir, "copy");
++  mkdirSync(cwd);
++  const factory = scriptedClaudeFactory({
++    configDir: join(recordDir, "config"),
++    query: (input) => Object.assign(scripted.factory(input), { getContextUsage }),
++  });
++  const pieces = crewmatePromptPieces(
++    "claude",
++    ...(Array(8).fill(undefined) as []),
++    "Runbooks: test it.",
++  );
++  const spec = codingSpec({
++    binding: { backend: "claude", accountId: "acct_claude" },
++    cwd,
++    recordDir,
++    instructions: `${givenText(pieces)}\n\nA note on commands.`,
++  });
++  Object.assign(spec.instructions, { pieces });
++  return { open: () => factory.open(spec), scripted, spec };
++}
++
++afterEach(async () => {
++  nameHostResources(undefined);
++  await scriptedRecordsFlushed();
++});
++
++const kinds = (lines: readonly GivenLine[] = []) => lines.map(({ kind }) => kind);
++const openingOf = (path: string) => {
++  const opening = readGiven(path)?.find((line) => line.kind === "opening");
++  if (opening?.kind !== "opening") throw new Error("no opening was kept");
++  return opening;
++};
++
++describe("what a crewmate's session keeps of what it is given", () => {
++  it("is to the letter what its client was handed, each part under its source", async () => {
++    nameHostResources({
++      instructions: (path) => ({ path, content: givenText(FILES), pieces: FILES }),
++      skillRoots: [],
++    });
++    const { open, scripted } = world();
++    const session = await open();
++    await session.prompt("hello");
++    const { preset, pieces } = openingOf(session.recordPath() ?? "");
++    expect(preset).toBe(true);
++    expect(givenText(pieces)).toBe(handedText(scripted.harness().options.systemPrompt));
++    expect(pieces.filter(({ from }) => from.kind !== "frame").map(({ from }) => from)).toEqual([
++      { kind: "role" },
++      { kind: "runbooks" },
++      { kind: "role" },
++      { kind: "role" },
++      { kind: "file", path: "/ws/CLAUDE.md" },
++      { kind: "file", path: "/ws/me.md", importedBy: "/ws/CLAUDE.md" },
++    ]);
++    expect(pieces.find(({ from }) => from.kind === "runbooks")?.text).toBe("Runbooks: test it.");
++    session.dispose();
++  });
++
++  it("has no part for a project without instructions, and stands whole where parts do not fit", async () => {
++    nameHostResources({ instructions: () => undefined, skillRoots: [] });
++    const { open, scripted, spec } = world();
++    Object.assign(spec.instructions, { pieces: [{ from: { kind: "role" }, text: "of another" }] });
++    const session = await open();
++    await session.prompt("hello");
++    const { pieces } = openingOf(session.recordPath() ?? "");
++    expect(pieces).toEqual([
++      { from: { kind: "whole" }, text: handedText(scripted.harness().options.systemPrompt) },
++    ]);
++    session.dispose();
++  });
++
++  it("holds the client's own tools apart, and what a message told once it was read", async () => {
++    const { open } = world();
++    const session = await open();
++    const told = [{ section: "brief", pieces: [{ from: { kind: "brief" as const }, text: "Do it" }] }];
++    session.givenKept?.toldWhenRead("hello", told);
++    session.givenKept?.toldWhenRead("never sent", [{ section: "directions", pieces: [] }]);
++    await session.prompt("hello");
++    const lines = readGiven(session.recordPath() ?? "");
++    expect(kinds(lines)).toEqual(["opening", "tools", "told", "client"]);
++    expect(lines).toContainEqual(expect.objectContaining({ kind: "told", ...told[0] }));
++    expect(lines).toContainEqual(
++      expect.objectContaining({ kind: "client", tools: ["Read"], skills: ["shared"] }),
++    );
++    session.dispose();
++  });
++});
++
++describe("the count of the context", () => {
++  it("is the client's own, kept without what only draws it, and starts no client", async () => {
++    const { open, scripted } = world();
++    const session = await open();
++    expect(await session.givenKept?.usage()).toBeUndefined();
++    expect(scripted.attachments).toHaveLength(0);
++    await session.prompt("hello");
++    const usage = await session.givenKept?.usage();
++    expect(usage).toEqual({
++      model: "claude-opus-5-5",
++      total: 9500,
++      max: 200000,
++      percentage: 5,
++      foldsAt: 160000,
++      categories: [
++        { id: "system_prompt", name: "System prompt", tokens: 9000, kind: "used" },
++        { name: "MCP tools", tokens: 50, deferred: true },
++      ],
++      tools: [{ name: "report", tokens: 40 }],
++      calls: [],
++      attachments: [],
++    });
++    expect(readGiven(session.recordPath() ?? "")?.at(-1)).toMatchObject({ kind: "usage", usage });
++    expect(scripted.harness().inputs).toHaveLength(1);
++    session.dispose();
++  });
++
++  it.each([
++    ["gives none", () => Promise.reject(new Error("not known"))],
++    [
++      "was refused the count and says 0",
++      async () => ({ ...USAGE, categories: [{ name: "System prompt", tokens: 0, color: "x" }] }),
++    ],
++  ])("is none when the client %s", async (_, answer) => {
++    const { open } = world(answer);
++    const session = await open();
++    await session.prompt("hello");
++    expect(await session.givenKept?.usage()).toBeUndefined();
++    expect(readGiven(session.recordPath() ?? "")?.some(({ kind }) => kind === "usage")).toBe(false);
++    session.dispose();
++  });
++});
++
++describe("the file of what was given", () => {
++  const told = (text: string) => ({
++    section: "directions",
++    pieces: [{ from: { kind: "directions" as const }, text }],
++  });
++  const recordAt = (path: string, said: string[] = []) =>
++    new GivenRecord(
++      () => path,
++      () => 1,
++      (line) => said.push(line),
++    );
++
++  it("is this account's alone, takes no part twice, a restart later too, and reads past a cut line", () => {
++    const path = join(scratchDir("crew-given-"), "s.jsonl");
++    writeFileSync(givenPathOf(path), "of an earlier try");
++    const record = recordAt(path);
++    record.opening(false, []);
++    record.told([told("one")]);
++    record.told([told("one")]);
++    recordAt(path).told([told("one")]);
++    expect(kinds(readGiven(path))).toEqual(["opening", "told"]);
++    expect(statSync(givenPathOf(path)).mode & 0o777).toBe(0o600);
++    recordAt(path).told([told("two")]);
++    writeFileSync(givenPathOf(path), '{"kind":"to', { flag: "a" });
++    expect(kinds(readGiven(path))).toEqual(["opening", "told", "told"]);
++    expect(readGiven(join(path, "none.jsonl"))).toBeUndefined();
++  });
++
++  it("costs the record alone when it cannot be written, and names none of the text", () => {
++    const at = join(scratchDir("crew-given-"), "file");
++    writeFileSync(at, "");
++    const said: string[] = [];
++    recordAt(join(at, "s.jsonl"), said).told([told("a secret plan")]);
++    expect(said.length).toBeGreaterThan(0);
++    expect(said.join()).not.toContain("secret");
++  });
++});
+diff --git a/src/core/claude/claudeGiven.ts b/src/core/claude/claudeGiven.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f89b2ddb956046366e3bd3a60b752b144d38960
+--- /dev/null
++++ b/src/core/claude/claudeGiven.ts
+@@ -0,0 +1,113 @@
++import {
++  type Query,
++  SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
++  type Options,
++} from "@anthropic-ai/claude-agent-sdk";
++import { frame, type GivenPiece, givenText, piecesOf } from "../session/given";
++import type { ContextUsage, GivenTool } from "../session/givenRecord";
++import type { ServedInstructions } from "../orchestrator/seat";
++import type { SessionSpec } from "../session/session";
++import { bareToolName } from "../storage/sessionReader";
++import {
++  claudeProjectInstructionsFrame,
++  type ClaudeProjectResources,
++} from "./claudeProjectResources";
++
++/** The client answers in milliseconds; one that does not is not waited for. */
++const USAGE_MS = 10_000;
++const SYSTEM_PROMPT_CATEGORY = "System prompt";
++
++/** The text an attachment hands the client, whole. */
++export function handedText(systemPrompt: Options["systemPrompt"]): string {
++  if (Array.isArray(systemPrompt))
++    return systemPrompt.filter((part) => part !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY).join("");
++  return typeof systemPrompt === "object" ? (systemPrompt.append ?? "") : (systemPrompt ?? "");
++}
++
++/**
++ * The parts of what an attachment hands the client as its instructions, in
++ * their order. They are checked against that text: were they ever not its
++ * parts, it stands as one.
++ */
++export function openingPieces(
++  systemPrompt: Options["systemPrompt"],
++  { instructions }: Pick<SessionSpec, "instructions">,
++  project: ClaudeProjectResources | undefined,
++  served: ServedInstructions["text"] | undefined,
++): GivenPiece[] {
++  const handed = handedText(systemPrompt);
++  const base = piecesOf(instructions.base, instructions.pieces ?? [], { kind: "role" });
++  const pieces = [...base];
++  if (Array.isArray(systemPrompt)) {
++    if (served) pieces.push({ from: { kind: "runbooks" }, text: served });
++  } else {
++    if (project?.instructions) {
++      const { path, content, pieces: parts } = project.instructions;
++      const { before, after } = claudeProjectInstructionsFrame({ path });
++      pieces.push(
++        frame(`\n\n${before}`),
++        ...(parts ? piecesOf(content, parts) : [{ from: { kind: "file" as const, path }, text: content }]),
++        frame(after, true),
++      );
++    }
++    if (project?.personalInstructions)
++      pieces.push(frame("\n\n"), { from: { kind: "whole" }, text: project.personalInstructions });
++  }
++  return givenText(pieces) === handed ? pieces : piecesOf(handed, []);
++}
++
++export function givenTools({ tools, appCommands }: Pick<SessionSpec, "tools" | "appCommands">): GivenTool[] {
++  const as = (way: GivenTool["way"]) => ({ name, description }: { name: string; description: string }) => ({
++    name,
++    description,
++    way,
++  });
++  return [...tools.map(as("tool")), ...(appCommands ?? []).map(as("command"))];
++}
++
++/** The client's own count of the context, without what only draws it. */
++export async function contextUsage(query: Pick<Query, "getContextUsage">): Promise<ContextUsage | undefined> {
++  let timer: NodeJS.Timeout | undefined;
++  const late = new Promise<undefined>((resolve) => {
++    timer = setTimeout(() => resolve(undefined), USAGE_MS);
++  });
++  try {
++    const found = await Promise.race([query.getContextUsage(), late]);
++    // A session has instructions: a client that was refused the count says 0.
++    if (!found?.categories.some(({ name, tokens }) => name === SYSTEM_PROMPT_CATEGORY && tokens > 0))
++      return undefined;
++    const { messageBreakdown: messages, autoCompactThreshold } = found;
++    return {
++      model: found.model,
++      total: found.totalTokens,
++      max: found.maxTokens,
++      percentage: found.percentage,
++      ...(found.isAutoCompactEnabled && autoCompactThreshold !== undefined
++        ? { foldsAt: autoCompactThreshold }
++        : {}),
++      categories: found.categories.map((each) => {
++        // The client names the id and the kind; the SDK's types do not.
++        const { id, kind } = each as { id?: unknown; kind?: unknown };
++        return {
++          ...(typeof id === "string" ? { id } : {}),
++          name: each.name,
++          tokens: each.tokens,
++          ...(typeof kind === "string" ? { kind } : {}),
++          ...(each.isDeferred ? { deferred: true as const } : {}),
++        };
++      }),
++      tools: (found.mcpTools ?? []).map(({ name, tokens }) => ({ name: bareToolName(name), tokens })),
++      calls: (messages?.toolCallsByType ?? []).map(({ name, callTokens, resultTokens }) => ({
++        name: bareToolName(name),
++        call: callTokens,
++        result: resultTokens,
++      })),
++      attachments: (messages?.attachmentsByType ?? []).map(({ name, tokens }) => ({ name, tokens })),
++    };
++  } catch {
++    // The client ended, or does not know the request.
++    return undefined;
++  } finally {
++    clearTimeout(timer);
++  }
++}
+diff --git a/src/core/claude/claudeProjectResources.ts b/src/core/claude/claudeProjectResources.ts
+index d9213155e02adfafdad7993edda3ab1d7dc39ee1..49ed7181084ae1c7e8c8dc2ce3c1be097c4a6ab7 100644
+--- a/src/core/claude/claudeProjectResources.ts
++++ b/src/core/claude/claudeProjectResources.ts
+@@ -74,11 +74,17 @@ export function stagedSkillPlugins(project: ClaudeProjectResources | undefined):
+   ].flatMap((path) => (path ? [path] : []));
+ }
+ 
++/** What stands before and after the instructions of a working copy. */
++export function claudeProjectInstructionsFrame({ path }: Pick<ProjectInstructions, "path">) {
++  return {
++    before: `Project-specific instructions and guidelines:\n\n<project_instructions path="${path}">\n`,
++    after: "\n</project_instructions>",
++  };
++}
++
+ export function claudeProjectInstructionsText(instructions: ProjectInstructions): string {
+-  return [
+-    "Project-specific instructions and guidelines:",
+-    `<project_instructions path="${instructions.path}">\n${instructions.content}\n</project_instructions>`,
+-  ].join("\n\n");
++  const { before, after } = claudeProjectInstructionsFrame(instructions);
++  return `${before}${instructions.content}${after}`;
+ }
+ 
+ /**
+diff --git a/src/core/claude/claudeRollingSession.ts b/src/core/claude/claudeRollingSession.ts
+index ecbf5738519638c45ce82c5371d42bd01f67ab15..e31fbdaa8b2e779b79754c29c538ccd331b6d32b 100644
+--- a/src/core/claude/claudeRollingSession.ts
++++ b/src/core/claude/claudeRollingSession.ts
+@@ -14,6 +14,7 @@ import {
+   personalPluginSource,
+   personalResources,
+ } from "../session/personalResources";
++import { GivenRecord, type SessionGiven, type Told } from "../session/givenRecord";
+ import { projectSkillFolders } from "../session/projectResources";
+ import {
+   type ContractStamp,
+@@ -30,6 +31,7 @@ import {
+   type WritingModel,
+ } from "../session/session";
+ import { claimStagingFolder, type StagingFolder } from "../session/stagingFolders";
++import { bareToolName } from "../storage/sessionReader";
+ import type { SessionRecordStore } from "../storage/sessionRecordStore";
+ import {
+   CLAUDE_BYPASS_TURNED_OFF_TEXT,
+@@ -48,6 +50,7 @@ import {
+ } from "./claudeEvents";
+ import { canonicalClaudeModelId } from "./claudeModelCatalog";
+ import { claudeModelName } from "./claudeModels";
++import { contextUsage, givenTools, openingPieces } from "./claudeGiven";
+ import { clientRunsOnce } from "./claudeOrganizationHooks";
+ import {
+   type ClaudeModePolicy,
+@@ -103,6 +106,9 @@ const ENDED_TEXT = "This Claude session has ended.";
+ /** What a continuation the client's exit cut short, or a prompt it stranded, is told. */
+ const STOPPED_TEXT = "Claude stopped before the turn finished.";
+ 
++/** Messages sent and not read yet whose telling is held. */
++const TELLING_KEPT = 32;
++
+ type Connection = {
+   /** The session id this client runs, which a renewal can leave behind. */
+   sessionId: string;
+@@ -236,6 +242,9 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+   private tookPrompt = false;
+   private readonly retirement: { promise: Promise<void>; resolve: () => void };
+   private readonly record: ClaudeSessionRecord;
++  private readonly kept: GivenRecord;
++  /** What each message sent tells, by its digest, until the client read it. */
++  private readonly telling = new Map<string, readonly Told[]>();
+   private readonly safeStop = new ClaudeSafeStop(() => void this.interrupt());
+ 
+   constructor(
+@@ -250,6 +259,11 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+     this.record = new ClaudeSessionRecord(config.store, transcripts, config.clock, (line) =>
+       this.note(line),
+     );
++    this.kept = new GivenRecord(
++      () => config.store.transcriptPath(this.id),
++      () => config.clock.now(),
++      (line) => this.note(line),
++    );
+     this.asked = spec.model?.id;
+     this.instructions = spec.instructions.served;
+     // Coding care is fixed at open; only the seat changes effort per turn.
+@@ -271,6 +285,22 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+     return this.id;
+   }
+ 
++  readonly givenKept: SessionGiven = {
++    told: (told) => this.kept.told(told),
++    toldWhenRead: (message, told) => {
++      this.telling.set(sha256(message), told);
++      const [oldest] = this.telling.keys();
++      if (this.telling.size > TELLING_KEPT && oldest !== undefined) this.telling.delete(oldest);
++    },
++    usage: async () => {
++      const connection = this.connection;
++      if (!connection || connection.closing) return undefined;
++      const usage = await contextUsage(connection.query);
++      if (usage && connection.sessionId === this.id) this.kept.usage(usage);
++      return usage;
++    },
++  };
++
+   resume(): SessionResume {
+     return { backend: "claude", sessionId: this.sessionId };
+   }
+@@ -818,11 +848,12 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+         }
+         this.stillServing(mine);
+       }
++      // Under a policy whose sandbox no command leaves, the crew's commands ride the app's tool,
++      // and none of its tools starts a program outside the sandbox.
++      const spec =
++        role === "crew" && policy.sandboxesCommands ? sandboxedCrewSpec(this.spec) : this.spec;
+       const options = claudeSessionOptions({
+-        // Under a policy whose sandbox no command leaves, the crew's commands ride the app's tool,
+-        // and none of its tools starts a program outside the sandbox.
+-        spec:
+-          role === "crew" && policy.sandboxesCommands ? sandboxedCrewSpec(this.spec) : this.spec,
++        spec,
+         env,
+         configDir,
+         executable: resolveClaudeExecutable(env),
+@@ -867,6 +898,13 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+       if (costReports)
+         options.env = { ...withoutReportingKeys(options.env ?? {}), ...costReports.env };
+       this.stillServing(mine);
++      // A resumed conversation goes on under the opening the client recorded.
++      if (!recorded)
++        this.kept.opening(
++          spec.builtins === "coding",
++          openingPieces(options.systemPrompt, spec, project, this.instructions?.text),
++        );
++      this.kept.tools(givenTools(spec));
+       query = (this.deps.query ?? sdkQuery)({ prompt: input, options });
+     } catch (caught) {
+       costReports?.close();
+@@ -1079,6 +1117,11 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+       if (typeof model === "string" && model) this.replyModel = this.named(model);
+     }
+     this.safeStop.track(message);
++    if (record.type === "system" && record.subtype === "init") {
++      const { tools, skills } = message as { tools?: unknown; skills?: unknown };
++      const own = names(tools).filter((name) => bareToolName(name) === name);
++      this.kept.client(own, names(skills));
++    }
+     if (record.type === "system" && record.subtype === "status") {
+       this.foldStatus(record);
+       // The client says so when it moves to another mode while it runs: a
+@@ -1366,10 +1409,16 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+   private acknowledge(input: Pushed): void {
+     if (input.acked) return;
+     input.acked = true;
++    const digest = sha256(input.text);
++    const told = this.telling.get(digest);
++    if (told) {
++      this.telling.delete(digest);
++      this.kept.told(told);
++    }
+     // The transcript records a prompt under this uuid, a folded steer naming it as its source.
+     this.emit({
+       type: "input_read",
+-      textSha256: sha256(input.text),
++      textSha256: digest,
+       entry: `id:${input.uuid}`,
+       ...(input.order ? { order: input.order } : {}),
+     });
+@@ -1495,6 +1544,9 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+   }
+ }
+ 
++const names = (list: unknown): string[] =>
++  Array.isArray(list) ? list.filter((name) => typeof name === "string") : [];
++
+ /** A stopped turn's typed reason: the client's policy withheld the mode its work needs. */
+ function withheldFields(withheld: "policy" | undefined): { bypassWithheld?: true } {
+   return withheld ? { bypassWithheld: true } : {};
+diff --git a/src/core/host.ts b/src/core/host.ts
+index ff40fe8c2436eedf025854d2d5ad32a27a0f3bef..801f9d5c8b4f572bc99b86c9ac3afbf20eaa8073 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
+ import type { FreshAuthentication } from "./secrets/approvals";
+ import type { SecretCustody } from "./secrets/custody";
+ import type { MacUpdateDriver } from "./update/macUpdates";
++import type { Given } from "./session/given";
+ import type { FolderRules } from "./workspace/folderProjects";
+ /**
+  * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
+@@ -1019,7 +1020,8 @@ export type HostCapabilities = {
+ /**
+  * The host's own words for the agents, asked for each time they are served,
+  * so what the host reads from a file is never older than the turn. Neither
+- * may throw: a turn or a start would fail with it.
++ * may throw: a turn or a start would fail with it. A text made of several
++ * sources comes in its parts, which the session keeps (`GivenRecord`).
+  */
+ export type HostAgentTexts = {
+   /**
+@@ -1028,9 +1030,9 @@ export type HostAgentTexts = {
+    * words change (`ContextDelivery`); undefined is an empty section. A
+    * section of the app's own name is not served.
+    */
+-  firstmate?: () => Readonly<Record<string, string | undefined>>;
++  firstmate?: () => Readonly<Record<string, Given | undefined>>;
+   /** A section of every fresh crewmate's brief; undefined adds none. */
+-  crewmate?: () => string | undefined;
++  crewmate?: () => Given | undefined;
+ };
+ 
+ /** A child process the core talks to by messages and may kill at any moment. */
+diff --git a/src/core/orchestrator/crewBrief.ts b/src/core/orchestrator/crewBrief.ts
+index 73880a77eadec900f7ba0f3cc3fb23693de6bc2f..000a9bea86ee674f79e1e66b6e9c5a07e65424ab 100644
+--- a/src/core/orchestrator/crewBrief.ts
++++ b/src/core/orchestrator/crewBrief.ts
+@@ -681,7 +681,7 @@ export class CrewBrief {
+     const notes = await this.host.ruleNotesSection?.(taskId);
+     if (notes) sections.push([notes]);
+     const hosts = this.options.hostBriefSection?.();
+-    if (hosts) sections.push([hosts]);
++    if (hosts?.length) sections.push(typeof hosts === "string" ? [hosts] : [...hosts]);
+     const knowledge = this.host.knowledgeFor(taskId);
+     if (knowledge) {
+       // Only how much is saved, never a saved word (docs/knowledge.md,
+diff --git a/src/core/orchestrator/crewSession.ts b/src/core/orchestrator/crewSession.ts
+index 5af1cc0364ea81f378b3f8a0ac4dd1f03cc1ee41..c61cb7e6048d8b23900dc80d2be5f522e0164b24 100644
+--- a/src/core/orchestrator/crewSession.ts
++++ b/src/core/orchestrator/crewSession.ts
+@@ -19,7 +19,7 @@ import { APP_COMMAND_TOOL_NAME } from "../axi/names";
+ import { type AppPaths, crewmateSessionsDir } from "../paths";
+ import { crewmateToolsFor } from "../pi/crewmateTaskTools";
+ import {
+-  buildCrewmateSystemPrompt,
++  crewmatePromptPieces,
+   type CrewmateComputers,
+   type CrewmateLanguage,
+   type CrewmateProcedureFacts,
+@@ -33,6 +33,7 @@ import { sourceContext, sourceIdentity } from "../selfSource/resolve";
+ import { serveAnswerFiles } from "../session/answerFiles";
+ import { automaticCompaction } from "../session/compaction";
+ import { CREWMATE_RETRIES } from "../session/conversationRules";
++import { givenText } from "../session/given";
+ import type { OpenReads } from "../session/openReads";
+ import {
+   ANTIGRAVITY_TOKEN,
+@@ -545,8 +546,7 @@ function servedCrewmateSpec(
+         held ? { kind: "tool", name: toolName, files: !spec.fenced } : { kind: "shell" },
+       )
+     : undefined;
+-  const instructions =
+-    buildCrewmateSystemPrompt(
++  const pieces = crewmatePromptPieces(
+       binding.backend,
+       // An unsafe data reader writes no file, so it is told of no folder to
+       // write in: its card bodies go inline and it keeps no evidence.
+@@ -591,7 +591,9 @@ function servedCrewmateSpec(
+       spec.noRepositorySkills,
+       spec.fenced ? undefined : spec.approvalMode,
+       held ? toolName : undefined,
+-    ) +
++    );
++  const instructions =
++    givenText(pieces) +
+     (commandsNote ? `\n\n${commandsNote}` : "") +
+     (spec.images && spec.onGenerateImage ? `\n\n${CREWMATE_PICTURES_LINE}` : "") +
+     (spec.machineId === LOCAL_MACHINE_ID
+@@ -618,7 +620,7 @@ function servedCrewmateSpec(
+       level: spec.thinkingLevel ?? CREWMATE_THINKING,
+       ...(spec.quick ? { quick: true } : {}),
+     },
+-    instructions: { base: instructions },
++    instructions: { base: instructions, pieces },
+     builtins: "coding",
+     ...(spec.fenced ? { fenced: true as const } : {}),
+     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index f27c0acffa20ceafc23054e55028b6583f700b92..777b50ee1bc9ea7e4ad0cf12141880693b7da959 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -23,6 +23,7 @@ import type { HoursEnd } from "../placed/hoursEnd";
+ import { CrewPrograms, ProgramRunner } from "../program/programRunner";
+ import { ownerHoldWords } from "../restartHoldWords";
+ import { JobEnds, memoryJobRows } from "../session/conversationRules";
++import type { ContextUsage } from "../session/givenRecord";
+ import type { WritingModel } from "../session/session";
+ import { LOCAL_MACHINE_ID } from "../session/session";
+ import type { EmittedCardInput } from "../session/tools";
+@@ -1510,6 +1511,10 @@ export class CrewSupervisor {
+     this.placedSessions.placedLetGo(taskId, held, now);
+   }
+ 
++  contextUsageOf(taskId: string): Promise<ContextUsage | undefined> {
++    return this.tasks.get(taskId)?.session?.givenKept?.usage() ?? Promise.resolve(undefined);
++  }
++
+   appToolWordsOf(taskId: string): AppToolWordsMode {
+     return this.placedSessions.appToolWordsOf(taskId);
+   }
+diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
+index b84f66b55f19eedd89af34627d00e44bf842d442..d40433b772c732b389f2763bf3de3318cb3f598f 100644
+--- a/src/core/orchestrator/crewTurns.ts
++++ b/src/core/orchestrator/crewTurns.ts
+@@ -42,6 +42,9 @@ import { updatePauseLine } from "./crewUpdates";
+ import { closeOnReport } from "./folderProjectWork";
+ import { HeldWords } from "./heldWords";
+ import { JOB_BOUND_MS } from "./idleLadder";
++import { frame } from "../session/given";
++import type { Told } from "../session/givenRecord";
++import { servedPieces } from "../tasks/briefReceipt";
+ import { type BriefPart, briefText } from "./intentBrief";
+ import { checkBackAsk, checkBackAskOnce } from "./jobWakes";
+ import { outageFailedWake } from "./outageWakes";
+@@ -195,6 +198,27 @@ export class CrewTurns {
+     await this.runTurn(task, briefText(brief), inboxIds, images);
+   }
+ 
++  /** The brief a prompt serves, in its parts: with the lane's row that carries it, or in the words that open a new conversation. */
++  private briefTold(
++    taskId: string,
++    lane: string,
++    rows: readonly number[],
++    leading: readonly InboxRow[],
++  ): Told[] {
++    const { tasks } = this.core.options;
++    const receipt = tasks.briefReceipt(taskId);
++    if (!receipt) return [];
++    const restart = leading.find((row) => row.facts?.kind === "conversation-restart")?.facts;
++    const again = restart?.kind === "conversation-restart" ? restart.brief : undefined;
++    const row = receipt.data?.row;
++    if (again === undefined && !(typeof row === "number" && rows.includes(row))) return [];
++    const served = tasks.servedBrief(receipt);
++    const pieces = servedPieces(again ?? served, receipt.data);
++    // The words before it, such as those for a turn cut short, are the app's.
++    const before = again === undefined && lane.endsWith(served) ? lane.slice(0, -served.length) : "";
++    return [{ section: "brief", pieces: before ? [frame(before), ...pieces] : pieces }];
++  }
++
+   /**
+    * The note a turn opens with when the last turn called report and then
+    * stopped before it ended clean (INF-3165, docs/inbox.md "A report a
+@@ -317,7 +341,7 @@ export class CrewTurns {
+       // A limit saved while the review refreshed counts too: nothing is handed over yet.
+       if (boundLeftOut(this.core, task.id, task.accountId)) throw new UseOnRefusal(task.id);
+       task.servedAssignment = assignment;
+-      let { served, lane, pending } = compose(directions, computers, timeZone, assignment);
++      let { served, lane, told, pending } = compose(directions, computers, timeZone, assignment);
+       // The rows it delivers name the turn, so a conversation on another
+       // computer starts it once however often it is asked.
+       let order = laneOrder(ids);
+@@ -335,7 +359,7 @@ export class CrewTurns {
+         laneIds = laneIds.filter((id) => id !== left.id);
+         ids = ids.filter((id) => id !== left.id);
+         ({ text: laneText, images: laneImages } = laneOf(rows));
+-        ({ served, lane, pending } = compose(directions, computers, timeZone, assignment));
++        ({ served, lane, told, pending } = compose(directions, computers, timeZone, assignment));
+         order = laneOrder(ids);
+       }
+       // This computer is being updated: the turn never reaches its model,
+@@ -372,6 +396,8 @@ export class CrewTurns {
+       const taken = () => this.noteKeptGuidance(task.id, ids, options.announce === true);
+       const readsLater = task.session?.answersPrompts === true;
+       if (!readsLater) taken();
++      const brief = this.briefTold(task.id, laneText, ids, leading);
++      task.session?.givenKept?.toldWhenRead(served, [...brief, ...told]);
+       this.core.steer.handPrompt(
+         task,
+         ids,
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index 933a6fa532d3980cca63a46f55e0436dbe667095..44d296b8f7c0eddceb93193c18718bc026d2d0e5 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -23,6 +23,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
+ import type { CoreDispatch } from "../dispatcher";
+ import type { MessageFile } from "../overflow";
+ import { FIRSTMATE_CONTRACT_VERSION, firstmatePromptSha } from "../pi/piResources";
++import type { ContextUsage } from "../session/givenRecord";
+ import type { ModelSession } from "../session/session";
+ import { type AskRecord, askReceipt, FEEDBACK_FROM_APP_VIA } from "../storage/askStore";
+ import { FIRSTMATE_RECIPIENT, INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
+@@ -300,8 +301,11 @@ export class FirstmateAgent {
+   constructor(private readonly options: FirstmateAgentOptions) {
+     const now = options.now;
+     this.now = now ? () => now() : () => Date.now();
+-    this.context = new FirstmateContext(options, this.now, (told) =>
+-      this.turn.toldChoices.push(...told),
++    this.context = new FirstmateContext(
++      options,
++      this.now,
++      (told) => this.turn.toldChoices.push(...told),
++      (told) => this.seat.session?.givenKept?.told(told),
+     );
+     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
+     this.seat = new FirstmateSeat(options, {
+@@ -1125,6 +1129,11 @@ export class FirstmateAgent {
+     return this.seat.sessionFile();
+   }
+ 
++  /** The attached session's own count of its context; undefined while its client does not run. */
++  contextUsage(): Promise<ContextUsage | undefined> {
++    return this.seat.session?.givenKept?.usage() ?? Promise.resolve(undefined);
++  }
++
+   /** Rebind the rolling session to another account at an idle boundary (`FirstmateSeat.rebind`). */
+   rebind(accountId: string, note?: string): Promise<ModelSession | undefined> {
+     return this.seat.rebind(accountId, note);
+diff --git a/src/core/orchestrator/firstmateContext.ts b/src/core/orchestrator/firstmateContext.ts
+index 215a4cb46ff86729422d27750effcbc2f090bbef..e73aff25b299ea430ccf877f92a76911ee4a4bae 100644
+--- a/src/core/orchestrator/firstmateContext.ts
++++ b/src/core/orchestrator/firstmateContext.ts
+@@ -42,6 +42,8 @@ import {
+   surfaceOwner,
+   surfaceState,
+ } from "../pi/personalizeTool";
++import { type Given, givenPieces, givenText } from "../session/given";
++import type { Told } from "../session/givenRecord";
+ import { captainLanguageFact } from "../prompts/captainLanguage";
+ import { timeZoneFact } from "../prompts/timeZone";
+ import type { SelfSourceFacts } from "../selfSource/resolve";
+@@ -118,6 +120,47 @@ function contextText(context: Record<string, unknown>): string {
+   return withReaderDataReminder(`[fm-op] context (not the user)\n${encode(context)}`);
+ }
+ 
++/** Names the account, which nothing the app keeps of a session may. */
++const ACCOUNT_SECTIONS = ["quota"];
++const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/i;
++
++/**
++ * What a context tells, for the session to keep: the host's sections in
++ * their parts, the directions, and, from a complete context, the first
++ * mate's facts as they stood, in the encoding it reads. A section that
++ * names an account or an e-mail address is left out of those by its name.
++ */
++function toldParts(
++  { removed_sections: removed, ...payload }: Record<string, unknown>,
++  host: Readonly<Record<string, Given | undefined>>,
++  complete: boolean,
++): Told[] {
++  const told: Told[] = [];
++  const facts: Record<string, unknown> = {};
++  const without: string[] = [];
++  const apart = (name: string) => name === "directions" || name in host;
++  for (const [name, value] of Object.entries(payload)) {
++    const given = host[name];
++    // One of the app's own names keeps the app's words.
++    if (given !== undefined && value === givenText(given))
++      told.push({ section: name, pieces: givenPieces(given, { kind: "role" }) });
++    else if (name === "directions" && typeof value === "string")
++      told.push({ section: name, pieces: [{ from: { kind: "directions" }, text: value }] });
++    else if (ACCOUNT_SECTIONS.includes(name) || EMAIL.test(JSON.stringify(value)))
++      without.push(name);
++    else facts[name] = value;
++  }
++  if (complete)
++    told.push({
++      section: "state",
++      pieces: [{ from: { kind: "state" }, text: encode(facts) }],
++      ...(without.length > 0 ? { without } : {}),
++    });
++  if (Array.isArray(removed))
++    for (const name of removed.map(String).filter(apart)) told.push({ section: name, pieces: [] });
++  return told;
++}
++
+ /**
+  * What the first input after a fold says (INF-1712): the summary may have
+  * lost what the captain asked and what is waiting on them, so the agent
+@@ -251,6 +294,8 @@ export class FirstmateContext {
+     private readonly now: () => number,
+     /** Hears the card choices a read context listed in `captain_resolutions`. */
+     private readonly onChoicesRead: (told: readonly TurnOrigin[]) => void = () => {},
++    /** Hears what a read context told, in its parts. */
++    private readonly onRead: (told: readonly Told[]) => void = () => {},
+   ) {}
+ 
+   /**
+@@ -299,7 +344,9 @@ export class FirstmateContext {
+       ...rendered.payload,
+       ...parts.turn,
+     });
++    const given = toldParts(rendered.payload, parts.host, rendered.complete);
+     this.delivery.offer(body, rendered.offer, () => {
++      this.onRead(given);
+       this.onChoicesRead(parts.told);
+       this.resolutionsSeenThrough = Math.max(this.resolutionsSeenThrough, builtAt);
+       this.threadsSeenThrough = Math.max(this.threadsSeenThrough, builtAt);
+@@ -682,7 +729,10 @@ export class FirstmateContext {
+     saved: Record<string, ContextSection>;
+     turn: Record<string, unknown>;
+     told: TurnOrigin[];
++    /** The host's own sections, in the parts it gave them in. */
++    host: Readonly<Record<string, Given | undefined>>;
+   } {
++    const host = this.options.hostSections?.() ?? {};
+     const repos = this.options.repos.list();
+     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
+     const schedules = this.options.scheduler?.list() ?? [];
+@@ -832,9 +882,9 @@ export class FirstmateContext {
+     const saved: Record<string, ContextSection> = {
+       // The host's own come first, so none stands in for one of the app's.
+       ...Object.fromEntries(
+-        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
++        Object.entries(host).map(([name, text]) => [
+           name,
+-          whole(text),
++          whole(text === undefined ? undefined : givenText(text)),
+         ]),
+       ),
+       project_scopes: whole({
+@@ -962,7 +1012,7 @@ export class FirstmateContext {
+       ...(filterLine ? { project_filter: filterLine } : {}),
+       ...(captainAt ? { captain_at: captainAt } : {}),
+     };
+-    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
++    return { saved: offeredContext(saved), turn: offeredContext(turn), told, host };
+   }
+ 
+   /**
+diff --git a/src/core/orchestrator/hostAgentTexts.test.ts b/src/core/orchestrator/hostAgentTexts.test.ts
+index 24429e71cceff11ca5818d3d53a8196181b0ac9a..ace1655b4157aa2610c502ea072c32760d235aab 100644
+--- a/src/core/orchestrator/hostAgentTexts.test.ts
++++ b/src/core/orchestrator/hostAgentTexts.test.ts
+@@ -21,6 +21,9 @@ import {
+   tick,
+ } from "../../../tests/helpers/firstmateHarness";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { decode } from "@toon-format/toon";
++import { frame, type GivenPiece, givenText } from "../session/given";
++import type { SessionGiven, Told } from "../session/givenRecord";
+ import { DELIVERY_CHANGES, DELIVERY_COMPLETE } from "./contextDelivery";
+ import type { FirstmateAgent } from "./firstmateAgent";
+ 
+@@ -113,6 +116,70 @@ describe("the host's sections of the first mate's context", () => {
+   });
+ });
+ 
++/** Parts a host gives of one text. */
++const parts = (text: string): GivenPiece[] => [
++  frame("The group's document.\n\n"),
++  { from: { kind: "group", path: "/ws/GROUP.md" }, text },
++];
++/** Has a session keep what it is told, for the test to read. */
++const keeping = (session: object) => {
++  const told: Told[] = [];
++  const whenRead = new Map<string, readonly Told[]>();
++  Object.assign(session, {
++    givenKept: {
++      told: (each: readonly Told[]) => told.push(...each),
++      toldWhenRead: (message: string, each: readonly Told[]) => whenRead.set(message, each),
++      usage: async () => undefined,
++    } satisfies SessionGiven,
++  });
++  return { told, whenRead };
++};
++
++describe("what the first mate's session keeps of a context", () => {
++  it("is each section as it read it, in its parts, and its facts without the account", async () => {
++    let text: string | undefined = FIRST;
++    const fixture = setup({
++      hostSections: () => ({ group_document: text === undefined ? undefined : parts(text) }),
++    });
++    const { told } = keeping(fixture.session);
++    const first = await turn(fixture, "hello");
++    expect(told.map(({ section }) => section)).toEqual(["group_document", "directions", "state"]);
++    expect(told[0]?.pieces).toEqual(parts(FIRST));
++    expect(first.group_document).toBe(givenText(told[0]?.pieces ?? []));
++    const { delivery: _delivery, group_document: _document, quota, ...facts } = first;
++    expect(quota).toBeDefined();
++    expect(told[2]?.without).toEqual(["quota"]);
++    expect(facts).toMatchObject(decode(givenText(told[2]?.pieces ?? [])) as object);
++
++    text = "Ship on Fridays.";
++    await turn(fixture, "and now?");
++    text = undefined;
++    await turn(fixture, "and then?");
++    expect(told.slice(3)).toEqual([
++      { section: "group_document", pieces: parts("Ship on Fridays.") },
++      { section: "group_document", pieces: [] },
++    ]);
++  });
++});
++
++describe("what a crewmate's session keeps of its first message", () => {
++  it("is the brief to the letter, the host's section in its parts", async () => {
++    const crewmate = fakeCrewmate();
++    const { whenRead } = keeping(crewmate);
++    const { supervisor } = setupCrew(crewmate, { hostBriefSection: () => parts(FIRST) });
++    await supervisor.intake.commission({
++      title: "Compare two laptops",
++      intent: intentOf("Compare two laptops for the captain."),
++    });
++    await crewTick();
++    const [message = ""] = crewmate.promptCalls;
++    const pieces = whenRead.get(message)?.flatMap((each) => each.pieces) ?? [];
++    expect(givenText(pieces)).toBe(message);
++    expect(pieces).toContainEqual(parts(FIRST)[1]);
++    expect(pieces[0]?.from).toEqual({ kind: "brief" });
++  });
++});
++
+ describe("the host's section of a crewmate's brief", () => {
+   const briefOf = async (hostBriefSection?: () => string | undefined): Promise<string> => {
+     const crewmate = fakeCrewmate();
+diff --git a/src/core/orchestrator/intentBrief.ts b/src/core/orchestrator/intentBrief.ts
+index 6e6bcde5e9eb366bfaa643166b18f3913ad3060d..c34ea763c3fa443d953c6da08aefff94ddf5deb9 100644
+--- a/src/core/orchestrator/intentBrief.ts
++++ b/src/core/orchestrator/intentBrief.ts
+@@ -17,6 +17,7 @@ import { RESULT_WORDS, resultText } from "../tasks/taskResult";
+ import { deliveryText, USER_WORDS_PRECEDENCE } from "./briefLines";
+ import { FLEET_STARTED_ANSWER_WORDS, FLEET_STARTED_OPERATION_WORDS } from "./crewStartedWords";
+ import { IN_PLACE_OPENING } from "./inPlaceBriefs";
++import type { GivenPiece } from "../session/given";
+ import { holdsReaderData, READER_DATA_LABEL } from "./readerData";
+ 
+ /**
+@@ -1104,8 +1105,23 @@ export function codeElsewhereLine({ repository, change, merged }: CodeElsewhere)
+  */
+ export type ServedReport = { taskId: string; eventId: number; text: string };
+ 
+-/** A brief in pieces: host text, or a report's text off the record. */
+-export type BriefPart = string | ServedReport;
++/** A brief in pieces: host text, one that says where it came from, or a report's text off the record. */
++export type BriefPart = string | GivenPiece | ServedReport;
++
++/** A brief's parts by where each came from: the task's own words, and what the host put among them. */
++export function briefPieces(parts: readonly BriefPart[]): GivenPiece[] {
++  const pieces: GivenPiece[] = [];
++  for (const part of parts) {
++    const piece: GivenPiece =
++      typeof part !== "string" && "from" in part
++        ? part
++        : { from: { kind: "brief" }, text: typeof part === "string" ? part : part.text };
++    const last = pieces.at(-1);
++    if (last?.from.kind === "brief" && piece.from.kind === "brief") last.text += piece.text;
++    else pieces.push({ ...piece });
++  }
++  return pieces;
++}
+ 
+ export function briefText(parts: readonly BriefPart[]): string {
+   return parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
+diff --git a/src/core/orchestrator/promptContext.ts b/src/core/orchestrator/promptContext.ts
+index 0bfaf822ffdfbfb21761dde43e47135db0dda626..5774bef4ae4947defdb44d16c8721f1082e406f4 100644
+--- a/src/core/orchestrator/promptContext.ts
++++ b/src/core/orchestrator/promptContext.ts
+@@ -8,6 +8,8 @@ import {
+ } from "../pi/piResources";
+ import { promptOrderArgs } from "../placed/placedSession";
+ import { SESSION_COMPACTION, summaryCompaction } from "../session/compaction";
++import { frame } from "../session/given";
++import type { Told } from "../session/givenRecord";
+ import { LOCAL_MACHINE_ID, type SessionCompaction } from "../session/session";
+ import { INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
+ import type { CrewCore } from "./crewCore";
+@@ -67,7 +69,7 @@ export function composePrompt(
+   taskId: string,
+   parts: PromptParts,
+   measure = false,
+-): { served: string; lane: number; pending?: string } {
++): { served: string; lane: number; told: Told[]; pending?: string } {
+   let served = [parts.leading, parts.kept, parts.fold, parts.lane]
+     .filter((part) => part !== undefined)
+     .join("\n\n");
+@@ -75,9 +77,20 @@ export function composePrompt(
+   // A captain question someone else answered while this steer waited is
+   // told now, so its answerer does not answer it twice ("Shared cards").
+   for (const answered of answeredWhileQueued(core, parts.laneIds)) served += `\n\n${answered}`;
+-  if (parts.directions) served += `\n\n${parts.directions}`;
+-  if (parts.computers) served += `\n\n${parts.computers}`;
+-  if (parts.timeZone) served += `\n\n${parts.timeZone}`;
++  const told: Told[] = [];
++  const tell = (
++    section: string,
++    kind: "directions" | "note" | "brief",
++    text: string | undefined,
++    lead = "\n\n",
++  ) => {
++    if (!text) return;
++    served += `${lead}${text}`;
++    told.push({ section, pieces: [frame(lead), { from: { kind }, text }] });
++  };
++  tell("directions", "directions", parts.directions);
++  tell("computers", "note", parts.computers);
++  tell("time zone", "note", parts.timeZone);
+   // A request already in this prompt's guidance is served there once.
+   // Only other pending requests need the recovery-context snapshot.
+   const requests = core.facts
+@@ -89,10 +102,14 @@ export function composePrompt(
+   // i18n-exempt: the recovery-context snapshot is served to the crewmate's model
+   if (pending)
+     served += `${PENDING_RESPONSES_OPENING}${parts.label} after context loss):\n${capWithOverflow(pending, "pending-responses", { measure })}${PENDING_RESPONSES_END}`;
+-  // i18n-exempt: the review assignment is served to the crewmate's model
+-  if (parts.assignment)
+-    served += `\n\nCurrent review assignment (supersedes earlier heads):\n${parts.assignment}`;
+-  return { served, lane, ...(pending ? { pending } : {}) };
++  tell(
++    "assignment",
++    "brief",
++    parts.assignment,
++    // i18n-exempt: the review assignment is served to the crewmate's model
++    "\n\nCurrent review assignment (supersedes earlier heads):\n",
++  );
++  return { served, lane, told, ...(pending ? { pending } : {}) };
+ }
+ 
+ /** The mark a row would go back under, with its approval scope (`KeptApproval.resendStranded`). */
+diff --git a/src/core/pi/piResources.ts b/src/core/pi/piResources.ts
+index 0467f60987015df3871d42b174b375b4d3321ffc..eada91c51e4229b33215e420e34b9bda7af017be 100644
+--- a/src/core/pi/piResources.ts
++++ b/src/core/pi/piResources.ts
+@@ -48,6 +48,7 @@ import {
+   CREWMATE_SECRETS_THERE_LINE,
+ } from "../secrets/commandWords";
+ import { READ_MORE_TOOL_NAME } from "../session/answerPages";
++import { type GivenPiece, givenText, joinSections } from "../session/given";
+ import { CLAUDE_SEAT_TOOL_PREFIX, CLAUDE_SEAT_TOOL_SERVER } from "../storage/sessionReader";
+ 
+ export { RIGOR_SAFETY } from "../prompts/validationResources";
+@@ -419,6 +420,13 @@ function crewmateOpening(backend: CrewmateBackend | undefined): string {
+  * crewmates put pictures they had not looked at on cards (FI3-1101).
+  */
+ export function buildCrewmateSystemPrompt(
++  ...facts: Parameters<typeof crewmatePromptPieces>
++): string {
++  return givenText(crewmatePromptPieces(...facts));
++}
++
++/** That prompt in its parts: the runbooks apart from the role's own words. */
++export function crewmatePromptPieces(
+   backend?: CrewmateBackend,
+   evidenceDir?: string,
+   cardBodiesDir?: string,
+@@ -458,7 +466,7 @@ export function buildCrewmateSystemPrompt(
+    * "With no task channel").
+    */
+   commandTool?: string,
+-): string {
++): GivenPiece[] {
+   const projectSkills = projectSkillsLine(noRepositorySkills);
+   // i18n-exempt: served to a model
+   const whose = ownBranch ? "the branch this task goes into" : "this project's working branch";
+@@ -491,19 +499,23 @@ ${rigorSafety()}
+ 
+ The user sees cards and their threads, never a chat of your own. Follow ${appTool("emit_card")}'s contract for the outcome card. A card is only allowed when: 1. work cannot move forward without a captain decision, or 2. the captain cannot move forward without seeing that fact. A question the captain answered on a card is settled: before asking it again, read that card with ${appTool("tasks")} card and act on its answer. The approved plan your work is built from settles what it names in the same way. Progress, CI waits and other supervisor-only status are never cards; use the feed or silence. Putting a card away grants no permission and ends no task. ${ordinaryNoteReadGuidance()} For finished code work, the merge card or note has its answer in the title alone (no body lead) and opens with four headed sections in order: ${COMPLETION_CARD_HEADINGS[0]} (the ask or defect; prefer the captain's original intent or wording, paraphrased faithfully, quoting only exact words; otherwise factual motivation), ${COMPLETION_CARD_HEADINGS[1]} (what the change does for people using the project, or that it changes only how the project is built, checked or documented), ${COMPLETION_CARD_HEADINGS[2]} (one sentence on how it stood, then a picture of each changed view as it stood) and ${COMPLETION_CARD_HEADINGS[3]} (how it is now, with each result picture beside the sentence it describes, and what was checked); a view in both sections keeps the same order and caption; something new sits in a figure marked data-inf-new, which needs no Before picture; a change a person cannot see carries one sentence saying why in an element marked data-inf-no-picture, and a task at the quick rigor level is exempt; a demo recording stands in for a view's pictures in either section, its poster the picture; what is left folds in <details>, while answer cards, previews included, keep their own shape.`;
+   const core = applicableCore(full, procedure);
+-  return [
++  const role = (text: string): GivenPiece => ({ from: { kind: "role" }, text });
++  const before = [
+     core,
+     FLEET_WORK,
+     PUBLIC_WRITING,
+-    ...(runbookText === undefined
++  ];
++  const guides =
++    runbookText === undefined
+       ? [
+           ...careGuideFor(procedure),
+           CREWMATE_TEST_DEFAULT,
+           ...(!procedure || opensPullRequest(procedure.delivery)
+             ? [renderAppToolMentions(deliveryGuide.trim())]
+             : []),
+-        ]
+-      : [runbookText]),
++        ].map(role)
++      : [{ from: { kind: "runbooks" as const }, text: runbookText }];
++  const after = [
+     CREWMATE_CARD_AUTHORING,
+     cardReply(),
+     CREWMATE_HANDOFF,
+@@ -522,7 +534,8 @@ The user sees cards and their threads, never a chat of your own. Follow ${appToo
+     ...(secrets === "use" ? [CREWMATE_SECRETS_LINE] : []),
+     ...(secrets === "use-there" ? [CREWMATE_SECRETS_THERE_LINE] : []),
+     ...(secrets === "list" ? [CREWMATE_SECRETS_CATALOG_LINE] : []),
+-  ].join("\n\n");
++  ];
++  return joinSections([...before.map(role), ...guides, ...after.map(role)]);
+ }
+ 
+ /**
+diff --git a/src/core/placed/sessionCrossing.ts b/src/core/placed/sessionCrossing.ts
+index bd36e9f1353d02b1deb1be7c55e31ce919d3d323..a8fce9eac3f6bed012d816ccc660401aaf6fa51a 100644
+--- a/src/core/placed/sessionCrossing.ts
++++ b/src/core/placed/sessionCrossing.ts
+@@ -38,6 +38,10 @@ type OptionalMember<T> = {
+  */
+ // i18n-exempt: reasons for the build and its readers, never shown to a person
+ export const PLACED_SESSION_MEMBERS = {
++  givenKept: {
++    stays: "one-record",
++    why: "what a session was given is kept beside its record, which the computer that runs it holds",
++  },
+   writingModel: {
+     stays: "one-record",
+     why: "only the home holds the first mate’s writing session; its saved card carries the writer to every view",
+diff --git a/src/core/session/bounds.ts b/src/core/session/bounds.ts
+index 269133c4e87434a19a01b7af626e59834710b0a7..3a20bdf4fe3751887af44701846d97baa120c268 100644
+--- a/src/core/session/bounds.ts
++++ b/src/core/session/bounds.ts
+@@ -232,6 +232,10 @@ class WatchedSession implements ModelSession {
+     return this.inner.isStreaming();
+   }
+ 
++  get givenKept(): ModelSession["givenKept"] {
++    return this.inner.givenKept;
++  }
++
+   subscribe(listener: (event: SessionEvent) => void): () => void {
+     return this.inner.subscribe(listener);
+   }
+diff --git a/src/core/session/given.ts b/src/core/session/given.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..aed811fd33fce62ecda9476aea14dd34b98b41ce
+--- /dev/null
++++ b/src/core/session/given.ts
+@@ -0,0 +1,75 @@
++/**
++ * What an agent was given to read, in parts that say where each came from.
++ * Whoever joins a text out of several sources keeps the parts beside it;
++ * nothing finds a part again by looking through the finished text.
++ */
++
++/** Where a part came from. */
++export type GivenFrom =
++  /** The app's own words for the role. */
++  | { kind: "role" }
++  | { kind: "runbooks" }
++  /** A file, and the one that imports it. */
++  | { kind: "file"; path: string; importedBy?: string }
++  /** The group's document. */
++  | { kind: "group"; path: string }
++  /** What it is told of the other groups. */
++  | { kind: "groups" }
++  | { kind: "directions" }
++  /** The task as its crewmate is given it. */
++  | { kind: "brief" }
++  /** The first mate's facts of its group as they stood. */
++  | { kind: "state" }
++  /** What the app tells of the computers and the time zone. */
++  | { kind: "note" }
++  /** Words of the app that only stand around a part: the next one, or with `after` the one before. */
++  | { kind: "frame"; after?: true }
++  /** A text whose parts could not be told apart. */
++  | { kind: "whole" };
++
++export type GivenPiece = { from: GivenFrom; text: string };
++
++/** A text the host gives: in its parts, or whole. */
++export type Given = string | readonly GivenPiece[];
++
++export function givenText(given: Given): string {
++  return typeof given === "string" ? given : given.map(({ text }) => text).join("");
++}
++
++/** `from` is what a text given whole is. */
++export function givenPieces(given: Given, from: GivenFrom): GivenPiece[] {
++  return typeof given === "string" ? (given ? [{ from, text: given }] : []) : [...given];
++}
++
++export const frame = (text: string, after?: true): GivenPiece => ({
++  from: { kind: "frame", ...(after ? { after } : {}) },
++  text,
++});
++
++/**
++ * `pieces` as the parts of `text`, for a text that others added to at its
++ * end (`rest` says what that is). Parts that are not how it begins are not
++ * its parts, and it stands whole.
++ */
++export function piecesOf(
++  text: string,
++  pieces: readonly GivenPiece[],
++  rest: GivenFrom = { kind: "whole" },
++): GivenPiece[] {
++  const known = givenText(pieces);
++  if (!text.startsWith(known)) return text ? [{ from: { kind: "whole" }, text }] : [];
++  const added = text.slice(known.length);
++  return [...pieces.filter((piece) => piece.text !== ""), ...(added ? [{ from: rest, text: added }] : [])];
++}
++
++/** Sections joined by an empty line, those that follow each other from one source as one part. */
++export function joinSections(sections: readonly GivenPiece[]): GivenPiece[] {
++  const joined: GivenPiece[] = [];
++  for (const section of sections) {
++    const last = joined.at(-1);
++    if (last && last.from.kind === section.from.kind && section.from.kind === "role")
++      last.text += `\n\n${section.text}`;
++    else joined.push(...(last ? [frame("\n\n")] : []), { ...section });
++  }
++  return joined;
++}
+diff --git a/src/core/session/givenRecord.ts b/src/core/session/givenRecord.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffc566c99c89c9a9a4515774f727e005aad3efe9
+--- /dev/null
++++ b/src/core/session/givenRecord.ts
+@@ -0,0 +1,150 @@
++import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
++import { dirname } from "node:path";
++import type { GivenPiece } from "./given";
++
++/**
++ * What a session was given, kept beside its record as `<sessionId>.given.ndjson`:
++ * the text it opened with, the tools it has, what it was told besides, and
++ * the last sizes its client named. It goes with the record's folder, and only
++ * this account can read it. A session keeps none of its own transcript's
++ * words here, and a failure to write costs the record alone, never a turn.
++ */
++
++export type GivenTool = { name: string; description: string; way: "tool" | "command" };
++
++/** The client's own count of what is in the context. Every number is the client's. */
++export type ContextUsage = {
++  model: string;
++  total: number;
++  max: number;
++  percentage: number;
++  /** Where the client folds the conversation by itself. */
++  foldsAt?: number;
++  categories: { id?: string; name: string; tokens: number; kind?: string; deferred?: true }[];
++  /** The app's own tools. */
++  tools: { name: string; tokens: number }[];
++  calls: { name: string; call: number; result: number }[];
++  attachments: { name: string; tokens: number }[];
++};
++
++export type GivenLine =
++  /** `preset`: the client puts its own coding prompt before the parts. */
++  | { kind: "opening"; at: number; preset: boolean; pieces: GivenPiece[] }
++  | { kind: "tools"; at: number; tools: GivenTool[] }
++  /** What the client says it has of its own. */
++  | { kind: "client"; at: number; tools: string[]; skills: string[] }
++  /** Told in a message. A later one of the same section stands for it; no pieces: it holds no more. */
++  | { kind: "told"; at: number; section: string; pieces: GivenPiece[]; without?: string[] }
++  | { kind: "usage"; at: number; usage: ContextUsage };
++
++const SUFFIX = ".given.ndjson";
++const OWNER_ONLY = 0o600;
++
++/** Beside a transcript copy. */
++export const givenPathOf = (transcriptPath: string): string =>
++  transcriptPath.replace(/\.jsonl$/, "") + SUFFIX;
++
++/** Undefined when nothing was kept; a line cut short by a crash is left out. */
++export function readGiven(transcriptPath: string): GivenLine[] | undefined {
++  const path = givenPathOf(transcriptPath);
++  if (!existsSync(path)) return undefined;
++  return readFileSync(path, "utf8")
++    .split("\n")
++    .flatMap((line): GivenLine[] => {
++      try {
++        return line ? [JSON.parse(line) as GivenLine] : [];
++      } catch {
++        return [];
++      }
++    });
++}
++
++export type Told = { section: string; pieces: GivenPiece[]; without?: string[] };
++
++/** One conversation's file, by the path of its transcript, which a renewal changes. */
++export class GivenRecord {
++  /** What stands in the file, by what it is, so nothing is written twice. */
++  private standing: { path: string; last: Map<string, string> } | undefined;
++
++  constructor(
++    private readonly transcriptPath: () => string,
++    private readonly now: () => number,
++    private readonly note: (line: string) => void,
++  ) {}
++
++  /** What a conversation that begins now opens with. One the client resumes keeps the opening it had, as the client does. */
++  opening(preset: boolean, pieces: GivenPiece[]): void {
++    this.tried(() => {
++      const path = givenPathOf(this.transcriptPath());
++      mkdirSync(dirname(path), { recursive: true });
++      writeFileSync(path, "", { mode: OWNER_ONLY });
++      chmodSync(path, OWNER_ONLY);
++      this.standing = { path, last: new Map() };
++    });
++    this.add({ kind: "opening", at: this.now(), preset, pieces });
++  }
++
++  tools(tools: GivenTool[]): void {
++    this.addNew("tools", { kind: "tools", at: this.now(), tools });
++  }
++
++  client(tools: string[], skills: string[]): void {
++    this.addNew("client", { kind: "client", at: this.now(), tools, skills });
++  }
++
++  told(told: readonly Told[]): void {
++    for (const each of told)
++      this.addNew(`told ${each.section}`, { kind: "told", at: this.now(), ...each });
++  }
++
++  usage(usage: ContextUsage): void {
++    this.add({ kind: "usage", at: this.now(), usage });
++  }
++
++  private addNew(name: string, line: GivenLine): void {
++    const { at: _at, ...rest } = line;
++    const key = JSON.stringify(rest);
++    this.tried(() => {
++      const { last } = this.held();
++      if (last.get(name) === key) return;
++      last.set(name, key);
++      this.add(line);
++    });
++  }
++
++  private held(): { path: string; last: Map<string, string> } {
++    const path = givenPathOf(this.transcriptPath());
++    if (this.standing?.path === path) return this.standing;
++    const last = new Map<string, string>();
++    for (const { at: _at, ...rest } of readGiven(this.transcriptPath()) ?? [])
++      last.set(rest.kind === "told" ? `told ${rest.section}` : rest.kind, JSON.stringify(rest));
++    this.standing = { path, last };
++    return this.standing;
++  }
++
++  private add(line: GivenLine): void {
++    this.tried(() => {
++      const path = givenPathOf(this.transcriptPath());
++      mkdirSync(dirname(path), { recursive: true });
++      appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: OWNER_ONLY });
++    });
++  }
++
++  private tried(write: () => void): void {
++    try {
++      write();
++    } catch (error) {
++      // i18n-exempt: a log line, not shown
++      this.note(`what the session was given was not kept: ${(error as NodeJS.ErrnoException).code ?? "failed"}`);
++    }
++  }
++}
++
++/** What a live session keeps of what it is given, and says of its context. */
++export type SessionGiven = {
++  told(told: readonly Told[]): void;
++  /** Kept once the client read the message with exactly this text. */
++  toldWhenRead(message: string, told: readonly Told[]): void;
++  /** The client's own count, kept too. Starts no client and no turn: undefined while none runs. */
++  usage(): Promise<ContextUsage | undefined>;
++};
+diff --git a/src/core/session/projectResources.ts b/src/core/session/projectResources.ts
+index 16ed5bff1eb737212147b87eb6bc82babff2970a..093ba7a33a8f4d5bc7726ee70978f8976d21a28b 100644
+--- a/src/core/session/projectResources.ts
++++ b/src/core/session/projectResources.ts
+@@ -1,5 +1,6 @@
+ import { readdirSync, readFileSync, statSync } from "node:fs";
+ import { join } from "node:path";
++import type { GivenPiece } from "./given";
+ import { hostResources } from "./hostResources";
+ 
+ /**
+@@ -23,7 +24,12 @@ export const PROJECT_INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
+ /** The folders a working copy keeps its skills in, the first one holding a name winning. */
+ export const PROJECT_SKILL_DIRS = [join(".claude", "skills"), join(".agents", "skills")] as const;
+ 
+-export type ProjectInstructions = { path: string; content: string };
++/** `pieces`: the parts `content` is made of, where more than one file is behind it. */
++export type ProjectInstructions = {
++  path: string;
++  content: string;
++  pieces?: readonly GivenPiece[];
++};
+ 
+ export function projectInstructions(cwd: string): ProjectInstructions | undefined {
+   const host = hostResources();
+diff --git a/src/core/session/session.ts b/src/core/session/session.ts
+index 3a2d9f8225ef4d9efde3e1b6adc1be5fa2217c72..6de758deaf3dfdb4c2c0fa40540a0c5924010906 100644
+--- a/src/core/session/session.ts
++++ b/src/core/session/session.ts
+@@ -9,6 +9,8 @@ import type { ToolObservation } from "@shared/toolCompletion";
+ import type { RunbookSkillFiles, ServedRunbook } from "../../shared/runbooks";
+ import type { ServedInstructions, ServedState } from "../orchestrator/seat";
+ import type { ModelRuntime } from "../pi/types";
++import type { GivenPiece } from "./given";
++import type { SessionGiven } from "./givenRecord";
+ import type { BoundTool, CrewmateToolDelegate } from "./tools";
+ 
+ /**
+@@ -270,7 +272,8 @@ export type SessionSpec = {
+   };
+   thinking: { level: ThinkingLevel | "off"; perTurn?: boolean; quick?: boolean };
+   /** The base prompt the role built, and the captain-owned text served after it. */
+-  instructions: { base: string; served?: ServedInstructions };
++  /** `pieces`: the parts `base` begins with, by where each came from; what follows them is the role's. */
++  instructions: { base: string; served?: ServedInstructions; pieces?: readonly GivenPiece[] };
+   /** Beyond the app's tools: nothing, or the backend's own coding set. */
+   builtins: "none" | "coding";
+   /**
+@@ -518,6 +521,8 @@ export type ModelSession = {
+   /** The request executing a tool on this attachment, where the backend can identify it. */
+   writingModel?(): WritingModel | undefined;
+   isStreaming(): boolean;
++  /** What it keeps of what it is given; absent where the backend keeps none. */
++  readonly givenKept?: SessionGiven;
+   subscribe(listener: (event: SessionEvent) => void): () => void;
+   /**
+    * The shell commands its agent asks for, read from the harness's own view
+diff --git a/src/core/tasks/briefReceipt.ts b/src/core/tasks/briefReceipt.ts
+index aac395dadee34be8247aa228766600bf5a6a5985..6e12c374523fd85960cf83ec857d171e8e36f7e9 100644
+--- a/src/core/tasks/briefReceipt.ts
++++ b/src/core/tasks/briefReceipt.ts
+@@ -1,6 +1,7 @@
+ import { createHash } from "node:crypto";
+ import { z } from "zod";
+-import type { BriefPart } from "../orchestrator/intentBrief";
++import { type BriefPart, briefPieces } from "../orchestrator/intentBrief";
++import { type GivenPiece, givenText } from "../session/given";
+ 
+ /**
+  * The `briefed` receipt (`TaskService.recordBrief`) pins the brief a
+@@ -46,8 +47,8 @@ export function compactBrief(parts: readonly BriefPart[]): { text: string; refs:
+   let text = "";
+   const refs: ReceiptRef[] = [];
+   for (const part of parts) {
+-    if (typeof part === "string") {
+-      text += part;
++    if (typeof part === "string" || "from" in part) {
++      text += typeof part === "string" ? part : part.text;
+       continue;
+     }
+     const stand = standIn(part.taskId, part.eventId);
+@@ -69,6 +70,36 @@ export function compactBrief(parts: readonly BriefPart[]): { text: string; refs:
+   return { text, refs };
+ }
+ 
++/** Where a part of the brief stands in the text served, and where it came from. */
++export type ReceiptPiece = { from: GivenPiece["from"]; at: number; length: number };
++
++/** The brief's parts by their places; undefined when it is one source's. */
++export function receiptPieces(
++  parts: readonly BriefPart[],
++): { sha256: string; pieces: ReceiptPiece[] } | undefined {
++  const pieces = briefPieces(parts);
++  if (pieces.every(({ from }) => from.kind === "brief")) return undefined;
++  let at = 0;
++  return {
++    sha256: reportHash(givenText(pieces)),
++    pieces: pieces.map(({ from, text }) => {
++      at += text.length;
++      return { from, at: at - text.length, length: text.length };
++    }),
++  };
++}
++
++/** The parts of a brief as it was served; whole when the receipt names none, or is of another text. */
++export function servedPieces(served: string, data: unknown): GivenPiece[] {
++  const given = (data as { given?: ReturnType<typeof receiptPieces> } | null | undefined)?.given;
++  if (!given || given.sha256 !== reportHash(served))
++    return [{ from: { kind: "brief" }, text: served }];
++  return given.pieces.map(({ from, at, length }) => ({
++    from,
++    text: served.slice(at, at + length),
++  }));
++}
++
+ /**
+  * The brief a receipt served, whole: each reference replaced by its
+  * report's text. A report no longer on the record leaves its stand-in,
+diff --git a/src/core/tasks/taskService.ts b/src/core/tasks/taskService.ts
+index 9bb2e381ab421c0bd799cbfc89a1f4462b0aa06f..8810ec434d3e9a8368fcbe17c1c970f2a8ac48f3 100644
+--- a/src/core/tasks/taskService.ts
++++ b/src/core/tasks/taskService.ts
+@@ -57,7 +57,7 @@ import {
+   type TaskSelectionInput,
+ } from "../storage/taskSelection";
+ import { isLean } from "./boardRecords";
+-import { compactBrief, expandBrief, reportHash } from "./briefReceipt";
++import { compactBrief, expandBrief, receiptPieces, reportHash } from "./briefReceipt";
+ import { admitUnderParent, type ContainerLoop, reopenHeldContainers } from "./containerParents";
+ import { CrewFilings, type FileFollowupInput, type FileFollowupResult } from "./crewFilings";
+ import { GateAllowances } from "./gateAllowances";
+@@ -852,10 +852,12 @@ export class TaskService {
+    */
+   recordBrief(id: string, brief: readonly BriefPart[], row?: number): void {
+     const { text, refs } = compactBrief(brief);
++    const given = receiptPieces(brief);
+     // The lane row that carries the brief - the first turn's leading row, as `Starts` mints it - so
+     // a turn knows it serves the brief by its rows alone.
+     const data = {
+       ...(refs.length > 0 ? { reports: refs } : {}),
++      ...(given ? { given } : {}),
+       ...(row !== undefined ? { row } : {}),
+     };
+     const run = this.writer.write(() => {
+@@ -873,6 +875,11 @@ export class TaskService {
+     run();
+   }
+ 
++  /** The newest receipt of the task's brief. */
++  briefReceipt(id: string): TaskEvent | undefined {
++    return this.writer.events.latestOfKind(id, "briefed");
++  }
++
+   /** The brief a `briefed` receipt served, each referenced report read back off the record. */
+   servedBrief(receipt: TaskEvent): string {
+     const reports = new Map<string, TaskEvent[]>();
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index 88efeab15b73899a14b2625965abfe20fa4cf2b7..8ed456f4967310279058e11487ba925676b445af 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -71,7 +71,7 @@ export function agentSessions({
+ }: Pick<
+   Services,
+   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
+->): EngineSessions {
++>): Omit<EngineSessions, "inside"> {
+   const tails = new TranscriptTails();
+   const built = new Map<string, CrewTranscript>();
+   const named = new Map<string, { generation: number; conversation: EngineConversation }>();
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index fcad4fdb8b52bc7add5ac39896e31ceecb3e50af..562b1eceb0cb55a565404c8899d6f54649345606 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -12,6 +12,7 @@ import { closedCards } from "./closedCards";
+ import { firstStart } from "./firstStart";
+ import { holdingNow } from "./holding";
+ import { crewHost } from "./host";
++import { insideSessions } from "./inside";
+ import { crewLimits, loginReplaced } from "./limits";
+ import { crewModels } from "./models";
+ import { raiseNote } from "./notes";
+@@ -112,6 +113,7 @@ export const startEngine: StartEngine = async ({
+     if (channel === "inf:models:changed") own.run(() => choice?.look());
+   });
+   const sessions = agentSessions(services);
++  const within = insideSessions(services);
+   const records = crewRecords(services);
+   const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
+   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
+@@ -126,6 +128,7 @@ export const startEngine: StartEngine = async ({
+     holding: () => own.run(() => holdingNow(core)),
+     sessions: {
+       all: () => own.run(() => sessions.all()),
++      inside: (lane, past) => own.run(() => within.of(lane, past)),
+       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
+       mate: {
+         present: () => own.run(() => sessions.mate.present()),
+diff --git a/src/crewHost/inside.test.ts b/src/crewHost/inside.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9626ec24990b24ed369a39124201f0c072b68ca
+--- /dev/null
++++ b/src/crewHost/inside.test.ts
+@@ -0,0 +1,111 @@
++import { mkdirSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { crewmateSessionsDir } from "@core/paths";
++import type { ContextUsage } from "@core/session/givenRecord";
++import { GivenRecord } from "@core/session/givenRecord";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import { describe, expect, it, vi } from "vitest";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { insideSessions } from "./inside";
++
++const MATE = "11111111-1111-4111-8111-111111111111";
++const ENDED = "22222222-2222-4222-8222-222222222222";
++const CREW = "33333333-3333-4333-8333-333333333333";
++const at = (minute: number) => Date.UTC(2026, 0, 1, 9, minute);
++
++const line = (session: string, minute: number, role: "user" | "assistant", content: unknown, usage?: object) =>
++  `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: new Date(at(minute)).toISOString(), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}`, model: "claude-opus-5-5", ...(usage ? { usage } : {}) } : {}) } })}\n`;
++const call = (id: string, name: string, input: object) => ({ type: "tool_use", id, name, input });
++const answer = (id: string, content: string, error = false) => ({
++  type: "tool_result",
++  tool_use_id: id,
++  content,
++  ...(error ? { is_error: true } : {}),
++});
++
++const USAGE: ContextUsage = { model: "opus", total: 5, max: 10, percentage: 50, categories: [], tools: [], calls: [], attachments: [] };
++
++function world() {
++  const dir = scratchDir("crew-inside-");
++  const paths = { firstmateClaudeDir: join(dir, "mate"), firstmateHomeDir: join(dir, "home"), crewmatesDir: join(dir, "crewmates") } as unknown as Parameters<typeof insideSessions>[0]["paths"];
++  const crewDir = crewmateSessionsDir(paths, "t-1");
++  mkdirSync(paths.firstmateClaudeDir, { recursive: true });
++  mkdirSync(crewDir, { recursive: true });
++  const mateFile = (id: string) => join(paths.firstmateClaudeDir, `${id}.jsonl`);
++  const contextUsage = vi.fn(async (): Promise<ContextUsage | undefined> => undefined);
++  const contextUsageOf = vi.fn(async (_id: string): Promise<ContextUsage | undefined> => undefined);
++  const { of } = insideSessions({
++    paths,
++    tasks: { get: (id: string) => (id === "t-1" ? { id, sessionFile: CREW, worktreeDir: "/copy" } : undefined) },
++    repos: { list: () => [{ id: "r-1", name: "QuizLab", path: "/ws/QuizLab" }] },
++    firstmate: { sessionFile: () => mateFile(MATE), contextUsage },
++    supervisor: { contextUsageOf },
++  } as unknown as Parameters<typeof insideSessions>[0]);
++  const given = (file: string) => new GivenRecord(() => file, () => at(0), () => {});
++  return { of, mateFile, crewFile: join(crewDir, `${CREW}.jsonl`), contextUsage, contextUsageOf, given };
++}
++
++describe("what is inside an agent's session", () => {
++  it("is what a crewmate was given, the count of now, and the files it read", async () => {
++    const { of, crewFile, contextUsageOf, given } = world();
++    given(crewFile).opening(true, [{ from: { kind: "role" }, text: "Work." }]);
++    given(crewFile).tools([{ name: "report", description: "Report.", way: "command" }]);
++    writeFileSync(
++      crewFile,
++      line(CREW, 1, "user", "Do it") +
++        line(CREW, 2, "assistant", [
++          call("a", "Read", { file_path: "/copy/a.ts" }),
++          call("b", "Read", { file_path: "b.ts" }),
++          call("c", "Read", { file_path: "/copy/gone.ts" }),
++          call("d", "Bash", { command: "cat /copy/d.ts" }),
++        ]) +
++        line(CREW, 3, "user", [answer("a", "1"), answer("b", "2"), answer("c", "no such file", true), answer("d", "3")]) +
++        line(CREW, 4, "assistant", [call("e", "Read", { file_path: "/copy/a.ts" })], {
++          input_tokens: 10,
++          cache_read_input_tokens: 200,
++          cache_creation_input_tokens: 3000,
++          output_tokens: 40000,
++        }) +
++        line(CREW, 5, "user", [answer("e", "1")]),
++    );
++    contextUsageOf.mockResolvedValue(USAGE);
++    expect(await of("t-1")).toMatchObject({
++      session: CREW,
++      opening: { at: at(0), preset: true, pieces: [{ text: "Work." }] },
++      tools: [{ name: "report" }],
++      usage: { ...USAGE, live: true },
++      full: { tokens: 43210, at: at(4) },
++      reads: [
++        { path: "/copy/a.ts", times: 2, at: at(4) },
++        { path: "/copy/b.ts", times: 1, at: at(2) },
++      ],
++    });
++    expect(contextUsageOf).toHaveBeenCalledWith("t-1");
++  });
++
++  it("is the last count of one that does not run, and nothing of one that kept nothing", async () => {
++    const { of, mateFile, given } = world();
++    given(mateFile(MATE)).usage(USAGE);
++    writeFileSync(mateFile(MATE), line(MATE, 1, "user", "Hello"));
++    expect(await of(FIRSTMATE_SESSION_ID)).toMatchObject({ usage: { at: at(0), live: false }, full: null, opening: null, told: [] });
++    expect(await of("t-none")).toBeUndefined();
++  });
++
++  it("names the files a first mate read in its projects, as a command or a tool, and asks nothing of an ended one", async () => {
++    const { of, mateFile, contextUsage } = world();
++    const head = (path: string) => `project: QuizLab\npath: ${path}\nlines: 1-2 of 2\n1\tone\n2\ttwo`;
++    writeFileSync(
++      mateFile(ENDED),
++      line(ENDED, 1, "user", "Look") +
++        line(ENDED, 2, "assistant", [
++          call("a", "mcp__crew__app_command", { command: "pomade-crew-project read --project QuizLab --path README.md" }),
++          call("b", "mcp__crew__read_project_file", { project: "r-1", path: "src/a.ts" }),
++          call("c", "mcp__crew__app_command", { command: "pomade-crew-project search --project QuizLab --names *.md" }),
++        ]) +
++        line(ENDED, 3, "user", [answer("a", head("README.md")), answer("b", head("src/a.ts")), answer("c", head("no.md"))]),
++    );
++    const inside = await of(FIRSTMATE_SESSION_ID, ENDED);
++    expect(inside?.reads.map(({ path }) => path)).toEqual(["/ws/QuizLab/README.md", "/ws/QuizLab/src/a.ts"]);
++    expect(contextUsage).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/crewHost/inside.ts b/src/crewHost/inside.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d6b7c76ea
+--- /dev/null
++++ b/src/crewHost/inside.ts
+@@ -0,0 +1,184 @@
++import { isAbsolute, join } from "node:path";
++import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
++import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
++import type { Core } from "@core/index";
++import { crewmateSessionsDir } from "@core/paths";
++import { READ_PROJECT_FILE_TOOL } from "@core/pi/projectReadTools";
++import { type GivenLine, readGiven } from "@core/session/givenRecord";
++import { conversationOf } from "@core/storage/taskSessionStore";
++import { readSession } from "@core/storage/sessionReader";
++import { crewSessionFiles } from "@core/tasks/crewTranscript";
++import { FIRSTMATE_SESSION_ID } from "@shared/observe";
++import { userTextOf } from "@shared/servedFrame";
++import { decode } from "@toon-format/toon";
++import type { EngineInside, EngineRead } from "../../../src/engine/contract";
++
++type Services = Core["services"];
++type Entry = Record<string, unknown>;
++
++/** The client's tool that reads a file, and the first mate's read as a command. */
++const READ_TOOL = "Read";
++const READ_COMMAND = "pomade-crew-project read";
++/** The first lines of what the first mate's read answers name the project and the file. */
++const ANSWER_HEAD_LINES = 3;
++
++const kindOf = <Kind extends GivenLine["kind"]>(lines: readonly GivenLine[], kind: Kind) =>
++  lines.filter((line): line is Extract<GivenLine, { kind: Kind }> => line.kind === kind);
++
++const fieldsOf = (value: unknown): Entry =>
++  value !== null && typeof value === "object" ? (value as Entry) : {};
++
++function timeOf(entry: Entry): number {
++  const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : entry.timestamp;
++  return typeof at === "number" && Number.isFinite(at) ? at : 0;
++}
++
++/** The files an agent read with its reading tool, the first read first; one it was refused is none. */
++export function filesRead(
++  entries: readonly Entry[],
++  cwd: string,
++  folderOf: (project: string) => string | undefined,
++): EngineRead[] {
++  const asked = new Map<string, { at: number; path?: string }>();
++  const read = new Map<string, EngineRead>();
++  for (const entry of entries) {
++    const message = fieldsOf(entry.message);
++    if (message.role === "assistant" && Array.isArray(message.content)) {
++      for (const part of message.content.map(fieldsOf)) {
++        if (part.type !== "toolCall" || typeof part.id !== "string") continue;
++        const args = fieldsOf(part.arguments);
++        if (part.name === READ_TOOL && typeof args.file_path === "string")
++          asked.set(part.id, { at: timeOf(entry), path: args.file_path });
++        else if (
++          part.name === READ_PROJECT_FILE_TOOL ||
++          Object.values(args).some(
++            (value) => typeof value === "string" && value.trimStart().startsWith(READ_COMMAND),
++          )
++        )
++          asked.set(part.id, { at: timeOf(entry) });
++      }
++    }
++    if (message.role !== "toolResult" || typeof message.toolCallId !== "string") continue;
++    const call = asked.get(message.toolCallId);
++    if (!call || message.isError === true) continue;
++    const found = call.path ?? answered(userTextOf(message.content), folderOf);
++    if (found === undefined) continue;
++    const path = isAbsolute(found) ? found : join(cwd, found);
++    const before = read.get(path);
++    read.set(path, { path, times: (before?.times ?? 0) + 1, at: call.at || (before?.at ?? 0) });
++  }
++  return [...read.values()];
++}
++
++function answered(
++  text: string,
++  folderOf: (project: string) => string | undefined,
++): string | undefined {
++  try {
++    const head = fieldsOf(decode(text.split("\n").slice(0, ANSWER_HEAD_LINES).join("\n")));
++    const folder = typeof head.project === "string" ? folderOf(head.project) : undefined;
++    return folder !== undefined && typeof head.path === "string" ? join(folder, head.path) : undefined;
++  } catch {
++    return undefined;
++  }
++}
++
++/** What the last answer's request held, by the provider's own count. */
++function lastFull(entries: readonly Entry[]): EngineInside["full"] {
++  for (const entry of [...entries].reverse()) {
++    const message = fieldsOf(entry.message);
++    if (message.role !== "assistant") continue;
++    const usage = fieldsOf(message.usage);
++    const count = (...names: string[]): number =>
++      names.reduce((sum, name) => sum + (typeof usage[name] === "number" ? usage[name] : 0), 0);
++    const tokens = count("input", "cacheRead", "cacheWrite", "output");
++    if (tokens > 0) return { tokens, at: timeOf(entry) };
++  }
++  return null;
++}
++
++/** What an agent's session was given and holds, for whoever looks into it. It starts no client and no turn. */
++export function insideSessions({
++  paths,
++  tasks,
++  repos,
++  firstmate,
++  supervisor,
++}: Pick<Services, "paths" | "tasks" | "repos" | "firstmate" | "supervisor">) {
++  const folderOf = (project: string) =>
++    repos.list().find((repo) => repo.name === project || repo.id === project)?.path;
++
++  /** The session asked for: its record, and its transcript, which the client may have further along. */
++  const filesOf = (
++    lane: string,
++    past: string | undefined,
++  ): { record: string; transcript: string } | undefined => {
++    if (lane === FIRSTMATE_SESSION_ID) {
++      const now = firstmate.sessionFile();
++      const id = past ?? (now ? conversationOf(now) : undefined);
++      if (id === undefined) return undefined;
++      const record = join(paths.firstmateClaudeDir, `${id}.jsonl`);
++      const transcript = seatSessionFiles(paths.firstmateClaudeDir, 0, (each) =>
++        newestClientTranscript(defaultClaudeConfigDir(), paths.firstmateHomeDir, each),
++      ).find((file) => conversationOf(file) === id);
++      if (transcript === undefined && past !== undefined) return undefined;
++      return { record, transcript: transcript ?? record };
++    }
++    const task = tasks.get(lane);
++    if (!task) return undefined;
++    const dir = crewmateSessionsDir(paths, lane);
++    const kept = task.sessionFile ?? crewSessionFiles(dir, null).at(-1);
++    if (!kept) return undefined;
++    const id = conversationOf(kept);
++    const record = join(dir, `${id}.jsonl`);
++    const client =
++      task.worktreeDir &&
++      newestClientTranscript(defaultClaudeConfigDir(), task.worktreeDir, id);
++    return { record, transcript: client || record };
++  };
++
++  return {
++    async of(lane: string, past?: string): Promise<EngineInside | undefined> {
++      const files = filesOf(lane, past);
++      if (files === undefined) return undefined;
++      const mate = lane === FIRSTMATE_SESSION_ID;
++      const usage =
++        past !== undefined
++          ? undefined
++          : await (mate ? firstmate.contextUsage() : supervisor.contextUsageOf(lane));
++      const lines = readGiven(files.record) ?? [];
++      const opening = kindOf(lines, "opening").at(-1);
++      const client = kindOf(lines, "client").at(-1);
++      const kept = kindOf(lines, "usage").at(-1);
++      let entries: readonly Entry[] = [];
++      try {
++        entries = readSession(files.transcript).entries as readonly Entry[];
++      } catch {
++        // It has said nothing yet.
++      }
++      const cwd = mate ? paths.firstmateHomeDir : (tasks.get(lane)?.worktreeDir ?? "");
++      return {
++        session: conversationOf(files.record),
++        folder: mate ? null : (tasks.get(lane)?.worktreeDir ?? null),
++        opening: opening
++          ? { at: opening.at, preset: opening.preset, pieces: opening.pieces }
++          : null,
++        told: kindOf(lines, "told").map(({ at, section, pieces, without }) => ({
++          at,
++          section,
++          pieces,
++          ...(without ? { without } : {}),
++        })),
++        tools: kindOf(lines, "tools").at(-1)?.tools ?? null,
++        client: client ? { tools: client.tools, skills: client.skills } : null,
++        usage: usage
++          ? { at: Date.now(), live: true, ...usage }
++          : kept
++            ? { at: kept.at, live: false, ...kept.usage }
++            : null,
++        full: lastFull(entries),
++        reads: filesRead(entries, cwd, folderOf),
++      };
++    },
++  };
++}
+diff --git a/src/crewHost/process.ts b/src/crewHost/process.ts
+index d8434dcec1c506ec4a416478ef13dcf16fe4c137..08667a629c0d65e2053e7d010bb7a52342fddd1c 100644
+--- a/src/crewHost/process.ts
++++ b/src/crewHost/process.ts
+@@ -1,18 +1,23 @@
+ import { join } from "node:path";
+ import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import { givenText } from "@core/session/given";
+ import { nameHostResources } from "@core/session/hostResources";
++import type { EngineStart } from "../../../src/engine/contract";
+ 
+ /** What is set once for the process, whatever number of cores runs in it. */
+ export function readyProcess(
+   claudeFolder: string,
+-  instructions?: (cwd: string) => string | undefined,
++  instructions?: EngineStart["instructions"],
+ ): void {
+   nameHostClaudeFolder(claudeFolder);
+   if (instructions)
+     nameHostResources({
+       instructions: (cwd) => {
+         const content = instructions(cwd);
+-        return content === undefined ? undefined : { path: cwd, content };
++        if (content === undefined) return undefined;
++        return typeof content === "string"
++          ? { path: cwd, content }
++          : { path: cwd, content: givenText(content), pieces: content };
+       },
+       skillRoots: [join(claudeFolder, "skills")],
+     });
+diff --git a/vitest.config.ts b/vitest.config.ts
+index 5c264247aca12403861377bba6e6160b1abb4d5e..469fbd629eebfc207e722595649c9b44f8470c46 100644
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -106,6 +106,7 @@ const isolatedUnit = [
+   "src/core/claude/claudeFolderMove.test.ts",
+   // Importing the Claude SDK writes a process environment variable.
+   "src/core/claude/claudeFileEvents.test.ts",
++  "src/core/claude/claudeGiven.test.ts",
+   "src/core/claude/claudeIdleReattach.test.ts",
+   "src/core/claude/claudeModelCatalog.test.ts",
+   // Importing the Claude SDK writes a process environment variable.

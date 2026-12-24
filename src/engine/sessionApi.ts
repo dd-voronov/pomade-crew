@@ -9,6 +9,8 @@ export const SESSION_METHODS = {
   read: "sessions.read",
   /** `SessionEarlierRequest` → `SessionEarlier`: the lines before those the caller holds, as many as go in one answer. */
   earlier: "sessions.earlier",
+  /** `SessionKey` → `InsideAnswer`: what its agent was given and holds. Starts no turn. */
+  inside: "sessions.inside",
   /** `SessionPartRequest` → `SessionResult | null`: what a call answered, whole. */
   result: "sessions.result",
   /** `SessionPartRequest` → `SessionPicture | null`: a picture a call answered with, or one the Owner sent. */

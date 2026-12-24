@@ -116,8 +116,8 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
-| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`; `sessionApi.ts` for the session view) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
+| `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`; `sessionApi.ts` and `insideApi.ts` for the session view; `toolWords.ts`, what each tool is for) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`, `inside.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -385,6 +385,26 @@ minute; the page also reads each second while a turn runs. The first mate's sess
 The Owner's words go straight to the agent. Files go before them in parts of 3 MB (`sessions.file`), since a connection takes no
 message of 25 MB; the backend holds them in memory until their words come, ten minutes at most.
 
+**What is inside a session** (`Inside.tsx`, `DocumentText.tsx`; `sessions.inside`, `src/backend/engine/inside.ts`): the context,
+the instructions with the source of each part, the tools and the files read. The view reads it when it opens and at Refresh.
+
+- **The parts are kept where they are joined.** Crew gives the engine its texts as parts that name their source
+  (`EngineGiven` in `contract.ts`), the engine adds its own (`engine/src/core/session/given.ts`, patch `H83`), and checks that
+  they are the text it hands to Claude; were they not, the text would stand as one. Nothing looks for a source in a finished text.
+- **What was given stays with the session**, as `<session>.given.ndjson` beside the engine's copy of its transcript, for the Owner's
+  account alone (mode 0600), and goes with that folder. It holds what the conversation opened with, its tools, what messages told
+  it (`GROUP.md`, the directions, the brief, the first mate's facts) and Claude Code's last count. A part of the first mate's facts
+  that names an account or an e-mail address is left out and named. A conversation from before has no such file, and the view says so.
+- **The numbers are Claude Code's** (`getContextUsage`), asked only for a client that runs. The question starts no turn. The client
+  has Anthropic count tokens, which costs nothing, and keeps the counts: milliseconds after the first time. Refused, the installed
+  Claude Code (2.1.357) estimates by itself; the older one of the pinned SDK (2.1.234), which the round trips run,
+  counts by some twenty requests for an answer of one token. A count without instructions is none. Without a client the last count
+  stands, with its time. What the `Read` tool
+  answered counts as files, and is taken off the messages.
+- **What Claude Code keeps to itself** is named: its instructions for coding, with their size and the opening's together, since it gives
+  no other; its notes in messages, each with its size; its own tools and skills.
+- A file is held against what stands in it now, as Crew would give it; `GROUP.md` with its cut.
+
 `windowedRows.ts` and parts of `heldLines.ts` and `SessionLine.tsx` are Infinitary's, under the licence beside them.
 
 ### Its projects
@@ -616,7 +636,9 @@ which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. One runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
+it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. Two more run
+only by name. `files` takes one change to a merge and holds the files Crew writes, and what is inside each session, against what
+the engine did and Claude was sent. `work --workspace <folder>` has crewmates write files for five minutes in a workspace
 that a development Pomade has open, to see what Pomade's search, local history and main process make of it.
 
 `npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills

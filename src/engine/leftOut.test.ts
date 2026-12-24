@@ -10,6 +10,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 import { LEFT_OUT } from "./leftOut.ts";
+import { TOOL_WORDS } from "./toolWords.ts";
 
 const engine = fileURLToPath(new URL("../../engine/", import.meta.url));
 
@@ -102,6 +103,8 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
   expect(listed(tools)).toEqual(has(LEFT_OUT.tools, all));
   const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox"].includes(name));
   expect(listed(commands)).toEqual(has(LEFT_OUT.commands, launchers));
+  // What the Owner reads of a tool in the "Inside" view is what this page says of it.
+  expect(TOOL_WORDS).toEqual(Object.fromEntries([...page.matchAll(/^\| `([\w-]+)` \| [^|]+ \| (.+?) \|$/gm)].map(([, name = "", words = ""]) => [name, words.replaceAll("`", "")])));
 });
 
 it("every reason and every name of the list is the engine's own", () => {

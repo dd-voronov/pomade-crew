@@ -23,7 +23,7 @@ export type SessionFiles = {
   part: (part: Pick<SessionFilePartRequest, "id" | "at" | "data">) => void;
   /**
    * The files as the engine takes them. They stay until `drop`, for a send that was refused. `mate`: they are for the
-   * first mate, which can open none, so a text goes with its words.
+   * first mate, which can open none attached, so a text goes with its words.
    */
   of: (files: readonly SessionFile[], mate?: boolean) => EngineFiles;
   drop: (files: readonly SessionFile[]) => void;

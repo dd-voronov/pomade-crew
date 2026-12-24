@@ -173,7 +173,9 @@ const writeSettings = (window: CrewSettings, text: string): void => {
   writeFileSync(settingsFile(window), text);
 };
 
-for (const [size, width, height] of [["wide", 1100, 900], ["narrow", 374, 900]] as const)
+/** The strip and the panel beside the tab. */
+const AROUND = 284;
+for (const [size, width, height] of [["wide", 1100, 900], ["narrow", AROUND + 374, 900]] as const)
   test(`one switch says whether the crew reads the general instructions, ${size}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await withCrewSettings(
@@ -207,7 +209,7 @@ for (const [size, width, height] of [["wide", 1100, 900], ["narrow", 374, 900]] 
     );
   });
 
-for (const [size, width] of [["wide", 1100], ["narrow", 374]] as const)
+for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
   test(`the crew in Pomade's terminals has no switch for the general instructions, ${size}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1200 });
     await withCrewSettings(

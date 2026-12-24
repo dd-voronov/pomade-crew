@@ -43,14 +43,14 @@ index 0000000000000000000000000000000000000000..b514cd98d66d157b90a6cfa972cb94ff
 +  });
 +});
 diff --git a/src/core/composerTurn.ts b/src/core/composerTurn.ts
-index 85a81fcec99e0f3555db83dd67c21a94f28d64bd..1c87eb55932cb34228f66ead1d00e9cfe54c9a25 100644
+index 85a81fcec99e0f3555db83dd67c21a94f28d64bd..87ca24defa2eab012122b1db0a6f4a24a7f78e2d 100644
 --- a/src/core/composerTurn.ts
 +++ b/src/core/composerTurn.ts
 @@ -3,14 +3,19 @@ import type { InvokeRequest } from "@shared/ipc";
  import { type FileReferenceComputer, keepFiles } from "./attachments";
  import { type MessageFile, withKeptFiles, withPastedFiles } from "./overflow";
  
-+/** A text file up to this long reaches the first mate whole, which can open none by itself. */
++/** A text file up to this long reaches the first mate whole, which can open no attached file. */
 +export const WHOLE_FILE_CHARS = 24_000;
 +
  /** The view's actual new input, before attachment decoration; internal replays do not use this boundary. */

@@ -3,7 +3,7 @@ import type { InvokeRequest } from "@shared/ipc";
 import { type FileReferenceComputer, keepFiles } from "./attachments";
 import { type MessageFile, withKeptFiles, withPastedFiles } from "./overflow";
 
-/** A text file up to this long reaches the first mate whole, which can open none by itself. */
+/** A text file up to this long reaches the first mate whole, which can open no attached file. */
 export const WHOLE_FILE_CHARS = 24_000;
 
 /** The view's actual new input, before attachment decoration; internal replays do not use this boundary. */

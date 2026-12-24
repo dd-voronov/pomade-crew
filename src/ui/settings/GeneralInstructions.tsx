@@ -16,11 +16,11 @@ export function GeneralInstructions({ on, failed, onTurn }: { on: boolean; faile
       <p className={crew.hint}>For the first mates and crewmates of all groups.</p>
       <div className={crew.block}>
         <div className={styles.book}>
-          <div id={about}>
+          <div id={about} className={styles.paragraphs}>
             <b>{NAME}</b>
-            <p className={styles.about}>The workspace’s CLAUDE.md with all it imports, and the CLAUDE.md of folders above a project.</p>
-            <p className={styles.about}>Off, the crew reads only your directions, GROUP.md, runbooks and Agents/Crew-agent/CLAUDE.md with its imports. A crewmate also reads its project’s CLAUDE.md.</p>
-            <p className={styles.about}>Crewmates that start after a change follow it. A first mate is told at its next turn, but the old text stays in its conversation until that is summed up or you press Start fresh.</p>
+            <p className={styles.about}>The workspace’s CLAUDE.md with all it imports, and any CLAUDE.md in a folder above the project.</p>
+            <p className={styles.about}>Off leaves them out. What stays: Agents/Crew-agent/CLAUDE.md with its imports, GROUP.md, your directions, runbooks, and for a crewmate its project’s CLAUDE.md.</p>
+            <p className={styles.about}>Crewmates that start after a change follow it. A first mate is told at its next turn, but the old text leaves its conversation only when that is summed up, or with Start fresh.</p>
             {failed !== undefined && (
               <p role="alert" className={`${styles.about} ${styles.bad}`}>
                 It was not turned {on ? "off" : "on"}: {failed}

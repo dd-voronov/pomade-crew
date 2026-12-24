@@ -144,7 +144,9 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | anything else: another value, no key, no file, a damaged file | as `"terminals"`, and says why in its log |
 
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
-Crew's settings write `sessions` ([the switch](modules/crew-switch.md)) and leave every other key as it is; the Owner writes the rest by hand.
+`generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
+without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
+Crew's settings write `sessions` ([the switch](modules/crew-switch.md)) and `generalInstructions`, and leave every other key as it is; the Owner writes the rest by hand.
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
 watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
@@ -383,7 +385,8 @@ minute; the page also reads each second while a turn runs. The first mate's sess
 `src/crewHost/agentSessions.ts` in the engine (patch `H80`), since no request of the engine's gives them.
 
 The Owner's words go straight to the agent. Files go before them in parts of 3 MB (`sessions.file`), since a connection takes no
-message of 25 MB; the backend holds them in memory until their words come, ten minutes at most.
+message of 25 MB; the backend holds them in memory until their words come, ten minutes at most. The first mate can open no attached file, so up
+to four text files stand in its message whole, each up to 24,000 characters (patch `H84`); a crewmate gets every file as a file.
 
 **What is inside a session** (`Inside.tsx`, `DocumentText.tsx`; `sessions.inside`, `src/backend/engine/inside.ts`): the context,
 the instructions with the source of each part, the tools and the files read. The view reads it when it opens and at Refresh.
@@ -522,7 +525,13 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
 - **Instructions** (`instructions.ts`; patch `H04`): the `CLAUDE.md` of the crew's folder, of the workspace, of the folders on
   the way and of the project, in this order, with their `@imports` to four hops and none from code; `AGENTS.md` where a
   folder has only that. A crewmate has them in its session, the first mate has the first two as `crew_instructions` in
-  its context. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
+  its context. With `generalInstructions` off only two are read: that of the crew's folder with all it imports, and for a
+  crewmate that of the project, with what it imports from inside the project. Inside is by where a file really lies, links
+  followed, in the working copy or in the project's own folder; where the workspace is the project, that is all of the workspace.
+  The parts name the files left out (`keptOut`), and Inside lists them. A crewmate has what held at the start of its
+  conversation; a first mate is given the changed section with its next turn, which says that the workspace's hold no more, while
+  the earlier text stays in the conversation until a fold or Start fresh. `instructions.read` and `instructions.set` serve the
+  switch, and `instructions.changed` tells the screens and carries nothing. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
   those of `Agents/Crew-agent/settings.json` (patch `H05`).
 - **Models** (`models.ts`; patch `H07`): the table of Settings, and a row for the first mates (`firstMateModel` in Crew's state)
   that follows Hard until it is saved. Before a start Crew asks the Agents app: that app has no agent for the crew's folder, so
@@ -544,7 +553,7 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
 The settings learn from `engine.state` whose sessions the crew works in (`src/ui/core/useSessions.ts`): only the backend with
 engines answers it. Then they have two pages. General has the crew's sign-in in place of the agents for crewmates, and the
 first mates' row above the levels; the limits beside the models are those of the agents on the crew's account, found
-by its e-mail as before a start. Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
+by its e-mail as before a start, and the switch of the general instructions (`GeneralInstructions.tsx`). Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
 
 ### Landing
 
@@ -636,9 +645,10 @@ which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. Two more run
+it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. Three more run
 only by name. `files` takes one change to a merge and holds the files Crew writes, and what is inside each session, against what
-the engine did and Claude was sent. `work --workspace <folder>` has crewmates write files for five minutes in a workspace
+the engine did and Claude was sent. `general` holds all that Claude was sent with the general instructions off and on again, and has a
+first mate make a direction from a text it is handed. `work --workspace <folder>` has crewmates write files for five minutes in a workspace
 that a development Pomade has open, to see what Pomade's search, local history and main process make of it.
 
 `npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills

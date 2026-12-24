@@ -4,7 +4,7 @@
 import { expect, type Locator, type Page, test as base, type TestInfo } from "@playwright/test";
 import { connect } from "pomade-kit/sdk";
 
-import type { InsideAnswer, InsidePart } from "../src/engine/insideApi";
+import type { InsideAnswer, InsideKeptOut, InsidePart } from "../src/engine/insideApi";
 import { type MateStage, withMateStage } from "./support/mateStage";
 import { openOver } from "./support/popupLayer";
 import { atWork, insideOf, type SessionStand, sessionStand, VIEW } from "./support/session";
@@ -21,6 +21,9 @@ const test = base.extend<{ session: SessionStand; open: Open }>({
       await use({ stage, page, view, inside: view.getByRole("region", { name: "Inside", exact: true }), enter });
     }),
 });
+
+const keptOut = (path: string, from: string): InsideKeptOut => ({ file: { path, projectId: "__workspace__", shown: path, gone: false }, from });
+const NOT_GIVEN = "not given: your general instructions were off in Crew’s settings";
 
 /** No text or button of it reaches past its edge, and the page only scrolls down. */
 async function fits(inside: Locator): Promise<void> {
@@ -86,7 +89,7 @@ test("stands in 374 px: long lines, a very long part, a wide table", async ({ op
   const usual = insideOf();
   const [role, agents, , ...others] = usual.opening.parts;
   const file: InsidePart = { kind: "file", from: "the workspace’s, for every agent in it", before: "", after: "", title: `${"a-very-long-folder/".repeat(7)}CLAUDE.md`, text: long };
-  session.inside = { ...usual, opening: { ...usual.opening, parts: [role, agents, file, ...others].filter((part) => part !== undefined) } };
+  session.inside = { ...usual, opening: { ...usual.opening, parts: [role, agents, file, ...others].filter((part) => part !== undefined), keptOut: [keptOut("CLAUDE.md", "the workspace’s, for every agent in it"), keptOut(`${"a-very-long-folder/".repeat(6)}me.md`, "imported by CLAUDE.md")] } };
   const app = await connect({ transport: stage.fake.createTransport({ surface: "tab" }) });
   // eslint-disable-next-line playwright/no-conditional-in-test -- narrows the type; a refused connection is a broken harness
   if (app.status !== "connected") throw new Error(app.status);
@@ -102,6 +105,9 @@ test("stands in 374 px: long lines, a very long part, a wide table", async ({ op
   await expect(inside.getByRole("region", { name: "Context" })).toBeVisible();
   await fits(inside);
   await shoot(inside, info, "narrow");
+  await expect(inside.getByText(`imported by CLAUDE.md · ${NOT_GIVEN}`)).toBeVisible();
+  await inside.getByText(NOT_GIVEN).last().scrollIntoViewIfNeeded();
+  await shoot(inside, info, "narrow-kept-out");
   await inside.getByRole("button", { name: /a-very-long-folder/ }).click();
   await fits(inside);
   await inside.getByRole("button", { name: /a-very-long-folder/ }).scrollIntoViewIfNeeded();
@@ -144,7 +150,7 @@ test("a conversation that ended shows what was known last; one from before says 
 test("a past conversation of the first mate: what it was told in messages, what was taken back, and what Crew keeps no copy of", async ({ open, session }, info) => {
   const { inside, enter, stage, view } = open;
   const usual = insideOf();
-  const [role, agents, workspace, me] = usual.opening.parts;
+  const [role, agents] = usual.opening.parts;
   const told = usual.opening.at + 60_000;
   const state: InsidePart = { kind: "state", title: "The group as it stood", from: "Crew: tasks, cards and crewmates at that moment", before: "", text: `tasks[1]{key,title}:\n  QUIZ-3,${"A long title of a task ".repeat(12)}`, after: "" };
   session.answer = { standing: "closed", since: null, title: "", project: null };
@@ -153,7 +159,7 @@ test("a past conversation of the first mate: what it was told in messages, what 
     context: { ...usual.context, live: false },
     opening: { ...usual.opening, parts: [role].flatMap((part) => (part ? [{ ...part, title: "What a first mate does" }] : [])) },
     told: [
-      { section: "crew_instructions", at: told, replaces: 0, keptOut: [], without: [], parts: [agents, workspace, me].filter((part) => part !== undefined) },
+      { section: "crew_instructions", at: told, replaces: 0, keptOut: [keptOut("CLAUDE.md", "the workspace’s, for every agent in it"), keptOut("Knowledge/_rules/me.md", "imported by CLAUDE.md")], without: [], parts: [agents].filter((part) => part !== undefined) },
       { section: "group_document", at: told, replaces: 1, keptOut: [], without: [], parts: [] },
       { section: "state", at: told, replaces: 4, keptOut: [], without: ["quota"], parts: [state] },
     ],
@@ -165,6 +171,10 @@ test("a past conversation of the first mate: what it was told in messages, what 
   await expect(inside.getByRole("heading", { name: "Inside this first mate" })).toBeVisible();
   expect(session.asked.at(-1)).toMatchObject({ method: "sessions.inside", params: { lane: "firstmate", past: "c-1" } });
   const parts = inside.getByRole("region", { name: "Instructions" });
+  await expect(parts).toContainText(`CLAUDE.mdthe workspace’s, for every agent in it · ${NOT_GIVEN}`);
+  await expect(parts).toContainText(`Knowledge/_rules/me.mdimported by CLAUDE.md · ${NOT_GIVEN}`);
+  await expect(parts.getByRole("button", { name: /me\.md/ })).toHaveCount(0);
+  await shoot(inside, info, "first-mate-kept-out");
   await expect(parts).toContainText("GROUP.mdtaken back");
   await expect(parts).toContainText("in place of 4 earlier ones · Crew keeps no copy of: quota");
   await parts.getByRole("button", { name: /The group as it stood/ }).click();

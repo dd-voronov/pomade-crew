@@ -253,7 +253,7 @@ const KeptOut = ({ files }: { files: readonly InsideKeptOut[] }): ReactNode =>
     <div key={path} className={styles.still}>
       <span className={styles.what}>
         <b>{shown}</b>
-        <span className={styles.from}>{from}; not given, as general instructions are off in Crew’s settings</span>
+        <span className={styles.from}>{from} · not given: your general instructions were off in Crew’s settings</span>
       </span>
     </div>
   ));

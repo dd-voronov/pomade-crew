@@ -252,10 +252,10 @@ describe("a decision saved today keeps each model's levels and outcome (INF-1173
   });
 
   it("counts the offered models a fix's level could never reach", () => {
-    const { why } = routed(MODEL_WHY_RECORDS.fixOneHard);
+    const { why } = routed(MODEL_WHY_RECORDS.fixOneNormal);
     expect(why).toMatchObject({
       kind: { used: true, word: "Fix" },
-      model: "The only model at Hard that could take it",
+      model: "The only model at Normal that could take it",
       others: [],
       unplaced: 4,
     });

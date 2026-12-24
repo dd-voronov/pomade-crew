@@ -1257,7 +1257,7 @@ describe("parent tasks with planned children", () => {
     await tick();
     const shape = decideCalls.at(-1)?.shape as WorkShape;
     expect(shape).toMatchObject({ kind: "implement", basis: planKey, basis_verified: false });
-    expect(tierFor(shape)).toMatchObject({ rule: "R3", bucket: "high" });
+    expect(tierFor(shape)).toMatchObject({ rule: "R3", bucket: "medium" });
     const started = tasks.get(implement.id);
     expect(started && tasks.graph.basisOf(started)).toEqual({ ref: planKey, verified: false });
     expect(builder.promptCalls[0] ?? "").not.toContain("grounded in");

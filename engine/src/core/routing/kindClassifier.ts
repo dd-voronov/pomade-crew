@@ -50,7 +50,7 @@ export type KindVerdict = {
    * field one implementation fakes and the other fills is exactly the kind
    * later code learns to trust. A native model's certainty decides, inside
    * that implementation, whether the answer becomes the abstention - which
-   * `resolveKind` then routes high like any other abstention.
+   * `resolveKind` then takes like any other abstention.
    */
   detail?: string;
 };

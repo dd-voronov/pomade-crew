@@ -275,6 +275,8 @@ export async function approved(
     kind?: "github" | "gitlab";
     referenced?: boolean;
     internalStep?: boolean;
+    /** The level the first mate names for the builder's task. */
+    intelligence?: "low" | "medium" | "high";
     /** Serve the bundled runbooks, so a care edit's notice carries the guidance it selects. */
     guidance?: boolean;
     /** Run the app's own check watch, so the shared tick reads the pull request as the app does. */
@@ -448,7 +450,10 @@ export async function approved(
           title: "Ship the meter",
           intent: intentOf("Ship the meter fix"),
           repoId: repo.id,
-          ...(where.internalStep ? { shape: { internal_step: true } } : {}),
+          shape: {
+            ...(where.internalStep ? { internal_step: true } : {}),
+            ...(where.intelligence ? { intelligence: where.intelligence } : {}),
+          },
         })
       ).taskId;
   await tick();

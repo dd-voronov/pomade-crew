@@ -65,6 +65,7 @@ async function resting(
 ) {
   const harness = await approved({
     conversations: true,
+    intelligence: "high",
     realRouter: (db) =>
       catalogLessRouter(db, [DEEP, NORMAL], {
         slotsFor: (model) =>

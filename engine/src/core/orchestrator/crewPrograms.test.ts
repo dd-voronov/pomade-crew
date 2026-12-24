@@ -170,7 +170,7 @@ describe("programs (INF-799 piece 2)", () => {
     for (const [call, intelligence] of ["low", "medium", "high", undefined].entries()) {
       const part = await h.part(call);
       expect(part.shape?.program_part?.intelligence).toBe(intelligence);
-      expect(part.difficulty).toBe(intelligence ?? "high");
+      expect(part.difficulty).toBe(intelligence ?? "medium");
       await h.report(call, "Read the output.");
     }
     await vi.waitFor(() => expect(h.tasks.get(h.program.id)?.status).toBe("done"), PROGRAM_WAIT);

@@ -157,7 +157,7 @@ export function summaryRuns({ folder, env = process.env, home = homedir(), runMs
       if (late) return { ok: false, later: false, reason: `Claude Code took longer than ${Math.round(runMs / 60_000)} minutes` };
       const result = resultIn(stdout);
       const summary = summaryIn(whenThere(() => readFileSync(told, "utf8")));
-      if (summary !== undefined && code === 0) return { ok: true, summary: { text: summary, costUsd: typeof result?.total_cost_usd === "number" ? Math.max(0, result.total_cost_usd - before) : null } };
+      if (summary !== undefined && code === 0) return { ok: true, summary: { text: summary, costUsd: typeof result?.total_cost_usd === "number" ? Math.max(0, Number((result.total_cost_usd - before).toFixed(6))) : null } };
       const said = (typeof result?.result === "string" && result.result !== "" ? result.result : stderr.trim() || stdout.trim()).split("\n")[0]?.slice(0, 200) ?? "";
       const never = NOT_FOLDED.test(said);
       return { ok: false, later: !never && NOT_SERVED.test(said), ...(never ? { never } : {}), reason: said === "" ? "Claude Code gave no summary" : `Claude Code said: ${said}` };

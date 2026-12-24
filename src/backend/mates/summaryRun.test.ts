@@ -54,6 +54,10 @@ it("folds a copy of the finished conversation that is not saved, with no tools, 
   expect(existsSync(at.folder)).toBe(false);
 });
 
+it("tells the cost without the dust of the subtraction", async () => {
+  expect(await world(FOLDS.replace("1.75", "1.787078")).run()).toMatchObject({ summary: { costUsd: 0.287078 } });
+});
+
 it("names no folder for the login of the person's own Claude Code", async () => {
   const at = world(FOLDS, { home: true });
   expect(await at.run()).toMatchObject({ ok: true });

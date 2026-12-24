@@ -2,7 +2,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
-import type { EngineSessions } from "../../engine/contract.ts";
+import type { EngineInside, EngineSessions } from "../../engine/contract.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 import { sessionView } from "./sessionView.ts";
 
@@ -85,10 +85,26 @@ describe("a crewmate's session", () => {
   });
 });
 
+describe("what is inside a session", () => {
+  const FOUND: EngineInside = { session: "s", folder: null, opening: { at: 1, preset: false, pieces: [{ from: { kind: "role" }, text: "Plan." }] }, told: [], tools: null, client: null, usage: null, full: null, reads: [] };
+  const asked: unknown[] = [];
+  const sessions: EngineSessions = { ...NO_SESSIONS, inside: (lane, past) => (asked.push([lane, past]), Promise.resolve(lane === "t-none" ? undefined : FOUND)) };
+
+  it("is read of the engine for the session asked for, and asks its agent nothing", async () => {
+    const { call, asked: requests } = stand(undefined, sessions);
+    expect(await call(SESSION_METHODS.inside, { groupId: "g-quiz", lane: "firstmate", past: "s-old" })).toMatchObject({ status: "ok", opening: { parts: [{ title: "What a first mate does", text: "Plan." }] } });
+    expect(requests).toEqual([]);
+    expect(await call(SESSION_METHODS.inside, KEY)).toMatchObject({ status: "ok", opening: { parts: [{ title: "What a crewmate does" }] } });
+    expect(requests.map(([request]) => request)).toEqual(["inf:tasks:detail", "inf:repos:list"]);
+    expect(await call(SESSION_METHODS.inside, { ...KEY, lane: "t-none" })).toEqual({ status: "missing" });
+    expect(asked).toEqual([["firstmate", "s-old"], ["t-1", undefined], ["t-none", undefined]]);
+  });
+});
+
 describe("a first mate's session", () => {
   const LINES = { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Planned." }], revision: "r1" };
   const sessions: EngineSessions = {
-    all: () => [],
+    ...NO_SESSIONS,
     ownerOf: (session) => ({ "s-crew": { lane: "t-1" }, "s-old": { lane: "firstmate", past: "s-old" } })[session],
     mate: { ...NO_SESSIONS.mate, live: () => ({ busy: true, text: "Now", since: 5 }), read: (past) => (past === "s-none" ? undefined : LINES), past: () => [{ id: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] },
   };

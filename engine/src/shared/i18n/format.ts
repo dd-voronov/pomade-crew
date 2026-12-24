@@ -24,6 +24,9 @@ export function followHourCycle(read: (() => "h12" | "h23") | undefined): void {
   hourCycle = read;
 }
 
+/** The hours the host names now, for a caller that keeps a format; undefined where nobody said them. */
+export const namedHours = (): "h12" | "h23" | undefined => hourCycle?.();
+
 /** A time of day in this computer's hours, for the texts with a form of their own; undefined where nobody said them. */
 export function clockInHours(at: When): string | undefined {
   return hourCycle && formatTime(at, { hour: "numeric", minute: "2-digit" });

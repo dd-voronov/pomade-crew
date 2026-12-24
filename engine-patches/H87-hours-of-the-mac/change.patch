@@ -1,3 +1,65 @@
+diff --git a/src/core/tasks/queueWait.test.ts b/src/core/tasks/queueWait.test.ts
+index 3fc5426f0ada135f09a59ea90bb5e5d235e6a9be..97a3a8cf906ee593c0143b3f43520d9cac6a1187 100644
+--- a/src/core/tasks/queueWait.test.ts
++++ b/src/core/tasks/queueWait.test.ts
+@@ -1,3 +1,4 @@
++import { followHourCycle } from "@shared/i18n/format";
+ import { taskStatusOf } from "@shared/taskPresentation";
+ import { describe, expect, it } from "vitest";
+ import { openInMemoryDatabase } from "../storage/db";
+@@ -153,6 +154,22 @@ describe("queued task wait facts (nightly audit finding 4)", () => {
+     }
+   });
+ 
++  it("says the wait's start in the hours the host names, as they are now", () => {
++    const f = fixture();
++    let hours: "h12" | "h23" = "h12";
++    followHourCycle(() => hours);
++    try {
++      f.create("build", "when-ready");
++      f.tasks.placement.setPlacementWait("build", { kind: "room", words: "Waiting for room" });
++      expect(f.line("build")?.line).toMatch(/\d:\d\d\s[AP]M$/);
++      hours = "h23";
++      expect(f.line("build")?.line).toMatch(/ \d\d:\d\d$/);
++    } finally {
++      followHourCycle(undefined);
++      f.db.close();
++    }
++  });
++
+   it("dates placement once per kind, not once per reading, and removes the line after starting", () => {
+     const f = fixture();
+     try {
+diff --git a/src/core/tasks/queueWait.ts b/src/core/tasks/queueWait.ts
+index b421754fb52d76a582484293956657b15c00261e..1b84251eac03f9dde9cf0ab80816fb09c880a93b 100644
+--- a/src/core/tasks/queueWait.ts
++++ b/src/core/tasks/queueWait.ts
+@@ -1,5 +1,5 @@
+ import { regionalLocale } from "@shared/i18n/current";
+-import { dateTimeFormat, formatList } from "@shared/i18n/format";
++import { dateTimeFormat, formatList, namedHours } from "@shared/i18n/format";
+ import * as m from "@shared/i18n/messages.generated";
+ import { saidPart, wordSaid } from "@shared/i18n/said";
+ import { levelModel } from "@shared/levelWords";
+@@ -79,7 +79,8 @@ export function hasStartQueueWait(
+  * zone. `toLocaleString` with options builds a new formatter on every call,
+  * about half a millisecond each, and a board build reads one for every
+  * unstarted row (INF-3453), so the formatter is kept for the zone and
+- * language it was built in and built again once either moves.
++ * language it was built in, and the hours the host names, and built again
++ * once one of them moves.
+  */
+ const SINCE_FORMAT = {
+   month: "short",
+@@ -101,7 +102,7 @@ function sinceWords(since: number): string {
+     });
+   }
+   const { locale, timeZone } = resolvedPlace;
+-  const place = `${regionalLocale() ?? locale} ${timeZone}`;
++  const place = `${regionalLocale() ?? locale} ${timeZone} ${namedHours() ?? ""}`;
+   if (sinceFormat?.place !== place) sinceFormat = { place, format: dateTimeFormat(SINCE_FORMAT) };
+   return sinceFormat.format.format(since);
+ }
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 index 562b1eceb0cb55a565404c8899d6f54649345606..aa5c92cdc94f8b95f8e928fed27152831914d2d7 100644
 --- a/src/crewHost/entry.ts
@@ -26,10 +88,10 @@ index 562b1eceb0cb55a565404c8899d6f54649345606..aa5c92cdc94f8b95f8e928fed2715283
    const limits = crewLimits(account);
    const choice = models && crewModels(models, say);
 diff --git a/src/shared/i18n/format.ts b/src/shared/i18n/format.ts
-index a43f81d3e2538186eeba2ed7a7ee78acb8231108..cf6f7c584ba82f2bd8b312d87dd199fac23ddd09 100644
+index a43f81d3e2538186eeba2ed7a7ee78acb8231108..989673bef77b564446d1abe0361ad57f411653a4 100644
 --- a/src/shared/i18n/format.ts
 +++ b/src/shared/i18n/format.ts
-@@ -13,6 +13,29 @@ import { languageFormatTag, SOURCE_LANGUAGE } from "./languages.ts";
+@@ -13,6 +13,32 @@ import { languageFormatTag, SOURCE_LANGUAGE } from "./languages.ts";
  
  type When = Date | number;
  
@@ -43,6 +105,9 @@ index a43f81d3e2538186eeba2ed7a7ee78acb8231108..cf6f7c584ba82f2bd8b312d87dd199fa
 +export function followHourCycle(read: (() => "h12" | "h23") | undefined): void {
 +  hourCycle = read;
 +}
++
++/** The hours the host names now, for a caller that keeps a format; undefined where nobody said them. */
++export const namedHours = (): "h12" | "h23" | undefined => hourCycle?.();
 +
 +/** A time of day in this computer's hours, for the texts with a form of their own; undefined where nobody said them. */
 +export function clockInHours(at: When): string | undefined {
@@ -59,7 +124,7 @@ index a43f81d3e2538186eeba2ed7a7ee78acb8231108..cf6f7c584ba82f2bd8b312d87dd199fa
  /** A count or amount in the language's own digits and grouping: `1,234` in English. */
  export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
    return value.toLocaleString(languageLocale(), options);
-@@ -47,11 +70,11 @@ export function formatDate(at: When, options?: Intl.DateTimeFormatOptions): stri
+@@ -47,11 +73,11 @@ export function formatDate(at: When, options?: Intl.DateTimeFormatOptions): stri
  }
  
  export function formatTime(at: When, options?: Intl.DateTimeFormatOptions): string {
@@ -73,7 +138,7 @@ index a43f81d3e2538186eeba2ed7a7ee78acb8231108..cf6f7c584ba82f2bd8b312d87dd199fa
  }
  
  /** A date in the language's own form, US English while the app speaks English, for the places that always wrote it so. */
-@@ -60,12 +83,12 @@ export function formatLanguageDate(at: When, options?: Intl.DateTimeFormatOption
+@@ -60,12 +86,12 @@ export function formatLanguageDate(at: When, options?: Intl.DateTimeFormatOption
  }
  
  export function formatLanguageDateTime(at: When, options?: Intl.DateTimeFormatOptions): string {

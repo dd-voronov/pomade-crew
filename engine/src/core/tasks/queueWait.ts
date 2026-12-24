@@ -1,5 +1,5 @@
 import { regionalLocale } from "@shared/i18n/current";
-import { dateTimeFormat, formatList } from "@shared/i18n/format";
+import { dateTimeFormat, formatList, namedHours } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { saidPart, wordSaid } from "@shared/i18n/said";
 import { levelModel } from "@shared/levelWords";
@@ -79,7 +79,8 @@ export function hasStartQueueWait(
  * zone. `toLocaleString` with options builds a new formatter on every call,
  * about half a millisecond each, and a board build reads one for every
  * unstarted row (INF-3453), so the formatter is kept for the zone and
- * language it was built in and built again once either moves.
+ * language it was built in, and the hours the host names, and built again
+ * once one of them moves.
  */
 const SINCE_FORMAT = {
   month: "short",
@@ -101,7 +102,7 @@ function sinceWords(since: number): string {
     });
   }
   const { locale, timeZone } = resolvedPlace;
-  const place = `${regionalLocale() ?? locale} ${timeZone}`;
+  const place = `${regionalLocale() ?? locale} ${timeZone} ${namedHours() ?? ""}`;
   if (sinceFormat?.place !== place) sinceFormat = { place, format: dateTimeFormat(SINCE_FORMAT) };
   return sinceFormat.format.format(since);
 }

@@ -5,7 +5,13 @@ import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
 
 /** The compact selection for `tasks`; bodies are loaded only for its page. */
-export type TaskSelection = { ids: string[]; total: number; order?: string[] };
+export type TaskSelection = {
+  ids: string[];
+  total: number;
+  order?: string[];
+  /** How many matching tasks closed before `freshSince` are left out. */
+  earlier?: number;
+};
 export type TaskSelectionInput = Pick<
   TaskQueryInput,
   "status" | "text" | "side_effect" | "snapshot"
@@ -14,6 +20,12 @@ export type TaskSelectionInput = Pick<
   parentId?: string;
   limit: number;
   skip: number;
+  /**
+   * When the reading conversation began anew. Tasks closed before it are left
+   * out; asked for closed ones by status, the finished work of then is listed
+   * and what was only said, asked or decided stays out.
+   */
+  freshSince?: number;
 };
 
 /**
@@ -40,6 +52,8 @@ type Match = {
   updated_at: number;
   created_at: number;
   seq: number;
+  kind: string;
+  closed_at: number | null;
 };
 
 /** Seek the requested status partitions and return only matching rows, never full task bodies. */
@@ -76,10 +90,19 @@ export function selectTasks(db: AppDatabase, input: TaskSelectionInput): TaskSel
     );
     params.push(foldForSearch(needle), foldForSearch(needle));
   }
-  const matches = prepared(
+  const found = prepared(
     db,
-    `SELECT id, status, priority, updated_at, created_at, seq FROM task_records WHERE ${where.join(" AND ")}`,
+    `SELECT id, status, priority, updated_at, created_at, seq, kind, closed_at FROM task_records WHERE ${where.join(" AND ")}`,
   ).all(...params) as Match[];
+  const asksForClosed = input.status !== undefined && !statuses.includes("open") && !statuses.includes("active");
+  const matches = found.filter(
+    (row) =>
+      row.status === "open" ||
+      row.status === "active" ||
+      (row.closed_at ?? 0) >= (input.freshSince ?? 0) ||
+      (asksForClosed && row.kind === "work"),
+  );
+  const earlier = found.length - matches.length;
   // Ordering these compact matches in the reader avoids a SQLite temporary
   // sort of the wide record projection; page, total and kept order share this read.
   matches.sort(
@@ -94,6 +117,7 @@ export function selectTasks(db: AppDatabase, input: TaskSelectionInput): TaskSel
   return {
     ids,
     total: matches.length,
+    ...(earlier > 0 ? { earlier } : {}),
     ...(input.snapshot && matches.length > ids.length
       ? { order: matches.map((row) => row.id) }
       : {}),

@@ -1044,6 +1044,7 @@ export class FirstmateAgent {
   async startFresh(): Promise<boolean> {
     if (this.conversationBusy()) return false;
     await this.seat.startFresh();
+    this.options.conversationEnded?.();
     return true;
   }
 

@@ -61,6 +61,20 @@ nobody, and ends. No first mate is told of it. Its instructions are those of a f
   conversation's cost in it; the last `cost-state` of the transcript is taken off.
 - Only Claude Code can do it. Another agent's conversation is put away without a summary.
 
+## What the next first mate is told
+
+The rule is the same after Start fresh and after the switch, in both ways of working: open work, and nothing that was over before.
+In own sessions the moment is kept in the engine's settings (`firstmate-fresh-since`; patch `H94`, `beforeFresh.ts`):
+
+| Part of what a first mate is told | Of the time before the moment |
+|---|---|
+| the Owner's answers, reads and clicks; the cards' threads; the engine's log of the crew (`recent_fleet_outcomes`, `supervision_log`) | only on a task still open; a thread also while it waits for an answer |
+| the Owner's messages (`open_asks`, `open_work`) | those with no answer yet |
+| tasks (`tasks`) | the open ones. A list says how many closed ones it leaves out; asked for closed ones by status it names the finished work, never what was only said or decided. One is read whole by its key |
+| replies still to be checked for a lasting correction | dropped |
+| open tasks and cards, the backlog, standing directions, `GROUP.md`, projects, models, limits | whole |
+| one card, task or message by its id | whole: only the Owner or open work names it |
+
 ## The pages
 
 An open page stays open. At `app.backend` with `started`, each asks again (`src/ui/core/backendStarts.ts`): the settings become those of the other way,
@@ -82,6 +96,7 @@ Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alo
 | `src/backend/switch/switch.test.ts` | Crew's whole backend as a process, with stand-ins for the engine's build and for `claude`: there and back, the holds, a file that cannot be read, a signed-out account, a change by hand, and a kill after each file that is written, both ways |
 | `src/backend/switch/parts.test.ts` | the counts, who holds it, the gate, the press, own first mates |
 | `src/backend/mates/shelf.test.ts`, `summaryRun.test.ts` | the tab, the tries, a stop, a kill; the run's call, its cost, its limit |
+| `src/backend/mates/startFresh.test.ts`, the engine's `firstmateFresh.test.ts` | the whole first request of the next first mate, after cards, tasks and words that were over before |
 | `npm run engine:roundtrip -- fresh` | the engine's own first mate: its conversation is put away, and no request of the next one has a word of it or its summary |
 | `e2e/crew-switch.spec.ts` | the section in each state at two widths; the switch there and back over the built backends with pages open |
 

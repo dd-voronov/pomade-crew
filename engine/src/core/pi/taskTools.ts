@@ -1162,12 +1162,21 @@ export function renderProjectsResult(projects: readonly TaskQueryProject[]): str
  * A list as tool text: each row's key, status, title, waiting line, hold
  * and closing reason (`taskListRow`), so a page of the largest limit still fits.
  */
-export function renderTasksList(result: { rows: TaskQueryRow[]; total: number }): string {
-  if (result.rows.length === 0) return "No tasks match.";
+export function renderTasksList(result: {
+  rows: TaskQueryRow[];
+  total: number;
+  earlier?: number;
+}): string {
+  const earlier = result.earlier ? `\n${earlierLine(result.earlier)}` : "";
+  if (result.rows.length === 0) return `No tasks match.${earlier}`;
   const rows: TaskListRow[] = result.rows.map(taskListRow);
-  const text = resultHeading(rows.length, result.total) + JSON.stringify(rows, null, 2);
+  const text = resultHeading(rows.length, result.total) + JSON.stringify(rows, null, 2) + earlier;
   return fitsPage(text) ? text : resultHeading(rows.length, result.total) + LIST_NOTE;
 }
+
+/** Of a list read in a conversation begun anew, which leaves out what closed before it. */
+const earlierLine = (count: number) =>
+  `${count} more closed before this conversation began and ${count === 1 ? "is" : "are"} not listed. Only when the captain asks about earlier work: status closed lists its finished tasks, and key reads one.`;
 
 /** A by-key read: the row's short fields, and each longer one named with its length. */
 export function renderTaskOverview(result: { rows: TaskQueryRow[]; total: number }): string {

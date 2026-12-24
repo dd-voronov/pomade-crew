@@ -96,6 +96,8 @@ export type TaskQueryPlace = { computer: string; evidence_folder?: string };
 
 /** What the core's composition supplies beyond the record; each absent says nothing. */
 export type TaskQueryReach = {
+  /** When the reader's conversation began anew: lists leave out what closed before (`TaskSelectionInput`). */
+  freshSince?: number;
   select?: (input: TaskSelectionInput) => Promise<TaskSelection>;
   pendingResponses?: (taskId: string) => import("@shared/crewResponses").ResponseRequest[];
   timeline?: Pick<TaskTimeline, "sources">;
@@ -457,6 +459,8 @@ async function selectAndQuery(
     text: input.text,
     ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
     snapshot: input.snapshot,
+    // One task's own children are read whole.
+    ...(reach.freshSince && !parent ? { freshSince: reach.freshSince } : {}),
     limit: Math.max(1, Math.min(input.limit ?? TASK_QUERY_DEFAULT_LIMIT, TASK_QUERY_MAX_LIMIT)),
     skip: Math.max(0, Math.floor(input.skip ?? 0)),
   });
@@ -477,7 +481,13 @@ export function queryTasks(
   resolution: (taskId: string) => CardResolution | undefined = () => undefined,
   reach: TaskQueryReach = {},
   selection?: TaskSelection,
-): { rows: TaskQueryRow[]; total: number; projects?: TaskQueryProject[]; order?: string[] } {
+): {
+  rows: TaskQueryRow[];
+  total: number;
+  projects?: TaskQueryProject[];
+  order?: string[];
+  earlier?: number;
+} {
   if (input.projects) return { rows: [], total: 0, projects: projectRows(tasks, reach) };
   if (input.ids) {
     const projectKeys = new Map(tasks.projects.list().map((entry) => [entry.id, entry.key]));
@@ -513,6 +523,7 @@ export function queryTasks(
         text: input.text,
         ...(input.side_effect !== undefined ? { side_effect: input.side_effect } : {}),
         snapshot: input.snapshot,
+        ...(reach.freshSince && !parent ? { freshSince: reach.freshSince } : {}),
         limit,
         skip: Math.max(0, Math.floor(input.skip ?? 0)),
       }));
@@ -597,6 +608,7 @@ export function queryTasks(
     rows,
     total: selected?.total ?? matched.length,
     ...(selected?.order ? { order: selected.order } : {}),
+    ...(selected?.earlier ? { earlier: selected.earlier } : {}),
   };
 }
 

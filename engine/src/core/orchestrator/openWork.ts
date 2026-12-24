@@ -29,6 +29,8 @@ import { answersWithAuthorWordsMarked } from "./readerData";
  * service - and changes nothing.
  */
 export type OpenWorkHost = {
+  /** When the reader's conversation began anew. */
+  freshSince?: number;
   tasks: TaskService;
   ending: AskEnding;
   openCards: () => Card[];
@@ -76,6 +78,18 @@ export const IN_TURN = "open: in a turn now, or waiting to be read";
 export function asksInTurn(tasks: TaskService, threads: AskThread[]): AskRecord[] {
   const listed = new Set(threads.map((thread) => thread.ask.id));
   return tasks.capture.listOpenAsks().filter((ask) => !listed.has(ask.id));
+}
+
+/**
+ * A message of the conversation that ended before this one began, which has
+ * the answer it waited for: only the captain's yes is missing on its record.
+ */
+export function endedBefore(
+  freshSince: number | undefined,
+  { ask }: AskThread,
+  { kind }: AskState,
+): boolean {
+  return ask.at < (freshSince ?? 0) && (kind === "accepted" || kind === "answered");
 }
 
 export function readOpenWork(host: OpenWorkHost, input: OpenWorkInput): OpenWorkAnswer {
@@ -169,7 +183,9 @@ function openMessages(host: OpenWorkHost) {
     .listAsksByDelivery("unresolved")
     .filter((ask) => ask.followed && ask.noticeCardId && shown.has(ask.noticeCardId));
   return {
-    threads,
+    threads: threads.filter(
+      (thread) => !endedBefore(host.freshSince, thread, host.ending.state(thread)),
+    ),
     inTurn: asksInTurn(host.tasks, threads),
     notices: notices.map((ask) => ({
       ask,

@@ -1020,7 +1020,10 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         (repoId) => host.options.repos.get(repoId)?.name,
         (taskId) => servedNewestBody(host.options.supervisor.cards, taskId),
         (taskId) => servedResolutionForTask(host.options.supervisor.cards, taskId),
-        host.options.supervisor.toolHooks.taskQueryReach(),
+        {
+          ...host.options.supervisor.toolHooks.taskQueryReach(),
+          freshSince: host.options.settings.getFirstmateFreshSince(),
+        },
       ),
   };
 }

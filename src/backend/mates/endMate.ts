@@ -1,7 +1,8 @@
 // Ends the conversation of a group's first mate, for Start fresh and for a switch of the crew's way of working: it goes
 // on the shelf (`shelf.ts`), and what is kept of the first mate begins anew. The next conversation begins with the
-// Owner's next message or answer; what they wrote and nobody has read by now, and the news of the crew, wait for it. Nothing
-// of the one that ended reaches it.
+// Owner's next message or answer; what they wrote and nobody has read by now, and the news that waits for the first
+// mate to do something, are kept for it. News that only tells what was done, such as a merge, is not. Nothing of the one that
+// ended reaches it.
 //
 // The shelf has it first, so a stop in between ends it again and changes nothing twice.
 
@@ -20,5 +21,5 @@ export function endMate({ states, shelf, now }: { states: MateStates; shelf: Pic
   if (tabId !== undefined) shelf.put([{ groupId, tabId, ...(sessionId !== undefined ? { sessionId } : {}), at }]);
   // What a launch had was read only by a conversation that has begun.
   const unread = session && session.sessionId === undefined ? handed : [];
-  states.put(groupId, { waiting: [...unread, ...waiting], told, answered, ...(actedIn !== undefined ? { actedIn } : {}), endedAt: at } satisfies MateState);
+  states.put(groupId, { waiting: [...unread, ...waiting].filter((item) => item.kind !== "news" || item.wakes), told, answered, ...(actedIn !== undefined ? { actedIn } : {}), endedAt: at } satisfies MateState);
 }

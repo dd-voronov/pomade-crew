@@ -67,7 +67,8 @@ import {
   DELIVERY_COMPLETE,
 } from "./contextDelivery";
 import type { FirstmateAgentOptions } from "./firstmateAgent";
-import { asksInTurn, IN_TURN } from "./openWork";
+import { isOfThisConversation } from "./beforeFresh";
+import { asksInTurn, endedBefore, IN_TURN } from "./openWork";
 import type { ProjectFilter } from "./projectFilter";
 import {
   answersWithAuthorWordsMarked,
@@ -381,6 +382,7 @@ export class FirstmateContext {
     const cardLines = cards
       .captainResolutionHeadsSince(since)
       .filter(({ cardId, taskId }) => taskId !== undefined || cardId.startsWith("card-fm-"))
+      .filter(({ resolvedAt, taskId }) => isOfThisConversation(this.options, resolvedAt, taskId))
       .map((head) => ({
         at: head.resolvedAt,
         cardId: head.cardId,
@@ -396,12 +398,15 @@ export class FirstmateContext {
           };
         },
       }));
-    const clickLines = this.options.tasks.taskCardClicksSince(since).map((click) => ({
-      at: click.at,
-      shown: (): { lines: string[]; told?: TurnOrigin } => ({
-        lines: [this.taskCardClickLine(click, now)],
-      }),
-    }));
+    const clickLines = this.options.tasks
+      .taskCardClicksSince(since)
+      .filter(({ at, taskId }) => isOfThisConversation(this.options, at, taskId))
+      .map((click) => ({
+        at: click.at,
+        shown: (): { lines: string[]; told?: TurnOrigin } => ({
+          lines: [this.taskCardClickLine(click, now)],
+        }),
+      }));
     const entries = [...cardLines, ...clickLines].sort((a, b) => b.at - a.at);
     if (entries.length === 0) return { lines: [], told: [] };
     const rest = entries.length - RESOLVED_CONTEXT_LIMIT;
@@ -526,10 +531,17 @@ export class FirstmateContext {
    */
   private renderThreadActivity(now: number): string[] {
     const since = Math.max(this.threadsSeenThrough + 1, now - THREAD_CONTEXT_WINDOW_MS);
-    const summaries = this.options.supervisor.cards.threadActivitySince(
-      since,
-      THREAD_CONTEXT_LIMIT,
-    );
+    // Of the time before this conversation most lines may go: read more, so the few that stay are found.
+    const reachesBack = since < this.options.settings.getFirstmateFreshSince();
+    const summaries = this.options.supervisor.cards
+      .threadActivitySince(since, reachesBack ? THREAD_CONTEXT_LIMIT * 8 : THREAD_CONTEXT_LIMIT)
+      .filter(
+        ({ card, last, owed }) =>
+          owed === "author" ||
+          owed === "firstmate" ||
+          isOfThisConversation(this.options, last.at, card.taskId),
+      )
+      .slice(0, THREAD_CONTEXT_LIMIT);
     if (summaries.length === 0) return [];
     const cards = this.options.supervisor.cards;
     return [
@@ -1173,6 +1185,7 @@ export class FirstmateContext {
       }
       for (const thread of threads) {
         const state = ending.state(thread);
+        if (endedBefore(this.options.settings.getFirstmateFreshSince(), thread, state)) continue;
         const live = ending.listedWork(thread).filter((task) => !TaskService.isClosed(task));
         rows.push({
           at: thread.ask.at,

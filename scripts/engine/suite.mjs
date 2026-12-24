@@ -9,7 +9,7 @@
 //   --sum        runs nothing: the numbers by folder, and every test that failed
 //   --only       the files whose path starts with one of these
 //   --on         without the folders of the parts Crew has switched off
-//   --workers    how many files run at once in a run: 3 when omitted
+//   --workers    how many files run at once in a run: 3 when omitted, 6 at most, for a machine nobody else uses
 //   --untouched  runs the files with failures once more on Infinitary's own files, without Crew's words and patches
 //   --from       takes over the results of another tree, but for the files --but names, which run again: for a change
 //                that can reach no other file
@@ -25,7 +25,7 @@ import { ENGINE, filesUnder, git, isTree, makeTree, readArgs, root } from "./tre
 
 const RUN_SECONDS = 150;
 const FIRST_FILES = 15;
-const MOST_FILES = 60;
+const MOST_FILES = 120;
 /** How often a single file is tried when the machine, not the file, ended its run. */
 const TRIES = 5;
 /** How guard.mjs begins its word on a run that held more memory than one may. */

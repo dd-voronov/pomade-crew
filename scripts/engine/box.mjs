@@ -35,12 +35,12 @@ export function openBox({ writable = [] } = {}) {
   return {
     dir,
     home,
-    run: (program, args, { cwd, env = {}, output = "inherit", light = false } = {}) =>
+    run: (program, args, { cwd, env = {}, output = "inherit", light = false, limitMb } = {}) =>
       runGuarded("/usr/bin/sandbox-exec", ["-f", rules, program, ...args], {
         cwd,
         env: { PATH: `${dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8", TERM: "dumb", CI: "1", ...env },
         stdio: ["ignore", output, output],
-      }, { light }),
+      }, { light, ...(limitMb ? { limitMb } : {}) }),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
 }

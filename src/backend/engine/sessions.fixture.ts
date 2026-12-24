@@ -5,5 +5,6 @@ import type { EngineSessions } from "../../engine/contract.ts";
 export const NO_SESSIONS: EngineSessions = {
   all: () => [],
   ownerOf: () => undefined,
+  inside: () => Promise.resolve(undefined),
   mate: { past: () => [], read: () => ({ earlier: 0, lines: [], revision: "none" }), live: () => ({ busy: false, text: "", since: null }), result: () => null, picture: () => null, fresh: () => Promise.resolve(true) },
 };

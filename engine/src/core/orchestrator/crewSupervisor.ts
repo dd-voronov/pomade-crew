@@ -23,6 +23,7 @@ import type { HoursEnd } from "../placed/hoursEnd";
 import { CrewPrograms, ProgramRunner } from "../program/programRunner";
 import { ownerHoldWords } from "../restartHoldWords";
 import { JobEnds, memoryJobRows } from "../session/conversationRules";
+import type { ContextUsage } from "../session/givenRecord";
 import type { WritingModel } from "../session/session";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { EmittedCardInput } from "../session/tools";
@@ -1508,6 +1509,10 @@ export class CrewSupervisor {
 
   placedLetGo(taskId: string, held?: TaskRuntime, now?: boolean): void {
     this.placedSessions.placedLetGo(taskId, held, now);
+  }
+
+  contextUsageOf(taskId: string): Promise<ContextUsage | undefined> {
+    return this.tasks.get(taskId)?.session?.givenKept?.usage() ?? Promise.resolve(undefined);
   }
 
   appToolWordsOf(taskId: string): AppToolWordsMode {

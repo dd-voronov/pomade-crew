@@ -19,7 +19,7 @@ import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { type AppPaths, crewmateSessionsDir } from "../paths";
 import { crewmateToolsFor } from "../pi/crewmateTaskTools";
 import {
-  buildCrewmateSystemPrompt,
+  crewmatePromptPieces,
   type CrewmateComputers,
   type CrewmateLanguage,
   type CrewmateProcedureFacts,
@@ -33,6 +33,7 @@ import { sourceContext, sourceIdentity } from "../selfSource/resolve";
 import { serveAnswerFiles } from "../session/answerFiles";
 import { automaticCompaction } from "../session/compaction";
 import { CREWMATE_RETRIES } from "../session/conversationRules";
+import { givenText } from "../session/given";
 import type { OpenReads } from "../session/openReads";
 import {
   ANTIGRAVITY_TOKEN,
@@ -545,8 +546,7 @@ function servedCrewmateSpec(
         held ? { kind: "tool", name: toolName, files: !spec.fenced } : { kind: "shell" },
       )
     : undefined;
-  const instructions =
-    buildCrewmateSystemPrompt(
+  const pieces = crewmatePromptPieces(
       binding.backend,
       // An unsafe data reader writes no file, so it is told of no folder to
       // write in: its card bodies go inline and it keeps no evidence.
@@ -591,7 +591,9 @@ function servedCrewmateSpec(
       spec.noRepositorySkills,
       spec.fenced ? undefined : spec.approvalMode,
       held ? toolName : undefined,
-    ) +
+    );
+  const instructions =
+    givenText(pieces) +
     (commandsNote ? `\n\n${commandsNote}` : "") +
     (spec.images && spec.onGenerateImage ? `\n\n${CREWMATE_PICTURES_LINE}` : "") +
     (spec.machineId === LOCAL_MACHINE_ID
@@ -618,7 +620,7 @@ function servedCrewmateSpec(
       level: spec.thinkingLevel ?? CREWMATE_THINKING,
       ...(spec.quick ? { quick: true } : {}),
     },
-    instructions: { base: instructions },
+    instructions: { base: instructions, pieces },
     builtins: "coding",
     ...(spec.fenced ? { fenced: true as const } : {}),
     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),

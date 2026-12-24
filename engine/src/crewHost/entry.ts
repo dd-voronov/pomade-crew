@@ -11,6 +11,7 @@ import { tellAtWork } from "./atWork";
 import { closedCards } from "./closedCards";
 import { firstStart } from "./firstStart";
 import { crewHost } from "./host";
+import { insideSessions } from "./inside";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
 import { raiseNote } from "./notes";
@@ -111,6 +112,7 @@ export const startEngine: StartEngine = async ({
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
   const sessions = agentSessions(services);
+  const within = insideSessions(services);
   const records = crewRecords(services);
   const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
@@ -124,6 +126,7 @@ export const startEngine: StartEngine = async ({
       })),
     sessions: {
       all: () => own.run(() => sessions.all()),
+      inside: (lane, past) => own.run(() => within.of(lane, past)),
       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
       mate: {
         past: () => own.run(() => sessions.mate.past()),

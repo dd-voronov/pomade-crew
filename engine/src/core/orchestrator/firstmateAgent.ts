@@ -23,6 +23,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
 import type { CoreDispatch } from "../dispatcher";
 import type { MessageFile } from "../overflow";
 import { FIRSTMATE_CONTRACT_VERSION, firstmatePromptSha } from "../pi/piResources";
+import type { ContextUsage } from "../session/givenRecord";
 import type { ModelSession } from "../session/session";
 import { type AskRecord, askReceipt, FEEDBACK_FROM_APP_VIA } from "../storage/askStore";
 import { FIRSTMATE_RECIPIENT, INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
@@ -300,8 +301,11 @@ export class FirstmateAgent {
   constructor(private readonly options: FirstmateAgentOptions) {
     const now = options.now;
     this.now = now ? () => now() : () => Date.now();
-    this.context = new FirstmateContext(options, this.now, (told) =>
-      this.turn.toldChoices.push(...told),
+    this.context = new FirstmateContext(
+      options,
+      this.now,
+      (told) => this.turn.toldChoices.push(...told),
+      (told) => this.seat.session?.givenKept?.told(told),
     );
     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
     this.seat = new FirstmateSeat(options, {
@@ -1123,6 +1127,11 @@ export class FirstmateAgent {
   /** The attached session's file, whichever seat serves it; null before one attaches. */
   sessionFile(): string | null {
     return this.seat.sessionFile();
+  }
+
+  /** The attached session's own count of its context; undefined while its client does not run. */
+  contextUsage(): Promise<ContextUsage | undefined> {
+    return this.seat.session?.givenKept?.usage() ?? Promise.resolve(undefined);
   }
 
   /** Rebind the rolling session to another account at an idle boundary (`FirstmateSeat.rebind`). */

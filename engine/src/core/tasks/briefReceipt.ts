@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { BriefPart } from "../orchestrator/intentBrief";
+import { type BriefPart, briefPieces } from "../orchestrator/intentBrief";
+import { type GivenPiece, givenText } from "../session/given";
 
 /**
  * The `briefed` receipt (`TaskService.recordBrief`) pins the brief a
@@ -46,8 +47,8 @@ export function compactBrief(parts: readonly BriefPart[]): { text: string; refs:
   let text = "";
   const refs: ReceiptRef[] = [];
   for (const part of parts) {
-    if (typeof part === "string") {
-      text += part;
+    if (typeof part === "string" || "from" in part) {
+      text += typeof part === "string" ? part : part.text;
       continue;
     }
     const stand = standIn(part.taskId, part.eventId);
@@ -67,6 +68,36 @@ export function compactBrief(parts: readonly BriefPart[]): { text: string; refs:
     text += stand;
   }
   return { text, refs };
+}
+
+/** Where a part of the brief stands in the text served, and where it came from. */
+export type ReceiptPiece = { from: GivenPiece["from"]; at: number; length: number };
+
+/** The brief's parts by their places; undefined when it is one source's. */
+export function receiptPieces(
+  parts: readonly BriefPart[],
+): { sha256: string; pieces: ReceiptPiece[] } | undefined {
+  const pieces = briefPieces(parts);
+  if (pieces.every(({ from }) => from.kind === "brief")) return undefined;
+  let at = 0;
+  return {
+    sha256: reportHash(givenText(pieces)),
+    pieces: pieces.map(({ from, text }) => {
+      at += text.length;
+      return { from, at: at - text.length, length: text.length };
+    }),
+  };
+}
+
+/** The parts of a brief as it was served; whole when the receipt names none, or is of another text. */
+export function servedPieces(served: string, data: unknown): GivenPiece[] {
+  const given = (data as { given?: ReturnType<typeof receiptPieces> } | null | undefined)?.given;
+  if (!given || given.sha256 !== reportHash(served))
+    return [{ from: { kind: "brief" }, text: served }];
+  return given.pieces.map(({ from, at, length }) => ({
+    from,
+    text: served.slice(at, at + length),
+  }));
 }
 
 /**

@@ -48,6 +48,10 @@
   text-wrap: pretty;
 }
 
+.paragraphs .about + .about {
+  margin-top: var(--space-2);
+}
+
 .bad {
   color: var(--danger);
 }

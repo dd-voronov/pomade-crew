@@ -19,6 +19,7 @@ const WORDS = [
   "scope also takes group: every crewmate of this group. everywhere is every group.",
   "A merge under a direction is yours to name: once the crewmate's merge card is open, settle_task with the direction's id as direction. You judge what its words ask of the work; the app checks that the captain approved them, that they reach the project, the ratings they name, and that no other direction says to ask.",
   "until is not kept here: retire the direction yourself once it is over.",
+  "When the captain hands you a text and asks for directions from it, save none yet: put up one card with those that matter for the crew's work, each a short line of its own with its scope, and say in it what kind of thing you left out because it is no direction. Save what they agree to, as they changed it, with from.",
 ].join(" ");
 
 const APPROVED = (id: string): string => `d:${id} is approved by the captain. Revising or retiring it needs from: turn, or the id of a card where they said or chose it. On your own idea, ask on a card first. Nothing was changed.`;

@@ -36,17 +36,18 @@ export function readSessions(workspace: string, say: (words: string) => void): S
 }
 
 /**
- * Sets `sessions` and leaves the rest of the file as the Owner wrote it. A reader sees the old file or the new one, never
+ * Sets one key and leaves the rest of the file as the Owner wrote it. A reader sees the old file or the new one, never
  * a part. Why it was not written: a file that cannot be read is the Owner's to mend.
  */
-export function writeSessions(workspace: string, sessions: Sessions): { problem: string } | undefined {
+export function writeAppSetting(workspace: string, key: string, value: string | boolean): { problem: string } | undefined {
   const file = join(workspace, APP_SETTINGS);
   const read = readAppSettings(workspace);
   if ("problem" in read) return read;
-  const wanted = { ...read.raw, sessions };
+  const wanted = { ...read.raw, [key]: value };
   const text = whenThere(() => readFileSync(file, "utf8")) ?? "";
   // Their own spaces and lines stay, when the change of the one word gives just what is wanted.
-  const changed = text.replace(/("sessions"\s*:\s*)"[^"\\]*"/, `$1${JSON.stringify(sessions)}`);
+  const written = JSON.stringify(value);
+  const changed = key in read.raw ? text.replace(new RegExp(`("${key}"\\s*:\\s*)(?:"[^"\\\\]*"|true|false)`), (_, name: string) => `${name}${written}`) : text.replace(/\s*\}\s*$/, (end) => `,\n  "${key}": ${written}${end}`);
   const isIt = (each: string): boolean => {
     try {
       return JSON.stringify(JSON.parse(each)) === JSON.stringify(wanted);
@@ -58,6 +59,8 @@ export function writeSessions(workspace: string, sessions: Sessions): { problem:
   writeWhole(file, isIt(changed) ? changed : `${JSON.stringify(wanted, null, 2)}\n`);
   return undefined;
 }
+
+export const writeSessions = (workspace: string, sessions: Sessions): { problem: string } | undefined => writeAppSetting(workspace, "sessions", sessions);
 
 const LAST_WAY = "sessions.json";
 

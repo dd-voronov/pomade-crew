@@ -234,7 +234,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     const { text = "" } = fields(params);
     if (typeof text !== "string" || (text === "" && chosen.length === 0)) throw invalid();
     if (key.past !== undefined) return { status: "refused", reason: "This conversation has ended." };
-    const given = chosen.length > 0 ? files.of(chosen) : undefined;
+    const given = chosen.length > 0 ? files.of(chosen, key.lane === MATE_LANE) : undefined;
     if (key.lane === MATE_LANE) await ask(key, "inf:converse", { text, ...given });
     const answer: SessionSend = key.lane === MATE_LANE ? { status: "done" } : await told(key, "inf:task:steer", text, ...(given ? [given] : []));
     if (answer.status === "done") files.drop(chosen);

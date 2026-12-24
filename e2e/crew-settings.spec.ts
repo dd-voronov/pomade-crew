@@ -1,5 +1,8 @@
 // The settings of a crew that works in its own sessions.
 
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import { expect, test } from "@playwright/test";
 
 import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
@@ -162,6 +165,64 @@ test("without a login nothing starts, and the models can still be chosen", async
     await expect(row.getByLabel("Model for First mate")).toBeEnabled();
   });
 });
+
+const GENERAL = "Your general instructions";
+const settingsFile = ({ workspace }: CrewSettings): string => join(workspace, "Apps/pomade-crew/settings.json");
+const writeSettings = (window: CrewSettings, text: string): void => {
+  mkdirSync(dirname(settingsFile(window)), { recursive: true });
+  writeFileSync(settingsFile(window), text);
+};
+
+/** The strip and the panel beside the tab. */
+const AROUND = 284;
+for (const [size, width, height] of [["wide", 1100, 900], ["narrow", AROUND + 374, 900]] as const)
+  test(`one switch says whether the crew reads the general instructions, ${size}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await withCrewSettings(
+      page,
+      async (window) => {
+        const { settings } = window;
+        const row = settings.getByRole("region", { name: "What the crew reads" });
+        const general = row.getByRole("switch", { name: GENERAL });
+        await expect(general).toBeChecked();
+        await row.scrollIntoViewIfNeeded();
+        await aMoment(page);
+        await page.screenshot({ path: info.outputPath(`on-${size}.png`) });
+        writeSettings(window, '{ "sessions": "own",  "crewmates": 2 }\n');
+        await general.click();
+        await expect(general).not.toBeChecked();
+        expect(readFileSync(settingsFile(window), "utf8")).toBe('{ "sessions": "own",  "crewmates": 2,\n  "generalInstructions": false }\n');
+        await aMoment(page);
+        await page.screenshot({ path: info.outputPath(`off-${size}.png`) });
+        const out = await row.evaluate((box) => [...box.querySelectorAll("*")].filter((each) => each.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5 || each.scrollWidth > each.clientWidth + 1).map(({ textContent }) => textContent));
+        expect(out).toEqual([]);
+
+        writeSettings(window, "{ half a file");
+        await expect(general).not.toBeChecked();
+        await general.click();
+        await expect(row.getByRole("alert")).toContainText("It was not turned on: Apps/pomade-crew/settings.json was left as it is");
+        expect(readFileSync(settingsFile(window), "utf8")).toBe("{ half a file");
+        await aMoment(page);
+        await page.screenshot({ path: info.outputPath(`refused-${size}.png`) });
+      },
+      { who: NORA },
+    );
+  });
+
+for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
+  test(`the crew in Pomade's terminals has no switch for the general instructions, ${size}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 1200 });
+    await withCrewSettings(
+      page,
+      async ({ settings }) => {
+        await expect(settings.getByRole("group", { name: "Card width" })).toBeVisible();
+        await expect(settings.getByText(GENERAL)).toHaveCount(0);
+        await settings.getByRole("group", { name: "Card width" }).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: info.outputPath(`terminals-${size}.png`) });
+      },
+      { look: { sessions: "terminals" } },
+    );
+  });
 
 const openRunbooks = async ({ settings }: CrewSettings) => {
   await settings.getByRole("button", { name: "Runbooks" }).click();

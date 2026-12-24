@@ -2,9 +2,9 @@
 // source by itself, its tools and the files it read. Read when it opens and when the Owner asks again.
 
 import type { HostClient } from "pomade-kit/sdk";
-import { type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import type { InsideAnswer, InsideFile, InsidePart, InsideTold, InsideTool } from "../../engine/insideApi";
+import type { InsideAnswer, InsideFile, InsideKeptOut, InsidePart, InsideTold, InsideTool } from "../../engine/insideApi";
 import type { SessionKey } from "../../engine/sessionApi";
 import { Button } from "../core/Button";
 import { CaretIcon } from "../core/icons";
@@ -22,7 +22,7 @@ const sizeOf = (parts: readonly InsidePart[]): number => parts.reduce((sum, { te
 const When = ({ at }: { at: number }): ReactElement => <time title={fullTime(at)}>{shortTime(at, Date.now())}</time>;
 
 /** What a section of a message is called where nothing of it is left to name it. */
-const TAKEN: Readonly<Record<string, string>> = { group_document: "GROUP.md", other_groups: "The other groups", crew_instructions: "The workspace’s instructions", directions: "Your directions", brief: "The task’s brief" };
+const TAKEN: Readonly<Record<string, string>> = { group_document: "GROUP.md", other_groups: "The other groups", crew_instructions: "Instructions from files", directions: "Your directions", brief: "The task’s brief" };
 
 export type InsideProps = { host: HostClient; sessionKey: SessionKey; who: "crewmate" | "first mate"; onClose: () => void };
 
@@ -247,10 +247,21 @@ function Part({ id, part, more, folds, onOpenFile }: { id: string; part: InsideP
   );
 }
 
+/** Files the switch in the settings kept from the agent. */
+const KeptOut = ({ files }: { files: readonly InsideKeptOut[] }): ReactNode =>
+  files.map(({ file: { path, shown }, from }) => (
+    <div key={path} className={styles.still}>
+      <span className={styles.what}>
+        <b>{shown}</b>
+        <span className={styles.from}>{from} · not given: your general instructions were off in Crew’s settings</span>
+      </span>
+    </div>
+  ));
+
 function Instructions({ known: { opening, told, own }, folds, onOpenFile }: { known: Known; folds: Folds; onOpenFile: (file: InsideFile) => void }): ReactElement {
   const all = [...(opening?.parts ?? []), ...told.flatMap(({ parts }) => parts)];
   const notes = own.notes.filter(({ tokens }) => tokens > 0);
-  const partsOf = ({ section, at, replaces, parts, without }: InsideTold): ReactNode => {
+  const partsOf = ({ section, at, replaces, parts, keptOut, without }: InsideTold): ReactNode => {
     const more = (
       <>
         {" · told "}
@@ -270,7 +281,14 @@ function Instructions({ known: { opening, told, own }, folds, onOpenFile }: { kn
           </span>
         </div>
       );
-    return parts.map((part, place) => <Part key={`${section}/${place}`} id={`told/${section}/${place}`} part={part} more={more} folds={folds} onOpenFile={onOpenFile} />);
+    return (
+      <Fragment key={section}>
+        {parts.map((part, place) => (
+          <Part key={place} id={`told/${section}/${place}`} part={part} more={more} folds={folds} onOpenFile={onOpenFile} />
+        ))}
+        <KeptOut files={keptOut} />
+      </Fragment>
+    );
   };
   return (
     <Section title="Instructions" about={all.length > 0 ? `${plural(all.length, "part")} · ${plural(sizeOf(all), "character")}, as the agent got them` : undefined}>
@@ -291,6 +309,7 @@ function Instructions({ known: { opening, told, own }, folds, onOpenFile }: { kn
           {opening.parts.map((part, at) => (
             <Part key={at} id={`opening/${at}`} part={part} folds={folds} onOpenFile={onOpenFile} />
           ))}
+          <KeptOut files={opening.keptOut} />
         </>
       ) : (
         <p className={styles.note}>This conversation began before Crew kept what an agent is given at the start. One that begins now shows it.</p>

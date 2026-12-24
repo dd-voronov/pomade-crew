@@ -62,11 +62,13 @@ expect("no conversation goes on then", mate.present() === undefined);
 await until("the old one is written down with the Owner's words, the first mate's and its summary", 20, () => text().includes(SAID) && text().includes("Marmalade it is.") && text().includes("The summary of the shelf."));
 expect("and without what Crew told the first mate at each turn", !/FIRSTMATE_OP|project_scopes/.test(text()));
 
+/** The small check of an old line, asked just before the end: the engine gives it up and drops what it says. */
+const isOldCheck = (body: string): boolean => body.includes("latest_captain_reply: And again.");
 const before = heard.length;
 await engine.ask("inf:converse", ["Good morning."]);
 await until("the new one began", 60, () => heard.slice(before).some((body) => body.includes("Good morning.")) && mate.present() !== undefined && !engine.holding().firstmate);
 expect("it is another conversation", mate.present() !== old);
-expect(`none of its ${heard.length - before} requests has a word of the old conversation or its summary`, heard.length > before && !heard.slice(before).some((body) => OLD.test(body)));
+expect(`none of its ${heard.length - before} requests has a word of the old conversation or its summary`, heard.length > before && !heard.slice(before).some((body) => OLD.test(body) && !isOldCheck(body)));
 
 kept.stop();
 await engines.stop();

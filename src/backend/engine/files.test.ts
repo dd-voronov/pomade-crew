@@ -1,6 +1,6 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { cardPaths, cardPlaceOf, parseCardFile, parseThread } from "pomade-kit/cards";
 import { expect, it, onTestFinished } from "vitest";
@@ -287,6 +287,20 @@ it("takes the folder of a start that did not come about away, and that of worked
   expect(at.card(FEE_FILE).state).toBe("withdrawn");
 });
 
+it("leaves a folder whose record cannot be read, since nobody can say whose it is", async () => {
+  const at = world();
+  at.begin();
+  at.save(taskOf("aaaaaaaa", 1));
+  at.save(taskOf("bbbbbbbb", 2));
+  await at.settled();
+  at.stop();
+  at.tasks.delete("aaaaaaaa");
+  writeFileSync(at.at(`${TASKS}/project-p-shop/SHOP-1-aaaaaaaa/task.json`), "{");
+  at.begin();
+  await at.settled();
+  expect(readdirSync(at.at(`${TASKS}/project-p-shop`)).sort()).toEqual(["SHOP-1-aaaaaaaa", "SHOP-2-bbbbbbbb"]);
+});
+
 it("says once that the disk takes nothing, tries again, and holds nobody up", async () => {
   const at = world();
   const folder = at.at(TASKS);
@@ -387,10 +401,12 @@ it("has files and database alike after each part of 1,000 random changes, with r
   };
   const damage = (): void => {
     const all = [TASKS, CARDS].flatMap((folder) => (existsSync(at.at(folder)) ? readdirSync(at.at(folder), { recursive: true, withFileTypes: true }) : [])).filter((each) => each.isFile());
+    // One dropped just now keeps its record: without it its folder stays, as the test above has it.
+    const isDropped = (path: string): boolean => path.startsWith(at.at(TASKS)) && !at.tasks.has(taskPlaceOf(relative(at.at(TASKS), dirname(path)))?.id ?? "");
     for (let count = 0; count < 5; count += 1) {
       const file = pick(all);
       const path = file && join(file.parentPath, file.name);
-      if (!path || !existsSync(path)) continue;
+      if (!path || !existsSync(path) || isDropped(path)) continue;
       if (any(2)) rmSync(path);
       else writeFileSync(path, readFileSync(path, "utf8").slice(0, any(200)));
     }

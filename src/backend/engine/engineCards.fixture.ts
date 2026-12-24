@@ -178,6 +178,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
             if (request === "inf:cards:thread") return { cardId: args[0], messages: fake.threads[String(args[0])] ?? [] };
             if (request === "inf:tasks:board") return { projects: [], tasks: fake.board };
             if (request === "inf:tasks:detail") return fake.board.find(({ id }) => id === args[0]) ?? null;
+            if (request === "inf:conversation:last-turn") return null;
             if (request === "inf:conversation:state") return { busy: false };
             return { ok: true };
           });

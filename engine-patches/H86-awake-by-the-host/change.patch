@@ -1,0 +1,73 @@
+diff --git a/src/core/placed/homeAwake.ts b/src/core/placed/homeAwake.ts
+index ee0e0f3564b4ecdbdd1c6ad921dfb47ae95d202b..180ed4cff7a424a2a37449e05717dd445e51caa7 100644
+--- a/src/core/placed/homeAwake.ts
++++ b/src/core/placed/homeAwake.ts
+@@ -95,7 +95,10 @@ export function startHomeAwake(options: {
+       devices: () => crewWorkDevices(options),
+       onChange: (listener) => options.tasks.onChange(listener),
+     },
+-    (computerId, working) => choices.setWorking(computerId, working),
++    (computerId, working) => {
++      // A host that can't hold this computer has no use for an answer about it: nothing is asked.
++      if (computerId !== null || here) choices.setWorking(computerId, working);
++    },
+   );
+   return {
+     line: (computerId) => choices.line(computerId),
+diff --git a/src/core/placed/homeAwake.unheld.test.ts b/src/core/placed/homeAwake.unheld.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1420f3da49584378d3aed7ff07c05eaa16a60fbe
+--- /dev/null
++++ b/src/core/placed/homeAwake.unheld.test.ts
+@@ -0,0 +1,51 @@
++import { expect, it } from "vitest";
++import { startHomeAwake } from "./homeAwake";
++import type { AwakePort } from "./stayAwake";
++
++const PORT: AwakePort = {
++  can: () => true,
++  start: () => true,
++  stop: () => {},
++  power: () => "plugged",
++  onPower: () => () => {},
++};
++
++/** How many requests go out when a crewmate starts to work, with standing directions there to read. */
++async function asked(host: { awake?: AwakePort }): Promise<number> {
++  let requests = 0;
++  let working: null[] = [];
++  let written = () => {};
++  const awake = startHomeAwake({
++    host,
++    tasks: {
++      workingDevices: () => working,
++      onChange: (listener) => {
++        written = listener;
++        return () => {};
++      },
++    },
++    jobs: { runningByOwner: () => new Map() },
++    crew: { clientWorkDevices: () => [] },
++    models: {
++      allowsUse: () => true,
++      decide: async () => {
++        requests += 1;
++        return {};
++      },
++    },
++    directions: { every: () => ["Let the laptop sleep at night.", "Ask before you merge."] },
++    work: { inReach: () => false, ask: async () => undefined, version: () => undefined } as never,
++    nameOf: () => "this computer",
++    changed: () => {},
++  });
++  working = [null];
++  written();
++  await new Promise((done) => setTimeout(done, 20));
++  awake.stop();
++  return requests;
++}
++
++it("asks no model whether to stay awake where the host itself sees to that", async () => {
++  expect(await asked({})).toBe(0);
++  expect(await asked({ awake: PORT })).toBe(1);
++});

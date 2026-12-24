@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/first-mate.md
 audience: users
-holds: a group's first mate — writing to it, what it does alone and what it asks on a card, new projects, the group's document, what wakes it, starting fresh and past conversations, and what happens when Pomade restarts
+holds: a group's first mate — writing to it, what it does alone and what it asks on a card, new projects, what the crew may do in a project, discarded work that is kept, the group's document, what wakes it, starting fresh and past conversations, what happens when Pomade restarts, and the switch between Pomade's terminals and Crew's own sessions
 kind: reference
 ---
 
@@ -13,12 +13,19 @@ starts a crewmate for each and answers for them. You write to it; you need not f
 ## Write to it
 
 Open **First mate**, the first row in the group, and write in the box at the foot of the screen. Your first message starts
-it; until then nothing runs. It runs on the agent and model that Crew's settings give a crewmate of **Normal** difficulty, and
-that agent needs **Full autonomy** on in its profile.
+it; until then nothing runs. Your crew works [in Pomade's terminals or in Crew's own sessions](#terminals-or-crews-own-sessions):
+
+- **In Pomade's terminals** it runs on the agent and model that Crew's settings give a crewmate of **Normal** difficulty, and
+  that agent needs **Full autonomy** on in its profile.
+- **In Crew's own sessions** it runs on the model in the row **First mate** of Crew's settings, once
+  [the crew is signed in](own-sessions.md#sign-the-crew-in).
 
 Your message stands over the box at once, and its answer beside it when its turn ends. A message that cannot be delivered
-yet says why and goes by itself later. The usual reason is text you left unsent in its terminal. The wheel in the middle opens that terminal, where you can type too;
-only what you write in the box can be cited later as your word, such as for a standing direction.
+yet says why and goes by itself later. In Pomade's terminals the usual reason is text you left unsent in its terminal.
+
+The wheel in the middle opens the whole conversation, and you can write there too. In Pomade's terminals that is the first mate's terminal, and
+only what you write in the box can be cited later as your word, such as for a standing direction. In Crew's own sessions it is
+[its session](own-sessions.md#read-a-session-and-write-to-it), where you can also attach files.
 
 One request may touch several projects of the group. Each gets a crewmate of its own.
 
@@ -32,26 +39,62 @@ One request may touch several projects of the group. Each gets a crewmate of its
 It works on its own group's projects alone.
 
 **Merging without asking.** Tell the first mate, say, "Docs only merges without asking", or press **Keep** on such a line in
-**Directions**. From then on it merges that work without a card, and its next card lists it under **Merged without
+**Directions**. From then on it merges that work without a card. In Pomade's terminals its next card lists it under **Merged without
 asking**. A line you have not approved, or whose words were changed, allows nothing; deleting the line ends it. You can go by
 the ratings a crewmate gives its change, too: "Merge without asking when low on everything". Write those in English, in that form; if a rating is
 missing or the words are not clear to Crew, you are asked.
 
-**Settings.** Ask it to open a project or make it read-only, to change how careful the work is or how it is delivered, or which
-model a level of difficulty gets. The models hold for all your groups. It changes a setting only when you asked for it.
+**Settings.** Ask it to change how careful the work is or how it is delivered, or which
+model a level of difficulty gets. The models hold for all your groups. It changes a setting only when you asked for it. In Pomade's terminals it can also
+open a project or make it read-only; in Crew's own sessions [you do that yourself](#what-the-crew-may-do-in-a-project).
 
 **New projects.** Ask it for one, or for a folder you have to become one: "make a project for the shop". It prepares the project, and Crew asks you
 on a card with the name, the folder, the group, whether it gets a git repository, and the first mate's reason. **Create project** (or
-**Add project**) creates exactly that; **Not now** creates nothing. If it does not work out, the card comes back and says why. In a
+**Add project**) creates exactly that; **Not now** creates nothing. In Pomade's terminals, if it does not work out, the card comes back and says why.
+In Crew's own sessions the button is **Add project**, or **Start** when work begins with it, and you can change the project's settings on the card. In a
 project without git the first mate can read the files, and no crewmate works there until you open it. The first mate creates no groups, and moves, renames and removes no project.
 
-**The group's document** (GROUP.md) says what the group is for and what is agreed for all its projects. The first mate
-proposes a change on a card that shows the old and the new wording; it is made when you say yes, and exactly as shown.
+## What the crew may do in a project
+
+Press **Group** at the top of the first mate's screen. Beside each project you choose:
+
+- **Open for work, in a worktree:** each crewmate works in a copy of its own. A project with git starts this way.
+- **Open for work, in the folder:** the same choice for a project without git. Crewmates work in the folder itself, one at a time, and nothing takes their changes back.
+  Such a project is read-only until you open it.
+- **Read-only:** the crew changes nothing there. In Pomade's terminals no crewmate starts there. In Crew's own sessions one may still
+  read there to answer a question; any other task waits until you open the project.
+
+**Checks that start a browser** (own sessions). In a group with a read-only project, Crew keeps every command of the crew from writing there. A browser or an
+app can't start under that guard. If the checks of another project need one, tick **Its checks start a browser or an app** under that
+project. Its commands then run without the guard; Crew looks through the read-only projects after each turn, and a card tells you if anything
+there changed. The guard stops mistakes, not a program that is set on getting round it.
+
+## Discarded work that is kept
+
+In Crew's own sessions, discarded work is not lost. **Group** lists it under **Discarded work that is kept**, and a discarded task says **Its work is kept.**
+
+Press **Bring it back**. The work is then on a branch of its own in the project, whose name begins with `crew-kept/`; **Copy its name** copies it. The branch you are on and
+your files stay as they are. Changes that were not committed are kept too, but not files that git ignores.
+
+In Pomade's terminals a discarded branch is deleted.
+
+## The group's document
+
+The group's document (GROUP.md) says what the group is for and what is agreed for all its projects. The first mate
+proposes a change on a card that shows the old and the new wording; it is made when you say yes, and exactly as shown. To write it
+yourself, press **Group**, then **Edit**, or **Write it** when there is none.
 
 ## What wakes it
 
-Only its crew: a crewmate that reports, asks something, or stops without a word. When you answer a crewmate's card, merge, or write to a crewmate
+Besides your messages and your answers to its cards, only its crew: a crewmate that reports, asks something, or stops without a word.
+
+**In Pomade's terminals,** when you answer a crewmate's card, merge, or write to a crewmate
 yourself, the first mate is not disturbed: it reads of it at its next turn.
+
+**In Crew's own sessions** it also wakes when you do one of these, when checks or a long command end, when a task can start or cannot, and when a used-up model is back.
+Nothing wakes it by the clock, unless you turn on the [runbook](own-sessions.md#runbooks) **Heartbeat**.
+
+If it may have missed something you wrote, a card says **Your first mate may have missed your message**. **Ask again** sends it once more, **Leave it** does not. (Own sessions.)
 
 ## One long conversation, and starting fresh
 
@@ -68,7 +111,7 @@ dates. A short summary, of ten lines at most, is added at the end of each a few 
 ## After Pomade restarts
 
 The first mate does nothing until you act in the group: write to it or to a crewmate, answer its card,
-or press **Continue all**. Your next message brings back the same conversation.
+or press [**Continue all**](crewmates.md#after-pomade-was-closed). Your next message brings back the same conversation.
 
 If it was at work when Pomade quit, the line under its name says **cut off when Pomade quit**. **Continue all** sends it on
 together with its crewmates, and so does your next message. It first checks what it had already done.
@@ -78,10 +121,11 @@ together with its crewmates, and so does your next message. It first checks what
 Your crew works in one of two ways, and **Crew settings**, under **How the crew runs**, switches between them for all groups:
 
 - **Pomade's terminals:** each first mate and crewmate is an agent in a terminal tab.
-- **Crew's own sessions:** each works inside Crew, on one Claude account that you sign in to on the same page.
+- **Crew's own sessions:** each works inside Crew, on one Claude account that you
+  [sign in to on the same page](own-sessions.md#sign-the-crew-in).
 
-Choose the other way. The page says what a switch does now, and nothing happens until you press **Switch**. While a crewmate is at work or
-its merge is landing, the page names it instead; wait until it is done, or pause it. A crewmate that is paused or waits on you does not hold the switch.
+Choose the other way. The page says what a switch does now, and nothing happens until you press **Switch**. While a crewmate is at work, a
+command of its still runs or its merge is landing, the page names it instead; wait until it is done, or pause it. A crewmate that is paused or waits on you does not hold the switch.
 
 **What ends:** the first mates' conversations. New ones begin with your next message. The old ones stay under **Past conversations**.
 

@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/cards.md
 audience: users
-holds: the list of cards in the side panel, a card in the tab, its conversation, how to answer it and comment on it, how the answer reaches the agent, a card with a pull request, the files left out of a merge, and Crew's settings
+holds: the list of cards in the side panel, a card in the tab, its conversation, how to answer it and comment on it, how the answer reaches the agent, a crewmate's merge card and a careful review, a card with a pull request, the files left out of a merge, and Crew's settings
 kind: reference
 ---
 
@@ -13,7 +13,8 @@ once the card is answered or withdrawn.
 
 ## Waiting on you
 
-The side panel lists the open cards, the newest first. Each row shows what the card is (**Decision**,
+The side panel lists the open cards: the newest first while your crew works in Pomade's terminals, the most important first in
+[Crew's own sessions](first-mate.md#terminals-or-crews-own-sessions). Each row shows what the card is (**Decision**,
 **Note** or **Merge**), its title, the agent that wrote it (for a crewmate, its task) and the time.
 
 - A blue dot marks a card you have not opened, or one the agent has changed since.
@@ -43,10 +44,22 @@ when it could not carry out your press. **working** at its end means the agent i
 Where there is no room beside the card, the conversation is under its text. **›** hides it: one line above the field then
 shows what was said last, and a press on it brings the conversation back.
 
+### When a card changes or ends
+
+In Crew's own sessions a line under the head of a crew's card tells you more:
+
+- **Changed** or **Rewritten**, with the time: the agent changed the card since you saw it. The new parts are marked.
+- **Ended.** with the reason: the card asks nothing any more. **Close** puts it away; words you typed go along.
+- **Your answer waits.** The agent is paused or stopped, or Pomade was closed. Press **Continue** beside it to send the agent on with your answer.
+  Such answers stand first under **Answered**, which counts them.
+- **The merge waits.** with the reason, such as a check that still runs. You need do nothing more, unless the line asks you to.
+
+A card with a warning sign is from Crew itself, such as [**Claude is signed out**](own-sessions.md#sign-the-crew-in).
+
 ## Answering
 
-Press a button at the bottom of the card. Your answer is saved with the card, and Crew types it into the session
-of the agent that wrote it. Nothing is sent before you press. To say something without a choice, see
+Press a button at the bottom of the card. Your answer is saved with the card, and Crew passes it on to
+the agent that wrote it. Nothing is sent before you press. To say something without a choice, see
 "Write to the agent and leave the card open". On the card of an ordinary agent Crew does nothing
 else with the button: a **Merge** or **Discard** is carried out by the agent. On a crewmate's card Crew carries out
 Merge, Discard and Done itself.
@@ -82,37 +95,44 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
   and its worktree, and closes the task. The card then says **Merged into main as** with the commit. When the work
   is to go on after the merge, the task stays open instead: Crew makes the branch and the worktree again and brings
   the crewmate back.
-- **Discard** ends the crewmate, deletes the branch and its worktree and drops the task. It asks once more: press it
-  again to do it. It does not drop changes that are not committed. A card whose work goes on has **Not now** in its
-  place, which only answers the crewmate.
+- **Discard** ends the crewmate and drops the task; nothing of the work gets on main. It asks once more: press it
+  again to do it. A card whose work goes on has **Not now** in its place, which only answers the crewmate.
+  - In Crew's own sessions the work is kept, and you can [bring it back](first-mate.md#discarded-work-that-is-kept).
+  - In Pomade's terminals the branch and its worktree are deleted, with every commit that is not on main. While there are changes
+    that are not committed, nothing is discarded.
+- **Review carefully** (own sessions) has a second crewmate read the change before you merge. If it finds something only you can decide, you get a card; clear
+  mistakes go back to the crewmate that made them. Then the merge card comes again. The button is not there when the work already gets such a review.
 - **Done**, on a note that is a task's answer, ends the crewmate and closes the task. A branch with work that is not
   on main stays.
 - **Anything to add?** with these buttons stays on the card and in the task's history. It also goes to the agent that
   started the crewmate, which decides whether your words need anything done. With a merge after which the work goes
-  on, it goes to the crewmate instead. If you write nothing with a merge or with **Done**, no agent is told.
-- **Not merged yet.** (or **Not discarded yet.**, **The task is not closed yet.**) says what Crew waits for, such as
+  on, it goes to the crewmate instead. In Pomade's terminals, if you write nothing with a merge or with **Done**, no agent is told.
+- **Not merged yet.** (or **Not discarded yet.**, **The task is not closed yet.**), in Pomade's terminals, says what Crew waits for, such as
   the crewmate's turn, its question or your unsent text in its terminal, or an agent at work in the project or the
   worktree. It goes on by itself. When it names a tab, close that tab.
-- **Merge is gone and a line says why:** the branch has a newer commit or changes that are not committed, or it is
+- **Merge is gone and a line says why** (Pomade's terminals): the branch has a newer commit or changes that are not committed, or it is
   gone. The crewmate is told, and Merge is back when the card shows the branch as it is.
-- **The card is open again after your press:** it could not be done, and main is as it was. The reason is in the
+- **The card is open again after your press** (Pomade's terminals): it could not be done, and main is as it was. The reason is in the
   card's conversation, and the crewmate is back to put it right.
+- **It does not fit main** (own sessions): the card says that the merge waits. The crewmate repairs the work, and then it merges by itself. If it has become
+  another work by then, you are asked again.
 
 ### A card with a pull request
 
 In a project that delivers through pull requests, the crewmate's work is on GitHub when its card comes up. The end of
 the card links to the pull request.
 
-- **Merge the pull request** merges it on GitHub as one commit, then removes the branch, here and on GitHub, and the
-  worktree, and closes the task. The card says **Merged on GitHub as** with the commit. Your own main branch is not
+- **Merge the pull request** merges it on GitHub as one commit, then removes the branch and the
+  worktree here, and closes the task. In Pomade's terminals the branch on GitHub goes too; in Crew's own sessions it stays there, unless
+  GitHub is set to delete merged branches. The card then names the commit. Your own main branch is not
   changed: pull when you want the work here. Work that goes on gets its branch again from GitHub's main, and its next
   card a new pull request.
-- **Not merged yet.** can also mean that checks on GitHub still run, that GitHub cannot be reached, or that `gh` is
+- **Not merged yet.**, or **The merge waits.** in Crew's own sessions, can also mean that checks on GitHub still run, that GitHub cannot be reached, or that `gh` is
   missing or signed out.
-- **The card is open again** when a check failed, a review is missing, the work conflicts with GitHub's main or has
+- **The card is open again** (Pomade's terminals) when a check failed, a review is missing, the work conflicts with GitHub's main or has
   to be brought up to date with it, or the pull request was closed there. The reason is in the conversation.
-- **Discard** also closes the pull request and deletes its branch on GitHub. If GitHub does not let Crew close it, the
-  card says that it is still open.
+- **Discard** (Pomade's terminals) also closes the pull request and deletes its branch on GitHub. If GitHub does not let Crew close it, the
+  card says that it is still open. In Crew's own sessions such a card has **Not now** in its place; to drop the work, tell the first mate.
 - **A note in place of the merge card** means your GitHub account may not merge there. The maintainer decides on
   GitHub. **Done** closes the task and leaves the pull request open. A note on work that goes on has **Got it**.
 
@@ -126,8 +146,9 @@ where Crew keeps cards and tasks, `Apps/pomade-crew`. A file that is the same as
 is taken out of the branch. The card then has a line **LEFT OUT** that says how many private files will not land.
 
 - **Show** opens their names, each with the private file it is a copy of.
-- **Put back** lets a file land after all, and **Leave out** takes that back. Nothing happens until you press
-  the merge button; the other buttons leave your choice unused.
+- **Put back** lets a file land after all, and **Leave out** takes that back.
+  - In Pomade's terminals nothing happens until you press the merge button; the other buttons leave your choice unused.
+  - In Crew's own sessions your choice goes to the crewmate at once, and Merge is off until the card's next version, so that you see what lands.
 - Crew does not ask again about a file you put back, unless its content changes.
 - After the merge the line says what did not land and what landed on your word.
 
@@ -151,8 +172,10 @@ question. The other buttons work without the answers.
 ### After you answer
 
 The card shows **You chose** with your button and the time, your picks and your words. You cannot change them.
-On a press Crew carries out, the line below says what Crew is doing or did. For any other answer it says whether
-the agent has it:
+On a press Crew carries out, the line below says what Crew is doing or did.
+
+For any other answer to an agent in a terminal it says whether the agent has it. In Crew's own sessions an answer goes to the agent by itself; one that waits for you
+says [**Your answer waits.**](#when-a-card-changes-or-ends)
 
 - **Delivered to the agent**, with the time: it was typed into the agent's session.
 - **Not delivered yet.**, then the reason. Crew keeps the answer and tries again by itself; you do not have to
@@ -176,7 +199,8 @@ An answer too long for one message arrives shortened, and tells the agent where 
 
 ## The agent, pictures and files
 
-- **Open agent**, at the top of the card, brings up the agent's terminal. If its tab is closed, Crew opens a new
+- **Open session**, at the top of a card from Crew's own sessions, opens [the session](own-sessions.md#read-a-session-and-write-to-it) of the agent behind it.
+- **Open agent**, at the top of any other card, brings up the agent's terminal. If its tab is closed, Crew opens a new
   one and resumes the session. The card of a crewmate leads to that crewmate, also after `/clear` in its terminal. When Crew cannot do that, the button is grey: point at it to read why. It follows the
   agent's tab as that opens and closes.
 - Click a picture to see it large, and step through the card's other pictures. Right-click it for **Open in a
@@ -205,7 +229,8 @@ leaves the file as it is. If a newer Crew wrote it, update Crew.
 ## Settings
 
 The gear at the top of the panel (**Crew settings**) opens the settings. They are for every project, and a change
-is saved at once.
+is saved at once. Two of them have pages of their own: [how the crew runs](first-mate.md#terminals-or-crews-own-sessions), and
+[what is there only in Crew's own sessions](own-sessions.md): the crew's sign-in, runbooks, your general instructions and keeping the Mac awake.
 
 ### Models by difficulty
 
@@ -217,9 +242,11 @@ Who says how hard it is depends on [how the crew runs](first-mate.md#terminals-o
   is Hard, and a quick look or a chore is Simple. A task that is hard to place is Normal. The section is called
   **Models** there, and the first mates have a row of their own.
 
+In Crew's own sessions, first mates run on Normal's model when their own is used up.
+
 At the right, **A start right now** shows what a crewmate would get at this moment:
 
-- **Opus on claude**, *62% left*: the model, the agent, and how much of its limit is left.
+- **Opus on claude**, *62% left*: the model, the agent, and how much of its limit is left. In Crew's own sessions no agent is named.
 - **Sonnet on claude**, *Opus is used up until 6:40 PM*: the level's own model is used up, so another level's is taken.
   Hard takes Normal's; Normal takes Simple's; Simple takes Normal's, then Hard's. On demand takes no other.
 - **No start**, in red: nothing can start, with the reason and, when it is known, the time from which it can.
@@ -228,7 +255,7 @@ A model or a reasoning marked **(missing)** is one your agents no longer have. C
 
 ### Agents for crewmates
 
-Tick the agents that may work as crewmates. Crew starts the ticked one with the most left. With none ticked, no
+This part is there with Pomade's terminals. Tick the agents that may work as crewmates. Crew starts the ticked one with the most left. With none ticked, no
 crewmate starts. An agent marked *missing* is gone from Pomade; untick it to take it off the list.
 
 The models, the agents and their limits come from the Agents app. While it is off, you see the models you chose and
@@ -241,5 +268,5 @@ wider: 800 or 1040 px. No card is wider than the tab.
 
 ### Skill for agents
 
-Under **Skill for agents** the settings name the skill that teaches an agent to write cards and the folder it is
+This part is there with Pomade's terminals. Under **Skill for agents** the settings name the skill that teaches an agent to write cards and the folder it is
 in. Copy or link that folder into an agent's skills folder.

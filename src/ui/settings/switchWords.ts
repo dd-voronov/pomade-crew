@@ -16,6 +16,7 @@ const parts = ({ tasks, cards }: Count, space?: string): string[] => [...(tasks 
 const isOne = ({ tasks, cards }: Count): boolean => tasks + cards === 1;
 /** "Shop, School and Home" */
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`);
+const owner = (name: string): string => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
 const matesOf = (mates: readonly SwitchMate[]): string => `The first mate${mates.length === 1 ? "" : "s"} of ${listed(mates.map(({ name }) => name))}`;
 
 /** "5 tasks and 2 cards wait there"; undefined when nothing does. */
@@ -44,5 +45,5 @@ export function mateWords(mates: readonly SwitchMate[]): string {
   const ends = mates.length === 1 ? `${matesOf(mates)} ends. A new one begins with your next message, in a clean conversation. The old conversation stays under Past conversations.` : `${matesOf(mates)} end. New ones begin with your next message, in a clean conversation. The old conversations stay under Past conversations.`;
   const busy = mates.filter(({ onTurn }) => onTurn);
   if (busy.length === 0) return ends;
-  return `${ends} ${busy.length === 1 ? `${busy[0]?.name ?? ""}’s first mate is` : `${matesOf(busy)} are`} on a turn, which is cut off.`;
+  return `${ends} ${busy.length === 1 ? `${owner(busy[0]?.name ?? "")} first mate is` : `${matesOf(busy)} are`} on a turn, which is cut off.`;
 }

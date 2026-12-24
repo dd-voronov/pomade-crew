@@ -23,6 +23,7 @@ it("says how many hold the switch", () => {
 });
 
 it("says which first mates end, and whose turn is cut", () => {
+  expect(mateWords([mate("Side projects", true)])).toMatch(/ Side projects’ first mate is on a turn, which is cut off\.$/);
   expect(mateWords([mate("Shop"), mate("School"), mate("Home", true)])).toBe("The first mates of Shop, School and Home end. New ones begin with your next message, in a clean conversation. The old conversations stay under Past conversations. Home’s first mate is on a turn, which is cut off.");
   expect(mateWords([mate("Shop", true), mate("Home", true)])).toContain("The first mates of Shop and Home are on a turn, which is cut off.");
   expect(mateWords([mate("Shop")])).toBe("The first mate of Shop ends. A new one begins with your next message, in a clean conversation. The old conversation stays under Past conversations.");

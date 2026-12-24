@@ -6,7 +6,7 @@ import type { Level } from "../../tasks/models.ts";
 import type { CrewmateActivity, HistoryLine, ScreenTask, ScreenTaskRead, Step, TaskStatus } from "../../tasks/onScreen.ts";
 import type { TaskTimes } from "../../tasks/times.ts";
 import type { WaitingLane } from "../../engine/contract.ts";
-import { clockWords } from "./clock.ts";
+import { untilClock } from "../macClock.ts";
 
 type Wait = { kind: "dependency" | "checks" | "run" | "job" | "allowance" | "start" | "decision" | "backlog"; label: string; next?: { kind: string; at: number } };
 
@@ -66,9 +66,9 @@ function waitWords([wait]: readonly Wait[], now: number): string | undefined {
     case "job":
       return `waits for ${/^background work$/i.test(wait.label) ? "a program it started" : wait.label}`;
     case "allowance":
-      return wait.next ? `waits for the allowance until ${clockWords(wait.next.at, now)}` : "waits for the allowance";
+      return wait.next ? `waits for the allowance until ${untilClock(wait.next.at, now)}` : "waits for the allowance";
     case "start":
-      return wait.next ? `goes on at ${clockWords(wait.next.at, now)}` : "goes on by itself";
+      return wait.next ? `goes on at ${untilClock(wait.next.at, now)}` : "goes on by itself";
   }
 }
 

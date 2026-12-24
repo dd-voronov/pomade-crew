@@ -13,6 +13,29 @@ import { languageFormatTag, SOURCE_LANGUAGE } from "./languages.ts";
 
 type When = Date | number;
 
+let hourCycle: (() => "h12" | "h23") | undefined;
+
+/**
+ * Names who knows whether this computer shows 12 or 24 hours, for every
+ * time of day a person reads. The runtime's own formats go by a language and
+ * miss the computer's own switch; absent, they stand as they are.
+ */
+export function followHourCycle(read: (() => "h12" | "h23") | undefined): void {
+  hourCycle = read;
+}
+
+/** A time of day in this computer's hours, for the texts with a form of their own; undefined where nobody said them. */
+export function clockInHours(at: When): string | undefined {
+  return hourCycle && formatTime(at, { hour: "numeric", minute: "2-digit" });
+}
+
+/** `options` with the computer's hours, unless they name some; without a time of day they change nothing. */
+function inHours(
+  options: Intl.DateTimeFormatOptions | undefined,
+): Intl.DateTimeFormatOptions | undefined {
+  return hourCycle ? { hourCycle: hourCycle(), ...options } : options;
+}
+
 /** A count or amount in the language's own digits and grouping: `1,234` in English. */
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return value.toLocaleString(languageLocale(), options);
@@ -47,11 +70,11 @@ export function formatDate(at: When, options?: Intl.DateTimeFormatOptions): stri
 }
 
 export function formatTime(at: When, options?: Intl.DateTimeFormatOptions): string {
-  return new Date(at).toLocaleTimeString(regionalLocale(), options);
+  return new Date(at).toLocaleTimeString(regionalLocale(), inHours(options));
 }
 
 export function formatDateTime(at: When, options?: Intl.DateTimeFormatOptions): string {
-  return new Date(at).toLocaleString(regionalLocale(), options);
+  return new Date(at).toLocaleString(regionalLocale(), inHours(options));
 }
 
 /** A date in the language's own form, US English while the app speaks English, for the places that always wrote it so. */
@@ -60,12 +83,12 @@ export function formatLanguageDate(at: When, options?: Intl.DateTimeFormatOption
 }
 
 export function formatLanguageDateTime(at: When, options?: Intl.DateTimeFormatOptions): string {
-  return new Date(at).toLocaleString(languageLocale(), options);
+  return new Date(at).toLocaleString(languageLocale(), inHours(options));
 }
 
 /** A date-time formatter for a place that formats many times, in the computer's own form as `formatDate`. */
 export function dateTimeFormat(options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(regionalLocale(), options);
+  return new Intl.DateTimeFormat(regionalLocale(), inHours(options));
 }
 
 /**

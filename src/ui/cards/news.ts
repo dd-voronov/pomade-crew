@@ -1,7 +1,7 @@
 // What a card of the crew's own sessions says beside what it asks, in the words of the strip under its head and of its row.
 
 import type { CardNews } from "../../cards/api";
-import { shortTime } from "../core/time";
+import { whenWords } from "../core/time";
 
 /** `acts`: it waits for the Owner's press, `changed`: it is another than they saw, `quiet`: nothing to do. */
 export type NewsTone = "acts" | "changed" | "quiet";
@@ -20,19 +20,14 @@ function changedParts({ added, removed }: { added: number; removed: number }): s
   return parts.length === 0 ? "Its buttons or facts are new." : `${parts.join(", ")}.`;
 }
 
-const when = (at: number, now: number): string => {
-  const time = shortTime(at, now);
-  return time.includes(":") ? `at ${time}` : time === "Yesterday" ? "yesterday" : `on ${time}`;
-};
-
 export function newsLook(news: CardNews, now: number): NewsLook {
   switch (news.is) {
     case "ended":
       return { tone: "quiet", word: "Ended", lead: "Ended.", text: news.why };
     case "changed":
       return news.rewritten
-        ? { tone: "changed", word: "Rewritten", lead: `Rewritten ${when(news.at, now)}.`, text: "Most of it is new." }
-        : { tone: "changed", word: "Changed", lead: `Changed ${when(news.at, now)}.`, text: changedParts(news) };
+        ? { tone: "changed", word: "Rewritten", lead: `Rewritten ${whenWords(news.at, now)}.`, text: "Most of it is new." }
+        : { tone: "changed", word: "Changed", lead: `Changed ${whenWords(news.at, now)}.`, text: changedParts(news) };
     case "waits":
       return { tone: news.for === "continue" ? "acts" : "quiet", word: WAITS[news.for], lead: news.what === "answer" ? "Your answer waits." : "The merge waits.", text: news.reason };
   }

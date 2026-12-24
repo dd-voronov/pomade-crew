@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { answerFee, ENDED, FEE, FEE_CHANGED, PLAN, STUCK } from "../src/backend/engine/engineCards.fixture";
+import { answerFee, ENDED, FEE, FEE_CHANGED, PLAN, SAID, STUCK } from "../src/backend/engine/engineCards.fixture";
 import { withOwnCrew } from "./support/ownCrew";
 
 for (const theme of ["light", "dark"] as const)
@@ -110,3 +110,35 @@ test("an answer nobody read waits under Answered until Continue", async ({ page 
     },
   );
 });
+
+/** What the window has around a tab. */
+const AROUND = 284;
+for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
+  test(`times with AM and PM keep to one line in the list and on a card, ${size}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const today = new Date().setHours(0, 0, 0, 0);
+    // The longest a time gets, and in no list of today later than now.
+    const late = today - 13 * 3_600_000 + 56 * 60_000;
+    await page.clock.setFixedTime(late + 30 * 60_000);
+    await withOwnCrew(
+      page,
+      async ({ panel, tab, page }) => {
+        const row = panel.getByRole("region", { name: "Cards" }).getByRole("listitem").filter({ hasText: String(FEE.title) });
+        await expect(row).toContainText("11:56\u00a0AM");
+        await row.click();
+        await expect(tab.getByRole("status").first()).toContainText("Changed at 11:56\u00a0AM.");
+        const said = tab.getByRole("log", { name: "Conversation" }).locator("time").first();
+        await expect(said).toHaveText("11:56\u00a0AM");
+        const lines = await panel.getByText("11:56\u00a0AM").evaluateAll((all) => all.map((each) => each.getClientRects().length));
+        expect(lines.every((count) => count === 1)).toBe(true);
+        const whole = await row.evaluate((each) => each.scrollWidth <= each.clientWidth);
+        expect(whole).toBe(true);
+        await page.screenshot({ path: info.outputPath(`times-${size}.png`) });
+      },
+      (engine) => {
+        const at = { createdAt: late };
+        engine.open = [STUCK, FEE_CHANGED, PLAN].map((card) => ({ ...card, ...at, ...(card.changes ? { changes: { ...card.changes, at: late } } : {}) }) as typeof card);
+        engine.threads = { [FEE.id]: SAID.map((message) => ({ ...message, at: late })) };
+      },
+    );
+  });

@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
+import { setMacHours } from "../core/macClock";
 import { discardedWords, guardWords, listed, nameOfKept, tickWords } from "./workWords";
+
+// These sentences are read with 24 hours; `src/ui/core/time.test.ts` holds both.
+setMacHours("h23");
 
 it("lists names as a sentence does", () => {
   expect([[], ["Notes"], ["Notes", "Recipes"], ["Notes", "Recipes", "Plans"]].map(listed)).toEqual(["", "Notes", "Notes and Recipes", "Notes, Recipes and Plans"]);

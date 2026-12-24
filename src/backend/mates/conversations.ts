@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import type { PastConversation } from "../../mates/api.ts";
 import { type SaidBy, turnParts } from "../../mates/texts.ts";
 import { documentPathOf } from "../groupDocuments.ts";
+import { clockWords } from "../macClock.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 
 export const CONVERSATIONS_FOLDER = "conversations";
@@ -93,11 +94,12 @@ export type Summary = { text: string; costUsd: number | null };
 /** The head's field of a file with a summary. */
 const SUMMED = "summary_cost_usd";
 
-const minute = (at: number): string => {
+const dayIn = (at: number): string => {
   const date = new Date(at);
   const two = (part: number): string => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 };
+const minute = (at: number): string => `${dayIn(at)} ${clockWords(at)}`;
 
 /** The file's head is a field a line, each a JSON value, which is YAML too. */
 function fileOf({ sessionId, group, said, endedAt: ended }: EndedConversation): { name: string; text: string } {
@@ -109,7 +111,7 @@ function fileOf({ sessionId, group, said, endedAt: ended }: EndedConversation): 
   const head = Object.entries({ session: sessionId, started: new Date(startedAt).toISOString(), ended: new Date(endedAt).toISOString(), about }).map(([name, value]) => `${name}: ${JSON.stringify(value)}`);
   const parts = said.map(({ by, at, text }) => `**${WHO[by]}**${at === undefined ? "" : ` · ${minute(at)}`}\n\n${text}`);
   return {
-    name: `${minute(startedAt).slice(0, 10)}-${sessionId.replace(/[^\w-]/g, "").slice(0, 8)}.md`,
+    name: `${dayIn(startedAt)}-${sessionId.replace(/[^\w-]/g, "").slice(0, 8)}.md`,
     text: [
       `---\n${head.join("\n")}\n---`,
       `# First mate of ${group}, ${minute(startedAt)} to ${minute(endedAt)}`,

@@ -9,6 +9,7 @@ import type { CardList, ReadAnswer } from "../../cards/api.ts";
 import type { MateAnswer } from "../../mates/api.ts";
 import { gitOf } from "../git.ts";
 import { testPomade } from "../cards.fixture.ts";
+import { setMacHours } from "../macClock.ts";
 import { STARTED_NEWS } from "./engines.ts";
 import { AT, FEE, type FakeEngine, fakeEngine, PLAN, SHIPPING, SIGNED_IN } from "./engineCards.fixture.ts";
 import { crewScreens } from "./screens.ts";
@@ -70,6 +71,7 @@ it("a signed-out Claude is a card in every list, first, until it is signed in", 
 });
 
 it("a used-up allowance waits for its reset or a second look; one model's own limit is no card", async () => {
+  setMacHours("h12");
   const { engine, screens, ask, list, tryAgain } = await crew();
   const until = new Date();
   until.setHours(23, 59, 0, 0);
@@ -79,8 +81,8 @@ it("a used-up allowance waits for its reset or a second look; one model's own li
   await expect(list({ groupId: "g-shop" })).resolves.toMatchObject({ cards: [] });
   engine.account = { ...SIGNED_IN, limits: [limit] };
   screens.accountChanged();
-  await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards[0]).toMatchObject({ title: "The allowance is used up until 23:59" }));
-  expect(await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).toMatchObject({ doing: "waits until 23:59" });
+  await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards[0]).toMatchObject({ title: "The allowance is used up until 11:59\u00a0PM" }));
+  expect(await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).toMatchObject({ doing: "waits until 11:59\u00a0PM" });
   await ask("cards.answer", { projectId: "group:g-shop", cardId: "card-crew-used-up", revision: 1, button: "again" });
   expect(tryAgain).toHaveBeenCalledOnce();
   await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards).toEqual([]));

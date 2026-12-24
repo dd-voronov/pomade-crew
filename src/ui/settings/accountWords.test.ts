@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AccountLimitState } from "../../engine/api";
+import { setMacHours } from "../core/macClock";
 import { failedWords, limitWords, planWords, stopWords } from "./accountWords";
+
+// These sentences are read with 24 hours; `src/ui/core/time.test.ts` holds both.
+setMacHours("h23");
 
 const NOW = new Date(2026, 11, 22, 12).getTime();
 const at = (day: number, hour: number): number => new Date(2026, 11, day, hour).getTime();

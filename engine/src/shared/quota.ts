@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { quotaBudgetSchema } from "./budget";
+import { clockInHours } from "./i18n/format.ts";
 import { panelSignInNameSchema } from "./panelSignIns";
 import type {
   PanelQuotaProvider,
@@ -27,8 +28,10 @@ export {
  * one formatter, shared by the usage readings the core builds and the
  * waiting line a card thread derives (docs/card-threads.md).
  */
-/** A moment's local time of day the way the allowance words write it: "6pm", "2:30pm". */
+/** A moment's local time of day the way the allowance words write it, "6pm", "2:30pm", or in the hours the host names. */
 export function clockTime(at: number): string {
+  const inHours = clockInHours(at);
+  if (inHours !== undefined) return inHours;
   const date = new Date(at);
   const hours = date.getHours();
   const minutes = date.getMinutes();

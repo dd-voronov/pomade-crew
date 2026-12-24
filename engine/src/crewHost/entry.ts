@@ -5,6 +5,7 @@ import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 import { type Core, startCore } from "@core/index";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
+import { followHourCycle } from "@shared/i18n/format";
 import type { StartEngine } from "../../../src/engine/contract";
 import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
@@ -52,11 +53,14 @@ export const startEngine: StartEngine = async ({
   account,
   atWork,
   quietLooks,
+  hourCycle,
   programs,
   leftOut,
   runbooks,
 }) => {
   readyProcess(claudeFolder, instructions);
+  // One computer, and so one answer for every core.
+  followHourCycle(hourCycle);
   const own = new OwnCore();
   const limits = crewLimits(account);
   const choice = models && crewModels(models, say);

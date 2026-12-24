@@ -59,7 +59,7 @@ describe("Start fresh", () => {
     expect(past).toMatchObject({ about: "We release only on Thursdays.", startedAt: Date.UTC(2026, 11, 20, 9), endedAt: Date.UTC(2026, 11, 20, 9, 1) });
     const text = (): string => readFileSync(join(at.workspace, past?.path ?? ""), "utf8");
     await expect.poll(text).toContain(SUMMARY);
-    expect(text()).toMatch(/summary_cost_usd: 0\.25[\s\S]*\*\*You\*\* · 2026-12-20 [\d:]+\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\* [^\n]+\n\nNoted: Thursdays\./);
+    expect(text()).toMatch(/summary_cost_usd: 0\.25[\s\S]*\*\*You\*\* · 2026-12-20 [^\n]+\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\* [^\n]+\n\nNoted: Thursdays\./);
     expect(text()).not.toMatch(/project_scopes|Hm\./);
 
     // News alone begins nothing.

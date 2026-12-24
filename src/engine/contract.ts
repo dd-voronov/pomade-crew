@@ -336,6 +336,8 @@ export type EngineStart = {
   account?: EngineAccount;
   /** Hears who works whenever that changed, and once at the start. */
   atWork?: (now: EngineAtWork) => void;
+  /** Whether the Mac shows 12 or 24 hours, for the times a person reads; absent, the computer's language says it. */
+  hourCycle?: () => "h12" | "h23";
   /** Without it a crewmate has looks only while it waits for a time. */
   quietLooks?: EngineLooks;
   programs?: EnginePrograms;

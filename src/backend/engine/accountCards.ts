@@ -6,7 +6,7 @@ import type { Card, SavedCard } from "pomade-kit/cards";
 import type { AnswerAnswer } from "../../cards/api.ts";
 import type { AccountState } from "../../engine/api.ts";
 import type { OwnShown } from "./cardShapes.ts";
-import { clockWords } from "./clock.ts";
+import { untilClock } from "../macClock.ts";
 
 export const SIGNED_OUT = "card-crew-signed-out";
 export const USED_UP = "card-crew-used-up";
@@ -86,7 +86,7 @@ export function accountCards({ read, tryAgain, crew, changed, say, now = Date.no
       hindrance = undefined;
       return put(undefined);
     }
-    const words = until === null ? undefined : clockWords(until, now());
+    const words = until === null ? undefined : untilClock(until, now());
     hindrance = words === undefined ? "waits for the allowance" : `waits until ${words}`;
     // The limits forget one whose reset has passed only when they are read.
     if (until !== null) timer = setTimeout(() => void follow(), Math.min(Math.max(until - now(), 0) + 1000, 2 ** 31 - 1)).unref();

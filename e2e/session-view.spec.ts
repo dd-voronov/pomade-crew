@@ -4,6 +4,7 @@
 import { expect, type Locator, test as base } from "@playwright/test";
 import { connect } from "pomade-kit/sdk";
 
+import { ownToolLine } from "../engine/src/core/tasks/ownToolLines";
 import { type MateStage, withMateStage } from "./support/mateStage";
 import { openOver } from "./support/popupLayer";
 import { atWork, KEY, line, PICTURE, ran, said, type SessionStand, sessionStand, VIEW } from "./support/session";
@@ -335,4 +336,38 @@ test("the tab of the project shows the same session, its state and its name; a C
   await expect(tab.getByRole("heading")).toHaveText("Crew has no record of this session.");
   await page.screenshot({ path: info.outputPath("no-record.png") });
   app.host.close();
+});
+
+test("a call of the crew's own tools reads in plain words, wide and narrow", async ({ open, session, page }, info) => {
+  const calls = [["tasks", "", {}], ["spawn_crewmate", "", {}], ["steer_crewmate", "", {}], ["crew_status", "", {}], ["read_project_file", "src/settings/SettingsPage.tsx", {}], ["settle_task", "", { mode: "discard" }], ["show_merge_card", "", {}]] as const;
+  session.lines = calls.map(([name, target, args]) => ran(name, target, "", ownToolLine(name, args) ?? ""));
+  await open.told();
+  for (const words of ["Started a crewmate", "Sent a crewmate a message", "Discarded a task's work", "Read a project's file"]) await expect(open.log).toContainText(words);
+  await expect(open.log).not.toContainText("Used ");
+  await page.screenshot({ path: info.outputPath("tools-wide.png") });
+  const { stage } = open;
+  const app = await connect({ transport: stage.fake.createTransport({ surface: "tab" }) });
+  // eslint-disable-next-line playwright/no-conditional-in-test -- narrows the type; a refused connection is a broken harness
+  if (app.status !== "connected") throw new Error(app.status);
+  await stage.place.leave();
+  await app.host.tabs.openApp(VIEW.page.tab);
+  await page.setViewportSize({ width: 284 + 374, height: 700 });
+  const log = page.locator('iframe[data-surface="tab"]:not([data-screen]):visible').contentFrame().getByRole("log");
+  await expect(log).toContainText("Started a crewmate");
+  expect(await log.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath("tools-narrow.png") });
+  app.host.close();
+});
+
+test("two times of one past conversation keep to one line beside its first words", async ({ page }, info) => {
+  const [from, to] = [new Date(2026, 11, 24, 10, 56).getTime(), new Date(2026, 11, 24, 12, 48).getTime()];
+  const about = "Plan the week, and look which of the crewmates still wait for a word about the settings page";
+  await page.clock.setFixedTime(to + 60_000);
+  await withMateStage(page, { api: { "mates.past": () => Promise.resolve({ conversations: [{ path: "", session: "c-1", startedAt: from, endedAt: to, about }] }) } }, async (stage) => {
+    openOver(stage.fake, "g-pomade", { main: { kind: "card", key: "conversations" } });
+    const times = stage.screen.getByText("10:56\u00a0AM – 12:48\u00a0PM");
+    await expect(times).toBeVisible();
+    expect((await times.boundingBox())?.height).toBeLessThan(24);
+    await page.screenshot({ path: info.outputPath("past-times.png") });
+  });
 });

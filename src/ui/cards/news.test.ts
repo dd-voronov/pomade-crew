@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
+import { setMacHours } from "../core/macClock";
 import { newsLook, withMarks } from "./news";
+
+// These sentences are read with 24 hours; `src/ui/core/time.test.ts` holds both.
+setMacHours("h23");
 
 it("counts what is new and what is gone", () => {
   const changed = (added: number, removed: number) => newsLook({ is: "changed", at: 0, added, removed, rewritten: false }, 0).text;

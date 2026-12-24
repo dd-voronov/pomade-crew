@@ -215,7 +215,7 @@ task with no word on it is Normal. For each, choose the model and how much it re
 At the right, **A start right now** shows what a crewmate would get at this moment:
 
 - **Opus on claude**, *62% left*: the model, the agent, and how much of its limit is left.
-- **Sonnet on claude**, *Opus is used up until 18:40*: the level's own model is used up, so another level's is taken.
+- **Sonnet on claude**, *Opus is used up until 6:40 PM*: the level's own model is used up, so another level's is taken.
   Hard takes Normal's; Normal takes Simple's; Simple takes Normal's, then Hard's. On demand takes no other.
 - **No start**, in red: nothing can start, with the reason and, when it is known, the time from which it can.
 

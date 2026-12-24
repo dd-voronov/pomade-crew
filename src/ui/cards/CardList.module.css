@@ -189,6 +189,7 @@
   flex: none;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .warning {

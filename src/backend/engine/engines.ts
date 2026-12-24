@@ -11,6 +11,7 @@ import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
 import { type Git, gitOf } from "../git.ts";
+import { macHours } from "../macClock.ts";
 import { accessFolderOf } from "../projectAccess.ts";
 import { whenThere } from "../taskFiles.ts";
 import { watchFolder } from "../watchFolder.ts";
@@ -272,7 +273,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
         places.heard(id, now);
         changes.heard(now);
         atWork?.(() => each.group, now);
-      }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, programs, say: told });
+      }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, hourCycle: macHours, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       await started?.(id, engine);
       list?.attach(engine);

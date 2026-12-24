@@ -26,6 +26,7 @@ import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../src/engine/fileSwitch";
 import { RUNBOOKS_CHANGED } from "../../src/engine/runbooks";
 import { RUNBOOK_CATALOG } from "../../src/process/runbooks/catalog";
 import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
+import { stageClock } from "./clock";
 import { APP_PORT } from "./ports";
 import { projectRoster } from "./window";
 
@@ -135,7 +136,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   };
   const serve = (): Promise<unknown> =>
-    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...switching }, []));
+    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...stageClock().handlers, ...switching }, []));
   await serve();
   const { tabId } = fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });

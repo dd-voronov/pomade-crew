@@ -13,7 +13,7 @@ import { Button } from "../core/Button";
 import { PauseIcon, PlayIcon, StopIcon } from "../core/icons";
 import { notHereWords } from "../core/offWords";
 import { StatePage } from "../core/StatePage";
-import { fullTime, shortTime } from "../core/time";
+import { fullTime, sinceWords } from "../core/time";
 import { continueCrewmate, pauseCrewmate, stopCrewmate } from "./crewCalls";
 import type { CrewState } from "./crewState";
 import { Difficulty } from "./Difficulty";
@@ -187,7 +187,6 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
     ["you reviewed", reviewing],
     ["since the start", turnaround],
   ];
-  const at = shortTime(startedAt, now);
   return (
     <>
       <dl className={styles.times}>
@@ -199,7 +198,7 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
         ))}
       </dl>
       <p className={styles.faint} title={fullTime(startedAt)}>
-        Started {/^\d\d:/.test(at) ? `today ${at}` : at.toLowerCase() === "yesterday" ? "yesterday" : at}
+        Started {sinceWords(startedAt, now)}
       </p>
     </>
   );

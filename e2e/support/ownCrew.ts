@@ -26,10 +26,12 @@ import type * as Screens from "../../src/backend/engine/screens";
 import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
 import { groupDocuments } from "../../src/backend/groupDocuments";
+import { CLOCK_CHANGED, type HourCycle } from "../../src/clock";
 import { ENGINE_METHODS } from "../../src/engine/api";
 import { browserKey } from "../../src/engine/browserKeys";
 import { WORK_CHANGED } from "../../src/engine/workApi";
 import { MATE_METHODS } from "../../src/mates/api";
+import { stageClock } from "./clock";
 import { gitEnv } from "./keptRepos";
 import { APP_PORT } from "./ports";
 import { screenPlace } from "./screenPlace";
@@ -71,6 +73,8 @@ export type OwnCrew = {
   opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;
   /** The task is over, and its page with it. */
   closesPage(task: string): Promise<void>;
+  /** The Mac shows its times this way from now on. */
+  showsHours(hours: HourCycle): Promise<void>;
   /** The account is another one now than it was. */
   accountChanged(): void;
   /** The engine tells that this changed. */
@@ -142,7 +146,8 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     engine.running.goOn((params as { lane?: string }).lane);
     return Promise.resolve(null);
   };
-  await host.api.serve({ ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }), [MATE_METHODS.fresh]: () => Promise.resolve({ status: "done" }) });
+  const clock = stageClock();
+  await host.api.serve({ ...clock.handlers, ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }), [MATE_METHODS.fresh]: () => Promise.resolve({ status: "done" }) });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();
@@ -169,6 +174,10 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
         return fact.handle;
       },
       closesPage: (task) => host.browsers.close(browserKey(GROUP, task)),
+      showsHours: async (hours) => {
+        clock.hours = hours;
+        await host.events.publish(CLOCK_CHANGED, {});
+      },
       accountChanged: () => screens.accountChanged(),
       news: (channel = "inf:cards", payload = null) => {
         screens.heard(GROUP, channel, payload);

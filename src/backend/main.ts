@@ -12,11 +12,13 @@ import { appStateDir, resolveWorkspace, stayConnected } from "pomade-kit/node";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { APP_ID } from "../app.ts";
+import { CLOCK_CHANGED } from "../clock.ts";
 import { CARDS_CHANGED, type CardsChanged } from "../cards/api.ts";
 import { TASKS_CHANGED, type TasksChanged } from "../tasks/api.ts";
 import { taskFolderOf } from "../tasks/record.ts";
 import { answerDelivery } from "./answerDelivery.ts";
 import { cardAgents } from "./cardAgents.ts";
+import { macClock } from "./macClock.ts";
 import { cardFiles, cardsFolderOf } from "./cardFiles.ts";
 import { cardReviews } from "./cardReviews.ts";
 import { openCardIndex } from "./cardIndex.ts";
@@ -128,6 +130,8 @@ function start(root: string, state: string): void {
   const tell = (event: string) => (): void => {
     host?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   };
+  const clock = macClock({ changed: tell(CLOCK_CHANGED), say });
+  void clock.look();
   const tellGroupsChanged = tell(GROUPS_CHANGED);
   const groupsChanged = (): void => {
     tellGroupsChanged();
@@ -226,7 +230,7 @@ function start(root: string, state: string): void {
         steering.pomadeRuns(run);
         mates.pomadeRuns(run);
         host = stillness.through(connected);
-        await connected.api.serve({ ...switching.handlers, ...switching.untilThen({ ...tellingOffWay({ ...service, ...crewmateService }, ownHas(workspace)), ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) }) });
+        await connected.api.serve({ ...clock.handlers, ...switching.handlers, ...switching.untilThen({ ...tellingOffWay({ ...service, ...crewmateService }, ownHas(workspace)), ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) }) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           crewmates.tabChanged(change);
           // Once the crewmate is known by the session the tab has now.

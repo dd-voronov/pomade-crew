@@ -125,3 +125,24 @@ test("Sign in opens the settings and leaves the card up, which says that it is o
     },
   );
 });
+
+test("every time follows the hours of the Mac, at once when they change", async ({ page }, info) => {
+  await withOwnCrew(
+    page,
+    async (crew) => {
+      const screen = await crew.screen();
+      await screen.getByRole("button", { name: /^Discount codes/ }).click();
+      const started = screen.getByRole("region", { name: "Task: SHOP-12" }).getByText(/^Started /);
+      await expect(started).toHaveText(/^Started today \d{1,2}:\d\d\s[AP]M$/);
+      await page.screenshot({ path: info.outputPath("hours-12.png") });
+      await crew.showsHours("h23");
+      await expect(started).toHaveText(/^Started today \d\d:\d\d$/);
+      await page.screenshot({ path: info.outputPath("hours-24.png") });
+    },
+    (engine) => {
+      threeAtWork(engine);
+      const now = Date.now();
+      engine.board = engine.board.map((task) => ({ ...task, createdAt: now, startedAt: now }));
+    },
+  );
+});

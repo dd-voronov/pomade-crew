@@ -10,6 +10,7 @@ import { stayConnected } from "pomade-kit/node";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import { APP_VERSION } from "../../app.ts";
+import { CLOCK_CHANGED } from "../../clock.ts";
 import { ENGINE_METHODS, type EngineStates, type LanesParams } from "../../engine/api.ts";
 import type { EngineCode, LaneHeld } from "../../engine/contract.ts";
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch.ts";
@@ -20,6 +21,7 @@ import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
+import { macClock } from "../macClock.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import { atWork } from "./atWork.ts";
 import { crewBrowsers } from "./browsers.ts";
@@ -77,6 +79,15 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   let pomadeRun = "";
   let connected: HostClient | undefined;
   const turned = (event: string) => (): void => void connected?.events.publish(event, {}).catch((error: unknown) => say(`${event} was not told: ${String(error)}`));
+  const clock = macClock({
+    changed() {
+      // Its cards name times.
+      screens.accountChanged();
+      turned(CLOCK_CHANGED)();
+    },
+    say,
+  });
+  void clock.look();
   const awake = awakeSetting({
     workspace,
     changed() {
@@ -188,7 +199,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
           if (!engines.halt(as, groupId, lane)) throw new HostError("not-found", lane === undefined ? `No engine runs for the group ${groupId}.` : `The group ${groupId} has no open work ${lane}.`);
           return Promise.resolve(null);
         };
-        await host.api.serve({ ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
+        await host.api.serve({ ...clock.handlers, ...switching.handlers, ...switching.untilThen({ ...closedToOthers({ [ENGINE_METHODS.state]: () => Promise.resolve(states() as unknown as JsonValue), [ENGINE_METHODS.continue]: goOn, [ENGINE_METHODS.pause]: halt("paused"), [ENGINE_METHODS.stop]: halt("stopped"), ...agent.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers, ...sessions.handlers, ...files.handlers, ...works.handlers, ...leftOut.handlers, ...choices.handlers }, []), ...screens.handlers }) });
         await agent.connected(host);
         const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
         // Pomade opens the tabs of its last run again after the backend may have connected.

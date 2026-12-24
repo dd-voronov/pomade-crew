@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { whenWords } from "../../tasks/modelTexts";
 import { candidatesOf, firstMateCandidates, type ModelTable, STARTING_TABLE } from "../../tasks/models";
 import type { ProjectRoster, Refused, RosterAgentOption } from "../../tasks/projectRoster";
+import { setMacHours } from "../core/macClock";
 import { type CrewLogin, crewStartNow, startNow } from "./startNow";
+
+// These sentences are read with 24 hours; `src/ui/core/time.test.ts` holds both.
+setMacHours("h23");
 
 const at = (day: number, hour: number, minute = 0): Date => new Date(2026, 11, day, hour, minute);
 /** A Tuesday. */

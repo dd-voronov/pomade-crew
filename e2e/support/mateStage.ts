@@ -18,6 +18,7 @@ import type { HeldState } from "../../src/tasks/held";
 import type { TaskRecord } from "../../src/tasks/record";
 import type { TaskTimes } from "../../src/tasks/times";
 import type { MateAnswer, MateSend } from "../../src/mates/api";
+import { stageClock } from "./clock";
 import { APP_PORT } from "./ports";
 import { type ScreenPlace, screenPlace } from "./screenPlace";
 
@@ -333,6 +334,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   };
   const heldOf = ({ held, queued, crewmate }: StageTask) => ({ ...(crewmate ? { crewmate } : {}), ...(held ? { held: { state: held, since: ago(5) } } : {}), ...(queued === undefined ? {} : { queued }) });
   const api: Record<string, ApiHandler> = {
+    ...stageClock().handlers,
     "groups.list": () => sent({ groups: [{ id: GROUP, name: "Pomade", projects: PROJECTS.map(refOf) } satisfies Group], ungrouped: [] } satisfies GroupList),
     "groups.access": () => sent(projectsOf(PROJECTS.map(({ id }) => id))),
     "groups.document": () => sent(documentAnswer("ok")),

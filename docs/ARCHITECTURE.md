@@ -46,6 +46,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI, a screen frame | `project.list`, `project.updated` | the projects' icons on the first mate's screen; read there alone, and in none of Crew's files or events | `project.read`; without an icon the project's letters |
 | UI | `agentTabs.focus` | "Open in project": a crewmate's tab comes to the front | `tabs.open` |
 | UI, a screen frame | `popups.get`, `open`, `close`, `arrange`, `forget`, `popups.changed` | a card, its terminal, sessions and files on the first mate's screen | `tabs.open` |
+| UI | `pomade-crew:clock.changed` | read again how the Mac shows a time ("Times of day") | none |
 | UI | `apps.call` of `pomade-agents`: `sessions.get` | the context and the cost of a crewmate's session on its task card | none; the card says it is not told |
 | UI | `project.changed` | the panel follows the active project | `project.read` |
 | UI | `strip.setBadge` | the count on the icon | none |
@@ -59,7 +60,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | UI | `apps.call` of `pomade-agents`: `roster.options`, and `limits.list` for the agents on the crew's own account; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
 | UI | `app.backend` | Crew's background part started again: each open page asks it anew ([modules/crew-switch](modules/crew-switch.md)) | none |
-| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed`, `runbooks.changed`, `instructions.changed`, `awake.changed` and `work.changed` | Crew's API and its events | none |
+| backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed`, `runbooks.changed`, `instructions.changed`, `awake.changed`, `clock.changed` and `work.changed` | Crew's API and its events | none |
 | backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, whether an agent is at work in the folder of a project without git, and what a crewmate does now, also every 30 seconds for its times | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in; the groups and their projects | `project.read` |
 | backend | `project.created`, `project.updated`, `project.renamed`, `project.removed` | the groups are read again ([modules/groups](modules/groups.md)) | none |
@@ -103,6 +104,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
 | `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/` and the comments on its parts in `cards/notes/`; `mate/`: a first mate's screen; `core/`: the shared elements and hooks |
+| `src/clock.ts` | the forms of a time of day, 12 or 24 hours, for the backend and the UI ("Times of day") |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), the lines Crew writes on a merge card (`heldMerge.ts`, `pullRequestLine.ts`), when a put-off card comes back (`putOff.ts`), a card's times from the facts kept of it (`times.ts`), the names of files in its prose and the text with the found ones as links (`fileNames.ts`, over the tags of its html from `htmlTags.ts`), what an agent is told of paths no file has (`notThereText.ts`), the Owner's notes on a card's parts (`notes.ts`), and the texts an answer and a comment reach their agent in (`answerText.ts`, `commentText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/tasks/` | what the backend and the commands share about tasks: the record and its file, the API's types, the start call and a crewmate's calls, the levels of difficulty with their models (`models.ts`), what the Agents app answers (`projectRoster.ts`), which report is told to whom (`reportSort.ts`), a task's times from its history and its cards' reviews (`times.ts`), the words for times (`timeWords.ts`), what the screen reads of a task (`onScreen.ts`, held to the API's types by its test), and the texts a crewmate reads and an agent is answered or told (Node only) |
 | `src/groups/` | what the backend and the UI share about groups of projects: the API's types, and how groups contain each other and projects (`tree.ts`) |
@@ -127,6 +129,17 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/process/waiting/` | the waiting texts: ported bodies of text no feature of Crew reads yet, each with the feature it waits for |
 
 The modules are in [modules](modules/index.md).
+
+## Times of day
+
+A time that a person reads follows the Mac's own setting, 12 or 24 hours. Neither Node's nor Chromium's formats do: they go by the
+language, and miss the region and the switch "24-hour time". So the backend asks macOS's own formatter for its pattern of an hour
+(`src/backend/macClock.ts`, by `osascript`), at its start and when a page asks by `clock.read`. A page asks when it opens, when it comes to the
+front and when the backend starts (`src/ui/core/macClock.ts`); what changed is told as `clock.changed`, and every open page is drawn again. An engine is handed
+the same answer (`hourCycle`, patch H87). While the Mac has not answered, the language's form stands.
+
+`src/ui/core/time.ts` has every form of the page, and `clockWords` and `untilClock` those of the backend. The space before AM or PM never breaks a line.
+Texts an agent reads and files' names keep one form on every Mac: `whenWords` in `src/tasks/modelTexts.ts`, the engine's `served` forms.
 
 ## The engine
 

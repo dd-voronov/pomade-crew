@@ -188,6 +188,7 @@ export function startHomeFirstmate({
     },
     correctionCase: (request) => corrections.cases.handle(request),
     conversationEnded: () => corrections.consumer.withdraw(),
+    turnEnded: () => void corrections.consumer.drain(),
     computerVersions: () =>
       runningComputerVersions({
         home: {

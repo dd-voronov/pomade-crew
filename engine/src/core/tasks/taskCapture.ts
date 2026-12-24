@@ -796,6 +796,11 @@ export class TaskCapture {
     return this.writer.asks.captainText(id);
   }
 
+  /** The first mate's reply line beside a message, when it has one. */
+  askReply(id: string): string | undefined {
+    return this.writer.asks.reply(id);
+  }
+
   /** A captain turn begins: the ask row exists before the agent runs. */
   openAsk(input: OpenAskInput): AskRecord {
     const through = messageThroughNow();

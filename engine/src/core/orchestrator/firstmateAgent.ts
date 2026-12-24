@@ -1707,6 +1707,7 @@ export class FirstmateAgent {
     this.turn.pendingReads = [];
     this.turn.read.clear();
     this.sourceRead.turnEnded();
+    this.options.turnEnded?.();
     // A cut-off pauses the seat now, not when the next row falls due.
     if (pausing) void this.admitAfterCutOff();
     else void this.drainInbox();

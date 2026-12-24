@@ -370,6 +370,8 @@ export function setup(
     seedCards?: Card[];
     /** The first mate reads what was recorded of the crew's events, as at home. */
     outcomes?: boolean;
+    /** Heard after each of the first mate's turns. */
+    turnEnded?: () => void;
     /** The coalescing window (WI-13); 0 (immediate) unless a test exercises it. */
     coalesceMs?: number;
     /** The host's one clock (the ticker's); absent reads `Date.now()`. */
@@ -550,6 +552,7 @@ export function setup(
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),
       ...(options.integrations ? { integrations: options.integrations(supervisor) } : {}),
+      ...(options.turnEnded ? { turnEnded: options.turnEnded } : {}),
       ...(options.outcomes
         ? {
             supervisionLog: (limit: number) =>

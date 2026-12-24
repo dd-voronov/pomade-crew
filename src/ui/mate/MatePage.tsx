@@ -5,6 +5,7 @@ import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { groupScope } from "../../cards/ofCrew";
 import { MATE_LANE } from "../../engine/sessionApi";
 import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
@@ -218,7 +219,8 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           <CardPage
             key={item.cardId}
             host={host}
-            project={card?.project ?? { id: "", name: "" }}
+            // One that left the lists is still asked for under its group.
+            project={card?.project ?? { id: groupScope(groupId), name: "" }}
             cardId={item.cardId}
             covered={expanded === "beside"}
             cameByItself={cameByItself === item.cardId}

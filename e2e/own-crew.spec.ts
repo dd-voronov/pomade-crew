@@ -102,15 +102,18 @@ test("a crewmate is paused, sent on and, once asked, stopped", async ({ page }) 
   );
 });
 
-test("Sign in opens the settings and leaves the card up", async ({ page }) => {
+test("Sign in opens the settings and leaves the card up, which says that it is over once the crew is signed in", async ({ page }) => {
   await withOwnCrew(
     page,
-    async ({ fake, screen: open }) => {
+    async ({ fake, engine, accountChanged, screen: open }) => {
       const screen = await open();
       await screen.getByRole("button", { name: /Claude is signed out/ }).click();
       await screen.getByRole("button", { name: "Sign in" }).click();
       await expect.poll(() => fake.openedTabs.filter((opened) => JSON.stringify(opened).includes('"settings"')).length).toBe(1);
       await expect(screen.getByRole("heading", { name: "Claude is signed out" })).toHaveCount(1);
+      engine.account = SIGNED_IN;
+      accountChanged();
+      await expect(screen.getByRole("heading", { name: "This card is over" })).toBeVisible();
     },
     (engine) => {
       threeAtWork(engine);

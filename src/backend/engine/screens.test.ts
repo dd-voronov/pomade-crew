@@ -65,6 +65,7 @@ it("a signed-out Claude is a card in every list, first, until it is signed in", 
   engine.account = SIGNED_IN;
   screens.accountChanged();
   await vi.waitFor(async () => expect((await list({ projectId: "p-shop" })).cards).toHaveLength(1));
+  expect(await ask("cards.read", { projectId: "p-shop", cardId: "card-crew-signed-out" })).toEqual({ status: "missing", over: true });
 });
 
 it("a used-up allowance waits for its reset or a second look; one model's own limit is no card", async () => {

@@ -95,7 +95,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     const projectId = textOf(params, "projectId") ?? "";
     const group = groupOfScope(projectId);
     const shown = account.shown(group === undefined ? { kind: "project", id: projectId } : { kind: "group", id: group });
-    if (shown?.row.cardId !== cardId) return method === CARD_METHODS.review ? { status: "kept" } : { status: "missing" };
+    if (shown?.row.cardId !== cardId) return method === CARD_METHODS.review ? { status: "kept" } : method === CARD_METHODS.read ? { status: "missing", over: true } : { status: "missing" };
     const { saved, own } = shown;
     switch (method) {
       case CARD_METHODS.read:

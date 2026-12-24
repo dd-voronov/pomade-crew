@@ -18,6 +18,7 @@ import { approved, REPAIRED, repair } from "../../../tests/helpers/crewHarnessGi
 import { idleLadderHarness, minutes, settle } from "../../../tests/helpers/idleLadderHarness";
 import { heldSteerText } from "../pi/crewTools";
 import { attachRestartHold, type RestartHold, type WaitingLane } from "../restartHold";
+import type { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { TaskService } from "../tasks/taskService";
 import { createChangeDelivery } from "./changeDelivery";
@@ -60,7 +61,7 @@ function hostHold(keeps: "all" | "none") {
 async function restarted(options: {
   keeps: "all" | "none" | "no host's word";
   crashes?: number;
-  before?: (tasks: TaskService) => void;
+  before?: (tasks: TaskService, cards: CardStore) => void;
   /** Nothing passes after the start: the cut turns' rows are still in the grace of their last attempt. */
   soon?: true;
 }) {
@@ -74,7 +75,7 @@ async function restarted(options: {
     ids.push(taskId);
     await settle();
   }
-  options.before?.(first.tasks);
+  options.before?.(first.tasks, first.cardStore);
   let running = first.supervisor;
   let mates: FakeCrewmate[] = [];
   let host = hostHold("none");
@@ -345,4 +346,61 @@ it("sends no kept merge while its task waits, and sends it once the captain goes
   host.goOn(h.taskId);
   await vi.waitFor(() => expect(h.forge.merges).toEqual([REPAIRED]));
   await supervisor.disposeAll();
+});
+
+/** The captain chose Review carefully on a merge card, and the app was cut before the review existed. */
+function reviewChosen(tasks: TaskService, cards: CardStore): void {
+  const publish = tasks.list().find(({ title }) => title === "Publish");
+  if (!publish) throw new Error("Publish is not there");
+  cards.upsert({
+    id: "merge-publish",
+    author: "crewmate",
+    priority: 50,
+    meta: "",
+    status: "ready",
+    title: "Publish",
+    body: "<p>It is ready.</p>",
+    taskId: publish.id,
+    createdAt: clock.now,
+    actions: [{ id: "review-carefully", label: "Review carefully", care: "reviewed" }],
+  });
+  cards.resolve("merge-publish", "review-carefully");
+  tasks.updateFields(publish.id, { policies: { rigor: "reviewed" } }, "captain");
+}
+
+it("starts the review the captain chose and the app was cut in, once they go on", async () => {
+  const at = await restarted({ keeps: "all", before: reviewChosen });
+  const commissioned = vi.spyOn(at.supervisor.intake, "commissionReview");
+  commissioned.mockImplementation(async (_brief, builder) => {
+    const review = at.tasks.create({
+      id: "review-1",
+      repoId: null,
+      title: "Review: Publish",
+      kind: "work",
+      parentId: builder,
+      shape: { kind: "review" },
+      prompt: "Review it",
+    });
+    return { taskId: review.id, review: { head: "a".repeat(40) } } as never;
+  });
+  at.host.goOn(at.measure);
+  await settle();
+  expect(commissioned).not.toHaveBeenCalled();
+  at.host.goOn(at.publish);
+  await settle();
+  expect(commissioned.mock.calls.map(([, builder]) => builder)).toEqual([at.publish]);
+  // It is there now: another Continue starts no second one.
+  at.host.goOn();
+  await settle();
+  expect(commissioned).toHaveBeenCalledTimes(1);
+  await at.supervisor.disposeAll();
+});
+
+it("starts a cut review by itself where nothing is held, and says what stops it", async () => {
+  const at = await restarted({ keeps: "none", before: reviewChosen });
+  // The work has no repository here, so the review can't be made, and the first mate hears it.
+  expect(at.notifyOp.mock.calls.map(([wake]) => wake.facts)).toContainEqual(
+    expect.objectContaining({ kind: "card-action-undone", undone: "start-review" }),
+  );
+  await at.supervisor.disposeAll();
 });

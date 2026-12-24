@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { EngineGivenPiece } from "../../engine/contract.ts";
 import { givenText } from "../../engine/givenText.ts";
 import { crewInstructions, importsOf } from "./instructions.ts";
 
@@ -19,7 +20,7 @@ const made = () => {
   const { common, forFolder } = parts();
   return { common: () => givenText(common()), forFolder: (cwd: string) => givenText(forFolder(cwd)) };
 };
-const parts = () => crewInstructions({ workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), home: join(root, "home"), say: (words) => void said.push(words) });
+const parts = (general = true) => crewInstructions({ general: () => general, workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), home: join(root, "home"), say: (words) => void said.push(words) });
 /** The files a text is of, in its order. */
 const filesOf = (text: string | undefined): string[] => [...(text ?? "").matchAll(/^Contents of (.+):$/gm)].map(([, path = ""]) => path.slice(root.length + 1));
 
@@ -116,5 +117,147 @@ describe("what the crew reads", () => {
     const text = made().forFolder(join(root, "ws/copies/t-1"));
     expect(filesOf(text)).toEqual(["ws/Projects/CLAUDE.md", "ws/copies/t-1/CLAUDE.md", "ws/Projects/quizlab/private/rules.md", "ws/Projects/shared.md"]);
     expect(text).not.toContain("as on main");
+  });
+});
+
+describe("with the general instructions off, the crew reads", () => {
+  const keptOut = (given: readonly EngineGivenPiece[] | undefined): string[] => (given ?? []).flatMap(({ from }) => (from.kind === "frame" ? (from.keptOut ?? []) : [])).map(({ path }) => path.slice(root.length + 1));
+  const look = (given: EngineGivenPiece[] | undefined) => ({ files: filesOf(givenText(given)), keptOut: keptOut(given), text: givenText(given) ?? "" });
+  const off = (cwd = "ws/Projects/quizlab") => look(parts(false).forFolder(join(root, cwd)));
+  const mate = () => look(parts(false).common());
+  const CREW = "ws/Agents/Crew-agent/CLAUDE.md";
+  const PROJECT = "ws/Projects/quizlab/CLAUDE.md";
+
+  beforeEach(() => {
+    file(CREW, "be brief");
+    file("ws/CLAUDE.md", "the workspace\n@rules/me.md");
+    file("ws/rules/me.md", "about Nora");
+    file("ws/Projects/CLAUDE.md", "all projects");
+    file(PROJECT, "run the quiz");
+  });
+
+  it("its own agent's file and the project's, and names those that are left out without a word of them", () => {
+    expect(off()).toMatchObject({ files: [CREW, PROJECT], keptOut: ["ws/CLAUDE.md", "ws/rules/me.md", "ws/Projects/CLAUDE.md"] });
+    expect(mate()).toMatchObject({ files: [CREW], keptOut: ["ws/CLAUDE.md", "ws/rules/me.md"] });
+    for (const { text } of [off(), mate()]) expect(text).not.toMatch(/the workspace|about Nora|all projects|me\.md/);
+  });
+
+  it("all again once they are on", () => {
+    let isOn = false;
+    const { common, forFolder } = crewInstructions({ workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), general: () => isOn, say: () => undefined });
+    expect(filesOf(givenText(common()))).toEqual([CREW]);
+    isOn = true;
+    expect(common()).toEqual(parts().common());
+    expect(forFolder(join(root, "ws/Projects/quizlab"))).toEqual(parts().forFolder(join(root, "ws/Projects/quizlab")));
+    expect(keptOut(common())).toEqual([]);
+  });
+
+  it("all that its own agent's file imports, wherever it lies, also what the workspace's and the project's import too", () => {
+    file(CREW, "be brief\n@../../rules/me.md @~/own.md");
+    file("ws/rules/me.md", "about Nora\n@more.md");
+    file("ws/rules/more.md", "more of Nora");
+    file("home/own.md", "from home");
+    file(PROJECT, "run the quiz\n@../../rules/me.md");
+    const own = [CREW, "ws/rules/me.md", "ws/rules/more.md", "home/own.md"];
+    expect(mate()).toMatchObject({ files: own, keptOut: ["ws/CLAUDE.md"] });
+    expect(off()).toMatchObject({ files: [...own, PROJECT], keptOut: ["ws/CLAUDE.md", "ws/Projects/CLAUDE.md"] });
+  });
+
+  describe("nothing the project's file imports from outside it", () => {
+    beforeEach(() => {
+      rmSync(join(root, "ws/CLAUDE.md"));
+      rmSync(join(root, "ws/Projects/CLAUDE.md"));
+    });
+    const leavesOut = (named: string[], files: string[] = [CREW, PROJECT]): void => {
+      const { text, ...rest } = off();
+      expect(rest).toEqual({ files, keptOut: named });
+      expect(text).not.toContain("about Nora");
+      expect(said).toEqual([]);
+    };
+
+    it("by ../", () => {
+      file(PROJECT, "@../../rules/me.md");
+      leavesOut(["ws/rules/me.md"]);
+    });
+    it("by a whole path", () => {
+      file(PROJECT, `@${join(root, "ws/rules/me.md")}`);
+      leavesOut(["ws/rules/me.md"]);
+    });
+    it("by ~", () => {
+      file("home/me.md", "about Nora");
+      file(PROJECT, "@~/me.md");
+      leavesOut(["home/me.md"]);
+    });
+    it("by an import inside an import", () => {
+      file(PROJECT, "@docs/rules.md");
+      file("ws/Projects/quizlab/docs/rules.md", "inside\n@../../../rules/me.md");
+      leavesOut(["ws/rules/me.md"], [CREW, PROJECT, "ws/Projects/quizlab/docs/rules.md"]);
+    });
+    it("nor what such a file imports in turn, though it lies in the project", () => {
+      file(PROJECT, "@../../rules/me.md");
+      file("ws/rules/me.md", "about Nora\n@../Projects/quizlab/notes.md");
+      file("ws/Projects/quizlab/notes.md", "named by nobody in it");
+      leavesOut(["ws/rules/me.md", "ws/Projects/quizlab/notes.md"]);
+    });
+    it("by a link to a file", () => {
+      symlinkSync(join(root, "ws/rules/me.md"), join(root, "ws/Projects/quizlab/me.md"));
+      file(PROJECT, "@me.md");
+      leavesOut(["ws/Projects/quizlab/me.md"]);
+    });
+    it("by a link to a folder", () => {
+      symlinkSync(join(root, "ws/rules"), join(root, "ws/Projects/quizlab/rules"));
+      file(PROJECT, "@rules/me.md");
+      leavesOut(["ws/Projects/quizlab/rules/me.md"]);
+    });
+    it("by a folder whose name only begins as the project's", () => {
+      file("ws/Projects/quizlab-old/me.md", "about Nora");
+      file(PROJECT, "@../quizlab-old/me.md");
+      leavesOut(["ws/Projects/quizlab-old/me.md"]);
+    });
+    it("nor its file itself where that is a link to one outside: the next name counts", () => {
+      rmSync(join(root, PROJECT));
+      symlinkSync(join(root, "ws/rules/me.md"), join(root, PROJECT));
+      leavesOut([PROJECT], [CREW]);
+      file("ws/Projects/quizlab/AGENTS.md", "for all agents");
+      leavesOut([PROJECT], [CREW, "ws/Projects/quizlab/AGENTS.md"]);
+    });
+  });
+
+  it("the project's own through links inside it, and in a project that is a link itself", () => {
+    file("ws/Projects/quizlab/AGENTS.md", "for all agents\n@..notes.md");
+    file("ws/Projects/quizlab/..notes.md", "a name with dots");
+    rmSync(join(root, PROJECT));
+    symlinkSync("AGENTS.md", join(root, PROJECT));
+    symlinkSync(join(root, "ws/Projects/quizlab"), join(root, "ws/linked"));
+    expect(off().files).toEqual([CREW, PROJECT, "ws/Projects/quizlab/..notes.md"]);
+    expect(off("ws/linked").files).toEqual([CREW, "ws/linked/CLAUDE.md", "ws/linked/..notes.md"]);
+  });
+
+  it("in a working copy its own files and the project's folder's, and nothing beside either", () => {
+    file("ws/Projects/quizlab/private/rules.md", "kept out of git\n@../../../rules/me.md");
+    file("ws/Projects/shared.md", "beside the project");
+    file("ws/copies/shared.md", "beside the copy");
+    file("ws/copies/t-1/.git", `gitdir: ${join(root, "ws/Projects/quizlab/.git/worktrees/t-1")}\n`);
+    file("ws/copies/t-1/CLAUDE.md", "as on the branch\n@private/rules.md\n@docs/a.md\n@../shared.md");
+    file("ws/copies/t-1/docs/a.md", "a page");
+    expect(off("ws/copies/t-1")).toMatchObject({ files: [CREW, "ws/copies/t-1/CLAUDE.md", "ws/Projects/quizlab/private/rules.md", "ws/copies/t-1/docs/a.md"], keptOut: ["ws/CLAUDE.md", "ws/rules/me.md", "ws/Projects/CLAUDE.md", "ws/copies/shared.md"] });
+  });
+
+  it("the workspace's own file where the workspace is the project, with what it imports from there, in a copy too", () => {
+    file("home/own.md", "from home");
+    file("ws/CLAUDE.md", "the workspace\n@rules/me.md @~/own.md");
+    expect(off("ws")).toMatchObject({ files: [CREW, "ws/CLAUDE.md", "ws/rules/me.md"], keptOut: ["home/own.md"] });
+    file("copies/t-2/.git", `gitdir: ${join(root, "ws/.git/worktrees/t-2")}\n`);
+    file("copies/t-2/CLAUDE.md", "the workspace\n@rules/me.md");
+    expect(off("copies/t-2")).toMatchObject({ files: [CREW, "copies/t-2/CLAUDE.md", "ws/rules/me.md"], keptOut: ["home/own.md"] });
+  });
+
+  it("a word that there is none, where all is left out", () => {
+    rmSync(join(root, CREW));
+    rmSync(join(root, PROJECT));
+    expect(mate()).toEqual({ files: [], keptOut: ["ws/CLAUDE.md", "ws/rules/me.md"], text: "No instructions file is given to you." });
+    expect(off().text).toBe("No instructions file is given to you.");
+    rmSync(join(root, "ws/CLAUDE.md"));
+    expect(parts(false).common()).toBeUndefined();
   });
 });

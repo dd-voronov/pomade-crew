@@ -58,6 +58,27 @@ describe("what an agent was given", () => {
     expect(own.preset).toEqual({ tokens: null });
   });
 
+  it("names the files the switch keeps out, each with whose it is, and shows no text of them", () => {
+    put("Agents/Crew-agent/CLAUDE.md", "Work well.\n");
+    put("CLAUDE.md", "Secret one.\n\n@me.md\n");
+    put("me.md", "Secret two.\n");
+    put("Projects/CLAUDE.md", "Secret three.\n");
+    put("Projects/QuizLab/CLAUDE.md", "Use tabs.\n@../shared.md\n");
+    put("Projects/shared.md", "Secret four.\n");
+    const folder = join(workspace, PROJECT.root);
+    const instructions = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), general: () => false, say: () => undefined });
+    const answer = look({ folder, opening: { at: 5, preset: true, pieces: [frame("Instructions:\n\n"), ...(instructions.forFolder(folder) ?? [])] }, told: [{ at: 6, section: "crew_instructions", pieces: [frame("Yours:\n\n"), ...(instructions.common() ?? [])] }] });
+    expect(answer.opening?.parts.map(({ title }) => title)).toEqual(["Agents/Crew-agent/CLAUDE.md", "Projects/QuizLab/CLAUDE.md"]);
+    expect(answer.opening?.keptOut.map(({ file, from }) => [file.shown, from])).toEqual([
+      ["CLAUDE.md", "the workspace’s, for every agent in it"],
+      ["me.md", "imported by CLAUDE.md"],
+      ["Projects/CLAUDE.md", "a folder’s on the way to the project"],
+      ["Projects/shared.md", "imported by Projects/QuizLab/CLAUDE.md"],
+    ]);
+    expect(answer.told[0]?.keptOut.map(({ file }) => file.shown)).toEqual(["CLAUDE.md", "me.md"]);
+    expect(JSON.stringify(answer)).not.toContain("Secret");
+  });
+
   it("says of a file that it changed since, or is gone, and shows the text that was given", () => {
     const [same, changed, gone] = [put("CLAUDE.md", "Same.\n"), put("me.md", "Old.\n"), join(workspace, "gone.md")];
     const pieces: EngineGivenPiece[] = [{ from: { kind: "file", path: same }, text: "Same." }, { from: { kind: "file", path: changed, importedBy: same }, text: "Old." }, { from: { kind: "file", path: gone }, text: "Gone." }];

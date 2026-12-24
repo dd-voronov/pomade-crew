@@ -130,6 +130,13 @@ describe("a first mate's session", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("is given the text of a file the Owner hands it", async () => {
+    const { call, asked } = stand(undefined, sessions);
+    await call(SESSION_METHODS.file, { ...MATE, id: "f", at: 0, data: Buffer.from("- Be brief.").toString("base64") });
+    await call(SESSION_METHODS.send, { ...MATE, text: "Make directions of it", files: [{ id: "f", name: "me.md" }] });
+    expect(asked).toEqual([["inf:converse", [{ text: "Make directions of it", files: [{ name: "me.md", text: "- Be brief." }] }]]]);
+  });
+
   it("is among the past conversations by its id", async () => {
     expect(await stand(undefined, sessions).call("mates.past", { groupId: "g-quiz" })).toEqual({ conversations: [{ path: "", session: "s-old", startedAt: 1, endedAt: 2, about: "Plan the shelf" }] });
   });

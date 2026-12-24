@@ -40,7 +40,8 @@ export function installEngine() {
   const [packagesThen, wordsThen] = existsSync(STAMP) ? readFileSync(STAMP, "utf8").trim().split("\n") : [];
   if (packagesThen !== packagesNow) {
     console.log("engine: installing its packages");
-    execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: ENGINE, stdio: "inherit" });
+    // Also where NODE_ENV says production, as after Crew's own screens were built: the patches and the build need all of them.
+    execFileSync("npm", ["ci", "--include=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: ENGINE, stdio: "inherit" });
     applyPackagePatches();
   }
   if (packagesThen !== packagesNow || wordsThen !== wordsNow || !existsSync(join(ENGINE, "src/shared/i18n/messages.generated.ts"))) {

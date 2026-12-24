@@ -45,6 +45,8 @@ export type GroupProjects = {
   attach: (engine: Pick<Engine, "ask">) => void;
   /** Brings the engine's list to what Pomade has now. Never rejects. */
   settle: () => Promise<void>;
+  /** Each of the group's projects has been in the engine's list. */
+  isListed: () => boolean;
   /** The task key a project that is about to come gets, or the engine's project it joins. */
   expect: (path: string, place: { key?: string | undefined; project?: string | undefined }) => void;
   has: (path: string) => boolean;
@@ -237,6 +239,7 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
   return {
     attach: (given) => void (engine = given),
     settle,
+    isListed: () => projects().every(({ id }) => entries.has(id)),
     expect: (path, { key, project }) => void expected.set(path, { ...(key === undefined ? {} : { key }), ...(project === undefined ? {} : { project }) }),
     has: (path) => repos.some((repo) => repo.path === path),
     idOf: (repoId) => [...entries].find(([, entry]) => entry.repoId === repoId)?.[0],

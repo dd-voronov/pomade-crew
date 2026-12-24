@@ -64,8 +64,9 @@ function changedWords({ own: { news } }: OwnShown): string {
   return `The card changed while you looked at it${parts === "" ? "" : ` (parts: ${parts})`}. Read what is marked, then press again.`;
 }
 
-const landingOf = ({ saved }: OwnShown, closed: { merge?: { is: string; sha?: string } } | undefined): CardLanding | null =>
-  saved.state === "answered" && closed?.merge?.is === "merged" ? { status: "done", kind: "merge", at: saved.answered.at, commit: closed.merge.sha ?? null } : null;
+/** `pullRequest`: of the card's task, when it has one; its work landed on GitHub and not on the Owner's main. */
+const landingOf = ({ saved }: OwnShown, closed: { merge?: { is: string; sha?: string } } | undefined, pullRequest: number | undefined): CardLanding | null =>
+  saved.state === "answered" && closed?.merge?.is === "merged" ? { ...(pullRequest === undefined ? {} : { pullRequest }), status: "done", kind: "merge", at: saved.answered.at, commit: closed.merge.sha ?? null } : null;
 
 export function cardMethods({ ordinary, cards, presses, account, workspace, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
   const pass = (method: string): ApiHandler => ordinary[method] as ApiHandler;
@@ -172,7 +173,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
         pictures: picturesOf(saved.card, group.data),
         links: [],
         delivery,
-        landing: landingOf(shown, closed),
+        landing: landingOf(shown, closed, row.taskId === null ? undefined : group.engine.records.task(row.taskId)?.pullRequest?.number),
         leftOut: shown.leftOut,
         pullRequest: null,
         openAgent: own.lane ? { possible: true } : { possible: false, reason: "No session is behind this card." },

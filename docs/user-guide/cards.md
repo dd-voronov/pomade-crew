@@ -124,7 +124,7 @@ the card links to the pull request.
 
 - **Merge the pull request** merges it on GitHub as one commit, then removes the branch and the
   worktree here, and closes the task. In Pomade's terminals the branch on GitHub goes too; in Crew's own sessions it stays there, unless
-  GitHub is set to delete merged branches. The card then names the commit. Your own main branch is not
+  GitHub is set to delete merged branches. The card then says **Merged on GitHub as** with the commit. Your own main branch is not
   changed: pull when you want the work here. Work that goes on gets its branch again from GitHub's main, and its next
   card a new pull request.
 - **Not merged yet.**, or **The merge waits.** in Crew's own sessions, can also mean that checks on GitHub still run, that GitHub cannot be reached, or that `gh` is

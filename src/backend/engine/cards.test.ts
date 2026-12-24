@@ -12,6 +12,7 @@ import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type Card
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
 import { revisionOf } from "./cardShapes.ts";
+import type { EngineTaskRecord } from "../../engine/contract.ts";
 import { answerFee, AT, basketCard, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, GAME, MERGE, NOT_YET, PLAN, SAID, signInCard, STUCK } from "./engineCards.fixture.ts";
 import { HOLDS_NEWS } from "./engines.ts";
 import { type GroupCards, groupCards } from "./groupCards.ts";
@@ -143,6 +144,13 @@ describe("one card", () => {
     shop.closed = [];
     answerFee(shop, { merge: { is: "merged", sha: "abc1234" } });
     expect(await read(FEE.id)).toMatchObject({ own: { news: null }, landing: { status: "done", kind: "merge", commit: "abc1234" } });
+  });
+
+  it("says of a merge on GitHub which pull request it was, so that nobody looks for it on their own main", async () => {
+    answerFee(shop, { merge: { is: "merged", sha: "abc1234" } });
+    const { records } = shop.running.engine;
+    shop.running.engine.records = { ...records, task: (id) => (id === "9f2c1a7b" ? ({ pullRequest: { number: 12, url: "https://github.com/acme/shop/pull/12" } } as EngineTaskRecord) : undefined) };
+    expect(await read(FEE.id)).toMatchObject({ landing: { pullRequest: 12, status: "done", kind: "merge", commit: "abc1234" } });
   });
 
   it("asks the files for a card no engine has", async () => {

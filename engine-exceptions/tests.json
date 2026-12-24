@@ -527,5 +527,13 @@
     "upstream": "blank. Push your branch first",
     "crew": "blank. Commit your work first, for the app to push",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/firstmateSession.realSession.test.ts"
+    ],
+    "upstream": "    expect(loader.getSystemPrompt()).toContain(\"self-map.json\");\n    expect(loader.getSystemPrompt()).toContain(\"it must not modify that packaged copy\");\n",
+    "crew": "",
+    "reason": "Infinitary's test of a text that has an exception."
   }
 ]

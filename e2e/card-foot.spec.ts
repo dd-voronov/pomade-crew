@@ -82,6 +82,8 @@ for (const { title, words, alone, column, beside } of [
       await card.getByRole("button", { name: "Open terminal" }).click();
       const divider = page.getByRole("separator");
       await expect(divider).toBeVisible();
+      // Where it stands once the terminal has its place.
+      await aMoment(page);
       const { x, y } = await boxOf(divider);
       await page.mouse.move(x + 5, y + 100);
       await page.mouse.down();

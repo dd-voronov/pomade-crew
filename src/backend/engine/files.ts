@@ -52,8 +52,10 @@ type Followed = {
   each: RunningGroup;
   unhear: () => void;
   /** Where each task's folder and each card's files lie, by the id. */
-  tasks: Map<string, { folder: string; title?: string; isPlaced: boolean }>;
+  tasks: Map<string, { folder: string; isPlaced: boolean }>;
   cards: Map<string, FilesOfCard["paths"]>;
+  /** What each card's file took from its task when it was made. */
+  taken: Map<string, { task: string; words: string }>;
   /** The cards on the engine's stage as they were read last, and the words of each as it was noted last. */
   open: Map<string, EngineCard>;
   noted: Map<string, string>;
@@ -171,12 +173,19 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
     // The card goes last: a stop in between leaves one that the next start finds.
     for (const path of [thread, files, card]) await remove(join(cardsFolder, path));
   };
+  /** What the file of a card takes from its task: its place, and how it names it. */
+  const takenFrom = ({ each }: Followed, taskId: string): string => {
+    const { key, title, project } = each.engine.cards.taskOf(taskId) ?? {};
+    return JSON.stringify([key, title, project === undefined ? undefined : each.projectOf(project)]);
+  };
   const writeCard = async (group: Followed, cardId: string): Promise<void> => {
-    const { each, cards } = group;
+    const { each, cards, taken } = group;
     const { messages } = (await each.engine.ask(THREAD_NEWS, [cardId])) as { messages: EngineMessage[] };
     const shown = shownOf(group, cardId);
     // Its author has not finished with it.
     if (!shown) return;
+    const { taskId } = shown.row;
+    if (taskId !== null) taken.set(cardId, { task: taskId, words: takenFrom(group, taskId) });
     let files: FilesOfCard;
     try {
       files = filesOfCard(shown, messages);
@@ -207,7 +216,7 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
 
   /** Notes each card that is not as it was noted last, and those that are gone. */
   const lookAtCards = async (group: Followed): Promise<void> => {
-    const { each, noted, open, cards } = group;
+    const { each, noted, open, cards, taken } = group;
     const list = ((await each.engine.ask("inf:cards:list", [])) as EngineCard[]).filter(isOnStage);
     const there = new Set<string>();
     open.clear();
@@ -224,6 +233,7 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
       if (there.has(id)) continue;
       cards.delete(id);
       noted.delete(id);
+      taken.delete(id);
       note(group, `card ${id}`, () => withdraw(card));
     }
   };
@@ -232,17 +242,18 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
   // --- tasks
 
   const writeTask = async (group: Followed, id: string): Promise<void> => {
-    const { each, tasks } = group;
+    const { each, tasks, taken } = group;
     const task = each.engine.records.task(id);
     if (!task) return;
     const { folder, texts } = filesOfTask(task, { workspace, groupId: each.group.id, projectOf: each.projectOf });
     // The record goes last: a folder without it is no task.
     for (const [name, text] of Object.entries(texts).sort(([a], [b]) => Number(a === TASK_FILE) - Number(b === TASK_FILE))) await put(join(tasksFolder, folder, name), text);
     const before = tasks.get(id);
-    tasks.set(id, { folder, title: task.title, isPlaced: task.project === undefined || each.projectOf(task.project) !== undefined });
+    tasks.set(id, { folder, isPlaced: task.project === undefined || each.projectOf(task.project) !== undefined });
     if (before && before.folder !== folder) await remove(join(tasksFolder, before.folder));
-    // Its cards name it, and lie with its project's.
-    if (before && (before.folder !== folder || (before.title !== undefined && before.title !== task.title))) for (const card of each.engine.records.cards()) if (card.task === id) noteCard(group, card.id);
+    // Its cards name it, and lie with its project's. A task may have moved and come back since a card was written.
+    const words = takenFrom(group, id);
+    for (const [cardId, from] of taken) if (from.task === id && from.words !== words) noteCard(group, cardId);
   };
   const noteTask = (group: Followed, id: string): void => note(group, `task ${id}`, () => writeTask(group, id));
   /** A start that did not come about leaves no folder, as with terminals. */
@@ -310,7 +321,7 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
     unfollow(groupId);
     const each = running().find(({ group }) => group.id === groupId);
     if (!each || stopped) return;
-    const group: Followed = { each, unhear: () => {}, tasks: new Map(), cards: new Map(), open: new Map(), noted: new Map() };
+    const group: Followed = { each, unhear: () => {}, tasks: new Map(), cards: new Map(), taken: new Map(), open: new Map(), noted: new Map() };
     groups.set(groupId, group);
     group.unhear = each.engine.records.onChange(({ tasks, removed, all }) => {
       if (all) say(`${each.group.name}: its tasks were taken out of its database; their files stay as they are`);

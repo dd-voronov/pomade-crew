@@ -228,6 +228,37 @@ it("moves a task's folder and its cards with its project, also one that came bef
   expect(existsSync(at.at(`${CARDS}/group-g-shop/${FEE.id}.card.json`))).toBe(false);
 });
 
+it("brings a card's file back with its task, moved away and back while the card was written", async () => {
+  const at = withFee();
+  await at.settled();
+  const { engine } = at.fake.running;
+  const { ask } = engine;
+  const move = (project: string): void => at.save({ ...FEE_TASK, project });
+  // The task is elsewhere just when the card is made anew, and back before its own turn comes.
+  engine.ask = async (channel, args) => {
+    const answer = await ask(channel, args);
+    if (channel === "inf:cards:thread") {
+      engine.ask = ask;
+      move("r-quiz");
+      setImmediate(() => move("r-shop"));
+    }
+    return answer;
+  };
+  at.heard("inf:cards:thread", { cardId: FEE.id });
+  await at.settled();
+  expect(at.card(FEE_FILE).owner).toEqual({ kind: "project", id: "p-shop" });
+  expect(existsSync(at.at(`${CARDS}/project-p-quiz/${FEE.id}.card.json`))).toBe(false);
+});
+
+it("says on an open card's file that it was taken back once the engine has the card no more", async () => {
+  const at = withFee();
+  await at.settled();
+  at.fake.open = [];
+  at.cards();
+  await at.settled();
+  expect(at.card(FEE_FILE).state).toBe("withdrawn");
+});
+
 it("takes the folder of a start that did not come about away, and that of worked-on tasks never", async () => {
   const at = withFee();
   at.save(taskOf("aaaaaaaa", 1));

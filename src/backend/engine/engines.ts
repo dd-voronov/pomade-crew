@@ -105,6 +105,8 @@ export type EnginesOptions = {
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
   /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS`, `ENDED_NEWS` and `PROGRAMS_NEWS` of Crew's own. */
   news?: (groupId: string, channel: string, payload: unknown) => void;
+  /** How long a group's start waits for a project that is new to its engine. */
+  listedMs?: number;
   say: (words: string) => void;
 };
 
@@ -149,9 +151,11 @@ export type Engines = {
   stop: () => Promise<void>;
 };
 
+const LISTED_MS = 3000;
+
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, started, news, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
@@ -271,6 +275,10 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       await started?.(id, engine);
+      list?.attach(engine);
+      const listed = list?.settle();
+      // A first mate that is written to before its engine knows the group's projects would start nothing.
+      if (listed && !list?.isListed()) await Promise.race([listed, new Promise((resolve) => setTimeout(resolve, listedMs).unref())]);
       each.engine = engine;
       engine.onNews((channel, payload) => {
         news?.(id, channel, payload);
@@ -279,8 +287,6 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
         if (channel === "inf:event" && (payload as { type?: unknown } | null)?.type === "repo_configured") void each.projects?.list.settle();
       });
       each.hold = hold;
-      list?.attach(engine);
-      void list?.settle();
       news?.(id, STARTED_NEWS, undefined);
       links.look();
       say(`${name}: the engine started in ${Date.now() - since} ms`);

@@ -232,6 +232,31 @@ describe("the engines of the groups", () => {
     await engines.stop();
   });
 
+  it("runs a new group once its projects are in the engine's list, or after a while without them", async () => {
+    const quizlab = { id: "p-1", name: "QuizLab", root: "Projects/QuizLab" };
+    const path = join(workspace, quizlab.root);
+    mkdirSync(path, { recursive: true });
+    const projects = { git: { repoProblem: () => Promise.resolve(undefined), trackedBy: () => Promise.resolve(undefined), main: () => Promise.reject(new Error("no work goes on here")) }, host: () => undefined, list: () => Promise.resolve({ groups: [], ungrouped: [] }), follow: () => Promise.resolve() };
+    const set: string[] = [];
+    let go = (): void => {};
+    const { engines } = standIn(undefined, { projects, listedMs: 200 }, async (dataDir, request) => {
+      if (request !== "inf:repos:setup") return [];
+      const isQuiz = dataDir.includes("g-quiz");
+      await new Promise<void>((resolve) => (isQuiz ? (go = resolve) : undefined));
+      set.push("quiz");
+      return { repo: { id: "r", name: "QuizLab", path, kind: "project", delivery: "local-only" } };
+    });
+    const followed = engines.follow([{ ...QUIZ, projects: [quizlab] }]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(engines.states().map(({ status }) => status)).toEqual(["starting"]);
+    go();
+    await followed;
+    expect([set, engines.states().map(({ status }) => status)]).toEqual([["quiz"], ["running"]]);
+    await engines.follow([QUIZ, { ...SHOP, projects: [quizlab] }]);
+    expect(engines.states().map(({ status }) => status)).toEqual(["running", "running"]);
+    await engines.stop();
+  });
+
   it("pauses and stops one lane, a group or all, and says when there is none", async () => {
     const { engines, starts } = standIn(({ restartHold }) => {
       restartHold?.begin([]);

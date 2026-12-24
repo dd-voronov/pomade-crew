@@ -109,6 +109,18 @@ export const CLIENT_NOTICE = "task-notification";
  */
 export const CLIENT_INTERRUPT_NOTICE = /^\[Request interrupted by user[^\]]*\]$/;
 
+/**
+ * Whether an assistant message is the sentence the client puts where a cut
+ * turn had no answer, when the session is resumed: nobody's words, so no
+ * reader has it. The client's other `<synthetic>` messages are real failures,
+ * and a model may write the sentence itself.
+ */
+function isClientFiller(message: JsonRecord | undefined): boolean {
+  return (
+    message?.model === "<synthetic>" && textOf(message.content).trim() === "No response requested."
+  );
+}
+
 /** The provider a Claude-served turn's model is labelled under (`CLAUDE_PROVIDER_ID`). */
 const CLAUDE_PROVIDER = "anthropic-claude";
 
@@ -269,6 +281,7 @@ export function sessionAssistantLines(
     }
     if (entry.type !== "assistant" || entry.isSidechain === true) continue;
     const body = entry.message as JsonRecord | undefined;
+    if (isClientFiller(body)) continue;
     const read: SessionAssistantLine = { at: timeOf(entry), texts: [], calls: [] };
     for (const block of assistantBlocks(body?.content)) {
       if (block.type === "text") read.texts.push(String(block.text));
@@ -419,7 +432,7 @@ class ClaudeSessionMapper {
       });
       return;
     }
-    if (entry.type !== "assistant") return;
+    if (entry.type !== "assistant" || isClientFiller(body)) return;
     const blocks = assistantBlocks(body.content);
     for (const block of blocks) {
       if (block.type === "toolCall") this.toolNames.set(String(block.id), String(block.name));

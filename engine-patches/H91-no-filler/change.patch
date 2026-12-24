@@ -1,0 +1,85 @@
+diff --git a/src/core/storage/sessionReader.test.ts b/src/core/storage/sessionReader.test.ts
+index 31220e8ed5ac25d0df2af9c7dbe8a9116c169483..bcbc2e630f1a78d57360d1c048078d16e0a10b5a 100644
+--- a/src/core/storage/sessionReader.test.ts
++++ b/src/core/storage/sessionReader.test.ts
+@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
+ import {
+   readSession,
++  sessionAssistantLines,
+   sessionDialect,
+   sessionDialectAt,
+   sessionEntriesBetween,
+@@ -341,6 +342,32 @@ describe("the one session reader (W1 S11)", () => {
+     ]);
+   });
+ 
++  it("leaves out the client's filler for a cut turn, and neither its failures nor a model's own such words", () => {
++    const filler = "No response requested.";
++    const says = (id: string, model: string, text: string, fields: Line = {}) =>
++      claude({
++        type: "assistant",
++        uuid: id,
++        timestamp: "2026-09-26T10:00:02.000Z",
++        message: { id, role: "assistant", model, content: [{ type: "text", text }] },
++        ...fields,
++      });
++    const failure = "API Error: 429 rate limited";
++    const lines = [
++      says("m1", "claude-haiku-5-5", "I run the tests now."),
++      says("s1", "<synthetic>", filler, { isApiErrorMessage: false }),
++      says("s2", "<synthetic>", failure, { isApiErrorMessage: true }),
++      says("m2", "claude-haiku-5-5", filler),
++    ];
++    const kept = ["I run the tests now.", failure, filler];
++    expect(messages(claudeSession(lines, []))).toMatchObject(
++      kept.map((text) => ({ content: [{ type: "text", text }] })),
++    );
++    expect(
++      sessionAssistantLines(jsonl(lines), "claude").flatMap(({ texts }) => texts),
++    ).toEqual(kept);
++  });
++
+   it("keeps the client's own notice apart from a served steer by the mode the client gave it", () => {
+     const queued = (uuid: string, prompt: string, commandMode: string) =>
+       claude({
+diff --git a/src/core/storage/sessionReader.ts b/src/core/storage/sessionReader.ts
+index c3844b30bfa85cdb4503c938beaf5cd4dd7bf56d..ecade88394c4d7d72cd9919bae612746f53a5ba5 100644
+--- a/src/core/storage/sessionReader.ts
++++ b/src/core/storage/sessionReader.ts
+@@ -109,6 +109,18 @@ export const CLIENT_NOTICE = "task-notification";
+  */
+ export const CLIENT_INTERRUPT_NOTICE = /^\[Request interrupted by user[^\]]*\]$/;
+ 
++/**
++ * Whether an assistant message is the sentence the client puts where a cut
++ * turn had no answer, when the session is resumed: nobody's words, so no
++ * reader has it. The client's other `<synthetic>` messages are real failures,
++ * and a model may write the sentence itself.
++ */
++function isClientFiller(message: JsonRecord | undefined): boolean {
++  return (
++    message?.model === "<synthetic>" && textOf(message.content).trim() === "No response requested."
++  );
++}
++
+ /** The provider a Claude-served turn's model is labelled under (`CLAUDE_PROVIDER_ID`). */
+ const CLAUDE_PROVIDER = "anthropic-claude";
+ 
+@@ -269,6 +281,7 @@ export function sessionAssistantLines(
+     }
+     if (entry.type !== "assistant" || entry.isSidechain === true) continue;
+     const body = entry.message as JsonRecord | undefined;
++    if (isClientFiller(body)) continue;
+     const read: SessionAssistantLine = { at: timeOf(entry), texts: [], calls: [] };
+     for (const block of assistantBlocks(body?.content)) {
+       if (block.type === "text") read.texts.push(String(block.text));
+@@ -419,7 +432,7 @@ class ClaudeSessionMapper {
+       });
+       return;
+     }
+-    if (entry.type !== "assistant") return;
++    if (entry.type !== "assistant" || isClientFiller(body)) return;
+     const blocks = assistantBlocks(body.content);
+     for (const block of blocks) {
+       if (block.type === "toolCall") this.toolNames.set(String(block.id), String(block.name));

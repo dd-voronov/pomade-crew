@@ -48,6 +48,8 @@ function framedParts(text: string): { by: SaidBy; text: string }[] {
 }
 
 const CLIENTS_OWN = /^(<(?!pasted_content)[a-zA-Z][\w-]*>|\[Request interrupted|Caveat:|# AGENTS\.md instructions)/;
+/** What Claude Code puts where a cut turn had no answer. Its other `<synthetic>` messages are failures. */
+const FILLER = "No response requested.";
 const PASTED = /<\/?pasted_content[^>]*>\n?/g;
 
 /** What one line of a transcript says, of Claude Code's or of Codex's; empty for all else it holds. */
@@ -66,7 +68,7 @@ export function saidIn(line: string): Said[] {
   if (text === undefined || text === "") return [];
   const time = typeof record.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
   const at = Number.isNaN(time) ? undefined : time;
-  if (message.role === "assistant") return [{ by: "mate", at, text }];
+  if (message.role === "assistant") return message.model === "<synthetic>" && text === FILLER ? [] : [{ by: "mate", at, text }];
   if (message.role !== "user" || CLIENTS_OWN.test(text)) return [];
   if (FRAMED.test(text)) return framedParts(text).map((part) => ({ ...part, at }));
   return turnParts(text.replace(PASTED, "").trim()).map((part) => ({ ...part, at }));

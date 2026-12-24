@@ -182,14 +182,13 @@ export function resolveEscalation(
  * for:
  *
  * - the KIND, which a classifier establishes (S3). Until then every
- *   shape is `unclear`, which R8 routes high - the captain's own call
- *   (Q5 A) that an unknown piece of work is worth the stronger model.
- * - the BASIS verdict. A named basis buys a cheaper tier only when it
- *   resolves to a real task that is done or has reported something; an
- *   unnamed, unknown or still-running basis reads unverified and is
- *   treated as absent, so a claimed spec can never talk the router down
- *   on its own. The verdict rides the shape to the router and is derived
- *   again at every read; the record never stores it.
+ *   shape is `unclear`, which R8 routes medium.
+ * - the BASIS verdict. A named basis counts only when it resolves to a
+ *   real task that is done or has reported something; an unnamed, unknown
+ *   or still-running basis reads unverified and is treated as absent, so a
+ *   claimed spec never moves the router on its own. The verdict rides the
+ *   shape to the router and is derived again at every read; the record
+ *   never stores it.
  */
 export function workShape(
   tasks: TaskService,
@@ -301,7 +300,7 @@ export function workShape(
  *
  * Everything else asks the classifier, which cannot throw: its failures
  * and its abstentions both come back `unclear`, carrying their reason as
- * `kind_source`, and R8 routes them high exactly as S2 did.
+ * `kind_source`, and R8 routes them medium.
  *
  * `declared` says the intent is the Firstmate's own, whose `read-only`
  * constraint decides the deliverable, so the classifier picks only within
@@ -360,8 +359,8 @@ function classifierInput(
       constraint.text ? `${constraint.kind}: ${constraint.text}` : constraint.kind,
     )
     .join("; ");
-  // Only a VERIFIED basis is shown. An unverified one buys no cheaper
-  // tier (R3/R5), so letting it colour the classification would smuggle
+  // Only a VERIFIED basis is shown. The table treats an unverified one as
+  // absent (R3/R5), so letting it colour the classification would smuggle
   // a claimed spec back in through the other door.
   const basis =
     shape.basis && options.tasks.graph.basisHolds(shape.basis)
@@ -456,8 +455,8 @@ export function withBasisVerdict(tasks: TaskService, shape: WorkShape): WorkShap
  * task whose answer the host can hand over verbatim - its report and the
  * card the captain read - so the builder starts from the finding instead
  * of being told to go and repeat it. Nothing here judges: `basisHolds`
- * decides the basis counts, and an unverified one buys neither a cheaper
- * tier nor this section.
+ * decides the basis counts, and an unverified one buys neither the rule
+ * of grounded work (R4, R6) nor this section.
  */
 export function basisFacts(
   options: SourceOptions,

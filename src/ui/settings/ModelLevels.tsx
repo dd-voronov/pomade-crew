@@ -12,10 +12,14 @@ import { type CrewLogin, crewStartNow, startNow, type StartNow } from "./startNo
 
 const ABOUT: Record<Level, string> = {
   low: "Config, docs, small chores",
-  medium: "Building or fixing from a clear plan",
-  high: "Plans, research, unclear work",
+  medium: "Building and fixing",
+  high: "Plans, research, reviews",
   premium: "Only when you ask for it",
 };
+
+/** Who says a task's level, and which it has when nobody does: the engine's rules (`DEFAULT_ROUTING_POLICY`), and `DEFAULT_LEVEL`. */
+const OWN_LEVEL = "The first mate says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.";
+const TERMINAL_LEVEL = "The agent that starts a crewmate says how hard the task is, else it is Normal.";
 
 type Props = {
   table: ModelTable;
@@ -39,7 +43,7 @@ export function ModelLevels({ table, ticked, roster, onPick, own }: Props): Reac
         <span>A start right now</span>
       </div>
       <p className={styles.hint}>
-        The agent that starts a crewmate says how hard the task is, else it is Normal. When a level’s model is used up, {own ? "Hard and the first mate run" : "Hard runs"} on Normal’s; Normal on Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
+        {own ? OWN_LEVEL : TERMINAL_LEVEL} When a level’s model is used up, {own ? "Hard and the first mate run" : "Hard runs"} on Normal’s; Normal on Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
       </p>
       <div className={styles.block}>
         {own && (

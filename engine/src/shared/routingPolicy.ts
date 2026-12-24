@@ -170,9 +170,9 @@ export const workShapeSchema = z.object({
   basis: z.string().optional(),
   /**
    * Whether that basis resolved to a real task that is done or carries an
-   * outcome. A claimed spec never buys a cheaper tier by itself, so an
-   * unverified basis is treated as absent. Derived by the host at every
-   * read (`TaskService.graph.basisHolds`) and handed to the table with the
+   * outcome. A claim alone counts for nothing, so an unverified basis is
+   * treated as absent. Derived by the host at every read
+   * (`TaskService.graph.basisHolds`) and handed to the table with the
    * shape; the task record never stores it.
    */
   basis_verified: z.boolean().optional(),
@@ -754,7 +754,7 @@ export const routingPolicySchema = z.object({
     /** An independent review reads like research (delivery rigor phase 2, Q5). */
     review: intelligenceBucketSchema,
   }),
-  /** The two kinds whose tier turns on a verified basis. */
+  /** The two kinds whose rule turns on a verified basis, with a tier for each side. */
   groundedTier: z.object({
     implement: z.object({
       grounded: intelligenceBucketSchema,
@@ -787,15 +787,15 @@ export const routingPolicySchema = z.object({
 export type RoutingPolicy = z.infer<typeof routingPolicySchema>;
 
 /**
- * v1 = the captain's eight locked defaults, verbatim:
+ * v1 = the captain's defaults, for work whose level nobody named:
  * 1 premium = a user ask, or a lower tier failed/escalated;
- * 2 high = a complex plan, bug reproduction, or complex research;
- * 3 high = implementing unplanned/unspecced features;
+ * 2 high = a plan, bug reproduction, research, or a review;
+ * 3 medium = implementing with no verified plan/spec;
  * 4 medium = implementing from a verified plan/spec (FI3-1389);
- * 5 high = fixing bugs not yet reproduced/understood;
+ * 5 medium = fixing bugs with no verified reproduction;
  * 6 medium = fixing bugs reproduced, understood, with a clear solution;
  * 7 low = simple config/docs/cosmetic work;
- * 8 unclear -> high.
+ * 8 unclear -> medium.
  * R10 adds retrieval -> low (FI3-1238; a how or why read from what is here since INF-1430), without changing R2/R7.
  */
 const DEFAULT_ROUTING_POLICY_VALUE: RoutingPolicy = {
@@ -809,10 +809,10 @@ const DEFAULT_ROUTING_POLICY_VALUE: RoutingPolicy = {
     review: "high",
   },
   groundedTier: {
-    implement: { grounded: "medium", ungrounded: "high" },
-    fix: { grounded: "medium", ungrounded: "high" },
+    implement: { grounded: "medium", ungrounded: "medium" },
+    fix: { grounded: "medium", ungrounded: "medium" },
   },
-  unclearTier: "high",
+  unclearTier: "medium",
   escalationLadder: ["low", "medium", "high", "premium"],
   maxEscalations: 2,
   effort: { premium: "xhigh", high: "xhigh", medium: "medium", low: "medium" },

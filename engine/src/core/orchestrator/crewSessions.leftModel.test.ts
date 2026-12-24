@@ -61,6 +61,7 @@ it("routes a reopened task again, once and said once, when its model left every 
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   expect(h.specs[0]?.model).toEqual(sol);
@@ -103,6 +104,7 @@ it("opens the context-limit restart's new conversation on a model a level holds"
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the big logs",
     intent: intentOf("read every log part and report"),
+    shape: { intelligence: "high" },
   });
   await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1));
   expect(h.sessionSpecs[0]?.model).toEqual(sol);
@@ -406,6 +408,7 @@ it("keeps the latest model the captain named by a move, whatever the levels hold
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   crewmate.finishPrompt();
@@ -431,6 +434,7 @@ it("routes again when the defaults standing in for levels leave the model out", 
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   expect(h.specs[0]?.model).toEqual(luna);
@@ -467,6 +471,7 @@ it("routes a custom connection's task only among that connection's models, on it
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   expect(h.specs[0]?.model).toEqual(dawn);
@@ -510,6 +515,7 @@ it("keeps the context-limit restart through a wait for a model, then opens it fr
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the big logs",
     intent: intentOf("read every log part and report"),
+    shape: { intelligence: "high" },
   });
   await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1));
 
@@ -562,6 +568,7 @@ it("waits rather than let the starter map stand in when the only model on the le
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   expect(h.specs[0]?.model).toEqual(luna);
@@ -610,6 +617,7 @@ it("opens a restart that waited for a model once an account serves one, with no 
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the big logs",
     intent: intentOf("read every log part and report"),
+    shape: { intelligence: "high" },
   });
   await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1));
   h.tasks.delivery.recordAllowance(taskId, {
@@ -1183,6 +1191,7 @@ it("keeps a context-limit restart whose new conversation was not accepted, and o
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the big logs",
     intent: intentOf("read every log part and report"),
+    shape: { intelligence: "high" },
   });
   await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1));
   crewmate.emit({
@@ -1219,6 +1228,7 @@ it("keeps a context-limit restart whose new conversation failed to open, and ope
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the big logs",
     intent: intentOf("read every log part and report"),
+    shape: { intelligence: "high" },
   });
   await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(1));
   const open = h.sessions.open as unknown as ReturnType<typeof vi.fn>;
@@ -1275,6 +1285,7 @@ it("sends no words to a moved task's conversation that opened on another model t
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   crewmate.finishPrompt();

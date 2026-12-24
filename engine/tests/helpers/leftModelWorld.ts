@@ -207,10 +207,12 @@ export function pausedAccounts(
   return { accounts, recorded, release: () => release() };
 }
 
+/** A task the first mate named hard, which starts on Sol, then its app quits. */
 export async function startedOnSol(h: Harness, crewmate: ReturnType<typeof fakeCrewmate>) {
   const { taskId } = await h.supervisor.intake.commission({
     title: "Read the project",
     intent: intentOf("read the project and report"),
+    shape: { intelligence: "high" },
   });
   await tick();
   expect(h.specs[0]?.model).toEqual(sol);

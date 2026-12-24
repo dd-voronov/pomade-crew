@@ -88,8 +88,7 @@ const KIND_INSTRUCTIONS = `${RETRIEVAL_BOUNDARY} Which kind of software work is 
  * from the other branch is unparsed rather than a verdict. The adapter
  * serves one byte-stable instruction that teaches both branches; the user
  * message names which one applies. The abstention is `unclear`, which R8
- * routes high - a classifier that cannot tell costs nothing but the tier it
- * would have had anyway.
+ * routes medium, as it routes work no classifier was asked about.
  *
  * It teaches the kinds and nothing else: no tiers, no models, no mention of
  * cost. A decision model must not know what its answer buys, or it would

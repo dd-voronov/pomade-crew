@@ -209,8 +209,13 @@ is saved at once.
 
 ### Models by difficulty
 
-The agent that starts a crewmate says how hard the task is: **Simple**, **Normal**, **Hard** or **On demand**. A
-task with no word on it is Normal. For each, choose the model and how much it reasons.
+A task is **Simple**, **Normal**, **Hard** or **On demand**. For each, choose the model and how much it reasons.
+Who says how hard it is depends on [how the crew runs](first-mate.md#terminals-or-crews-own-sessions):
+
+- **In Pomade's terminals,** the agent that starts the crewmate says it. A task with no word on it is Normal.
+- **In Crew's own sessions,** the first mate says it. If it does not, a change is Normal, a plan, research or a review
+  is Hard, and a quick look or a chore is Simple. A task that is hard to place is Normal. The section is called
+  **Models** there, and the first mates have a row of their own.
 
 At the right, **A start right now** shows what a crewmate would get at this moment:
 

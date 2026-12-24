@@ -18,6 +18,9 @@ import { Router } from "./router";
 
 const UNCLEAR: WorkShape = { kind: "unclear", kind_source: "none" };
 
+/** The first mate named the level high (R11). */
+const HARD: WorkShape = { ...UNCLEAR, intelligence: "high" };
+
 /** The captain named a model (R0). */
 function override(id: string): WorkShape {
   return { ...UNCLEAR, override_model_id: id };
@@ -156,7 +159,7 @@ describe("Router", () => {
     }
     function decide(
       slot: "high" | "medium",
-      shape: WorkShape = UNCLEAR,
+      shape: WorkShape = HARD,
     ): { bucket: string; served: string | null } {
       const { db, router } = routerWithSlot(slot);
       router.decide("task-tier", "work from its recorded shape", shape, {
@@ -166,7 +169,7 @@ describe("Router", () => {
         .prepare("SELECT bucket, served FROM routing_decisions WHERE task_id = ?")
         .get("task-tier") as { bucket: string; served: string | null };
     }
-    // R8 asks for high. The high-slotted model serves it as asked.
+    // The first mate asked for high. The high-slotted model serves it as asked.
     expect(decide("high")).toEqual({ bucket: "high", served: "high" });
     // The same ask with only a medium-slotted model: the ladder falls back.
     expect(decide("medium")).toEqual({ bucket: "high", served: "medium" });
@@ -180,7 +183,7 @@ describe("Router", () => {
     expect(decide("medium", build)).toEqual({ bucket: "medium", served: "medium" });
     expect(decide("high", build)).toEqual({ bucket: "medium", served: "high" });
     expect(decide("high", { ...build, basis_verified: false })).toEqual({
-      bucket: "high",
+      bucket: "medium",
       served: "high",
     });
   });
@@ -231,7 +234,7 @@ describe("Router", () => {
         slots,
         withheldModels: () => [{ ...opus, reason: "signed_out" }],
       });
-      return router.decide("task-held", "tidy the hull fittings", UNCLEAR, {
+      return router.decide("task-held", "tidy the hull fittings", HARD, {
         placed: { work: [], samples: [], charges: {} },
       });
     }
@@ -318,7 +321,7 @@ describe("Router", () => {
       now,
       choiceOver("mac-mini", signIns, () => now),
     );
-    const routed = router.decide("task-there", "tidy the hull fittings", UNCLEAR, {
+    const routed = router.decide("task-there", "tidy the hull fittings", HARD, {
       pool,
       placed: { work: [], samples: [], charges: {} },
     });
@@ -395,9 +398,9 @@ describe("Router", () => {
       },
       { placed: { work: [], samples: [], charges: {} } },
     );
-    // R3: an unverified spec never buys the cheaper tier.
+    // R3: an unverified spec is treated as absent.
     expect(result?.rule).toBe("R3");
-    expect(result?.bucket).toBe("high");
+    expect(result?.bucket).toBe("medium");
     const row = db
       .prepare("SELECT reasons_json FROM routing_decisions WHERE task_id = ?")
       .get("task-unverified") as { reasons_json: string };

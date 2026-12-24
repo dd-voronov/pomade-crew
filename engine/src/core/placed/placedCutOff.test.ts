@@ -961,7 +961,7 @@ describe("a task on another Mac while that Mac's own sign-in is cut off", () => 
       .toContain("Mac mini's Claude allowance");
     expect(home.tasks.get("t2")?.status).toBe("open");
     expect(home.cards().map((card) => card.id)).toContain(
-      `card-spent-start-${home.tasks.get("t2")?.deviceId}-high`,
+      `card-spent-start-${home.tasks.get("t2")?.deviceId}-medium`,
     );
     expect(feed(at).join("\n")).not.toContain("own Claude sign-in");
 

@@ -548,7 +548,7 @@ export type CrewSupervisorOptions = {
   /**
    * What establishes a spawn's KIND (intelligence-bucket routing S3).
    * Absent is the honest S2 behaviour: every shape stays `unclear` and R8
-   * routes it high - the classifier can make routing cheaper, never
+   * routes it medium - the classifier can make routing finer, never
    * possible.
    */
   classifier?: KindClassifier;

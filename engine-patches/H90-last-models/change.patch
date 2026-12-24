@@ -230,6 +230,104 @@ index a5d404678e4a2c2a18459ffcf147d826d88710ef..6162af1e7dc3899b3d2db2cd5244fde6
    /** Independent of the listing rail: a fallback catalog never grants faster service. */
    speeds(accountId: string, id: string): readonly CrewSpeed[] | undefined {
      const read = this.speedMetadata.get(accountId);
+diff --git a/src/core/orchestrator/firstmateSpentAttempt.test.ts b/src/core/orchestrator/firstmateSpentAttempt.test.ts
+index a8fc1c477bdbd011255d74cbe29d204a42216ffc..10b6af5e974d9293a26252f2c0da76b0358275d0 100644
+--- a/src/core/orchestrator/firstmateSpentAttempt.test.ts
++++ b/src/core/orchestrator/firstmateSpentAttempt.test.ts
+@@ -184,7 +184,11 @@ async function boot(
+       providerId === "anthropic-claude" ? claudeAvailableModels() : [],
+   });
+   let onQuota = () => {};
+-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++  const served = {
++    read: () => undefined,
++    models: () => undefined,
++    retryDeferred: async () => {},
++  } as never;
+   const own = {
+     vault,
+     served,
+diff --git a/src/core/quota/allowanceReader.integration.test.ts b/src/core/quota/allowanceReader.integration.test.ts
+index 5df6893ed146ef9215b1b672664c9a3150d1d859..253d0568de59fadf4147e62532a438729f183989 100644
+--- a/src/core/quota/allowanceReader.integration.test.ts
++++ b/src/core/quota/allowanceReader.integration.test.ts
+@@ -197,7 +197,11 @@ function home(now: () => number = Date.now) {
+     modelsForAccount: ({ providerId }) =>
+       providerId === "anthropic-claude" ? claudeAvailableModels() : [],
+   });
+-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++  const served = {
++    read: () => undefined,
++    models: () => undefined,
++    retryDeferred: async () => {},
++  } as never;
+   let runs = 0;
+   const allowance = ownAllowance(
+     { vault, served, readAccount: async () => {} },
+diff --git a/src/core/quota/allowanceReader.property.test.ts b/src/core/quota/allowanceReader.property.test.ts
+index c8761e117d9ecb57fbefd3ba855c6cc517a4a09b..9ca780d8bdea8b14ecdd398d807d10ec1b329856 100644
+--- a/src/core/quota/allowanceReader.property.test.ts
++++ b/src/core/quota/allowanceReader.property.test.ts
+@@ -330,7 +330,11 @@ async function world(holder: Holder) {
+     holder.kind === "access" ? accessVault(root) : await customHolder(holder.baseUrl);
+   let hub: Answer = { kind: "reading", windows: [] };
+   const runs: { at: number; end: () => void; answer?: Answer }[] = [];
+-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++  const served = {
++    read: () => undefined,
++    models: () => undefined,
++    retryDeferred: async () => {},
++  } as never;
+   const allowance = ownAllowance(
+     { vault, served, readAccount: async () => {} },
+     {
+diff --git a/src/core/quota/customAllowanceReader.integration.test.ts b/src/core/quota/customAllowanceReader.integration.test.ts
+index 0dd7fa4e727ea065df70fe513a1f23357227c4b1..a8de212a81d5a8af497c7968aafa783523c688e5 100644
+--- a/src/core/quota/customAllowanceReader.integration.test.ts
++++ b/src/core/quota/customAllowanceReader.integration.test.ts
+@@ -68,7 +68,11 @@ async function home() {
+     ...(allowanceReader ? { allowanceReader } : {}),
+   });
+   let runs = 0;
+-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++  const served = {
++    read: () => undefined,
++    models: () => undefined,
++    retryDeferred: async () => {},
++  } as never;
+   const allowance = ownAllowance(
+     { vault: world.vault, served, readAccount: async () => {} },
+     {
+diff --git a/src/core/quota/homeQuota.budget.integration.test.ts b/src/core/quota/homeQuota.budget.integration.test.ts
+index 78a1b276b1f31f317e86b2f6f1258e07d4a69372..d1edbff6c5125f3043b6362d9a8a9b9871abf7b0 100644
+--- a/src/core/quota/homeQuota.budget.integration.test.ts
++++ b/src/core/quota/homeQuota.budget.integration.test.ts
+@@ -35,7 +35,11 @@ async function home(cost: { input?: number; output?: number } | null = PRICED) {
+   const db = freshDatabase();
+   const usage = new UsageStore(db);
+   const root = scratchDir("budget-home-");
+-  const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++  const served = {
++    read: () => undefined,
++    models: () => undefined,
++    retryDeferred: async () => {},
++  } as never;
+   const allowance = ownAllowance(
+     { vault: world.vault, served, readAccount: async () => {} },
+     {
+@@ -188,7 +192,11 @@ describe("a spending budget on one of two OpenRouter accounts", () => {
+     const world = vault();
+     const db = freshDatabase();
+     const root = scratchDir("budget-openrouter-home-");
+-    const served = { read: () => undefined, retryDeferred: async () => {} } as never;
++    const served = {
++      read: () => undefined,
++      models: () => undefined,
++      retryDeferred: async () => {},
++    } as never;
+     const allowance = ownAllowance(
+       { vault: world.vault, served, readAccount: async () => {} },
+       {
 diff --git a/src/core/quota/homeQuota.ts b/src/core/quota/homeQuota.ts
 index 46276e2290dcdac3694de6a0471f33a3d2565588..b70365379d9a269eb2ba6ce3da426fb9bc70f5e0 100644
 --- a/src/core/quota/homeQuota.ts

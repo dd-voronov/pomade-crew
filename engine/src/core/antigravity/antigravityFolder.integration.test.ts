@@ -172,6 +172,7 @@ describe("Antigravity per-account folder isolation", () => {
         paths,
         settings: {
           setFirstmateSessionFile: () => {},
+          setFirstmateFreshSince: () => {},
           setFirstmateClaudeSession: () => {},
           setFirstmateAntigravitySession: (id: string | null) => {
             if (id === null) clearedAgySeatId = true;

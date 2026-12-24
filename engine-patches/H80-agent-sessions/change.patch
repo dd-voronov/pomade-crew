@@ -1,3 +1,15 @@
+diff --git a/src/core/antigravity/antigravityFolder.integration.test.ts b/src/core/antigravity/antigravityFolder.integration.test.ts
+index ae8f4ff390d4209e914d33b10336da933a242b4b..a2cfb5cdfa0d174b6fd958f572fcf50100292035 100644
+--- a/src/core/antigravity/antigravityFolder.integration.test.ts
++++ b/src/core/antigravity/antigravityFolder.integration.test.ts
+@@ -172,6 +172,7 @@ describe("Antigravity per-account folder isolation", () => {
+         paths,
+         settings: {
+           setFirstmateSessionFile: () => {},
++          setFirstmateFreshSince: () => {},
+           setFirstmateClaudeSession: () => {},
+           setFirstmateAntigravitySession: (id: string | null) => {
+             if (id === null) clearedAgySeatId = true;
 diff --git a/src/core/decisions/startCorrections.ts b/src/core/decisions/startCorrections.ts
 index d1ed97ce207a9b816072200dc92a4d752cabb5d7..52debd07a9cbf31ed503af571984be3812aa2ed8 100644
 --- a/src/core/decisions/startCorrections.ts
@@ -42,10 +54,10 @@ index e4230e168cb7696b6de983d8401ad9c1f225556c..8c9b505376959335fea4b8ab50c336f5
    // tell the captain can be checked run by run (INF-3926's finding 1).
    it("keeps the closing words of the turn that handled a scheduled run in its history", async () => {
 diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
-index ca4099e8fa6389d268e55f9e4714dcad021a91f7..933a6fa532d3980cca63a46f55e0436dbe667095 100644
+index 1105e934f3ef2bac3a3547a2e99e1fd0d40b999a..468f19b271593eec06d2ae5970ce95c61c1fcee1 100644
 --- a/src/core/orchestrator/firstmateAgent.ts
 +++ b/src/core/orchestrator/firstmateAgent.ts
-@@ -1005,6 +1005,16 @@ export class FirstmateAgent {
+@@ -1026,6 +1026,16 @@ export class FirstmateAgent {
      void this.drainInbox();
    }
  

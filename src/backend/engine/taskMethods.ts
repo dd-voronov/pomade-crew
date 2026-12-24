@@ -27,9 +27,10 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
   /** The board has a closed task for a week. */
   const boardOf = async (group: RunningGroup): Promise<Found[]> =>
     ((await group.engine.ask("inf:tasks:board", [])) as { tasks: EngineTask[] }).tasks.map((task) => ({ group, task, projectId: projectIdOf(group, task.id) }));
+  /** Empty for work that belongs to no project; a project that is gone keeps the engine's own id, which is nobody's. */
   const projectIdOf = ({ engine, projectOf }: RunningGroup, taskId: string): string => {
     const project = engine.cards.taskOf(taskId)?.project;
-    return (project === undefined ? undefined : projectOf(project)) ?? "";
+    return project === undefined ? "" : (projectOf(project) ?? project);
   };
   const wholeOf = async ({ engine }: RunningGroup, id: string): Promise<EngineTaskWhole | null> => (await engine.ask("inf:tasks:detail", [id])) as EngineTaskWhole | null;
 
@@ -58,7 +59,7 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
     async [SCREEN_METHODS.list](given) {
       const { groupId, projectId, state } = paramsOf(given);
       const groups = running().filter(({ group }) => groupId === undefined || group.id === groupId);
-      const tasks = (await Promise.all(groups.map(boardOf))).flat().filter((each) => (state === undefined || each.task.status === state) && (groupId !== undefined || projectId === undefined || each.projectId === projectId));
+      const tasks = (await Promise.all(groups.map(boardOf))).flat().filter((each) => each.task.kind === "work" && (state === undefined || each.task.status === state) && (groupId !== undefined || projectId === undefined || each.projectId === projectId));
       return answer({ tasks: tasks.map(({ task }) => ({ id: task.id, status: "ok" })) } satisfies ScreenTaskList);
     },
     async [SCREEN_METHODS.read](given) {

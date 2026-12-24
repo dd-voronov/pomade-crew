@@ -247,6 +247,8 @@ its own store alone. An agent of the terminals' crew is refused ("Both ways side
 - **Order.** Open cards of both stand in one row: the most important first, then the oldest. The engine's order of its own cards is kept.
 - **The account's cards** are made, not kept: "Claude is signed out" and "The allowance is used up" stand first in every list while they
   are true, and go by themselves. One model's own limit is no card, since another model takes the work.
+  Meanwhile the engine's own card that its first mate waits for the account is not shown. A page left open on a card of the account
+  that is over says so.
 - **A crewmate's page.** A card says which page it is about on a line above its foot (`own.page`, from the engine's attachment), and a
   crewmate's task on the line "Page". Both follow Pomade's `browsers.changed` in the frame itself (`usePage.ts`). A card that asks for help
   hands the page over by its own button: what the Owner wrote goes to the crewmate first, then `pressPage` (`taskPage.ts`) asks Pomade, and

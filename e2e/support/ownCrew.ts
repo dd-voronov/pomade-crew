@@ -71,6 +71,8 @@ export type OwnCrew = {
   opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;
   /** The task is over, and its page with it. */
   closesPage(task: string): Promise<void>;
+  /** The account is another one now than it was. */
+  accountChanged(): void;
   /** The engine tells that this changed. */
   news(channel?: string, payload?: unknown): void;
 };
@@ -140,7 +142,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     engine.running.goOn((params as { lane?: string }).lane);
     return Promise.resolve(null);
   };
-  await host.api.serve({ ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }) });
+  await host.api.serve({ ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }), [MATE_METHODS.fresh]: () => Promise.resolve({ status: "done" }) });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();
@@ -167,6 +169,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
         return fact.handle;
       },
       closesPage: (task) => host.browsers.close(browserKey(GROUP, task)),
+      accountChanged: () => screens.accountChanged(),
       news: (channel = "inf:cards", payload = null) => {
         screens.heard(GROUP, channel, payload);
         if (closedTaskNews([engine.running], GROUP, channel, payload)) workChanged();

@@ -13,4 +13,6 @@ export function notHereWords(what: "card" | "task", off: Sessions | undefined): 
   return { title: `This ${what} is not here now`, text: `The crew works in Pomade’s terminals now. A ${what} of the crew’s own sessions is kept, and is here again when it works in them.` };
 }
 
+export const CARD_OVER: Words = { title: "This card is over", text: "What it told of is not so any more." };
+
 export const SESSION_OFF = "The crew works in Pomade’s terminals now. This session is kept, and is here again when the crew works in its own sessions.";

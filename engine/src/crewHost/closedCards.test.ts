@@ -68,6 +68,18 @@ describe("the cards that are off the stage", () => {
     }
   });
 
+  it("tells a request that closed as its page was given back", () => {
+    const { store, closed } = given();
+    store.upsert(card("card-t1-sign-in"));
+    store.resolve("card-t1-sign-in", "browser-returned");
+    expect(closed.closed(10)[0]?.pageReturned).toBe(true);
+    store.upsert(card("card-t1-fee"));
+    store.resolve("card-t1-fee", "browser-gone");
+    expect(closed.closed(10).find(({ id }) => id === "card-t1-fee")).not.toHaveProperty(
+      "pageReturned",
+    );
+  });
+
   it("tells the task of a card, also a closed one", () => {
     const task = { key: "SHOP-9", title: "Shipping", repoId: "r1", status: "done", activity: null };
     const { closed } = given({ t1: task, t2: { ...task, status: "active", activity: "running" } });

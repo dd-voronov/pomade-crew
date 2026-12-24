@@ -36,7 +36,7 @@ export type BodyMessage =
 /** From the page to the frame, as `{ crewBody: BodyCommand }`. */
 export type BodyCommand =
   /** How much room the risk chart takes. */
-  | { type: "inset"; height: number }
+  | { type: "inset"; width: number; height: number }
   /** Answers given before the body was drawn; the frame then says what it holds. */
   | { type: "fill"; answers: CardAnswer[] }
   | { type: "read"; seq: number }
@@ -69,7 +69,10 @@ ${QUESTIONS_SCRIPT}
     const command = event.source === parent ? event.data?.crewBody : undefined;
     if (command?.type === "inset") {
       const inset = document.querySelector("[data-crew-inset]");
-      if (inset) inset.style.height = command.height + "px";
+      if (inset) {
+        inset.style.width = command.width + "px";
+        inset.style.height = command.height + "px";
+      }
     } else if (command?.type === "fill") {
       fill(command.answers);
       report();
@@ -141,4 +144,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-4jSWycil18hPbeGC9pcofrqJvsS9vqXVQWGcUqI1/+c=";
+export const BRIDGE_HASH = "sha256-NhM7LgvTkh96IGIc4ZUKAFns6BVGRXOuTfPNnwADQmY=";

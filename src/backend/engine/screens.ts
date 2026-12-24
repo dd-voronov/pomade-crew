@@ -78,7 +78,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
     void rowCounts.follow();
   };
   const ordinary = ordinaryCards({ workspace, state, git, host, crew: terminals, changed: (change) => cardsChanged(change), say });
-  const cards = groupCards({ running, changed: cardsChanged, say });
+  const cards = groupCards({ running, changed: cardsChanged, accountSpeaks: () => ofAccount.hindrance() !== undefined, say });
   const crewCount = async (): Promise<{ mates: number; crewmates: number }> => {
     const boards = await Promise.all(running().map(({ engine }) => engine.ask("inf:tasks:board", []) as Promise<{ tasks: { status: string; activity: string | null }[] }>));
     return { mates: Math.max(1, boards.length), crewmates: boards.flatMap(({ tasks }) => tasks).filter(({ status, activity }) => status === "active" && activity !== null).length };
@@ -103,6 +103,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
   const accountCardChanged = (): void => {
     // One with no owner is of every list.
     cardsChanged({ cards: [SIGNED_OUT, USED_UP].map((cardId) => ({ cardId, owner: null })) });
+    void cards.look();
     crewChanged();
   };
   let settling: NodeJS.Timeout | undefined;

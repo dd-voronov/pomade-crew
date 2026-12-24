@@ -95,7 +95,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     const projectId = textOf(params, "projectId") ?? "";
     const group = groupOfScope(projectId);
     const shown = account.shown(group === undefined ? { kind: "project", id: projectId } : { kind: "group", id: group });
-    if (shown?.row.cardId !== cardId) return method === CARD_METHODS.review ? { status: "kept" } : { status: "missing" };
+    if (shown?.row.cardId !== cardId) return method === CARD_METHODS.review ? { status: "kept" } : method === CARD_METHODS.read ? { status: "missing", over: true } : { status: "missing" };
     const { saved, own } = shown;
     switch (method) {
       case CARD_METHODS.read:
@@ -163,7 +163,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
       const closed = saved.state === "open" ? undefined : group.engine.cards.closed(200).find(({ id }) => id === row.cardId);
       let delivery: CardDelivery | null = null;
       if (saved.state === "open" && last?.who === "captain") delivery = { status: "delivered", at: last.at };
-      else if (closed?.unheard && own.news?.is !== "waits") delivery = { status: "waiting", why: "sending", reason: "It goes with the next turn." };
+      else if (shown.unheard && own.news?.is !== "waits") delivery = { status: "waiting", why: "sending", reason: "It goes with the next turn." };
       return answer({
         status: "ok",
         saved,

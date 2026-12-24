@@ -139,12 +139,11 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   );
 
   const last = lines.at(-1)?.id;
-  const isLive = live !== "";
   const seenLast = useRef(last);
   useEffect(() => {
     if (seenLast.current !== undefined && !atEnd.current) setNews(true);
     seenLast.current = last;
-  }, [last, isLive]);
+  }, [last, live]);
   const toEnd = () => {
     const box = log.current;
     if (!box) return;
@@ -166,9 +165,9 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
 
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    if (!working) setStopping(false);
-  }, [working]);
+  // A line that was queued starts the next turn at once: only the log tells then that the last one was stopped.
+  const lastStop = useMemo(() => lines.filter(({ kind }) => kind === "stopped").at(-1)?.id, [lines]);
+  useEffect(() => setStopping(false), [working, lastStop]);
   const canStop = working && who === "crewmate";
   const stop = () => {
     if (!canStop || stopping) return;

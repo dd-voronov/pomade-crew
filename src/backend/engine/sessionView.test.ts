@@ -8,7 +8,7 @@ import { sessionView } from "./sessionView.ts";
 
 const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "quizlab", name: "QuizLab", root: "Projects/QuizLab" }] };
 const KEY = { groupId: "g-quiz", lane: "t-1" };
-const TASK = { title: "Theme toggle", projectId: "r-1", status: "active", activity: "idle", waitingCardId: null, flags: { needsYou: false }, cards: [], delivery: null };
+const TASK = { title: "Theme toggle", projectId: "proj-r-1", status: "active", activity: "idle", waitingCardId: null, flags: { needsYou: false }, cards: [], delivery: null };
 
 type Ask = (request: string, args: readonly unknown[]) => unknown;
 /** An engine that answers what `over` does not. */
@@ -23,11 +23,12 @@ function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIO
     "inf:task:interrupt": { ok: true },
   };
   const said: string[] = [];
+  const cards = { closed: () => [], whole: () => undefined, taskOf: () => ({ key: "QUIZ-1", title: "Theme toggle", project: "r-1", closed: false, works: true }) };
   const ask = (request: string, args: readonly unknown[]): Promise<unknown> => {
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions } } : undefined), engines: () => ({ running: [GROUP.id], starting }), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
   return { view, asked, said, call, read };

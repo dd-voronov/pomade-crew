@@ -15,7 +15,7 @@ import { usePage } from "../cards/usePage";
 import { useReview } from "../cards/useReview";
 import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, openCardPage, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
-import { notHereWords } from "../core/offWords";
+import { CARD_OVER, notHereWords } from "../core/offWords";
 import { SETTINGS_ROUTE } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
@@ -116,7 +116,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   if (loaded.status === "silent") return instead(<StatePage tone="warning" title={SILENT.slice(0, -1)}>Asking again…</StatePage>);
   if (!shown || !kept) return instead(null);
   if (shown.status === "missing") {
-    const { title, text } = notHereWords("card", shown.off);
+    const { title, text } = shown.over ? CARD_OVER : notHereWords("card", shown.off);
     return instead(<StatePage title={title}>{text}</StatePage>);
   }
   if (shown.status !== "ok") {

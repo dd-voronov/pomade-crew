@@ -243,6 +243,16 @@ describe("a card with a web page", () => {
     expect((await read(HELP.id)).own).not.toHaveProperty("page");
   });
 
+  it.each([
+    [undefined, { state: "answered", answered: { button: { label: "Open browser and sign in" } } }],
+    ["shop.example", { state: "withdrawn", withdrawn: { reason: "you gave the page back" } }],
+  ])("is answered once the Owner gave the page back, though the engine takes it down; kept sign-in: %s", async (kept, saved) => {
+    const card = signInCard("run-1", kept === undefined ? {} : { kept });
+    const past = { title: card.title, body: card.body, ending: { how: "host-withdrawal" as const, at: AT, by: "host" }, answers: [], messages: [] };
+    shop.closed = [{ id: card.id, at: AT, unheard: false, pageReturned: true, card, past }];
+    expect(await read(card.id)).toMatchObject({ saved });
+  });
+
   it("leads to the project's file as Pomade names it, and answers nothing on the card", async () => {
     shop.open = [GAME];
     shop.answers["inf:cards:open-page"] = () => ({ file: "/ws/Projects/shop/game/index.html" });
@@ -335,6 +345,25 @@ describe("what is told", () => {
     cards.heard("g-shop", "inf:quota", null);
     cards.heard("g-shop", "inf:cards:thread", { cardId: PLAN.id });
     expect(told.at(-1)?.cards.map(({ cardId }) => cardId)).toEqual([PLAN.id]);
+  });
+
+  it("is that an answer has reached the one who asked", async () => {
+    answerFee(shop, { unheard: true });
+    await cards.look();
+    shop.closed = shop.closed.map((each) => ({ ...each, unheard: false }));
+    cards.heard("g-shop", "inf:tasks", null);
+    await vi.waitFor(() => expect(told).toHaveLength(2));
+    expect(told[1]?.cards.map(({ cardId }) => cardId)).toEqual([FEE.id]);
+  });
+
+  it("has no card that the first mate waits for the account while Crew's own says it", async () => {
+    let speaks = true;
+    const both = groupCards({ running: () => [shop.running], changed: () => {}, say, accountSpeaks: () => speaks });
+    shop.open = [{ ...PLAN, id: "card-fm-no-headroom", author: "host" } as typeof PLAN, FEE];
+    const ids = async (): Promise<string[]> => (await both.all()).map(({ row }) => row.cardId);
+    expect(await ids()).toEqual([FEE.id]);
+    speaks = false;
+    expect(await ids()).toEqual(["card-fm-no-headroom", FEE.id]);
   });
 
   it("keeps the rows of a group that could not be read", async () => {

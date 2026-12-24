@@ -1,0 +1,121 @@
+/* The switch between the crew's two ways of working. */
+
+.way {
+  min-height: 52px;
+  padding-block: var(--space-2);
+}
+
+.way > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.way > span {
+  flex: none;
+  max-width: 40%;
+  text-align: right;
+}
+
+.way[data-off] {
+  cursor: default;
+}
+
+.way[data-off]:hover {
+  background: none;
+}
+
+.waits {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.detail {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  outline: none;
+  background: var(--bg);
+}
+
+.says b {
+  font-weight: var(--fw-medium);
+}
+
+.says p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.stays {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.detail ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.detail li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.detail li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail li b {
+  font-weight: var(--fw-medium);
+}
+
+.detail li small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.detail li > span {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.foot > p {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.foot > div {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}

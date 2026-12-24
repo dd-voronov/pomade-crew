@@ -148,14 +148,7 @@ there at once, the answer when its turn ends. Each message that has not been del
 goes by itself when it can.
 
 Under its name stands what the first mate does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
-crew waits for the Owner's next message. Of Start fresh it says:
-
-| Words | When |
-|---|---|
-| "writing a summary for a new conversation" | until the summary is there |
-| "starting a new conversation" | until the new session is open |
-| "… · starts fresh with your next message" | after a restart of Pomade, until the Owner acts |
-| "… · did not start fresh: " and why | when it came to nothing, until the next message or Start fresh |
+crew waits for the Owner's next message. After Start fresh it is "starts with your first message".
 
 ## Tests
 

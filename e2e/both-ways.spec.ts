@@ -79,7 +79,9 @@ test("a crewmate of the terminals is left as it is while the crew works in its o
     await expect(opened(crew, `${SESSION_OF_ROUTE_START}5f0c`).getByText("This session is kept")).toBeVisible();
     const gone = opened(crew, cardRoute(FEE.id));
     await expect(gone.getByRole("heading", { name: "This card is not here any more" })).toBeVisible();
-    mkdirSync(join(crew.workspace, "Apps/pomade-crew/engine"), { recursive: true });
+    const kept = join(crew.workspace, `Apps/pomade-crew/own-sessions/cards/project-shop/${PLAN.id}.card.json`);
+    mkdirSync(dirname(kept), { recursive: true });
+    writeFileSync(kept, "{}");
     await expect(opened(crew, cardRoute(PLAN.id)).getByRole("heading", { name: "This card is not here now" })).toBeVisible();
   });
 });

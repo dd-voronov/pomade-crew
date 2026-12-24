@@ -18,7 +18,7 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
 | the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, files, changes, links and closes tasks, reads them and sends messages, keeps the standing directions, by asking the backend |
 | the command `pomade-crew-task` (`src/command/`) | in a crewmate's terminal | reports on its task, notes progress, files follow-ups and reads tasks, by asking the backend; also has the first mate's verbs on tasks, by the names its texts use |
-| the command `pomade-crew-fold` (`src/command/`) | as a hook of a first mate's Claude Code, set in `.claude/settings.json` of the group's own folder | gives the model the instructions for the summary when the conversation folds, then its instructions' place and GROUP.md again, and takes the summary to the backend; prints nothing in any other session |
+| the command `pomade-crew-fold` (`src/command/`) | as a hook of a first mate's Claude Code, set in `.claude/settings.json` of the group's own folder | gives the model the instructions for the summary when the conversation folds, then its instructions' place and GROUP.md again, and tells the backend that it folded; prints nothing in any other session |
 
 The commands and the UI call the backend through Pomade's broker (`host.apps.call("pomade-crew", …)`). The
 methods, their parameters and the event are typed in `src/cards/api.ts`, `src/tasks/api.ts`, `src/groups/api.ts`, `src/mates/api.ts`, `src/directions/api.ts`, `src/settings/api.ts` and `src/projects/api.ts`; what they do is
@@ -58,6 +58,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `state.get`, `state.set`, `state.changed` | the settings, what was seen, the dismissed notice | none |
 | UI | `host.info` | the skill's folder, in the settings and the first notice | none |
 | UI | `apps.call` of `pomade-agents`: `roster.options`, and `limits.list` for the agents on the crew's own account; `events.subscribe` to its `roster.changed`, `limits.changed` and `models.changed` | the models and agents the settings offer, and what a start would get now ([modules/cards](modules/cards.md), "The settings on crewmates") | none; the settings show what is saved |
+| UI | `app.backend` | Crew's background part started again: each open page asks it anew ([modules/crew-switch](modules/crew-switch.md)) | none |
 | backend | `api.serve`, `events.publish` of `cards.changed`, `tasks.changed`, `groups.changed`, `mates.changed`, `directions.changed`, `account.changed` and `runbooks.changed` | Crew's API and its events | none |
 | backend | `agentTabs.list` | who writes a card, which tab its agent is in, which task's crewmate calls, whether an agent is at work in the folder of a project without git, and what a crewmate does now, also every 30 seconds for its times | `agentTabs.read` |
 | backend | `project.list` | the project a crewmate is started in; the groups and their projects | `project.read` |
@@ -72,8 +73,8 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `agentTabs.launch`, `agentTabs.resume` with `groupId` | the session of a group's first mate ([modules/first-mate](modules/first-mate.md)) | `tabs.open` |
 | backend | `agentTab.promptDropped` | a first mate's first text was not handed over: it is sent again | none |
 | backend | `apps.call` of `pomade-agents`: `sessions.lastMessage` | the last words of a first mate, for its screen | none; without the app they are not shown |
-| backend | `apps.call` of `pomade-agents`: `sessions.get` | on Start fresh, whether the agent is Claude Code, which can be told to fold; the transcript of a conversation that ended, to write it down | none; without the app the agent is asked for its summary in words, and the conversation is written down once the app answers |
-| backend | `agentTabs.close` | the tab of the conversation a first mate was started fresh from, once the new one is open | `agentTabs.write` |
+| backend | `apps.call` of `pomade-agents`: `sessions.get` | the transcript of a first mate's conversation that ended, to write it down, and whether it is Claude Code's, which can sum it up | none; without the app the conversation is written down once it answers |
+| backend | `agentTabs.close` | the tab of a first mate whose conversation ended | `agentTabs.write` |
 | backend | `apps.call` of `pomade-agents`: `provider.reportAgent`, `provider.reportSessions` | Crew's agent, and which sessions are its first mates' and crewmates' ([modules/agents-reports](modules/agents-reports.md)) | none; without the app they are reported once it is there |
 | backend | `pomade-agents:provider.ready` | the Agents app takes reports from now on: all of them go again | none |
 | backend | `agentTabs.setTitle` | a crewmate's or a first mate's title on its tab | `agentTabs.write` |
@@ -143,7 +144,7 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | anything else: another value, no key, no file, a damaged file | as `"terminals"`, and says why in its log |
 
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
-The Owner writes the file by hand and no screen shows it; Crew only reads it, so every other key in it stays.
+Crew's settings write `sessions` ([the switch](modules/crew-switch.md)) and leave every other key as it is; the Owner writes the rest by hand.
 
 An engine keeps everything in `Apps/pomade-crew/engine/<group id>/.pomade/`, which git leaves out and Pomade neither searches,
 watches nor keeps in local history: its databases and logs in `data/`, its working copies in `worktrees/` (`tasks`, `pool`,
@@ -165,6 +166,7 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 | whether a project is open for the crew | `Apps/pomade-crew/access/` |
 | a project's delivery and rigor | its `.crew/settings.json`; an engine's own list follows it and changes it ("Its projects") |
 | the model and effort of each level, the card width | Crew's settings in Pomade |
+| the first mates' past conversations | `groups/<id>/conversations/` in `Apps/pomade-crew/` |
 | cards of agents that are not of the crew, with their answers, reviews and drafts | the project's folder in `Apps/pomade-crew/cards/` |
 | which card versions the Owner has seen | Crew's state in Pomade, by the card's id: an entry stays while its card is not in the list |
 
@@ -173,7 +175,7 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 | tasks, their history and links | `Apps/pomade-crew/tasks/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/tasks/` |
 | the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/cards/` |
 | what the Agents app hears of the crew's sessions | from `src/backend/provider/` | from `sessionReports.ts` |
-| the first mate's conversations and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
+| the first mate's present conversation and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
 | who is held, and work that waits for its turn | `holds.json`, `folder-queue.json` | `crew-restart.json` in the engine's data |
 | answers and messages on their way, presses not finished | the app's state | the engine, `engine-card-presses.json` |
 | the login | that of each agent's own folder | `Agents/Crew-agent/` |
@@ -192,8 +194,8 @@ A card file in `Apps/pomade-crew/cards/` is of the terminals' crew when its owne
 if it were not there. A page left open on a card or a task of the way that is off says that it is kept (`off` in the answer
 `missing`), and a session's page the same.
 
-**Agents the other way left.** With `own`, a crewmate or first mate may still run in its Pomade terminal. Crew does not end it: a
-turn cut from outside may leave work half done. It ends its turn by itself; Crew sends it nothing, refuses its commands with
+**Agents the other way left.** The old way's first mates are ended ([the switch](modules/crew-switch.md)). With `own`, a crewmate may still run in its
+Pomade terminal when the setting was changed by hand. Crew does not end it: a turn cut from outside may leave work half done. It ends its turn by itself; Crew sends it nothing, refuses its commands with
 words that say so (`terminalsCalls.ts`), and names it in the log. Its task is not among the engine's, so no second agent gets it. A
 crewmate that works in the project's folder itself has that folder while its tab is open: no engine starts another there. With
 `terminals`, the backend first ends each `claude` that engines of a killed backend left.
@@ -207,7 +209,7 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
   mate. When only Crew restarted, in the same run of Pomade (`host.info`'s `startId`), work goes on by itself. A crewmate whose
   turn Crew stopped under unexpectedly twice in a row waits also then.
   A change of `sessions` counts as a restart of Pomade, for both ways: `runsOf` in `sessions.ts` gives the run another name
-  after each change, kept in `sessions.json` of the app's machine-local state.
+  after each change, kept in `sessions.json` of the app's machine-local state, which is written last in a switch.
 - **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;
   `engine.stop` cuts the turn at once and ends its `claude` with what that had running. The first mate's own turn is short and
   ends by itself. With a whole group held, what its first mate still files is held too.

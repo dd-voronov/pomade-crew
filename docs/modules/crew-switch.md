@@ -1,0 +1,90 @@
+---
+doc: docs/modules/crew-switch.md
+audience: contributors
+holds: the switch between the crew's two ways of working, and what becomes of the conversations it ends
+kind: reference
+---
+
+# The switch of the crew's way of working
+
+The crew works in Pomade's terminals or in Crew's own sessions ([the setting](../ARCHITECTURE.md#the-setting)). Crew's settings
+switch it, for all groups at once. The code is `src/backend/switch/`, the ending of first mates `src/backend/mates/`, the
+settings' section `src/ui/settings/HowCrewRuns.tsx`.
+
+## What holds it, what it ends, what stays
+
+| | |
+|---|---|
+| holds the switch | a crewmate on a turn, being started, asking in the middle of a turn or ending it after Pause; a command it left running (own sessions); its merge that is landing |
+| does not hold it | a crewmate that is paused, cut off or idle, or that waits on a card; a first mate, whose turn is cut, as the page says before |
+| ends | each group's first mate; one in a terminal has its tab closed. No other tab is ever closed |
+| stays | tasks, cards and crewmates, on their own side until the switch back |
+
+An agent's terminal stays open over the switch, so a command a crewmate left running in it goes on and holds nothing.
+
+`terminalsNow.ts` and `ownNow.ts` say who holds it. `openWork.ts` counts the open work of either side from its files alone.
+
+## The steps
+
+1. **Still.** What Crew was opening or typing in Pomade comes to its end, and nothing new begins (`gate.ts`; in own sessions the
+   engines' holds are frozen). After 10 seconds without that, the press is refused.
+2. **The look** is made again. A holder, or a settings file that cannot be read, refuses the press.
+3. **`sessions` is written,** by one rename, with the rest of the file as it was. Until here the crew works as before; from here on the other way.
+4. **Crew's background part ends,** as at any stop. Pomade starts it again: after a second, or later when it had just started.
+5. **The first mates end.** The new start sees by `sessions.json` in the app's machine-local state which way was on last. It puts each old first
+   mate's conversation on the shelf, then clears its state.
+6. **The present way is noted** in `sessions.json`, last.
+
+A kill before step 3 leaves the old way. After it the next start does steps 5 and 6 again, which changes nothing that is done. The
+setting changed by hand in the file takes steps 5 and 6 the same.
+
+The first mates of own sessions are known from `own-first-mates.json` in the app's state (`src/backend/engine/ownMates.ts`), since no
+engine runs with the terminals on. Their engine begins a new conversation when it runs again, before anything else is asked of it.
+A new first mate begins with the Owner's next message: all is held as after a restart of Pomade.
+
+## The shelf
+
+A first mate's conversation ends by the switch, by Start fresh, or when it is cleared. `shelf.ts` puts it away, over any stop, from
+`ended-conversations.json` in the app's state:
+
+1. a turn is interrupted and the tab closed. One whose input box holds words of the Owner's stays open, and is tried again every 10 seconds;
+2. the conversation is written as Markdown ([first mate](first-mate.md), "Past conversations");
+3. its summary is added when it is there. Nothing waits for it.
+
+**The summary** is made by a run of its own (`summaryRun.ts`): `claude -p /compact --resume <session> --fork-session`, on a copy that is not
+saved, with no tools, no MCP servers and no settings but the user's. It is no agent of the crew: it has no lane and no tab, is reported to
+nobody, and ends. No first mate is told of it. Its instructions are those of a fold.
+
+- One run at a time, at most 6 minutes each, 3 tries 5 minutes apart. A stop of Crew ends the run, and that was no try.
+- Signed out or with its limits used up, the account is asked again every 15 minutes for a week. That costs no try.
+- What it cost stands in the file's head (`summary_cost_usd`) and in Crew's log. `total_cost_usd` of such a run has the old
+  conversation's cost in it; the last `cost-state` of the transcript is taken off.
+- Only Claude Code can do it. Another agent's conversation is put away without a summary.
+
+## The pages
+
+An open page stays open. At `app.backend` with `started`, each asks again (`src/ui/core/backendStarts.ts`): the settings become those of the other way,
+lists show its work, and words in a field stay. A page of a card, a task or a session of the way that is off says so.
+
+## The API
+
+Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alone.
+
+| Method | Does |
+|---|---|
+| `switch.look` | the way that is on, who holds a switch, which first mates end, what stays by group, how much waits on the other way, and what else is in the way |
+| `switch.go` `{ to }` | switches, or refuses with the look it was refused by |
+
+## Tests
+
+| Where | Covers |
+|---|---|
+| `src/backend/switch/switch.test.ts` | Crew's whole backend as a process, with stand-ins for the engine's build and for `claude`: there and back, the holds, a file that cannot be read, a signed-out account, a change by hand, and a kill after each file that is written, both ways |
+| `src/backend/switch/parts.test.ts` | the counts, who holds it, the gate, the press, own first mates |
+| `src/backend/mates/shelf.test.ts`, `summaryRun.test.ts` | the tab, the tries, a stop, a kill; the run's call, its cost, its limit |
+| `e2e/crew-switch.spec.ts` | the section in each state at two widths; the switch there and back over the built backends with pages open |
+
+## Known limits
+
+- Words of the Owner's that wait unread in an own first mate's inbox when it is cut go to the next one of own sessions.
+- A conversation too long for one more fold gets no summary.

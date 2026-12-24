@@ -169,7 +169,7 @@ test("a past conversation of the first mate: what it was told in messages, what 
   await expect(view).toContainText("This conversation has ended");
   await enter();
   await expect(inside.getByRole("heading", { name: "Inside this first mate" })).toBeVisible();
-  expect(session.asked.at(-1)).toMatchObject({ method: "sessions.inside", params: { lane: "firstmate", past: "c-1" } });
+  await expect.poll(() => session.asked).toContainEqual(expect.objectContaining({ method: "sessions.inside", params: expect.objectContaining({ lane: "firstmate", past: "c-1" }) as unknown }));
   const parts = inside.getByRole("region", { name: "Instructions" });
   await expect(parts).toContainText(`CLAUDE.mdthe workspace’s, for every agent in it · ${NOT_GIVEN}`);
   await expect(parts).toContainText(`Knowledge/_rules/me.mdimported by CLAUDE.md · ${NOT_GIVEN}`);

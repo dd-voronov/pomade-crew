@@ -169,6 +169,7 @@ test("the switch over the built backends, there and back: the open pages follow,
     writeFileSync(file, '{\n  "crewmates": 3\n}\n');
     await crew.put(["--id", "mine", "--title", "Which shade?", "--body", "<p>The header.</p>", "--actions-json", '[{"id":"blue","label":"Blue","default":true},{"id":"red","label":"Red"}]']);
     await crew.panel.getByText("Which shade?").click();
+    await expect.poll(() => crew.fake.appTabs.length).toBe(1);
     const cardTab = crew.fake.appTabs[0]?.tabId ?? "";
     const words = page.frameLocator(`[data-testid="tab-frame-${cardTab}"]`).getByRole("textbox").first();
     await words.fill("Rather a darker one");

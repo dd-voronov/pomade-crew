@@ -106,6 +106,54 @@ test("a crewmate is paused, sent on and, once asked, stopped", async ({ page }, 
   );
 });
 
+test("a crewmate that waits after a restart is stopped, or paused, before it goes on by itself", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async (crew) => {
+      const screen = await crew.screen();
+      await screen.getByRole("button", { name: /^Discount codes/ }).click();
+      const codes = screen.getByRole("region", { name: "Task: SHOP-12" });
+      await expect(codes).toContainText("Its session is closed");
+      await codes.getByRole("button", { name: "Stop", exact: true }).click();
+      await codes.getByRole("button", { name: "Stop now" }).click();
+      await expect(codes).toContainText("Stopped by you");
+      await expect(codes.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await screen.getByRole("button", { name: /^Empty basket/ }).click();
+      const basket = screen.getByRole("region", { name: "Task: SHOP-16" });
+      await basket.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect(basket).toContainText("Paused by you");
+      expect(heldBy(crew)).toEqual(["stopped s12", "paused s16"]);
+      // A paused one can still be stopped.
+      await basket.getByRole("button", { name: "Stop", exact: true }).click();
+      await basket.getByRole("button", { name: "Stop now" }).click();
+      await expect(basket).toContainText("Stopped by you");
+    },
+    (engine) => {
+      threeAtWork(engine);
+      engine.board = engine.board.map((task) => ({ ...task, activity: "interrupted" }));
+    },
+  );
+});
+
+test("one of those Pomade's end cut off is stopped, and Continue all leaves it", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async (crew) => {
+      const screen = await crew.screen();
+      await screen.getByRole("button", { name: /^Discount codes/ }).click();
+      const codes = screen.getByRole("region", { name: "Task: SHOP-12" });
+      await codes.getByRole("button", { name: "Stop", exact: true }).click();
+      await codes.getByRole("button", { name: "Stop now" }).click();
+      await expect(codes).toContainText("Stopped by you");
+      await page.keyboard.press("Escape");
+      await expect(screen.getByRole("region", { name: "Cut off" })).toContainText("2 crewmates wait");
+      expect(heldBy(crew)).toEqual(["stopped s12"]);
+    },
+    cutOff,
+  );
+});
+
 test("Sign in opens the settings and leaves the card up, which says that it is over once the crew is signed in", async ({ page }) => {
   await withOwnCrew(
     page,

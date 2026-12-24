@@ -105,7 +105,9 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
 "Stop" asks once, then ends the session at once through `tasks.stop`, also in the middle of a turn. When the session
 cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a restart").
 
-**Pause** is for a crewmate at work, **Continue** for one that is held or whose session has ended. **Continue all**, in the
+**Pause** is for a crewmate at work, **Continue** for one that is held or whose session has ended. A session of Crew's own
+that a restart of Crew closed goes on by itself: until then its crewmate has Pause and Stop, and one that Pomade's end cut
+off has Stop beside Continue. **Continue all**, in the
 bar over the message box, sends on the group's crewmates and the first mate that a restart of Pomade cut off, and says who was left and why.
 
 ## The Group popup

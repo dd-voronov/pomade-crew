@@ -29,6 +29,10 @@ export type Crewmate = {
   card: MateCard | undefined;
   /** Whether its session is open in a tab. */
   isOpen: boolean;
+  /** Whether Stop has something to end: an open session or, of Crew's own, one that would go on by itself or be sent on. */
+  canStop: boolean;
+  /** Whether Pause has something to hold: its work or, of Crew's own, what goes on by itself after a restart. */
+  canPause: boolean;
   /** Whether it has a tab, also one whose agent does not run, as after a restart of Pomade: going to that tab, or its terminal in a popup, brings it back. */
   hasTab: boolean;
   /** Whether it was ever given a crewmate. */
@@ -82,7 +86,9 @@ async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject
   const own = task.crewmate !== undefined && task.crewmate.tabId === undefined;
   const isEnded = own && (held?.state === "stopped" || held?.state === "cut-off" || held?.state === "broken");
   const isOpen = !isEnded && (crewmate === "working" || crewmate === "needs-you" || crewmate === "idle");
-  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session };
+  const canStop = isOpen || (own && task.status === "active" && state !== "stopped" && state !== "ended" && state !== "broken");
+  const canPause = state === "working" || (own && state === "closed");
+  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, canStop, canPause, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session };
 }
 
 /** The project of a task. A crewmate of Crew's own sessions may work in none: its project's id is empty. */

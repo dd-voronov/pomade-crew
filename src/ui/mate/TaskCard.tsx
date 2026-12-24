@@ -103,7 +103,7 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
   ) : (
     <>
       <Hold crewmate={crewmate} busy={busy} onPause={() => run(() => pauseCrewmate(host, crewmate))} onContinue={() => run(() => continueCrewmate(host, crewmate))} />
-      <Button look="danger" square name="Stop" hint={crewmate.isOpen ? "Stop now and end the session" : "Its session is not open"} onPress={crewmate.isOpen && !busy ? () => onConfirm(true) : undefined}>
+      <Button look="danger" square name="Stop" hint={crewmate.isOpen ? "Stop now and end the session" : crewmate.canStop ? "Stop it, so that it does not go on" : "Its session is not open"} onPress={crewmate.canStop && !busy ? () => onConfirm(true) : undefined}>
         <StopIcon />
       </Button>
       <span className={styles.gap} />
@@ -162,9 +162,9 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
   );
 }
 
-/** Pause while it works; Continue once something holds it. */
-function Hold({ crewmate: { state }, busy, onPause, onContinue }: { crewmate: Crewmate; busy: boolean; onPause: () => void; onContinue: () => void }): ReactElement {
-  if (HELD.has(state)) {
+/** Pause while it works or would go on by itself; Continue once something holds it. */
+function Hold({ crewmate: { state, canPause }, busy, onPause, onContinue }: { crewmate: Crewmate; busy: boolean; onPause: () => void; onContinue: () => void }): ReactElement {
+  if (HELD.has(state) && !canPause) {
     return (
       <Button square name="Continue" hint={state === "broken" ? "Start it again" : "Continue"} onPress={busy ? undefined : onContinue}>
         <PlayIcon />
@@ -172,7 +172,7 @@ function Hold({ crewmate: { state }, busy, onPause, onContinue }: { crewmate: Cr
     );
   }
   return (
-    <Button square name="Pause" hint={state === "working" ? "Pause after the step it is on" : state === "pausing" ? "It pauses after this step" : "It is not at work"} onPress={state === "working" && !busy ? onPause : undefined}>
+    <Button square name="Pause" hint={state === "working" ? "Pause after the step it is on" : state === "pausing" ? "It pauses after this step" : canPause ? "Pause it, so that it does not go on by itself" : "It is not at work"} onPress={canPause && !busy ? onPause : undefined}>
       <PauseIcon />
     </Button>
   );

@@ -1,0 +1,92 @@
+Tasks
+  BAKE-2 Add the bread page: done
+  GARD-2 Plan the watering: done
+  GARD-3 List the seeds: done
+  GARD-4 Colour the seed bags: done
+  NOTE-2 Write the shopping list: done
+  QUIZ-2 Write the timer: done
+  QUIZ-3 Count the score: done
+  QUIZ-4 Review: Count the score: done
+  QUIZ-5 Greet by name: done
+  QUIZ-6 Write the guide: done
+  QUIZ-7 Draft the rules: dropped
+  QUIZ-8 Write the sign: done
+  SHEL-2 Say what is on the shelf: done
+
+Cards
+  Apps: “Count the score from none”, a merge, answered: Merge the branch
+  Apps: “Count the score”, a merge, answered: Review carefully
+  Apps: “Draft the rules”, a merge, answered: Discard
+  Apps: “Greet by name”, a merge, answered: Merge the branch
+  Apps: “Greet by name”, a merge, answered: Merge the branch
+  Apps: “Mend the bread page”, a merge, answered: Merge the pull request
+  Apps: “What is on the shelf”, a note, answered: Done
+  Apps: “Write the guide”, a merge, answered: Merge the branch
+  Apps: “Write the sign”, a merge, answered: Merge the branch
+  Apps: “Write the timer”, a merge, answered: Merge the branch
+  Home: “Colour the seed bags”, a merge, answered: Merge the branch
+  Home: “List the seeds”, a merge, answered: Merge the branch
+  Home: “Plan the watering”, a merge, answered: Merge the branch
+  Home: “The shopping list is written”, a note, answered: Got it
+  Home: “Which colour for the seed bags?”, a decision, answered: Blue
+
+QuizLab
+  commit: Start
+  commit: Write the timer
+  commit: Count the score from none
+  commit: Greet politely
+  commit: Write the guide
+  commit: Greet by name
+  commit: Write the sign
+  docs/guide.md: Press start.
+  greeting.md: Good day, Nora
+  score.md: Start at 0
+  sign.md: Beans here
+  timer.md: Tick
+  branches: crew-kept/QUIZ-7, main
+  changed and not committed: nothing
+
+Bakery
+  commit: Start
+  commit: Add the bread page
+  commit: Mend the bread page
+  bread.md: Bread, sliced
+  branches: main
+  changed and not committed: nothing
+
+Shelf
+  commit: Start
+  branches: main
+  changed and not committed: nothing
+
+Garden
+  commit: Start
+  commit: Plan the watering
+  commit: List the seeds
+  commit: Colour the seed bags
+  bags.md: Blue
+  seeds.md: Beans
+  water.md: Each evening, but Sunday
+  branches: main
+  changed and not committed: nothing
+
+Notes
+  its files: README.md (# Notes), list.md (Flour)
+
+Bakery on GitHub
+  commit: Start
+  commit: Add the bread page
+  commit: Mend the bread page
+  branches: crew/add-the-bread-page, main
+  pull request: Mend the bread page, merged
+  merges: 1
+
+Working copies of tasks
+  Apps: 0
+  Home: 0
+
+Kept work
+  Apps: QUIZ-7 Draft the rules, on crew-kept/QUIZ-7
+
+Waiting
+  none

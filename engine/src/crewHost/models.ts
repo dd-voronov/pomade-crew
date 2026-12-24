@@ -45,6 +45,7 @@ export const effortOf = (effort: string): ThinkingLevel | undefined =>
   effort === "max" ? "xhigh" : EFFORTS.find((each) => each === effort);
 
 type Services = Pick<CoreServices, "slots" | "settings" | "quota"> & {
+  servedModels: Pick<CoreServices["servedModels"], "read">;
   firstmate: Pick<CoreServices["firstmate"], "applyModelSetting">;
 };
 
@@ -98,7 +99,7 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
 
   const apply = (): void => {
     if (!core) return;
-    const { slots, settings, firstmate } = core.services;
+    const { slots, settings, servedModels, firstmate } = core.services;
     const { levels } = models.table();
     const { models: listed, byName } = slots.view();
     const served = [...listed, ...byName].flatMap(({ provider, id }) =>
@@ -126,8 +127,14 @@ export function crewModels(models: EngineModels, say: (words: string) => void): 
         if (now !== choice) slots.setReasoning(key, level, choice);
       }
     }
-    const mate = servedFor(matePick().model, served);
     const now = settings.getFirstmateModel();
+    // Until the account's own list is read the core goes by the one it was shipped with, which may not know the
+    // newest models: a change to an older one and back would send the whole conversation anew, twice.
+    const stands =
+      now?.provider === CLAUDE_PROVIDER_ID && servedModels.read(ACCOUNT) === undefined
+        ? [now.id]
+        : [];
+    const mate = servedFor(matePick().model, [...served, ...stands]);
     if (mate !== undefined && (now?.provider !== CLAUDE_PROVIDER_ID || now.id !== mate))
       void firstmate
         .applyModelSetting({ provider: CLAUDE_PROVIDER_ID, id: mate })

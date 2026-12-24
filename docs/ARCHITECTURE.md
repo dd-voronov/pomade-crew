@@ -539,7 +539,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   Crew finds the account by its e-mail in `limits.list` and calls `models.choose` with the agents on it. A used-up model
   counts in the engine as a limit of that model, so the task falls back by the table or waits, and starts by itself within
   two minutes of the reset or of the limit's lift. The first mates run on Normal's model and effort meanwhile, unless that is used up too
-  (patch `H71`). When that app is off, silent or does not know the account, the table alone holds.
+  (patch `H71`). When that app is off, silent or does not know the account, the table alone holds. A start goes by the engine's
+  own list of models until the account's is read; the first mate stays on the model it has meanwhile (patch `H72`).
 - **Runbooks** (`runbooks.ts`; patch `H70`): one choice for all groups. The switches are in `Apps/pomade-crew/runbooks.json`, each
   that was ever turned; the Owner's own runbooks are folders in `Agents/Crew-agent/runbooks/`. An engine that runs lists them and
   turns them, for the settings (`runbooks.list`, `runbooks.set`) as for a first mate's `app_change`, and the others hear of it; the

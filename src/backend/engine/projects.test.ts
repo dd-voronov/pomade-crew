@@ -22,10 +22,19 @@ function world(first: readonly GroupProject[]) {
   const withoutGit = new Set<string>();
   const requests: string[] = [];
   const said: string[] = [];
+  /** `gh`'s sign-in on this Mac, and the engine's own. */
+  const gh = { problem: undefined as string | undefined, signIns: [] as { host: string }[], asked: 0 };
   let made = 0;
   const pathOf = (id: string): string => join(workspace, `Projects/${id}`);
   for (const { root } of first) mkdirSync(join(workspace, root), { recursive: true });
   const ask = async (request: string, args: readonly unknown[]): Promise<unknown> => {
+    if (request === "inf:forges:list") return { signIns: [...gh.signIns] };
+    if (request === "inf:forges:sign-in-cli") {
+      gh.asked += 1;
+      if (gh.problem !== undefined) return { ok: false, problem: gh.problem, host: args[0] };
+      gh.signIns.push({ host: String(args[0]) });
+      return { ok: true, host: args[0] };
+    }
     if (request !== "inf:repos:list" && request !== "inf:repos:removal") requests.push([request.replace("inf:repos:", ""), ...args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg)))].join(" "));
     await Promise.resolve();
     const repo = repos.find(({ id }) => id === args[0]);
@@ -69,6 +78,7 @@ function world(first: readonly GroupProject[]) {
   };
   return {
     start,
+    gh,
     pathOf,
     busy,
     withoutGit,
@@ -216,5 +226,23 @@ describe("the engine's projects", () => {
     await at.start().settle();
     expect(at.own()).toHaveLength(1);
     expect(at.settings("r1")).toMatchObject({ delivery: "local-only", rigor: "standard" });
+  });
+
+  it("have the sign-in `gh` has once one of them lands through GitHub, also when `gh` gets it later", async () => {
+    const at = world([project("quiz", "Quiz")]);
+    const list = at.start();
+    await list.settle();
+    expect(at.gh.asked).toBe(0);
+    at.gh.problem = "none";
+    mkdirSync(join(at.pathOf("quiz"), ".crew"), { recursive: true });
+    writeFileSync(join(at.pathOf("quiz"), ".crew/settings.json"), '{"delivery":"direct-pr"}');
+    await vi.waitFor(() => expect(at.gh.asked).toBeGreaterThan(1));
+    expect(at.said).toEqual(["no pull request can be opened yet: `gh` is not signed in on this Mac; `gh auth login` does it"]);
+    at.gh.problem = undefined;
+    await vi.waitFor(() => expect(at.gh.signIns).toEqual([{ host: "github.com" }]));
+    const { asked } = at.gh;
+    await list.settle();
+    expect(at.gh.asked).toBe(asked);
+    list.stop();
   });
 });

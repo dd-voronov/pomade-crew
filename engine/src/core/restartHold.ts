@@ -79,6 +79,7 @@ export function attachRestartHold(
       const task = tasks.get(id);
       if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
     }
+    supervisor.cardActions.merges.startCutReviews(lane);
     // Work that waited to start, and timed waits that ended meanwhile.
     void supervisor.watch.sweepGates(now());
   };
@@ -118,4 +119,5 @@ export function attachRestartHold(
       supervisor.halts.halt(lanes, as),
     ),
   });
+  supervisor.cardActions.merges.startCutReviews();
 }

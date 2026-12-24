@@ -17,6 +17,7 @@ import { crewModels } from "./models.ts";
 const LOGIN_FOLDER = "Apps/pomade-crew/engine/.login";
 
 const FOR_FIRSTMATE = "The instructions of the captain for you: those of Crew's own agent and those of the workspace. Every crewmate reads them too, and those of its project besides. They replace every earlier copy, also one a summary quotes.";
+const FOR_FIRSTMATE_ALONE = "The instructions of the captain for you: those of Crew's own agent alone. Every crewmate reads them too, and those of its project besides. They replace every earlier copy, also one a summary quotes. Instructions of the workspace that you were given before hold no more.";
 
 export type CrewAgentOptions = {
   workspace: string;
@@ -28,6 +29,8 @@ export type CrewAgentOptions = {
   crewmates?: () => number;
   /** The account is another one than it was, or its limits are. */
   accountChanged?: () => void;
+  /** Whether the crew reads the workspace's instructions; absent, it does. */
+  general?: () => boolean;
   say: (words: string) => void;
 };
 
@@ -43,9 +46,9 @@ export type CrewAgent = {
   stop: () => void;
 };
 
-export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates, accountChanged, say }: CrewAgentOptions): CrewAgent {
+export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates, accountChanged, general = () => true, say }: CrewAgentOptions): CrewAgent {
   const folder = join(workspace, AGENT_FOLDER);
-  const instructions = crewInstructions({ workspace, agentFolder: folder, say });
+  const instructions = crewInstructions({ workspace, agentFolder: folder, general, say });
   const account = crewAccount({
     open: async () => (await openLogin())({ claudeFolder: folder, dataDir: join(workspace, LOGIN_FOLDER) }),
     changed: () => {
@@ -67,8 +70,9 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates
     handlers: account.handlers,
     withInstructions: ({ firstmate, crewmate }) => ({
       firstmate: () => {
-        const text = instructions.common();
-        return { ...firstmate(), crew_instructions: text === undefined ? undefined : `${FOR_FIRSTMATE}\n\n${text}` };
+        const isOn = general();
+        const pieces = instructions.common(isOn);
+        return { ...firstmate(), crew_instructions: pieces && [{ from: { kind: "frame" }, text: `${isOn ? FOR_FIRSTMATE : FOR_FIRSTMATE_ALONE}\n\n` }, ...pieces] };
       },
       crewmate,
     }),

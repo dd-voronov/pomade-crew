@@ -2,6 +2,7 @@
 // its folder. A project that left the group stays on the list while tasks are planned or at work there, which end with
 // the first mate they have, and takes no new ones; then it is taken off. What cannot be done now is tried again. A
 // project's delivery and rigor are those of its `.crew/settings.json` (`projectSettings.ts`), which is looked at now and then.
+// An engine with a project that lands through GitHub gets its sign-in here too.
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -11,11 +12,14 @@ import type { Engine } from "../../engine/contract.ts";
 import type { GroupProject } from "../../groups/api.ts";
 import { type CrewSettings, settingsText } from "../crewFolder.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
+import { signInThroughGh } from "./githubSignIn.ts";
 import { inStepWithFile } from "./projectSettings.ts";
 
 const RETRY_MS = 30_000;
 /** How often the projects' settings files are looked at. */
 const LOOK_MS = 10_000;
+/** Stands for the sign-in among what waits. */
+const GITHUB = "github.com";
 
 /** What is read of the engine's own view of a project. */
 type Repo = { id: string; name: string; path: string; kind: "project" | "personal" | "folder"; delivery: string; rigor?: string };
@@ -197,6 +201,13 @@ export function groupProjects({ workspace, file, projects, groupOf, withoutGit, 
     await takeOff();
     for (const project of wanted) await each(project.id, project.name, () => follow(project));
     await each("", "The list", () => Promise.resolve(true));
+    if (!hasStopped() && repos.some(({ kind, delivery }) => kind === "project" && delivery !== "local-only")) {
+      const why = await signInThroughGh(ask).catch(reasonOf);
+      if (why !== undefined) waits.add(GITHUB);
+      if (why !== undefined && !hasStopped() && said.get(GITHUB) !== why) say(`no pull request can be opened yet: ${why}`);
+      if (why === undefined) said.delete(GITHUB);
+      else said.set(GITHUB, why);
+    }
     const gone = [...entries].filter(([id, { repoId }]) => !has(id) && !repos.some((repo) => repo.id === repoId));
     for (const [id] of gone) entries.delete(id);
     if (gone.length > 0) save();

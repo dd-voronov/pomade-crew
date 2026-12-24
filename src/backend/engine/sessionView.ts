@@ -8,10 +8,12 @@ import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Engine } from "../../engine/contract.ts";
 import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
+import type { InsideAnswer } from "../../engine/insideApi.ts";
 import type { Group } from "../../groups/api.ts";
 import { MATE_METHODS, type MateSend, type PastConversations } from "../../mates/api.ts";
 import type { Conversations } from "../mates/conversations.ts";
 import { MATE_REFUSALS } from "../../mates/words.ts";
+import { insideAnswer } from "./inside.ts";
 import { sessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
@@ -219,12 +221,20 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     return answer.ok ? { status: "done" } : { status: "refused", reason: answer.text ?? "" };
   };
 
+  const inside = async (key: SessionKey): Promise<InsideAnswer> => {
+    const { group, engine } = running(key);
+    const found = await engine.sessions.inside(key.lane, key.past);
+    if (!found) return { status: "missing" };
+    const mate = key.lane === MATE_LANE;
+    return insideAnswer(found, { workspace, mate, projects: group.projects, project: mate ? null : (await recordOf(key)).project });
+  };
+
   const send = async (key: SessionKey, params: JsonValue): Promise<SessionSend> => {
     const chosen = filesIn(params);
     const { text = "" } = fields(params);
     if (typeof text !== "string" || (text === "" && chosen.length === 0)) throw invalid();
     if (key.past !== undefined) return { status: "refused", reason: "This conversation has ended." };
-    const given = chosen.length > 0 ? files.of(chosen) : undefined;
+    const given = chosen.length > 0 ? files.of(chosen, key.lane === MATE_LANE) : undefined;
     if (key.lane === MATE_LANE) await ask(key, "inf:converse", { text, ...given });
     const answer: SessionSend = key.lane === MATE_LANE ? { status: "done" } : await told(key, "inf:task:steer", text, ...(given ? [given] : []));
     if (answer.status === "done") files.drop(chosen);
@@ -232,7 +242,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
   };
 
   const serve =
-    (answer: (key: SessionKey, params: JsonValue) => Promise<SessionAnswer | SessionEarlier | SessionResult | SessionPicture | SessionSend | null>): ApiHandler =>
+    (answer: (key: SessionKey, params: JsonValue) => Promise<SessionAnswer | InsideAnswer | SessionEarlier | SessionResult | SessionPicture | SessionSend | null>): ApiHandler =>
     async (params) =>
       (await answer(keyIn(params), params)) as unknown as JsonValue;
 
@@ -260,6 +270,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
         }
         return earlierThan(await ask<EngineTranscript>(key, "inf:tasks:crewmate", key.lane), before);
       }),
+      [SESSION_METHODS.inside]: serve(inside),
       [SESSION_METHODS.result]: serve(async (key, params) => {
         const ref = textIn(params, "ref");
         return key.lane === MATE_LANE ? running(key).engine.sessions.mate.result(key.past, ref) : ask<SessionResult | null>(key, "inf:tasks:crewmate:result", key.lane, ref);

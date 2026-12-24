@@ -21,6 +21,9 @@ import {
   tick,
 } from "../../../tests/helpers/firstmateHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { decode } from "@toon-format/toon";
+import { frame, type GivenPiece, givenText } from "../session/given";
+import type { SessionGiven, Told } from "../session/givenRecord";
 import { DELIVERY_CHANGES, DELIVERY_COMPLETE } from "./contextDelivery";
 import type { FirstmateAgent } from "./firstmateAgent";
 
@@ -110,6 +113,70 @@ describe("the host's sections of the first mate's context", () => {
     expect(await names({ hostSections: () => ({ group_document: undefined }) })).toEqual(
       await names({}),
     );
+  });
+});
+
+/** Parts a host gives of one text. */
+const parts = (text: string): GivenPiece[] => [
+  frame("The group's document.\n\n"),
+  { from: { kind: "group", path: "/ws/GROUP.md" }, text },
+];
+/** Has a session keep what it is told, for the test to read. */
+const keeping = (session: object) => {
+  const told: Told[] = [];
+  const whenRead = new Map<string, readonly Told[]>();
+  Object.assign(session, {
+    givenKept: {
+      told: (each: readonly Told[]) => told.push(...each),
+      toldWhenRead: (message: string, each: readonly Told[]) => whenRead.set(message, each),
+      usage: async () => undefined,
+    } satisfies SessionGiven,
+  });
+  return { told, whenRead };
+};
+
+describe("what the first mate's session keeps of a context", () => {
+  it("is each section as it read it, in its parts, and its facts without the account", async () => {
+    let text: string | undefined = FIRST;
+    const fixture = setup({
+      hostSections: () => ({ group_document: text === undefined ? undefined : parts(text) }),
+    });
+    const { told } = keeping(fixture.session);
+    const first = await turn(fixture, "hello");
+    expect(told.map(({ section }) => section)).toEqual(["group_document", "directions", "state"]);
+    expect(told[0]?.pieces).toEqual(parts(FIRST));
+    expect(first.group_document).toBe(givenText(told[0]?.pieces ?? []));
+    const { delivery: _delivery, group_document: _document, quota, ...facts } = first;
+    expect(quota).toBeDefined();
+    expect(told[2]?.without).toEqual(["quota"]);
+    expect(facts).toMatchObject(decode(givenText(told[2]?.pieces ?? [])) as object);
+
+    text = "Ship on Fridays.";
+    await turn(fixture, "and now?");
+    text = undefined;
+    await turn(fixture, "and then?");
+    expect(told.slice(3)).toEqual([
+      { section: "group_document", pieces: parts("Ship on Fridays.") },
+      { section: "group_document", pieces: [] },
+    ]);
+  });
+});
+
+describe("what a crewmate's session keeps of its first message", () => {
+  it("is the brief to the letter, the host's section in its parts", async () => {
+    const crewmate = fakeCrewmate();
+    const { whenRead } = keeping(crewmate);
+    const { supervisor } = setupCrew(crewmate, { hostBriefSection: () => parts(FIRST) });
+    await supervisor.intake.commission({
+      title: "Compare two laptops",
+      intent: intentOf("Compare two laptops for the captain."),
+    });
+    await crewTick();
+    const [message = ""] = crewmate.promptCalls;
+    const pieces = whenRead.get(message)?.flatMap((each) => each.pieces) ?? [];
+    expect(givenText(pieces)).toBe(message);
+    expect(pieces).toContainEqual(parts(FIRST)[1]);
+    expect(pieces[0]?.from).toEqual({ kind: "brief" });
   });
 });
 

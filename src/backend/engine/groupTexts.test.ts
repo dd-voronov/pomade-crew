@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { givenText } from "../../engine/givenText.ts";
 import { documentPathOf, groupDocuments } from "../groupDocuments.ts";
 import { DOCUMENT_MAX, groupTexts } from "./groupTexts.ts";
 
@@ -21,7 +22,12 @@ const write = (text: string): void => {
   mkdirSync(dirname(fileOf()), { recursive: true });
   writeFileSync(fileOf(), text);
 };
-const texts = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => others, say: (words) => void said.push(words) });
+/** What each reads, one text. */
+const texts = () => {
+  const { firstmate, crewmate } = pieces();
+  return { firstmate: () => Object.fromEntries(Object.entries(firstmate()).map(([name, given]) => [name, givenText(given)])), crewmate: () => givenText(crewmate()) };
+};
+const pieces = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => others, say: (words) => void said.push(words) });
 
 describe("a group's document for its agents", () => {
   it("is given whole to both, as the file is when they ask", () => {
@@ -32,6 +38,14 @@ describe("a group's document for its agents", () => {
     write("# Quiz\n\nShip on Mondays.\n");
     expect(firstmate().group_document).toContain("Mondays");
     expect(crewmate()).toContain("Mondays");
+  });
+
+  it("stands apart from Crew's words around it, cut or not", () => {
+    const text = `${"a".repeat(99)}\n`.repeat(DOCUMENT_MAX / 100);
+    write(text);
+    expect(pieces().crewmate()).toEqual([expect.objectContaining({ from: { kind: "frame" } }), { from: { kind: "group", path: fileOf() }, text }]);
+    write(`${text}more`);
+    expect(pieces().crewmate()).toMatchObject([{ from: { kind: "frame" } }, { from: { kind: "group" }, text: text.slice(0, -1) }, { from: { kind: "frame" }, text: expect.stringContaining("is cut here") as string }]);
   });
 
   it("says how a change of it is asked, and how a task waits for another group's", () => {

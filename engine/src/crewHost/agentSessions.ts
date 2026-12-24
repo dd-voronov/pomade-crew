@@ -71,7 +71,7 @@ export function agentSessions({
 }: Pick<
   Services,
   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
->): EngineSessions {
+>): Omit<EngineSessions, "inside"> {
   const tails = new TranscriptTails();
   const built = new Map<string, CrewTranscript>();
   const named = new Map<string, { generation: number; conversation: EngineConversation }>();

@@ -42,6 +42,8 @@ import {
   surfaceOwner,
   surfaceState,
 } from "../pi/personalizeTool";
+import { type Given, givenPieces, givenText } from "../session/given";
+import type { Told } from "../session/givenRecord";
 import { captainLanguageFact } from "../prompts/captainLanguage";
 import { timeZoneFact } from "../prompts/timeZone";
 import type { SelfSourceFacts } from "../selfSource/resolve";
@@ -116,6 +118,47 @@ function contextText(context: Record<string, unknown>): string {
   // An unsafe data reader's words sit inline between reader-data marks
   // wherever a line names them; one reminder after everything covers them all.
   return withReaderDataReminder(`[fm-op] context (not the user)\n${encode(context)}`);
+}
+
+/** Names the account, which nothing the app keeps of a session may. */
+const ACCOUNT_SECTIONS = ["quota"];
+const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/i;
+
+/**
+ * What a context tells, for the session to keep: the host's sections in
+ * their parts, the directions, and, from a complete context, the first
+ * mate's facts as they stood, in the encoding it reads. A section that
+ * names an account or an e-mail address is left out of those by its name.
+ */
+function toldParts(
+  { removed_sections: removed, ...payload }: Record<string, unknown>,
+  host: Readonly<Record<string, Given | undefined>>,
+  complete: boolean,
+): Told[] {
+  const told: Told[] = [];
+  const facts: Record<string, unknown> = {};
+  const without: string[] = [];
+  const apart = (name: string) => name === "directions" || name in host;
+  for (const [name, value] of Object.entries(payload)) {
+    const given = host[name];
+    // One of the app's own names keeps the app's words.
+    if (given !== undefined && value === givenText(given))
+      told.push({ section: name, pieces: givenPieces(given, { kind: "role" }) });
+    else if (name === "directions" && typeof value === "string")
+      told.push({ section: name, pieces: [{ from: { kind: "directions" }, text: value }] });
+    else if (ACCOUNT_SECTIONS.includes(name) || EMAIL.test(JSON.stringify(value)))
+      without.push(name);
+    else facts[name] = value;
+  }
+  if (complete)
+    told.push({
+      section: "state",
+      pieces: [{ from: { kind: "state" }, text: encode(facts) }],
+      ...(without.length > 0 ? { without } : {}),
+    });
+  if (Array.isArray(removed))
+    for (const name of removed.map(String).filter(apart)) told.push({ section: name, pieces: [] });
+  return told;
 }
 
 /**
@@ -251,6 +294,8 @@ export class FirstmateContext {
     private readonly now: () => number,
     /** Hears the card choices a read context listed in `captain_resolutions`. */
     private readonly onChoicesRead: (told: readonly TurnOrigin[]) => void = () => {},
+    /** Hears what a read context told, in its parts. */
+    private readonly onRead: (told: readonly Told[]) => void = () => {},
   ) {}
 
   /**
@@ -299,7 +344,9 @@ export class FirstmateContext {
       ...rendered.payload,
       ...parts.turn,
     });
+    const given = toldParts(rendered.payload, parts.host, rendered.complete);
     this.delivery.offer(body, rendered.offer, () => {
+      this.onRead(given);
       this.onChoicesRead(parts.told);
       this.resolutionsSeenThrough = Math.max(this.resolutionsSeenThrough, builtAt);
       this.threadsSeenThrough = Math.max(this.threadsSeenThrough, builtAt);
@@ -682,7 +729,10 @@ export class FirstmateContext {
     saved: Record<string, ContextSection>;
     turn: Record<string, unknown>;
     told: TurnOrigin[];
+    /** The host's own sections, in the parts it gave them in. */
+    host: Readonly<Record<string, Given | undefined>>;
   } {
+    const host = this.options.hostSections?.() ?? {};
     const repos = this.options.repos.list();
     const projects = this.options.tasks.projects.forRepos(repos.map((repo) => repo.id));
     const schedules = this.options.scheduler?.list() ?? [];
@@ -832,9 +882,9 @@ export class FirstmateContext {
     const saved: Record<string, ContextSection> = {
       // The host's own come first, so none stands in for one of the app's.
       ...Object.fromEntries(
-        Object.entries(this.options.hostSections?.() ?? {}).map(([name, text]) => [
+        Object.entries(host).map(([name, text]) => [
           name,
-          whole(text),
+          whole(text === undefined ? undefined : givenText(text)),
         ]),
       ),
       project_scopes: whole({
@@ -962,7 +1012,7 @@ export class FirstmateContext {
       ...(filterLine ? { project_filter: filterLine } : {}),
       ...(captainAt ? { captain_at: captainAt } : {}),
     };
-    return { saved: offeredContext(saved), turn: offeredContext(turn), told };
+    return { saved: offeredContext(saved), turn: offeredContext(turn), told, host };
   }
 
   /**

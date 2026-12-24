@@ -74,6 +74,12 @@ export type Answer = { role: string; say?: string; call?: { name: string; args: 
 /** Answers every request to Anthropic's API by the script. */
 export function answerBy(script: (request: StubRequest) => Answer): void {
   api.answer((request, res) => {
+    // Only counts tokens, and so names no most of an answer.
+    if (!("max_tokens" in request.body)) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ input_tokens: Math.ceil(request.raw.length / 4) }));
+      return;
+    }
     const answer = script(request);
     appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
     if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");

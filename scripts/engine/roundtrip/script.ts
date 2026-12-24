@@ -18,7 +18,7 @@ export type Step = Omit<Answer, "role">;
 export const shell = (command: string, more: object = {}): Step => ({ call: { name: "Bash", args: { command, description: "A step of the round trip", ...more } } });
 const low = (why: string) => ({ level: "low", why });
 
-const STORY = {
+export const STORY = {
   title: "Add a hello line to the README",
   squash: { subject: "Add a hello line to the README", body: "The README greets readers." },
   base: "BASE",

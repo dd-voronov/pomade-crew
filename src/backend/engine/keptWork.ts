@@ -29,7 +29,8 @@ export type KeptWorksOptions = {
 };
 
 type Found = Pick<KeptWork, "task" | "ref" | "commit" | "keptAt">;
-type Named = { key: string | null; title: string | null };
+/** `isDelivered`: the task's commits landed, or are those of the work it reviewed. */
+type Named = { key: string | null; title: string | null; isDelivered: boolean };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -60,11 +61,17 @@ export function keptWorks({ workspace, engineOf, git, changed, env = process.env
   };
   const nameOf = async (engine: Pick<Engine, "ask">, task: string): Promise<Named> => {
     try {
-      const { key, title } = (await engine.ask("inf:tasks:detail", [task])) as { key?: string; title?: string };
-      return { key: key || null, title: title || null };
+      const { key, title, closedReason, reviewOf } = (await engine.ask("inf:tasks:detail", [task])) as { key?: string; title?: string; closedReason?: string | null; reviewOf?: string | null };
+      return { key: key || null, title: title || null, isDelivered: closedReason === "landed" || closedReason === "merged" || Boolean(reviewOf) };
     } catch {
-      return { key: null, title: null };
+      return { key: null, title: null, isDelivered: false };
     }
+  };
+
+  /** Whether the kept commit has files its task never committed. */
+  const hasMore = async (repo: string, commit: string): Promise<boolean> => {
+    const [tree, before] = (await read(repo, "rev-parse", `${commit}^{tree}`, `${commit}^^{tree}`)).split("\n");
+    return tree !== before;
   };
 
   /** The branch that has the kept commit, the shortest name first: a branch the Owner has worked on since counts too. */
@@ -76,20 +83,24 @@ export function keptWorks({ workspace, engineOf, git, changed, env = process.env
   const kept = async (groupId: string, projectId: string | undefined, task: string | undefined): Promise<KeptWorkAnswer> => {
     const { group, engine } = groupOf(groupId);
     const projects = projectId === undefined ? group.projects : [projectOf(group, projectId)];
-    const all: (Found & { projectId: string; repo: string })[] = [];
+    const all: (Found & { projectId: string; repo: string } & Pick<Named, "key" | "title">)[] = [];
     const unread: KeptWorkAnswer["unread"] = [];
     for (const { id, root } of projects) {
       const repo = join(workspace, root);
       try {
         // A folder without git of its own keeps nothing, and the repository around it is not the crew's.
         if ((await git.repoProblem(repo)) !== undefined) continue;
-        all.push(...(await keptIn(repo)).filter((each) => task === undefined || each.task === task).map((each) => ({ ...each, projectId: id, repo })));
+        for (const each of (await keptIn(repo)).filter((found) => task === undefined || found.task === task)) {
+          const { isDelivered, ...named } = await nameOf(engine, each.task);
+          // The engine saves a task's commits as it closes, before it can see in the project that they landed.
+          if (!isDelivered || (await hasMore(repo, each.commit))) all.push({ ...each, ...named, projectId: id, repo });
+        }
       } catch (error) {
         unread.push({ projectId: id, reason: reasonOf(error) });
       }
     }
     all.sort((a, b) => b.keptAt - a.keptAt || a.ref.localeCompare(b.ref));
-    const shown = await Promise.all(all.slice(0, KEPT_SHOWN).map(async ({ repo, ...each }): Promise<KeptWork> => ({ ...each, ...(await nameOf(engine, each.task)), branch: (await branchWith(repo, each.commit)) ?? null })));
+    const shown = await Promise.all(all.slice(0, KEPT_SHOWN).map(async ({ repo, ...each }): Promise<KeptWork> => ({ ...each, branch: (await branchWith(repo, each.commit)) ?? null })));
     return { kept: shown, more: Math.max(0, all.length - KEPT_SHOWN), unread };
   };
 

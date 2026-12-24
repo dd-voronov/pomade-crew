@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { GivenPiece } from "./given";
 import { hostResources } from "./hostResources";
 
 /**
@@ -23,7 +24,12 @@ export const PROJECT_INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
 /** The folders a working copy keeps its skills in, the first one holding a name winning. */
 export const PROJECT_SKILL_DIRS = [join(".claude", "skills"), join(".agents", "skills")] as const;
 
-export type ProjectInstructions = { path: string; content: string };
+/** `pieces`: the parts `content` is made of, where more than one file is behind it. */
+export type ProjectInstructions = {
+  path: string;
+  content: string;
+  pieces?: readonly GivenPiece[];
+};
 
 export function projectInstructions(cwd: string): ProjectInstructions | undefined {
   const host = hostResources();

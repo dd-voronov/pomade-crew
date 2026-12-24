@@ -39,7 +39,7 @@ import { seatTool } from "./axi/appToolWords";
 import { batchesViewOf } from "./batches/viewSources";
 import { browserPolicyResult, withoutBrowserAttachment } from "./browser/browserPolicy";
 import { type BrowserViewer, BrowserViews } from "./browser/browserViews";
-import { prepareComposerTurn } from "./composerTurn";
+import { prepareComposerTurn, WHOLE_FILE_CHARS } from "./composerTurn";
 import { CONTRACT_CHANGES, contractChange, listsChange } from "./connection/contractChanges";
 import type { CoreServices } from "./coreServices";
 import { setDeviceAbility } from "./devices/abilityChanges";
@@ -397,7 +397,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       const projectFilter = projectFilterOf(turn, services.captainPlaces.fromPhone());
       const captainPlace = services.captainPlaces.place();
       await services.firstmate.converse({
-        ...prepareComposerTurn(turn, services.captainPlaces.sourceComputer()),
+        ...prepareComposerTurn(turn, services.captainPlaces.sourceComputer(), WHOLE_FILE_CHARS),
         projectFilter,
         ...(captainPlace ? { captainPlace } : {}),
       });

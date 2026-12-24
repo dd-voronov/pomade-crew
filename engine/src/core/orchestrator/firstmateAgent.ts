@@ -23,6 +23,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
 import type { CoreDispatch } from "../dispatcher";
 import type { MessageFile } from "../overflow";
 import { FIRSTMATE_CONTRACT_VERSION, firstmatePromptSha } from "../pi/piResources";
+import type { ContextUsage } from "../session/givenRecord";
 import type { ModelSession } from "../session/session";
 import { type AskRecord, askReceipt, FEEDBACK_FROM_APP_VIA } from "../storage/askStore";
 import { FIRSTMATE_RECIPIENT, INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
@@ -300,8 +301,11 @@ export class FirstmateAgent {
   constructor(private readonly options: FirstmateAgentOptions) {
     const now = options.now;
     this.now = now ? () => now() : () => Date.now();
-    this.context = new FirstmateContext(options, this.now, (told) =>
-      this.turn.toldChoices.push(...told),
+    this.context = new FirstmateContext(
+      options,
+      this.now,
+      (told) => this.turn.toldChoices.push(...told),
+      (told) => this.seat.session?.givenKept?.told(told),
     );
     this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
     this.seat = new FirstmateSeat(options, {
@@ -343,6 +347,7 @@ export class FirstmateAgent {
     options.supervisor.askEnding.carryThreads();
     // A quit mid-turn left asks open; they land now, marked failed. One whose
     // words still wait on the lane stays open for the turn that reads them.
+    if (options.servesCutAgain) this.parkCut();
     const stranded = options.tasks.capture.listOpenAsks().map((ask) => ask.id);
     this.asks.reconcileStranded(this.delivery.waitingOnLane());
     this.delivery.reconcile(stranded);
@@ -888,6 +893,26 @@ export class FirstmateAgent {
   }
 
   /**
+   * Boot: the captain's messages the last process left open with nothing done
+   * or shown for them go back on the lane, oldest first, so a turn of its own
+   * serves each one whole. One that something already came of is not served
+   * twice: it is judged from what is saved.
+   */
+  private parkCut(): void {
+    const waiting = new Set(this.delivery.waitingOnLane());
+    for (const ask of this.options.tasks.capture.listOpenAsks()) {
+      if (waiting.has(ask.id) || ask.takenBackAt !== undefined) continue;
+      if (ask.taskId !== null || ask.deliveryFacts.entries.length > 0) continue;
+      this.park({
+        words: ask.text,
+        attachments: ask.attachments,
+        aboutCardId: ask.typedUnder?.cardId,
+        askId: ask.id,
+      });
+    }
+  }
+
+  /**
    * Record-first steering (the durable-inbox contract): the row is written
    * before the steer, acknowledged when the session accepts it, and left
    * pending - to be drained as an ordinary turn - when the steer fails.
@@ -1123,6 +1148,11 @@ export class FirstmateAgent {
   /** The attached session's file, whichever seat serves it; null before one attaches. */
   sessionFile(): string | null {
     return this.seat.sessionFile();
+  }
+
+  /** The attached session's own count of its context; undefined while its client does not run. */
+  contextUsage(): Promise<ContextUsage | undefined> {
+    return this.seat.session?.givenKept?.usage() ?? Promise.resolve(undefined);
   }
 
   /** Rebind the rolling session to another account at an idle boundary (`FirstmateSeat.rebind`). */

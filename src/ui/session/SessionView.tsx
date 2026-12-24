@@ -8,11 +8,12 @@ import { MATE_LANE, type SessionAnswer, type SessionKey, type SessionLine as Lin
 import { inBackground } from "../core/log";
 import { SESSION_OFF } from "../core/offWords";
 import { Find } from "./Find";
+import { Inside } from "./Inside";
 import { callsThatRun, liveWords, plural } from "./heldLines";
 import { keptOf, nameOf } from "./kept";
 import { Down } from "./marks";
 import { partsOf } from "./parts";
-import { SessionBox, Standing, useDrop } from "./SessionFoot";
+import { InsideButton, SessionBox, Standing, useDrop } from "./SessionFoot";
 import { stopTurn } from "./sessionCalls";
 import { LiveLine, SessionLine } from "./SessionLine";
 import styles from "./Session.module.css";
@@ -67,6 +68,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   const atEnd = useRef(kept.top === undefined);
   const [news, setNews] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [inside, setInside] = useState(false);
 
   /** Only as much empty room below the lines as the place that is read needs. */
   const fitRoom = useCallback(() => {
@@ -204,6 +206,12 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     if (isThere) takeKeys();
   }, [isThere, takeKeys]);
 
+  const closeInside = useCallback(() => {
+    setInside(false);
+    // Once it can be reached again.
+    requestAnimationFrame(takeKeys);
+  }, [takeKeys]);
+
   const showLink = useCallback((url: string) => inBackground(host.tabs.openLink({ url, ...(known?.project ? { projectId: known.project.id } : {}) }), "the link was not opened"), [host, known?.project]);
   const cardsRead = JSON.stringify([known?.cards, known?.change]);
   const { cards, change } = useMemo(() => {
@@ -239,6 +247,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       className={styles.session}
       aria-label="Session"
       onKeyDown={(event: KeyboardEvent) => {
+        if (inside) return;
         if (event.key.toLowerCase() === "f" && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
           event.preventDefault();
           setFinding(true);
@@ -250,7 +259,8 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       }}
       {...drop.on}
     >
-      <div ref={wrap} className={styles.place}>
+      {inside && <Inside host={host} sessionKey={sessionKey} who={who} onClose={closeInside} />}
+      <div ref={wrap} className={styles.place} inert={inside}>
         <div ref={log} className={styles.log} role="log" tabIndex={0} aria-label={`The ${who}'s session`} onKeyDown={toEdges} onBlur={({ currentTarget }) => void delete currentTarget.dataset.quiet}>
           {!off && held && held.from > 0 && (
             <div className={`${styles.row} ${styles.note}`}>
@@ -310,12 +320,15 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
         )}
       </div>
       {known && (
-        <footer className={styles.foot}>
+        <footer className={styles.foot} inert={inside}>
           {known.standing === "closed" ? (
-            <div className={styles.closed}>{who === "crewmate" ? "This task is closed; its session reads as it ran." : "This conversation has ended; it reads as it ran."}</div>
+            <div className={styles.closed}>
+              <span>{who === "crewmate" ? "This task is closed; its session reads as it ran." : "This conversation has ended; it reads as it ran."}</span>
+              <InsideButton onPress={() => setInside(true)} />
+            </div>
           ) : (
             <>
-              <Standing is={known.standing} since={known.since} stopping={stopping} onStop={canStop ? stop : undefined} onShowCard={onShowCard && known.waitingCard !== null ? () => known.waitingCard !== null && onShowCard(known.waitingCard) : undefined} />
+              <Standing is={known.standing} since={known.since} stopping={stopping} onStop={canStop ? stop : undefined} onInside={() => setInside(true)} onShowCard={onShowCard && known.waitingCard !== null ? () => known.waitingCard !== null && onShowCard(known.waitingCard) : undefined} />
               <SessionBox host={host} sessionKey={sessionKey} kept={kept} who={who} working={working} field={field} over={drop.over} takes={takes} problem={problem} onSent={reload} />
             </>
           )}

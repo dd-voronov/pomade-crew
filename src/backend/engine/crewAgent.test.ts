@@ -6,6 +6,7 @@ import { connect } from "pomade-kit/sdk";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import manifest from "../../../app/manifest.json" with { type: "json" };
+import { givenText } from "../../engine/givenText.ts";
 import { ACCOUNT_CHANGED, ENGINE_METHODS } from "../../engine/api.ts";
 import type { EngineLogin } from "../../engine/contract.ts";
 import { MODEL_TABLE_KEY } from "../../tasks/models.ts";
@@ -19,7 +20,7 @@ beforeEach(() => void (workspace = mkdtempSync(join(tmpdir(), "crew-agent-test-"
 afterEach(() => rmSync(workspace, { recursive: true, force: true }));
 const written = (): string => join(workspace, "Agents/Crew-agent/CLAUDE.md");
 
-async function world() {
+async function world(general?: () => boolean) {
   const agents = standInReports();
   const fake = createFakeHost({ manifest, workspaceRoot: workspace, apps: { "pomade-agents": { api: agents.api } } });
   const connected = await connect({ transport: fake.transport });
@@ -30,7 +31,7 @@ async function world() {
   const login: EngineLogin = { read: () => Promise.resolve({ email: "nora@example.com" }), signIn: () => Promise.resolve(), signOut: () => Promise.resolve() };
   const openLogin = vi.fn(() => login);
   const loginReplaced = vi.fn();
-  const agent = crewAgent({ workspace, openLogin: () => Promise.resolve(openLogin), host: () => host, loginReplaced, say: (words) => void said.push(words) });
+  const agent = crewAgent({ workspace, openLogin: () => Promise.resolve(openLogin), host: () => host, loginReplaced, ...(general ? { general } : {}), say: (words) => void said.push(words) });
   return { agents, fake, host, said, openLogin, loginReplaced, agent };
 }
 
@@ -38,6 +39,7 @@ it("tells the Agents app whose folder it is, and only then writes the first inst
   const { agents, agent, host } = await world();
   await agent.connected(host);
   await vi.waitFor(() => expect(readFileSync(written(), "utf8")).toBe(FIRST_INSTRUCTIONS));
+  expect(FIRST_INSTRUCTIONS).not.toContain("workspace");
   expect(agents.agents).toMatchObject([{ id: "crew", folder: "Crew-agent" }]);
 });
 
@@ -77,9 +79,29 @@ it("gives the first mate the common instructions, and a crewmate those of its fo
   const texts = agent.withInstructions({ firstmate: () => ({ group_document: "the group" }), crewmate: () => "the group" });
   const { group_document, crew_instructions } = texts.firstmate();
   expect(group_document).toBe("the group");
-  expect(crew_instructions).toContain("Write plainly.");
-  expect(crew_instructions).not.toContain("Run the quiz.");
-  expect(agent.start.instructions(join(workspace, "Projects/quizlab"))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
+  expect(givenText(crew_instructions)).toContain("Write plainly.");
+  expect(givenText(crew_instructions)).not.toContain("Run the quiz.");
+  expect(givenText(agent.start.instructions(join(workspace, "Projects/quizlab")))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
+});
+
+it("tells a first mate whose workspace's instructions were turned off that an earlier copy holds no more, and gives them back", async () => {
+  let isOn = true;
+  const { agent } = await world(() => isOn);
+  mkdirSync(join(workspace, "Agents/Crew-agent"), { recursive: true });
+  writeFileSync(written(), "Be brief.");
+  writeFileSync(join(workspace, "CLAUDE.md"), "Write plainly.");
+  const { firstmate } = agent.withInstructions({ firstmate: () => ({}), crewmate: () => undefined });
+  const now = (): string => givenText(firstmate().crew_instructions) ?? "";
+  const before = now();
+  expect(before).toMatch(/those of the workspace[\s\S]*Be brief\.[\s\S]*Write plainly\./);
+  isOn = false;
+  expect(now()).toMatch(/^The instructions of the captain for you: those of Crew's own agent alone\.[^\n]*Instructions of the workspace that you were given before hold no more\.\n\nContents of [^\n]*Crew-agent\/CLAUDE\.md:\n\nBe brief\.$/);
+  // With no file of the crew's either, the section still stands and says so.
+  writeFileSync(written(), "");
+  expect(now()).toMatch(/hold no more\.\n\nNo instructions file is given to you\.$/);
+  writeFileSync(written(), "Be brief.");
+  isOn = true;
+  expect(now()).toBe(before);
 });
 
 it("follows the table a screen changes, opens the login only when asked, and tells of a new one without a name", async () => {

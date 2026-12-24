@@ -17,6 +17,7 @@ import { offersReviewDraft } from "@shared/pullReview";
 import { opensPullRequest } from "@shared/repos";
 import type { Rigor } from "@shared/rigor";
 import { MERGE_WORDS, mergeWordsFor, REVIEW_CAREFULLY_WORDS } from "@shared/vocabulary";
+import type { CardResolution } from "../storage/cardStore";
 import { currentChange } from "../storage/changeProjection";
 import { TaskGraphRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
@@ -429,6 +430,28 @@ export class MergeCardActions {
       });
       this.cardActionUndone(card, taskId, label, "start-review", message);
       this.toldBuilder(taskId, { undone: message }, `review-from-card:undone:${this.core.now()}`);
+    }
+  }
+
+  /**
+   * After a restart: the reviews the captain chose on a merge card whose
+   * start the app was cut in, for one task or for all. The care is on the
+   * record before the review exists, so its lack since the choice is the
+   * fact that it never began. A lane that is held keeps its own until it is let go.
+   */
+  startCutReviews(only?: string): void {
+    const { tasks, cardStore } = this.core.options;
+    for (const { id } of only === undefined ? tasks.listLive() : [{ id: only }]) {
+      const record = tasks.get(id);
+      if (!record || TaskService.isClosed(record) || this.core.facts.ownerHold(id)) continue;
+      if (tasks.policiesOf(record)?.rigor.value !== "reviewed") continue;
+      const careOf = ({ card, offer, action }: CardResolution) =>
+        (offer?.actions ?? card.actions).find((entry) => entry.id === action && entry.care);
+      const [chosen] = cardStore.resolvedSince(0, 1, (each) => careOf(each) !== undefined, id);
+      const since = chosen?.resolvedAt ?? 0;
+      const reviews = tasks.graph.children(id).filter((child) => child.shape?.kind === "review");
+      if (!chosen || reviews.some((review) => review.createdAt >= since)) continue;
+      void this.reviewFromCard(chosen.card, id, careOf(chosen)?.label ?? REVIEW_CAREFULLY_WORDS);
     }
   }
 

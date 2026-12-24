@@ -11,7 +11,7 @@ import { crewAgent } from "../../../src/backend/engine/crewAgent.ts";
 import { generalSetting } from "../../../src/backend/engine/generalInstructions.ts";
 import { insideAnswer } from "../../../src/backend/engine/inside.ts";
 import { GENERAL_METHODS } from "../../../src/engine/generalInstructions.ts";
-import { answerBy, cardsOf, connectionsTried, expect, finish, home, projectFolder, projects, running, say, startEngines, until, workspace } from "./place.ts";
+import { answerBy, cardsOf, connectionsTried, expect, finish, home, projectFolder, projects, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { asked, crewScript, documentOf } from "./script.ts";
 
 const PROJECT_OF = { "g-one": "QuizLab", "g-two": "Bakery" } as const;
@@ -54,7 +54,9 @@ const HAND_OVER = "Make standing directions for the crew from this file.";
 /** Longer than the preview a first mate would get of it, with the direction in its last line. */
 const TEXT = `# How I work\n\n${"- I like long walks and short meetings.\n".repeat(250)}- Lead every report with its conclusion.\n`;
 const DIRECTION = "Lead every report with its conclusion.";
-const CARD = "directions-from-a-text";
+const TITLE = "One direction from your text";
+/** The id the engine gave the card. */
+let card = "";
 
 /** Each request to Claude, whole, by who asked. */
 const sent: { role: string; body: string }[] = [];
@@ -70,11 +72,11 @@ answerBy((request) => {
   if (answer.role !== "g-one first mate" || answer.call) return answer;
   if (!isPutUp && body.includes(HAND_OVER)) {
     isPutUp = true;
-    return { role: answer.role, call: { name: tool("emit_card"), args: { id: CARD, title: "One direction from your text", body: `<p>For every group: ${DIRECTION}</p><p>Left out: what you like.</p>`, actions: [{ id: "save", label: "Save it" }, { id: "leave", label: "Leave it" }] } } };
+    return { role: answer.role, call: { name: tool("emit_card"), args: { id: "directions-from-a-text", title: TITLE, body: `<p>For every group: ${DIRECTION}</p><p>Left out: what you like.</p>`, actions: [{ id: "save", label: "Save it", default: true }, { id: "leave", label: "Leave it" }] } } };
   }
   if (isPressed && !isSaved) {
     isSaved = true;
-    return { role: answer.role, call: { name: tool("app_change"), args: { action: "direction", value: { op: "add", text: DIRECTION, scope: "everywhere", from: CARD }, evidence: "Chosen on the card" } } };
+    return { role: answer.role, call: { name: tool("app_change"), args: { action: "direction", value: { op: "add", text: DIRECTION, scope: "everywhere", from: card }, evidence: "Chosen on the card" } } };
   }
   return answer;
 });
@@ -106,6 +108,7 @@ const engineOf = (group: GroupId) => {
 };
 const [one, two] = [engineOf("g-one"), engineOf("g-two")];
 
+await until("each engine has its group's project", 20, async () => (await Promise.all(GROUPS.map(reposOf))).every(({ length }) => length === 1));
 await one.ask("inf:converse", [asked("QuizLab")]);
 await until("off: a new first mate has started a new crewmate", 120, () => of("g-one crewmate").length > 1);
 const [mate, crewmate] = [of("g-one first mate"), of("g-one crewmate")];
@@ -121,11 +124,14 @@ for (const [lane, names] of [["firstmate", ["CLAUDE.md", "Knowledge/me.md"]], [o
 
 let before = sent.length;
 await one.ask("inf:converse", [{ text: HAND_OVER, files: [{ name: "how-i-work.md", text: TEXT }] }]);
-await until("the first mate handed a text puts up its card", 60, async () => (await cardsOf(one)).some(({ id }) => id === CARD));
+await until("the first mate handed a text puts up its card", 60, async () => {
+  card = (await cardsOf(one)).find(({ title }) => title === TITLE)?.id ?? "";
+  return card !== "";
+});
 expect("it was given the text to its last line", of("g-one first mate", before).some((body) => body.includes("- Lead every report with its conclusion.\\n") && body.includes("the whole file stands above")));
 expect("and told to propose before it saves", of("g-one first mate", before).some((body) => body.includes("asks for directions from it, save none yet")));
 isPressed = true;
-await one.ask("inf:cards:act", [CARD, "save", "chrome"]);
+await one.ask("inf:cards:act", [card, "save", "chrome"]);
 const list = join(workspace, "Apps/pomade-crew/DIRECTIONS.md");
 const listed = (): string => {
   try {

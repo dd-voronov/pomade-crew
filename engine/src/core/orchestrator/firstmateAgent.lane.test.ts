@@ -713,6 +713,7 @@ describe("FirstmateAgent", () => {
     expect(await agent.startFresh()).toBe(true);
     expect(session.dispose).toHaveBeenCalled();
     expect(settings.getFirstmateClaudeSession()).toBeNull();
+    expect(settings.getFirstmateFreshSince()).toBeGreaterThan(0);
     expect(readFileSync(transcript, "utf8")).toBe("{}\n");
     expect(new InboxStore(db).allFor(FIRSTMATE_RECIPIENT)).toHaveLength(1);
   });

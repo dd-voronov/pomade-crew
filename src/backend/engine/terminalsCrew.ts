@@ -1,6 +1,6 @@
 // The crew of Pomade's terminals while the crew works in its own sessions: what it left is read here, and never written.
-// Its tasks, its cards and the answers that wait for it stay as they are until the way back. An agent of it whose tab is
-// still open ends its turn by itself: Crew sends it nothing, refuses its commands, and counts a project's folder it works
+// Its tasks, its cards and the answers that wait for it stay as they are until the way back; its first mates' conversations
+// were ended by the switch. A crewmate whose tab is still open ends its turn by itself: Crew sends it nothing, refuses its commands, and counts a project's folder it works
 // in as taken.
 
 import { cardPlaceOf, type CardPlace, type SavedCard } from "pomade-kit/cards";
@@ -11,7 +11,7 @@ import type { TaskAgent, TaskRecord } from "../../tasks/record.ts";
 import { writerOf } from "../caller.ts";
 import { tabOfAgent } from "../cardAgents.ts";
 import { CARD_FILE_END, type CardFiles } from "../cardFiles.ts";
-import { mateStates } from "../mates/mateState.ts";
+import type { MateStates } from "../mates/mateState.ts";
 import { isOpen } from "../taskWaits.ts";
 import { taskFiles, tasksFolderOf } from "../taskFiles.ts";
 
@@ -64,11 +64,10 @@ export type TerminalsCrew = {
   holds(projectId: string, tabs: readonly AgentTabInfo[]): string | undefined;
 };
 
-export function terminalsCrew({ workspace, state, say }: { workspace: string; state: string; say: (words: string) => void }): TerminalsCrew {
+/** `ended`: the group whose first mate the tab's agent was until the switch, while its tab is still there. */
+export function terminalsCrew({ workspace, mates, ended = () => undefined }: { workspace: string; mates: Pick<MateStates, "groups" | "read">; ended?: (tab: AgentTabInfo) => string | undefined }): TerminalsCrew {
   const tabOf = ({ tabId, sessionId }: TaskAgent, tabs: readonly AgentTabInfo[]): AgentTabInfo | undefined => tabOfAgent({ tabId, sessionId: sessionId ?? null }, tabs);
   const files = taskFiles(tasksFolderOf(workspace));
-  // A session is this Mac's own, and with this way off nobody writes what is kept of it.
-  const mates = mateStates(state, say);
   const tasks = (): TaskRecord[] =>
     files.folders().flatMap((folder) => {
       const read = files.read(folder);
@@ -92,7 +91,12 @@ export function terminalsCrew({ workspace, state, say }: { workspace: string; st
       const all = tasks();
       return all.find(({ id }) => id === named) ?? all.find(({ key }) => key.toLowerCase() === named.toLowerCase());
     },
-    caller: ({ tabId }, tabs) => withTabs(tabs).find(({ tab }) => tab.tabId === tabId),
+    caller({ tabId }, tabs) {
+      const known = withTabs(tabs).find(({ tab }) => tab.tabId === tabId);
+      const tab = tabs.find((each) => each.tabId === tabId);
+      const groupId = tab && ended(tab);
+      return known ?? (tab && groupId !== undefined ? { is: "mate", groupId, tab } : undefined);
+    },
     hasClosed(id) {
       const folder = files.folders().find((each) => each.endsWith(`-${id}`));
       const read = folder === undefined ? undefined : files.read(folder);

@@ -37,11 +37,12 @@ function world() {
   };
   const env = { PATH: process.env.PATH ?? "", HOME: at.home, POMADE_HOME: at.home, POMADE_USER_DATA: join(root, "ud"), GIT_CONFIG_GLOBAL: join(at.home, "gitconfig") };
   const ask = (_: string, [task]: readonly unknown[]): Promise<unknown> => (task === TASK ? Promise.resolve({ key: "QUIZ-3", title: "Add a timer" }) : Promise.reject(new Error("Unknown task")));
-  const { handlers } = keptWorks({ workspace: root, engineOf: (id) => (id === group.id ? { group, engine: { ask } } : undefined), git: at.git, env });
+  const told: string[] = [];
+  const { handlers } = keptWorks({ workspace: root, changed: () => told.push("changed"), engineOf: (id) => (id === group.id ? { group, engine: { ask } } : undefined), git: at.git, env });
   const call = async <T>(method: string, params: object): Promise<T> => (await (handlers[method] as ApiHandler)(params as never, { from: "pomade-crew" } as never)) as T;
   const kept = (params: object = {}) => call<KeptWorkAnswer>("work.kept", { groupId: group.id, ...params });
   const bringBack = (task = TASK, projectId = "p-quiz") => call<BringBackAnswer>("work.bringBack", { groupId: group.id, projectId, task });
-  return { ...at, root, env, group, keep, kept, bringBack };
+  return { ...at, root, env, group, keep, kept, bringBack, told };
 }
 
 test("Crew says where kept work is, and brings back what was committed, not committed and untracked", async () => {
@@ -60,10 +61,12 @@ test("Crew says where kept work is, and brings back what was committed, not comm
 });
 
 test("asked again, also after more was committed there, it is the same branch; other work of the task gets another", async () => {
-  const { keep, bringBack, run, commit, repo } = world();
+  const { keep, bringBack, run, commit, repo, told } = world();
   keep();
   const [first, second] = await Promise.all([bringBack(), bringBack()]);
   expect([first, second].map((each) => each.status === "done" && [each.branch, each.isNew])).toEqual([["crew-kept/QUIZ-3", true], ["crew-kept/QUIZ-3", false]]);
+  // The screens are told of the new branch, once.
+  expect(told).toEqual(["changed"]);
   run(["checkout", "-q", "crew-kept/QUIZ-3"]);
   const mine = commit(repo, "mine.md", "Mine\n");
   run(["checkout", "-q", "main"]);
@@ -82,6 +85,15 @@ test("a task no engine knows is named by its id; what is not there is missing, a
   expect(await bringBack(TASK, "p-plain")).toEqual({ status: "missing" });
   await expect(kept({ projectId: "p-other" })).rejects.toThrow("has no project");
   await expect(kept({ groupId: "g-other" })).rejects.toThrow("No engine runs");
+});
+
+test("what is kept of one task alone", async () => {
+  const { keep, kept } = world();
+  keep();
+  keep("ff00ff00");
+  expect((await kept()).kept).toHaveLength(2);
+  expect((await kept({ projectId: "p-quiz", task: TASK })).kept.map(({ task }) => task)).toEqual([TASK]);
+  expect(await kept({ task: "00000000" })).toEqual({ kept: [], more: 0, unread: [] });
 });
 
 test("a project that cannot be looked at is named, with the reason", async () => {

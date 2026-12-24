@@ -75,7 +75,7 @@ test("with a copy and work not committed, nothing is shown and the reason is sai
   const { start, commit, work, head, write, worktree } = await world();
   const before = commit({ "docs/plan.md": note("the plan") });
   write(join(worktree, "half.md"), "Half\n");
-  await expect(start().clear(work)).rejects.toThrow("uncommitted work");
+  await expect(start().clear(work)).rejects.toThrow(/uncommitted work: half\.md\. Commit what belongs to the change, move every other file out/);
   expect(head()).toBe(before);
 });
 

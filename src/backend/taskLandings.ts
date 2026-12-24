@@ -117,6 +117,8 @@ export type TaskLandings = {
   /** The number of the open pull request of a card's task, where its work lands through one. */
   pullRequestOf(saved: SavedCard): number | null;
   isLanding(folder: string): boolean;
+  /** The folders of the tasks whose landing takes a step at this moment; one that waits for something is not among them. */
+  landingNow(): string[];
   tryAll(): void;
   settled(): Promise<void>;
   stop(): void;
@@ -560,6 +562,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
       return done?.kind === "landed" ? shown(done.leftOut ?? []) : [];
     },
     isLanding: (folder) => operations.of(folder) !== undefined,
+    landingNow: operations.atWork,
     tryAll: operations.tryAll,
     settled: operations.settled,
     stop: operations.stop,

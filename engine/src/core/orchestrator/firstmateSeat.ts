@@ -276,6 +276,7 @@ export class FirstmateSeat {
     this.options.settings.setFirstmateAntigravitySession(null);
     // The turns the digest carries across belong to the sessions just forgotten.
     this.options.settings.setFirstmateSeatDigest([]);
+    this.options.settings.setFirstmateFreshSince(Date.now());
     // The Claude seat copies its transcript as the client exits: wait for that last write.
     await session?.closed().catch(() => {});
   }

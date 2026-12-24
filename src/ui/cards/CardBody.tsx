@@ -61,24 +61,24 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
-  const insetWidth = inset?.width;
-  const insetHeight = inset?.height ?? 0;
+  const isInset = inset !== undefined;
+  const { width: insetWidth = 0, height: insetHeight = 0 } = inset ?? {};
   const theme = useTheme();
 
-  // The document is made once a body and theme: a change of the inset's height is told to the frame, never reloads it.
+  // The document is made once a body and theme: the inset's size is told to the frame, never reloads it.
   const document = useMemo(
     () =>
       bodyDocument({
         body,
         strip: { lead, trail },
         locked,
-        inset: insetWidth === undefined ? undefined : { width: insetWidth, height: 0 },
+        inset: isInset,
         picks,
         pictures,
         links,
         theme,
       }),
-    [body, lead, trail, locked, insetWidth, picks, pictures, links, theme],
+    [body, lead, trail, locked, isInset, picks, pictures, links, theme],
   );
 
   const tell = (command: BodyCommand) => {
@@ -86,8 +86,8 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     frame.current?.contentWindow?.postMessage({ crewBody: command }, "*");
   };
   useLayoutEffect(() => {
-    if (insetWidth !== undefined) tell({ type: "inset", height: insetHeight });
-  }, [insetWidth, insetHeight]);
+    if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
+  }, [isInset, insetWidth, insetHeight]);
 
   const tellPage = (message: HostMessage) => {
     frame.current?.contentWindow?.postMessage(pageCommentsPost(message), "*");
@@ -208,7 +208,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
       srcDoc={document}
       style={{ height }}
       onLoad={() => {
-        if (insetWidth !== undefined) tell({ type: "inset", height: insetHeight });
+        if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
         if (!locked) tell({ type: "fill", answers: [...given] });
       }}
     />

@@ -181,8 +181,13 @@ The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOn
   the kit decides from the body and the call's `width`, makes it wider and never narrower: `wide` is 800 px,
   `full` 1040 px. No card is wider than the tab.
 - **Left out** (`cards/LeftOut.tsx`), on a crewmate's merge card, is one line with how many private files do not
-  land; "Show" opens their names. "Put back" and "Leave out" change a choice kept with the card's draft, which goes
-  with Merge alone. A card with no Merge now, and an answered one, has no such buttons.
+  land; "Show" opens their names. When a choice holds depends on the crew. A card with no Merge now, and an answered one, has no
+  such buttons.
+  - In Pomade's terminals "Put back" and "Leave out" change a choice kept with the card's draft, which goes with Merge alone.
+  - In Crew's own sessions each press is kept at once (`work.putBack`, `work.leaveOut`), and the crewmate is asked for the card's
+    next version, which follows it. Until that one is shown the line says what it will have, and Merge is off
+    ([what leaves a branch](../ARCHITECTURE.md#what-leaves-a-branch)). When the crewmate could not be asked, the card says so
+    and the choice stays.
 - **What a press did** to a crewmate's task (`cards.read`'s `landing`) is a line under "You chose": what Crew is
   doing, what it waits for, or what became of it.
 - **The conversation** (`cards/Conversation.tsx`) is there once a line was said or a comment waits: "Comments and the
@@ -506,6 +511,7 @@ is closed are not told: a frame reads when it connects.
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
+| `e2e/own-work.spec.ts` | the crew's own sessions: files left out and put back with the card's next version, a project's choices, discarded work brought back |
 
 ## Known limits
 

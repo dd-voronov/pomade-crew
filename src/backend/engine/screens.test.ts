@@ -12,6 +12,7 @@ import { testPomade } from "../cards.fixture.ts";
 import { STARTED_NEWS } from "./engines.ts";
 import { AT, FEE, type FakeEngine, fakeEngine, PLAN, SHIPPING, SIGNED_IN } from "./engineCards.fixture.ts";
 import { crewScreens } from "./screens.ts";
+import { mateStates } from "../mates/mateState.ts";
 import { terminalsCrew } from "./terminalsCrew.ts";
 
 async function crew(before: (engine: FakeEngine) => void = () => {}) {
@@ -26,7 +27,7 @@ async function crew(before: (engine: FakeEngine) => void = () => {}) {
   const state = join(tmp, "app-state", APP_ID);
   mkdirSync(state, { recursive: true });
   const { id } = engine.running.group;
-  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, state, say: () => {} }), account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, mates: mateStates(state, () => {}) }), endedAt: () => 0, account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
   onTestFinished(() => {
     screens.stop();
     host.close();
@@ -65,6 +66,7 @@ it("a signed-out Claude is a card in every list, first, until it is signed in", 
   engine.account = SIGNED_IN;
   screens.accountChanged();
   await vi.waitFor(async () => expect((await list({ projectId: "p-shop" })).cards).toHaveLength(1));
+  expect(await ask("cards.read", { projectId: "p-shop", cardId: "card-crew-signed-out" })).toEqual({ status: "missing", over: true });
 });
 
 it("a used-up allowance waits for its reset or a second look; one model's own limit is no card", async () => {

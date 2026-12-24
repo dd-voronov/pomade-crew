@@ -28,6 +28,7 @@ import { groupService } from "./groupService.ts";
 import { DIRECTIONS_CHANGED } from "../directions/api.ts";
 import { GROUPS_CHANGED } from "../groups/api.ts";
 import { MATES_CHANGED } from "../mates/api.ts";
+import { summaryRuns } from "./mates/summaryRun.ts";
 import { MESSAGES_FILE } from "./mates/mateState.ts";
 import { mateService } from "./mates/mateService.ts";
 import { CONVERSATIONS_FOLDER } from "./mates/conversations.ts";
@@ -38,15 +39,19 @@ import { cardService, changeOf, writerOfCard } from "./cardService.ts";
 import { crewParts } from "./crewParts.ts";
 import { startOwn } from "./engine/own.ts";
 import { endLeftPrograms } from "./engine/engines.ts";
-import { ownMayHave, tellingOffWay } from "./engine/offWay.ts";
+import { ownHas, tellingOffWay } from "./engine/offWay.ts";
 import { readSessions, runsOf } from "./engine/sessions.ts";
 import { fileLinks } from "./fileLinks.ts";
+import { endOwnMates } from "./engine/ownMates.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
 import { AGENTS_READY } from "./provider/ready.ts";
 import { pullRequests } from "./pullRequests.ts";
 import { putOffs } from "./putOffs.ts";
+import { crewSwitch } from "./switch/crewSwitch.ts";
+import { gate } from "./switch/gate.ts";
+import { terminalsNow } from "./switch/terminalsNow.ts";
 import { taskChanges } from "./taskChanges.ts";
 import { taskFiles, tasksFolderOf } from "./taskFiles.ts";
 import { folderOfPath, openTaskIndex } from "./taskIndex.ts";
@@ -54,6 +59,11 @@ import { taskService } from "./taskService.ts";
 import { taskOfId } from "./taskWaits.ts";
 import { watchCards } from "./watchCards.ts";
 import { watchTasks } from "./watchTasks.ts";
+
+/** What Crew was opening or typing in Pomade when the switch was pressed ends within this. */
+const STILL_WITHIN_MS = 10_000;
+/** The answer to the switch goes out before Crew ends. */
+const ANSWERED_WITHIN_MS = 100;
 
 const say = (words: string): void => void process.stdout.write(`${new Date().toISOString()} ${words}\n`);
 
@@ -63,6 +73,8 @@ function start(root: string, state: string): void {
   mkdirSync(files.folder, { recursive: true });
   mkdirSync(state, { recursive: true });
   const runs = runsOf(state, "terminals", say);
+  /** Holds what Crew starts in Pomade while the crew is being switched. */
+  const stillness = gate();
   void endLeftPrograms(workspace, say);
   const index = openCardIndex(join(state, "card-index.sqlite"), files);
   say(`cards: ${index.list({ limit: 1 }).count} in ${files.folder}`);
@@ -131,6 +143,7 @@ function start(root: string, state: string): void {
     git,
     ...privateFiles({ files: tasks, index: taskIndex, workspace, git }),
     pullRequests: pullRequests({ gitHub: gitHubOf(), git, workspace, say }),
+    summarize: summaryRuns({ folder: join(state, "summary-run") }),
     host: () => host,
     changed,
     closed: () => comingBack.follow(),
@@ -185,17 +198,35 @@ function start(root: string, state: string): void {
   };
   const watching = watchCards(files, index, (paths) => changed(changeOf(paths)));
   comingBack.follow();
+  const switching = crewSwitch({
+    workspace,
+    sessions: "terminals",
+    host: () => host,
+    async still() {
+      if (await stillness.shut(STILL_WITHIN_MS)) return { letGo: stillness.open };
+      stillness.open();
+      return "Pomade is still opening an agent for Crew. Try again in a moment.";
+    },
+    async now() {
+      const tabs = (await host?.agentTabs.list()) ?? [];
+      return (groups) => terminalsNow({ files: tasks, crew, gate: stillness }, tabs, groups);
+    },
+    end: () => void setTimeout(stop, ANSWERED_WITHIN_MS),
+    say,
+  });
   const pomade = stayConnected(
     { role: "backend" },
     {
       async onConnect(connected) {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         const { startId } = await connected.info();
-        const run = runs(startId);
+        const run = runs.nameOf(startId);
+        if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say });
+        runs.note();
         steering.pomadeRuns(run);
         mates.pomadeRuns(run);
-        host = connected;
-        await connected.api.serve({ ...tellingOffWay({ ...service, ...crewmateService }, ownMayHave(workspace)), ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) });
+        host = stillness.through(connected);
+        await connected.api.serve({ ...switching.handlers, ...switching.untilThen({ ...tellingOffWay({ ...service, ...crewmateService }, ownHas(workspace)), ...groupMethods, ...crew.directionMethods, ...crew.settingMethods, ...crew.newProjects.methods, ...mateService(mates, () => connected.agentTabs.list()) }) });
         await connected.events.subscribe("agentTab.changed", (change) => {
           crewmates.tabChanged(change);
           // Once the crewmate is known by the session the tab has now.

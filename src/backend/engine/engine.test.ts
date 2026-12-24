@@ -7,7 +7,7 @@ import type { EngineBrowsers } from "../../engine/browsers.ts";
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
 import { gitOf } from "../git.ts";
 import { setAccess } from "../projectAccess.ts";
-import { NO_CARDS, NO_RECORDS } from "./engineCards.fixture.ts";
+import { NO_CARDS, NO_RECORDS, NOBODY } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
 import { readSessions, runsOf } from "./sessions.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
@@ -53,7 +53,12 @@ describe("the setting `sessions`", () => {
 });
 
 describe("a run of Pomade, for what is held after a restart", () => {
-  const run = (sessions: "terminals" | "own"): string => runsOf(workspace, sessions, say)("run-1");
+  /** One run of Crew, to its end. */
+  const run = (sessions: "terminals" | "own"): string => {
+    const runs = runsOf(workspace, sessions, say);
+    runs.note();
+    return runs.nameOf("run-1");
+  };
 
   it("is Pomade's own while the crew works one way, and another after each change of it", () => {
     expect([run("terminals"), run("terminals")]).toEqual(["run-1", "run-1"]);
@@ -62,6 +67,18 @@ describe("a run of Pomade, for what is held after a restart", () => {
     const back = run("terminals");
     expect(new Set(["run-1", own, back]).size).toBe(3);
     expect(run("terminals")).toBe(back);
+  });
+
+  it("tells the way there was before, until the present one is noted", () => {
+    expect(runsOf(workspace, "terminals", say).left).toBeUndefined();
+    run("terminals");
+    for (const _start of [1, 2]) expect(runsOf(workspace, "own", say).left).toBe("terminals");
+    const runs = runsOf(workspace, "own", say);
+    runs.note();
+    // Pomade may come back to the same Crew, whose new first mates are not the ones to end.
+    expect(runs.left).toBeUndefined();
+    expect(runsOf(workspace, "own", say).left).toBeUndefined();
+    expect(runsOf(workspace, "terminals", say).left).toBe("own");
   });
 
   it("is another when the last way cannot be read", () => {
@@ -84,7 +101,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       await over(start);
       running.add(start.dataDir);
-      return { facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, note: () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
+      return { facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, holding: () => NOBODY, task: () => undefined, ask: (request) => Promise.resolve(ask(start.dataDir, request)), onNews: () => () => {}, note: () => {}, stop: () => Promise.resolve(void running.delete(start.dataDir)) };
     };
     const load = vi.fn(() => Promise.resolve(startEngine));
     return { starts, running, load, engines: enginesOf({ workspace, version: "1.0.0", load, pomadeRun: () => "run-1", textsOf: (groupId) => ({ firstmate: () => ({ group_document: groupId }), crewmate: () => groupId }), say, ...more }) };
@@ -250,7 +267,7 @@ describe("the engines of the groups", () => {
       starts.push(start);
       const name = /g-\w+/.exec(start.dataDir)?.[0] ?? "";
       const account = { hear: ({ about }: EngineLimit) => void heard.push(`${name} ${about}`), loginReplaced: () => (replaced.push(name), name === "g-quiz" ? Promise.reject(new Error("gone")) : Promise.resolve()) };
-      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, note: () => {}, account, stop: () => Promise.resolve() });
+      return Promise.resolve({ facts: () => FACTS, sessions: NO_SESSIONS, cards: NO_CARDS, records: NO_RECORDS, holding: () => NOBODY, task: () => undefined, ask: () => Promise.resolve(null), onNews: () => () => {}, note: () => {}, account, stop: () => Promise.resolve() });
     };
     const engines = enginesOf({ workspace, version: "1.0.0", load: () => Promise.resolve(startEngine), pomadeRun: () => "run-1", textsOf: () => ({ firstmate: () => ({}), crewmate: () => undefined }), account: { heard: (each) => void kept.push(each), standing: () => kept }, say });
     await engines.follow([QUIZ, SHOP]);

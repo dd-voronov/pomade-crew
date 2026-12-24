@@ -53,7 +53,7 @@ type Kept = { group: Group; directions: GroupDirections; projects?: { list: Grou
 /** A group whose engine runs, for what the screens show of it. */
 export type RunningGroup = {
   group: Group;
-  engine: Pick<Engine, "ask" | "cards" | "records" | "sessions">;
+  engine: Pick<Engine, "ask" | "cards" | "holding" | "records" | "sessions">;
   /** The lanes that wait for the Owner. */
   waiting: () => WaitingLane[];
   /** Pomade's id of one of the engine's projects. */
@@ -95,6 +95,8 @@ export type EnginesOptions = {
   agent?: Pick<EngineStart, "instructions" | "models">;
   /** The runbooks' switches and the Owner's own runbooks. */
   runbooks?: () => EngineRunbooks;
+  /** An engine runs, and nobody else knows of it yet. */
+  started?: (groupId: string, engine: Pick<Engine, "sessions">) => Promise<void>;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
   /** The crewmates' web pages. */
@@ -127,7 +129,7 @@ export type Engines = {
   follow: (groups: readonly Group[]) => Promise<void>;
   states: () => EngineState[];
   /** The engine that runs for a group. */
-  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions">; clearing: Pick<Clearing, "leftOut" | "putBack" | "leaveOut">; lock: ReadOnlyLock } | undefined;
+  engineOf: (groupId: string) => { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards">; clearing: Pick<Clearing, "leftOut" | "putBack" | "leaveOut">; lock: ReadOnlyLock } | undefined;
   /** The groups whose engine runs, in Pomade's order. */
   running: () => RunningGroup[];
   /** The Owner's Continue: one lane of a group, a group, or all. False when no such engine runs. */
@@ -142,12 +144,14 @@ export type Engines = {
   accessChanged: () => Promise<void>;
   /** Another login is in the crew's folder, or none. */
   loginReplaced: () => void;
+  /** Nothing begins any more in any engine, or may again: Crew looks whether it may end. */
+  freeze: (isFrozen: boolean) => void;
   stop: () => Promise<void>;
 };
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, news, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, started, news, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
@@ -266,6 +270,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
         atWork?.(() => each.group, now);
       }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, programs, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
+      await started?.(id, engine);
       each.engine = engine;
       engine.onNews((channel, payload) => {
         news?.(id, channel, payload);
@@ -368,6 +373,9 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     halt,
     loginReplaced() {
       for (const { group, engine } of kept.values()) engine?.account?.loginReplaced().catch((error: unknown) => say(`${group.name}: the new login was not taken: ${reasonOf(error)}`));
+    },
+    freeze(isFrozen) {
+      for (const { hold } of kept.values()) hold?.freeze(isFrozen);
     },
     async stop() {
       stopped = true;

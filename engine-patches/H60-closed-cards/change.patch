@@ -28,10 +28,10 @@ index 0000000000000000000000000000000000000000..5b0b7e952a50a2333f46334be12ee488
 +});
 diff --git a/src/crewHost/closedCards.test.ts b/src/crewHost/closedCards.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a93d72bde53c6bdce6e3a524a543b70aa0f84691
+index 0000000000000000000000000000000000000000..0854e9d9d3bc9b952db8a3c22c10d0f733caabe4
 --- /dev/null
 +++ b/src/crewHost/closedCards.test.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,123 @@
 +import { CardStore } from "@core/storage/cardStore";
 +import { openInMemoryDatabase } from "@core/storage/db";
 +import { InboxStore } from "@core/storage/inboxStore";
@@ -102,6 +102,18 @@ index 0000000000000000000000000000000000000000..a93d72bde53c6bdce6e3a524a543b70a
 +    }
 +  });
 +
++  it("tells a request that closed as its page was given back", () => {
++    const { store, closed } = given();
++    store.upsert(card("card-t1-sign-in"));
++    store.resolve("card-t1-sign-in", "browser-returned");
++    expect(closed.closed(10)[0]?.pageReturned).toBe(true);
++    store.upsert(card("card-t1-fee"));
++    store.resolve("card-t1-fee", "browser-gone");
++    expect(closed.closed(10).find(({ id }) => id === "card-t1-fee")).not.toHaveProperty(
++      "pageReturned",
++    );
++  });
++
 +  it("tells the task of a card, also a closed one", () => {
 +    const task = { key: "SHOP-9", title: "Shipping", repoId: "r1", status: "done", activity: null };
 +    const { closed } = given({ t1: task, t2: { ...task, status: "active", activity: "running" } });
@@ -145,10 +157,10 @@ index 0000000000000000000000000000000000000000..a93d72bde53c6bdce6e3a524a543b70a
 +});
 diff --git a/src/crewHost/closedCards.ts b/src/crewHost/closedCards.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac2aa0b5dfee48ebf07b0b53e2a19c3c36a5782c
+index 0000000000000000000000000000000000000000..63d835dd5a5c1e13e0f1e5f84cafe61da8eb149e
 --- /dev/null
 +++ b/src/crewHost/closedCards.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,91 @@
 +import { cardEmitter } from "@core/orchestrator/cardIds";
 +import { standingAuthorization } from "@core/orchestrator/mergeAuthorization";
 +import { CardStore } from "@core/storage/cardStore";
@@ -161,6 +173,8 @@ index 0000000000000000000000000000000000000000..ac2aa0b5dfee48ebf07b0b53e2a19c3c
 +
 +/** The states of a check that has not ended. */
 +const RUNNING = "pending";
++/** What the core notes on a request card its captain answered by giving the page back (`CardBrowserClicks`). */
++const PAGE_RETURNED = "browser-returned";
 +
 +/** What the core has of its cards that are off the stage, which none of its requests lists, and of each card's task. */
 +export function closedCards(
@@ -219,8 +233,17 @@ index 0000000000000000000000000000000000000000..ac2aa0b5dfee48ebf07b0b53e2a19c3c
 +      ).flatMap(({ id, at }): EngineClosedCard[] => {
 +        const card = cards.get(id);
 +        if (!card) return [];
-+        const merge = mergeOf(card, cards.chosenAction(id));
-+        return [{ id, at, unheard: isUnheard(card), ...(merge ? { merge } : {}) }];
++        const chosen = cards.chosenAction(id);
++        const merge = mergeOf(card, chosen);
++        return [
++          {
++            id,
++            at,
++            unheard: isUnheard(card),
++            ...(chosen === PAGE_RETURNED ? { pageReturned: true as const } : {}),
++            ...(merge ? { merge } : {}),
++          },
++        ];
 +      }),
 +    whole: (id) => {
 +      const card = cards.get(id);

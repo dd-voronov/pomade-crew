@@ -1553,31 +1553,31 @@ index 9bb2e381ab421c0bd799cbfc89a1f4462b0aa06f..8810ec434d3e9a8368fcbe17c1c970f2
    servedBrief(receipt: TaskEvent): string {
      const reports = new Map<string, TaskEvent[]>();
 diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
-index eed20c71eced28694dfeaba40f48209fa4524c74..2eff82daa8711527dc231225b634f6dbfbfcbdde 100644
+index 88efeab15b73899a14b2625965abfe20fa4cf2b7..8ed456f4967310279058e11487ba925676b445af 100644
 --- a/src/crewHost/agentSessions.ts
 +++ b/src/crewHost/agentSessions.ts
-@@ -70,7 +70,7 @@ export function agentSessions({
+@@ -71,7 +71,7 @@ export function agentSessions({
  }: Pick<
    Services,
-   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive"
+   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
 ->): EngineSessions {
 +>): Omit<EngineSessions, "inside"> {
    const tails = new TranscriptTails();
    const built = new Map<string, CrewTranscript>();
    const named = new Map<string, { generation: number; conversation: EngineConversation }>();
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..546d9a96e3bb2efdcfd8cb6ae99096dd01cb2c9e 100644
+index fcad4fdb8b52bc7add5ac39896e31ceecb3e50af..562b1eceb0cb55a565404c8899d6f54649345606 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
-@@ -11,6 +11,7 @@ import { tellAtWork } from "./atWork";
- import { closedCards } from "./closedCards";
+@@ -12,6 +12,7 @@ import { closedCards } from "./closedCards";
  import { firstStart } from "./firstStart";
+ import { holdingNow } from "./holding";
  import { crewHost } from "./host";
 +import { insideSessions } from "./inside";
  import { crewLimits, loginReplaced } from "./limits";
  import { crewModels } from "./models";
  import { raiseNote } from "./notes";
-@@ -111,6 +112,7 @@ export const startEngine: StartEngine = async ({
+@@ -112,6 +113,7 @@ export const startEngine: StartEngine = async ({
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
    const sessions = agentSessions(services);
@@ -1585,14 +1585,14 @@ index 1e266baecae6bb446c654cd0fc0d71e984ff1d4c..546d9a96e3bb2efdcfd8cb6ae99096dd
    const records = crewRecords(services);
    const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
-@@ -124,6 +126,7 @@ export const startEngine: StartEngine = async ({
-       })),
+@@ -126,6 +128,7 @@ export const startEngine: StartEngine = async ({
+     holding: () => own.run(() => holdingNow(core)),
      sessions: {
        all: () => own.run(() => sessions.all()),
 +      inside: (lane, past) => own.run(() => within.of(lane, past)),
        ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
        mate: {
-         past: () => own.run(() => sessions.mate.past()),
+         present: () => own.run(() => sessions.mate.present()),
 diff --git a/src/crewHost/inside.test.ts b/src/crewHost/inside.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d9626ec24990b24ed369a39124201f0c072b68ca

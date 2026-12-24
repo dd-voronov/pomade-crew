@@ -6,6 +6,7 @@ import { type ReactElement, useEffect, useState } from "react";
 
 import type { SessionKey } from "../../engine/sessionApi";
 import { isSilent } from "../core/backend";
+import { onBackendStart } from "../core/backendStarts";
 import { inBackground } from "../core/log";
 import { SESSION_OFF } from "../core/offWords";
 import { StatePage } from "../core/StatePage";
@@ -35,6 +36,7 @@ export function SessionOfTab({ host, session }: { host: HostClient; session: str
       if (current) timer = setTimeout(() => void look(), AGAIN_MS);
     };
     const look = async (): Promise<void> => {
+      clearTimeout(timer);
       try {
         const found = await findSession(host, session);
         if (!current) return;
@@ -63,9 +65,13 @@ export function SessionOfTab({ host, session }: { host: HostClient; session: str
         again();
       }
     };
+    // The session of a crew that worked in terminals is found once it works in its own.
+    const starts = onBackendStart(host, () => void look());
+    inBackground(starts.heard, "a start of the background part is not heard");
     void look();
     return () => {
       current = false;
+      starts.off();
       clearTimeout(timer);
     };
   }, [host, session]);

@@ -240,7 +240,7 @@ export type CardLeftOut = { path: string; hash: string; original: string; same: 
 export type AgentReach = { possible: true } | { possible: false; reason: string };
 
 /** `off`: the way the crew does not work now has it; for sessions of Crew's own, may have it. */
-export type MissingAnswer = { status: "missing"; off?: Sessions };
+export type MissingAnswer = { status: "missing"; off?: Sessions; /** It stood for as long as something was so, and that is over. */ over?: true };
 export type ReadAnswer =
   | {
       status: "ok";

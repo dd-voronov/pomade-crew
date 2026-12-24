@@ -8,7 +8,7 @@ import type { ApiHandler } from "pomade-kit/sdk";
 import { MATE_METHODS } from "../../mates/api.ts";
 import { isFoldMoment } from "../../mates/foldTexts.ts";
 import { closedToOthers } from "../closedToOthers.ts";
-import { asJson, callerOf, invalid, neededText, paramsOf, textOf } from "../params.ts";
+import { asJson, callerOf, invalid, neededText, paramsOf } from "../params.ts";
 import type { Mates } from "./mates.ts";
 
 export function mateService(mates: Pick<Mates, "read" | "send" | "startFresh" | "past" | "fold">, tabsNow: () => Promise<readonly AgentTabInfo[]>): Record<string, ApiHandler> {
@@ -26,7 +26,7 @@ export function mateService(mates: Pick<Mates, "read" | "send" | "startFresh" | 
         const { moment } = params;
         const caller = callerOf(params) ?? invalid("caller is missing.");
         if (!isFoldMoment(moment)) return invalid("moment is before, after or done.");
-        return asJson({ text: await mates.fold(caller, await tabsNow(), moment, textOf(params, "summary")) });
+        return asJson({ text: await mates.fold(caller, await tabsNow(), moment) });
       },
     },
     [],

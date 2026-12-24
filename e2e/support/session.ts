@@ -56,6 +56,8 @@ export type SessionStand = {
   answer: Partial<Known>;
   /** What the engine answers instead of taking the words. */
   refusal?: string;
+  /** A stop ends one turn and the next one is at work at once. */
+  goesOn?: boolean;
   asked: Asked[];
   found: SessionFound;
   missing: boolean;
@@ -108,7 +110,7 @@ export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}):
   });
   say(SESSION_METHODS.interrupt, (): SessionSend => {
     stand.lines = [...stand.lines, line({ kind: "stopped", by: "owner" })];
-    stand.answer = { ...stand.answer, standing: "idle", since: null, live: "" };
+    if (!stand.goesOn) stand.answer = { ...stand.answer, standing: "idle", since: null, live: "" };
     return { status: "done" };
   });
   say(SESSION_METHODS.inside, () => {

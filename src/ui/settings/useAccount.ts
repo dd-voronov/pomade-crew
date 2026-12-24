@@ -24,10 +24,10 @@ export type Account = {
   open: (url: string) => void;
 };
 
-/** The crew's one account and what can be done with it. Its e-mail stays in this frame's memory. */
-export function useAccount(host: HostClient): Account {
+/** The crew's one account and what can be done with it; one that works in terminals (`isOwn` false) has none. Its e-mail stays in this frame's memory. */
+export function useAccount(host: HostClient, isOwn: boolean): Account {
   const call = useCallback((method: string, params: JsonValue = null) => host.apps.call<JsonValue>(APP_ID, method, params, { timeoutMs: ANSWER_WITHIN_MS }) as unknown as Promise<AccountState>, [host]);
-  const load = useCallback(() => call(ENGINE_METHODS.account), [call]);
+  const load = useCallback(() => (isOwn ? call(ENGINE_METHODS.account) : Promise.resolve(undefined)), [call, isOwn]);
   const { loaded, reload } = useLoaded(host, load, never, undefined, ALSO);
   return {
     state: loaded.status === "ready" ? loaded.value : undefined,

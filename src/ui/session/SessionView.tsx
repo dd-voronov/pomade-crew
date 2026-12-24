@@ -42,7 +42,8 @@ export const SessionView = (props: SessionViewProps): ReactElement => <View key=
 function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): ReactElement {
   const [kept] = useState(() => keptOf(sessionKey));
   const { answer, held, silent, off, reload, earlier } = useSession(host, sessionKey, kept);
-  const known = answer?.status === "ok" ? answer : undefined;
+  // Of a crew that works in terminals now nothing is shown, and nothing can be said to it.
+  const known = answer?.status === "ok" && !off ? answer : undefined;
   const who = sessionKey.lane === MATE_LANE ? "first mate" : "crewmate";
   const parts = useMemo(() => partsOf(host, sessionKey), [host, sessionKey]);
   const heard = useRef(onAnswer);
@@ -51,7 +52,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     if (answer) heard.current?.(answer);
   }, [answer]);
 
-  const lines = held?.lines ?? NO_LINES;
+  const lines = (off ? undefined : held?.lines) ?? NO_LINES;
   const working = known?.standing === "working";
   const settled = useMemo(() => lines.filter((line) => !waitsYet(line)), [lines]);
   const queued = useMemo(() => lines.filter(waitsYet), [lines]);
@@ -141,12 +142,11 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   );
 
   const last = lines.at(-1)?.id;
-  const isLive = live !== "";
   const seenLast = useRef(last);
   useEffect(() => {
     if (seenLast.current !== undefined && !atEnd.current) setNews(true);
     seenLast.current = last;
-  }, [last, isLive]);
+  }, [last, live]);
   const toEnd = () => {
     const box = log.current;
     if (!box) return;
@@ -168,9 +168,9 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
 
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    if (!working) setStopping(false);
-  }, [working]);
+  // A line that was queued starts the next turn at once: only the log tells then that the last one was stopped.
+  const lastStop = useMemo(() => lines.filter(({ kind }) => kind === "stopped").at(-1)?.id, [lines]);
+  useEffect(() => setStopping(false), [working, lastStop]);
   const canStop = working && who === "crewmate";
   const stop = () => {
     if (!canStop || stopping) return;
@@ -262,7 +262,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       {inside && <Inside host={host} sessionKey={sessionKey} who={who} onClose={closeInside} />}
       <div ref={wrap} className={styles.place} inert={inside}>
         <div ref={log} className={styles.log} role="log" tabIndex={0} aria-label={`The ${who}'s session`} onKeyDown={toEdges} onBlur={({ currentTarget }) => void delete currentTarget.dataset.quiet}>
-          {held && held.from > 0 && (
+          {!off && held && held.from > 0 && (
             <div className={`${styles.row} ${styles.note}`}>
               {plural(held.from, "earlier line")}
               {held.from > held.oldest && (

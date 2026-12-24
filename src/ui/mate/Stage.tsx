@@ -124,7 +124,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
           label="First mate actions"
           items={[
             { label: "Past conversations", run: onOpenPast },
-            { label: "Start fresh", note: "A new conversation from a summary. The crew keeps working.", run: onStartFresh },
+            { label: "Start fresh", note: "A new, clean conversation. The crew keeps working.", run: onStartFresh },
           ]}
           onClose={() => setMenu(undefined)}
         />

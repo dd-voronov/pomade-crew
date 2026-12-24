@@ -19,8 +19,8 @@ export type BodyParts = {
   body: string;
   /** The after-merge strip, before or after the author's markup. */
   strip: { lead: string; trail: string };
-  /** The room the risk chart takes from the body's first lines. */
-  inset?: { width: number; height: number } | undefined;
+  /** The risk chart takes room from the body's first lines; how much is told to the frame (`BodyCommand`). */
+  inset?: boolean | undefined;
   /** The body's controls take no input. */
   locked: boolean;
   /** The answers of an answered card, drawn as chosen; undefined while the card is open. */
@@ -56,6 +56,6 @@ export function bodyDocument({ body, strip, inset, locked, picks, pictures, link
   ].join(" ");
   // Notes are for an open card. The kit's script hears the pointer and the keys before the bridge does.
   const scripts = [...(locked ? [] : [{ script: PAGE_SCRIPT, hash: PAGE_SCRIPT_HASH }]), { script: BRIDGE_SCRIPT, hash: BRIDGE_HASH }];
-  const room = inset ? `<div data-crew-inset aria-hidden="true" style="width:${inset.width}px;height:${inset.height}px"></div>` : "";
+  const room = inset ? `<div data-crew-inset aria-hidden="true" style="width:0;height:0"></div>` : "";
   return `<!doctype html><html ${root}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${bodyPolicy(...scripts.map(({ hash }) => hash))}"><style>${BODY_STYLE}</style>${scripts.map(({ script }) => `<script>${script}</script>`).join("")}</head><body>${room}${withFileLinks(strip.lead, links)}${withPictures(withFileLinks(bodyMarkup(body), links), pictures ?? {})}${withFileLinks(strip.trail, links)}</body></html>`;
 }

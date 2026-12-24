@@ -155,6 +155,9 @@ test("a project without git takes work once it is opened in the Group popup, and
   const choice = popup(screen, /^Group: /).getByRole("combobox", { name: "Bakery" });
   await expect(choice).toHaveValue("read-only");
   await expect(popup(screen, /^Group: /).getByRole("combobox", { name: "QuizLab" })).toHaveValue("open");
+  // The guard on read-only projects, and discarded work that is kept, are of the crew's own sessions.
+  await expect(popup(screen, /^Group: /).getByRole("checkbox")).toHaveCount(0);
+  await expect(popup(screen, /^Group: /)).not.toContainText(/under that guard|Discarded work/);
   await choice.selectOption("Open for work, in the folder");
   await expect(choice).toBeEnabled();
   await expect(choice).toHaveValue("open");

@@ -58,12 +58,12 @@ yourself, the first mate is not disturbed: it reads of it at its next turn.
 You talk with the first mate in one conversation that goes on for as long as you like. When it gets too long, the agent shortens
 it to a summary by itself. What should hold for good belongs in the group's document or in a standing direction.
 
-To begin anew, press **⋯** beside the first mate's name and choose **Start fresh**. It starts at once: the first mate writes a summary, and a new
-conversation opens with it. This can take a few minutes. Your crewmates keep working, and what they report or you write
-meanwhile goes to the new conversation. If it does not work out, the old conversation goes on, and the line under the name says why.
+To begin anew, press **⋯** beside the first mate's name and choose **Start fresh**. The next message you write begins a new, clean conversation:
+the first mate knows the group's document, your standing directions and the open work, and nothing of what you said before. Your crewmates
+keep working. While the first mate is in the middle of a turn, wait until it is done.
 
 **To read an old conversation,** press **⋯**, then **Past conversations**, and click one. They are listed by your first message and their
-dates. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.
+dates. A summary is added at the end of each a few minutes after it ended. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.
 
 ## After Pomade restarts
 
@@ -72,3 +72,20 @@ or press **Continue all**. Your next message brings back the same conversation.
 
 If it was at work when Pomade quit, the line under its name says **cut off when Pomade quit**. **Continue all** sends it on
 together with its crewmates, and so does your next message. It first checks what it had already done.
+
+## Terminals, or Crew's own sessions
+
+Your crew works in one of two ways, and **Crew settings**, under **How the crew runs**, switches between them for all groups:
+
+- **Pomade's terminals:** each first mate and crewmate is an agent in a terminal tab.
+- **Crew's own sessions:** each works inside Crew, on one Claude account that you sign in to on the same page.
+
+Choose the other way. The page says what a switch does now, and nothing happens until you press **Switch**. While a crewmate is at work or
+its merge is landing, the page names it instead; wait until it is done, or pause it. A crewmate that is paused or waits on you does not hold the switch.
+
+**What ends:** the first mates' conversations. New ones begin with your next message. The old ones stay under **Past conversations**.
+
+**What stays:** the tasks, crewmates and cards of each way are its own. They are kept while the other way is on, are not shown there, and are back when
+you switch back. Groups, projects, standing directions and the cards of your other agents are there on both.
+
+Crew is away for a few seconds. Your terminals and other tabs are not touched.

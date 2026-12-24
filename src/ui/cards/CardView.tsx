@@ -2,9 +2,9 @@
 
 import { type CardAnswer, type CardFile, mergeEffectOf, NOTE_DONE_ACTION_ID, type SavedCard, settleEffectOf } from "pomade-kit/cards";
 import { RISK_CHART_GAP, RiskChart, riskBodyInset, riskChartBox } from "pomade-kit/cards/react";
-import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { type CardNote, ownWords } from "../../cards/notes";
+import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
 import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
 import { Button, IconButton } from "../core/Button";
@@ -12,6 +12,7 @@ import { KindChip } from "../core/Chip";
 import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
+import { withAnswer } from "./answerLine";
 import { afterMergeStrip } from "./body/afterMerge";
 import type { BodyReading } from "./body/bridge";
 import type { CardPictures } from "./body/document";
@@ -139,8 +140,6 @@ const NO_LINKS: [] = [];
 /** The space between a name and the menu of its files, in pixels. */
 const UNDER_NAME = 4;
 const NO_NOTES: [] = [];
-/** The thread numbers its messages from 1. */
-const ANSWER_LINE = 0;
 const NO_MARKS: [] = [];
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
@@ -149,6 +148,10 @@ const CLOSED = { answered: "This card is answered", withdrawn: "This card was wi
 /** The most a card's answers may weigh: Infinitary's. */
 const ANSWERS_MAX_BYTES = 64 * 1024;
 
+/** Half the width of the chart's rings, which stand in the middle of its box; the rest is room for the names of its axes. */
+const RINGS = 40;
+/** What a title keeps clear of the chart: all of its box, and in a narrow card its rings alone. */
+const CHART_ROOM = { "--chart": `${riskChartBox().width + RISK_CHART_GAP}px`, "--rings": `${riskChartBox().width / 2 + RINGS + RISK_CHART_GAP}px` } as CSSProperties;
 /** The empty band under the chart's lowest dot, which the kit's own inset also lets the body use. */
 const CHART_FOOT = 8;
 /** The space over the body's first line, which an outline of a part takes (`body/style.ts`). */
@@ -215,7 +218,7 @@ export function CardView({
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
   const field = useRef<HTMLTextAreaElement>(null);
-  const lines = useMemo(() => withAnswer(thread, saved), [thread, saved]);
+  const lines = useMemo(() => withAnswer(thread, saved, own !== undefined), [thread, saved, own]);
   const waiting = open ? notes.notes.length : 0;
   const hasTalk = lines.length > 0 || waiting > 0;
   /** The conversation is a column of the card, and the card's foot is at its end. */
@@ -469,7 +472,7 @@ export function CardView({
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>
-              <div ref={title} className={styles.titleRow} style={charted ? { paddingRight: 20 + riskChartBox().width + RISK_CHART_GAP } : undefined}>
+              <div ref={title} className={styles.titleRow} data-charted={charted || undefined} style={charted ? CHART_ROOM : undefined}>
                 <h1 className={styles.title}>
                   <Linked text={card.title} links={links} onOpenFile={pressFile} />
                 </h1>
@@ -628,38 +631,29 @@ export function CardView({
   );
 }
 
-/** The words that came with an answer are the last thing said, before the comments that came with them. */
-function withAnswer(thread: readonly CardLine[], saved: SavedCard): readonly CardLine[] {
-  if (saved.state !== "answered" || !saved.answered.words) return thread;
-  const { words: text, at } = saved.answered;
-  // The crew's own sessions have them in the thread already.
-  if (thread.some((line) => line.who === "captain" && line.at >= at && line.text === text)) return thread;
-  const after = thread.findIndex((line) => line.at >= at);
-  const index = after < 0 ? thread.length : after;
-  return [...thread.slice(0, index), { number: ANSWER_LINE, who: "captain", text: ownWords(text), at }, ...thread.slice(index)];
-}
-
 const sizeWords = (bytes: number): string => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 
-/** The room the chart takes from the body: from the body's top to the chart's foot, however tall the title is. */
+/** The room the chart takes from the body: as wide as beside the title, and from the body's top to the chart's foot, however tall the title is. */
 function useChartInset(charted: boolean) {
   const title = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(riskBodyInset().height);
+  const [inset, setInset] = useState(riskBodyInset);
   useLayoutEffect(() => {
     if (!charted || !title.current) return;
     const measure = () => {
       if (!title.current || !body.current) return;
-      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(getComputedStyle(title.current).paddingTop) + riskChartBox().height;
-      setHeight(Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top)));
+      const row = getComputedStyle(title.current);
+      const chartFoot = title.current.getBoundingClientRect().top + parseFloat(row.paddingTop) + riskChartBox().height;
+      const width = parseFloat(row.paddingRight) - parseFloat(row.paddingLeft);
+      const height = Math.max(0, Math.ceil(chartFoot - CHART_FOOT - BODY_AIR - body.current.getBoundingClientRect().top));
+      setInset((now) => (now.width === width && now.height === height ? now : { width, height }));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(title.current);
     return () => observer.disconnect();
   }, [charted]);
-  const { width } = riskBodyInset();
-  return { title, body, inset: charted ? { width, height } : undefined };
+  return { title, body, inset: charted ? inset : undefined };
 }
 
 /** Whether the body goes on below what is seen: then its last lines fade out. The body starts at `place` and keeps it. */

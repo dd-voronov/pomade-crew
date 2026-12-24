@@ -23,7 +23,7 @@ import { cardMethods } from "./cardMethods.ts";
 import { cardPresses } from "./cardPresses.ts";
 import { type RunningGroup, STARTED_NEWS } from "./engines.ts";
 import { groupCards } from "./groupCards.ts";
-import { mateMethods } from "./mateMethods.ts";
+import { mateMethods, type MateMethodsOptions } from "./mateMethods.ts";
 import { type OffWay, tellingOffWay } from "./offWay.ts";
 import type { OwnShown } from "./cardShapes.ts";
 import { taskMethods } from "./taskMethods.ts";
@@ -51,6 +51,7 @@ export type CrewScreensOptions = {
   running: () => readonly RunningGroup[];
   /** What the crew of Pomade's terminals left. */
   terminals: Pick<TerminalsCrew, "caller" | "task" | "hasClosed">;
+  endedAt: MateMethodsOptions["endedAt"];
   /** The one account of every group. */
   account: Pick<AccountCardsOptions, "read" | "tryAgain">;
   say: (words: string) => void;
@@ -64,12 +65,13 @@ export type CrewScreens = {
   accountChanged: () => void;
   /** Every group's engine was started, or could not be: what is open is known now. */
   started: () => void;
-  connected: (host: HostClient) => Promise<void>;
+  /** `ready`: Pomade has the tabs of its last run open again. One subscription for all, as only the first is told of what was before it. */
+  connected: (host: HostClient, ready?: () => void) => Promise<void>;
   away: () => void;
   stop: () => void;
 };
 
-export function crewScreens({ workspace, state, git, host, running, terminals, account, say }: CrewScreensOptions): CrewScreens {
+export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, account, say }: CrewScreensOptions): CrewScreens {
   const publish = (event: string, payload: object): void => void host()?.events.publish(event, payload as CardsChanged).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   let isKnown = false;
   const cardsChanged = (change: CardsChanged): void => {
@@ -78,7 +80,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
     void rowCounts.follow();
   };
   const ordinary = ordinaryCards({ workspace, state, git, host, crew: terminals, changed: (change) => cardsChanged(change), say });
-  const cards = groupCards({ running, changed: cardsChanged, say });
+  const cards = groupCards({ running, changed: cardsChanged, accountSpeaks: () => ofAccount.hindrance() !== undefined, say });
   const crewCount = async (): Promise<{ mates: number; crewmates: number }> => {
     const boards = await Promise.all(running().map(({ engine }) => engine.ask("inf:tasks:board", []) as Promise<{ tasks: { status: string; activity: string | null }[] }>));
     return { mates: Math.max(1, boards.length), crewmates: boards.flatMap(({ tasks }) => tasks).filter(({ status, activity }) => status === "active" && activity !== null).length };
@@ -103,6 +105,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
   const accountCardChanged = (): void => {
     // One with no owner is of every list.
     cardsChanged({ cards: [SIGNED_OUT, USED_UP].map((cardId) => ({ cardId, owner: null })) });
+    void cards.look();
     crewChanged();
   };
   let settling: NodeJS.Timeout | undefined;
@@ -123,7 +126,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
   return {
     handlers: {
       ...closedToOthers(cardsAndTasks, [...READS, ...TASK_READS]),
-      ...mateMethods({ running, hindrance: ofAccount.hindrance }),
+      ...mateMethods({ running, hindrance: ofAccount.hindrance, endedAt }),
       ...closedToOthers({ [PROJECT_METHODS.prepare]: refused, [DIRECTION_METHODS.change]: refused, [DIRECTION_METHODS.read]: refused }, []),
     },
     heard(groupId, channel, payload) {
@@ -143,10 +146,11 @@ export function crewScreens({ workspace, state, git, host, running, terminals, a
         void rowCounts.follow();
       });
     },
-    async connected(pomade) {
+    async connected(pomade, ready = () => {}) {
       await pomade.events.subscribe("agentTab.changed", ({ tab }) => ordinary.tabChanged(tab));
       await pomade.events.subscribe("pomade.ready", ({ startId }) => {
         notices.ready(startId);
+        ready();
         ordinary.tryAll();
         void rowCounts.setAll();
       });

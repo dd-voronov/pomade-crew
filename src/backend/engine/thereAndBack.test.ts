@@ -28,11 +28,15 @@ import { taskOfId } from "../taskWaits.ts";
 import { ENDED_NEWS, STARTED_NEWS } from "./engines.ts";
 import { FEE, fakeEngine, PLAN, SHIPPING } from "./engineCards.fixture.ts";
 import { engineFiles } from "./files.ts";
-import { ownMayHave, tellingOffWay } from "./offWay.ts";
+import { endMate } from "../mates/endMate.ts";
+import { mateStates } from "../mates/mateState.ts";
+import { shelf } from "../mates/shelf.ts";
+import { ownHas, tellingOffWay } from "./offWay.ts";
 import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 import { groupHold } from "./restartHolds.ts";
 import { crewScreens } from "./screens.ts";
-import { readSessions, runsOf } from "./sessions.ts";
+import { readSessions, type Runs, runsOf } from "./sessions.ts";
+import { endOwnMates, ownMates } from "./ownMates.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
 
 const GROUP = "g-quiz";
@@ -66,15 +70,16 @@ async function world() {
     return (await handler(params as JsonValue, { from: APP_ID })) as T;
   };
 
-  const run = (sessions: "terminals" | "own"): string => {
+  const run = (sessions: "terminals" | "own"): Runs => {
     writeFileSync(settings, SETTINGS(sessions));
     expect(readSessions(workspace, saying)).toBe(sessions);
-    return runsOf(state, sessions, saying)(startId);
+    return runsOf(state, sessions, saying);
   };
 
   /** What `main.ts` has of that way. */
   const terminals = async () => {
-    const pomadeRun = run("terminals");
+    const runs = run("terminals");
+    const pomadeRun = runs.nameOf(startId);
     const crew = crewOf({ ...at, state }, Date.now, { gatherMs: 20, workLastsMs: 150 });
     const store = crew.cards;
     const agentTabs = () => host.agentTabs;
@@ -82,6 +87,8 @@ async function world() {
     const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed: () => {}, say: saying });
     const notices = cardNotices({ state, index: store.index, files: store.files, host: () => host, source: APP_ID, userData: at.state, say: saying });
     const counts = groupRowCounts({ host: () => host, openCards: () => store.index.list({ state: "open" }).cards, groupOf: crew.cardTasks.groupOf, say: saying });
+    if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say: saying });
+    runs.note();
     crew.steering.pomadeRuns(pomadeRun);
     crew.mates.pomadeRuns(pomadeRun);
     await crew.groups.follow();
@@ -107,7 +114,7 @@ async function world() {
           ...cardService({ store, workspace, agentTabs, delivery, tasks: crew.cardTasks, links: NO_LINKS, changed: () => {}, say: saying }),
           ...taskService({ ...at, ...crew, agentTabs, firstTryMs: 50 }),
         },
-        ownMayHave(workspace),
+        ownHas(workspace),
       ),
     );
     return {
@@ -130,14 +137,21 @@ async function world() {
 
   /** What `own.ts` has of the other, over the stand-in engine. */
   const own = async () => {
-    const pomadeRun = run("own");
+    const runs = run("own");
+    const pomadeRun = runs.nameOf(startId);
+    const states = mateStates(state, saying);
+    const ended = shelf({ state, workspace, host: () => host, nameOf: () => Promise.resolve("Study"), changed: () => {}, say: saying });
+    if (runs.left !== undefined) for (const groupId of states.groups()) endMate({ states, shelf: ended, now: Date.now }, groupId, await host.agentTabs.list());
+    runs.note();
+    const mates = ownMates({ state, shelf: ended, say: saying });
+    await mates.started(GROUP, engine.running.engine.sessions);
     const hold = groupHold({ file: join(workspace, "Apps/pomade-crew/engine", GROUP, ".pomade/data/crew-restart.json"), pomadeRun, say: saying });
     hold.begin(LANES);
     hold.attach({ goOn: () => {}, halt: () => {}, lanes: () => LANES, waiting: () => LANES.filter((lane) => hold.holds(lane)).map((lane) => ({ lane, crashed: false })) });
     engine.running.waiting = hold.waiting;
     engine.running.goOn = hold.goOn;
-    const left = terminalsCrew({ workspace, state, say: saying });
-    const screens = crewScreens({ workspace, state, git: at.git, host: () => host, running: () => [engine.running], terminals: left, account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: saying });
+    const left = terminalsCrew({ workspace, mates: states, ended: ended.ofTab });
+    const screens = crewScreens({ workspace, state, git: at.git, host: () => host, running: () => [engine.running], terminals: left, endedAt: mates.endedAt, account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: saying });
     await screens.connected(host);
     screens.heard(GROUP, STARTED_NEWS, undefined);
     screens.started();
@@ -151,10 +165,12 @@ async function world() {
     return {
       hold,
       left,
+      ended,
       call: caller(screens.handlers),
       /** The files after the engine told of its cards, or began anew. */
       files,
       stop() {
+        ended.stop();
         screens.stop();
         written.heard(GROUP, ENDED_NEWS, undefined);
         written.stop();
@@ -169,7 +185,7 @@ async function world() {
         .filter((entry) => entry.isFile() && !entry.name.includes(other))
         .map((entry) => join(entry.parentPath, entry.name))
         .map((path) => [path.slice(root.length), createHash("sha256").update(readFileSync(path)).digest("hex")]);
-    return Object.fromEntries([...under(workspace, "Apps/pomade-crew/tasks"), ...under(workspace, "Apps/pomade-crew/cards"), ...["answers", "first-mates", "card-agents"].flatMap((folder) => under(state, folder)), ["holds", readFileSync(join(state, "holds.json"), "utf8")]]);
+    return Object.fromEntries([...under(workspace, "Apps/pomade-crew/tasks"), ...under(workspace, "Apps/pomade-crew/cards"), ...["answers", "card-agents"].flatMap((folder) => under(state, folder)), ["holds", readFileSync(join(state, "holds.json"), "utf8")]]);
   };
   const tabOf = (sessionId: string): string => fake.agentTabs.filter((tab) => tab.sessionId === sessionId).at(-1)?.tabId ?? "";
   return { ...at, engine, say, settings, terminals, own, kept, tabOf };
@@ -180,6 +196,10 @@ const idsOf = ({ cards }: CardList): string[] => cards.map(({ cardId }) => cardI
 it("keeps each way's work through a time of the other, and neither shows, answers, sends, counts or wakes the other's", async () => {
   const at = await world();
   const { fake, host, engine } = at;
+  let present: string | undefined = "own-1";
+  engine.answers["inf:conversation:last-turn"] = () => null;
+  engine.running.engine.records = { ...engine.running.engine.records, cards: () => engine.open.map(({ id }) => ({ id })) };
+  engine.running.engine.sessions = { ...engine.running.engine.sessions, mate: { ...engine.running.engine.sessions.mate, present: () => present, fresh: () => Promise.resolve(((present = undefined), true)) } };
   const noticed = (): (string | undefined)[] => fake.notices.map(({ key }) => key).sort();
 
   // Terminals: a first mate and a crewmate at work, a card of the crewmate's, one put off, and an answer on its way.
@@ -213,7 +233,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
 
   // Its own sessions, the crew of the terminals left at work in its tabs.
   let own = await at.own();
-  expect(leftWords(own.left.left(await host.agentTabs.list()))).toEqual([expect.stringContaining('the crewmate of QUIZ-1 "Add a timer" still has its tab'), expect.stringContaining(`the first mate of ${GROUP} still has its tab`)]);
+  expect(leftWords(own.left.left(await host.agentTabs.list()))).toEqual([expect.stringContaining('the crewmate of QUIZ-1 "Add a timer" still has its tab')]);
   await expect.poll(noticed).toEqual([FEE.id, PLAN.id, flour].sort());
   await expect.poll(() => fake.groupRowCounts).toEqual({ [GROUP]: 2 });
   expect(idsOf(await own.call("cards.list"))).toEqual([FEE.id, PLAN.id, flour].sort());
@@ -227,7 +247,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
 
   // What the left agents and any other say with Crew's commands.
   const byMate = { tabId: mateTab, projectId: "quizlab" };
-  for (const [caller, words] of [[byCrewmate, "QUIZ-1, its branch and its cards are kept"], [byMate, "this conversation are kept"]] as const) {
+  for (const [caller, words] of [[byCrewmate, "QUIZ-1, its branch and its cards are kept"], [byMate, "This conversation has ended and is put away"]] as const) {
     expect(await own.call("cards.emit", { caller, params: { title: "Which colour?", id: "colour", body: "<p>Red.</p>" } })).toMatchObject({ status: "refused", refusal: expect.stringContaining(words) as unknown });
     expect(await own.call("cards.close", { caller, params: { id: "clock" } })).toMatchObject({ status: "refused", text: expect.stringContaining(words) as unknown });
     for (const method of ["tasks.report", "tasks.start", "tasks.stop", "tasks.query", "settings.read"]) expect(await own.call(method, { caller, params: {}, task: TASK }), method).toMatchObject({ status: "refused", refusal: expect.stringContaining(words) as unknown });
@@ -236,10 +256,15 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   expect(await own.call("tasks.start", { caller: CALLER, params: {} })).toMatchObject({ status: "refused", refusal: expect.stringContaining("No agent in a terminal steers it") as unknown });
   expect(await own.call("cards.emit", { caller: CALLER, params: { title: "Butter is low", id: "flour", body: "<p>One pack.</p>" } })).toMatchObject({ status: "shown", cardId: flour, revision: 2 });
 
-  // The input box is free, both agents end their turns, and the time of the card that was put off comes.
+  // The first mate's turn is cut and its tab closed; the crewmate's and the Owner's own stay.
+  const others = fake.agentTabs.map(({ tabId }) => tabId).filter((tabId) => tabId !== mateTab);
+  own.ended.ready();
+  await expect.poll(() => fake.agentTabs.map(({ tabId }) => tabId)).toEqual(others);
+  expect(others).toContain(crewmateTab);
+
+  // The input box is free, the crewmate ends its turn, and the time of the card that was put off comes.
   fake.setAgentDraft(crewmateTab, false);
   fake.updateAgentTab(crewmateTab, { state: "idle" });
-  fake.updateAgentTab(mateTab, { state: "idle" });
   await quiet(800);
   expect(fake.sentAgentTexts).toHaveLength(texts);
   expect(at.kept(flour)).toEqual(before);
@@ -257,7 +282,8 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   const since = (): string[] => fake.sentAgentTexts.slice(texts).map(({ text }) => text);
   expect(since().map((text) => /the user chose "(\w+)"/.exec(text)?.[1]).sort()).toEqual(["Later", "Wait"]);
   expect(await old.call("tasks.read", { task: TASK })).toMatchObject({ status: "ok", held: { state: "cut-off" } });
-  expect(await old.crew.mates.read(GROUP)).toMatchObject({ cutOff: true } satisfies Partial<MateAnswer>);
+  // A new first mate, which nobody has begun yet; that of the other way has ended.
+  expect(await old.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] } satisfies MateAnswer);
   await old.told();
   expect(idsOf(await old.call("cards.list", { state: "open" }))).toEqual([clock, later, flour].sort());
   expect(noticed()).toEqual([clock, later, flour].sort());
@@ -269,6 +295,8 @@ it("keeps each way's work through a time of the other, and neither shows, answer
 
   // And there again: its first mate waits for the Owner, and the crewmate is paused as it was.
   own = await at.own();
+  expect(present).toBeUndefined();
+  expect(await own.call("mates.read", { groupId: GROUP })).toEqual({ doing: "starts with your first message", own: true, exchange: [] });
   expect(own.hold.waiting().map(({ lane }) => lane)).toEqual(LANES);
   expect(LANES.map((lane) => own.hold.heldAs?.(lane))).toEqual([undefined, "paused"]);
   expect(idsOf(await own.call("cards.list", { groupId: GROUP }))).toEqual([FEE.id, PLAN.id].sort());

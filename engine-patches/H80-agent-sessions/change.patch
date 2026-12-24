@@ -1,8 +1,21 @@
+diff --git a/src/core/decisions/startCorrections.ts b/src/core/decisions/startCorrections.ts
+index d1ed97ce207a9b816072200dc92a4d752cabb5d7..52debd07a9cbf31ed503af571984be3812aa2ed8 100644
+--- a/src/core/decisions/startCorrections.ts
++++ b/src/core/decisions/startCorrections.ts
+@@ -105,7 +105,7 @@ export function startCorrections(options: {
+           ...(ask.hintTaskId ? { taskId: ask.hintTaskId } : {}),
+         },
+         text,
+-        tasks.capture.originalTurnsBefore(ask.id),
++        tasks.capture.originalTurnsBefore(ask.id, settings.getFirstmateFreshSince()),
+       ),
+     ),
+     inbox.onEnqueue((row) => {
 diff --git a/src/core/orchestrator/firstmateAgent.lane.test.ts b/src/core/orchestrator/firstmateAgent.lane.test.ts
-index e4230e168cb7696b6de983d8401ad9c1f225556c..30f60b755a3f025bee7779ab0f102134f78fd64f 100644
+index e4230e168cb7696b6de983d8401ad9c1f225556c..8c9b505376959335fea4b8ab50c336f5795f2d07 100644
 --- a/src/core/orchestrator/firstmateAgent.lane.test.ts
 +++ b/src/core/orchestrator/firstmateAgent.lane.test.ts
-@@ -699,6 +699,24 @@ describe("FirstmateAgent", () => {
+@@ -699,6 +699,25 @@ describe("FirstmateAgent", () => {
      expect(readFileSync(join(paths.firstmateHomeDir, "keep.txt"), "utf8")).toBe("stay\n");
    });
  
@@ -20,6 +33,7 @@ index e4230e168cb7696b6de983d8401ad9c1f225556c..30f60b755a3f025bee7779ab0f102134
 +    expect(await agent.startFresh()).toBe(true);
 +    expect(session.dispose).toHaveBeenCalled();
 +    expect(settings.getFirstmateClaudeSession()).toBeNull();
++    expect(settings.getFirstmateFreshSince()).toBeGreaterThan(0);
 +    expect(readFileSync(transcript, "utf8")).toBe("{}\n");
 +    expect(new InboxStore(db).allFor(FIRSTMATE_RECIPIENT)).toHaveLength(1);
 +  });
@@ -49,7 +63,7 @@ index ca4099e8fa6389d268e55f9e4714dcad021a91f7..933a6fa532d3980cca63a46f55e0436d
    async reset(): Promise<void> {
      this.lane.clearCoalesceTimer();
 diff --git a/src/core/orchestrator/firstmateSeat.ts b/src/core/orchestrator/firstmateSeat.ts
-index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7df884d38 100644
+index a48b38e220867d2901373c05c159063accb63564..ca49a5cd2ff332398bbc7f9c93855082a9c42623 100644
 --- a/src/core/orchestrator/firstmateSeat.ts
 +++ b/src/core/orchestrator/firstmateSeat.ts
 @@ -261,10 +261,10 @@ export class FirstmateSeat {
@@ -66,7 +80,7 @@ index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7
      const session = this.session;
      this.detach();
      this.creating = undefined;
-@@ -276,11 +276,15 @@ export class FirstmateSeat {
+@@ -276,11 +276,16 @@ export class FirstmateSeat {
      this.options.settings.setFirstmateAntigravitySession(null);
      // The turns the digest carries across belong to the sessions just forgotten.
      this.options.settings.setFirstmateSeatDigest([]);
@@ -74,6 +88,7 @@ index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7
 -    // last write, then remove every Firstmate transcript directory. The
 -    // supervision session retired with S7c; a leftover transcripts dir still goes.
 -    // The client's own copies under ~/.claude/projects stay.
++    this.options.settings.setFirstmateFreshSince(Date.now());
 +    // The Claude seat copies its transcript as the client exits: wait for that last write.
      await session?.closed().catch(() => {});
 +  }
@@ -86,6 +101,91 @@ index a48b38e220867d2901373c05c159063accb63564..8881785bddb4bb48347c7fb6ca5289e7
      await Promise.all([
        rm(this.options.paths.firstmateSessionsDir, { recursive: true, force: true }),
        rm(this.options.paths.firstmateClaudeDir, { recursive: true, force: true }),
+diff --git a/src/core/storage/askStore.ts b/src/core/storage/askStore.ts
+index 25310480cbf97e86dc339c887619b333f3fcbd37..c0e64b38573d95d19f5546327fe9b759767274f3 100644
+--- a/src/core/storage/askStore.ts
++++ b/src/core/storage/askStore.ts
+@@ -286,13 +286,15 @@ export class AskStore {
+     return () => this.captainListeners.delete(listener);
+   }
+ 
++  /** Newest first, and none sent before `since`: the conversation it was in has ended. */
+   *originalTurnsBefore(
+     id: string,
++    since = 0,
+   ): Generator<{ text: string | undefined; reply: string | undefined }> {
+     const rows = this.db
+       .prepare(`SELECT captain_text, reply FROM captain_asks
+-      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) ORDER BY rowid DESC`)
+-      .iterate(id) as Iterable<{ captain_text: string | null; reply: string | null }>;
++      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) AND at >= ? ORDER BY rowid DESC`)
++      .iterate(id, since) as Iterable<{ captain_text: string | null; reply: string | null }>;
+     for (const row of rows) {
+       const reply = replyOf(row.reply);
+       yield { text: row.captain_text ?? undefined, reply: reply?.words ?? reply?.text };
+diff --git a/src/core/storage/settingsStore.ts b/src/core/storage/settingsStore.ts
+index fd518c55ddf2ed4f6af52f0cf3f8f4758447ba5c..48b949f83e14e82138546280a6ee3cb9275ec8a0 100644
+--- a/src/core/storage/settingsStore.ts
++++ b/src/core/storage/settingsStore.ts
+@@ -1531,6 +1531,19 @@ export class SettingsStore {
+     this.set("firstmate-seat-digest", entries);
+   }
+ 
++  /**
++   * When the Firstmate was last told to begin a new conversation: what was
++   * said before it belongs to an ended one. 0 when it never was.
++   */
++  getFirstmateFreshSince(): number {
++    const value = this.get("firstmate-fresh-since");
++    return typeof value === "number" ? value : 0;
++  }
++
++  setFirstmateFreshSince(at: number): void {
++    this.set("firstmate-fresh-since", at);
++  }
++
+   /** The supervision session's rolling session file (design B). */
+   getSupervisionSessionFile(): string | null {
+     const value = this.get("supervision-session-file");
+diff --git a/src/core/tasks/taskCapture.ts b/src/core/tasks/taskCapture.ts
+index 1f21b97c9c358c3081d641d3c5d2ba2f58dc94c3..ff56c7deb542764941a4c7016514bce106e2e37b 100644
+--- a/src/core/tasks/taskCapture.ts
++++ b/src/core/tasks/taskCapture.ts
+@@ -787,8 +787,8 @@ export class TaskCapture {
+     return this.writer.asks.onCaptainInput(listener);
+   }
+ 
+-  originalTurnsBefore(id: string) {
+-    return this.writer.asks.originalTurnsBefore(id);
++  originalTurnsBefore(id: string, since?: number) {
++    return this.writer.asks.originalTurnsBefore(id, since);
+   }
+ 
+   /** The private original caption, including known empty captions; no history inference. */
+diff --git a/src/core/tasks/taskService.capture.test.ts b/src/core/tasks/taskService.capture.test.ts
+index f58baa3bd3e76cc4940aada46e06adb6eed22be3..2eccc2aefc7f57a50ca84a0c03a549eea5132e3c 100644
+--- a/src/core/tasks/taskService.capture.test.ts
++++ b/src/core/tasks/taskService.capture.test.ts
+@@ -50,6 +50,19 @@ describe("TaskService capture", () => {
+     expect(tasks.capture.asksAbove("t1").map((ask) => ask.id)).toEqual(["askC", "askB", "askA"]);
+   });
+ 
++  it("reads no message from before a fresh start as what was said before this one", () => {
++    const { tasks, tick } = setup();
++    for (const id of ["ended", "goes-on", "now"]) {
++      tasks.capture.openAsk({ id, text: id, captainText: id });
++      tick();
++    }
++    const fresh = tasks.capture.getAsk("goes-on")?.at;
++    const before = (since?: number) =>
++      [...tasks.capture.originalTurnsBefore("now", since)].map(({ text }) => text);
++    expect(before()).toEqual(["goes-on", "ended"]);
++    expect(before(fresh)).toEqual(["goes-on"]);
++  });
++
+   it("opens an ask, attaches it once per task with an ask event, and closes it", () => {
+     const { tasks, tick } = setup();
+     seedTask(tasks, { id: "t1", title: "Add pagination", status: "running" });
 diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..224f6d8e7fa0395cd8ac7f9f830ecf0b8206fec3
@@ -415,10 +515,10 @@ index 0000000000000000000000000000000000000000..eed20c71eced28694dfeaba40f48209f
 +  };
 +}
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
-index c4d8869264e389629699024a7711478da88af1ad..5aeb00690140482d7de1c541b35af24f1165aa01 100644
+index 7f47993b177216d849c54ed93e7d52ae03a9daf5..ba57a89e8b263ed1c70b2d86c81478965fe5a6ec 100644
 --- a/src/crewHost/entry.ts
 +++ b/src/crewHost/entry.ts
-@@ -4,6 +4,7 @@ import { type Core, startCore } from "@core/index";
+@@ -6,6 +6,7 @@ import { type Core, startCore } from "@core/index";
  import { OwnCore } from "@core/ownCore";
  import { onStage } from "@shared/cards";
  import type { StartEngine } from "../../../src/engine/contract";
@@ -426,7 +526,7 @@ index c4d8869264e389629699024a7711478da88af1ad..5aeb00690140482d7de1c541b35af24f
  import { tellAtWork } from "./atWork";
  import { closedCards } from "./closedCards";
  import { firstStart } from "./firstStart";
-@@ -91,6 +92,7 @@ export const startEngine: StartEngine = async ({
+@@ -108,6 +109,7 @@ export const startEngine: StartEngine = async ({
    const unlook = events.subscribe((channel) => {
      if (channel === "inf:models:changed") own.run(() => choice?.look());
    });
@@ -434,7 +534,7 @@ index c4d8869264e389629699024a7711478da88af1ad..5aeb00690140482d7de1c541b35af24f
    const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
    const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
    return {
-@@ -101,6 +103,18 @@ export const startEngine: StartEngine = async ({
+@@ -118,6 +120,18 @@ export const startEngine: StartEngine = async ({
            .length,
          openCards: services.supervisor.cards.snapshot().filter(onStage).length,
        })),

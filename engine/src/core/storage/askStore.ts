@@ -286,13 +286,15 @@ export class AskStore {
     return () => this.captainListeners.delete(listener);
   }
 
+  /** Newest first, and none sent before `since`: the conversation it was in has ended. */
   *originalTurnsBefore(
     id: string,
+    since = 0,
   ): Generator<{ text: string | undefined; reply: string | undefined }> {
     const rows = this.db
       .prepare(`SELECT captain_text, reply FROM captain_asks
-      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) ORDER BY rowid DESC`)
-      .iterate(id) as Iterable<{ captain_text: string | null; reply: string | null }>;
+      WHERE rowid < (SELECT rowid FROM captain_asks WHERE id = ?) AND at >= ? ORDER BY rowid DESC`)
+      .iterate(id, since) as Iterable<{ captain_text: string | null; reply: string | null }>;
     for (const row of rows) {
       const reply = replyOf(row.reply);
       yield { text: row.captain_text ?? undefined, reply: reply?.words ?? reply?.text };

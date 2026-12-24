@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HostError } from "pomade-kit/sdk";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { FIRSTMATE_SUMMARY_INSTRUCTIONS } from "../../process/ported/core/prompts/firstmateSummary.ts";
 import { tempFolder } from "../tasks.fixture.ts";
@@ -36,169 +35,95 @@ async function idleMate(options: Parameters<typeof mateWorld>[0]) {
   return Object.assign(at, {
     old,
     /** What its agent's hook tells Crew. */
-    fold: async (moment: "before" | "after" | "done", summary?: string, from = caller) => at.crew.mates.fold(from, await at.host.agentTabs.list(), moment, summary),
-    doing: async () => (await at.crew.mates.read(GROUP)).doing,
-    summaryFile: join(at.state, "first-mates", GROUP, "summary.md"),
+    fold: async (moment: "before" | "after" | "done", from = caller) => at.crew.mates.fold(from, await at.host.agentTabs.list(), moment),
   });
 }
 
 describe("Start fresh", () => {
-  it("writes nothing more once Crew stops while the old conversation is put away", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    const file = join(at.state, "first-mates", `${GROUP}.json`);
-    let atStop: string | undefined;
-    vi.spyOn(at.host.agentTabs, "close").mockImplementation(() => {
-      at.crew.stop();
-      atStop = readFileSync(file, "utf8");
-      return Promise.resolve({ closed: true });
+  it("ends the conversation at once, and the next message begins another that has nothing of it", async () => {
+    const summed: string[] = [];
+    const at = await idleMate({
+      sessions: claudes(),
+      summarize: (file) => {
+        summed.push(file);
+        return Promise.resolve({ ok: true, summary: { text: SUMMARY, costUsd: 0.25 } });
+      },
     });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toEqual(["/compact"]);
-    await at.fold("done", SUMMARY);
-    await expect.poll(() => atStop).toBeDefined();
-    await quiet(50);
-    expect(JSON.parse(atStop ?? "{}")).toMatchObject({ ended: [{ sessionId: "m-1", tabId: at.old }] });
-    expect(readFileSync(file, "utf8")).toBe(atStop);
-  });
-
-  it("has the conversation fold, and opens the next one with that summary and what came meanwhile", async () => {
-    const at = await idleMate({ sessions: claudes() });
     expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "done" });
-    await expect.poll(at.sent).toEqual(["/compact"]);
-    at.fake.updateAgentTab(at.old, { state: "working" });
-    expect(await at.doing()).toBe("writing a summary for a new conversation");
-    expect(await at.crew.mates.startFresh(GROUP)).toMatchObject({ status: "refused" });
-
-    // Neither goes to the conversation that ends.
-    at.crew.mates.news(GROUP, "QUIZ-1 is ready.", { wakes: true });
-    await at.crew.mates.send(GROUP, "Is it in?");
-    await quiet(GATHER_MS + 200);
-    expect(at.sent()).toEqual(["/compact"]);
-    expect((await at.crew.mates.read(GROUP)).exchange.at(-1)?.waits).toBe("It goes to the new conversation, once the first mate has written its summary.");
-
-    at.idle();
-    expect(await at.fold("done", SUMMARY)).toBe("");
-    await expect.poll(at.prompts).toHaveLength(2);
-    const [, prompt = ""] = at.prompts();
-    expect(prompt).toMatch(/^You are the first mate of the group "Study"[\s\S]*\[fm-op\] summary\n[\s\S]*We release only on Thursdays\.[\s\S]*project_scopes[\s\S]*\[fm-op\] news\n\nQUIZ-1 is ready\.[\s\S]*Is it in\?$/);
-    expect(at.mateTab()).not.toBe(at.old);
+    expect(await at.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] });
     await expect.poll(() => at.fake.agentTabs.some(({ tabId }) => tabId === at.old)).toBe(false);
 
-    // The crew's reports reach the new one, once.
-    at.fake.updateAgentTab(at.mateTab(), { sessionId: "m-2", state: "idle" }, "first");
-    await expect.poll(() => at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-2");
-    at.crew.mates.news(GROUP, "QUIZ-2 is ready.", { wakes: true });
-    await expect.poll(at.sent, { timeout: 5000 }).toHaveLength(2);
-    expect(at.fake.sentAgentTexts.at(-1)?.tabId).toBe(at.mateTab());
-    expect(at.sent()[1]).toContain("QUIZ-2 is ready.");
-    expect(at.sent()[1]).not.toMatch(/fm-op\] summary|QUIZ-1 is ready/);
-
-    // And the old one stays to read.
-    await expect.poll(() => at.crew.mates.past(GROUP)).toHaveLength(1);
+    // Put away with its summary, by a run that is neither first mate's.
+    await expect.poll(() => summed).toHaveLength(1);
     const [past] = at.crew.mates.past(GROUP);
     expect(past).toMatchObject({ about: "We release only on Thursdays.", startedAt: Date.UTC(2026, 11, 20, 9), endedAt: Date.UTC(2026, 11, 20, 9, 1) });
-    const text = readFileSync(join(at.workspace, past?.path ?? ""), "utf8");
-    expect(text).toMatch(/\*\*You\*\* · 2026-12-20 [\d:]+\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\* [^\n]+\n\nNoted: Thursdays\./);
-    expect(text).toContain(SUMMARY);
-    expect(text).not.toMatch(/project_scopes|Hm\./);
-  });
+    const text = (): string => readFileSync(join(at.workspace, past?.path ?? ""), "utf8");
+    await expect.poll(text).toContain(SUMMARY);
+    expect(text()).toMatch(/summary_cost_usd: 0\.25[\s\S]*\*\*You\*\* · 2026-12-20 [\d:]+\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\* [^\n]+\n\nNoted: Thursdays\./);
+    expect(text()).not.toMatch(/project_scopes|Hm\./);
 
-  it("asks an agent that is not Claude Code in words, and waits for its file and the end of its turn", async () => {
-    const at = await idleMate({ sessions: { "m-1": { provider: "codex", transcript: "/nowhere" } } });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    expect(at.sent()[0]).toContain(at.summaryFile);
-    expect(at.sent()[0]).toContain(FIRSTMATE_SUMMARY_INSTRUCTIONS);
-    at.fake.updateAgentTab(at.old, { state: "working" });
-    writeFileSync(at.summaryFile, SUMMARY);
-    await quiet();
+    // News alone begins nothing.
+    at.crew.mates.news(GROUP, "QUIZ-1 is ready.", { wakes: true });
+    await quiet(GATHER_MS + 200);
     expect(at.prompts()).toHaveLength(1);
-    at.idle();
+    expect(at.sent()).toEqual([]);
+    at.later(1000);
+    await at.crew.mates.send(GROUP, "Is it in?");
     await expect.poll(at.prompts).toHaveLength(2);
-    expect(at.prompts()[1]).toContain("We release only on Thursdays.");
+    const [, prompt = ""] = at.prompts();
+    expect(prompt).toMatch(/^You are the first mate of the group "Study"[\s\S]*project_scopes[\s\S]*\[fm-op\] news\n\nQUIZ-1 is ready\.[\s\S]*Is it in\?$/);
+    expect(prompt).not.toMatch(/Thursdays|summary|rulings/i);
+    expect(at.mateTab()).not.toBe(at.old);
+    at.fake.updateAgentTab(at.mateTab(), { sessionId: "m-2", state: "idle" }, "first");
+    await expect.poll(() => at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-2");
+    expect((await at.crew.mates.read(GROUP)).exchange.map(({ text }) => text)).toEqual(["Is it in?"]);
   });
 
-  it("asks in words when a fold gives no summary, then leaves the conversation as it was and gives it what waited", async () => {
-    const at = await idleMate({ sessions: claudes(), restMs: 150 });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(2);
-    await at.crew.mates.send(GROUP, "Still there?");
-    await expect.poll(at.sent).toHaveLength(3);
-    expect(at.sent()[2]).toMatch(/Still there\?$/);
-    expect(at.fake.sentAgentTexts.at(-1)?.tabId).toBe(at.old);
-    expect(at.prompts()).toHaveLength(1);
-    expect(await at.doing()).toMatch(/^idle/);
-  });
-
-  it("keeps the conversation when no new session can be opened, and says so", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    vi.spyOn(at.host.agentTabs, "launch").mockRejectedValueOnce(new HostError("io-error", "No room."));
-    await at.fold("done", SUMMARY);
-    await expect.poll(at.doing).toContain("did not start fresh: Pomade did not open its session: No room.");
-    expect(at.crew.mates.agentOf(GROUP)?.tabId).toBe(at.old);
-    await at.crew.mates.send(GROUP, "Go on.");
-    await expect.poll(at.sent).toHaveLength(2);
-    expect(await at.doing()).toBe("idle");
-  });
-
-  it("opens an ended session again to have its summary", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    at.fake.closeAgentTab(at.old);
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toEqual(["/compact"]);
-    expect(at.fake.openedAgentTabs[1]).toMatchObject({ groupId: GROUP, sessionId: "m-1" });
-  });
-
-  it("goes on after a restart of Crew, and after one of Pomade once the Owner has acted", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    await at.crew.mates.send(GROUP, "Keep this.");
-    at.crew.stop();
-    let crew = await at.open("run-1");
-    await quiet();
-    expect(at.sent()).toHaveLength(1);
-    crew.stop();
-    crew = await at.open("run-2");
-    await quiet();
-    expect(at.sent()).toHaveLength(1);
-    expect((await crew.mates.read(GROUP)).doing).toContain("starts fresh with your next message");
-    crew.ownerActed(GROUP);
-    await expect.poll(at.sent).toEqual(["/compact", "/compact"]);
-    await at.fold("done", SUMMARY);
-    await expect.poll(at.prompts).toHaveLength(2);
-    expect(at.prompts()[1]).toMatch(/Keep this\.$/);
-  });
-
-  it("gives the new conversation its summary again when Pomade did not hand the first text over", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    await at.fold("done", SUMMARY);
-    await expect.poll(() => at.crew.mates.agentOf(GROUP)?.tabId).not.toBe(at.old);
-    at.crew.mates.promptDropped(at.mateTab());
-    await at.crew.mates.send(GROUP, "Hello");
-    await expect.poll(at.sent).toHaveLength(2);
-    expect(at.sent()[1]).toMatch(/^You are the first mate[\s\S]*\[fm-op\] summary[\s\S]*Hello$/);
-  });
-
-  it("names a file for a summary too long for one text", async () => {
-    const at = await idleMate({ sessions: claudes() });
-    await at.crew.mates.startFresh(GROUP);
-    await expect.poll(at.sent).toHaveLength(1);
-    await at.fold("done", `${"An ask of theirs. ".repeat(1100)}BLUE HERON`);
-    await expect.poll(at.prompts).toHaveLength(2);
-    const file = /\[fm-op\] summary\nThis part is too long to send\. Read it whole before you go on: (.+)/.exec(at.prompts()[1] ?? "")?.[1] ?? "";
-    expect(readFileSync(file, "utf8")).toContain("BLUE HERON");
-  });
-
-  it("refuses with no conversation yet", async () => {
+  it("refuses in the middle of a turn, and with no conversation yet", async () => {
     const at = await mateWorld();
     expect(await at.crew.mates.startFresh(GROUP)).toMatchObject({ status: "refused" });
     expect(await at.crew.mates.startFresh("g-gone")).toMatchObject({ status: "refused" });
     expect(at.fake.openedAgentTabs).toEqual([]);
+    await at.begin();
+    for (const state of ["working", "needs-you"] as const) {
+      at.fake.updateAgentTab(at.mateTab(), { state });
+      expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "refused", reason: "The first mate is in the middle of a turn. Try again when it is done." });
+    }
+    expect(at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-1");
+  });
+
+  it("puts away one whose tab is closed already", async () => {
+    const at = await idleMate({ sessions: claudes() });
+    at.fake.closeAgentTab(at.old);
+    expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "done" });
+    await expect.poll(() => at.crew.mates.past(GROUP)).toHaveLength(1);
+    expect(at.fake.openedAgentTabs).toHaveLength(1);
+  });
+
+  it("keeps the tab while its input box holds words, and closes it once it is free", async () => {
+    const at = await idleMate({ sessions: claudes() });
+    at.fake.setAgentDraft(at.old, true);
+    await at.crew.mates.startFresh(GROUP);
+    await expect.poll(() => at.crew.mates.past(GROUP)).toHaveLength(1);
+    expect(at.fake.agentTabs.some(({ tabId }) => tabId === at.old)).toBe(true);
+    at.fake.setAgentDraft(at.old, false);
+    at.fake.updateAgentTab(at.old, { state: "working" });
+    at.idle();
+    await expect.poll(() => at.fake.agentTabs.some(({ tabId }) => tabId === at.old)).toBe(false);
+  });
+
+  it("is made again at the next start when Crew stopped right after the conversation was put on the shelf", async () => {
+    const at = await idleMate({ sessions: claudes() });
+    const file = join(at.state, "first-mates", `${GROUP}.json`);
+    const before = readFileSync(file, "utf8");
+    await at.crew.mates.startFresh(GROUP);
+    at.crew.stop();
+    writeFileSync(file, before);
+    const crew = await at.open("run-1");
+    expect(crew.mates.agentOf(GROUP)).toBeUndefined();
+    await expect.poll(() => crew.mates.past(GROUP)).toHaveLength(1);
+    await crew.mates.send(GROUP, "Hello");
+    await expect.poll(at.prompts).toHaveLength(2);
   });
 });
 
@@ -210,17 +135,16 @@ describe("a fold of the first mate's conversation", () => {
     const after = await at.fold("after");
     expect(after).toContain("Prices are whole cents.");
     expect(after).toMatch(/read your instructions whole/);
-    await at.fold("done", SUMMARY);
+    await at.fold("done");
     await at.crew.mates.send(GROUP, "Go on.");
     await expect.poll(at.sent).toHaveLength(1);
     expect(at.sent()[0]).toMatch(/project_scopes[\s\S]*Go on\.$/);
-    expect(at.sent()[0]).not.toContain("[fm-op] summary");
     expect(at.prompts()).toHaveLength(1);
   });
 
   it("gives nothing to a session that is not the group's first mate", async () => {
     const at = await idleMate({ sessions: claudes() });
-    for (const moment of ["before", "after", "done"] as const) expect(await at.fold(moment, SUMMARY, { tabId: "tab-1", projectId: "quizlab" })).toBe("");
+    for (const moment of ["before", "after", "done"] as const) expect(await at.fold(moment, { tabId: "tab-1", projectId: "quizlab" })).toBe("");
   });
 
   it("keeps a conversation the Owner cleared", async () => {

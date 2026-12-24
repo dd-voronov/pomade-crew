@@ -9,14 +9,12 @@
 //
 // One that was at work when Pomade quit is cut off: Continue all sends it on, and whichever turn is its next says so.
 //
-// On Start fresh the conversation writes a summary and another one begins with it (`T-033`). An agent of Claude Code's
-// folds, on Crew's words for the summary, and says so by `pomade-crew-fold`; another agent, or one whose fold gave none,
-// is asked in words. What comes meanwhile waits for the new conversation, and only once that is open does the old one's
-// tab close. With no summary, or no new session, the old one simply goes on.
+// On Start fresh the conversation ends there and then (`endMate.ts`) and is put away with a summary nobody waits for
+// (`shelf.ts`). The Owner's next message begins another one, which gets nothing of it.
 //
 // Pomade gives no text of a turn, so a first mate's last words are asked of the Agents app once its turn has ended.
 
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { AGENT_PROMPT_MAX, type AgentTabChangedPayload, type AgentTabExitedPayload, type AgentTabInfo, type AgentTabsLaunchParams } from "pomade-kit/protocol";
@@ -24,9 +22,9 @@ import { type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Caller, CardDelivery, DeliveryWait } from "../../cards/api.ts";
 import type { FoldMoment, MateAnswer, MateLine, MateSend, PastConversation } from "../../mates/api.ts";
-import { afterFold, askSummary, beforeFold } from "../../mates/foldTexts.ts";
+import { afterFold, beforeFold } from "../../mates/foldTexts.ts";
 import { beginLine, cutOffText, mateGuides, mateInstructions, partTexts } from "../../mates/texts.ts";
-import { type Doing, doingWords, FRESH_WAITS, MATE_REFUSALS, MATE_WAIT_WORDS, NOT_SENT_ON } from "../../mates/words.ts";
+import { doingWords, MATE_REFUSALS, MATE_WAIT_WORDS, NOT_SENT_ON } from "../../mates/words.ts";
 import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
 import { DEFAULT_LEVEL } from "../../tasks/models.ts";
 import { AGENTS_APP } from "../../tasks/projectRoster.ts";
@@ -38,18 +36,22 @@ import { mateTitle, nameTab } from "../tabNames.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { lastingWork } from "../lastingWork.ts";
 import { changesSince, type Sections, type View } from "./contextView.ts";
-import { conversations, readTranscript } from "./conversations.ts";
+import { conversations } from "./conversations.ts";
+import { endMate } from "./endMate.ts";
 import { putFoldSettings } from "./foldSettings.ts";
-import { type Ended, type Item, type MateSession, type MateState, mateStates, ownersMessages, type OwnersMessages } from "./mateState.ts";
+import { type Item, type MateSession, type MateState, mateStates, ownersMessages, type OwnersMessages } from "./mateState.ts";
+import type { Shelf } from "./shelf.ts";
 
 /** What of the facts goes with a turn: `saved` when it is not as the conversation read it last, `turn` with this one alone. */
 export type MateFacts = { saved: Sections; turn: Record<string, unknown> };
 
-export type MateHost = Pick<HostClient, "state" | "apps"> & { agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "resume" | "sendText" | "setTitle" | "close"> };
+export type MateHost = Pick<HostClient, "state" | "apps"> & { agentTabs: Pick<HostClient["agentTabs"], "list" | "launch" | "resume" | "sendText" | "setTitle"> };
 
 export type MatesOptions = {
   /** The app's machine-local state. */
   state: string;
+  /** Takes the conversations that ended. */
+  shelf: Shelf;
   /** The workspace's folder, with no symlink in it. */
   workspace: string;
   /** Pomade; undefined while it is away. */
@@ -71,8 +73,6 @@ export type MatesOptions = {
   /** How long after a try that failed the next one is, and after a session that could not be opened. */
   retryMs?: number;
   reopenMs?: number;
-  /** How long an agent that was asked for a summary rests without one before Crew takes it that none comes. */
-  restMs?: number;
   /** The pauses before each look for the last words of a turn that ended. */
   replyMs?: readonly number[];
   /** How long Continue all waits for the first try to send one on. */
@@ -89,7 +89,7 @@ export type Mates = {
   startFresh(groupId: string): Promise<MateSend>;
   past(groupId: string): PastConversation[];
   /** A conversation folds in the caller's tab; what it is given to read, blank when it is no first mate's. */
-  fold(caller: Caller, tabs: readonly AgentTabInfo[], moment: FoldMoment, summary: string | undefined): Promise<string>;
+  fold(caller: Caller, tabs: readonly AgentTabInfo[], moment: FoldMoment): Promise<string>;
   /**
    * The Owner's answer on a card of the first mate's; the id is the card's place. `acted` is false for one they gave in
    * an earlier run: it waits until they act in the group.
@@ -129,10 +129,6 @@ const MATE_MODE = "full-autonomy";
 /** Leaves room in one text of Pomade's for the heads of a turn. */
 const MESSAGE_MAX = 12_000;
 const LAST_MESSAGE = "sessions.lastMessage";
-const SESSION = "sessions.get";
-/** Claude Code's own command. */
-const FOLD_NOW = "/compact";
-const NO_SUMMARY = "it wrote no summary.";
 
 /** Why what waits has not gone, for the Owner. */
 type Wait = { why: DeliveryWait; words: string };
@@ -147,15 +143,8 @@ type Live = {
   gathering?: NodeJS.Timeout;
   retry?: NodeJS.Timeout;
   reply?: NodeJS.Timeout;
-  /** Runs while an agent asked for a summary rests without one; `rested` once it has for long. */
-  rest?: NodeJS.Timeout | undefined;
-  rested?: boolean;
-  /** Why the last Start fresh came to nothing. */
-  notFresh?: string;
   /** How often its conversation folded. */
   folds?: number;
-  puttingAway?: boolean;
-  putAway?: NodeJS.Timeout;
 };
 
 const waitFor = (why: DeliveryWait, words = MATE_WAIT_WORDS[why]): Wait => ({ why, words });
@@ -163,15 +152,13 @@ const wanted = ({ tabId, sessionId }: MateSession): WantedAgent => ({ tabId, ses
 const isOwners = ({ kind }: Item): boolean => kind !== "news";
 const wakes = (item: Item): boolean => item.kind === "news" && item.wakes;
 
-export function mates({ state, workspace, host, nameOf, factsOf, changed, left = () => {}, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, restMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000, workLastsMs }: MatesOptions): Mates {
+export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed, left = () => {}, answerChanged = () => {}, say, now = Date.now, gatherMs = 3000, retryMs = 10_000, reopenMs = 60_000, replyMs = [0, 1000, 2000, 4000, 8000], firstTryMs = 5000, workLastsMs }: MatesOptions): Mates {
   const states = mateStates(state, say);
   const messages = ownersMessages(workspace);
   const past = conversations(workspace);
   const live = new Map<string, Live>();
   let run: string | undefined;
   let stopped = false;
-  /** For after an await, where the compiler takes an earlier look at `stopped` to hold still. */
-  const hasStopped = (): boolean => stopped;
 
   const liveOf = (groupId: string): Live => {
     const known = live.get(groupId) ?? { again: false };
@@ -221,8 +208,8 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
 
   /** The items as one turn of the conversation, behind its facts; `view` is what it has read then. */
   const turnOf = async (groupId: string, name: string, items: readonly Item[]): Promise<{ text: string; view: View; at: number }> => {
-    const { session, view: before, readAt, fresh, summary, cutOff } = states.read(groupId);
-    const begun = session?.begun === true && !fresh?.ready;
+    const { session, view: before, readAt, cutOff } = states.read(groupId);
+    const begun = session?.begun === true;
     const at = now();
     const { saved, turn } = await factsOf(groupId, begun ? readAt : undefined);
     const { told, view } = changesSince(begun ? before : undefined, saved);
@@ -231,13 +218,12 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     const news = [...cut, ...items.flatMap((item) => (item.kind === "news" ? [item.text] : []))];
     const parts = {
       begin: begun ? "" : beginLine(name, putInstructions()),
-      summary: begun || summary === undefined ? "" : partTexts.summary(summary),
       context: partTexts.context({ ...told, ...turn }),
       news: news.length > 0 ? partTexts.news(news) : "",
     };
     const owners = items.flatMap((item) => (item.kind === "message" ? [partTexts.message(item.id, item.text)] : item.kind === "answer" ? [partTexts.answer(item.text)] : []));
-    const whole = (): string => [parts.begin, parts.summary, parts.context, parts.news, ...owners].filter((part) => part !== "").join("\n\n");
-    for (const head of (["context", "news", "summary"] as ("context" | "news" | "summary")[]).sort((a, b) => parts[b].length - parts[a].length)) {
+    const whole = (): string => [parts.begin, parts.context, parts.news, ...owners].filter((part) => part !== "").join("\n\n");
+    for (const head of (["context", "news"] as ("context" | "news")[]).sort((a, b) => parts[b].length - parts[a].length)) {
       if (whole().length <= AGENT_PROMPT_MAX || parts[head] === "") continue;
       const file = join(state, "first-mates", groupId, `${head}-${at}.md`);
       mkdirSync(dirname(file), { recursive: true });
@@ -282,146 +268,8 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     }
   };
 
-  /** Writes the ended conversations down and closes the tabs they left. What does not work now is tried again. */
-  const putAway = async (groupId: string): Promise<void> => {
-    const known = liveOf(groupId);
-    if (known.puttingAway) return;
-    known.puttingAway = true;
-    clearTimeout(known.putAway);
-    for (const each of states.read(groupId).ended ?? []) {
-      const pomade = host();
-      const name = pomade && (await nameOf(groupId).catch(() => undefined));
-      if (!pomade || name === undefined || stopped) break;
-      const kept = each.kept === true || (await writeDown(pomade, groupId, name, each));
-      const closed = each.tabId === undefined || (await closeLeft(pomade, each.tabId));
-      if (hasStopped()) break;
-      const { ended = [] } = states.read(groupId);
-      const { tabId, ...rest } = each;
-      const still = kept && closed ? [] : [{ ...rest, kept, ...(closed || tabId === undefined ? {} : { tabId }) }];
-      edit(groupId, { ended: ended.flatMap((other) => (other.sessionId === each.sessionId ? still : [other])) });
-      if (kept) changed();
-    }
-    known.puttingAway = false;
-    const { ended = [] } = states.read(groupId);
-    if (!stopped && ended.length > 0) known.putAway = setTimeout(() => void putAway(groupId), ended.some(({ tabId }) => tabId !== undefined) ? retryMs : reopenMs);
-  };
-
-  /** False when it has to be tried again. */
-  const writeDown = async (pomade: MateHost, groupId: string, group: string, { sessionId, at, summary }: Ended): Promise<boolean> => {
-    try {
-      const answer = (await pomade.apps.call(AGENTS_APP, SESSION, { id: sessionId }).catch((error: unknown) => {
-        if (error instanceof HostError && error.code === "not-found") return undefined;
-        throw error;
-      })) as { session?: { summary?: { transcript?: unknown } } } | undefined;
-      const transcript = answer?.session?.summary?.transcript;
-      const said = typeof transcript === "string" ? await readTranscript(transcript) : [];
-      if (said.length === 0 && summary === undefined) left(groupId, sessionId);
-      else past.keep(groupId, { sessionId, group, said, summary, endedAt: at });
-      return true;
-    } catch (error) {
-      say(`a past conversation of the first mate of ${groupId} was not written down yet: ${wordsOf(error)}`);
-      return false;
-    }
-  };
-
-  const closeLeft = async (pomade: MateHost, tabId: string): Promise<boolean> => {
-    try {
-      const answer = await pomade.agentTabs.close(tabId, { endBackgroundWork: true });
-      return answer.closed || answer.reason === "unknown-tab" || answer.reason === "not-yours";
-    } catch (error) {
-      say(`the tab ${tabId} of a past conversation was not closed yet: ${wordsOf(error)}`);
-      return false;
-    }
-  };
-
-  /** A new session is open; the conversation it follows, if the Owner started fresh, has ended with that. */
-  const opened = (groupId: string, items: readonly Item[], session: MateSession, more: Partial<MateState> = {}): void => {
-    const { session: before, fresh, summary, ended = [] } = states.read(groupId);
-    const left = fresh && before?.sessionId !== undefined ? [{ sessionId: before.sessionId, at: now(), tabId: before.tabId, ...(summary !== undefined ? { summary } : {}) }] : [];
-    reached(groupId, items, { session, launching: undefined, handed: [...items], fresh: undefined, ended: [...ended, ...left], ...more });
-    void putAway(groupId);
-  };
-
-  /** Start fresh came to nothing: the conversation there is goes on, and has what waited. */
-  const notFresh = (groupId: string, why: string): void => {
-    const known = liveOf(groupId);
-    edit(groupId, { fresh: undefined, summary: undefined });
-    known.notFresh = why;
-    known.again = true;
-    waits(groupId, undefined);
-    changed();
-    say(`the first mate of ${groupId} did not start fresh: ${why}`);
-  };
-
-  const summaryFile = (groupId: string): string => join(state, "first-mates", groupId, "summary.md");
-  const ready = (groupId: string, summary: string | undefined): void => {
-    edit(groupId, { fresh: { ready: true }, summary });
-    changed();
-  };
-  const noRest = (groupId: string): void => {
-    const known = liveOf(groupId);
-    clearTimeout(known.rest);
-    delete known.rest;
-    delete known.rested;
-  };
-
-  /** Claude Code's sessions can be told to fold. With no word from the Agents app the agent is asked in words. */
-  const canFold = async (pomade: MateHost, sessionId: string): Promise<boolean> => {
-    const answer = (await pomade.apps.call(AGENTS_APP, SESSION, { id: sessionId }).catch(() => undefined)) as { session?: { summary?: { provider?: unknown } } } | undefined;
-    return answer?.session?.summary?.provider === "claude-code";
-  };
-
-  /** Gets the summary from the conversation the Owner starts fresh from: asks for it once the agent is idle, then looks whether it came. */
-  const summarize = async (pomade: MateHost, groupId: string, session: MateSession, tab: AgentTabInfo["state"]): Promise<void> => {
-    const known = liveOf(groupId);
-    const { fresh } = states.read(groupId);
-    // The summary came, or the Owner cleared the conversation, while Pomade was asked for its tabs.
-    if (!fresh || fresh.ready) {
-      known.again = true;
-      return;
-    }
-    waits(groupId, tab === "needs-you" ? waitFor("needs-you") : waitFor("sending", FRESH_WAITS));
-    if (tab !== "idle") return noRest(groupId);
-    const asked = fresh.asked?.run === run ? fresh.asked : undefined;
-    if (asked?.how === "words") {
-      const summary = whenThere(() => readFileSync(summaryFile(groupId), "utf8"))?.trim();
-      if (summary) {
-        ready(groupId, summary);
-        known.again = true;
-        return;
-      }
-    }
-    if (asked && !known.rested) {
-      known.rest ??= setTimeout(() => {
-        known.rested = true;
-        void go(groupId);
-      }, restMs);
-      return;
-    }
-    noRest(groupId);
-    if (asked?.how === "words") return notFresh(groupId, NO_SUMMARY);
-    const how = !asked && (await canFold(pomade, session.sessionId ?? "")) ? "fold" : "words";
-    if (states.read(groupId).fresh !== fresh) {
-      known.again = true;
-      return;
-    }
-    if (how === "words") {
-      mkdirSync(dirname(summaryFile(groupId)), { recursive: true });
-      rmSync(summaryFile(groupId), { force: true });
-    }
-    // Noted first: a fold may tell of its summary before Pomade answers.
-    edit(groupId, { fresh: { asked: { how, run: run ?? "" } } });
-    const refused = await sendTo(pomade, groupId, session, how === "fold" ? FOLD_NOW : askSummary(summaryFile(groupId)));
-    if (refused === undefined) {
-      known.again = true;
-      return;
-    }
-    const { fresh: now } = states.read(groupId);
-    if (now && !now.ready) edit(groupId, { fresh: asked ? { asked } : {} });
-    if (asked) known.rested = true;
-    waits(groupId, refused);
-    later(groupId, retryMs);
-  };
+  /** A new session is open. */
+  const opened = (groupId: string, items: readonly Item[], session: MateSession, more: Partial<MateState> = {}): void => reached(groupId, items, { session, launching: undefined, handed: [...items], ...more });
 
   /** Types a text to the session; why it was not typed, or undefined once it is. */
   const sendTo = async (pomade: MateHost, groupId: string, { tabId, sessionId }: MateSession, text: string): Promise<Wait | undefined> => {
@@ -445,15 +293,21 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     opened(groupId, waiting.slice(0, items), { ...runsOn, tabId: tab.tabId, ...(tab.sessionId !== null ? { sessionId: tab.sessionId } : {}), begun: true }, { view: undefined, readAt: undefined });
   };
 
+  const putAway = (ended: Parameters<Shelf["put"]>[0][number]): void => {
+    shelf.put([ended]);
+    shelf.go();
+  };
+
   const begin = async (pomade: MateHost, groupId: string, name: string): Promise<Wait | undefined> => {
     // The crewmates' settings say which agents and models there are; none of them is on first mates.
     const chosen = await chooseModel({ host: pomade, say, now }, { projectId: WORKSPACE_OWNER_ID, level: DEFAULT_LEVEL });
     if (!chosen.ok) return waitFor("failed", chosen.reason);
     const { agentId, model, effort } = chosen.runsOn;
     const runsOn = { agentId, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) };
-    const { handed = [], waiting, fresh, session, ended = [] } = states.read(groupId);
-    // What the last launch had goes again when that conversation never began. One the Owner starts fresh from stays until the new one is open.
-    if (!fresh) edit(groupId, { session: undefined, view: undefined, readAt: undefined, handed: undefined, waiting: [...handed, ...waiting], ...(session?.sessionId !== undefined ? { ended: [...ended, { sessionId: session.sessionId, at: now() }] } : {}) });
+    const { handed = [], waiting, session } = states.read(groupId);
+    if (session?.sessionId !== undefined) putAway({ groupId, sessionId: session.sessionId, at: now() });
+    // What the last launch had goes again when that conversation never began.
+    edit(groupId, { session: undefined, view: undefined, readAt: undefined, handed: undefined, waiting: [...handed, ...waiting] });
     const items = taken(states.read(groupId).waiting);
     const { text, view, at } = await turnOf(groupId, name, items);
     edit(groupId, { launching: { ...runsOn, tabs: (await pomade.agentTabs.list()).map(({ tabId }) => tabId), items: items.length } });
@@ -476,9 +330,9 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     const known = liveOf(groupId);
     const pomade = host();
     if (pomade && run !== undefined && states.read(groupId).launching) adopt(groupId, await pomade.agentTabs.list());
-    const { waiting, actedIn, fresh, cutOff } = states.read(groupId);
+    const { waiting, actedIn, cutOff } = states.read(groupId);
     const owners = waiting.some(isOwners) || cutOff?.goesOn === true;
-    if (!owners && !fresh && !waiting.some(wakes)) return;
+    if (!owners && !waiting.some(wakes)) return;
     if (!pomade || run === undefined) return waits(groupId, waitFor("no-pomade"));
     if (actedIn !== run) return waits(groupId, waitFor("held"));
     const name = await nameOf(groupId);
@@ -488,24 +342,21 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     const tab = session && tabOfAgent(wanted(session), tabs);
     const isOpen = tab !== undefined && tab.state !== "exited";
     // News alone brings no session back and breaks into no turn: the tab's next change tries it again.
-    if (!owners && !fresh && (!isOpen || tab.state !== "idle" || known.gathering !== undefined)) return;
+    if (!owners && (!isOpen || tab.state !== "idle" || known.gathering !== undefined)) return;
     const items = taken(waiting);
 
-    if (fresh?.ready || !isOpen) {
+    if (!isOpen) {
       known.opening = true;
       changed();
       try {
-        const back = fresh?.ready || session?.sessionId === undefined ? "gone" : await bringBack(pomade, groupId, session);
+        const back = session?.sessionId === undefined ? "gone" : await bringBack(pomade, groupId, session);
         if (typeof back !== "string") {
           waits(groupId, back);
           return later(groupId, reopenMs);
         }
         if (back === "gone") {
-          // The conversation is not to be found: there is no summary to be had of it.
-          if (fresh && !fresh.ready) ready(groupId, undefined);
           const wait = await begin(pomade, groupId, name);
-          if (wait && fresh && wait.why === "failed") notFresh(groupId, wait.words);
-          else if (wait) {
+          if (wait) {
             waits(groupId, wait);
             later(groupId, reopenMs);
           } else known.again = true;
@@ -517,8 +368,6 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       }
     }
     if (!session) return;
-    // One that was just opened again takes a text once it is up, which Pomade waits for.
-    if (fresh) return summarize(pomade, groupId, session, isOpen ? tab.state : "idle");
     const { folds } = known;
     const { text, view, at } = await turnOf(groupId, name, items);
     const refused = await sendTo(pomade, groupId, session, text);
@@ -527,7 +376,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       return later(groupId, retryMs);
     }
     const { session: current = session } = states.read(groupId);
-    reached(groupId, items, { session: { ...current, begun: true }, view: known.folds === folds ? view : undefined, readAt: at, summary: undefined });
+    reached(groupId, items, { session: { ...current, begun: true }, view: known.folds === folds ? view : undefined, readAt: at });
     known.again = true;
   };
 
@@ -601,15 +450,15 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     const works = state === "idle" ? undefined : run;
     if (atWork !== works) edit(groupId, { atWork: works });
   };
-  /** Pomade quit, or did since. A Start fresh on its way goes on by its own rules. */
+  /** Pomade quit, or did since. */
   const cutShort = (groupId: string): void => {
-    edit(groupId, { atWork: undefined, ...(states.read(groupId).fresh ? {} : { cutOff: {} }) });
+    edit(groupId, { atWork: undefined, cutOff: {} });
     changed();
   };
 
   /** What a change of a tab, or a first look at it, says of a group's session. */
   const seen = (groupId: string, change: Pick<AgentTabChangedPayload, "tab" | "session">): void => {
-    const { session, handed, fresh, ended = [] } = states.read(groupId);
+    const { session, handed } = states.read(groupId);
     if (!session) return;
     const moved = movedTo(session, change);
     if (moved) {
@@ -619,35 +468,28 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       edit(groupId, { session: isNew ? { ...moved, begun: false } : moved, ...(isNew ? { view: undefined, readAt: undefined } : {}) });
       if (isNew && session.sessionId !== undefined) {
         // The conversation is another one already.
-        edit(groupId, { ended: [...ended, { sessionId: session.sessionId, at: now() }], fresh: undefined, summary: undefined, cutOff: undefined });
-        void putAway(groupId);
+        edit(groupId, { cutOff: undefined });
+        putAway({ groupId, sessionId: session.sessionId, at: now() });
       }
     }
     const { session: current = session } = states.read(groupId);
     if (!tabOfAgent(wanted(current), [change.tab])) return;
-    if (handed && change.tab.sessionId !== null) edit(groupId, { handed: undefined, ...(fresh ? {} : { summary: undefined }) });
+    if (handed && change.tab.sessionId !== null) edit(groupId, { handed: undefined });
     noteWork(groupId, change.tab.state);
     const known = liveOf(groupId);
     const before = known.tab;
     known.tab = change.tab.state;
-    if (change.tab.state !== "idle") noRest(groupId);
     if (moved || before !== change.tab.state) changed();
-    // What it says while it writes a summary is not to the Owner.
-    if (change.tab.state === "idle" && before !== "idle" && !states.read(groupId).fresh) readReply(groupId);
+    if (change.tab.state === "idle" && before !== "idle") readReply(groupId);
     void go(groupId);
   };
 
-  const doingFresh = (groupId: string, held: boolean): Doing["fresh"] => {
-    const { fresh } = states.read(groupId);
-    return !fresh ? undefined : held ? "held" : fresh.ready ? "opens" : "summary";
-  };
-
   const exchangeOf = (groupId: string): MateLine[] => {
-    const { waiting, reply } = states.read(groupId);
+    const { waiting, reply, endedAt = 0 } = states.read(groupId);
     const { wait } = liveOf(groupId);
     const untold = new Set(waiting.flatMap((item) => (item.kind === "message" ? [item.id] : [])));
     const all = messages.all(groupId);
-    const shown = all.filter(({ id }, index) => untold.has(id) || index === all.length - 1);
+    const shown = all.filter(({ id, at }, index) => untold.has(id) || (index === all.length - 1 && at > endedAt));
     const lines = shown.map(({ id, at, text }) => ({ at, line: { who: "you" as const, text, ...(wait && untold.has(id) ? { waits: wait.words } : {}) } }));
     return [...(reply ? [{ at: reply.at, line: { who: "mate" as const, text: reply.text } }] : []), ...lines].sort((a, b) => a.at - b.at).map(({ line }) => line);
   };
@@ -668,13 +510,13 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       const { session } = states.read(groupId);
       const tabs = session && (await host()?.agentTabs.list().catch(() => undefined));
       const tab = session && tabs && tabOfAgent(wanted(session), tabs);
-      const { waiting, actedIn, cutOff, fresh } = states.read(groupId);
+      const { waiting, actedIn, cutOff } = states.read(groupId);
       const held = run !== undefined && actedIn !== run;
       // The Owner's own words, on their way, send it on too.
-      const isCut = cutOff !== undefined && !fresh && (held || !waiting.some(isOwners));
+      const isCut = cutOff !== undefined && (held || !waiting.some(isOwners));
       const newsWaits = waiting.some(wakes) && (tab === undefined || tab.state === "exited" || held);
-      const { opening = false, notFresh } = liveOf(groupId);
-      return { doing: doingWords({ known: session !== undefined, state: tab?.state, opening, cutOff: isCut, newsWaits, fresh: doingFresh(groupId, held), notFresh }), ...(isCut ? { cutOff: true } : {}), ...(tab ? { tabId: tab.tabId } : {}), exchange: exchangeOf(groupId) };
+      const { opening = false } = liveOf(groupId);
+      return { doing: doingWords({ known: session !== undefined, state: tab?.state, opening, cutOff: isCut, newsWaits }), ...(isCut ? { cutOff: true } : {}), ...(tab ? { tabId: tab.tabId } : {}), exchange: exchangeOf(groupId) };
     },
     async send(groupId, given) {
       const text = given.trim();
@@ -682,7 +524,6 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       if (text.replace(/\p{Cc}/gu, "").trim() === "") return refuse(MATE_REFUSALS.blank);
       if (text.length > MESSAGE_MAX) return refuse(MATE_REFUSALS.tooLong(MESSAGE_MAX));
       if ((await nameOf(groupId)) === undefined) return refuse(MATE_REFUSALS.noGroup);
-      delete liveOf(groupId).notFresh;
       const { id } = messages.add(groupId, text, now());
       edit(groupId, { waiting: [...states.read(groupId).waiting, { kind: "message", id, text }] });
       changed();
@@ -692,19 +533,30 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     async startFresh(groupId) {
       const refuse = (reason: string): MateSend => ({ status: "refused", reason });
       if ((await nameOf(groupId)) === undefined) return refuse(MATE_REFUSALS.noGroup);
-      if (run === undefined || !host()) return refuse(MATE_REFUSALS.noPomade);
-      const { session, fresh, handed, launching } = states.read(groupId);
-      if (fresh) return refuse(MATE_REFUSALS.freshAlready);
-      if (session?.sessionId === undefined || !session.begun || handed || launching) return refuse(MATE_REFUSALS.nothingToFold);
-      noRest(groupId);
-      delete liveOf(groupId).notFresh;
-      edit(groupId, { fresh: {} });
+      const known = liveOf(groupId);
+      const going = (): Promise<void> | undefined => known.going;
+      let tabs: readonly AgentTabInfo[] = [];
+      do {
+        // A text on its way decides first whose it is.
+        while (going()) await going();
+        const pomade = host();
+        if (run === undefined || !pomade) return refuse(MATE_REFUSALS.noPomade);
+        tabs = await pomade.agentTabs.list();
+      } while (going());
+      const { session, launching } = states.read(groupId);
+      if (!session && !launching) return refuse(MATE_REFUSALS.nothingToEnd);
+      const tab = session && tabOfAgent(wanted(session), tabs);
+      if (tab?.state === "working" || tab?.state === "needs-you") return refuse(MATE_REFUSALS.onTurn);
+      endMate({ states, shelf, now }, groupId, tabs);
+      for (const timer of [known.retry, known.reply]) clearTimeout(timer);
+      live.set(groupId, { again: false, ...(known.gathering !== undefined ? { gathering: known.gathering } : {}) });
+      shelf.go();
       changed();
       ownerActed(groupId);
       return { status: "done" };
     },
     past: (groupId) => past.list(groupId, states.read(groupId).session?.sessionId),
-    async fold(caller, tabs, moment, summary) {
+    async fold(caller, tabs, moment) {
       const groupId = groupOf(caller, tabs);
       const group = groupId === undefined ? undefined : await nameOf(groupId);
       if (groupId === undefined || group === undefined) return "";
@@ -716,11 +568,6 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       // It has the facts no more, so its next turn brings all of them.
       liveOf(groupId).folds = (liveOf(groupId).folds ?? 0) + 1;
       edit(groupId, { view: undefined });
-      const words = summary?.trim();
-      if (words && states.read(groupId).fresh?.asked?.run === run && !states.read(groupId).fresh?.ready) {
-        ready(groupId, words);
-        void go(groupId);
-      }
       return "";
     },
     answer(groupId, id, text, acted = true) {
@@ -772,14 +619,17 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
       return session && wanted(session);
     },
     sessionsOf(groupId) {
-      const { session, ended = [] } = states.read(groupId);
-      return [...(session?.sessionId === undefined ? [] : [session.sessionId]), ...ended.map(({ sessionId }) => sessionId)];
+      const { session } = states.read(groupId);
+      return [...(session?.sessionId === undefined ? [] : [session.sessionId]), ...shelf.sessions(groupId)];
     },
     writtenDown: past.sessions,
     groupOf,
     pomadeRuns(startId) {
       run = startId;
       for (const groupId of states.groups()) {
+        // Crew stopped while it ended this one.
+        const { session } = states.read(groupId);
+        if (session && shelf.has(session)) endMate({ states, shelf, now }, groupId, []);
         const { atWork, cutOff, actedIn } = states.read(groupId);
         if (atWork !== undefined && atWork !== startId) cutShort(groupId);
         // A press of the last run does not count in this one.
@@ -794,15 +644,15 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
         // Its session ended in this run while Crew was away, and no quit did that.
         if (atWork !== undefined && (tab === undefined || tab.state === "exited")) edit(groupId, { atWork: undefined });
         void go(groupId);
-        if ((states.read(groupId).ended ?? []).length > 0) void putAway(groupId);
       }
+      shelf.ready();
     },
     tabChanged(change) {
       for (const groupId of states.groups()) {
         seen(groupId, change);
-        // One that was still at its last turn can be closed now.
-        if (change.tab.state === "idle" && states.read(groupId).ended?.some(({ tabId }) => tabId === change.tab.tabId)) void putAway(groupId);
       }
+      // What kept its tab open may be over.
+      if (shelf.has({ tabId: change.tab.tabId, sessionId: change.tab.sessionId ?? undefined })) shelf.go();
     },
     tabExited({ tabId, sessionId, reason }) {
       for (const groupId of states.groups()) {
@@ -824,7 +674,7 @@ export function mates({ state, workspace, host, nameOf, factsOf, changed, left =
     stop() {
       stopped = true;
       lasting.stop();
-      for (const { gathering, retry, reply, rest, putAway: again } of live.values()) for (const timer of [gathering, retry, reply, rest, again]) clearTimeout(timer);
+      for (const { gathering, retry, reply } of live.values()) for (const timer of [gathering, retry, reply]) clearTimeout(timer);
     },
   };
 }

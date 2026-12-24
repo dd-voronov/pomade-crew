@@ -79,6 +79,8 @@ export type CrewWorld = {
   killBackendAt(op: GitOp): Promise<void>;
   /** What Crew asks Pomade for with `project.create`. */
   projectCalls: ProjectCalls;
+  /** The backend ends by itself, well. */
+  backendEnds(): Promise<void>;
   /** Kills the backend where it is. */
   killBackend(): Promise<void>;
   /** An agent of another app's works in the project's own folder, or no longer does. */
@@ -264,6 +266,11 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
       killAt = op;
       await expect.poll(() => backend?.signalCode, { message: "the backend is killed" }).toBe("SIGKILL");
       backend = undefined;
+    },
+    async backendEnds() {
+      const child = backend;
+      backend = undefined;
+      if (child) expect(await ended(child)).toBe(0);
     },
     async killBackend() {
       const child = backend;

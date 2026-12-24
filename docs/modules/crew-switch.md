@@ -82,9 +82,12 @@ Types in `src/engine/switchApi.ts`. Both ways serve it, for Crew's own pages alo
 | `src/backend/switch/switch.test.ts` | Crew's whole backend as a process, with stand-ins for the engine's build and for `claude`: there and back, the holds, a file that cannot be read, a signed-out account, a change by hand, and a kill after each file that is written, both ways |
 | `src/backend/switch/parts.test.ts` | the counts, who holds it, the gate, the press, own first mates |
 | `src/backend/mates/shelf.test.ts`, `summaryRun.test.ts` | the tab, the tries, a stop, a kill; the run's call, its cost, its limit |
+| `npm run engine:roundtrip -- fresh` | the engine's own first mate: its conversation is put away, and no request of the next one has a word of it or its summary |
 | `e2e/crew-switch.spec.ts` | the section in each state at two widths; the switch there and back over the built backends with pages open |
 
 ## Known limits
 
 - Words of the Owner's that wait unread in an own first mate's inbox when it is cut go to the next one of own sessions.
+- Tasks, open cards and messages that nobody answered are open work, not the conversation: the next first mate is told of them, and
+  a card may quote the Owner.
 - A conversation too long for one more fold gets no summary.

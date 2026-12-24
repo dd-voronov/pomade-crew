@@ -600,14 +600,14 @@ parts, for a quarter of an hour. The engine's type check and its bundle take a f
 `heavy-runs.jsonl` in the system's temporary folder has a line for each run: when it asked,
 started and ended, and what it held.
 
-The round trip runs three scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails
+The round trip runs its scripts on the built engine, under Crew's own manager and with a stand-in for Anthropic's API; each fails
 when a connection beyond the Mac was tried. `trip` starts three groups, takes a change in each from the Owner's words to a merge
 card, by way of a wait for a used-up model, and in one to a merge, has Pomade make a new project, and looks at
 which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not. A fourth runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
+it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. One runs only by name: `work --workspace <folder>` has crewmates write files for five minutes in a workspace
 that a development Pomade has open, to see what Pomade's search, local history and main process make of it.
 
 `npm run engine:holds` runs the built backend against the kit's fake host, which keeps no Mac awake, and the same stand-in. It kills

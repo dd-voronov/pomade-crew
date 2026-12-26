@@ -1,7 +1,7 @@
 // How the work of the crew's own sessions lands, on the screen: the copies of private files that a merge leaves out, what
 // the crew may do in a project, and work that was discarded and is kept.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, type FrameLocator, type Locator, type Page, test, type TestInfo } from "@playwright/test";
@@ -210,7 +210,7 @@ test.describe("discarded work", () => {
         const repos = keptRepos(workspace);
         const task = await discardedTask(crew);
         const kept = task.getByRole("group", { name: "Its discarded work" });
-        await expect(kept).toContainText("Its work is kept.Nothing of it is on main. You can have it on a branch of its own.");
+        await expect(kept).toContainText("Its work is kept.Nothing of it is on main. You can have it on a branch of its own. Group, at the top of this screen, lists it too.");
         await crew.screen().then((screen) => screen.getByRole("button", { name: "Waiting on you" }).click());
         await atEachWidth(page, fake, task, info, "task-kept");
         await aMoment(page);
@@ -225,6 +225,15 @@ test.describe("discarded work", () => {
         await expect(kept.getByRole("button", { name: "Copied" })).toBeVisible();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("crew-kept/SHOP-9");
         await expect(kept.getByRole("button", { name: "Copy its name" })).toBeVisible();
+
+        // The Owner is done with the branch: the task says so the next time it is opened.
+        repos.run("Projects/shop", ["branch", "-qD", "crew-kept/SHOP-9"]);
+        crew.news("inf:event", { type: "task_event", taskId: SHIPPING.id, kind: "note" });
+        await expect(kept).toContainText("Its work was brought back on the branch crew-kept/SHOP-9 in Shop.That branch is gone, or does not have the work any more. You can bring it back again.");
+        await atEachWidth(page, fake, task, info, "task-branch-gone");
+        await aMoment(page);
+        await kept.getByRole("button", { name: "Bring it back" }).click();
+        await expect(kept).toContainText("Its work is back on the branch crew-kept/SHOP-9 in Shop.");
       },
       threeDiscarded,
     );
@@ -295,43 +304,159 @@ test.describe("discarded work", () => {
     );
   });
 
-  test("the group's card lists all of it, the newest first, and each comes back by itself", async ({ page }, info) => {
+  const rowsOf = (card: Locator): Locator => card.getByRole("list", { name: "Discarded work that is kept" }).getByRole("listitem");
+  const hiddenRefs = (workspace: string, root: string): string => keptRepos(workspace).run(root, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/infinitary/"]);
+
+  test("the group's card lists what waits, the newest first, and what is brought back leaves it for good", async ({ page }, info) => {
     await withOwnCrew(
       page,
       async (crew) => {
-        const { fake, work } = crew;
+        const { fake, work, workspace } = crew;
         const screen = await crew.screen();
         const card = await groupCard(screen);
-        const rows = card.getByRole("list", { name: "Discarded work that is kept" }).getByRole("listitem");
+        const rows = rowsOf(card);
         await expect(rows).toHaveCount(3);
         await expect(rows).toContainText([/^SHOP-9 · Shipping is counted once an orderShop · discarded \d+ \w{3}/, /^QUIZ-4 · A sound for the last ten secondsQuizLab · discarded \d/, /^SHOP-3 · A brand on each productShop · discarded \d/]);
         // With every project open for work there is no guard to take away.
         await expect(card.getByRole("checkbox")).toHaveCount(0);
         await expect(card).not.toContainText("under that guard");
 
-        const quiz = rows.nth(1);
         work.instead["work.bringBack"] = GONE;
-        await quiz.getByRole("button", { name: /^Bring it back/ }).click();
-        await expect(quiz.getByRole("alert")).toContainText("Nothing was brought back: the crew of this group is not running");
+        await rows.nth(1).getByRole("button", { name: /^Bring it back/ }).click();
+        await expect(rows.nth(1).getByRole("alert")).toContainText("Nothing was brought back: the crew of this group is not running");
         await expect(card.getByRole("alert")).toHaveCount(1);
         await card.screenshot({ path: info.outputPath("group-refused.png") });
         delete work.instead["work.bringBack"];
         await aMoment(page);
         await rows.nth(0).getByRole("button", { name: /^Bring it back/ }).dblclick();
-        await expect(rows.nth(0)).toContainText("Back on the branch crew-kept/SHOP-9 in Shop");
-        expect(callsOf(crew, "work.bringBack")).toHaveLength(2);
-        await expect(rows.nth(0).getByRole("button", { name: "Copy its name: SHOP-9 · Shipping is counted once an order" })).toBeVisible();
-
-        // Another screen brings one back, and one more is discarded.
-        await work.ask("work.bringBack", { groupId: GROUP, projectId: "p-quiz", task: "4b0d7e21" });
-        await expect(quiz).toContainText("Back on the branch crew-kept/QUIZ-4 in QuizLab");
-        // What was refused before that does not hold any more.
+        const back = card.getByRole("status");
+        await expect(back).toContainText("SHOP-9 is back on the branch crew-kept/SHOP-9 in Shop.");
+        await expect(rows).toHaveCount(2);
         await expect(card.getByRole("alert")).toHaveCount(0);
-
+        expect(callsOf(crew, "work.bringBack")).toHaveLength(2);
+        await aMoment(page);
+        await back.getByRole("button", { name: "Copy its name" }).click();
+        await expect(back.getByRole("button", { name: "Copied" })).toBeVisible();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("crew-kept/SHOP-9");
         await screen.getByRole("button", { name: "Waiting on you" }).click();
         await atEachWidth(page, fake, card, info, "group-kept");
+
+        // Another screen brings one back: it leaves this list as well.
+        await work.ask("work.bringBack", { groupId: GROUP, projectId: "p-quiz", task: "4b0d7e21" });
+        await expect(rows).toHaveCount(1);
+        // The last one has nothing to delete all of.
+        await expect(card.getByRole("button", { name: "Delete all" })).toHaveCount(0);
+        await aMoment(page);
+        await rows.getByRole("button", { name: /^Bring it back/ }).click();
+        await expect(back.getByRole("listitem")).toHaveCount(2);
+        await expect(rows).toHaveCount(0);
+        await card.screenshot({ path: info.outputPath("group-all-back.png") });
+
+        // The words are gone with the popup, and so is the work from the list, whatever becomes of the branch.
+        await card.getByRole("button", { name: "Close" }).click();
+        await expect(card).toHaveCount(0);
+        keptRepos(workspace).run("Projects/shop", ["branch", "-qD", "crew-kept/SHOP-9"]);
+        await aMoment(page);
+        await groupCard(screen);
+        await expect(card.getByRole("heading", { name: "Side projects" })).toBeVisible();
+        await expect(card).not.toContainText("Discarded work that is kept");
       },
       threeDiscarded,
+    );
+  });
+
+  test("Delete asks once more, and then that work alone is gone", async ({ page }, info) => {
+    await withOwnCrew(
+      page,
+      async (crew) => {
+        const { fake, work, workspace } = crew;
+        const repos = keptRepos(workspace);
+        const screen = await crew.screen();
+        const card = await groupCard(screen);
+        const rows = rowsOf(card);
+        await expect(rows).toHaveCount(3);
+        const [shop, quiz] = ["Projects/shop", "Projects/quizlab"].map((root) => hiddenRefs(workspace, root));
+        const [first, third] = [rows.filter({ hasText: "SHOP-9" }), rows.filter({ hasText: "SHOP-3" })];
+        // A double-click asks and does not answer.
+        await first.getByRole("button", { name: /^Delete/ }).dblclick();
+        await expect(first.getByRole("alert")).toHaveText("This deletes the work of this task for good. It cannot be undone. Press Delete again to do it.");
+        expect(callsOf(crew, "work.deleteKept")).toEqual([]);
+        await screen.getByRole("button", { name: "Waiting on you" }).click();
+        await atEachWidth(page, fake, card, info, "group-delete");
+        // The question is of one at a time.
+        await aMoment(page);
+        await third.getByRole("button", { name: /^Delete/ }).click();
+        await expect(card.getByRole("alert")).toHaveCount(1);
+        await expect(third.getByRole("alert")).toBeVisible();
+
+        const locked = join(workspace, "Projects/shop/.git/refs/infinitary/kept/c31f0a96.lock");
+        await writeFile(locked, "");
+        await aMoment(page);
+        await third.getByRole("button", { name: /^Delete/ }).click();
+        await expect(third.getByRole("alert")).toHaveText("Nothing was deleted: another program holds the git of Shop. Try again in a moment.");
+        await card.screenshot({ path: info.outputPath("group-delete-refused.png") });
+        expect(hiddenRefs(workspace, "Projects/shop")).toBe(shop);
+        await rm(locked);
+        // It asks again.
+        await aMoment(page);
+        await third.getByRole("button", { name: /^Delete/ }).click();
+        await expect(third.getByRole("alert")).toContainText("Press Delete again");
+        await aMoment(page);
+        await third.getByRole("button", { name: /^Delete/ }).click();
+        await expect(rows).toHaveCount(2);
+        await expect(third).toHaveCount(0);
+        expect(hiddenRefs(workspace, "Projects/shop")).toBe(shop?.split("\n").filter((line) => !line.includes("c31f0a96")).join("\n"));
+        expect(hiddenRefs(workspace, "Projects/quizlab")).toBe(quiz);
+        expect(repos.branches("Projects/shop")).toEqual(["main"]);
+
+        work.instead["work.deleteKept"] = GONE;
+        await first.getByRole("button", { name: /^Delete/ }).click();
+        await aMoment(page);
+        await first.getByRole("button", { name: /^Delete/ }).click();
+        await expect(first.getByRole("alert")).toHaveText("Nothing was deleted: the crew of this group is not running.");
+      },
+      threeDiscarded,
+    );
+  });
+
+  test("many are deleted at once, and what could not be stays with the reason", async ({ page }, info) => {
+    await withOwnCrew(
+      page,
+      async (crew) => {
+        const { fake, work, workspace } = crew;
+        const screen = await crew.screen();
+        const card = await groupCard(screen);
+        const rows = rowsOf(card);
+        await expect(rows).toHaveCount(14);
+        const all = card.getByRole("button", { name: "Delete all" });
+        await all.click();
+        await expect(card.getByRole("alert")).toHaveText("This deletes the work of all 14 tasks for good. It cannot be undone. Press Delete all again to do it.");
+        await screen.getByRole("button", { name: "Waiting on you" }).click();
+        await atEachWidth(page, fake, card, info, "group-many");
+        // Any other press takes the question back.
+        await aMoment(page);
+        await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
+        await expect(card.getByRole("alert")).toContainText("the work of this task");
+        await card.getByRole("combobox", { name: "QuizLab" }).selectOption("read-only");
+        await expect(card.getByRole("combobox", { name: "QuizLab" })).toBeEnabled();
+        await aMoment(page);
+        await all.click();
+        await expect(card.getByRole("alert")).toContainText("all 14 tasks");
+        await aMoment(page);
+        await all.click();
+        await expect(rows).toHaveCount(1);
+        await expect(card.getByRole("alert")).toHaveText("1 of 14 was not deleted: the crew may only read in QuizLab. Open it for work first.");
+        await card.screenshot({ path: info.outputPath("group-many-left.png") });
+        expect(callsOf(crew, "work.deleteKept")).toHaveLength(1);
+        expect(hiddenRefs(workspace, "Projects/shop")).toBe("");
+        expect(hiddenRefs(workspace, "Projects/quizlab")).toContain("4b0d7e21");
+        expect(work.asked.filter(([method]) => method === "work.bringBack")).toEqual([]);
+      },
+      async (engine, workspace) => {
+        await threeDiscarded(engine, workspace);
+        const repos = keptRepos(workspace);
+        for (let at = 10; at < 21; at++) repos.keep("Projects/shop", `a0b1c2${at}`, Date.now() - at * DAY);
+      },
     );
   });
 

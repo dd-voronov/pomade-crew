@@ -137,13 +137,14 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     screens.heard(groupId, channel, payload);
     written.heard(groupId, channel, payload);
     reports.heard(groupId, channel, payload);
+    if (channel === STARTED_NEWS) works.started(groupId);
     if (closedTaskNews(engines.running(), groupId, channel, payload)) workChanged();
   }, say });
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));
-  const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git, changed: workChanged });
+  const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git, changed: workChanged, say });
   const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
   const choices = projectChoices({ workspace, git, engineOf: (groupId) => engines.engineOf(groupId) });
   /** A group's first mate finds a document to fill in with the Owner, as in terminals. */

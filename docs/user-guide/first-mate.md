@@ -71,10 +71,15 @@ there changed. The guard stops mistakes, not a program that is set on getting ro
 
 ## Discarded work that is kept
 
-In Crew's own sessions, discarded work is not lost. **Group** lists it under **Discarded work that is kept**, and a discarded task says **Its work is kept.**
+In Crew's own sessions, discarded work is not lost. Press **Group** at the top of the first mate's screen: it is listed under **Discarded work that is kept**. A discarded task
+says **Its work is kept.** too. Changes that were not committed are kept as well, but not files that git ignores.
 
-Press **Bring it back**. The work is then on a branch of its own in the project, whose name begins with `crew-kept/`; **Copy its name** copies it. The branch you are on and
-your files stay as they are. Changes that were not committed are kept too, but not files that git ignores.
+- **Bring it back** puts the work on a branch of its own in the project, whose name begins with `crew-kept/`, and takes it off the list. A line names the branch until you close
+  the popup, and **Copy its name** copies it; the task goes on saying where its work is. The branch you are on and your files stay as they are. If you delete that branch later, you can bring the work back again from the task.
+- **Delete** deletes that work for good. It asks once more: press it again to do it. This cannot be undone. Your branches and files are not touched, also not a branch the work was brought back on.
+- **Delete all** does the same with all that is listed.
+
+Nothing is deleted in a project the crew may only read: open it for work first. When something could not be deleted, a line says why, and that work stays as it was.
 
 In Pomade's terminals a discarded branch is deleted.
 

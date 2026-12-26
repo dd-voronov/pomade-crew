@@ -25,6 +25,10 @@
   font-size: var(--fs-sm);
 }
 
+.back b {
+  font-weight: var(--fw-semibold);
+}
+
 /* One long name takes several lines; a short one is never cut in two. */
 .branch.branch {
   display: inline-block;
@@ -37,13 +41,30 @@
   overflow-wrap: anywhere;
 }
 
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 6px;
+}
+
+.head.head h2 {
+  flex: 1;
+  margin: 0;
+}
+
 .list.list.list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+[role="status"] + .list.list.list {
+  margin-top: var(--space-2);
 }
 
 .list li {
@@ -54,8 +75,16 @@
   min-height: 40px;
 }
 
+/* Where a row has no room for a name beside its buttons, they take the next line. */
 .list .words {
+  flex-basis: 170px;
   line-height: 18px;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 .list .words > * {
@@ -77,6 +106,7 @@
 }
 
 .back {
+  color: var(--text);
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }

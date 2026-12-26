@@ -85,8 +85,8 @@ Working copies of tasks
   Apps: 0
   Home: 0
 
-Kept work
-  Apps: QUIZ-7 Draft the rules, on crew-kept/QUIZ-7
+Kept work that waits
+  none
 
 Waiting
   none

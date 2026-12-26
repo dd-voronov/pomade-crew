@@ -182,6 +182,7 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 | groups and their projects | Pomade |
 | `GROUP.md`; the standing directions, Crew's record of what the Owner approved, and suggestions they refused | `groups/`, `DIRECTIONS.md` and `directions/` in `Apps/pomade-crew/` |
 | whether a project is open for the crew | `Apps/pomade-crew/access/` |
+| which kept work was brought back or deleted; only `own` reads it | `Apps/pomade-crew/kept-work/` |
 | a project's delivery and rigor | its `.crew/settings.json`; an engine's own list follows it and changes it ("Its projects") |
 | the model and effort of each level, the card width | Crew's settings in Pomade |
 | the first mates' past conversations | `groups/<id>/conversations/` in `Apps/pomade-crew/` |
@@ -620,13 +621,23 @@ When a task ends without landing, the engine keeps its commits, edits and untrac
 project's repository, and only then removes the copy and the branch (patch `H29-untracked-kept`: also where git is set to hide
 untracked files). When it can't be kept, the copy stays. The engine also keeps the commits of a merged pull request and of a review,
 since it closes the task before it can see them in the project; `work.kept` leaves those out unless files were never committed.
-It lists what a group's projects hold, and
-`work.bringBack` makes a branch `crew-kept/<key>` of it (`src/backend/engine/keptWork.ts`). Files git ignores are not kept.
+It lists what waits in a group's projects; `work.bringBack` makes a branch `crew-kept/<key>` of it, and `work.deleteKept` deletes it for good
+(`src/backend/engine/keptWork.ts`). Files git ignores are not kept.
+
+- **Marks** (`keptMarks.ts`): what the Owner did with a piece of kept work is a file by its commit, `Apps/pomade-crew/kept-work/<commit>.json`. Marked work is off the list.
+  So is work that a branch below `crew-kept/` has, and the mark is then written, so it stays off when that branch is gone. Work the task keeps later is another commit, and listed.
+- **Brought back,** the hidden ref stays. Another task may start from it (`branch_from`), the engine would make it again, and the work outlives a branch
+  deleted by mistake: `work.kept` of one task still names it, and it can be brought back once more.
+- **Deleting** names the commit the Owner saw. The mark is written first, then `git update-ref --no-deref -d` takes the ref away while it is at that commit; when git refuses, the mark is
+  taken back. No branch, tag or file is touched, and git clears the commits away in its own time. A read-only project, one that is gone, a locked repository and
+  a ref that changed are each answered by a status of their own, piece by piece.
+- **After a start** the engine makes again each saved ref that its record names and the project lacks, while git has the commit. Crew takes those of deleted work away 5 and 60 seconds after
+  an engine's start, and whenever the list is read and one is there; the mark keeps them off the list meanwhile.
 
 - **On the screen** (`src/ui/mate/KeptWork.tsx`): a discarded task's popup says that its work is kept, and the Group popup lists all
-  of it. "Bring it back" is `work.bringBack`; then the line names the branch and copies the name. Asked again, the method answers the
+  that waits, with "Bring it back", "Delete" and "Delete all". `work.bringBack` asked again answers the
   same branch, and a refusal is said beside the button. A project that can't be read is named, never passed over.
-- **`work.changed`** tells the screens when to ask again: after work was brought back, and at each line the engine writes on a closed
+- **`work.changed`** tells the screens when to ask again: after work was brought back or deleted, and at each line the engine writes on a closed
   task (`closedTaskNews.ts`), since it closes a task first and saves its work after that.
 
 ### The read-only lock

@@ -119,7 +119,9 @@ With sessions of Crew's own it has two parts more ([the engine](../ARCHITECTURE.
 
 - **"Its checks start a browser or an app",** a tick under each project that is open for work, while the group has a read-only one. It
   takes the guard on the read-only projects off for work in that project; one note under the list says what stands in for it.
-- **"Discarded work that is kept",** the newest first, each with "Bring it back", then "Copy its name". With none there is no list.
+- **"Discarded work that is kept",** what still waits, the newest first, each with "Bring it back" and "Delete"; "Delete all" from two on. What is
+  brought back leaves the list, and a line above it names the branch, with "Copy its name", until the popup closes. Either way to delete asks for a second press,
+  one question at a time, and says beside it what could not be deleted and why. With nothing to list or to say the part is not there.
 
 GROUP.md is shown with its headings, lists and code in backticks, and changed as plain text. "Write it" makes the first one. What was typed and not saved stays while
 the popup is closed. A save names the version that was read; when the document is another one by then, nothing is written:

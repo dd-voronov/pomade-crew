@@ -5,10 +5,11 @@ import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
 import { useCallback, useState } from "react";
 
 import { APP_ID } from "../../app";
-import { type BringBackAnswer, type BringBackParams, type ChooseProjectParams, type KeptWorkAnswer, type KeptWorkParams, type ProjectChoicesAnswer, WORK_CHANGED, WORK_METHODS } from "../../engine/workApi";
+import { type BringBackAnswer, type BringBackParams, type ChooseProjectParams, type DeleteKeptAnswer, type DeleteKeptParams, type KeptItem, type KeptWorkAnswer, type KeptWorkParams, type ProjectChoicesAnswer, WORK_CHANGED, WORK_METHODS } from "../../engine/workApi";
 import { GROUPS_CHANGED } from "../../groups/api";
 import { type Loaded, useLoaded } from "../core/backend";
 import { act } from "./crewCalls";
+import { notDeletedWords } from "./workWords";
 
 /** Git may take a while in a large project. */
 const GIT_MS = 30_000;
@@ -70,6 +71,14 @@ export async function bringBack(host: HostClient, params: BringBackParams, proje
   });
   return refusal === undefined ? { branch } : { refusal };
 }
+
+/** Deletes kept work for good: why some of it was not, or undefined. */
+export const deleteKept = (host: HostClient, groupId: string, work: readonly KeptItem[], nameOf: (projectId: string) => string): Promise<string | undefined> =>
+  act("Nothing was deleted", async () => {
+    const items = work.map(({ projectId, task, commit }) => ({ projectId, task, commit }));
+    const said = await unlessGone(ask<DeleteKeptAnswer>(host, WORK_METHODS.deleteKept, { groupId, items } satisfies DeleteKeptParams, GIT_MS));
+    return said === null ? "Nothing was deleted: the crew of this group is not running." : notDeletedWords(said.results, nameOf);
+  });
 
 export type BrowserChecks = {
   /** The names of the group's read-only projects. */

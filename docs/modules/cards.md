@@ -517,7 +517,7 @@ is closed are not told: a frame reads when it connects.
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
-| `e2e/own-work.spec.ts` | the crew's own sessions: files left out and put back with the card's next version, a project's choices, discarded work brought back |
+| `e2e/own-work.spec.ts` | the crew's own sessions: files left out and put back with the card's next version, a project's choices, discarded work brought back and deleted |
 
 ## Known limits
 

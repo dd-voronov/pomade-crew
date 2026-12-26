@@ -59,7 +59,7 @@ export async function endOfDay(): Promise<string> {
   const { engines } = await call<EngineStates>("engine.state");
   const waiting = engines.flatMap((engine) => (engine.status === "running" ? engine.waiting.map(({ lane, held }) => `${engine.name}: ${lane}${held ? ` (${held})` : ""}`) : [`${engine.name} does not run`]));
   const kept: string[] = [];
-  for (const { id, name } of GROUPS) for (const each of (await call<KeptWorkAnswer>("work.kept", { groupId: id })).kept) kept.push(`${name}: ${each.key} ${each.title}, ${each.branch === null ? "on no branch" : `on ${nameless(each.branch)}`}`);
+  for (const { id, name } of GROUPS) for (const each of (await call<KeptWorkAnswer>("work.kept", { groupId: id })).kept) kept.push(`${name}: ${each.key} ${each.title}`);
   const copies = GROUPS.map(({ id, name }) => `${name}: ${copiesOf(id).length}`);
   const parts: [string, string[]][] = [
     ["Tasks", await tasksOf()],
@@ -67,7 +67,7 @@ export async function endOfDay(): Promise<string> {
     ...PROJECTS.map(({ name }): [string, string[]] => [name, projectLines(name)]),
     ["Bakery on GitHub", [...gitOr(bakeryOnGitHub, "log", "--reverse", "--format=%s", "main").split("\n").map((subject) => `commit: ${subject}`), `branches: ${sorted(git(bakeryOnGitHub, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n").map(nameless)).join(", ")}`, ...github.pulls().map(({ title, merged, closed }) => `pull request: ${title}, ${merged ? "merged" : closed ? "closed" : "open"}`), `merges: ${github.merges().length}`]],
     ["Working copies of tasks", copies],
-    ["Kept work", sorted(kept)],
+    ["Kept work that waits", sorted(kept)],
     ["Waiting", sorted(waiting)],
   ];
   return `${parts.map(([title, lines]) => `${title}\n${(lines.length > 0 ? lines : ["none"]).map((line) => `  ${line}`).join("\n")}`).join("\n\n")}\n`;

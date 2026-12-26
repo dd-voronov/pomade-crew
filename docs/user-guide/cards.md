@@ -97,7 +97,7 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
   the crewmate back.
 - **Discard** ends the crewmate and drops the task; nothing of the work gets on main. It asks once more: press it
   again to do it. A card whose work goes on has **Not now** in its place, which only answers the crewmate.
-  - In Crew's own sessions the work is kept, and you can [bring it back](first-mate.md#discarded-work-that-is-kept).
+  - In Crew's own sessions the work is kept under **Group**, at the top of the first mate's screen, where you can [bring it back or delete it](first-mate.md#discarded-work-that-is-kept).
   - In Pomade's terminals the branch and its worktree are deleted, with every commit that is not on main. While there are changes
     that are not committed, nothing is discarded.
 - **Review carefully** (own sessions) has a second crewmate read the change before you merge. If it finds something only you can decide, you get a card; clear

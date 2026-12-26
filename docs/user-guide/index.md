@@ -14,7 +14,7 @@ answer one.
   has the answer; a crewmate's merge card, a careful review, its pull request and the private files left out of a merge; a card's
   agent and pictures; a file Crew cannot read; models and the card's width.
 - [The first mate](first-mate.md) — write to a group's first mate: what it does alone, what it asks on a card, what wakes it,
-  what the crew may do in a project, discarded work and how to bring it back, what happens when Pomade restarts, and the two ways your crew can run.
+  what the crew may do in a project, discarded work and how to bring it back or delete it, what happens when Pomade restarts, and the two ways your crew can run.
 - [Crewmates](crewmates.md) — ask for a crewmate for a piece of work: what the project needs, which
   model it runs on, where the work goes, what you see, and how to follow, message, pause and stop it;
   its web page; and how to send the crew on after Pomade was closed.

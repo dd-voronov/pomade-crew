@@ -44,6 +44,11 @@ async function openPopup(crew: CrewWindow): Promise<{ screen: FrameLocator; butt
   return { screen, button, popup: screen.getByRole("region", { name: "Directions: Shop and every group" }) };
 }
 
+/** In a narrow window the list on the right leaves the popup no room. */
+async function makeRoom(screen: FrameLocator, width: number): Promise<void> {
+  if (width < 600) await screen.getByRole("button", { name: /^Waiting on you/ }).click();
+}
+
 const part = (popup: Locator, name: string): Locator => popup.getByRole("region", { name, exact: true });
 
 test("new lines are counted apart from what waits; one is kept, one dismissed and one deleted, and the files follow", async ({ crew }, info) => {
@@ -158,8 +163,7 @@ for (const width of [1280, 374]) {
     await writeFile(groupFile(crew), `# Ours\n\nMy own words.\n\n* ${LONG}\n  \n1. ${LISTS.group[0]}\n\n> A quote.\n\n- Lost. [project: Nowhere (nowhere)]\n`);
     const { screen, popup } = await openPopup(crew);
     await resize(page, crew.fake, { width, height: 720 });
-    // Side by side there is no room for both.
-    if (width < 600) await screen.getByRole("button", { name: /^Waiting on you/ }).click();
+    await makeRoom(screen, width);
     const line = row(popup, /^Before a crewmate/);
     await line.hover();
     await page.screenshot({ path: info.outputPath("hover.png") });
@@ -222,8 +226,7 @@ for (const width of [1280, 374]) {
     await write(groupFile(crew), ["Check each price twice. [new; suggested by the first mate: One was wrong.]", LONG, "Send me one summary. [first mate only]"]);
     const { screen, popup } = await openPopup(crew);
     await resize(page, crew.fake, { width, height: 720 });
-    // Side by side there is no room for both.
-    if (width < 600) await screen.getByRole("button", { name: /^Waiting on you/ }).click();
+    await makeRoom(screen, width);
     const [all, own] = [part(popup, "Every group"), part(popup, "The whole Shop group")];
     await expect(all).toContainText("None yet.");
     await drag(crew, row(own, /^Before/), all, async () => {

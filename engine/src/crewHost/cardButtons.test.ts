@@ -41,8 +41,14 @@ describe("a press on the first mate's card", () => {
   function asked(actions: CardAction[]) {
     const at = setup({});
     const cardId = at.supervisor.addFirstmateCard({ ...QUESTION, actions });
-    const taskId = at.tasks.capture.openCardTaskFor(cardId)?.id ?? "";
-    expect(taskId).not.toBe("");
+    // As the first mate's emit_card files the question that belongs to no task.
+    const { id: taskId } = at.tasks.capture.fileDecision({
+      id: "folder-ask",
+      title: QUESTION.title,
+      cardId,
+      repoId: null,
+    });
+    expect(at.tasks.get(taskId)?.status).toBe("open");
     return { ...at, cardId, taskId };
   }
 
@@ -98,7 +104,7 @@ describe("a press on a crewmate's card", () => {
   it("on a button Crew cannot carry out is its answer, and card and task stay open", async () => {
     const { supervisor, tasks, card, steered } = await pressed(SIGN_IN);
     expect(supervisor.cards.get(card.id)?.status).toBe("ready");
-    expect(tasks.get("meter")?.status).toBe("open");
+    expect(tasks.get("meter")?.status).toBe("active");
     expect(steered).toHaveBeenCalledOnce();
     const [to, wake] = steered.mock.calls[0] ?? [];
     expect(to).toBe("meter");

@@ -66,7 +66,7 @@ describe("a group's first mate", () => {
     const at = await mateWorld();
     await at.begin();
     at.idle();
-    const card = savedCard("ovens", { actions: [{ id: "ask-shop", label: "Ask the Shop" }, { id: "wait", label: "Leave it" }] }, { owner: { kind: "group", id: GROUP } });
+    const card = savedCard("ovens", { actions: [{ id: "ask-shop", label: "Ask the Shop", default: true }, { id: "wait", label: "Leave it" }] }, { owner: { kind: "group", id: GROUP } });
     const answered = { button: { id: "ask-shop", label: "Ask the Shop" }, words: "today", at: AT, revision: 1 };
     at.crew.mates.answer(GROUP, card.card.id, answerText({ ...card, state: "answered", answered }, answered));
     await expect.poll(() => at.sent().at(-1)).toMatch(/\[captain\] answer[^]*Ask the Shop[^]*today/);

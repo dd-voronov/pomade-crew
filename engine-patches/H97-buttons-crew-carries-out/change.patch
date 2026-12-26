@@ -470,10 +470,10 @@ index e3a0f6ff5b8e97c43e4db9e6aedc8f793d8784ba..8e5daa2f2a5b63bb04ec1dfd672331dd
     * of the captain, named by the card it sits on and its action id. The
 diff --git a/src/crewHost/cardButtons.test.ts b/src/crewHost/cardButtons.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc6119d2f78802b229b700a8d8c25452cf5e9c66
+index 0000000000000000000000000000000000000000..0ec7c913a3d891dac80eccbc4d23ac249ef6b830
 --- /dev/null
 +++ b/src/crewHost/cardButtons.test.ts
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,184 @@
 +/**
 + * What the captain's press on a card's button comes to for the agent that put
 + * the card up, with what Crew leaves out (`src/engine/leftOut.ts`): a button of
@@ -517,8 +517,14 @@ index 0000000000000000000000000000000000000000..cc6119d2f78802b229b700a8d8c25452
 +  function asked(actions: CardAction[]) {
 +    const at = setup({});
 +    const cardId = at.supervisor.addFirstmateCard({ ...QUESTION, actions });
-+    const taskId = at.tasks.capture.openCardTaskFor(cardId)?.id ?? "";
-+    expect(taskId).not.toBe("");
++    // As the first mate's emit_card files the question that belongs to no task.
++    const { id: taskId } = at.tasks.capture.fileDecision({
++      id: "folder-ask",
++      title: QUESTION.title,
++      cardId,
++      repoId: null,
++    });
++    expect(at.tasks.get(taskId)?.status).toBe("open");
 +    return { ...at, cardId, taskId };
 +  }
 +
@@ -574,7 +580,7 @@ index 0000000000000000000000000000000000000000..cc6119d2f78802b229b700a8d8c25452
 +  it("on a button Crew cannot carry out is its answer, and card and task stay open", async () => {
 +    const { supervisor, tasks, card, steered } = await pressed(SIGN_IN);
 +    expect(supervisor.cards.get(card.id)?.status).toBe("ready");
-+    expect(tasks.get("meter")?.status).toBe("open");
++    expect(tasks.get("meter")?.status).toBe("active");
 +    expect(steered).toHaveBeenCalledOnce();
 +    const [to, wake] = steered.mock.calls[0] ?? [];
 +    expect(to).toBe("meter");

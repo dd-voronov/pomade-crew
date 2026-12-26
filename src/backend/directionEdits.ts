@@ -24,8 +24,15 @@ export function directionEdits(lists: DirectionLists): DirectionEdits {
   const lineAfter = (group: Group, id: string, seen: readonly string[]): ListedLine | undefined => {
     const events = lists.events(group.id);
     const lines = linesOf(group);
-    const last = events.filter((event) => event.before?.id === id).at(-1);
-    const after = events.slice(last ? events.indexOf(last) : events.length).reduce((at, event) => (event.before?.id === at ? event.id : at), id);
+    let after = id;
+    // The two lists' records tell nothing of the order of what was done at the same moment.
+    const left = new Set(events);
+    for (let next = events.filter((event) => event.before?.id === id).at(-1); next; ) {
+      const { at } = next;
+      left.delete(next);
+      after = next.id;
+      next = [...left].find((event) => event.before?.id === after && event.at >= at);
+    }
     const recorded = lines.find((line) => line.id === after);
     if (recorded) return recorded;
     const [unseen, ...others] = lines.filter((line) => !seen.includes(line.id));

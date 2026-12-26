@@ -22,6 +22,8 @@ it; until then nothing runs. Your crew works [in Pomade's terminals or in Crew's
 
 Your message stands over the box at once, and its answer beside it when its turn ends. A message that cannot be delivered
 yet says why and goes by itself later. In Pomade's terminals the usual reason is text you left unsent in its terminal.
+In Crew's own sessions a message is marked **queued** until the first mate has heard it, and **Cancel** beside it takes it back
+([more](own-sessions.md#read-a-session-and-write-to-it)).
 
 The wheel in the middle opens the whole conversation, and you can write there too. In Pomade's terminals that is the first mate's terminal, and
 only what you write in the box can be cited later as your word, such as for a standing direction. In Crew's own sessions it is

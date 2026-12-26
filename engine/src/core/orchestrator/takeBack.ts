@@ -170,6 +170,18 @@ export function queueTakenBackWake(
   return inbox.enqueueCaptainOnce(FIRSTMATE_RECIPIENT, takenBackWake(found), TAKEN_BACK_REF);
 }
 
+/** A message of the captain's whose turn has not ended, and how far it has got. */
+export type UnendedMessage = {
+  ask: AskRecord;
+  /** No turn has begun with it or read it. */
+  waits: boolean;
+  /** It can still be cancelled: one typed under a card stands in that card's replies, and stays. */
+  cancels: boolean;
+};
+
+/** What became of a cancel: `read` changed nothing. */
+export type CancelOutcome = "cancelled" | "read";
+
 /** What the first mate's agent lends the take back: its record, its lane and its running turn. */
 export type TakeBackHost = {
   tasks: TaskService;
@@ -180,6 +192,10 @@ export type TakeBackHost = {
   holds(askId: string): boolean;
   /** Tells the running turn at once; best effort, as the refusal gate holds without it. */
   steer(input: ServedInput): void;
+  /** Whether a running turn read the message or began with it. */
+  began(askId: string): boolean;
+  /** Takes the message's steer out of the running turn; false when the session no longer has it. */
+  withdrawSteer(askId: string): Promise<boolean>;
   /** The message leaves the turn's unread list. */
   forget(askId: string): void;
   /** The answer check lets the message go: its retry still waiting and its notice come down. */
@@ -207,7 +223,68 @@ export class TakeBacks {
   /** Messages whose undo wake the running turn was served: its reply line is theirs. */
   private readonly undoing = new Set<string>();
 
+  /** Cancels on their way, so that a second press hears what the first one does. */
+  private readonly cancelling = new Map<string, Promise<CancelOutcome>>();
+
   constructor(private readonly host: TakeBackHost) {}
+
+  /** The captain's messages whose turn has not ended, in the order they were sent. */
+  unended(): UnendedMessage[] {
+    return this.host.tasks.capture
+      .listOpenAsks()
+      .filter((ask) => ask.takenBackAt === undefined)
+      .map((ask) => {
+        const waits =
+          !this.host.began(ask.id) &&
+          !inFlight(this.host.inbox, ask.id) &&
+          this.isOnItsWay(ask.id);
+        return { ask, waits, cancels: waits && this.canCancel(ask) };
+      });
+  }
+
+  /** Whether the message is being handed to a turn, or is on the lane for one. */
+  private isOnItsWay(askId: string): boolean {
+    return (
+      this.handingOff.has(askId) ||
+      this.host.inbox.allFor(FIRSTMATE_RECIPIENT).some((row) => carries(row, askId))
+    );
+  }
+
+  /** Whether nothing was done for a message that waits, and it stands nowhere else. */
+  private canCancel(ask: AskRecord): boolean {
+    return !ask.typedUnder && ask.taskId === null && ask.deliveryFacts.entries.length === 0;
+  }
+
+  /**
+   * The captain cancels a message the first mate has not read: any of them,
+   * however long it waits, and no record of it stays. One a turn read, or
+   * began with, is left as it is: unlike a take back, nothing is undone.
+   */
+  cancel(askId: string): Promise<CancelOutcome> {
+    const running = this.cancelling.get(askId);
+    if (running) return running;
+    const cancel = this.cancelUnread(askId).finally(() => this.cancelling.delete(askId));
+    this.cancelling.set(askId, cancel);
+    return cancel;
+  }
+
+  private async cancelUnread(askId: string): Promise<CancelOutcome> {
+    const { tasks, inbox } = this.host;
+    const cancels = () => this.unended().some(({ ask, cancels }) => ask.id === askId && cancels);
+    if (!tasks.capture.getAsk(askId)) return "cancelled";
+    if (!cancels()) return "read";
+    if (this.handingOff.get(askId) === true && !(await this.host.withdrawSteer(askId))) {
+      // A turn that ended meanwhile without reading it put it back on the lane.
+      if (this.handingOff.get(askId) === true || !cancels()) return "read";
+    }
+    // Between the session's answer and here a new turn can have begun with it.
+    if (this.host.began(askId) || inFlight(inbox, askId)) return "read";
+    withdrawWaiting(inbox, askId);
+    this.handingOff.delete(askId);
+    this.host.forget(askId);
+    tasks.capture.forget(askId);
+    return "cancelled";
+  }
 
   /** The captain takes back their newest message within the window. */
   takeBack(askId: string): TakeBackResult {
@@ -241,9 +318,10 @@ export class TakeBacks {
     this.handingOff.set(askId, steering);
   }
 
-  /** Whether the captain took back a message still being handed on, so its words are dropped. */
+  /** Whether the captain took back or cancelled a message still being handed on, so its words are dropped. */
   dropped(askId: string): boolean {
-    if (this.host.tasks.capture.getAsk(askId)?.takenBackAt === undefined) return false;
+    const ask = this.host.tasks.capture.getAsk(askId);
+    if (ask && ask.takenBackAt === undefined) return false;
     this.handingOff.delete(askId);
     return true;
   }

@@ -19,6 +19,8 @@ export const SESSION_METHODS = {
   file: "sessions.file",
   /** `SessionSendRequest` → `SessionSend`: the Owner's words straight to the agent. */
   send: "sessions.send",
+  /** `SessionCancelRequest` → `SessionCancel`: the first mate never gets a message of the Owner's that it has not heard. */
+  cancel: "sessions.cancel",
   /** `SessionKey` → `SessionSend`: ends the turn that runs. */
   interrupt: "sessions.interrupt",
 } as const;
@@ -67,6 +69,11 @@ export type SessionSendRequest = SessionKey & { text: string; files?: SessionFil
 /** `reason`: a sentence for the Owner. */
 export type SessionSend = { status: "done" } | { status: "refused"; reason: string };
 
+/** `id`: a line's `cancel`. */
+export type SessionCancelRequest = SessionKey & { id: string };
+/** `text`: the Owner's words in it, blank when it was cancelled before. `heard`: the first mate has it, and nothing changed. */
+export type SessionCancel = { status: "cancelled"; text: string } | { status: "heard" };
+
 export type SessionSender = "owner" | "mate" | "app";
 export type SessionResult = { text: string; /** Characters after `text` that were left out. */ cut: number };
 export type SessionPicture = { type: string; /** Base64. */ data: string };
@@ -92,6 +99,8 @@ export type SentLine = Line & {
   text: string;
   /** Not in the agent's session yet. `never`: its task closed before. */
   waits?: "queued" | "never";
+  /** By this id it can be cancelled. */
+  cancel?: string;
   pictures?: { ref: string; name: string }[];
   files?: { name: string; bytes: number }[];
 };

@@ -22,6 +22,7 @@ export type EngineLine =
       text: string;
       queued: boolean;
       undelivered?: true;
+      cancels?: string;
       sent?: { owner: { kind: string; id: number | string }; pictures: { name: string }[] };
       files?: { name: string; bytes: number }[];
       words?: string;
@@ -52,7 +53,7 @@ export function lineOf(line: EngineLine): SessionLine {
       return { kind: "tool", id, at, name, target, reading, result, ...(diff ? { diff: { added: diff.added, removed: diff.removed, rows: diff.lines, more: diff.more } } : {}) };
     }
     case "sent": {
-      const { from, text, queued, undelivered, sent, files, words } = line;
+      const { from, text, queued, undelivered, cancels, sent, files, words } = line;
       return {
         kind: "sent",
         id,
@@ -60,6 +61,7 @@ export function lineOf(line: EngineLine): SessionLine {
         from: SENDERS[from],
         text: files && words !== undefined ? words : text,
         ...(queued ? { waits: undelivered ? "never" : "queued" } : {}),
+        ...(cancels === undefined ? {} : { cancel: cancels }),
         ...(sent ? { pictures: sent.pictures.map(({ name }, index) => ({ ref: `${SENT}${sent.owner.kind}:${sent.owner.id}:${index + 1}`, name })) } : {}),
         ...(files ? { files: files.map(({ name, bytes }) => ({ name, bytes })) } : {}),
       };

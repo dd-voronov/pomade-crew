@@ -4,7 +4,7 @@
 import type { ApiHandler, JsonValue } from "pomade-kit/sdk";
 
 import type { InsideAnswer, InsidePart } from "../../src/engine/insideApi";
-import { SESSION_METHODS, type SessionAnswer, type SessionEarlier, type SessionFound, type SessionKey, type SessionLine, type SessionResult, type SessionSend } from "../../src/engine/sessionApi";
+import { SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionEarlier, type SessionFound, type SessionKey, type SessionLine, type SessionResult, type SessionSend } from "../../src/engine/sessionApi";
 
 export const KEY: SessionKey = { groupId: "g-pomade", lane: "t-1" };
 export const VIEW = { kind: "view", key: "session:g-pomade:t-1", title: "Pm-Crew · Theme toggle", label: "Session", page: { tab: { key: "session:g-pomade:t-1", kind: "session", title: "Theme toggle", route: "session/g-pomade%2Ft-1", projectId: "crew" } } } as const;
@@ -56,6 +56,10 @@ export type SessionStand = {
   answer: Partial<Known>;
   /** What the engine answers instead of taking the words. */
   refusal?: string;
+  /** Its queued lines can be cancelled, as a first mate's can. */
+  cancels?: boolean;
+  /** The agent hears a queued line in the moment it is cancelled. */
+  hears?: boolean;
   /** A stop ends one turn and the next one is at work at once. */
   goesOn?: boolean;
   asked: Asked[];
@@ -77,7 +81,7 @@ export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}):
       return Promise.resolve(JSON.parse(JSON.stringify(reply(params as Record<string, JsonValue>))) as JsonValue);
     };
   };
-  const revision = (): string => JSON.stringify([stand.lines.length, stand.lines.at(-1)?.id]);
+  const revision = (): string => JSON.stringify([stand.lines.length, stand.lines.at(-1)?.id, stand.lines.filter((each) => each.kind === "sent" && each.waits).length]);
   say(SESSION_METHODS.read, ({ held }): SessionAnswer => {
     if (stand.missing) return { status: "missing" };
     const cut = Math.max(0, stand.lines.length - stand.part);
@@ -105,8 +109,19 @@ export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}):
   say(SESSION_METHODS.file, () => null);
   say(SESSION_METHODS.send, ({ text }): SessionSend => {
     if (stand.refusal !== undefined) return { status: "refused", reason: stand.refusal };
-    stand.lines = [...stand.lines, line({ kind: "sent", from: "owner", text: text as string, waits: "queued" })];
+    const sent = line({ kind: "sent", from: "owner", text: text as string, waits: "queued" });
+    stand.lines = [...stand.lines, stand.cancels ? { ...sent, cancel: `ask-${sent.id}` } as SessionLine : sent];
     return { status: "done" };
+  });
+  say(SESSION_METHODS.cancel, ({ id }): SessionCancel => {
+    const found = stand.lines.find((each) => each.kind === "sent" && each.cancel === id);
+    if (stand.hears && found?.kind === "sent") {
+      const { waits: _waits, cancel: _cancel, ...heard } = found;
+      stand.lines = stand.lines.map((each) => (each === found ? heard : each));
+      return { status: "heard" };
+    }
+    stand.lines = stand.lines.filter((each) => each !== found);
+    return { status: "cancelled", text: found?.kind === "sent" ? found.text : "" };
   });
   say(SESSION_METHODS.interrupt, (): SessionSend => {
     stand.lines = [...stand.lines, line({ kind: "stopped", by: "owner" })];

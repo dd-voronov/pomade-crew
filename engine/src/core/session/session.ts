@@ -566,6 +566,12 @@ export type ModelSession = {
   steerFirst?(text: string, images?: SessionImage[]): Promise<void>;
   /** Steers accepted that no turn took in, taken idle at a turn's end. */
   takeUndeliveredSteers(): string[];
+  /**
+   * Takes back one steer with this text that no request took yet. True once it is certain that
+   * the model never reads it; false changes nothing the owner relies on: the turn reads it, or
+   * hands it back unread. A session that cannot tell leaves this out.
+   */
+  withdrawSteer?(text: string): Promise<boolean>;
   /** Honored when the spec asked for `thinking.perTurn`. */
   setThinkingLevel(level: ThinkingLevel): void;
   /**

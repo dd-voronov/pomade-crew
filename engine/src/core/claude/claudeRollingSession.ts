@@ -109,6 +109,9 @@ const STOPPED_TEXT = "Claude stopped before the turn finished.";
 /** Messages sent and not read yet whose telling is held. */
 const TELLING_KEPT = 32;
 
+/** The client's own call that its published types leave out (`cancel_async_message`). */
+type CancellingQuery = Query & { cancelAsyncMessage(uuid: string): Promise<boolean> };
+
 type Connection = {
   /** The session id this client runs, which a renewal can leave behind. */
   sessionId: string;
@@ -566,6 +569,45 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
   takeUndeliveredSteers(): string[] {
     if (this.isStreaming()) return [];
     return this.held.splice(0);
+  }
+
+  /**
+   * The client holds a steer in its own queue until the turn's next step, and says whether it
+   * was still there. One the client cannot name any more is read, or comes back at the turn's end.
+   */
+  async withdrawSteer(text: string): Promise<boolean> {
+    const turn = this.turn;
+    if (turn.kind === "starting") {
+      const early = turn.early.findIndex((steer) => steer.text === text);
+      if (early >= 0) turn.early.splice(early, 1);
+      return early >= 0;
+    }
+    if (this.dropHeld(text)) return true;
+    const connection = this.connection;
+    const input =
+      turn.kind === "running"
+        ? turn.pushed.find((entry) => entry.kind === "steer" && !entry.acked && entry.text === text)
+        : undefined;
+    if (turn.kind !== "running" || !input || !connection || connection.closing) return false;
+    try {
+      if (!(await (connection.query as CancellingQuery).cancelAsyncMessage(input.uuid)))
+        return false;
+    } catch (caught) {
+      // i18n-exempt: a log line, not shown
+      this.note(`a steer was not taken back: ${String(caught)}`);
+      return false;
+    }
+    if (input.acked) return false;
+    turn.pushed = turn.pushed.filter((entry) => entry !== input);
+    // The turn can have ended while the client answered, which held the steer for the owner.
+    this.dropHeld(text);
+    return true;
+  }
+
+  private dropHeld(text: string): boolean {
+    const at = this.held.indexOf(text);
+    if (at >= 0) this.held.splice(at, 1);
+    return at >= 0;
   }
 
   /**

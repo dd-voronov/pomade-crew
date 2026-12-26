@@ -16,7 +16,17 @@ const line = (session: string, minute: number, role: "user" | "assistant", conte
   `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: at(minute), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}` } : {}) } })}\n`;
 const said = (text: string) => [{ type: "text", text }];
 
+const minute = (count: number) => Date.UTC(2026, 0, 1, 9, count);
+/** A message of the captain's whose turn has not ended, as the first mate's agent tells of it. */
+const message = (id: string, text: string, sent: number, over: object = {}) => ({
+  ask: { id, text, at: minute(sent), deliveryFacts: { entries: [] }, messageFiles: [] },
+  waits: true,
+  cancels: true,
+  ...over,
+});
+
 function world({ open = true, saved = null }: { open?: boolean; saved?: string | null } = {}) {
+  const messages: ReturnType<typeof message>[] = [];
   const dir = scratchDir("crew-sessions-");
   const claude = join(dir, "claude");
   mkdirSync(claude);
@@ -47,11 +57,11 @@ function world({ open = true, saved = null }: { open?: boolean; saved?: string |
     paths: { firstmateClaudeDir: claude, firstmateHomeDir: dir },
     recordDatabase: db,
     tasks: { get: (id: string) => (id === "t-1" ? { id } : undefined) },
-    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true },
+    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true, unendedMessages: () => messages },
     settings: { getFirstmateClaudeSession: () => saved },
     crewLive: { read: (taskId: string, since: number | null) => ({ taskId, text: "Now", since }) },
   } as unknown as Parameters<typeof agentSessions>[0]);
-  return { sessions, fileOf, close: () => db.close() };
+  return { sessions, messages, fileOf, close: () => db.close() };
 }
 
 describe("the agents' sessions for Crew", () => {
@@ -113,6 +123,34 @@ describe("the agents' sessions for Crew", () => {
       from: 3,
       lines: [{ kind: "said", text: "Done." }],
     });
+    close();
+  });
+
+  it("shows the captain's messages after the session's lines until it holds them", () => {
+    const { sessions, messages, fileOf, close } = world();
+    const texts = () =>
+      (sessions.mate.read(undefined, undefined) as { lines: { text?: string; queued?: boolean; cancels?: string }[] }).lines
+        .slice(3)
+        .map(({ text, queued, cancels }) => [text, queued, cancels]);
+    messages.push(message("a", "Go on.", 8), message("b", "Go on.", 9), message("c", "On a card", 9, { cancels: false }));
+    expect(texts()).toEqual([["Go on.", true, "a"], ["Go on.", true, "b"], ["On a card", true, undefined]]);
+    expect(sessions.mate.waiting().map(({ id, cancels }) => [id, cancels])).toEqual([["a", true], ["b", true], ["c", false]]);
+    const { revision } = sessions.mate.read(undefined, undefined) as { revision: string };
+    // Heard, and not in the session's file yet.
+    messages.splice(0, 1, message("a", "Go on.", 8, { waits: false, cancels: false }));
+    expect(sessions.mate.read(undefined, revision)).not.toMatchObject({ unchanged: true });
+    expect(texts()[0]).toEqual(["Go on.", false, undefined]);
+    appendFileSync(fileOf(NOW), line(NOW, 10, "user", "Go on."));
+    expect(texts()).toEqual([["Go on.", false, undefined], ["Go on.", true, "b"], ["On a card", true, undefined]]);
+    expect(sessions.mate.waiting().map(({ id }) => id)).toEqual(["b", "c"]);
+    close();
+  });
+
+  it("shows the first message before there is a session, and none with a past one", () => {
+    const { sessions, messages, close } = world({ open: false });
+    messages.push(message("a", "Hello.", 20));
+    expect(sessions.mate.read(undefined, undefined)).toMatchObject({ lines: [{ id: "ask:a", queued: true }] });
+    expect(JSON.stringify(sessions.mate.read(OLD, undefined))).not.toContain("Hello.");
     close();
   });
 

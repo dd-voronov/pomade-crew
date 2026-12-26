@@ -22,8 +22,11 @@ export const MATES_CHANGED = "mates.changed";
 export type MateRequest = { groupId: string };
 export type MateSendRequest = MateRequest & { text: string };
 
-/** `waits`: why the message has not reached the first mate, a sentence for the Owner. */
-export type MateLine = { who: "you" | "mate"; text: string; waits?: string };
+/**
+ * `waits`: why the message has not reached the first mate, a sentence for the Owner. `queued`: the first mate has not heard
+ * it yet and will by itself; until then it can be cancelled by the id `cancel` (`sessions.cancel`).
+ */
+export type MateLine = { who: "you" | "mate"; text: string; waits?: string; queued?: true; cancel?: string };
 export type MateAnswer = {
   /** In a few words. */
   doing: string;
@@ -33,7 +36,7 @@ export type MateAnswer = {
   own?: true;
   /** The tab its session is open in, if any. */
   tabId?: string;
-  /** The last lines with the Owner, the oldest first. */
+  /** The last lines with the Owner, the oldest first; every queued one is among them, at the end. */
   exchange: MateLine[];
 };
 export type MateSend = { status: "done" } | { status: "refused"; reason: string };

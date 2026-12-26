@@ -120,6 +120,7 @@ export function startCorrections(options: {
         tasks.capture.originalTurnsBefore(ask.id, settings.getFirstmateFreshSince()),
       ),
     ),
+    tasks.capture.onForgotten((askId, text) => consumer.forget(askId, text)),
     inbox.onEnqueue((row) => {
       const input = tabInput(row.facts);
       if (input?.captainText !== undefined && tasks.get(row.recipient))

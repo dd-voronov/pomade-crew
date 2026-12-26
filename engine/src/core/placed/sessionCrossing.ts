@@ -52,6 +52,10 @@ export const PLACED_SESSION_MEMBERS = {
   promptOrJoin: "serves",
   // The steer order's `first` (`steer-first.md`); an older computer is sent a steer.
   steerFirst: "serves",
+  withdrawSteer: {
+    stays: "one-record",
+    why: "only a message to the first mate is cancelled, whose session the home alone holds",
+  },
   letGoIdle: "serves",
   cutSummary: {
     stays: "one-record",

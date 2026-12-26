@@ -11,7 +11,7 @@ import { FIRST_MATE } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
 
 /** What is read of `inf:conversation:last-turn`. */
-export type EngineRound = { you: string; words?: string; reply: { text: string; problem?: boolean; words?: string } | null; takenBack?: true; sentAt?: number };
+export type EngineRound = { askId?: string; you: string; words?: string; reply: { text: string; problem?: boolean; words?: string } | null; takenBack?: true; sentAt?: number };
 export type EngineLastTurn = EngineRound & { previous?: EngineRound | null };
 
 /** The most the engine takes in one message (`CONVERSE_TEXT_MAX_CHARS`). */
@@ -51,12 +51,14 @@ export function mateMethods({ running, hindrance, endedAt }: MateMethodsOptions)
     const isNew = engine.sessions.mate.present() === undefined;
     const waits = isNew ? undefined : group.waiting().find(({ lane }) => lane === FIRST_MATE);
     const crewmates = ((await engine.ask("inf:tasks:board", [])) as { tasks: { status: string; activity: string | null }[] }).tasks.filter(({ status, activity }) => status === "active" && (activity === "running" || activity === "starting")).length;
-    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter(({ takenBack, sentAt = Number.POSITIVE_INFINITY }) => !takenBack && sentAt >= endedAt(groupId)) : [];
+    const queued = engine.sessions.mate.waiting();
+    const isQueued = ({ askId }: EngineRound): boolean => queued.some(({ id }) => id === askId);
+    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter(({ takenBack, sentAt = Number.POSITIVE_INFINITY }) => !takenBack && sentAt >= endedAt(groupId)).filter((round) => !isQueued(round)) : [];
     return {
       doing: doingOf(waits ?? {}, state.busy, crewmates, turn === null || isNew),
       ...(waits && waits.held === undefined ? { cutOff: true } : {}),
       own: true,
-      exchange: rounds.flatMap(linesOf),
+      exchange: [...rounds.flatMap(linesOf), ...queued.map(({ id, text, cancels }): MateLine => ({ who: "you", text, queued: true, ...(cancels ? { cancel: id } : {}) }))],
     };
   };
 

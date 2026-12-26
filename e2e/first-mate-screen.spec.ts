@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { expect, type FrameLocator, type Locator, type Page, test as base } from "@playwright/test";
 
 import type { CardTimes } from "../src/cards/times";
+import type { MateAnswer } from "../src/mates/api";
 import { openBakery, startInBakery } from "./support/bakery";
 import { AGENT, CREWMATE_SESSION, SECOND_SESSION } from "./support/crew";
 import { type MateStage, RISK, type StageOptions, type StageTask, withMateStage } from "./support/mateStage";
@@ -678,6 +679,58 @@ test.describe(() => {
     await screen.getByRole("button", { name: "Send" }).click();
     await expect(screen.getByText("start on the docs")).toBeVisible();
     await expect(screen.getByText("Not delivered yet. The first mate waits for you in its terminal.")).toBeVisible();
+  });
+});
+
+test.describe("messages that wait", () => {
+  let exchange: MateAnswer["exchange"] = [];
+  let heard = false;
+  const api: NonNullable<StageOptions["api"]> = {
+    "mates.read": () => Promise.resolve({ own: true, doing: "working", exchange }),
+    "sessions.cancel": (params) => {
+      const { id } = params as { id: string };
+      const found = exchange.find(({ cancel }) => cancel === id);
+      if (heard) {
+        exchange = exchange.map((each) => (each === found ? { who: "you", text: each.text } : each));
+        return Promise.resolve({ status: "heard" });
+      }
+      exchange = exchange.filter((each) => each !== found);
+      return Promise.resolve({ status: "cancelled", text: found?.text ?? "" });
+    },
+  };
+
+  test.use({ options: { api } });
+
+  test.beforeEach(() => {
+    heard = false;
+    exchange = [{ who: "you", text: "Look at the build logs" }, ...["Delete the old ones", "Tell me how large they were, and which of the projects wrote the most of them this week", "Then stop"].map((text) => ({ who: "you" as const, text, queued: true as const, cancel: `ask-${text}` }))];
+  });
+
+  const row = (screen: FrameLocator, text: string) => screen.locator("form").locator("..").locator("div").filter({ hasText: text }).last();
+
+  test("stand at the box as queued, two and a count, and are cancelled there", async ({ stage: { screen, page } }, info) => {
+    const box = screen.getByRole("textbox", { name: "Message the first mate" });
+    await expect(screen.getByText("1 more queued")).toBeVisible();
+    await expect(row(screen, "Then stop")).toContainText("queued · Cancel");
+    await page.screenshot({ path: info.outputPath("box.png") });
+    await page.setViewportSize({ width: 374, height: 820 });
+    await expect(row(screen, "Tell me how large").getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("box-374.png") });
+    await row(screen, "Then stop").getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toHaveValue("Then stop");
+    await expect(box).toBeFocused();
+    await expect(screen.getByText(/more queued/)).toHaveCount(0);
+    await row(screen, "Delete the old ones").getByRole("button", { name: "Cancel" }).click();
+    await expect(screen.getByText("Delete the old ones")).toHaveCount(0);
+    await expect(box).toHaveValue("Then stop");
+  });
+
+  test("one that was heard in that moment stays", async ({ stage: { screen } }) => {
+    heard = true;
+    await row(screen, "Then stop").getByRole("button", { name: "Cancel" }).click();
+    await expect(screen.getByRole("alert")).toHaveText("The first mate has heard this message already.");
+    await expect(row(screen, "Then stop")).not.toContainText("queued");
+    await expect(screen.getByRole("textbox", { name: "Message the first mate" })).toHaveValue("");
   });
 });
 

@@ -491,6 +491,9 @@ export type EngineInside = {
 };
 
 /** The agents' own sessions, where no request of the engine's answers. A transcript and its parts are in the engine's form. */
+/** `text`: the Owner's own words, without the files handed over with them. `cancels`: false for one written under a card, which stays there. */
+export type EngineWaitingMessage = { id: string; at: number; text: string; cancels: boolean };
+
 export type EngineSessions = {
   /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
   all: () => { id: string; lane: string; past?: true }[];
@@ -504,8 +507,16 @@ export type EngineSessions = {
     present: () => string | undefined;
     /** The newest first. */
     past: () => EngineConversation[];
-    /** As `inf:tasks:crewmate` answers; undefined when there is no such conversation. */
+    /**
+     * As `inf:tasks:crewmate` answers; undefined when there is no such conversation. After the present one's own lines come
+     * the Owner's messages it does not hold yet, by the id `ask:<the message's>`, `queued` while no turn has begun with them, and
+     * with `cancels`, the message's id, while `cancel` takes it.
+     */
     read: (past: string | undefined, held: string | undefined) => unknown;
+    /** The Owner's messages the first mate has not heard, in the order they were sent. */
+    waiting: () => EngineWaitingMessage[];
+    /** Cancels such a message, by its id: it never reaches the first mate, and nothing of it stays. `read`: it has it, and nothing changed. */
+    cancel: (id: string) => Promise<"cancelled" | "read">;
     live: () => { busy: boolean; text: string; since: number | null };
     result: (past: string | undefined, ref: string) => { text: string; cut: number } | null;
     picture: (past: string | undefined, ref: string) => { mimeType: string; data: string } | null;

@@ -26,6 +26,10 @@ export type SessionLineProps = {
   /** Undefined: there is no place to show one. */
   onShowCard: ((cardId: string) => void) | undefined;
   onOpenLink: (url: string) => void;
+  /** The line is on its way out of the queue. */
+  cancelling: boolean;
+  /** Takes a queued line out of the queue, by its `cancel`. */
+  onCancel: (id: string) => void;
 };
 
 type Tone = "hot" | "you" | "bad";
@@ -124,7 +128,7 @@ function Result({ line: { id, result, diff }, parts, running, open: opened, onTo
 
 const FROM: Record<SessionSender, string> = { owner: "", mate: "First mate", app: "From the app" };
 
-function Sent({ line: { id, from, text, waits, pictures, files }, parts, open: opened, onToggle }: { line: SentLine } & Pick<SessionLineProps, "parts" | "open" | "onToggle">): ReactElement {
+function Sent({ line: { id, from, text, waits, cancel, pictures, files }, parts, open: opened, onToggle, cancelling, onCancel }: { line: SentLine } & Pick<SessionLineProps, "parts" | "open" | "onToggle" | "cancelling" | "onCancel">): ReactElement {
   const own = from === "owner";
   const { first, rest } = firstLine(text);
   const open = opened.has(id);
@@ -136,7 +140,19 @@ function Sent({ line: { id, from, text, waits, pictures, files }, parts, open: o
       </span>
       {!own && rest !== "" && <Fold open={open} label="open" onPress={() => onToggle(id)} />}
       {!own && open && <div className={styles.sent}>{rest}</div>}
-      {waits && <span className={styles.waits}>{waits === "queued" ? "queued" : "never delivered"}</span>}
+      {waits && (
+        <span className={styles.waits}>
+          {waits === "queued" ? "queued" : "never delivered"}
+          {cancel !== undefined && (
+            <>
+              {" · "}
+              <button type="button" className={styles.fold} title="The first mate does not get this message" disabled={cancelling} onClick={() => onCancel(cancel)}>
+                {cancelling ? "Cancelling…" : "Cancel"}
+              </button>
+            </>
+          )}
+        </span>
+      )}
       {(pictures ?? files) && (
         <div className={styles.sentFiles}>
           {pictures?.map(({ ref, name }) => (

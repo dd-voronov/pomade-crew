@@ -787,6 +787,15 @@ export class TaskCapture {
     return this.writer.asks.onCaptainInput(listener);
   }
 
+  /** The captain cancelled a message the first mate never read: nothing of it stays. */
+  forget(askId: string): void {
+    this.writer.write(() => this.writer.asks.forget(askId))();
+  }
+
+  onForgotten(listener: Parameters<TaskWriter["asks"]["onForgotten"]>[0]): () => void {
+    return this.writer.asks.onForgotten(listener);
+  }
+
   originalTurnsBefore(id: string, since?: number) {
     return this.writer.asks.originalTurnsBefore(id, since);
   }

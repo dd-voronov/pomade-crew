@@ -1,6 +1,6 @@
 // The foot of the screen: the last exchange with the first mate, and the message box.
 
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 
 import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { MateAnswer } from "../../mates/api";
@@ -12,28 +12,70 @@ import styles from "./MateBox.module.css";
 const LINES = 2;
 const WHO = { you: "you", mate: "first mate" };
 
-export function MateBox({ mate, onSend }: { mate: MateAnswer; onSend: (text: string) => Promise<string | undefined> }): ReactElement {
+export type MateBoxProps = {
+  mate: MateAnswer;
+  onSend: (text: string) => Promise<string | undefined>;
+  /** Cancels a queued message: its words, or why it was not cancelled. */
+  onCancel: (id: string) => Promise<{ text: string } | { reason: string }>;
+};
+
+export function MateBox({ mate, onSend, onCancel }: MateBoxProps): ReactElement {
   const [text, setText] = useState("");
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
+  const sending = useRef(false);
+  /** Words of a cancelled message that came while others were on their way. */
+  const givenBack = useRef<string>(undefined);
+  const field = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
   const send = () => {
     if (busy || text.trim() === "") return;
-    setBusy(true);
+    setBusy((sending.current = true));
     setRefusal(undefined);
     void onSend(text.trim()).then((said) => {
-      setBusy(false);
+      setBusy((sending.current = false));
       setRefusal(said);
-      if (said === undefined) setText("");
+      if (said === undefined) setText(givenBack.current ?? "");
+      givenBack.current = undefined;
     });
   };
+  const cancel = (id: string) => {
+    setCancelling((old) => new Set(old).add(id));
+    setRefusal(undefined);
+    void onCancel(id).then((said) => {
+      if ("reason" in said) {
+        setRefusal(said.reason);
+        setCancelling((old) => new Set([...old].filter((each) => each !== id)));
+      } else if (sending.current) givenBack.current ??= said.text;
+      else setText((now) => (now.trim() === "" ? said.text : now));
+    });
+    field.current?.focus({ preventScroll: true });
+  };
+  const more = mate.exchange.slice(0, -LINES).filter(({ queued }) => queued).length;
   return (
     <div className={styles.say}>
-      {mate.exchange.slice(-LINES).map(({ who, text: said, waits }, at) => (
-        <div key={at}>
-          <p className={styles.line} title={withoutCodeMarks(said)}>
-            <b>{WHO[who]}</b>
-            <CodeText>{said}</CodeText>
-          </p>
+      {more > 0 && <p className={styles.more}>{more} more queued</p>}
+      {mate.exchange.slice(-LINES).map(({ who, text: said, waits, queued, cancel: id }, at) => (
+        <div key={id ?? at}>
+          <div className={styles.row}>
+            <p className={styles.line} title={withoutCodeMarks(said)}>
+              <b>{WHO[who]}</b>
+              <CodeText>{said}</CodeText>
+            </p>
+            {queued && (
+              <span className={styles.queued}>
+                queued
+                {id !== undefined && (
+                  <>
+                    {" · "}
+                    <button type="button" title="The first mate does not get this message" disabled={cancelling.has(id)} onClick={() => cancel(id)}>
+                      {cancelling.has(id) ? "Cancelling…" : "Cancel"}
+                    </button>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
           {waits !== undefined && <p className={styles.waits}>Not delivered yet. {waits}</p>}
         </div>
       ))}
@@ -49,7 +91,7 @@ export function MateBox({ mate, onSend }: { mate: MateAnswer; onSend: (text: str
           send();
         }}
       >
-        <input placeholder="Message the first mate" aria-label="Message the first mate" readOnly={busy} value={text} onChange={({ target }) => setText(target.value)} />
+        <input ref={field} placeholder="Message the first mate" aria-label="Message the first mate" readOnly={busy} value={text} onChange={({ target }) => setText(target.value)} />
         <Button look="primary" onPress={busy ? undefined : send}>
           Send
         </Button>

@@ -154,7 +154,8 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 |---|---|
 | `"terminals"` | runs the crew in Pomade's terminals. It loads no code of the engine |
 | `"own"` | starts an engine for each top-level group, one after the other, and serves `engine.state`, `engine.continue`, `engine.pause`, `engine.stop`, the `account.*`, `runbooks.*` and `sessions.*` methods, and what Crew's screens read and press ("The screens over the engine"). The commands `pomade-crew` and `pomade-crew-task` are refused in plain words, and `pomade-crew-fold` adds nothing to a fold |
-| anything else: another value, no key, no file, a damaged file | as `"terminals"`, and says why in its log |
+| no value, no file | decides once, before it writes anything in the workspace, and writes the value down: `"own"` where Crew was never used, which is when `Apps/pomade-crew/` is missing or empty, else `"terminals"`. An `"own"` that cannot be written down is not begun |
+| anything else: another value, a damaged file, a folder that cannot be read | as `"terminals"`, leaves the file as it is, and says why in its log |
 
 `crewmates` in the same file is the most crewmates that work at a time over all groups, 4 without it; it is read at every start.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
@@ -572,7 +573,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   turns them, for the settings (`runbooks.list`, `runbooks.set`) as for a first mate's `app_change`, and the others hear of it; the
   event `runbooks.changed` tells the screens and carries nothing. Those not in Crew yet stay off whoever asks: the ones the
   catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
-  page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it. While no engine runs, `runbooks.list` answers null.
+  page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it, without the moment at which a first mate reads its part.
+  While no engine runs, `runbooks.list` answers null.
 - **Limits** (patch `H08`): what a session is told of the account goes to the engines of all groups, also to one that
   starts later, and stands once in `account.read` until its reset or another login.
 
@@ -582,6 +584,7 @@ The settings learn from `engine.state` whose sessions the crew works in (`src/ui
 engines answers it. Then they have two pages. General has the crew's sign-in in place of the agents for crewmates, and the
 first mates' row above the levels; the limits beside the models are those of the agents on the crew's account, found
 by its e-mail as before a start, and the switches of the general instructions and of the Mac's sleep (`FileSwitchRow.tsx`). Runbooks has the switches. With `terminals`, or while no backend answers, there is the one page.
+The gear in the panel opens them in the project in front, the one on a first mate's screen in the Workspace project. The version in their title row is the manifest's (`src/app.ts`).
 
 ### Landing
 

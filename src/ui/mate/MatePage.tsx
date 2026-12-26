@@ -12,7 +12,9 @@ import { plural } from "../cards/CardFoot";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
 import { Button } from "../core/Button";
+import { GearIcon } from "../core/icons";
 import { PRESSED_IN_A_ROW } from "../core/presses";
+import { SETTINGS_ROUTE } from "../core/routes";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { openSessionTab, sessionOpener } from "../session/openSession";
@@ -144,6 +146,13 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
   }, [confirming, popupsNow, ask]);
+
+  /** In the Workspace project, as the settings are for every group. */
+  const openSettings = (): void =>
+    void host.tabs.openApp({ route: SETTINGS_ROUTE }).catch((error: unknown) => {
+      console.error("Crew: the settings were not opened", error);
+      tell("Pomade could not open Crew’s settings.");
+    });
 
   const crewmateOf = (taskId: string): Crewmate | undefined => crewmates.find(({ task }) => task.id === taskId);
   /** Also of a task that has left the crew. */
@@ -302,6 +311,9 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
           Group
         </Button>
         <DirectionsButton loaded={directions.loaded} onPress={() => open({ kind: "directions" })} />
+        <Button size="small" square name="Crew settings" hint="Crew settings" onPress={openSettings}>
+          <GearIcon />
+        </Button>
         <WaitingButton count={waiting.length} shown={list} onPress={() => setList(!list)} />
       </header>
       <div className={styles.row}>

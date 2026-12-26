@@ -731,3 +731,17 @@ test.describe(() => {
     await page.screenshot({ path: info.outputPath("card-374.png"), animations: "disabled" });
   });
 });
+
+test("the gear in the top row opens Crew's settings, and every button of the row is there in a narrow window", async ({ stage, page }, info) => {
+  const { screen, fake } = stage;
+  const gear = screen.getByRole("button", { name: "Crew settings" });
+  for (const width of [1288, 374]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const button of [gear, listButton(screen), screen.getByRole("button", { name: "Group", exact: true }), screen.getByRole("button", { name: /^Directions/ })]) await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(screen.getByRole("heading", { name: "Pomade" })).toBeInViewport();
+    await page.screenshot({ path: info.outputPath(`top-row-${width}.png`) });
+  }
+  await gear.click();
+  await expect.poll(() => fake.appTabs).toMatchObject([{ route: "settings", projectId: "__workspace__" }]);
+  expect(fake.activeProject.id).toBe("__workspace__");
+});

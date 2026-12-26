@@ -1,5 +1,6 @@
 // A runbook's text as one page for the Owner: what the first mate reads, what crewmates are given and when, and the
-// skills they may open. The engine's agents get the same files.
+// skills they may open. The engine's agents get the same files, and the first mate also the moment to read its own
+// (`firstmateWhen`), which is for it alone.
 
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -41,7 +42,7 @@ export function runbookText(folder: string): { name: string; text: string } {
   };
   const runbook = parseRunbookManifest(JSON.parse(whole("runbook.json")));
   const parts = [`# ${runbook.name}`, runbook.description];
-  if (runbook.firstmate !== undefined) parts.push("## The first mate", ...(runbook.firstmateWhen === undefined ? [] : [`*Read ${runbook.firstmateWhen}*`]), read(runbook.firstmate));
+  if (runbook.firstmate !== undefined) parts.push("## The first mate", read(runbook.firstmate));
   for (const section of crewSectionsOf(runbook)) parts.push(`## ${whenWords(section.when)}`, read(section.file));
   const { skills } = runbook;
   if (skills !== undefined)

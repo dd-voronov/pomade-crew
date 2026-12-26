@@ -199,7 +199,7 @@ describe("the first mates of Crew's own sessions", () => {
       present = undefined;
       return Promise.resolve(true);
     });
-    const options = { state, shelf: { put: (ended: readonly EndedConversation[]) => void put.push(...ended), go: () => {} }, say: () => {}, now: () => 7 };
+    const options = { state, groups: ["g-1"], shelf: { put: (ended: readonly EndedConversation[]) => void put.push(...ended), go: () => {} }, say: () => {}, now: () => 7 };
     return { put, fresh, options, sessions: { mate: { present: () => present, fresh } }, on: (id: string | undefined) => void (present = id) };
   };
 
@@ -234,5 +234,15 @@ describe("the first mates of Crew's own sessions", () => {
     mates.look("g-1", at.sessions);
     await ownMates(at.options).started("g-1", at.sessions);
     expect([at.fresh.mock.calls.length, at.put.length]).toEqual([1, 1]);
+  });
+
+  it("of another workspace go on when this one's end", async () => {
+    const at = stand();
+    at.on("a");
+    await ownMates(at.options).started("g-elsewhere", at.sessions);
+    endOwnMates(at.options);
+    expect(at.put).toEqual([]);
+    await ownMates(at.options).started("g-elsewhere", at.sessions);
+    expect(at.fresh).not.toHaveBeenCalled();
   });
 });

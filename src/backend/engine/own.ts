@@ -181,7 +181,9 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         pomadeRun = runs.nameOf((await host.info()).startId);
         if (runs.left !== undefined) {
           const tabs = await host.agentTabs.list();
-          for (const groupId of matesOfTerminals.groups()) endMate({ states: matesOfTerminals, shelf: ended, now: Date.now }, groupId, tabs);
+          // The app's state has the first mates of every workspace opened on this Mac; the others' go on as they are.
+          const here = new Set(groupList(await host.project.list()).groups.map(({ id }) => id));
+          for (const groupId of matesOfTerminals.groups().filter((id) => here.has(id))) endMate({ states: matesOfTerminals, shelf: ended, now: Date.now }, groupId, tabs);
         }
         runs.note();
         connected = host;

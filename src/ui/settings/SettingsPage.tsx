@@ -1,6 +1,7 @@
 import type { HostClient, JsonValue, SkillLocation } from "pomade-kit/sdk";
 import { type ReactElement, useEffect, useId, useState } from "react";
 
+import { APP_VERSION } from "../../app";
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch";
 import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, FIRST_MATE_MODEL_KEY, firstMatePickOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
@@ -50,6 +51,9 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
             ))}
           </div>
         )}
+        <span className={styles.version} title="The version of Crew">
+          v{APP_VERSION}
+        </span>
       </header>
       {/* Each page begins at its top. */}
       <div key={shown} className={styles.body}>

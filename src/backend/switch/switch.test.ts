@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { taskRecord } from "../../tasks/record.fixture.ts";
 import { taskFiles, tasksFolderOf } from "../taskFiles.ts";
-import { GROUP, runWorld } from "./run.fixture.ts";
+import { ELSEWHERE, GROUP, runWorld } from "./run.fixture.ts";
 
 type World = Awaited<ReturnType<typeof runWorld>>;
 const others = ({ fake }: World): string[] => fake.agentTabs.filter(({ groupId }) => groupId === undefined).map(({ tabId, state }) => `${tabId} ${state}`);
@@ -180,4 +180,22 @@ describe.each([
         }),
       );
   });
+});
+
+describe("without a value in the settings", () => {
+  for (const [workspace, way] of [
+    ["new", "own"],
+    ["used", "terminals"],
+  ] as const)
+    it(`a workspace that is ${workspace} starts on ${way}, and stays there over a kill`, async () => {
+      const at = await runWorld(workspace);
+      const written = `{\n  "sessions": "${way}"\n}\n`;
+      expect(at.setting()).toBe(written);
+      at.kill();
+      await expect.poll(() => at.ends.length, { timeout: 15_000 }).toBe(1);
+      await at.on(way);
+      expect(at.setting()).toBe(written);
+      expect(others(at)).toEqual(OTHERS);
+      expect(at.elsewhere()).toBe(ELSEWHERE);
+    });
 });

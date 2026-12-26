@@ -35,7 +35,7 @@ import { ownHas, tellingOffWay } from "./offWay.ts";
 import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 import { groupHold } from "./restartHolds.ts";
 import { crewScreens } from "./screens.ts";
-import { readSessions, type Runs, runsOf } from "./sessions.ts";
+import { type Runs, runsOf, sessionsAtStart } from "./sessions.ts";
 import { endOwnMates, ownMates } from "./ownMates.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
 
@@ -72,7 +72,7 @@ async function world() {
 
   const run = (sessions: "terminals" | "own"): Runs => {
     writeFileSync(settings, SETTINGS(sessions));
-    expect(readSessions(workspace, saying)).toBe(sessions);
+    expect(sessionsAtStart(workspace, saying)).toBe(sessions);
     return runsOf(state, sessions, saying);
   };
 
@@ -87,7 +87,7 @@ async function world() {
     const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed: () => {}, say: saying });
     const notices = cardNotices({ state, index: store.index, files: store.files, host: () => host, source: APP_ID, userData: at.state, say: saying });
     const counts = groupRowCounts({ host: () => host, openCards: () => store.index.list({ state: "open" }).cards, groupOf: crew.cardTasks.groupOf, say: saying });
-    if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say: saying });
+    if (runs.left !== undefined) endOwnMates({ state, groups: [GROUP], shelf: crew.shelf, say: saying });
     runs.note();
     crew.steering.pomadeRuns(pomadeRun);
     crew.mates.pomadeRuns(pomadeRun);

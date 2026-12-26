@@ -35,7 +35,7 @@ import { ownHas, tellingOffWay } from "./offWay.ts";
 import { OWN_CARDS_FOLDER, OWN_TASKS_FOLDER } from "./ownFolders.ts";
 import { groupHold } from "./restartHolds.ts";
 import { crewScreens } from "./screens.ts";
-import { readSessions, type Runs, runsOf } from "./sessions.ts";
+import { type Runs, runsOf, sessionsAtStart } from "./sessions.ts";
 import { endOwnMates, ownMates } from "./ownMates.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
 
@@ -72,7 +72,7 @@ async function world() {
 
   const run = (sessions: "terminals" | "own"): Runs => {
     writeFileSync(settings, SETTINGS(sessions));
-    expect(readSessions(workspace, saying)).toBe(sessions);
+    expect(sessionsAtStart(workspace, saying)).toBe(sessions);
     return runsOf(state, sessions, saying);
   };
 

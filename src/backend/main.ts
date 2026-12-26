@@ -42,7 +42,7 @@ import { crewParts } from "./crewParts.ts";
 import { startOwn } from "./engine/own.ts";
 import { endLeftPrograms } from "./engine/engines.ts";
 import { ownHas, tellingOffWay } from "./engine/offWay.ts";
-import { readSessions, runsOf } from "./engine/sessions.ts";
+import { runsOf, sessionsAtStart } from "./engine/sessions.ts";
 import { fileLinks } from "./fileLinks.ts";
 import { endOwnMates } from "./engine/ownMates.ts";
 import { gitOf } from "./git.ts";
@@ -298,7 +298,7 @@ const state = appStateDir();
 if (workspace === null || state === null) {
   say(`not started: ${workspace === null ? "no workspace is open" : "POMADE_APP_STATE is not set"}; Pomade starts this backend`);
   process.exitCode = 1;
-} else if (readSessions(workspace, say) === "own") {
+} else if (sessionsAtStart(workspace, say) === "own") {
   startOwn(workspace, state, say);
 } else {
   start(workspace, state);

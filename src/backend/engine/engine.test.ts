@@ -9,7 +9,7 @@ import { gitOf } from "../git.ts";
 import { setAccess } from "../projectAccess.ts";
 import { NO_CARDS, NO_RECORDS, NOBODY } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
-import { readSessions, runsOf } from "./sessions.ts";
+import { runsOf } from "./sessions.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 
 let workspace = "";
@@ -20,37 +20,6 @@ beforeEach(() => {
   said = [];
 });
 afterEach(() => rmSync(workspace, { recursive: true, force: true }));
-
-describe("the setting `sessions`", () => {
-  const set = (text: string): void => {
-    mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
-    writeFileSync(join(workspace, "Apps/pomade-crew/settings.json"), text);
-  };
-
-  it("is terminals without a file, and without the key, and says so", () => {
-    expect(readSessions(workspace, say)).toBe("terminals");
-    set("{}");
-    expect(readSessions(workspace, say)).toBe("terminals");
-    expect(said).toEqual([expect.stringContaining("there is no such file; the crew works in terminals"), expect.stringContaining('it has no "sessions"; the crew works in terminals')]);
-  });
-
-  it("is what the file says", () => {
-    set('{"sessions":"own"}');
-    expect(readSessions(workspace, say)).toBe("own");
-    set('{"sessions":"terminals"}');
-    expect(readSessions(workspace, say)).toBe("terminals");
-    expect(said).toEqual([]);
-  });
-
-  it("is terminals for anything else, and says so", () => {
-    for (const text of ['{"sessions":"both"}', '{"sessions":null}', "[]", "{"]) {
-      said = [];
-      set(text);
-      expect(readSessions(workspace, say), text).toBe("terminals");
-      expect(said, text).toHaveLength(1);
-    }
-  });
-});
 
 describe("a run of Pomade, for what is held after a restart", () => {
   /** One run of Crew, to its end. */

@@ -135,9 +135,11 @@ export type CrewWorldOptions = {
   group?: { id: string; name: string };
   /** The project `bakery` is a git repository too. */
   bakery?: boolean;
+  /** Crew was never used in the workspace: it has no folder there, and the crew starts in its own sessions. */
+  unused?: boolean;
 };
 
-export async function createCrewWorld({ roster, apps, saved, group, bakery }: CrewWorldOptions = {}): Promise<CrewWorld> {
+export async function createCrewWorld({ roster, apps, saved, group, bakery, unused }: CrewWorldOptions = {}): Promise<CrewWorld> {
   // macOS caps a socket's path at 103 bytes, and its own temp folder takes half of them.
   const tmp = await realpath(await mkdtemp("/tmp/crew-e2e-"));
   const app = join(tmp, "app");
@@ -145,6 +147,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery }: Cr
   await cp(DIST, app, { recursive: true });
   const repo = join(workspace, "Projects/quizlab");
   await mkdir(repo, { recursive: true });
+  if (!unused) await mkdir(join(workspace, "Apps/pomade-crew/cards"), { recursive: true });
   const base = { PATH: process.env.PATH ?? "", HOME: join(tmp, "home"), POMADE_HOME: join(tmp, "home") };
   const git = (...args: string[]): Promise<string> => run("git", ["-C", repo, ...args], base);
   await mkdir(join(tmp, "home/bin"), { recursive: true });

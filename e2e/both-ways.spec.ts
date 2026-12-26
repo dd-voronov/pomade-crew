@@ -40,7 +40,8 @@ test("a crewmate of the terminals is left as it is while the crew works in its o
   await withCrewWindow(page, async (crew) => {
     // Without the engine's code nothing of an account is looked up either.
     await rm(join(crew.tmp, "app/engine"), { recursive: true, force: true });
-    expect(crew.log()).toContain("Apps/pomade-crew/settings.json: there is no such file; the crew works in terminals");
+    // Crew was used here before, and the settings say nothing.
+    expect(JSON.parse(readFileSync(settingsOf(crew), "utf8"))).toEqual({ sessions: "terminals" });
     expect(await crew.crew(TIMER)).toMatchObject({ exitCode: 0 });
     const tabId = crew.fake.agentTabs.find((tab) => tab.tabId !== AGENT.tabId)?.tabId ?? "";
     crew.fake.updateAgentTab(tabId, { sessionId: "c-1", state: "working" }, "first");
@@ -84,6 +85,25 @@ test("a crewmate of the terminals is left as it is while the crew works in its o
     writeFileSync(kept, "{}");
     await expect(opened(crew, cardRoute(PLAN.id)).getByRole("heading", { name: "This card is not here now" })).toBeVisible();
   });
+});
+
+test("a workspace in which Crew was never used starts on Crew's own sessions, and again at the next start", async ({ page }) => {
+  await withCrewWindow(
+    page,
+    async (crew) => {
+      const settings = opened(crew, "settings");
+      for (const _start of [1, 2]) {
+        await expect(settings.getByRole("radio", { name: /^Crew’s own sessions/ })).toBeChecked();
+        expect(readFileSync(settingsOf(crew), "utf8")).toBe('{\n  "sessions": "own"\n}\n');
+        await crew.stopBackend();
+        await crew.startBackend();
+        await crew.page.reload();
+      }
+    },
+    // Nobody signs in here.
+    (crew) => rm(join(crew.tmp, "app/engine"), { recursive: true, force: true }),
+    { unused: true },
+  );
 });
 
 test("the first mate's screen has its own work alone, and says that a task of the terminals is kept", async ({ page }, info) => {

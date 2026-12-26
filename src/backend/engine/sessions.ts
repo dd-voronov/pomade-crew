@@ -1,9 +1,10 @@
-// Whose sessions the crew works in: `sessions` in the workspace's `Apps/pomade-crew/settings.json`. `terminals`, also
-// when the file or the key is missing, is agents in Pomade's terminals; `own` is the engine's own sessions. The Owner
-// writes the file by hand, or has Crew change this one key by the switch in the settings (`src/backend/switch/`).
+// Whose sessions the crew works in: `sessions` in the workspace's `Apps/pomade-crew/settings.json`. `terminals` is agents
+// in Pomade's terminals, `own` the engine's own sessions. A start that finds no value decides it once by what Crew has in
+// the workspace, and writes it down (`sessionsAtStart`). The Owner writes the file by hand, or has Crew change this one
+// key by the switch in the settings (`src/backend/switch/`).
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { Sessions } from "../../engine/api.ts";
@@ -21,18 +22,52 @@ export function readAppSettings(workspace: string): { raw: Record<string, unknow
   }
 }
 
-/** Reads the setting. Anything but its two values is terminals, and is said. */
-export function readSessions(workspace: string, say: (words: string) => void): Sessions {
-  const instead = (why: string): Sessions => {
+/**
+ * Whether Crew was never used in the workspace: its folder there is missing, or empty as Pomade may have made it. What
+ * cannot be looked at, or is anything else, was used. Each start of Crew makes folders of its own in it.
+ */
+function isUnused(workspace: string): boolean {
+  const folder = join(workspace, dirname(APP_SETTINGS));
+  try {
+    return readdirSync(folder).every((name) => name === ".DS_Store");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+  }
+  try {
+    // A link to a disk that is away leads nowhere now, and has the folder all the same.
+    const isLink = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+    return ![dirname(folder), folder].some(isLink);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The way the crew works from this start on, asked for before Crew writes anything in the workspace. Without a value a
+ * workspace in which Crew was never used gets `own` and any other `terminals`, and that is written down, so that no later
+ * start judges by the files of this one. Whatever is in doubt is terminals: a file that cannot be read and a value that is
+ * neither stay as they are, and `own` that cannot be written down is not begun.
+ */
+export function sessionsAtStart(workspace: string, say: (words: string) => void): Sessions {
+  const inTerminals = (why: string): Sessions => {
     say(`${APP_SETTINGS}: ${why}; the crew works in terminals`);
     return "terminals";
   };
   const read = readAppSettings(workspace);
-  if ("problem" in read) return instead(read.problem);
+  if ("problem" in read) return inTerminals(read.problem);
   const { sessions } = read.raw;
   if (sessions === "terminals" || sessions === "own") return sessions;
-  if (sessions !== undefined) return instead(`"sessions" is ${JSON.stringify(sessions)}, not "terminals" or "own"`);
-  return instead(existsSync(join(workspace, APP_SETTINGS)) ? `it has no "sessions"` : "there is no such file");
+  if (sessions !== undefined) return inTerminals(`"sessions" is ${JSON.stringify(sessions)}, not "terminals" or "own"`);
+  if (!existsSync(workspace)) return inTerminals("the workspace is not there");
+  const decided: Sessions = isUnused(workspace) ? "own" : "terminals";
+  try {
+    const refused = writeSessions(workspace, decided);
+    if (refused) return inTerminals(refused.problem);
+  } catch (error) {
+    return inTerminals(`"sessions" cannot be written: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  say(`${APP_SETTINGS}: it had no "sessions", and has "${decided}" now, as Crew was ${decided === "own" ? "never used" : "used before"} in this workspace`);
+  return decided;
 }
 
 /**

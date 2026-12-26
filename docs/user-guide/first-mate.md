@@ -124,6 +124,8 @@ Your crew works in one of two ways, and **Crew settings**, under **How the crew 
 - **Crew's own sessions:** each works inside Crew, on one Claude account that you
   [sign in to on the same page](own-sessions.md#sign-the-crew-in).
 
+In a workspace where you never used Crew, the crew starts in its own sessions. Where you used it before and never chose, it stays in Pomade's terminals.
+
 Choose the other way. The page says what a switch does now, and nothing happens until you press **Switch**. While a crewmate is at work, a
 command of its still runs or its merge is landing, the page names it instead; wait until it is done, or pause it. A crewmate that is paused or waits on you does not hold the switch.
 

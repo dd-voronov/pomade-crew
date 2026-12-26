@@ -22,13 +22,14 @@ const OWN_ID = "99999999-9999-4999-8999-999999999999";
 export const MATE_SESSION = "11111111-1111-4111-8111-111111111111";
 const WAIT = { timeout: 15_000, interval: 30 };
 
-export async function runWorld(sessions: Sessions) {
+/** `sessions`: the way the settings file names; "used", nothing but what Crew 0.1.0 leaves at a start; "new", no folder of Crew's. */
+export async function runWorld(sessions: Sessions | "used" | "new") {
   // macOS caps a socket's path at 103 bytes.
   const root = realpathSync(mkdtempSync("/tmp/crew-sw-"));
   const [workspace, bin, transcripts] = [join(root, "ws"), join(root, "home/.local/bin"), join(root, "home/.claude/projects/-ws")];
-  for (const folder of [join(workspace, "quizlab"), join(workspace, "Apps/pomade-crew"), bin, transcripts]) mkdirSync(folder, { recursive: true });
+  for (const folder of [join(workspace, "quizlab"), ...(sessions === "new" ? [] : [join(workspace, "Apps/pomade-crew")]), ...(sessions === "used" ? ["cards", "tasks"].map((name) => join(workspace, "Apps/pomade-crew", name)) : []), bin, transcripts]) mkdirSync(folder, { recursive: true });
   const settings = join(workspace, "Apps/pomade-crew/settings.json");
-  writeFileSync(settings, `{ "crewmates": 2,\n  "sessions": "${sessions}" }\n`);
+  if (sessions === "own" || sessions === "terminals") writeFileSync(settings, `{ "crewmates": 2,\n  "sessions": "${sessions}" }\n`);
   const claude = join(bin, "claude");
   const summing = (does: string): void => writeFileSync(claude, `#!/bin/sh\n${does}\n`, { mode: 0o755 });
   // The hook that takes the summary is the last command of the settings it is given.
@@ -127,6 +128,6 @@ echo '{"type":"result","result":"","total_cost_usd":0.5}'`);
       writeFileSync(file, JSON.stringify(kept));
     },
   };
-  await world.on(sessions);
+  await world.on(sessions === "new" ? "own" : sessions === "used" ? "terminals" : sessions);
   return world;
 }

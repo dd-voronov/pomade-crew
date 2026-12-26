@@ -22,6 +22,13 @@ type Given = { state: string; work: EngineWork; branchWork: EngineBranch; worksp
 const given = JSON.parse(args) as Given;
 const say = (words: string): void => console.log(words);
 
+async function ofKept(method: string): Promise<unknown> {
+  const { keptWorks } = await import("./keptWork.ts");
+  const { gitOf } = await import("../git.ts");
+  const { handlers } = keptWorks({ workspace: given.workspace, engineOf: () => ({ group: given.group, engine: { ask: () => Promise.resolve({ key: "QUIZ-3", title: "Add a timer" }) } }), git: gitOf() });
+  return handlers[method]?.(given.params, { from: "pomade-crew" } as never);
+}
+
 const operations: Record<string, () => Promise<unknown>> = {
   land: async () => (await import("./landing.ts")).engineLanding({ state: given.state, say }).land(given.work),
   clear: async () => {
@@ -29,11 +36,7 @@ const operations: Record<string, () => Promise<unknown>> = {
     const { gitOf } = await import("../git.ts");
     return engineClearing({ state: given.state, workspace: given.workspace, git: gitOf() }).clear(given.branchWork);
   },
-  bringBack: async () => {
-    const { keptWorks } = await import("./keptWork.ts");
-    const { gitOf } = await import("../git.ts");
-    const { handlers } = keptWorks({ workspace: given.workspace, engineOf: () => ({ group: given.group, engine: { ask: () => Promise.resolve({ key: "QUIZ-3", title: "Add a timer" }) } }), git: gitOf() });
-    return handlers["work.bringBack"]?.(given.params, { from: "pomade-crew" } as never);
-  },
+  bringBack: () => ofKept("work.bringBack"),
+  deleteKept: () => ofKept("work.deleteKept"),
 };
 console.log(JSON.stringify(await operations[operation]?.()));

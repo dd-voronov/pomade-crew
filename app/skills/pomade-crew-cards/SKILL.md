@@ -54,7 +54,7 @@ you need most, in the rules' own words:
 
 ```text
 --id: Stable kebab-case id
---actions-json: Action buttons: id (stable, kebab-case), label (sentence case), default true on exactly one, optional effect, danger and declines. declines true marks your own way to say no to every choice, such as Not now or Abandon; without one the app adds Decline, reaching you as that no. effect is kind merge with after close (ends the task once nothing else is open) or continue, review (pomade-crew-change check pull's id; omit for your current change) and asks_first (why a standing direction leaves this merge to the captain); or kind settle with mode discard and confirm; proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it; or kind open with target settings|subscriptions|projects and sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it; section and item with target settings open one Settings row with its control ringed, such as integrations and inbox for the Crew command switch; reader_account (an account id) and reader_command with target subscriptions open that account's allowance reader sheet filled in, which only the captain's Save sets. until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not), date with at (an ISO time), event with integration, event and filter (any event an automation rule can wait for) or word (back when the captain asks). A rule raises the same card then; set no reminder.
+--actions-json: Action buttons: id (stable, kebab-case), label (sentence case), default true on exactly one, optional effect, danger and declines. declines true marks your own way to say no to every choice, such as Not now or Abandon; without one the app adds Decline, reaching you as that no. effect is kind merge with after close (ends the task once nothing else is open) or continue, review (pomade-crew-change check pull's id; omit for your current change) and asks_first (why a standing direction leaves this merge to the captain); or kind settle with mode discard and confirm; proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it; until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not) or date with at (an ISO time). A rule raises the same card then; set no reminder.
 --asking: True on a question card, not a ready plan.
 --answering: True when the card delivers the requested result, even if it offers further work. Not for a prerequisite question or consent; repeat on each revision.
 --reply: Your short answer in this card's thread, saying what changed where.
@@ -119,7 +119,8 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 - **"Not until…":** `until` works with kind `date`, and with kind `close` when `task` names a task of Crew. The
   press comes to you as the answer, and Crew raises the same card again at that time, or when the task closes.
   The kinds `event` and `word` are refused.
-- **The effects `open` and `request_write`** are refused: Crew opens no settings and sends no write.
+- **The effects `open` and `request_write`** are refused: Crew opens no page, no folder and no sign-in from a card, and
+  sends no write. Ask for it in the body's words and give the choice as an action without an effect.
 - **Width:** a card is as wide as the user's setting, 560 or 800 px. `--width wide` or `full` asks for
   more room, and never makes a card narrower.
 - **Not in a body here:** an inline `<script>` never runs, so nothing that needs `inf.action`,

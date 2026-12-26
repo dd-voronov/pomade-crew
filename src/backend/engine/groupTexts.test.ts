@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { givenText } from "../../engine/givenText.ts";
 import { documentPathOf, groupDocuments } from "../groupDocuments.ts";
-import { DOCUMENT_MAX, groupTexts } from "./groupTexts.ts";
+import { DOCUMENT_MAX, groupTexts, type OtherGroup } from "./groupTexts.ts";
 
 let workspace = "";
 let said: string[] = [];
-let others: string[] = [];
+let others: OtherGroup[] = [];
 beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), "crew-group-texts-"));
   said = [];
@@ -52,8 +52,8 @@ describe("a group's document for its agents", () => {
     write("# Quiz\n");
     expect(texts().firstmate().group_document).toContain("change-group-document");
     expect(texts().firstmate().other_groups).toBeUndefined();
-    others = ["Shops", "Home"];
-    expect(texts().firstmate().other_groups).toContain('Shops, Home. Their tasks');
+    others = [{ name: "Shops", projects: ["price-tag", "till"] }, { name: "Home", projects: [] }];
+    expect(texts().firstmate().other_groups).toContain("Shops (projects: price-tag, till); Home. Asked for work in a project of theirs, say that it belongs to that group");
     expect(texts().firstmate().other_groups).toContain('"KEY-12 of Shops"');
   });
 

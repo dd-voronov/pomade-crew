@@ -36,7 +36,8 @@ One request may touch several projects of the group. Each gets a crewmate of its
 - **On a card:** a request that can be read two ways, a question it cannot answer, work nobody asked for, and anything that
   leaves your computer or deletes something. A merge is your press on the crewmate's card, unless a standing direction of yours allows it (below).
 
-It works on its own group's projects alone.
+It works on its own group's projects alone. Asked for work in another group's project, it says which group that is: ask the first mate
+there.
 
 **Merging without asking.** Tell the first mate, say, "Docs only merges without asking", or press **Keep** on such a line in
 **Directions**. From then on it merges that work without a card. In Pomade's terminals its next card lists it under **Merged without

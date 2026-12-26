@@ -177,6 +177,9 @@ On a press Crew carries out, the line below says what Crew is doing or did.
 For any other answer to an agent in a terminal it says whether the agent has it. In Crew's own sessions an answer goes to the agent by itself; one that waits for you
 says [**Your answer waits.**](#when-a-card-changes-or-ends)
 
+In Crew's own sessions a card can have a button that opens nothing, such as a sign-in to GitHub. The card says so, sends your press as your
+answer and stays open until the reply.
+
 - **Delivered to the agent**, with the time: it was typed into the agent's session.
 - **Not delivered yet.**, then the reason. Crew keeps the answer and tries again by itself; you do not have to
   answer again.

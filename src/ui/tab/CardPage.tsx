@@ -146,7 +146,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       }
       places.delete(placeKey);
       keep(undefined);
-      return undefined;
+      return said.asWords ? { stays: true, sent: true, words: "This button opens nothing. Your answer is sent, and the card stays until the reply." } : undefined;
     } catch (error) {
       if (!isSilent(error)) console.error("Crew: the answer was not taken", error);
       return isSilent(error) ? `${SILENT} Your answer may not be saved.` : "Your answer was not taken. Something went wrong in Crew.";

@@ -74,6 +74,8 @@ export type SettleWay = { label: string } & (
    * card as it is.
    */
   | { effect: OpenEffect }
+  /** The same way where no button does it: how the captain signs in themself (`signInWays`). */
+  | { words: string }
   /**
    * A way that is not the Firstmate's to take: a button already in front
    * of the captain, named by the card it sits on and its action id. The

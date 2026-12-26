@@ -69,6 +69,26 @@ test("an answer reaches the engine once and leaves the list", async ({ page }) =
   );
 });
 
+test("a button that opens nothing in Crew sends its answer, says so, and the card stays", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async ({ engine, panel, tab }) => {
+      engine.answers["inf:cards:act"] = () => ({});
+      await panel.getByText(String(FEE.title)).click();
+      const field = tab.getByRole("textbox", { name: "Anything to add?" });
+      await field.fill("or ask Shop");
+      await tab.getByRole("button", { name: "Sign in to GitHub" }).click();
+      await expect(tab.getByText("This button opens nothing. Your answer is sent, and the card stays until the reply.")).toBeVisible();
+      await expect(field).toHaveValue("");
+      await expect(tab.getByRole("button", { name: "Sign in to GitHub" })).toBeEnabled();
+      expect(engine.asked.filter(([request]) => request === "inf:cards:act")).toHaveLength(1);
+    },
+    (engine) => {
+      engine.open = [{ ...FEE, actions: [{ id: "sign-in", label: "Sign in to GitHub", effect: { kind: "open", target: "projects", signIn: "github.com" } }] }];
+    },
+  );
+});
+
 test("a card that changed meanwhile keeps the press and the words", async ({ page }) => {
   await withOwnCrew(
     page,

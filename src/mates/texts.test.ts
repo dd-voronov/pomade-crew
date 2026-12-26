@@ -20,6 +20,8 @@ describe("a first mate's instructions", () => {
     expect(passage).toContain("--mode land --direction d:<id>");
     expect(passage).toContain("`pomade-crew settings`");
     expect(passage).toContain("pomade-crew project create --name <name>");
+    expect(passage).toContain("A project the context does not list is not in your group.");
+    expect(text).not.toMatch(/locate_project|default to the sign-in effect/);
     expect(passage).not.toContain("Every merge is the captain's press");
     expect(passage).toContain("`pomade-crew-app`");
   });

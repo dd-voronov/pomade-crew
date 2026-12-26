@@ -199,6 +199,13 @@ describe("an answer", () => {
     shop.answers["inf:cards:act"] = () => ({ effect: { kind: "open", target: "subscriptions" } });
     expect(await press()).toMatchObject({ status: "answered", opens: "settings" });
   });
+
+  it("says that a button leading where Crew has no page went as words, and the card stays", async () => {
+    shop.open = [{ ...FEE, actions: [{ id: "sign-in", label: "Sign in to GitHub", effect: { kind: "open", target: "projects", signIn: "github.com" } }] }];
+    shop.answers["inf:cards:act"] = () => ({});
+    expect(await press({ button: "sign-in" })).toMatchObject({ status: "answered", saved: { state: "open" }, asWords: true });
+    expect(acts()).toHaveLength(1);
+  });
 });
 
 describe("the private files a merge leaves out", () => {

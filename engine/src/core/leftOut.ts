@@ -6,7 +6,8 @@ import { OwnCoreValue } from "./ownCore";
  * read of the app is neither listed nor run, a built-in runbook is as if it
  * weren't there, and a field of a tool that stays is not in its schema. A part
  * of the first mate's context is not sent, and a project's own files in a
- * folder of `.crew` are as if they weren't committed.
+ * folder of `.crew` are as if they weren't committed. A place the host has no
+ * page for is opened by no card's button: a press of one is an answer.
  */
 export type LeftOut = {
   readonly tools?: readonly string[];
@@ -18,6 +19,8 @@ export type LeftOut = {
   readonly context?: readonly string[];
   /** Folders and files right under a project's `.crew`. */
   readonly projectFiles?: readonly string[];
+  /** Where a card's button leads, by its open effect's target. */
+  readonly opens?: readonly string[];
   /** By tool. */
   readonly fields?: Readonly<Record<string, readonly string[]>>;
 };

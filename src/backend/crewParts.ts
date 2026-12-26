@@ -293,7 +293,8 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     if (task) return groupOfTask(task);
     return card.owner?.kind === "group" ? card.owner.id : groups.of(card.owner?.id ?? null);
   };
-  const group = async (groupId: string) => (await groups.list()).groups.find(({ id }) => id === groupId);
+  const topGroups = async () => (await groups.list()).groups;
+  const group = async (groupId: string) => (await topGroups()).find(({ id }) => id === groupId);
   const documents = groupDocuments(workspace);
   const tabs = async (): Promise<readonly AgentTabInfo[]> => (await agentTabs()?.list()) ?? [];
   const nameOf = async (groupId: string): Promise<string | undefined> => (await group(groupId))?.name;
@@ -313,7 +314,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       files,
       index,
       store,
-      group,
+      groups: topGroups,
       accessOf: (project) => accessOf({ workspace, git }, project),
       tabs,
       groupOfTask,

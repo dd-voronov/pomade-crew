@@ -294,6 +294,8 @@ export type CaptainFacts =
        * wrote from beside its page (docs/task-browser.md, "Asking for help").
        */
       browserHeld?: true;
+      /** The words are a button's own, which leads where the host has no page. */
+      opensNothing?: true;
       /**
        * The card is the app's own card for the crewmate's ask (a secret to
        * keep or use, secrets to move in, an integration call), which the
@@ -840,6 +842,11 @@ function renderTakenBack(facts: Extract<WakeFacts, { kind: "taken-back" }>): str
 export const THREAD_BROWSER_HELD =
   "The captain has control of your browser and wrote this from beside its page, where your card stays docked. You cannot see the page or use the browser until they return control: answer from what you know, and revise the card under the same id when the steps or values on it should change.";
 
+/** What whoever answers a card reads with the captain's press of a button that leads where the host has no page. */
+// i18n-exempt: served to an agent, never shown to a person
+export const OPENS_NOTHING_WORDS =
+  "The captain pressed this button on the card. Nothing opened and nothing was done: the app has no page for it, so the press is only their answer, and the card is still up. Say in the card's thread what you do with it, and ask in words for what you still need. If the card is yours, show it again without this button.";
+
 export const THREAD_APP_CARD_PREAMBLE = appCardThreadPreamble(THIS_CARD_RELAY);
 
 /**
@@ -860,6 +867,7 @@ export function threadReplyLead(facts: Extract<WakeFacts, { kind: "thread-reply"
   return [
     facts.appCard ? THREAD_APP_CARD_PREAMBLE : threadSteerPreamble(),
     ...(facts.browserHeld ? [THREAD_BROWSER_HELD] : []),
+    ...(facts.opensNothing ? [OPENS_NOTHING_WORDS] : []),
     ...(facts.ended ? [threadEndedCard(facts.card.messageId)] : []),
     `Card "${facts.card.title}" (${facts.card.id}).${facts.card.messageId !== undefined ? ` This is the captain's message ${facts.card.messageId}${facts.card.lifecycle ? ` in lifecycle ${facts.card.lifecycle}` : ""}; a line on this card answers it only when it names it in answers_message.` : ""}${fromText(facts.from, "wrote it")}`,
     CAPTAIN_WORDS_HEAD,

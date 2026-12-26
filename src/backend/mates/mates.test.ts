@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { answerText } from "../../cards/answerText.ts";
+import { savedCard } from "../cards.fixture.ts";
 import { AT, GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
 
 describe("a group's first mate", () => {
@@ -51,6 +53,23 @@ describe("a group's first mate", () => {
     expect(at.prompts()[0]).toContain("project_scopes");
     expect(text).toContain("delivery: changes");
     expect(text).not.toMatch(/project_scopes|standing_directions|group_document|read your instructions/);
+  });
+
+  it("is told the other groups with their projects, for work that is not its own", async () => {
+    const at = await mateWorld();
+    await at.begin("Fix the oven list in Bakery.");
+    const [prompt = ""] = at.prompts();
+    expect(prompt).toMatch(/other_groups[^]*Shop[^]*Bakery[^]*\[captain\] message/);
+  });
+
+  it("is told which button of its own the Owner pressed on its card", async () => {
+    const at = await mateWorld();
+    await at.begin();
+    at.idle();
+    const card = savedCard("ovens", { actions: [{ id: "ask-shop", label: "Ask the Shop" }, { id: "wait", label: "Leave it" }] }, { owner: { kind: "group", id: GROUP } });
+    const answered = { button: { id: "ask-shop", label: "Ask the Shop" }, words: "today", at: AT, revision: 1 };
+    at.crew.mates.answer(GROUP, card.card.id, answerText({ ...card, state: "answered", answered }, answered));
+    await expect.poll(() => at.sent().at(-1)).toMatch(/\[captain\] answer[^]*Ask the Shop[^]*today/);
   });
 
   it("is told once, by its words, that a standing direction it was told holds no more, and a new conversation is not", async () => {

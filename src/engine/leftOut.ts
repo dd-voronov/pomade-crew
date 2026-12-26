@@ -17,6 +17,8 @@ export type EngineLeftOut = {
   context: readonly string[];
   /** Right under a project's `.crew`. */
   projectFiles: readonly string[];
+  /** Where a card's button would lead: its press is an answer to who put the card up. */
+  opens: readonly string[];
   /** Of a tool that stays, by its name. */
   fields: Readonly<Record<string, readonly string[]>>;
 };
@@ -36,6 +38,7 @@ export const LEFT_OUT_PARTS = {
   computers: {
     why: "Crew works on this Mac alone.",
     tools: ["move_task"],
+    opens: ["devices"],
     commands: ["pomade-crew-files"],
     actions: ["project-runs-on", "device-invite", "device-remove", "device-update", "device-sign-in", "device-address", "device-added-address", "device-tailscale", "device-ability", "device-change-address", "device-forge-sign-in", "home-move", "standby-keep", "keep-home", "home-move-cancel", "copy-stop", "device-rename", "device-keep", "device-fix-work", "device-try-again", "device-restart"],
     reads: ["devices.copies", "devices.copy-ready", "devices.move-ready"],
@@ -75,8 +78,15 @@ export const LEFT_OUT_PARTS = {
     context: ["saved_knowledge"],
   },
   itself: {
-    why: "Infinitary's own first start, its window's project filter and its source: a group is Crew's filter, and Crew packs no source for its agents.",
+    why: "Infinitary's own first start, its window's project filter, its picture of the year and its source: a group is Crew's filter, and Crew packs no source for its agents.",
+    opens: ["wrapped"],
     context: ["introduction", "project_filter", "self_source", "self_source_facts"],
+  },
+  projects: {
+    // A project comes in through Crew's list, and GitHub's sign-in is `gh`'s own.
+    why: "A group's first mate has its group's projects, and looks for no others on the Mac or on GitHub.",
+    tools: ["locate_project"],
+    opens: ["projects"],
   },
   cleanup: { why: "Crew doesn't clean up the Mac.", runbooks: ["computer-cleanup"] },
   updates: { why: "Pomade updates Crew.", actions: ["show-whats-new", "release-page", "update-channel", "update-check"], reads: ["update.status"] },
@@ -105,6 +115,7 @@ export const LEFT_OUT: EngineLeftOut = {
   runbooks: all((part) => part.runbooks),
   context: all((part) => part.context),
   projectFiles: all((part) => part.projectFiles),
+  opens: all((part) => part.opens),
   // Two parts may take fields from one tool.
   fields: parts.reduce<Record<string, readonly string[]>>((all, { fields = {} }) => ({ ...all, ...Object.fromEntries(Object.entries(fields).map(([tool, names]) => [tool, [...(all[tool] ?? []), ...names]])) }), {}),
 };

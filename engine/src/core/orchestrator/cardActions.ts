@@ -3,11 +3,13 @@ import { attachmentWords } from "@shared/attachments";
 import { replyWithSettings } from "@shared/cardAnswerLines";
 import { type CardNote, noteTexts } from "@shared/cardNotes";
 import {
+  ANYTHING_ELSE_ANSWER,
   anythingElseOf,
   CARD_ANSWERS_MAX_BYTES,
   CARD_ANSWERS_TOO_LONG,
   CARD_REPLY_MAX_CHARS,
   type Card,
+  type CardAction,
   type CardActionSource,
   type CardAnswer,
   type CardThread,
@@ -45,6 +47,7 @@ import type { BrowserReturned, BrowserSlotFree, PageUnanswered } from "../browse
 import { CARD_DRAFTS_CHANGE } from "../connection/cardCompatibility";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import type { IntegrationAskTaken } from "../integrations";
+import { isOffered } from "../leftOut";
 import { type MessageFile, withKeptFiles, withPastedFiles } from "../overflow";
 import { SECRETS_FROM_A_VIEW } from "../secrets/fromAWindow";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
@@ -53,7 +56,7 @@ import { TaskService } from "../tasks/taskService";
 import { askedAgain, noticeAskIds } from "./answerDelivery";
 import { answerTaskChoice } from "./answerTaskResponse";
 import { cardClickHolds } from "./automaticChoice";
-import { carriedText, type WakeChoice } from "./captainWakes";
+import { carriedText, OPENS_NOTHING_WORDS, type WakeChoice } from "./captainWakes";
 import { CardBrowserClicks } from "./cardBrowserClicks";
 import { CardDecisionActions } from "./cardDecisionActions";
 import { cardEmitter, FIRSTMATE_CARD_PREFIX } from "./cardEmit";
@@ -127,6 +130,11 @@ export class CardChoiceUnavailableError extends Error {
                       : "This choice is not ready. Wait for the card to return.",
     );
   }
+}
+
+/** Whether a button would open a place the host has no page for. */
+function leadsNowhere(effect: CardAction["effect"]): boolean {
+  return effect?.kind === "open" && !isOffered("opens", effect.target);
 }
 
 /** A choice the captain's own command or a call's voice made says so (INF-3898 piece 2). */
@@ -245,6 +253,8 @@ export class CardActions {
     /** The project filter the captain's window or phone sent with it; absent keeps the last one. */
     projectFilter?: ProjectFilter | null,
     attachedFiles?: readonly TurnFile[],
+    /** The words are a button's own, which leads where the host has no page (`leadsNowhere`). */
+    opensNothing = false,
   ): CardThread {
     const id = cardId.trim();
     // An ended card keeps its reply field (INF-3071): the words reach its
@@ -314,7 +324,8 @@ export class CardActions {
     ]
       .filter(Boolean)
       .join("\n\n");
-    const context = replyWithSettings(cardMessageText({ text, notes }), answers);
+    const said = replyWithSettings(cardMessageText({ text, notes }), answers);
+    const context = opensNothing ? `${said}\n\n[fm-op] ${OPENS_NOTHING_WORDS}` : said;
     // The thread names what rode along: a picture is a line, never markup.
     // The row keeps the text as the author read it; the thread reads the
     // settings back apart from his words (`CardStore.messages`, FI3-617).
@@ -350,7 +361,7 @@ export class CardActions {
       // reads carries notes or a cut file's preview.
       const pasted = messageFiles.length ? messageFiles : undefined;
       const receipt =
-        notes?.length || pasted
+        notes?.length || pasted || opensNothing
           ? [typed, ...noteTexts(notes ?? [])].filter(Boolean).join("\n")
           : undefined;
       const place = this.core.options.captainPlaces?.place();
@@ -392,6 +403,7 @@ export class CardActions {
           notes,
           ...this.captainFrom(),
           ...(this.browsers.browserHeldFor(card) ? { browserHeld: true as const } : {}),
+          ...(opensNothing ? { opensNothing: true as const } : {}),
           ...(card.author === "host" ? { appCard: true as const } : {}),
           ...(this.core.cards.get(id) ? {} : { ended: true as const }),
           // A reply's files reach its crewmate apart from the captain's words.
@@ -599,6 +611,10 @@ export class CardActions {
       (chosen.effect || chosen.care || chosen.critique || chosen.sendDraft)
     ) {
       throw new Error("This action is available only from the card controls.");
+    }
+    if (captains && leadsNowhere(chosen.effect)) {
+      this.answerUnopened(card, chosen, hand, chrome);
+      return {};
     }
     if (chosen.critique) return new PlanCritiques(this.core).press(card, anythingElseOf(answers));
     // An approval card's rows are read off these answers once the card
@@ -1385,6 +1401,72 @@ export class CardActions {
       this.steerChoice(card.taskId, card, hand, choice, undefined, kept);
     } else tellFirstmate();
     return {};
+  }
+
+  /**
+   * The captain's press of a button that leads where the host has no page.
+   * Nothing is carried out, so nothing ends either: whoever answers the card
+   * reads the button's label as the captain's reply, and the card stays up
+   * with its task. A card of the app's own that nobody answers tells the
+   * first mate.
+   */
+  private answerUnopened(
+    card: Card,
+    chosen: CardAction,
+    hand: CardActionSource,
+    chrome: ReturnType<typeof chromeValue> | undefined,
+  ): void {
+    const answerer = cardAnswerer(card);
+    const taskId = card.taskId;
+    // The captain's own press goes on with whoever answers it, if a restart holds them.
+    this.core.facts.captainActed(answerer === "crewmate" && taskId ? taskId : FIRSTMATE_RECIPIENT);
+    if (!answerer) {
+      this.core.hooks().notifyCaptainChoice?.(
+        {
+          facts: {
+            kind: "card-choice",
+            to: "firstmate",
+            source: hand,
+            card: { id: card.id, title: card.title, ...(taskId ? { taskId } : {}) },
+            choice: {
+              id: chosen.id,
+              label: chosen.label,
+              ...(chrome?.answers ? { answers: chrome.answers } : {}),
+              ...(chrome?.carried
+                ? {
+                    carried: keepCarried(
+                      chrome.carried,
+                      this.core.options.captainPlaces?.sourceComputer?.(),
+                      card,
+                    ).record,
+                  }
+                : {}),
+            },
+            hostSaid: OPENS_NOTHING_WORDS,
+            ...throughFact(),
+            ...this.captainPlace(),
+          },
+        },
+        taskId,
+      );
+      return;
+    }
+    const typed = anythingElseOf(chrome?.answers);
+    const answers = chrome?.answers?.filter(({ name }) => name !== ANYTHING_ELSE_ANSWER);
+    const carried = chrome?.carried;
+    this.replyToCard(
+      card.id,
+      typed ? `${chosen.label}\n\n${typed}` : chosen.label,
+      carried?.images,
+      undefined,
+      answers?.length ? answers : undefined,
+      carried?.files,
+      carried?.notes,
+      undefined,
+      undefined,
+      carried?.attachedFiles,
+      true,
+    );
   }
 
   recommendAgain(cardId: string): void {

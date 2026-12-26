@@ -584,11 +584,6 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
     "confirm true only when the body already says there are unmerged commits or uncommitted edits",
   "actions[].effect<settle>.proceed_with_open":
     "proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it",
-  "actions[].effect<open>.target": "target projects",
-  "actions[].effect<open>.sign_in":
-    "sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it",
-  "actions[].effect<open>.folder":
-    "folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project",
 };
 
 describe("what the Claude client serves the Firstmate equals the source (contract v4.13)", () => {

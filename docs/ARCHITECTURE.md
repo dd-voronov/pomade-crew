@@ -371,7 +371,7 @@ was reworded or taken away since stops a merge that still waits. No model decide
 No engine knows another's tasks, so what crosses is Crew's (patches `H20` and `H58`).
 
 - **A link** (`groupLinks.ts` in `src/backend/engine/`). A first mate names a task of another group as `QUIZ-12 of Apps`, in
-  `blocked_by` or `link_tasks`; its context lists the other groups. Crew keeps the wait in `crew-links.json` in the waiting
+  `blocked_by` or `link_tasks`; its context lists the other groups with their projects, by which it also says whose first mate does work that is not its own. Crew keeps the wait in `crew-links.json` in the waiting
   group's data. It holds the start as a wait inside a group does, and says so on the task. When the first task is done the link
   is closed and the first mate that waited is told, also when that happened while Crew was not running. When the task was
   dropped, or its group is gone, the wait stands and the first mate is told why: it takes the link away, changes the task or
@@ -506,11 +506,15 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   past every periodic check, and lists each connection it tried. A project's own remote is the one place it may ask.
 - The three readers with no switch, published starting levels, news of releases and the accounts' allowances, ask nobody (patch `H47`).
 - `leftOut` is Crew's list of the tools, commands, actions of the app, reads, built-in runbooks, parts of the first
-  mate's context and folders of a project's `.crew` (`rules`) the engine doesn't offer
+  mate's context, folders of a project's `.crew` (`rules`) and places a card's button opens (`opens`) the engine doesn't offer
   (`src/engine/leftOut.ts`, with the reason for each part; patch `H42`). The engine takes them away at the one place where an
   agent's tools are put together. What stays, and who has it: [engine-tools.md](engine-tools.md). Two tests keep the texts to it:
   `engine/src/crewHost/leftOut.test.ts` reads each kind of agent's texts as it is given them, `src/engine/leftOut.test.ts` every string of
   the engine, refusals and wakes too.
+- A card's button opens Crew's settings (cards of the engine's own) or a crewmate's page in Pomade's browser. `emit_card` offers an
+  agent the page alone and refuses any other place (patch `H97`). A press of a button that leads to one of `opens`, on an older card or
+  one of the engine's own, carries nothing out and ends nothing: whoever answers the card reads the button's label as the Owner's
+  reply, or the first mate where nobody does, and the card and its task stay open. `cards.answer` says so with `asWords`.
 - `browsers` are the crewmates' web pages, which are Pomade's (`host.browsers`). The engine has the command, its rules, the cards and
   the wakes; each step of a crewmate's crosses whole (patch `H48`). `src/backend/engine/browsers.ts` names a page by group and
   task (`src/engine/browserKeys.ts`), keeps a copy of what is open and turns Pomade's words into the engine's. A wake stays with Pomade until

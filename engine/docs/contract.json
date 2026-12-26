@@ -99783,6 +99783,9 @@
                           "type": "boolean",
                           "const": true
                         },
+                        "cancels": {
+                          "type": "string"
+                        },
                         "via": {
                           "type": "string",
                           "enum": [
@@ -100402,6 +100405,9 @@
                         "undelivered": {
                           "type": "boolean",
                           "const": true
+                        },
+                        "cancels": {
+                          "type": "string"
                         },
                         "via": {
                           "type": "string",

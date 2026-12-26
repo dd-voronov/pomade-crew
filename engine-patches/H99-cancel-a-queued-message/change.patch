@@ -1,3 +1,27 @@
+diff --git a/docs/contract.json b/docs/contract.json
+index 76d4242bd4851d541c5cca099a9d4cd00c33c02b..79865abf1ec8a32fb373b7ae8ab8862e73fbb645 100644
+--- a/docs/contract.json
++++ b/docs/contract.json
+@@ -99783,6 +99783,9 @@
+                           "type": "boolean",
+                           "const": true
+                         },
++                        "cancels": {
++                          "type": "string"
++                        },
+                         "via": {
+                           "type": "string",
+                           "enum": [
+@@ -100403,6 +100406,9 @@
+                           "type": "boolean",
+                           "const": true
+                         },
++                        "cancels": {
++                          "type": "string"
++                        },
+                         "via": {
+                           "type": "string",
+                           "enum": [
 diff --git a/src/core/claude/claudeRollingSession.test.ts b/src/core/claude/claudeRollingSession.test.ts
 index ddf0466412369287b1a632060e5aa3d6a96ccc9e..b8a6ba7e3bf318a9c6701aeb273020975b11507d 100644
 --- a/src/core/claude/claudeRollingSession.test.ts

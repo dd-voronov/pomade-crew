@@ -4,7 +4,7 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, type Locator, test as base } from "@playwright/test";
+import { expect, type FrameLocator, type Locator, type Page, test as base } from "@playwright/test";
 import { answerCard, type CardChange, recommendedAnswers, type SavedCard, withdrawCard } from "pomade-kit/cards";
 
 import type { CardTimes } from "../src/cards/times";
@@ -33,6 +33,14 @@ const openCard = async (crew: CrewWindow, name: RegExp): Promise<Locator> => {
   await row(crew, name).click();
   await expect.poll(() => crew.fake.appTabs.some(({ icon }) => icon === undefined)).toBe(true);
   return crew.tab().getByRole("article", { name });
+};
+
+/** Presses the panel's gear; the settings stand in a tab of their own. */
+const openSettings = async (crew: CrewWindow, page: Page): Promise<FrameLocator> => {
+  await crew.panel.getByRole("button", { name: "Crew settings" }).click();
+  const tab = () => crew.fake.appTabs.find(({ key }) => key === "settings");
+  await expect.poll(tab).toBeDefined();
+  return page.frameLocator(`[data-testid="tab-frame-${tab()?.tabId}"]`);
 };
 
 test("the panel lists every kind and state in order, badges the icon and follows the project", async ({ crew }) => {
@@ -77,7 +85,7 @@ test("the icon opens the side panel alone, and no tab while nothing is picked", 
   await page.screenshot({ path: info.outputPath("panel-alone.png") });
 });
 
-test("the settings open in a tab of their own, and the card's tab stays", async ({ crew }, info) => {
+test("the settings open in a tab of their own, and the card's tab stays", async ({ crew, page }, info) => {
   const note = await crew.put(NOTE);
   await openCard(crew, /storefront/);
   const gear = crew.panel.getByRole("button", { name: "Crew settings" });
@@ -91,8 +99,11 @@ test("the settings open in a tab of their own, and the card's tab stays", async 
   await expect(crew.tab().getByRole("article", { name: /storefront/ })).toBeVisible();
   expect(crew.fake.appTabs).toMatchObject(both);
   expect(crew.fake.appTabs).toHaveLength(2);
-  crew.fake.focusAppTab(crew.fake.appTabs[1]?.tabId ?? "");
-  await crew.panel.locator("html").page().screenshot({ path: info.outputPath("settings-beside.png") });
+  const settings = crew.fake.appTabs[1]?.tabId ?? "";
+  crew.fake.focusAppTab(settings);
+  await expect(page.frameLocator(`[data-testid="tab-frame-${settings}"]`).getByRole("heading", { name: "Crew settings" })).toBeVisible();
+  await expect(page.frameLocator(`[data-testid="tab-frame-${settings}"]`).getByText("Models by difficulty")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("settings-beside.png") });
 });
 
 test("an empty tab stays beside the panel and takes the first card picked", async ({ crew }) => {
@@ -598,11 +609,10 @@ test("a body that sends its own frame away reaches no address", async ({ crew, p
 
 test("the card is 560 px wide until the settings say 800, and a reload keeps it", async ({ crew, page }) => {
   await crew.put(NOTE);
-  const width = async (): Promise<number> => (await boxOf(page.frameLocator('[data-testid^="tab-frame-"]').getByRole("article"))).width;
+  const width = async (): Promise<number> => (await boxOf(crew.tab().getByRole("article"))).width;
   await openCard(crew, /storefront/);
   await expect.poll(() => width()).toBe(560);
-  await crew.panel.getByRole("button", { name: "Crew settings" }).click();
-  await crew.tab().getByRole("radio", { name: "Wide, 800 px" }).check();
+  await (await openSettings(crew, page)).getByRole("radio", { name: "Wide, 800 px" }).check();
   await openCard(crew, /storefront/);
   await expect.poll(() => width()).toBe(800);
   await page.reload();
@@ -625,8 +635,7 @@ test("a card that asks for more width gets it, up to the tab's, and one that ask
   await expect.poll(() => width(full)).toBe(room);
 
   await page.setViewportSize({ width: 1500, height: 880 });
-  await crew.panel.getByRole("button", { name: "Crew settings" }).click();
-  await crew.tab().getByRole("radio", { name: "Wide, 800 px" }).check();
+  await (await openSettings(crew, page)).getByRole("radio", { name: "Wide, 800 px" }).check();
   // A short note's file says "regular", 560 px.
   const note = await openCard(crew, /storefront/);
   await expect.poll(() => width(note)).toBe(800);
@@ -652,15 +661,12 @@ test("another app can read a card and do nothing to it; the Owner still answers 
 });
 
 test("the settings name the skill and its folder after the note was dismissed", async ({ crew, page }) => {
-  await page.getByTestId("strip-crew").click();
-  const tab = page.frameLocator('[data-testid="tab-frame-app-tab-1"]');
-  const note = tab.getByRole("complementary", { name: "Skill for agents" });
+  crew.fake.openAppTab();
+  const note = crew.tab().getByRole("complementary", { name: "Skill for agents" });
   await note.getByRole("button", { name: "Got it" }).click();
   await expect(note).toBeHidden();
 
-  await crew.panel.getByRole("button", { name: "Crew settings" }).click();
-  await expect.poll(() => crew.fake.appTabs.some(({ icon }) => icon === undefined)).toBe(true);
-  const section = crew.tab().getByRole("region", { name: "Skill for agents" });
+  const section = (await openSettings(crew, page)).getByRole("region", { name: "Skill for agents" });
   await expect(section).toContainText("pomade-crew-cards, at /fake/apps/pomade-crew/skills/pomade-crew-cards.");
   await expect(section).toContainText("copy or link that folder into the agent’s skills folder.");
 });

@@ -16,7 +16,7 @@ import { useReview } from "../cards/useReview";
 import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, openCardPage, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { CARD_OVER, notHereWords } from "../core/offWords";
-import { SETTINGS_ROUTE } from "../core/routes";
+import { SETTINGS_TAB } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
@@ -140,7 +140,7 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       if (said.status === "refused") return `Your answer was not taken. ${said.reason}`;
       if (said.status === "missing") return "Your answer was not taken. The card’s file is gone.";
       if (said.opens === "settings") {
-        inBackground(host.tabs.openApp({ route: SETTINGS_ROUTE, ...(popup ? {} : { projectId: project.id }) }), "the settings were not opened");
+        inBackground(host.tabs.openApp({ ...SETTINGS_TAB, ...(popup ? {} : { projectId: project.id }) }), "the settings were not opened");
         // The card stays until what it tells of is over.
         if (said.saved.state === "open") return { stays: true };
       }

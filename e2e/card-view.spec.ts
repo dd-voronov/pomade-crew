@@ -66,21 +66,50 @@ test("the panel lists every kind and state in order, badges the icon and follows
   await expect.poll(() => crew.fake.badges.crew).toEqual({ count: 5, urgent: true });
 });
 
-test("a row opens its card in the project's one tab, lights up and is read; a revision is unread again", async ({ crew, page }) => {
+test("the icon opens the side panel alone, and no tab while nothing is picked", async ({ crew, page }, info) => {
   await page.getByTestId("strip-crew").click();
-  await expect(page.frameLocator('[data-testid="tab-frame-app-tab-1"]').getByRole("heading", { name: "Pick a card in the side panel" })).toBeVisible();
+  await expect(crew.panel.getByText("No cards are waiting on you.")).toBeVisible();
+  await crew.put(NOTE);
+  await expect(crew.panel.getByRole("listitem")).toHaveCount(1);
+  await page.getByTestId("strip-crew").click();
+  await expect(crew.panel.getByRole("listitem")).toHaveCount(1);
+  expect(crew.fake.appTabs).toEqual([]);
+  await page.screenshot({ path: info.outputPath("panel-alone.png") });
+});
+
+test("the settings open in a tab of their own, and the card's tab stays", async ({ crew }, info) => {
   const note = await crew.put(NOTE);
+  await openCard(crew, /storefront/);
+  const gear = crew.panel.getByRole("button", { name: "Crew settings" });
+  await gear.click();
+  const both = [{ route: `card/${note}` }, { route: "settings", key: "settings", title: "Crew settings" }];
+  await expect.poll(() => crew.fake.appTabs).toMatchObject(both);
+  // The card is still open, and its row says so.
+  await expect(row(crew, /storefront/)).toHaveAttribute("aria-current", "true");
+  await gear.click();
+  await row(crew, /storefront/).click();
+  await expect(crew.tab().getByRole("article", { name: /storefront/ })).toBeVisible();
+  expect(crew.fake.appTabs).toMatchObject(both);
+  expect(crew.fake.appTabs).toHaveLength(2);
+  crew.fake.focusAppTab(crew.fake.appTabs[1]?.tabId ?? "");
+  await crew.panel.locator("html").page().screenshot({ path: info.outputPath("settings-beside.png") });
+});
+
+test("an empty tab stays beside the panel and takes the first card picked", async ({ crew }) => {
+  const { tabId } = crew.fake.openAppTab();
+  await expect(crew.tab().getByRole("heading", { name: "Pick a card in the side panel" })).toBeVisible();
+  const note = await crew.put(NOTE);
+  await expect(await openCard(crew, /storefront/)).toBeVisible();
+  expect(crew.fake.appTabs).toMatchObject([{ tabId, route: `card/${note}` }]);
+});
+
+test("a row opens its card in the project's tab, lights up and is read; a revision is unread again", async ({ crew, page }) => {
+  await crew.put(NOTE);
   await crew.put(DECISION);
 
   await expect(await openCard(crew, /storefront/)).toBeVisible();
   await expect(row(crew, /storefront/)).toHaveAttribute("aria-current", "true");
   await expect(crew.panel.getByRole("img", { name: "Unread" })).toHaveCount(1);
-  // The icon's empty tab gives way to the card's, at once and when the icon is pressed again.
-  await expect.poll(() => crew.fake.appTabs.map(({ route }) => route)).toEqual([`card/${note}`]);
-  await page.getByTestId("strip-crew").click();
-  await expect.poll(() => crew.fake.appTabChanges.filter(({ change, tab }) => change === "close" && tab.icon === "crew")).toHaveLength(2);
-  expect(crew.fake.appTabs.map(({ route }) => route)).toEqual([`card/${note}`]);
-  await expect(crew.tab().getByRole("article", { name: /storefront/ })).toBeVisible();
 
   await expect(await openCard(crew, /flour supplier/)).toBeVisible();
   await expect(row(crew, /flour supplier/)).toHaveAttribute("aria-current", "true");

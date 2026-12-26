@@ -336,6 +336,18 @@ test.describe("a first mate at work", () => {
   });
 });
 
+test("a copy of its tab follows the session's name, and gives it back when a card takes its place", async ({ open: { stage } }) => {
+  const { fake, page, place } = stage;
+  await place.leave();
+  const titles = () => fake.appTabs.filter(({ projectId }) => projectId === "crew").map(({ title }) => title);
+  fake.openAppTab({ projectId: "crew", route: VIEW.page.tab.route });
+  const tab = page.locator("iframe[data-surface=\"tab\"]:not([data-screen]):visible").contentFrame();
+  await expect(tab.getByRole("log")).toContainText("pnpm test:e2e settings");
+  await expect.poll(titles).toEqual(["Theme toggle"]);
+  fake.openAppTab({ projectId: "crew", route: "card/card-agnt-31-limits" });
+  await expect.poll(titles).toEqual(["Crew"]);
+});
+
 test("the card it waits at comes in front, with the session beside it", async ({ open, session }, info) => {
   const { stage, view } = open;
   const card = "card-agnt-31-limits";

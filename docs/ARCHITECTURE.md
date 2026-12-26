@@ -50,7 +50,7 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `apps.call` of `pomade-agents`: `sessions.get` | the context and the cost of a crewmate's session on its task card | none; the card says it is not told |
 | UI | `project.changed` | the panel follows the active project | `project.read` |
 | UI | `strip.setBadge` | the count on the icon | none |
-| UI | `tabs.openApp`, `tabs.close` | a card, a session or the settings in the tab; the empty tab gives way | none |
+| UI | `tabs.openApp`, `tabs.close` | a card, a session or the settings in tabs | none |
 | UI | `tabs.update` | the name and the state of a session's tab | none |
 | UI | `pictures.show`, `tabs.openFile` | a card's picture large, or in a tab | `tabs.open` |
 | UI | `tabs.openFile` | a file named on a card, in the project that owns it; a runbook's text | `tabs.open` |

@@ -162,21 +162,21 @@ agents").
 
 ## On the screen
 
-The strip icon (`action: "both"`) has a side panel, loaded with Pomade (`startOnLaunch`), and a tab.
+The strip icon (`action: "panel"`) opens a side panel, loaded with Pomade (`startOnLaunch`). A tab opens for what is picked there.
 
 | Part | Where | |
 |---|---|---|
 | the panel "Waiting on you" | `src/ui/panel/Panel.tsx` | the active project's cards: open ones, files that cannot be read, a folded "Answered" (answered and withdrawn). The count of the first two is the icon's badge |
-| a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; every card of a project opens in one tab. A file Crew cannot read shows its path, the reason and "Show in files" |
-| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`: "Models by difficulty" and "Agents for crewmates" (below), the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
+| a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; a card opens in the project's Crew tab, or in a new one when there is none. A file Crew cannot read shows its path, the reason and "Show in files" |
+| the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`, in a tab of its own (`SETTINGS_TAB`), so that it never takes a card's place: "Models by difficulty" and "Agents for crewmates" (below), the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
 | the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the words of the settings' "Skill for agents" (`src/ui/SkillWords.tsx`), until dismissed |
 | the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route. The [first mate's screen](first-mate-screen.md) shows the same two, the card in a popup |
 
 - **Fresh data.** Panel and tab read again at `cards.changed`, and a card also when an agent's tab opens, closes
   or takes another session (`agentTab.changed`), so "Open agent" follows the tabs. While the backend is not up they ask each
   second, and say so after five failed asks.
-- **One tab.** Crew's frames tell each other over a `BroadcastChannel` which card is open (`core/openTabs.ts`):
-  its row is lit, and the icon's own empty tab brings the card's tab forward and closes itself.
+- **The open card.** Crew's frames tell each other over a `BroadcastChannel` which card is open (`core/openTabs.ts`):
+  its row is lit.
 - **Width** (`cards/cardLayout.ts`). The Owner's setting is the least a card gets. The card file's `width`, which
   the kit decides from the body and the call's `width`, makes it wider and never narrower: `wide` is 800 px,
   `full` 1040 px. No card is wider than the tab.

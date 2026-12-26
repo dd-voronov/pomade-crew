@@ -16,7 +16,7 @@ import { useAnnounceFocus } from "../core/frameFocus";
 import { inBackground } from "../core/log";
 import { useOpenCard } from "../core/openTabs";
 import { cardRoute } from "../../cards/cardRoute";
-import { SETTINGS_ROUTE } from "../core/routes";
+import { SETTINGS_TAB } from "../core/routes";
 import { useActiveProject } from "../core/useActiveProject";
 import { useNow } from "../core/useNow";
 import { ProjectCutOff } from "./ProjectCutOff";
@@ -73,7 +73,7 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
     inBackground(host.strip.setBadge({ icon: "crew", count: count ?? 0, urgent: true }), "the badge was not set");
   }, [host, count]);
 
-  const openTab = (route: string) => inBackground(host.tabs.openApp({ route, projectId }), "the tab did not open");
+  const openTab = (tab: { route: string }) => inBackground(host.tabs.openApp({ ...tab, projectId }), "the tab did not open");
   return (
     <CardList
       open={open.map(listed)}
@@ -83,10 +83,10 @@ export function Panel({ host }: { host: HostClient }): ReactElement {
       openCardId={useOpenCard(projectId)}
       message={loaded.status === "silent" ? "Crew’s background part does not answer. Asking again…" : count === 0 ? "No cards are waiting on you." : undefined}
       now={useNow()}
-      onOpen={(cardId) => openTab(cardRoute(cardId))}
+      onOpen={(cardId) => openTab({ route: cardRoute(cardId) })}
       above={loaded.status === "ready" && loaded.value.own && <ProjectCutOff host={host} projectId={projectId} />}
       tools={
-        <IconButton label="Crew settings" onPress={() => openTab(SETTINGS_ROUTE)}>
+        <IconButton label="Crew settings" onPress={() => openTab(SETTINGS_TAB)}>
           <GearIcon />
         </IconButton>
       }

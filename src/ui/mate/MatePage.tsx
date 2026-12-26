@@ -14,7 +14,7 @@ import { useSeenIn } from "../cards/seen";
 import { Button } from "../core/Button";
 import { GearIcon } from "../core/icons";
 import { PRESSED_IN_A_ROW } from "../core/presses";
-import { SETTINGS_ROUTE } from "../core/routes";
+import { SETTINGS_TAB } from "../core/routes";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { openSessionTab, sessionOpener } from "../session/openSession";
@@ -150,7 +150,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
 
   /** In the Workspace project, as the settings are for every group. */
   const openSettings = (): void =>
-    void host.tabs.openApp({ route: SETTINGS_ROUTE }).catch((error: unknown) => {
+    void host.tabs.openApp(SETTINGS_TAB).catch((error: unknown) => {
       console.error("Crew: the settings were not opened", error);
       tell("Pomade could not open Crew’s settings.");
     });

@@ -796,6 +796,7 @@ test("the gear in the top row opens Crew's settings, and every button of the row
     await page.screenshot({ path: info.outputPath(`top-row-${width}.png`) });
   }
   await gear.click();
-  await expect.poll(() => fake.appTabs).toMatchObject([{ route: "settings", projectId: "__workspace__" }]);
+  // The stage opens a tab without a key before the test does.
+  await expect.poll(() => fake.appTabs.filter(({ key }) => key !== undefined)).toMatchObject([{ route: "settings", key: "settings", projectId: "__workspace__" }]);
   expect(fake.activeProject.id).toBe("__workspace__");
 });

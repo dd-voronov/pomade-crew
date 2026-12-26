@@ -7,7 +7,7 @@
   "icon": "icon.svg",
   "capabilities": ["project.read", "project.create", "files.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
   "browsers": { "command": "pomade-crew-browser" },
-  "strip": [{ "id": "crew", "title": "Crew", "action": "both" }],
+  "strip": [{ "id": "crew", "title": "Crew", "action": "panel" }],
   "screens": { "first-mate": { "title": "First mate" } },
   "tabKinds": { "session": { "title": "Session" } },
   "groupRow": { "title": "First mate", "screen": "first-mate" },

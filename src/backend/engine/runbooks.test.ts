@@ -110,6 +110,9 @@ it("gives each text that Crew has as one page, with no mark of the engine's own"
     const text = readFileSync(join(workspace, path), "utf8");
     expect(text.startsWith(`# ${name}\n\n`), id).toBe(true);
     expect(text, id).not.toMatch(/\{\{tool:/);
+    // When the first mate reads its part is told to it alone, from the file itself.
+    const { firstmateWhen } = JSON.parse(readFileSync(join(BUILT_IN, id, "runbook.json"), "utf8")) as { firstmateWhen?: string };
+    if (firstmateWhen !== undefined) expect(text, id).not.toContain(firstmateWhen);
     expect(text.length, id).toBeGreaterThan(400);
   }
   await expect(ask("text", { id: "feedback" })).rejects.toThrow("There is no text of a runbook feedback.");

@@ -39,7 +39,7 @@ step, so what was saved by hand before is in it. A line's id, `d-` and eight cha
 words: one that was changed by hand is another line, and an act on the old one finds it gone.
 
 **Crew's own record** is in `Apps/pomade-crew/directions/`, a JSON line a change (`src/backend/directionLists.ts`): how
-the Owner approved a line (Keep in the popup, a message, a card), and the lines they dismissed, deleted or had removed.
+the Owner approved a line (Keep, an edit or a move in the popup, a message, a card), and the lines they dismissed, deleted or had removed.
 
 **Approved on the record** is more than approved. A line written by hand with no `new` is approved as guidance, but any
 agent can write the file, so Crew counts it as the Owner's word only when its record says so of these very words. A line
@@ -126,8 +126,16 @@ Types in `src/directions/api.ts`; the handlers in `src/backend/directionService.
 | `directions.keep` | the Owner approves a new line |
 | `directions.dismiss` | the Owner turns a new line down |
 | `directions.delete` | the Owner deletes any line |
+| `directions.edit` | the Owner's words for a line, in its place in the file and for whom it was |
+| `directions.move` | the Owner puts a line for the whole group into the list for every group, or one from there into the group's |
 | `directions.change` | the first mate's add, replace and remove |
 | `directions.read` | the first mate's `list` |
+
+**An edit and a move** (`src/backend/directionEdits.ts`) approve the line on the record, as Keep does; a merge under it is judged
+by the new words. The agents hear of them as of any change. A line for one project or the first mate only does not move: in the other
+list it would lose that limit. The line is named by its id, so one that was changed meanwhile is not found, and nothing is
+written. The answer then has the line as it is now: what the record says it was replaced with, or, after a change by hand,
+the one line the Owner had not seen (`seen`) when no other of theirs is gone.
 
 The Owner reviews the lines in the Directions popup ([first-mate-screen](first-mate-screen.md)).
 
@@ -136,9 +144,9 @@ The event `directions.changed` says that a list may have changed, by Crew or by 
 ## Tests
 
 - Unit: the form of a line and a list a person wrote (`src/directions/document.test.ts`); sources, the review, a renamed
-  project, and what a crewmate is given and when (`src/backend/directions.test.ts`); the ratings a line names
+  project, an edit and a move, and what a crewmate is given and when (`src/backend/directions.test.ts`); the ratings a line names
   (`src/directions/ratings.test.ts`); every refusal of a merge under a line (`src/backend/directionMerges.test.ts`).
-- `e2e/directions-popup.spec.ts`: the Owner's review on the [first mate's screen](first-mate-screen.md).
+- `e2e/directions-popup.spec.ts`: the Owner's review, edits and moves on the [first mate's screen](first-mate-screen.md).
 - `e2e/merge-by-direction.spec.ts`: a docs change merged under an approved line and on the result card, refused under a
   new one and under one approved in the file alone; a rating left out.
 - `e2e/directions.spec.ts`: from the first mate's command to the brief, a dismissal, and the next text.
@@ -148,8 +156,8 @@ The event `directions.changed` says that a list may have changed, by Crew or by 
 - The record is a file in the workspace too. It keeps a line written into a list from counting as the Owner's word, not an
   agent that forges the record itself.
 - A line taken out by hand and later written again in the same words has the approval it had.
-- The popup has no Keep on a line written by hand with no `new`. The Owner approves it by saying it to the first mate,
-  which saves it with `--from`.
+- The popup has no Keep on a line written by hand with no `new`. The Owner approves it by an edit or a move there, or by
+  saying it to the first mate, which saves it with `--from`.
 - A line that names ratings in a language other than English is refused when it is Russian, and in others may be taken to name none.
 - Nothing in code checks that a crewmate's ratings are true, and red checks of the project's own stop a merge only through
   GitHub.

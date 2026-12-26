@@ -257,7 +257,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 | `tasks.list`, `read`, `pause`, `stop`, `continue`, `continueAll` | `taskMethods.ts` | the engine's board and task, and what waits (`restartHolds.ts`) |
 | `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange |
 | `mates.past`, `fresh` | `sessionView.ts` | the engine's conversations; those written down with `terminals` are not among them |
-| `groups.*`, `directions.list`, `keep`, `dismiss`, `delete` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
+| `groups.*`, `directions.list`, `keep`, `dismiss`, `delete`, `edit`, `move` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
 | `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's first mate has tools of its own for the last three |
 
 `cardShapes.ts` and `taskShapes.ts` turn an engine's card and task into Crew's; nothing else of the backend knows the engine's

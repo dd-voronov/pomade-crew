@@ -4,7 +4,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createFakeHost } from "pomade-kit/fake-host";
@@ -20,6 +20,7 @@ const CHILD = fileURLToPath(new URL("./runChild.fixture.ts", import.meta.url));
 export const GROUP = "g-quiz";
 const OWN_ID = "99999999-9999-4999-8999-999999999999";
 export const MATE_SESSION = "11111111-1111-4111-8111-111111111111";
+export const ELSEWHERE = `${JSON.stringify({ session: { agentId: "claude", tabId: "elsewhere", sessionId: "22222222-2222-4222-8222-222222222222", begun: true }, waiting: [], told: [], answered: {} })}\n`;
 const WAIT = { timeout: 15_000, interval: 30 };
 
 /** `sessions`: the way the settings file names; "used", nothing but what Crew 0.1.0 leaves at a start; "new", no folder of Crew's. */
@@ -30,6 +31,10 @@ export async function runWorld(sessions: Sessions | "used" | "new") {
   for (const folder of [join(workspace, "quizlab"), ...(sessions === "new" ? [] : [join(workspace, "Apps/pomade-crew")]), ...(sessions === "used" ? ["cards", "tasks"].map((name) => join(workspace, "Apps/pomade-crew", name)) : []), bin, transcripts]) mkdirSync(folder, { recursive: true });
   const settings = join(workspace, "Apps/pomade-crew/settings.json");
   if (sessions === "own" || sessions === "terminals") writeFileSync(settings, `{ "crewmates": 2,\n  "sessions": "${sessions}" }\n`);
+  // The first mate of a group in another workspace, which this Mac's state has as well.
+  const elsewhere = join(root, "ud/app-state/pomade-crew/first-mates/g-elsewhere.json");
+  mkdirSync(dirname(elsewhere), { recursive: true });
+  writeFileSync(elsewhere, ELSEWHERE);
   const claude = join(bin, "claude");
   const summing = (does: string): void => writeFileSync(claude, `#!/bin/sh\n${does}\n`, { mode: 0o755 });
   // The hook that takes the summary is the last command of the settings it is given.
@@ -92,6 +97,7 @@ echo '{"type":"result","result":"","total_cost_usd":0.5}'`);
     root, workspace, fake, call, settled, steps, summing, ends, mateTab,
     said: () => said,
     setting: () => readFileSync(settings, "utf8"),
+    elsewhere: () => readFileSync(elsewhere, "utf8"),
     sessions: (): Sessions => (JSON.parse(readFileSync(settings, "utf8")) as { sessions: Sessions }).sessions,
     look: () => call<SwitchLook>(SWITCH_METHODS.look),
     go: (to: Sessions) => call<SwitchAnswer>(SWITCH_METHODS.go, { to }),

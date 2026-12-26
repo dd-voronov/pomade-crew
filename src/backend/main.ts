@@ -29,6 +29,7 @@ import { groupRowCounts } from "./groupRowCounts.ts";
 import { groupService } from "./groupService.ts";
 import { DIRECTIONS_CHANGED } from "../directions/api.ts";
 import { GROUPS_CHANGED } from "../groups/api.ts";
+import { groupList } from "../groups/tree.ts";
 import { MATES_CHANGED } from "../mates/api.ts";
 import { summaryModels, summaryRuns } from "./mates/summaryRun.ts";
 import { MESSAGES_FILE } from "./mates/mateState.ts";
@@ -225,7 +226,7 @@ function start(root: string, state: string): void {
         // Before anything is read of the tabs: those of a new run say nothing of the turns the last one cut short.
         const { startId } = await connected.info();
         const run = runs.nameOf(startId);
-        if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say });
+        if (runs.left !== undefined) endOwnMates({ state, groups: groupList(await connected.project.list()).groups.map(({ id }) => id), shelf: crew.shelf, say });
         runs.note();
         steering.pomadeRuns(run);
         mates.pomadeRuns(run);

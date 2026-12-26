@@ -87,7 +87,7 @@ async function world() {
     const comingBack = putOffs({ store, taskClosed: crew.taskClosed, changed: () => {}, say: saying });
     const notices = cardNotices({ state, index: store.index, files: store.files, host: () => host, source: APP_ID, userData: at.state, say: saying });
     const counts = groupRowCounts({ host: () => host, openCards: () => store.index.list({ state: "open" }).cards, groupOf: crew.cardTasks.groupOf, say: saying });
-    if (runs.left !== undefined) endOwnMates({ state, shelf: crew.shelf, say: saying });
+    if (runs.left !== undefined) endOwnMates({ state, groups: [GROUP], shelf: crew.shelf, say: saying });
     runs.note();
     crew.steering.pomadeRuns(pomadeRun);
     crew.mates.pomadeRuns(pomadeRun);

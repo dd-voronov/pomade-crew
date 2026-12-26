@@ -71,11 +71,12 @@ export function ownMates({ state, shelf, say, now = Date.now }: OwnMatesOptions)
   };
 }
 
-/** The crew went to Pomade's terminals: puts away what its own sessions' first mates left. */
-export function endOwnMates({ state, shelf, say, now = Date.now }: OwnMatesOptions): void {
+/** The crew of the workspace with these groups went to Pomade's terminals: puts away what its own sessions' first mates left. */
+export function endOwnMates({ state, groups, shelf, say, now = Date.now }: OwnMatesOptions & { groups: readonly string[] }): void {
   const mates = kept(state, say);
   for (const [groupId, { session, ended }] of Object.entries(mates.read())) {
-    if (session === undefined || ended) continue;
+    // The state has those of every workspace opened on this Mac.
+    if (session === undefined || ended || !groups.includes(groupId)) continue;
     const at = now();
     shelf.put([{ groupId, sessionId: session, at }]);
     mates.put(groupId, { session, ended: true, endedAt: at });

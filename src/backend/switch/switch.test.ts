@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { taskRecord } from "../../tasks/record.fixture.ts";
 import { taskFiles, tasksFolderOf } from "../taskFiles.ts";
-import { GROUP, runWorld } from "./run.fixture.ts";
+import { ELSEWHERE, GROUP, runWorld } from "./run.fixture.ts";
 
 type World = Awaited<ReturnType<typeof runWorld>>;
 const others = ({ fake }: World): string[] => fake.agentTabs.filter(({ groupId }) => groupId === undefined).map(({ tabId, state }) => `${tabId} ${state}`);
@@ -196,5 +196,6 @@ describe("without a value in the settings", () => {
       await at.on(way);
       expect(at.setting()).toBe(written);
       expect(others(at)).toEqual(OTHERS);
+      expect(at.elsewhere()).toBe(ELSEWHERE);
     });
 });

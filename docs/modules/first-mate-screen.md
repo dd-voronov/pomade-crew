@@ -153,7 +153,8 @@ message and the days it began and ended. A press opens the conversation beside t
 
 Over the message box stand the Owner's last message and the first mate's last words, in the order they came. A message is
 there at once, the answer when its turn ends. Each message that has not been delivered stands there with the reason, and
-goes by itself when it can.
+goes by itself when it can. In Crew's own sessions a message the first mate has not heard is marked `queued`, with **Cancel**
+beside it (`sessions.cancel`); of several the last two stand there, and a line says how many more wait.
 
 Under its name stands what the first mate does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
 crew waits for the Owner's next message. After Start fresh it is "starts with your first message".

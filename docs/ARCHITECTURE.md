@@ -255,7 +255,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 |---|---|---|
 | `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), its closed ones (patch `H60`), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
 | `tasks.list`, `read`, `pause`, `stop`, `continue`, `continueAll` | `taskMethods.ts` | the engine's board and task, and what waits (`restartHolds.ts`) |
-| `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange |
+| `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange, and the messages that wait |
 | `mates.past`, `fresh` | `sessionView.ts` | the engine's conversations; those written down with `terminals` are not among them |
 | `groups.*`, `directions.list`, `keep`, `dismiss`, `delete` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
 | `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's first mate has tools of its own for the last three |
@@ -407,6 +407,13 @@ a reader names the revision it holds and gets what moved since. An answer takes 
 those before. A change is told as `session.changed`, four times a second at most, for a session somebody read in the last half
 minute; the page also reads each second while a turn runs. The first mate's sessions, and whose a Claude session is, come from
 `src/crewHost/agentSessions.ts` in the engine (patch `H80`), since no request of the engine's gives them.
+
+**What waits for a first mate.** A message sent in the middle of a turn goes into it at its next step, or into the next turn. Until
+a turn has begun with it or read it, `mate.read` gives it after the session's own lines, `queued`, by its record in the engine
+(`captain_asks`), and `sessions.cancel` takes it back: from Claude Code's queue (`cancel_async_message`), from the engine's inbox,
+and its record with it, so no restart brings it and nothing asks about it (`TakeBacks.cancel`, patch `H99`). One that was read
+answers `heard` and stays. A reply under a card waits too, and is not cancelled: it stands on the card. A crewmate's lines have no
+such call in the engine.
 
 The Owner's words go straight to the agent. Files go before them in parts of 3 MB (`sessions.file`), since a connection takes no
 message of 25 MB; the backend holds them in memory until their words come, ten minutes at most. The first mate can open no attached file, so up

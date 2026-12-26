@@ -37,6 +37,8 @@ The wheel in the middle of the first mate's screen opens the first mate's sessio
 You see what the agent says and does, line by line.
 
 - **Write in the box** and press Enter. Shift+Enter makes a new line. A crewmate hears you at its next step; until then your line is marked **queued**.
+  So does a first mate that is in the middle of something, and there **Cancel** stands beside the mark: the first mate never gets that message, and your
+  words go back into the box if it is empty. Files that went with it have to be added again. If the first mate has heard it by then, it stays, and Crew says so.
 - **Add files** with the paper clip, by pasting, or by dropping them on the session: up to 25 MB in one message. A crewmate can
   open any of them. A first mate reads only text files: up to four in a message, the first 24,000 characters of each.
 - **Stop**, or Ctrl+C, ends a crewmate's turn, and the crewmate stays ready for your words. A first mate's session has no such button. To keep a crewmate from

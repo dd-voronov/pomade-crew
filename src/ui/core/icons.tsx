@@ -57,6 +57,19 @@ export const ChevronIcon = (): ReactElement => (
   </Line>
 );
 
+export const PencilIcon = (): ReactElement => (
+  <Line size={14}>
+    <path d="M3 13l.7-2.9 7.2-7.2a1 1 0 0 1 1.4 0l.8.8a1 1 0 0 1 0 1.4L5.9 12.3 3 13ZM9.8 4l2.2 2.2" />
+  </Line>
+);
+
+/** To the part above, or to the one below. */
+export const ToPartIcon = ({ up }: { up: boolean }): ReactElement => (
+  <Line size={14}>
+    <path d={up ? "M3.5 3h9M8 13V6M5 8.8 8 5.8l3 3" : "M3.5 13h9M8 3v7M5 7.2l3 3 3-3"} />
+  </Line>
+);
+
 /** The sign of the first mate: a ship's wheel. */
 export const WheelIcon = ({ size = 16 }: { size?: number }): ReactElement => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">

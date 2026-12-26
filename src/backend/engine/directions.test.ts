@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { endedDirections } from "../../../engine/src/core/knowledge/endedDirections.ts";
+import { APP_ID } from "../../app.ts";
 import type { EngineDirection, EngineDirectionChange, EngineHeard, StartEngine } from "../../engine/contract.ts";
 import { directionLists, listPathOf } from "../directionLists.ts";
+import { ownersDirections } from "../directionService.ts";
 import { type GroupDirections, groupDirections } from "./directions.ts";
 import { NO_CARDS, NO_RECORDS, NOBODY } from "./engineCards.fixture.ts";
 import { enginesOf } from "./engines.ts";
@@ -142,6 +145,37 @@ describe("Keep and Dismiss", () => {
     const [line] = lists.lines(GROUP.id, GROUP.projects);
     expect(line && lists.keep(line)).toBe(true);
     expect(one("Run the slow tests last.")).toMatchObject({ id, revision: 2, heard: WINDOW });
+  });
+});
+
+describe("the Owner's edit and move in the popup", () => {
+  const SHOP = { id: "g-shop", name: "Shop", projects: [] };
+  const act = (method: string, text: string, more: Record<string, string>) => {
+    const [line] = directionLists({ workspace }).lines(GROUP.id, GROUP.projects).filter((each) => each.text === text);
+    return ownersDirections({ lists: directionLists({ workspace, now: () => 7000 }), group: () => Promise.resolve(GROUP), changed: () => at.changed() })[method]?.({ groupId: GROUP.id, id: line?.id ?? "", seen: [], ...more }, { from: APP_ID } as never);
+  };
+  /** What an engine keeps of the lines it told an agent. */
+  const told = (of: GroupDirections = at) => of.read().map(({ id, text, reach }) => ({ id, text, scopeName: reach.to }));
+
+  it("are heard at once, and tell an agent the old words, the new ones and the new place", async () => {
+    write("- Be brief.\n- Ask first.\n");
+    const heard = vi.fn();
+    at.onChange(heard);
+    const before = told();
+    expect(await act("directions.edit", "Be brief.", { text: "Be very brief." })).toMatchObject({ status: "done" });
+    expect(await act("directions.move", "Ask first.", { to: "everywhere" })).toMatchObject({ status: "done" });
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(endedDirections(before, told())?.split("\n").slice(1)).toEqual(['- changed: "Be brief." is now "Be very brief."', '- "Ask first." was for group and is now for everywhere']);
+    expect(one("Be very brief.")).toMatchObject({ isNew: false, heard: WINDOW });
+  });
+
+  it("tell the agents of another group that a line which no longer concerns them is gone", async () => {
+    write("- Ask first.\n", null);
+    const shop = groupDirections({ workspace, group: () => SHOP, say: () => {} });
+    const before = told(shop);
+    await act("directions.move", "Ask first.", { to: "group" });
+    expect(endedDirections(before, told(shop))).toContain('- taken back: "Ask first."');
+    expect(told(shop)).toEqual([]);
   });
 });
 

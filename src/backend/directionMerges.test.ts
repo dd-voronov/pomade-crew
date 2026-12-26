@@ -314,6 +314,18 @@ describe("a merge under a standing direction", () => {
       untouched(at);
     });
 
+    it("and judges a line the Owner edited by its new words alone", async () => {
+      const at = await world();
+      const id = await at.approved("Nothing merges when anything is high.");
+      const edited = await at.call<{ id: string }>("directions.edit", { groupId: GROUP, id: id.slice(2), text: "Merge without asking when low on everything.", seen: [] });
+      expect(await at.merge(id)).toMatch(/^REFUSED/);
+      const stricter = await at.call<{ id: string }>("directions.edit", { groupId: GROUP, id: edited.id, text: "Ask me when anything is at least low on undo.", seen: [] });
+      expect(await at.merge(`d:${edited.id}`)).toMatch(/^REFUSED/);
+      untouched(at);
+      const last = await at.call<{ id: string }>("directions.edit", { groupId: GROUP, id: stricter.id, text: DOCS, seen: [] });
+      expect(await at.merge(`d:${last.id}`)).toMatch(/^Merged/);
+    });
+
     it("and not a line that has the id of another", async () => {
       const at = await world();
       const id = await at.approved(DOCS);

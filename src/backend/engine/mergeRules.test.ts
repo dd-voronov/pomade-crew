@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { APP_ID } from "../../app.ts";
 import type { EngineMerge, EngineMergeRules, EngineReach } from "../../engine/contract.ts";
-import { listPathOf } from "../directionLists.ts";
+import { directionLists, listPathOf } from "../directionLists.ts";
+import { ownersDirections } from "../directionService.ts";
 import { type GroupDirections, groupDirections } from "./directions.ts";
 import { mergeRules } from "./mergeRules.ts";
 
@@ -103,6 +105,21 @@ describe("a merge the first mate names a direction for", () => {
     expect(rules.permits({ project: project(), chosen: false }, `d:${id}`)).toEqual({ direction: { id, revision: 1, words: "Merge docs without asking." } });
     directions.change({ op: "revise", id, text: "Merge docs and tests without asking.", reason: "tests too", heard: { from: "turn" } });
     expect(rules.permits({ project: project(), chosen: false }, id)).toMatchObject({ direction: { revision: 2 } });
+  });
+
+  it("goes by the new words of a line the Owner edited, never by its old ones", async () => {
+    const id = saved("Merge docs without asking.");
+    const edit = async (text: string): Promise<void> => {
+      const [line] = directions.lines();
+      const handlers = ownersDirections({ lists: directionLists({ workspace }), group: () => Promise.resolve(GROUP), changed: () => {} });
+      expect(await handlers["directions.edit"]?.({ groupId: GROUP.id, id: line?.line.id ?? "", text, seen: [] }, { from: APP_ID } as never)).toMatchObject({ status: "done" });
+    };
+    await edit("Merges are my call.");
+    expect(under(id)).toContain("keeps merges for the captain");
+    expect(asked()).toContain("Merges are my call.");
+    await edit("Merge what is low on everything without asking.");
+    expect(under(id, { ratings: { ...RATED, undo: { level: "high", why: "sends mail" } } })).toContain("Undo is rated high");
+    expect(rules.permits({ project: project(), ratings: RATED, chosen: false }, id)).toEqual({ direction: { id, revision: 3, words: "Merge what is low on everything without asking." } });
   });
 
   it("is refused under a line the Owner did not approve, by the record", () => {

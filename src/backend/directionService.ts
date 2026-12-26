@@ -1,16 +1,17 @@
 // What the backend answers about standing directions, a method each of the manifest's `api` (`src/directions/api.ts`).
-// All of them answer this app alone. Keep, Dismiss and Delete are the Owner's acts on Crew's screen, and no command has
-// a verb for them.
+// All of them answer this app alone. Keep, Dismiss, Delete, an edit and a move are the Owner's acts on Crew's
+// screen, and no command has a verb for them.
 
 import type { AgentTabInfo, JsonValue } from "pomade-kit/protocol";
 import type { ApiHandler } from "pomade-kit/sdk";
 
-import { type Direction, type DirectionChange, DIRECTION_METHODS, type DirectionsAnswer, type ReviewedAnswer, type ServedAnswer } from "../directions/api.ts";
+import { type DirectionChange, DIRECTION_METHODS, type DirectionsAnswer, type EditedAnswer, type ReviewedAnswer, type ServedAnswer } from "../directions/api.ts";
 import { DIRECTION_REFUSALS } from "../directions/words.ts";
 import type { Group } from "../groups/api.ts";
 import type { CrewmateAnswer } from "../tasks/api.ts";
 import { closedToOthers } from "./closedToOthers.ts";
-import { type DirectionLists, type ListedLine, listPathOf } from "./directionLists.ts";
+import { directionEdits } from "./directionEdits.ts";
+import { type DirectionLists, type ListedLine, listPathOf, shownLine } from "./directionLists.ts";
 import type { FirstMateDirections } from "./firstMateDirections.ts";
 import { asJson, callerOf, invalid, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
@@ -26,9 +27,7 @@ export type DirectionServiceOptions = OwnersDirectionsOptions & {
   tabs: () => Promise<readonly AgentTabInfo[]>;
 };
 
-const answer = (value: DirectionsAnswer | ReviewedAnswer | CrewmateAnswer | ServedAnswer): JsonValue => asJson(value);
-
-const shown = ({ of: _of, heard: _heard, ...line }: ListedLine): Direction => line;
+const answer = (value: DirectionsAnswer | ReviewedAnswer | EditedAnswer | CrewmateAnswer | ServedAnswer): JsonValue => asJson(value);
 
 function changeIn(raw: unknown): DirectionChange {
   const params = paramsOf(raw as JsonValue);
@@ -47,6 +46,20 @@ function changeIn(raw: unknown): DirectionChange {
 
 /** What the Owner reads and does on the screen. */
 export function ownersDirections({ lists, group, changed }: OwnersDirectionsOptions): Record<string, ApiHandler> {
+  const edits = directionEdits(lists);
+  /** A line with other words or in the other list. */
+  const editing =
+    (act: (found: Group, id: string, params: Params, seen: readonly string[]) => EditedAnswer): ApiHandler =>
+    async (raw) => {
+      const params = paramsOf(raw);
+      const id = neededText(params, "id");
+      const found = await group(neededText(params, "groupId"));
+      if (!found) return answer({ status: "missing" });
+      const { seen } = params;
+      const made = act(found, id, params, Array.isArray(seen) ? seen.filter((each) => typeof each === "string") : []);
+      if (made.status === "done") changed();
+      return answer(made);
+    };
   /** An act of the Owner's on one line. */
   const reviewing =
     (act: (line: ListedLine) => boolean | string): ApiHandler =>
@@ -68,7 +81,7 @@ export function ownersDirections({ lists, group, changed }: OwnersDirectionsOpti
       [DIRECTION_METHODS.list]: async (raw) => {
         const found = await group(neededText(paramsOf(raw), "groupId"));
         if (!found) return answer({ status: "missing" });
-        const lines = lists.lines(found.id, found.projects).map(shown);
+        const lines = lists.lines(found.id, found.projects).map(shownLine);
         const [fresh, rest] = [lines.filter(({ isNew }) => isNew), lines.filter(({ isNew }) => !isNew)];
         return answer({ status: "ok", lines: [...fresh, ...rest], newCount: fresh.length, files: { everywhere: listPathOf(null), group: listPathOf(found.id) } });
       },
@@ -76,6 +89,8 @@ export function ownersDirections({ lists, group, changed }: OwnersDirectionsOpti
       [DIRECTION_METHODS.keep]: reviewing((line) => (!line.isNew && line.heard !== undefined) || lists.keep(line)),
       [DIRECTION_METHODS.dismiss]: reviewing((line) => (line.isNew ? lists.drop(line, "dismissed") : DIRECTION_REFUSALS.notNew)),
       [DIRECTION_METHODS.delete]: reviewing((line) => lists.drop(line, "deleted")),
+      [DIRECTION_METHODS.edit]: editing((found, id, params, seen) => edits.edit(found, id, neededText(params, "text"), seen)),
+      [DIRECTION_METHODS.move]: editing((found, id, { to }, seen) => (to === "everywhere" || to === "group" ? edits.move(found, id, to, seen) : invalid("to is one of everywhere, group."))),
     },
     [],
   );

@@ -80,7 +80,7 @@ describe("the ported card contract", () => {
   });
 
   it("carries Crew's words where Infinitary's stood", () => {
-    expect(contract.CARD_PARAMS.actions).toContain("such as integrations and inbox for the Crew command switch");
+    expect(contract.CARD_PARAMS.actions).not.toMatch(/kind open|kind event|word \(/);
     expect(contract.ANSWER_CARD_AUTHORING).toContain("for Crew, the design system above");
     expect(contract.cardMechanics("commands")).toContain("pomade-crew-card close");
     expect(contract.cardReply("commands")).toContain("pomade-crew-card emit with SAME id");

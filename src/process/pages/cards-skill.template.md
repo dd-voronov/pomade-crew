@@ -112,7 +112,8 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
 - **"Not until…":** `until` works with kind `date`, and with kind `close` when `task` names a task of Crew. The
   press comes to you as the answer, and Crew raises the same card again at that time, or when the task closes.
   The kinds `event` and `word` are refused.
-- **The effects `open` and `request_write`** are refused: Crew opens no settings and sends no write.
+- **The effects `open` and `request_write`** are refused: Crew opens no page, no folder and no sign-in from a card, and
+  sends no write. Ask for it in the body's words and give the choice as an action without an effect.
 - **Width:** a card is as wide as the user's setting, 560 or 800 px. `--width wide` or `full` asks for
   more room, and never makes a card narrower.
 - **Not in a body here:** an inline `<script>` never runs, so nothing that needs `inf.action`,

@@ -33,7 +33,8 @@ export type MateFactsOptions = {
   files: TaskFiles;
   index: TaskIndex;
   store: Pick<CardStore, "files" | "index">;
-  group: (groupId: string) => Promise<Group | undefined>;
+  /** The top-level groups. */
+  groups: () => Promise<readonly Group[]>;
   accessOf: (project: GroupProject) => Promise<ProjectAccess>;
   tabs: () => Promise<readonly AgentTabInfo[]>;
   /** The top-level group whose work a task is, and whose card a card is. */
@@ -55,7 +56,7 @@ const oneLine = (text: string, most: number): string => {
 };
 
 export function mateFacts(options: MateFactsOptions): (groupId: string, since: number | undefined) => Promise<MateFacts> {
-  const { workspace, files, index, store, group, accessOf, tabs: tabsNow, groupOfTask, groupOfCard, crewmateNow, directions, documents, now } = options;
+  const { workspace, files, index, store, groups, accessOf, tabs: tabsNow, groupOfTask, groupOfCard, crewmateNow, directions, documents, now } = options;
 
   const tasksOf = (groupId: string, state?: "active" | "open"): { folder: string; task: TaskRecord }[] =>
     index.list(state ? { state } : {}).tasks.flatMap((row) => {
@@ -112,7 +113,8 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
   };
 
   return async (groupId, since) => {
-    const there = await group(groupId);
+    const all = await groups();
+    const there = all.find(({ id }) => id === groupId);
     if (!there) throw new Error("Pomade has no such group.");
     const at = now();
     const tabs = await tabsNow();
@@ -142,6 +144,7 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
     const others = tabs
       .filter(({ tabId, projectId, groupId: own, state }) => own === undefined && state !== "exited" && !crewTabs.has(tabId) && there.projects.some(({ id }) => id === projectId))
       .map(({ tabId, projectId, agentId }) => ({ id: tabId, value: { tab: tabId, project_id: projectId, agent: agentId } }));
+    const elsewhere = all.filter(({ id }) => id !== groupId).map(({ name, projects }) => ({ name, projects: projects.map((project) => project.name) }));
     const { path, text } = documents.make(there);
     const standing = await directions(groupId);
     const acts = actsSince(groupId, since, at);
@@ -149,6 +152,7 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
       directions: standing.lines,
       saved: {
         project_scopes: { whole: { note: CONTEXT.projectScopesNote(), projects: scopes } },
+        ...(elsewhere.length > 0 ? { other_groups: { whole: { note: "Each has a first mate of its own, which does the work in its projects.", groups: elsewhere } } } : {}),
         tasks: { rows: tasks },
         open_cards: { rows: cardsOf(groupId, "open").map(openCard) },
         captains_own_agents: { rows: others },

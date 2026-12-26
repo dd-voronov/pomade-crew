@@ -215,7 +215,7 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `update_task` (step 5, first mates): 35 texts. prompts: the first mate's prompt, the start-plan guide, the plans guide, the escalation guide, the follow-ups guide, the delivery guide, the task-settings guide, the outside-actions guide, the sequences; tool descriptions: schedule_prompt (first mate); wakes: backlog-news, next-move, idle-owed, provider-stuck, crash-held, program-bound, captain-hold-ended, captain-start, ready-start, firstmate-task-handed, event-watch-gone, steps-moment-unsaid, moments-unsaid, nothing-merged, tag-projects, plan-unfiled, plan-parts-wait, system-wait, named-model-wait; other messages: heldMergeWords, PORTED_WORDS.keptMergeRefusal, PORTED_WORDS.mergeRefusal; runbook files: runbooks/care/guide.md, runbooks/heartbeat/guide.md, runbooks/sequences/guide.md
 - `link_tasks` (step 5, first mates): 12 texts. prompts: the first mate's prompt, the plans guide, the follow-ups guide, the delivery guide; tool descriptions: create_task (first mate); wakes: backlog-news, nothing-merged, tag-projects; other messages: PORTED_WORDS.closeWaits, PORTED_WORDS.startWaitsOpen, PORTED_WORDS.startWaitsDropped; runbook files: runbooks/outside-work-items/guide.md
 - `open_work` (step 5, first mates): no text names it
-- `locate_project` (step 5, first mates): 1 text. prompts: the first mate's prompt
+- `locate_project` (step 5, first mates): no text names it
 - `supervision_log` (step 5, first mates): 2 texts. prompts: the first mate's prompt; tool descriptions: flag_missed_escalation (first mate)
 - `flag_missed_escalation` (step 5, first mates): no text names it
 - `flag_duplicate` (step 5, first mates): no text names it
@@ -302,4 +302,4 @@ The first mate's per-turn context block is built by Crew (`src/backend/mates/mat
 
 ## Exceptions
 
-Crew holds text differently from Infinitary in 67 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.
+Crew holds text differently from Infinitary in 73 places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.

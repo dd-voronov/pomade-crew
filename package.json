@@ -37,7 +37,7 @@
     "engine:day": "node scripts/engine/day.mjs"
   },
   "dependencies": {
-    "pomade-kit": "github:dd-voronov/pomade-kit#df0c2f3a15e0d73bf50ad1359823dd3d0d7dc2c3",
+    "pomade-kit": "github:dd-voronov/pomade-kit#2c96d796fb6d04058879036729d29317a0f2a6dd",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

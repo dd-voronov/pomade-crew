@@ -299,6 +299,11 @@
   white-space: nowrap;
 }
 
+/* It has a height of its own, or there would be nothing to press. */
+.waits button {
+  line-height: 16px;
+}
+
 .sent:empty + .waits {
   margin-left: 0;
 }

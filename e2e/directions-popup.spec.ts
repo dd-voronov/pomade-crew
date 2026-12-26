@@ -156,8 +156,10 @@ for (const width of [1280, 374]) {
     await write(everywhereFile(crew), LISTS.everywhere);
     await mkdir(dirname(groupFile(crew)), { recursive: true });
     await writeFile(groupFile(crew), `# Ours\n\nMy own words.\n\n* ${LONG}\n  \n1. ${LISTS.group[0]}\n\n> A quote.\n\n- Lost. [project: Nowhere (nowhere)]\n`);
-    const { popup } = await openPopup(crew);
+    const { screen, popup } = await openPopup(crew);
     await resize(page, crew.fake, { width, height: 720 });
+    // Side by side there is no room for both.
+    if (width < 600) await screen.getByRole("button", { name: /^Waiting on you/ }).click();
     const line = row(popup, /^Before a crewmate/);
     await line.hover();
     await page.screenshot({ path: info.outputPath("hover.png") });
@@ -220,6 +222,8 @@ for (const width of [1280, 374]) {
     await write(groupFile(crew), ["Check each price twice. [new; suggested by the first mate: One was wrong.]", LONG, "Send me one summary. [first mate only]"]);
     const { screen, popup } = await openPopup(crew);
     await resize(page, crew.fake, { width, height: 720 });
+    // Side by side there is no room for both.
+    if (width < 600) await screen.getByRole("button", { name: /^Waiting on you/ }).click();
     const [all, own] = [part(popup, "Every group"), part(popup, "The whole Shop group")];
     await expect(all).toContainText("None yet.");
     await drag(crew, row(own, /^Before/), all, async () => {

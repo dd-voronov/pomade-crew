@@ -714,6 +714,7 @@ test.describe("messages that wait", () => {
     await expect(row(screen, "Then stop")).toContainText("queued · Cancel");
     await page.screenshot({ path: info.outputPath("box.png") });
     await page.setViewportSize({ width: 374, height: 820 });
+    await screen.getByRole("button", { name: /^Waiting on you/ }).click();
     await expect(row(screen, "Tell me how large").getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: info.outputPath("box-374.png") });
     await row(screen, "Then stop").getByRole("button", { name: "Cancel" }).click();

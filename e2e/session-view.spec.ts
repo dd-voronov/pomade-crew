@@ -330,7 +330,7 @@ test.describe("a first mate at work", () => {
     const row = log.locator('[data-kind="sent"]').filter({ hasText: "Delete the old ones" });
     await row.getByRole("button", { name: "Cancel" }).click();
     await expect(view.getByRole("alert")).toHaveText("The first mate has heard this message already.");
-    await expect(row).toHaveText("Delete the old ones");
+    await expect(row).toHaveText(">Delete the old ones");
     await expect(box).toHaveValue("");
     await stage.page.screenshot({ path: info.outputPath("heard.png") });
   });

@@ -16,6 +16,7 @@ import { PRESSED_IN_A_ROW } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
 import { openSessionTab, sessionOpener } from "../session/openSession";
+import { cancelLine } from "../session/sessionCalls";
 import { SessionPopups } from "../session/SessionPopups";
 import { CardPage } from "../tab/CardPage";
 import { continueAll, continueCrewmate, readTask, startFresh, tellMate } from "./crewCalls";
@@ -377,6 +378,11 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               mate={crew.mate}
               onSend={async (text) => {
                 const said = await tellMate(host, groupId, text);
+                reload();
+                return said;
+              }}
+              onCancel={async (id) => {
+                const said = await cancelLine(host, { groupId, lane: MATE_LANE }, id);
                 reload();
                 return said;
               }}

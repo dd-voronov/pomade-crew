@@ -291,6 +291,51 @@ test("a past conversation of the first mate opens beside the list, read only", a
   await stage.page.screenshot({ path: info.outputPath("first-mate.png") });
 });
 
+test.describe("a first mate at work", () => {
+  const MATE = { ...KEY, lane: "firstmate" };
+  const VIEW_OF_MATE = { ...VIEW, key: "session:g-pomade:firstmate", title: "Pomade · First mate", page: { tab: { ...VIEW.page.tab, key: "session:g-pomade:firstmate", title: "First mate", route: "session/g-pomade%2Ffirstmate" } } };
+  const queued = (text: string) => line({ kind: "sent", from: "owner", text, waits: "queued", cancel: `ask-${text}` });
+  test.use({ session: async ({}, use) => use(Object.assign(sessionStand([line({ kind: "sent", from: "owner", text: "Look at the build logs" }), said("I look at them now."), queued("Delete the old ones"), queued("Then tell me how large they were, and which of the projects wrote the most of them this week")], { title: "", project: null }), { cancels: true })) });
+
+  test("what the Owner sent waits in its order, and is cancelled where it stands", async ({ open, session }, info) => {
+    const { stage, log, box } = open;
+    openOver(stage.fake, "g-pomade", { main: VIEW_OF_MATE });
+    await expect(log).toContainText("Delete the old onesqueued · Cancel");
+    await stage.page.screenshot({ path: info.outputPath("queued.png") });
+    await box.fill("And one more");
+    await box.press("Enter");
+    await expect(log.locator('[data-kind="sent"]')).toContainText(["Look at the build logs", "Delete the old ones", "Then tell me", "And one more"]);
+    await expect(box).toHaveValue("");
+
+    const row = log.locator('[data-kind="sent"]').filter({ hasText: "Delete the old ones" });
+    await row.getByRole("button", { name: "Cancel" }).click();
+    await expect(row).toHaveCount(0);
+    await expect(box).toHaveValue("Delete the old ones");
+    await expect(box).toBeFocused();
+    expect(session.asked.filter(({ method }) => method === "sessions.cancel").at(-1)?.params).toEqual({ ...MATE, id: "ask-Delete the old ones" });
+
+    // The box holds words now, and keeps them.
+    await log.locator('[data-kind="sent"]').filter({ hasText: "And one more" }).getByRole("button", { name: "Cancel" }).click();
+    await expect(log).not.toContainText("And one more");
+    await expect(box).toHaveValue("Delete the old ones");
+    await stage.page.setViewportSize({ width: 374, height: 820 });
+    await expect(log).toContainText("this weekqueued · Cancel");
+    await stage.page.screenshot({ path: info.outputPath("queued-374.png") });
+  });
+
+  test("a message heard in that moment stays, and the screen says so", async ({ open, session }, info) => {
+    const { stage, view, log, box } = open;
+    openOver(stage.fake, "g-pomade", { main: VIEW_OF_MATE });
+    session.hears = true;
+    const row = log.locator('[data-kind="sent"]').filter({ hasText: "Delete the old ones" });
+    await row.getByRole("button", { name: "Cancel" }).click();
+    await expect(view.getByRole("alert")).toHaveText("The first mate has heard this message already.");
+    await expect(row).toHaveText("Delete the old ones");
+    await expect(box).toHaveValue("");
+    await stage.page.screenshot({ path: info.outputPath("heard.png") });
+  });
+});
+
 test("the card it waits at comes in front, with the session beside it", async ({ open, session }, info) => {
   const { stage, view } = open;
   const card = "card-agnt-31-limits";

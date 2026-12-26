@@ -10,11 +10,11 @@ import { SESSION_OFF } from "../core/offWords";
 import { Find } from "./Find";
 import { Inside } from "./Inside";
 import { callsThatRun, liveWords, plural } from "./heldLines";
-import { keptOf, nameOf } from "./kept";
+import { isBlank, keptOf, nameOf } from "./kept";
 import { Down } from "./marks";
 import { partsOf } from "./parts";
 import { InsideButton, SessionBox, Standing, useDrop } from "./SessionFoot";
-import { stopTurn } from "./sessionCalls";
+import { cancelLine, stopTurn } from "./sessionCalls";
 import { LiveLine, SessionLine } from "./SessionLine";
 import styles from "./Session.module.css";
 import { useSession } from "./useSession";
@@ -184,6 +184,29 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
     field.current?.focus({ preventScroll: true });
   };
 
+  /** The queued lines that are being cancelled; each leaves the log once it is. */
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
+  const gives = useRef<((words: string) => void) | undefined>(undefined);
+  const cancel = useCallback(
+    (id: string) => {
+      setCancelling((old) => new Set(old).add(id));
+      setProblem(undefined);
+      void cancelLine(host, sessionKey, id).then((said) => {
+        if ("text" in said) {
+          // A view that has gone from the screen meanwhile finds the words when it is back.
+          if (gives.current) gives.current(said.text);
+          else if (isBlank(kept)) kept.draft = said.text;
+        } else {
+          setProblem(said.reason);
+          setCancelling((old) => new Set([...old].filter((each) => each !== id)));
+        }
+        reload();
+      });
+      field.current?.focus({ preventScroll: true });
+    },
+    [host, sessionKey, kept, reload],
+  );
+
   const toEdges = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (event.key !== "Home" && event.key !== "End") return;
@@ -224,7 +247,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   const onCard = useMemo(() => (canShow ? (cardId: string) => showCard.current?.(cardId) : undefined), [canShow]);
   const draw = (line: Line): ReactElement => (
     <div key={line.id} ref={waitsYet(line) ? undefined : rows.rowRef(line.id)} className={styles.row} data-line={line.id} data-kind={line.kind}>
-      <SessionLine line={line} parts={parts} running={running.has(line.id)} open={open} onToggle={toggle} cards={cards} change={change} onShowCard={onCard} onOpenLink={showLink} />
+      <SessionLine line={line} parts={parts} running={running.has(line.id)} open={open} onToggle={toggle} cards={cards} change={change} onShowCard={onCard} onOpenLink={showLink} cancelling={line.kind === "sent" && line.cancel !== undefined && cancelling.has(line.cancel)} onCancel={cancel} />
     </div>
   );
   const note =
@@ -329,7 +352,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
           ) : (
             <>
               <Standing is={known.standing} since={known.since} stopping={stopping} onStop={canStop ? stop : undefined} onInside={() => setInside(true)} onShowCard={onShowCard && known.waitingCard !== null ? () => known.waitingCard !== null && onShowCard(known.waitingCard) : undefined} />
-              <SessionBox host={host} sessionKey={sessionKey} kept={kept} who={who} working={working} field={field} over={drop.over} takes={takes} problem={problem} onSent={reload} />
+              <SessionBox host={host} sessionKey={sessionKey} kept={kept} who={who} working={working} field={field} over={drop.over} takes={takes} gives={gives} problem={problem} onSent={reload} />
             </>
           )}
         </footer>

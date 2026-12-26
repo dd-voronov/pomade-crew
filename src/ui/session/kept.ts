@@ -18,6 +18,9 @@ export type Kept = {
   top?: number | undefined;
 };
 
+/** Whether its box holds nothing of the Owner's. */
+export const isBlank = ({ draft, files }: Kept): boolean => draft.trim() === "" && files.length === 0;
+
 /** The lines of this many sessions stay; a draft always does. */
 const LINES_OF = 6;
 const all = new Map<string, Kept>();

@@ -6,7 +6,7 @@ import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactElem
 import { type SessionKey, type SessionStanding, WORDS_MAX } from "../../engine/sessionApi";
 import { type Chosen, choose, handOver, letGo } from "./chosenFiles";
 import { elapsedWords } from "./heldLines";
-import type { Kept } from "./kept";
+import { isBlank, type Kept } from "./kept";
 import { Clip, IdleMark, PausedMark, WaitingMark, WorkingMark } from "./marks";
 import { sendWords } from "./sessionCalls";
 import { FileChip } from "./SessionLine";
@@ -112,12 +112,14 @@ export type SessionBoxProps = {
   over: boolean;
   /** Takes files from elsewhere: what was dropped on the session. */
   takes: RefObject<((files: File[]) => void) | undefined>;
+  /** Puts words that were cancelled back into the box, if it is empty. */
+  gives: RefObject<((words: string) => void) | undefined>;
   /** What went wrong beside the box, until something is typed. */
   problem: string | undefined;
   onSent: () => void;
 };
 
-export function SessionBox({ host, sessionKey, kept, who, working, field, over, takes, problem, onSent }: SessionBoxProps): ReactElement {
+export function SessionBox({ host, sessionKey, kept, who, working, field, over, takes, gives, problem, onSent }: SessionBoxProps): ReactElement {
   const [text, setText] = useState(kept.draft);
   const [files, setFiles] = useState(kept.files);
   const [refusal, setRefusal] = useState<string>();
@@ -144,6 +146,15 @@ export function SessionBox({ host, sessionKey, kept, who, working, field, over, 
   useEffect(() => {
     takes.current = add;
   });
+  /** Words that come while others are on their way wait until the box is empty. */
+  const givenBack = useRef<string>(undefined);
+  useEffect(() => {
+    gives.current = (words) => {
+      if (sending) givenBack.current ??= words;
+      else if (isBlank(kept)) keep({ text: words });
+    };
+    return () => void (gives.current = undefined);
+  });
   const send = async () => {
     if (sending || tooLong || (length === 0 && files.length === 0)) return;
     setSending(true);
@@ -159,9 +170,10 @@ export function SessionBox({ host, sessionKey, kept, who, working, field, over, 
     setRefusal(said);
     if (said === undefined) {
       files.forEach(letGo);
-      keep({ text: "", files: [] });
+      keep({ text: givenBack.current ?? "", files: [] });
       onSent();
     }
+    givenBack.current = undefined;
     focus();
   };
 

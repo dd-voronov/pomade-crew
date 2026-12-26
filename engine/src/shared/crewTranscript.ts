@@ -128,6 +128,8 @@ export const crewLineSchema = z.discriminatedUnion("kind", [
     queued: z.boolean(),
     /** A queued line the task closed before any turn took it: it never reached the crewmate. */
     undelivered: z.literal(true).optional(),
+    /** The message's id, while the captain can still cancel it. */
+    cancels: z.string().optional(),
     /** How the captain sent it: typed here, or replied under a card. */
     via: z.enum(["crewmate-tab", "thread", "other"]).optional(),
     /** The pictures the captain sent with it, each read with `inf:pictures:sent`. */

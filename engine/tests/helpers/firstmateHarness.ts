@@ -249,6 +249,11 @@ export function fakeSession(
       queued = [];
       return taken;
     },
+    withdrawSteer: async (text: string) => {
+      const at = queued.indexOf(text);
+      if (at >= 0) queued.splice(at, 1);
+      return at >= 0;
+    },
     holdSteers: () => {
       holding = true;
     },

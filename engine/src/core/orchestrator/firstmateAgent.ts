@@ -69,7 +69,7 @@ import {
 import { digestEntry, digestFor, keepDigest } from "./seatDigest";
 import { SourceFactsRead } from "./sourceFactsRead";
 import type { TagSuggestionFacts } from "./tagSuggestionNote";
-import { receiptOf, TakeBacks } from "./takeBack";
+import { type CancelOutcome, receiptOf, TakeBacks, type UnendedMessage } from "./takeBack";
 import {
   type ActionAuthority,
   leastAuthority,
@@ -364,6 +364,9 @@ export class FirstmateAgent {
       now: () => this.now(),
       holds: (id) => this.holdsWords(id) || (this.running && this.turn.liveCaptain?.askId === id),
       steer: (input) => this.appSteer(input),
+      began: (id) =>
+        this.running && (this.turn.read.has(id) || this.turn.liveCaptain?.askId === id),
+      withdrawSteer: (id) => this.withdrawSteer(id),
       forget: (id) => this.unreadAsks.delete(id),
       answerEnded: (id) => this.delivery.takenBack(id),
       drain: () => void this.drainInbox(),
@@ -552,6 +555,27 @@ export class FirstmateAgent {
 
   takeBack(askId: string): TakeBackResult {
     return this.takeBacks.takeBack(askId);
+  }
+
+  /** The captain's messages whose turn has not ended, those no turn read among them. */
+  unendedMessages(): UnendedMessage[] {
+    return this.takeBacks.unended();
+  }
+
+  /** The captain cancels a message the first mate has not read. */
+  cancelMessage(askId: string): Promise<CancelOutcome> {
+    return this.takeBacks.cancel(askId);
+  }
+
+  /** A message steered into the running turn leaves it, when the session still holds it unread. */
+  private async withdrawSteer(askId: string): Promise<boolean> {
+    const { session } = this.seat;
+    const steer = this.acceptedSteers.find((each) => each.askId === askId);
+    const text = steer && this.steerTexts.get(steer);
+    if (text === undefined || !(await session?.withdrawSteer?.(text))) return false;
+    this.acceptedSteers = this.acceptedSteers.filter((each) => each !== steer);
+    this.turn.pendingReads = this.turn.pendingReads.filter(({ asks }) => !asks.includes(askId));
+    return true;
   }
 
   /**

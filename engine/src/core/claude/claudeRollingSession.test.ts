@@ -481,3 +481,74 @@ it("announces a failed first-mate result before its queued usage boundary", asyn
     await session.closed();
   }
 });
+
+/** A turn that runs, and a client that holds each steer until the test has it read. */
+async function steered(cancelled: (uuid: string) => Promise<boolean>) {
+  const uuids: string[] = [];
+  let send: (message: unknown) => void = () => {};
+  const { factory, harness } = scriptedClaudeQuery({
+    onInput: (message, emit) => {
+      send = emit;
+      uuids.push(String(message.uuid));
+      if (uuids.length > 1) return;
+      emit({ type: "system", subtype: "session_state_changed", state: "running" });
+      emit({ type: "user", isReplay: true, uuid: message.uuid, message: message.message });
+    },
+  });
+  const query: typeof factory = (options) =>
+    Object.assign(factory(options), { cancelAsyncMessage: cancelled });
+  const session = await scriptedClaudeFactory({ configDir: "/accounts/withdraw", query }).open(
+    codingSpec({ binding: { backend: "claude", accountId: "claude" }, cwd: "/worktree" }),
+  );
+  const turn = session.prompt("Start the work.");
+  await vi.waitFor(() => expect(uuids).toHaveLength(1));
+  await session.steer("One more thing.");
+  await vi.waitFor(() => expect(uuids).toHaveLength(2));
+  const idle = () => {
+    send({ type: "result", subtype: "success", is_error: false, result: "Done." });
+    send({ type: "system", subtype: "session_state_changed", state: "idle" });
+  };
+  const end = async () => {
+    harness().end();
+    await turn.catch(() => {});
+    session.dispose();
+    await session.closed();
+  };
+  return { session, turn, uuids, idle, end };
+}
+
+it("takes back a steer the client still holds, by its id, and never hands it back", async () => {
+  const asked: string[] = [];
+  const h = await steered(async (uuid) => asked.push(uuid) > 0);
+  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(true);
+  expect(asked).toEqual([h.uuids[1]]);
+  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(false);
+  h.idle();
+  await h.turn;
+  expect(h.session.takeUndeliveredSteers()).toEqual([]);
+  await h.end();
+});
+
+it.each([
+  ["no longer holds", async () => false],
+  ["does not answer for", () => Promise.reject(new Error("The client is gone."))],
+])("leaves a steer the client %s to the turn or its owner", async (_, cancelled) => {
+  const h = await steered(cancelled);
+  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(false);
+  h.idle();
+  await h.turn;
+  expect(h.session.takeUndeliveredSteers()).toEqual(["One more thing."]);
+  await h.end();
+});
+
+it("does not hand back a steer whose turn ended while the client answered", async () => {
+  let answer: (cancelled: boolean) => void = () => {};
+  const h = await steered(() => new Promise((resolve) => (answer = resolve)));
+  const withdrawn = h.session.withdrawSteer?.("One more thing.");
+  h.idle();
+  await h.turn;
+  answer(true);
+  expect(await withdrawn).toBe(true);
+  expect(h.session.takeUndeliveredSteers()).toEqual([]);
+  await h.end();
+});

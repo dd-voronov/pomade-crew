@@ -4,6 +4,9 @@ import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTra
 import type { Core } from "@core/index";
 import { userTurns } from "@core/observe/transcript";
 import { withoutEmoteMarks } from "@core/orchestrator/emoteMarks";
+import type { UnendedMessage } from "@core/orchestrator/takeBack";
+import { redactObserveText } from "@core/observe/redact";
+import { askReceipt } from "@core/storage/askStore";
 import { prepared } from "@core/storage/statements";
 import type { TaskRecord } from "@core/storage/taskRecords";
 import { conversationOf } from "@core/storage/taskSessionStore";
@@ -15,15 +18,18 @@ import {
   type CrewLine,
   type CrewTranscript,
 } from "@shared/crewTranscript";
+import { sentFilesOf } from "@shared/attachments";
 import { FIRSTMATE_SESSION_ID } from "@shared/observe";
 import { userTextOf } from "@shared/servedFrame";
 import { cutText } from "@shared/textCut";
-import type { EngineConversation, EngineSessions } from "../../../src/engine/contract";
+import type { EngineConversation, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
 
 type Entry = Record<string, unknown>;
 type Services = Core["services"];
 
 const ENDING = ".jsonl";
+/** Before the id of a message whose line is not the session's own. */
+const ASK = "ask:";
 /** How much of the captain's first words names a conversation. */
 const ABOUT_MAX = 200;
 /** The label of an input the app sent itself. */
@@ -59,6 +65,50 @@ export function mateLines(file: string, entries: readonly Entry[], homeDir: stri
     return text ? [{ ...line, text }] : [];
   });
 }
+
+/** Whether the line of a session is this message: a picture's or a file's words may follow the captain's. */
+function holds(line: CrewLine, { text, at }: { text: string; at: number }): boolean {
+  if (line.kind !== "sent" || line.from !== "captain" || line.at < at) return false;
+  const words = redactObserveText(text.trim());
+  return line.text === bounded(words) || line.text.startsWith(`${words}\n`);
+}
+
+/**
+ * The messages the session does not hold yet, each line of it standing for one message. One that was read is looked
+ * for by its words, so one without words of its own, or framed as a card's reply, is left to the session.
+ */
+function beyond(lines: readonly CrewLine[], messages: readonly UnendedMessage[]): UnendedMessage[] {
+  const first = messages[0];
+  if (!first) return [];
+  const since = lines.filter(({ at }) => at >= first.ask.at);
+  return messages.filter(({ ask, waits }) => {
+    const found = since.findIndex((line) => holds(line, ask));
+    if (found >= 0) since.splice(found, 1);
+    return found < 0 && (waits || (!ask.typedUnder && ask.text.trim() !== ""));
+  });
+}
+
+/** The captain's own words in a message, and its text files beside them. */
+function wordsOf({ ask }: UnendedMessage) {
+  const files = sentFilesOf(ask.messageFiles);
+  const words = ask.deliveryFacts.receipt;
+  return { text: askReceipt(ask), ...(files && words !== undefined ? { files, words } : {}) };
+}
+
+const messageLine = (message: UnendedMessage): CrewLine => {
+  const { ask, waits, cancels } = message;
+  const { text, ...files } = wordsOf(message);
+  return {
+    kind: "sent",
+    id: `${ASK}${ask.id}`,
+    at: ask.at,
+    from: "captain",
+    text: bounded(text),
+    queued: waits,
+    ...(cancels ? { cancels: ask.id } : {}),
+    ...files,
+  };
+};
 
 /** The first mate's sessions as lines, and whose each Claude session is: what none of the core's requests answers. */
 export function agentSessions({
@@ -96,14 +146,22 @@ export function agentSessions({
   const sessionOf = (id: string) =>
     reader.sessions(asTask(id)).find(({ path }) => conversationOf(path) === id);
 
-  const transcriptOf = (id: string): CrewTranscript | undefined => {
+  /** The session's own lines, then `messages`: those of the captain's it may not hold yet. */
+  const transcriptOf = (
+    id: string,
+    messages: readonly UnendedMessage[],
+  ): CrewTranscript | undefined => {
     const session = sessionOf(id);
-    if (!session) return undefined;
-    const { entries, generation } = session.read();
-    const revision = `${id}:${generation}`;
+    if (!session && messages.length === 0) return undefined;
+    const { entries, generation } = session?.read() ?? { entries: [], generation: 0 };
+    const revision = [
+      `${id}:${generation}`,
+      ...messages.map(({ ask, waits, cancels }) => `${ask.id}${waits ? "?" : ""}${cancels ? "x" : ""}`),
+    ].join("|");
     const held = built.get(id);
     if (held?.revision === revision) return held;
-    const lines = mateLines(basename(session.path), entries, paths.firstmateHomeDir);
+    const said = session ? mateLines(basename(session.path), entries, paths.firstmateHomeDir) : [];
+    const lines = [...said, ...beyond(said, messages).map(messageLine)];
     const earlier = Math.max(0, lines.length - CREW_TRANSCRIPT_LINES_MAX);
     const transcript = { taskId: id, earlier, lines: lines.slice(earlier), revision };
     // One of them is on the screen at a time.
@@ -174,14 +232,20 @@ export function agentSessions({
           .flatMap((id) => conversationAt(id) ?? [])
           .sort((a, b) => b.endedAt - a.endedAt),
       read(past, held) {
-        const id = past ?? present();
-        // Before its first words there is no session.
-        if (id === undefined) return { earlier: 0, lines: [], revision: "none" };
-        const transcript = transcriptOf(id);
+        // Before its first words there is no session, but the message that begins it.
+        const id = past ?? present() ?? "none";
+        const transcript = transcriptOf(id, past === undefined ? firstmate.unendedMessages() : []);
         if (!transcript) return past === undefined ? { earlier: 0, lines: [], revision: "none" } : undefined;
         if (held === transcript.revision) return { unchanged: true, revision: held };
         return (held === undefined ? null : tails.tail(transcript, held)) ?? transcript;
       },
+      waiting() {
+        return firstmate.unendedMessages().flatMap(({ ask, waits, cancels }): EngineWaitingMessage[] => {
+          const text = ask.deliveryFacts.receipt ?? ask.text;
+          return waits ? [{ id: ask.id, at: ask.at, text, cancels }] : [];
+        });
+      },
+      cancel: (id) => firstmate.cancelMessage(id),
       live() {
         const busy = firstmate.isBusy();
         busySince = busy ? (busySince ?? Date.now()) : null;

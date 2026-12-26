@@ -83,6 +83,25 @@ const review: DecisionAnswer = {
 };
 
 describe("durable correction consumer", () => {
+  it("drops the check of a message that was cancelled, and each that quotes it", async () => {
+    const h = fixture(review);
+    const said = (text: string, before: string) => {
+      const state = correctionState(
+        { latestReply: text, preceding: [{ who: "captain", text: before }], unavailableContext: false },
+        12_000,
+      );
+      if (!state) throw new Error("The reply does not fit.");
+      return state;
+    };
+    const of = (askId: string) => ({ ...h.source, askId, key: `ask:${askId}` });
+    h.options.since = (() => ({ state: "waiting" })) as never;
+    h.consumer.enqueue(of("cancelled"), said("Paint it red.", "Hello."));
+    h.consumer.enqueue(of("later"), said("Print it.", "Paint it red."));
+    h.consumer.enqueue(of("other"), said("Paint it red, then print it.", "Paint it."));
+    h.consumer.forget("cancelled", "Paint it red.");
+    expect(h.inbox.allFor(CORRECTION_QUESTIONS).map((row) => row.ref)).toEqual(["ask:other"]);
+  });
+
   it("records one result and a typed review wake, and reuses it after a restart", async () => {
     const h = fixture(review);
     h.consumer.enqueue(h.source, h.state);

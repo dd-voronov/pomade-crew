@@ -65,6 +65,18 @@ export class CorrectionConsumer {
     this.options.inbox.ack([...rows, ...discarded, ...reviews].map((row) => row.id));
   }
 
+  /** The captain cancelled a message: its own check goes, and each that quotes it as said before. */
+  forget(askId: string, text: string | undefined): void {
+    const quoted = text === undefined ? undefined : JSON.stringify({ who: "captain", text });
+    const rows = this.options.inbox.allFor(CORRECTION_QUESTIONS).filter((row) => {
+      const { data } = correctionInputSchema.safeParse(row.facts);
+      if (!data) return false;
+      const before = String(data.state.facts.preceding_exchange ?? "");
+      return data.source.askId === askId || (quoted !== undefined && before.includes(quoted));
+    });
+    this.options.inbox.withdraw(rows.map((row) => row.id));
+  }
+
   async drain(): Promise<void> {
     if (this.busy || this.stopped) return;
     this.busy = true;

@@ -1,0 +1,887 @@
+diff --git a/src/core/claude/claudeRollingSession.test.ts b/src/core/claude/claudeRollingSession.test.ts
+index ddf0466412369287b1a632060e5aa3d6a96ccc9e..b8a6ba7e3bf318a9c6701aeb273020975b11507d 100644
+--- a/src/core/claude/claudeRollingSession.test.ts
++++ b/src/core/claude/claudeRollingSession.test.ts
+@@ -481,3 +481,74 @@ it("announces a failed first-mate result before its queued usage boundary", asyn
+     await session.closed();
+   }
+ });
++
++/** A turn that runs, and a client that holds each steer until the test has it read. */
++async function steered(cancelled: (uuid: string) => Promise<boolean>) {
++  const uuids: string[] = [];
++  let send: (message: unknown) => void = () => {};
++  const { factory, harness } = scriptedClaudeQuery({
++    onInput: (message, emit) => {
++      send = emit;
++      uuids.push(String(message.uuid));
++      if (uuids.length > 1) return;
++      emit({ type: "system", subtype: "session_state_changed", state: "running" });
++      emit({ type: "user", isReplay: true, uuid: message.uuid, message: message.message });
++    },
++  });
++  const query: typeof factory = (options) =>
++    Object.assign(factory(options), { cancelAsyncMessage: cancelled });
++  const session = await scriptedClaudeFactory({ configDir: "/accounts/withdraw", query }).open(
++    codingSpec({ binding: { backend: "claude", accountId: "claude" }, cwd: "/worktree" }),
++  );
++  const turn = session.prompt("Start the work.");
++  await vi.waitFor(() => expect(uuids).toHaveLength(1));
++  await session.steer("One more thing.");
++  await vi.waitFor(() => expect(uuids).toHaveLength(2));
++  const idle = () => {
++    send({ type: "result", subtype: "success", is_error: false, result: "Done." });
++    send({ type: "system", subtype: "session_state_changed", state: "idle" });
++  };
++  const end = async () => {
++    harness().end();
++    await turn.catch(() => {});
++    session.dispose();
++    await session.closed();
++  };
++  return { session, turn, uuids, idle, end };
++}
++
++it("takes back a steer the client still holds, by its id, and never hands it back", async () => {
++  const asked: string[] = [];
++  const h = await steered(async (uuid) => asked.push(uuid) > 0);
++  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(true);
++  expect(asked).toEqual([h.uuids[1]]);
++  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(false);
++  h.idle();
++  await h.turn;
++  expect(h.session.takeUndeliveredSteers()).toEqual([]);
++  await h.end();
++});
++
++it.each([
++  ["no longer holds", async () => false],
++  ["does not answer for", () => Promise.reject(new Error("The client is gone."))],
++])("leaves a steer the client %s to the turn or its owner", async (_, cancelled) => {
++  const h = await steered(cancelled);
++  expect(await h.session.withdrawSteer?.("One more thing.")).toBe(false);
++  h.idle();
++  await h.turn;
++  expect(h.session.takeUndeliveredSteers()).toEqual(["One more thing."]);
++  await h.end();
++});
++
++it("does not hand back a steer whose turn ended while the client answered", async () => {
++  let answer: (cancelled: boolean) => void = () => {};
++  const h = await steered(() => new Promise((resolve) => (answer = resolve)));
++  const withdrawn = h.session.withdrawSteer?.("One more thing.");
++  h.idle();
++  await h.turn;
++  answer(true);
++  expect(await withdrawn).toBe(true);
++  expect(h.session.takeUndeliveredSteers()).toEqual([]);
++  await h.end();
++});
+diff --git a/src/core/claude/claudeRollingSession.ts b/src/core/claude/claudeRollingSession.ts
+index 95c526eb049cd9dc1e4f8b98ab6887301854fa64..828892bc211bd9a8da4b68f3ba4d336da5411729 100644
+--- a/src/core/claude/claudeRollingSession.ts
++++ b/src/core/claude/claudeRollingSession.ts
+@@ -109,6 +109,9 @@ const STOPPED_TEXT = "Claude stopped before the turn finished.";
+ /** Messages sent and not read yet whose telling is held. */
+ const TELLING_KEPT = 32;
+ 
++/** The client's own call that its published types leave out (`cancel_async_message`). */
++type CancellingQuery = Query & { cancelAsyncMessage(uuid: string): Promise<boolean> };
++
+ type Connection = {
+   /** The session id this client runs, which a renewal can leave behind. */
+   sessionId: string;
+@@ -568,6 +571,45 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+     return this.held.splice(0);
+   }
+ 
++  /**
++   * The client holds a steer in its own queue until the turn's next step, and says whether it
++   * was still there. One the client cannot name any more is read, or comes back at the turn's end.
++   */
++  async withdrawSteer(text: string): Promise<boolean> {
++    const turn = this.turn;
++    if (turn.kind === "starting") {
++      const early = turn.early.findIndex((steer) => steer.text === text);
++      if (early >= 0) turn.early.splice(early, 1);
++      return early >= 0;
++    }
++    if (this.dropHeld(text)) return true;
++    const connection = this.connection;
++    const input =
++      turn.kind === "running"
++        ? turn.pushed.find((entry) => entry.kind === "steer" && !entry.acked && entry.text === text)
++        : undefined;
++    if (turn.kind !== "running" || !input || !connection || connection.closing) return false;
++    try {
++      if (!(await (connection.query as CancellingQuery).cancelAsyncMessage(input.uuid)))
++        return false;
++    } catch (caught) {
++      // i18n-exempt: a log line, not shown
++      this.note(`a steer was not taken back: ${String(caught)}`);
++      return false;
++    }
++    if (input.acked) return false;
++    turn.pushed = turn.pushed.filter((entry) => entry !== input);
++    // The turn can have ended while the client answered, which held the steer for the owner.
++    this.dropHeld(text);
++    return true;
++  }
++
++  private dropHeld(text: string): boolean {
++    const at = this.held.indexOf(text);
++    if (at >= 0) this.held.splice(at, 1);
++    return at >= 0;
++  }
++
+   /**
+    * Interrupt the running turn. With a failure (a watched bound's, say), the
+    * cut turn reports it as a failed turn. A client that does not answer the
+diff --git a/src/core/decisions/correctionConsumer.test.ts b/src/core/decisions/correctionConsumer.test.ts
+index a00a73d7f67e9efb965a925aa6043e07a57fb778..a89c8bc87ac16499c90661e1fe5119d9352d5de3 100644
+--- a/src/core/decisions/correctionConsumer.test.ts
++++ b/src/core/decisions/correctionConsumer.test.ts
+@@ -83,6 +83,25 @@ const review: DecisionAnswer = {
+ };
+ 
+ describe("durable correction consumer", () => {
++  it("drops the check of a message that was cancelled, and each that quotes it", async () => {
++    const h = fixture(review);
++    const said = (text: string, before: string) => {
++      const state = correctionState(
++        { latestReply: text, preceding: [{ who: "captain", text: before }], unavailableContext: false },
++        12_000,
++      );
++      if (!state) throw new Error("The reply does not fit.");
++      return state;
++    };
++    const of = (askId: string) => ({ ...h.source, askId, key: `ask:${askId}` });
++    h.options.since = (() => ({ state: "waiting" })) as never;
++    h.consumer.enqueue(of("cancelled"), said("Paint it red.", "Hello."));
++    h.consumer.enqueue(of("later"), said("Print it.", "Paint it red."));
++    h.consumer.enqueue(of("other"), said("Paint it red, then print it.", "Paint it."));
++    h.consumer.forget("cancelled", "Paint it red.");
++    expect(h.inbox.allFor(CORRECTION_QUESTIONS).map((row) => row.ref)).toEqual(["ask:other"]);
++  });
++
+   it("records one result and a typed review wake, and reuses it after a restart", async () => {
+     const h = fixture(review);
+     h.consumer.enqueue(h.source, h.state);
+diff --git a/src/core/decisions/correctionConsumer.ts b/src/core/decisions/correctionConsumer.ts
+index 459185d8b789f74f646980d465dfcfdc0076fa91..9af6251aa9acf8c2ac537431a69ac58418035f94 100644
+--- a/src/core/decisions/correctionConsumer.ts
++++ b/src/core/decisions/correctionConsumer.ts
+@@ -65,6 +65,18 @@ export class CorrectionConsumer {
+     this.options.inbox.ack([...rows, ...discarded, ...reviews].map((row) => row.id));
+   }
+ 
++  /** The captain cancelled a message: its own check goes, and each that quotes it as said before. */
++  forget(askId: string, text: string | undefined): void {
++    const quoted = text === undefined ? undefined : JSON.stringify({ who: "captain", text });
++    const rows = this.options.inbox.allFor(CORRECTION_QUESTIONS).filter((row) => {
++      const { data } = correctionInputSchema.safeParse(row.facts);
++      if (!data) return false;
++      const before = String(data.state.facts.preceding_exchange ?? "");
++      return data.source.askId === askId || (quoted !== undefined && before.includes(quoted));
++    });
++    this.options.inbox.withdraw(rows.map((row) => row.id));
++  }
++
+   async drain(): Promise<void> {
+     if (this.busy || this.stopped) return;
+     this.busy = true;
+diff --git a/src/core/decisions/startCorrections.ts b/src/core/decisions/startCorrections.ts
+index b3660d3e67c0d93a5b0d38beb1ca2bdd4fd76e33..0311de1b48db240d9a39019324ae0800aa32a7bf 100644
+--- a/src/core/decisions/startCorrections.ts
++++ b/src/core/decisions/startCorrections.ts
+@@ -120,6 +120,7 @@ export function startCorrections(options: {
+         tasks.capture.originalTurnsBefore(ask.id, settings.getFirstmateFreshSince()),
+       ),
+     ),
++    tasks.capture.onForgotten((askId, text) => consumer.forget(askId, text)),
+     inbox.onEnqueue((row) => {
+       const input = tabInput(row.facts);
+       if (input?.captainText !== undefined && tasks.get(row.recipient))
+diff --git a/src/core/orchestrator/firstmateAgent.cancel.test.ts b/src/core/orchestrator/firstmateAgent.cancel.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d997cb70d12e362120dd3443314e1748abac272
+--- /dev/null
++++ b/src/core/orchestrator/firstmateAgent.cancel.test.ts
+@@ -0,0 +1,181 @@
++/** The captain cancels a message the first mate has not read (`TakeBacks.cancel`). */
++
++import { describe, expect, it, vi } from "vitest";
++import {
++  drained,
++  fakeClockEachTest,
++  setup,
++  tick,
++  toolsOf,
++} from "../../../tests/helpers/firstmateHarness";
++import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
++
++fakeClockEachTest();
++
++type Fixture = ReturnType<typeof setup>;
++const WAITS = "Delete the old logs too.";
++const lane = (f: Fixture) => {
++  const inbox = new InboxStore(f.db);
++  return [...inbox.allFor(FIRSTMATE_RECIPIENT), ...inbox.inFlight(FIRSTMATE_RECIPIENT)];
++};
++const asks = (f: Fixture) => f.tasks.capture.listAsks().map((ask) => ask.text);
++const idOf = (f: Fixture, text: string) => {
++  const ask = f.tasks.capture.listAsks().find((each) => each.text === text);
++  if (!ask) throw new Error(`no message says ${text}`);
++  return ask.id;
++};
++const standing = (f: Fixture) =>
++  f.agent.unendedMessages().map(({ ask, waits, cancels }) => [ask.text, waits, cancels]);
++const finish = async (f: Fixture) => {
++  f.session.emitTurnEnd("Noted.");
++  f.session.resolveNextPrompt();
++  await tick();
++};
++/** Ends each turn until none is left, and says what they all began with. */
++const allPrompts = async (f: Fixture) => {
++  for (let turn = 0; turn < 6; turn += 1) await finish(f);
++  return f.session.prompts.join("\n");
++};
++const told = (f: Fixture) => [...f.session.prompts, ...f.session.steers].join("\n");
++/** Nothing is left that wakes the first mate, stands open or tells of it. */
++const isGone = (f: Fixture, text = WAITS) => {
++  expect(JSON.stringify(lane(f))).not.toContain(text);
++  expect(asks(f)).not.toContain(text);
++  expect(JSON.stringify(f.tasks.list())).not.toContain(text);
++};
++
++/** A turn that runs, and messages its session holds until the turn's next step. */
++async function busy(...waiting: string[]) {
++  const f = setup({ silent: true });
++  await f.agent.converse("Look at the build logs.");
++  await drained(f.session, 1);
++  f.session.holdSteers();
++  for (const text of waiting) await f.agent.converse(text);
++  return f;
++}
++
++describe("a message the captain cancels", () => {
++  it("leaves the running turn's session, whichever of those that wait it is", async () => {
++    const f = await busy("First.", WAITS, "Last.");
++    expect(standing(f)).toEqual([
++      ["Look at the build logs.", false, false],
++      ["First.", true, true],
++      [WAITS, true, true],
++      ["Last.", true, true],
++    ]);
++    // Longer than a take back would wait for.
++    await vi.advanceTimersByTimeAsync(10 * 60_000);
++    expect(await f.agent.cancelMessage(idOf(f, WAITS))).toBe("cancelled");
++    isGone(f);
++    const prompts = await allPrompts(f);
++    expect(prompts).toContain("First.");
++    expect(prompts).toContain("Last.");
++    expect(prompts).not.toContain(WAITS);
++  });
++
++  it("does not come back after a restart, and wakes nobody", async () => {
++    const f = await busy(WAITS);
++    await f.agent.cancelMessage(idOf(f, WAITS));
++    f.agent.dispose();
++    f.session.resolveNextPrompt();
++    await tick();
++    const again = setup({ silent: true, db: f.db, servesCutAgain: true });
++    isGone(again);
++    again.agent.pokeInbox();
++    await drained(again.session, 1);
++    expect(told(again)).toContain("Look at the build logs.");
++    expect(told(again)).not.toContain(WAITS);
++  });
++
++  it("can wait on the lane over a restart and be cancelled there", async () => {
++    const f = await busy(WAITS);
++    f.agent.dispose();
++    f.session.resolveNextPrompt();
++    await tick();
++    const again = setup({ silent: true, db: f.db, servesCutAgain: true });
++    expect(standing(again).at(-1)).toEqual([WAITS, true, true]);
++    expect(await again.agent.cancelMessage(idOf(again, WAITS))).toBe("cancelled");
++    isGone(again);
++  });
++
++  it("is dropped while it is still being handed over", async () => {
++    let release = () => {};
++    const source = new Promise<never>((resolve) => {
++      release = () => resolve(undefined as never);
++    });
++    const f = setup({ silent: true, selfSourceFactsAsync: () => source });
++    const sending = f.agent.converse(WAITS);
++    await vi.waitFor(() => expect(standing(f)).toEqual([[WAITS, true, true]]));
++    expect(await f.agent.cancelMessage(idOf(f, WAITS))).toBe("cancelled");
++    release();
++    await sending;
++    await tick();
++    expect(told(f)).toBe("");
++    isGone(f);
++  });
++
++  it("stays when the turn has read it, began with it, or ended with it", async () => {
++    const f = await busy(WAITS);
++    const id = idOf(f, WAITS);
++    expect(await f.agent.cancelMessage(idOf(f, "Look at the build logs."))).toBe("read");
++    f.session.readSteers();
++    expect(standing(f).at(-1)).toEqual([WAITS, false, false]);
++    expect(await f.agent.cancelMessage(id)).toBe("read");
++    await finish(f);
++    expect(await f.agent.cancelMessage(id)).toBe("read");
++    expect(asks(f)).toContain(WAITS);
++    expect(told(f)).not.toContain("took back");
++  });
++
++  it("stays when it is read in the very moment of the cancel", async () => {
++    const f = await busy(WAITS);
++    const withdraw = f.session.withdrawSteer?.bind(f.session);
++    f.session.withdrawSteer = async (text) => {
++      f.session.readSteers();
++      return (await withdraw?.(text)) ?? false;
++    };
++    expect(await f.agent.cancelMessage(idOf(f, WAITS))).toBe("read");
++    expect(asks(f)).toContain(WAITS);
++    await finish(f);
++  });
++
++  it("reaches the next turn when the session neither read it nor gives it back", async () => {
++    const f = await busy(WAITS);
++    f.session.withdrawSteer = async () => false;
++    expect(await f.agent.cancelMessage(idOf(f, WAITS))).toBe("read");
++    expect(await allPrompts(f)).toContain(WAITS);
++  });
++
++  it("answers a second press as the first, and one for a message that is gone", async () => {
++    const f = await busy(WAITS);
++    const id = idOf(f, WAITS);
++    const both = await Promise.all([f.agent.cancelMessage(id), f.agent.cancelMessage(id)]);
++    expect(both).toEqual(["cancelled", "cancelled"]);
++    expect(await f.agent.cancelMessage(id)).toBe("cancelled");
++    await finish(f);
++  });
++
++  it("leaves the turn's last words beside the message that turn answered", async () => {
++    const f = await busy(WAITS);
++    await f.agent.cancelMessage(idOf(f, WAITS));
++    await finish(f);
++    expect(f.tasks.capture.lastTurn()).toMatchObject({
++      you: "Look at the build logs.",
++      reply: { text: "Noted." },
++      previous: null,
++    });
++  });
++
++  it("is not cancelled once work was filed for it by name", async () => {
++    const f = await busy(WAITS);
++    const id = idOf(f, WAITS);
++    await toolsOf(f.specs).get("create_task")?.execute("t", {
++      title: "Delete the logs",
++      goal: "The logs are gone.",
++      ask_id: id,
++    });
++    expect(standing(f).at(-1)).toEqual([WAITS, true, false]);
++    expect(await f.agent.cancelMessage(id)).toBe("read");
++    await finish(f);
++  });
++});
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index c8d54a91d6080614f431b3a6b70f62da04d691f1..d15dfda26dc68707b27c5e0f492a88e43c319dd2 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -69,7 +69,7 @@ import {
+ import { digestEntry, digestFor, keepDigest } from "./seatDigest";
+ import { SourceFactsRead } from "./sourceFactsRead";
+ import type { TagSuggestionFacts } from "./tagSuggestionNote";
+-import { receiptOf, TakeBacks } from "./takeBack";
++import { type CancelOutcome, receiptOf, TakeBacks, type UnendedMessage } from "./takeBack";
+ import {
+   type ActionAuthority,
+   leastAuthority,
+@@ -364,6 +364,9 @@ export class FirstmateAgent {
+       now: () => this.now(),
+       holds: (id) => this.holdsWords(id) || (this.running && this.turn.liveCaptain?.askId === id),
+       steer: (input) => this.appSteer(input),
++      began: (id) =>
++        this.running && (this.turn.read.has(id) || this.turn.liveCaptain?.askId === id),
++      withdrawSteer: (id) => this.withdrawSteer(id),
+       forget: (id) => this.unreadAsks.delete(id),
+       answerEnded: (id) => this.delivery.takenBack(id),
+       drain: () => void this.drainInbox(),
+@@ -554,6 +557,27 @@ export class FirstmateAgent {
+     return this.takeBacks.takeBack(askId);
+   }
+ 
++  /** The captain's messages whose turn has not ended, those no turn read among them. */
++  unendedMessages(): UnendedMessage[] {
++    return this.takeBacks.unended();
++  }
++
++  /** The captain cancels a message the first mate has not read. */
++  cancelMessage(askId: string): Promise<CancelOutcome> {
++    return this.takeBacks.cancel(askId);
++  }
++
++  /** A message steered into the running turn leaves it, when the session still holds it unread. */
++  private async withdrawSteer(askId: string): Promise<boolean> {
++    const { session } = this.seat;
++    const steer = this.acceptedSteers.find((each) => each.askId === askId);
++    const text = steer && this.steerTexts.get(steer);
++    if (text === undefined || !(await session?.withdrawSteer?.(text))) return false;
++    this.acceptedSteers = this.acceptedSteers.filter((each) => each !== steer);
++    this.turn.pendingReads = this.turn.pendingReads.filter(({ asks }) => !asks.includes(askId));
++    return true;
++  }
++
+   /**
+    * A live call's voice was handed the reply to these spoken messages to say
+    * aloud (docs/live-voice.md, "The bridge"): that is their answer, saved as
+diff --git a/src/core/orchestrator/takeBack.ts b/src/core/orchestrator/takeBack.ts
+index 653caec715c65f624c1ca5ab172ca1a34188e026..cc6290f427c68548cc1aac9a075db2f00ecf5a81 100644
+--- a/src/core/orchestrator/takeBack.ts
++++ b/src/core/orchestrator/takeBack.ts
+@@ -170,6 +170,18 @@ export function queueTakenBackWake(
+   return inbox.enqueueCaptainOnce(FIRSTMATE_RECIPIENT, takenBackWake(found), TAKEN_BACK_REF);
+ }
+ 
++/** A message of the captain's whose turn has not ended, and how far it has got. */
++export type UnendedMessage = {
++  ask: AskRecord;
++  /** No turn has begun with it or read it. */
++  waits: boolean;
++  /** It can still be cancelled: one typed under a card stands in that card's replies, and stays. */
++  cancels: boolean;
++};
++
++/** What became of a cancel: `read` changed nothing. */
++export type CancelOutcome = "cancelled" | "read";
++
+ /** What the first mate's agent lends the take back: its record, its lane and its running turn. */
+ export type TakeBackHost = {
+   tasks: TaskService;
+@@ -180,6 +192,10 @@ export type TakeBackHost = {
+   holds(askId: string): boolean;
+   /** Tells the running turn at once; best effort, as the refusal gate holds without it. */
+   steer(input: ServedInput): void;
++  /** Whether a running turn read the message or began with it. */
++  began(askId: string): boolean;
++  /** Takes the message's steer out of the running turn; false when the session no longer has it. */
++  withdrawSteer(askId: string): Promise<boolean>;
+   /** The message leaves the turn's unread list. */
+   forget(askId: string): void;
+   /** The answer check lets the message go: its retry still waiting and its notice come down. */
+@@ -207,8 +223,69 @@ export class TakeBacks {
+   /** Messages whose undo wake the running turn was served: its reply line is theirs. */
+   private readonly undoing = new Set<string>();
+ 
++  /** Cancels on their way, so that a second press hears what the first one does. */
++  private readonly cancelling = new Map<string, Promise<CancelOutcome>>();
++
+   constructor(private readonly host: TakeBackHost) {}
+ 
++  /** The captain's messages whose turn has not ended, in the order they were sent. */
++  unended(): UnendedMessage[] {
++    return this.host.tasks.capture
++      .listOpenAsks()
++      .filter((ask) => ask.takenBackAt === undefined)
++      .map((ask) => {
++        const waits =
++          !this.host.began(ask.id) &&
++          !inFlight(this.host.inbox, ask.id) &&
++          this.isOnItsWay(ask.id);
++        return { ask, waits, cancels: waits && this.canCancel(ask) };
++      });
++  }
++
++  /** Whether the message is being handed to a turn, or is on the lane for one. */
++  private isOnItsWay(askId: string): boolean {
++    return (
++      this.handingOff.has(askId) ||
++      this.host.inbox.allFor(FIRSTMATE_RECIPIENT).some((row) => carries(row, askId))
++    );
++  }
++
++  /** Whether nothing was done for a message that waits, and it stands nowhere else. */
++  private canCancel(ask: AskRecord): boolean {
++    return !ask.typedUnder && ask.taskId === null && ask.deliveryFacts.entries.length === 0;
++  }
++
++  /**
++   * The captain cancels a message the first mate has not read: any of them,
++   * however long it waits, and no record of it stays. One a turn read, or
++   * began with, is left as it is: unlike a take back, nothing is undone.
++   */
++  cancel(askId: string): Promise<CancelOutcome> {
++    const running = this.cancelling.get(askId);
++    if (running) return running;
++    const cancel = this.cancelUnread(askId).finally(() => this.cancelling.delete(askId));
++    this.cancelling.set(askId, cancel);
++    return cancel;
++  }
++
++  private async cancelUnread(askId: string): Promise<CancelOutcome> {
++    const { tasks, inbox } = this.host;
++    const cancels = () => this.unended().some(({ ask, cancels }) => ask.id === askId && cancels);
++    if (!tasks.capture.getAsk(askId)) return "cancelled";
++    if (!cancels()) return "read";
++    if (this.handingOff.get(askId) === true && !(await this.host.withdrawSteer(askId))) {
++      // A turn that ended meanwhile without reading it put it back on the lane.
++      if (this.handingOff.get(askId) === true || !cancels()) return "read";
++    }
++    // Between the session's answer and here a new turn can have begun with it.
++    if (this.host.began(askId) || inFlight(inbox, askId)) return "read";
++    withdrawWaiting(inbox, askId);
++    this.handingOff.delete(askId);
++    this.host.forget(askId);
++    tasks.capture.forget(askId);
++    return "cancelled";
++  }
++
+   /** The captain takes back their newest message within the window. */
+   takeBack(askId: string): TakeBackResult {
+     const refusal = takeBackRefusal(this.host.tasks, askId, this.host.now());
+@@ -241,9 +318,10 @@ export class TakeBacks {
+     this.handingOff.set(askId, steering);
+   }
+ 
+-  /** Whether the captain took back a message still being handed on, so its words are dropped. */
++  /** Whether the captain took back or cancelled a message still being handed on, so its words are dropped. */
+   dropped(askId: string): boolean {
+-    if (this.host.tasks.capture.getAsk(askId)?.takenBackAt === undefined) return false;
++    const ask = this.host.tasks.capture.getAsk(askId);
++    if (ask && ask.takenBackAt === undefined) return false;
+     this.handingOff.delete(askId);
+     return true;
+   }
+diff --git a/src/core/placed/sessionCrossing.ts b/src/core/placed/sessionCrossing.ts
+index a8fce9eac3f6bed012d816ccc660401aaf6fa51a..9991c0b1d5c015c51675fe4ed991b9554bc67745 100644
+--- a/src/core/placed/sessionCrossing.ts
++++ b/src/core/placed/sessionCrossing.ts
+@@ -52,6 +52,10 @@ export const PLACED_SESSION_MEMBERS = {
+   promptOrJoin: "serves",
+   // The steer order's `first` (`steer-first.md`); an older computer is sent a steer.
+   steerFirst: "serves",
++  withdrawSteer: {
++    stays: "one-record",
++    why: "only a message to the first mate is cancelled, whose session the home alone holds",
++  },
+   letGoIdle: "serves",
+   cutSummary: {
+     stays: "one-record",
+diff --git a/src/core/session/session.ts b/src/core/session/session.ts
+index 6de758deaf3dfdb4c2c0fa40540a0c5924010906..6beb20539e38d6a174d7b2cecf5eb5bb6c8200da 100644
+--- a/src/core/session/session.ts
++++ b/src/core/session/session.ts
+@@ -566,6 +566,12 @@ export type ModelSession = {
+   steerFirst?(text: string, images?: SessionImage[]): Promise<void>;
+   /** Steers accepted that no turn took in, taken idle at a turn's end. */
+   takeUndeliveredSteers(): string[];
++  /**
++   * Takes back one steer with this text that no request took yet. True once it is certain that
++   * the model never reads it; false changes nothing the owner relies on: the turn reads it, or
++   * hands it back unread. A session that cannot tell leaves this out.
++   */
++  withdrawSteer?(text: string): Promise<boolean>;
+   /** Honored when the spec asked for `thinking.perTurn`. */
+   setThinkingLevel(level: ThinkingLevel): void;
+   /**
+diff --git a/src/core/storage/askStore.ts b/src/core/storage/askStore.ts
+index e038e22ee2808b7c071de1ae3e73c5f9adf36837..e3e11b989628bd04d56bffd99c4bbaa0a31031b5 100644
+--- a/src/core/storage/askStore.ts
++++ b/src/core/storage/askStore.ts
+@@ -290,6 +290,20 @@ export class AskStore {
+     return () => this.captainListeners.delete(listener);
+   }
+ 
++  private readonly forgottenListeners = new Set<(id: string, text: string | undefined) => void>();
++  /** Hears of a message that is no more, with the captain's own words in it. */
++  onForgotten(listener: (id: string, text: string | undefined) => void): () => void {
++    this.forgottenListeners.add(listener);
++    return () => this.forgottenListeners.delete(listener);
++  }
++
++  /** The message leaves no record: the captain cancelled it before the first mate read it. */
++  forget(id: string): void {
++    const text = this.captainText(id);
++    this.db.prepare("DELETE FROM captain_asks WHERE id = ?").run(id);
++    for (const listener of this.forgottenListeners) listener(id, text);
++  }
++
+   /** Newest first, and none sent before `since`: the conversation it was in has ended. */
+   *originalTurnsBefore(
+     id: string,
+diff --git a/src/core/tasks/taskCapture.ts b/src/core/tasks/taskCapture.ts
+index c13ac800949d8c4562e38994d84db9e64ed61e60..11d318e07278bd50cbb288af7b353f2d20d8f0f6 100644
+--- a/src/core/tasks/taskCapture.ts
++++ b/src/core/tasks/taskCapture.ts
+@@ -787,6 +787,15 @@ export class TaskCapture {
+     return this.writer.asks.onCaptainInput(listener);
+   }
+ 
++  /** The captain cancelled a message the first mate never read: nothing of it stays. */
++  forget(askId: string): void {
++    this.writer.write(() => this.writer.asks.forget(askId))();
++  }
++
++  onForgotten(listener: Parameters<TaskWriter["asks"]["onForgotten"]>[0]): () => void {
++    return this.writer.asks.onForgotten(listener);
++  }
++
+   originalTurnsBefore(id: string, since?: number) {
+     return this.writer.asks.originalTurnsBefore(id, since);
+   }
+diff --git a/src/crewHost/agentSessions.test.ts b/src/crewHost/agentSessions.test.ts
+index 454fcf936802930f0a9b871a0ef65acda8e8294a..a2ae9a01741554a62d6011e4043a5daec15d9d9e 100644
+--- a/src/crewHost/agentSessions.test.ts
++++ b/src/crewHost/agentSessions.test.ts
+@@ -16,7 +16,17 @@ const line = (session: string, minute: number, role: "user" | "assistant", conte
+   `${JSON.stringify({ type: role, uuid: `${session.slice(0, 4)}-${minute}`, sessionId: session, timestamp: at(minute), message: { role, content, ...(role === "assistant" ? { id: `m-${minute}` } : {}) } })}\n`;
+ const said = (text: string) => [{ type: "text", text }];
+ 
++const minute = (count: number) => Date.UTC(2026, 0, 1, 9, count);
++/** A message of the captain's whose turn has not ended, as the first mate's agent tells of it. */
++const message = (id: string, text: string, sent: number, over: object = {}) => ({
++  ask: { id, text, at: minute(sent), deliveryFacts: { entries: [] }, messageFiles: [] },
++  waits: true,
++  cancels: true,
++  ...over,
++});
++
+ function world({ open = true, saved = null }: { open?: boolean; saved?: string | null } = {}) {
++  const messages: ReturnType<typeof message>[] = [];
+   const dir = scratchDir("crew-sessions-");
+   const claude = join(dir, "claude");
+   mkdirSync(claude);
+@@ -47,11 +57,11 @@ function world({ open = true, saved = null }: { open?: boolean; saved?: string |
+     paths: { firstmateClaudeDir: claude, firstmateHomeDir: dir },
+     recordDatabase: db,
+     tasks: { get: (id: string) => (id === "t-1" ? { id } : undefined) },
+-    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true },
++    firstmate: { sessionFile: () => (open ? fileOf(NOW) : null), isBusy: () => true, unendedMessages: () => messages },
+     settings: { getFirstmateClaudeSession: () => saved },
+     crewLive: { read: (taskId: string, since: number | null) => ({ taskId, text: "Now", since }) },
+   } as unknown as Parameters<typeof agentSessions>[0]);
+-  return { sessions, fileOf, close: () => db.close() };
++  return { sessions, messages, fileOf, close: () => db.close() };
+ }
+ 
+ describe("the agents' sessions for Crew", () => {
+@@ -116,6 +126,34 @@ describe("the agents' sessions for Crew", () => {
+     close();
+   });
+ 
++  it("shows the captain's messages after the session's lines until it holds them", () => {
++    const { sessions, messages, fileOf, close } = world();
++    const texts = () =>
++      (sessions.mate.read(undefined, undefined) as { lines: { text?: string; queued?: boolean; cancels?: string }[] }).lines
++        .slice(3)
++        .map(({ text, queued, cancels }) => [text, queued, cancels]);
++    messages.push(message("a", "Go on.", 8), message("b", "Go on.", 9), message("c", "On a card", 9, { cancels: false }));
++    expect(texts()).toEqual([["Go on.", true, "a"], ["Go on.", true, "b"], ["On a card", true, undefined]]);
++    expect(sessions.mate.waiting().map(({ id, cancels }) => [id, cancels])).toEqual([["a", true], ["b", true], ["c", false]]);
++    const { revision } = sessions.mate.read(undefined, undefined) as { revision: string };
++    // Heard, and not in the session's file yet.
++    messages.splice(0, 1, message("a", "Go on.", 8, { waits: false, cancels: false }));
++    expect(sessions.mate.read(undefined, revision)).not.toMatchObject({ unchanged: true });
++    expect(texts()[0]).toEqual(["Go on.", false, undefined]);
++    appendFileSync(fileOf(NOW), line(NOW, 10, "user", "Go on."));
++    expect(texts()).toEqual([["Go on.", false, undefined], ["Go on.", true, "b"], ["On a card", true, undefined]]);
++    expect(sessions.mate.waiting().map(({ id }) => id)).toEqual(["b", "c"]);
++    close();
++  });
++
++  it("shows the first message before there is a session, and none with a past one", () => {
++    const { sessions, messages, close } = world({ open: false });
++    messages.push(message("a", "Hello.", 20));
++    expect(sessions.mate.read(undefined, undefined)).toMatchObject({ lines: [{ id: "ask:a", queued: true }] });
++    expect(JSON.stringify(sessions.mate.read(OLD, undefined))).not.toContain("Hello.");
++    close();
++  });
++
+   it("lists the conversations that ended by how the captain began them, and reads one", () => {
+     const { sessions, close } = world();
+     expect(sessions.mate.past()).toEqual([
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index 8ed456f4967310279058e11487ba925676b445af..c2830991ee551d7c8deb6567df1625136d91bfd2 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -4,6 +4,9 @@ import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTra
+ import type { Core } from "@core/index";
+ import { userTurns } from "@core/observe/transcript";
+ import { withoutEmoteMarks } from "@core/orchestrator/emoteMarks";
++import type { UnendedMessage } from "@core/orchestrator/takeBack";
++import { redactObserveText } from "@core/observe/redact";
++import { askReceipt } from "@core/storage/askStore";
+ import { prepared } from "@core/storage/statements";
+ import type { TaskRecord } from "@core/storage/taskRecords";
+ import { conversationOf } from "@core/storage/taskSessionStore";
+@@ -15,15 +18,18 @@ import {
+   type CrewLine,
+   type CrewTranscript,
+ } from "@shared/crewTranscript";
++import { sentFilesOf } from "@shared/attachments";
+ import { FIRSTMATE_SESSION_ID } from "@shared/observe";
+ import { userTextOf } from "@shared/servedFrame";
+ import { cutText } from "@shared/textCut";
+-import type { EngineConversation, EngineSessions } from "../../../src/engine/contract";
++import type { EngineConversation, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
+ 
+ type Entry = Record<string, unknown>;
+ type Services = Core["services"];
+ 
+ const ENDING = ".jsonl";
++/** Before the id of a message whose line is not the session's own. */
++const ASK = "ask:";
+ /** How much of the captain's first words names a conversation. */
+ const ABOUT_MAX = 200;
+ /** The label of an input the app sent itself. */
+@@ -60,6 +66,50 @@ export function mateLines(file: string, entries: readonly Entry[], homeDir: stri
+   });
+ }
+ 
++/** Whether the line of a session is this message: a picture's or a file's words may follow the captain's. */
++function holds(line: CrewLine, { text, at }: { text: string; at: number }): boolean {
++  if (line.kind !== "sent" || line.from !== "captain" || line.at < at) return false;
++  const words = redactObserveText(text.trim());
++  return line.text === bounded(words) || line.text.startsWith(`${words}\n`);
++}
++
++/**
++ * The messages the session does not hold yet, each line of it standing for one message. One that was read is looked
++ * for by its words, so one without words of its own, or framed as a card's reply, is left to the session.
++ */
++function beyond(lines: readonly CrewLine[], messages: readonly UnendedMessage[]): UnendedMessage[] {
++  const first = messages[0];
++  if (!first) return [];
++  const since = lines.filter(({ at }) => at >= first.ask.at);
++  return messages.filter(({ ask, waits }) => {
++    const found = since.findIndex((line) => holds(line, ask));
++    if (found >= 0) since.splice(found, 1);
++    return found < 0 && (waits || (!ask.typedUnder && ask.text.trim() !== ""));
++  });
++}
++
++/** The captain's own words in a message, and its text files beside them. */
++function wordsOf({ ask }: UnendedMessage) {
++  const files = sentFilesOf(ask.messageFiles);
++  const words = ask.deliveryFacts.receipt;
++  return { text: askReceipt(ask), ...(files && words !== undefined ? { files, words } : {}) };
++}
++
++const messageLine = (message: UnendedMessage): CrewLine => {
++  const { ask, waits, cancels } = message;
++  const { text, ...files } = wordsOf(message);
++  return {
++    kind: "sent",
++    id: `${ASK}${ask.id}`,
++    at: ask.at,
++    from: "captain",
++    text: bounded(text),
++    queued: waits,
++    ...(cancels ? { cancels: ask.id } : {}),
++    ...files,
++  };
++};
++
+ /** The first mate's sessions as lines, and whose each Claude session is: what none of the core's requests answers. */
+ export function agentSessions({
+   paths,
+@@ -96,14 +146,22 @@ export function agentSessions({
+   const sessionOf = (id: string) =>
+     reader.sessions(asTask(id)).find(({ path }) => conversationOf(path) === id);
+ 
+-  const transcriptOf = (id: string): CrewTranscript | undefined => {
++  /** The session's own lines, then `messages`: those of the captain's it may not hold yet. */
++  const transcriptOf = (
++    id: string,
++    messages: readonly UnendedMessage[],
++  ): CrewTranscript | undefined => {
+     const session = sessionOf(id);
+-    if (!session) return undefined;
+-    const { entries, generation } = session.read();
+-    const revision = `${id}:${generation}`;
++    if (!session && messages.length === 0) return undefined;
++    const { entries, generation } = session?.read() ?? { entries: [], generation: 0 };
++    const revision = [
++      `${id}:${generation}`,
++      ...messages.map(({ ask, waits, cancels }) => `${ask.id}${waits ? "?" : ""}${cancels ? "x" : ""}`),
++    ].join("|");
+     const held = built.get(id);
+     if (held?.revision === revision) return held;
+-    const lines = mateLines(basename(session.path), entries, paths.firstmateHomeDir);
++    const said = session ? mateLines(basename(session.path), entries, paths.firstmateHomeDir) : [];
++    const lines = [...said, ...beyond(said, messages).map(messageLine)];
+     const earlier = Math.max(0, lines.length - CREW_TRANSCRIPT_LINES_MAX);
+     const transcript = { taskId: id, earlier, lines: lines.slice(earlier), revision };
+     // One of them is on the screen at a time.
+@@ -174,14 +232,20 @@ export function agentSessions({
+           .flatMap((id) => conversationAt(id) ?? [])
+           .sort((a, b) => b.endedAt - a.endedAt),
+       read(past, held) {
+-        const id = past ?? present();
+-        // Before its first words there is no session.
+-        if (id === undefined) return { earlier: 0, lines: [], revision: "none" };
+-        const transcript = transcriptOf(id);
++        // Before its first words there is no session, but the message that begins it.
++        const id = past ?? present() ?? "none";
++        const transcript = transcriptOf(id, past === undefined ? firstmate.unendedMessages() : []);
+         if (!transcript) return past === undefined ? { earlier: 0, lines: [], revision: "none" } : undefined;
+         if (held === transcript.revision) return { unchanged: true, revision: held };
+         return (held === undefined ? null : tails.tail(transcript, held)) ?? transcript;
+       },
++      waiting() {
++        return firstmate.unendedMessages().flatMap(({ ask, waits, cancels }): EngineWaitingMessage[] => {
++          const text = ask.deliveryFacts.receipt ?? ask.text;
++          return waits ? [{ id: ask.id, at: ask.at, text, cancels }] : [];
++        });
++      },
++      cancel: (id) => firstmate.cancelMessage(id),
+       live() {
+         const busy = firstmate.isBusy();
+         busySince = busy ? (busySince ?? Date.now()) : null;
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index aa5c92cdc94f8b95f8e928fed27152831914d2d7..86e4b08c8ae9640d980a4279dc982da35002696e 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -138,6 +138,8 @@ export const startEngine: StartEngine = async ({
+         present: () => own.run(() => sessions.mate.present()),
+         past: () => own.run(() => sessions.mate.past()),
+         read: (past, held) => own.run(() => sessions.mate.read(past, held)),
++        waiting: () => own.run(() => sessions.mate.waiting()),
++        cancel: (id) => own.run(() => sessions.mate.cancel(id)),
+         live: () => own.run(() => sessions.mate.live()),
+         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
+         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
+diff --git a/src/shared/crewTranscript.ts b/src/shared/crewTranscript.ts
+index a4018af37022440231a70eb6b499674b77723e4e..19e906136ef053bbe47bae0a702a7a6d40611094 100644
+--- a/src/shared/crewTranscript.ts
++++ b/src/shared/crewTranscript.ts
+@@ -128,6 +128,8 @@ export const crewLineSchema = z.discriminatedUnion("kind", [
+     queued: z.boolean(),
+     /** A queued line the task closed before any turn took it: it never reached the crewmate. */
+     undelivered: z.literal(true).optional(),
++    /** The message's id, while the captain can still cancel it. */
++    cancels: z.string().optional(),
+     /** How the captain sent it: typed here, or replied under a card. */
+     via: z.enum(["crewmate-tab", "thread", "other"]).optional(),
+     /** The pictures the captain sent with it, each read with `inf:pictures:sent`. */
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index c09838cb9ea05fb222b1c659bb8dbdcd9d511256..2a68ddd891faf91828e40dd9acb5392047f0cee5 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -249,6 +249,11 @@ export function fakeSession(
+       queued = [];
+       return taken;
+     },
++    withdrawSteer: async (text: string) => {
++      const at = queued.indexOf(text);
++      if (at >= 0) queued.splice(at, 1);
++      return at >= 0;
++    },
+     holdSteers: () => {
+       holding = true;
+     },

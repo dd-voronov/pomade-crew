@@ -290,6 +290,20 @@ export class AskStore {
     return () => this.captainListeners.delete(listener);
   }
 
+  private readonly forgottenListeners = new Set<(id: string, text: string | undefined) => void>();
+  /** Hears of a message that is no more, with the captain's own words in it. */
+  onForgotten(listener: (id: string, text: string | undefined) => void): () => void {
+    this.forgottenListeners.add(listener);
+    return () => this.forgottenListeners.delete(listener);
+  }
+
+  /** The message leaves no record: the captain cancelled it before the first mate read it. */
+  forget(id: string): void {
+    const text = this.captainText(id);
+    this.db.prepare("DELETE FROM captain_asks WHERE id = ?").run(id);
+    for (const listener of this.forgottenListeners) listener(id, text);
+  }
+
   /** Newest first, and none sent before `since`: the conversation it was in has ended. */
   *originalTurnsBefore(
     id: string,

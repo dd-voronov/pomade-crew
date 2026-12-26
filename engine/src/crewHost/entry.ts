@@ -138,6 +138,8 @@ export const startEngine: StartEngine = async ({
         present: () => own.run(() => sessions.mate.present()),
         past: () => own.run(() => sessions.mate.past()),
         read: (past, held) => own.run(() => sessions.mate.read(past, held)),
+        waiting: () => own.run(() => sessions.mate.waiting()),
+        cancel: (id) => own.run(() => sessions.mate.cancel(id)),
         live: () => own.run(() => sessions.mate.live()),
         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),

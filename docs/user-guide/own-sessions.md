@@ -17,7 +17,7 @@ can still put up [cards](cards-for-agents.md).
 
 All first mates and crewmates work on one Claude account. Until you sign in, the crew waits.
 
-1. Open **Crew settings**, the gear at the top of Crew's panel. Under **The crew’s sign-in** press **Sign in**.
+1. Open **Crew settings**, the gear at the top of Crew's panel or of the first mate's screen. Under **The crew’s sign-in** press **Sign in**.
 2. Press **Open the page** and sign in on Claude's page. It ends with a code.
 3. Copy the code, paste it into **Code** and press **Sign in**.
 
@@ -76,7 +76,9 @@ A runbook is guidance the crew follows for one kind of work, such as testing. Pr
 
 - **Built in:** turn each on or off. **Heartbeat**, off at first, has the first mate look over work that waits with nothing to bring it up, or after 55 quiet minutes.
 - **Not in Crew yet:** these cannot be turned on. Point at the switch to read why.
-- **Yours:** your own runbooks. To make one, ask a first mate, for example "Copy Testing rules and always test on a phone", then turn it on. **Open folder** shows their files.
+- **Yours:** the runbooks you add or make with a first mate.
+- **Make your own:** ask a first mate, for example "Copy Testing rules and always test on a phone". The copy is off until you turn it on, which turns the
+  built-in one off. **Open folder** shows the files of your runbooks.
 
 **View** opens a runbook's text. A change reaches crewmates that start after it.
 

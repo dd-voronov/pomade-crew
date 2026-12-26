@@ -50,6 +50,12 @@
   color: var(--text);
 }
 
+.version {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
 .body {
   flex: 1;
   min-height: 0;

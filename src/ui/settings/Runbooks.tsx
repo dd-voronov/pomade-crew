@@ -12,6 +12,14 @@ import { useRunbooks } from "./useRunbooks";
 /** The files of a workspace that lie in no project. */
 const WORKSPACE = "__workspace__";
 
+/** What a first mate of Crew's can do about runbooks when it is asked: copy a built-in one, have a crewmate change the copy, and turn each on and off. */
+const EXAMPLES = [
+  "Copy Common workflows and make it always plan before building.",
+  "Copy Testing rules and always test on a phone.",
+  "Copy Commit and PR naming and start each commit with its task’s number.",
+  "Turn my copy off and the built-in Testing rules back on.",
+];
+
 /** The guidance the crew follows, one choice for all groups. */
 export function Runbooks({ host }: { host: HostClient }): ReactElement | null {
   const { lists, ask } = useRunbooks(host);
@@ -67,21 +75,33 @@ export function Runbooks({ host }: { host: HostClient }): ReactElement | null {
         </p>
       )}
       <Section title="Built in" count={countOn(builtIn)} hint="Guidance the first mates and crewmates follow. A change reaches crewmates that start after it.">
-        {builtIn.map(row)}
+        <div className={crew.block}>{builtIn.map(row)}</div>
       </Section>
       <Section title="Not in Crew yet" count={String(notYet.length)}>
-        {notYet.map(row)}
+        <div className={crew.block}>{notYet.map(row)}</div>
       </Section>
       <Section title="Yours" count={own.length === 0 ? undefined : countOn(own)}>
-        {own.map(row)}
-        <div className={styles.folder}>
-          <div>
-            {own.length === 0 && "No runbooks of your own"}
-            <div className={styles.example}>Ask a first mate, for example: “Copy Testing rules and always test on a phone.”</div>
+        {own.length === 0 ? <p className={styles.none}>Runbooks you add or make with the first mate appear here.</p> : <div className={crew.block}>{own.map(row)}</div>}
+      </Section>
+      <Section title="Make your own">
+        <div className={crew.block}>
+          <div className={styles.book}>
+            <div>
+              <b>Your runbooks folder</b>
+              <p className={styles.about}>Runbooks the first mate makes or copies for you live here.</p>
+            </div>
+            <Button size="small" onPress={() => press("The folder did not open", ask("folder").then((answer) => host.files.reveal({ path: pathOf(answer), projectId: WORKSPACE })))}>
+              Open folder
+            </Button>
           </div>
-          <Button size="small" onPress={() => press("The folder did not open", ask("folder").then((answer) => host.files.reveal({ path: pathOf(answer), projectId: WORKSPACE })))}>
-            Open folder
-          </Button>
+        </div>
+        <div className={styles.asks}>
+          <p>Ask the first mate, in your own words. For example:</p>
+          <ul>
+            {EXAMPLES.map((words) => (
+              <li key={words}>“{words}”</li>
+            ))}
+          </ul>
         </div>
       </Section>
     </>
@@ -97,7 +117,7 @@ function Section({ title, count, hint, children }: { title: string; count?: stri
         {count !== undefined && <span className={styles.count}>{count}</span>}
       </h2>
       {hint !== undefined && <p className={crew.hint}>{hint}</p>}
-      <div className={crew.block}>{children}</div>
+      {children}
     </section>
   );
 }

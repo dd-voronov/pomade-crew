@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { APP_VERSION } from "../src/app";
 import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
+import { catalogEntry } from "../src/process/runbooks/catalog";
 import { type CrewSettings, GOOD_CODE, NORA, REFUSAL, SIGN_IN_PAGE, withCrewSettings } from "./support/crewSettings";
 import { aMoment } from "./support/pace";
 
@@ -298,7 +300,8 @@ test("the Owner's own runbooks have switches too, and one that cannot be read sa
     await yours.getByRole("switch", { name: "Testing on a phone" }).click();
     await expect(yours).toContainText("0 of 2 on");
     await expect(yours).toContainText("Check runbook.json: its fields could not be read.");
-    await yours.getByRole("button", { name: "Open folder" }).click();
+    await expect(yours).not.toContainText("appear here");
+    await settings.getByRole("region", { name: "Make your own" }).getByRole("button", { name: "Open folder" }).click();
     await expect.poll(() => fake.reveals).toMatchObject([{ path: "Agents/Crew-agent/runbooks" }]);
   });
 });
@@ -310,9 +313,45 @@ test("the runbooks wait for the crew to start, and a switch that did not turn sa
     await openRunbooks(window);
     await expect(settings.getByText("The runbooks show here once the crew has started.")).toBeVisible();
     engine.runs = true;
-    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("No runbooks of your own");
+    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("Runbooks you add or make with the first mate appear here.");
     engine.runs = false;
     await settings.getByRole("switch", { name: "Heartbeat" }).click();
     await expect(settings.getByRole("alert")).toContainText("Heartbeat was not turned on: No group's engine runs now.");
   });
 });
+
+for (const [size, width] of [["wide", 1200], ["narrow", AROUND + 374]] as const)
+  test(`the page of runbooks says how to make one's own, ${size}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await withCrewSettings(page, async (window) => {
+      const { settings } = window;
+      await openRunbooks(window);
+      const own = settings.getByRole("region", { name: "Make your own" });
+      await expect(own).toContainText("Your runbooks folder");
+      const examples = own.getByRole("listitem");
+      await expect(examples).toHaveCount(4);
+      // Each names a runbook that Crew has.
+      for (const [at, id] of ["sequences", "testing", "naming", "testing"].entries()) await expect(examples.nth(at)).toContainText(catalogEntry(id)?.name ?? "no such runbook");
+      await examples.last().scrollIntoViewIfNeeded();
+      await aMoment(page);
+      await page.screenshot({ path: info.outputPath(`own-runbooks-${size}.png`) });
+      const out = await own.evaluate((box) => [...box.querySelectorAll("*")].filter((each) => each.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5 || each.scrollWidth > each.clientWidth + 1).map(({ textContent }) => textContent));
+      expect(out).toEqual([]);
+    });
+  });
+
+for (const sessions of ["own", "terminals"] as const)
+  test(`the settings show Crew's version in the row of their title, ${sessions}`, async ({ page }) => {
+    await page.setViewportSize({ width: AROUND + 374, height: 900 });
+    await withCrewSettings(
+      page,
+      async ({ settings }) => {
+        const version = settings.getByText(`v${APP_VERSION}`, { exact: true });
+        await expect(version).toBeVisible();
+        const [title, at] = [await settings.getByRole("heading", { name: "Crew settings" }).boundingBox(), await version.boundingBox()];
+        expect(at?.y ?? 0).toBeGreaterThan(title?.y ?? 0);
+        expect((at?.y ?? 0) + (at?.height ?? 0)).toBeLessThan((title?.y ?? 0) + (title?.height ?? 0));
+      },
+      { who: NORA, look: { sessions } },
+    );
+  });

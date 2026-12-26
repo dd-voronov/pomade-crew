@@ -53,7 +53,7 @@ describe("the Owner's hand on what the agents read", () => {
   });
 
   it("serves no method of a terminal's first mate", () => {
-    expect(Object.keys(files?.handlers ?? {}).filter((name) => name.startsWith("directions."))).toEqual(["directions.list", "directions.keep", "directions.dismiss", "directions.delete"]);
+    expect(Object.keys(files?.handlers ?? {}).filter((name) => name.startsWith("directions."))).toEqual(["directions.list", "directions.keep", "directions.dismiss", "directions.delete", "directions.edit", "directions.move"]);
   });
 
   it("reads and writes a group's document", async () => {

@@ -40,9 +40,15 @@ It works on its own group's projects alone.
 
 **Merging without asking.** Tell the first mate, say, "Docs only merges without asking", or press **Keep** on such a line in
 **Directions**. From then on it merges that work without a card. In Pomade's terminals its next card lists it under **Merged without
-asking**. A line you have not approved, or whose words were changed, allows nothing; deleting the line ends it. You can go by
+asking**. A line you have not approved, or whose words somebody else changed, allows nothing; deleting the line ends it. You can go by
 the ratings a crewmate gives its change, too: "Merge without asking when low on everything". Write those in English, in that form; if a rating is
 missing or the words are not clear to Crew, you are asked.
+
+**Your directions.** Press **Directions** at the top of the first mate's screen to see them all. To change one, double-click it, or press the pencil beside
+it: **Enter** saves, **Esc** leaves it as it was, and a click elsewhere saves too. To change whom it is for, drag it between **Every group** and your
+group's part, or press the arrow beside it. One that is for a single project or for the first mate only stays there; ask the first mate to change that.
+What you edit or move counts as approved by you. The crew hears of it at its next turn, and the old words no longer hold. If somebody changed the line while you
+were writing, nothing is overwritten: you see its new words and yours.
 
 **Settings.** Ask it to change how careful the work is or how it is delivered, or which
 model a level of difficulty gets. The models hold for all your groups. It changes a setting only when you asked for it. In Pomade's terminals it can also

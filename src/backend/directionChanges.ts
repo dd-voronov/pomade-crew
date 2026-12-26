@@ -9,7 +9,7 @@ import type { Group } from "../groups/api.ts";
 import { PORTED_WORDS as WORDS } from "../process/ported/core/knowledge/directions.ts";
 import type { DirectionLists, ListedLine, ListOf } from "./directionLists.ts";
 
-const TEXT_MAX = 2000;
+export const TEXT_MAX = 2000;
 const WHY_MAX = 400;
 export const FIRST_MATE = "the first mate";
 

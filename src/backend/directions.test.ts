@@ -9,7 +9,7 @@ import type { AgentTabState, JsonValue } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";
 
 import { APP_ID } from "../app.ts";
-import type { DirectionChange, DirectionsAnswer, ReviewedAnswer, ServedAnswer } from "../directions/api.ts";
+import type { DirectionChange, DirectionsAnswer, EditedAnswer, ReviewedAnswer, ServedAnswer } from "../directions/api.ts";
 import type { CrewmateAnswer, StartAnswer } from "../tasks/api.ts";
 import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import { answerDelivery } from "./answerDelivery.ts";
@@ -248,6 +248,106 @@ describe("the Owner's review", () => {
     expect([await at.review("keep", id), await at.review("dismiss", id), await at.review("delete", id)]).toEqual([{ status: "gone" }, { status: "gone" }, { status: "gone" }]);
     expect(at.file()).toBe(before);
     expect(await at.call("directions.list", { groupId: "nowhere" })).toEqual({ status: "missing" });
+  });
+});
+
+describe("the Owner's edit and move of a line", () => {
+  const edit = (at: World, id: string, text: string, seen: string[] = []) => at.call<EditedAnswer>("directions.edit", { groupId: GROUP, id, text, seen });
+  const move = (at: World, id: string, to: string, seen: string[] = []) => at.call<EditedAnswer>("directions.move", { groupId: GROUP, id, to, seen });
+  const lineOf = async (at: World, text: string) => (await at.read()).lines.find((line) => line.text === text);
+  const idOf = async (at: World, text: string): Promise<string> => (await lineOf(at, text))?.id ?? "none";
+
+  it("changes the words in their place, for whom they were, and approves them", async () => {
+    const at = await world();
+    const before = "# Ours\n\nMy own words.\n\n* First.\n1. Look twice. [project: Old name (quizlab); new; suggested by the first mate: w]\n\n> A quote.\n- Lost. [project: Nowhere (nowhere)]\n- Mate. [first mate only]\n";
+    at.write(before);
+    const events = at.events();
+    const made = await edit(at, await idOf(at, "Look twice."), "  Look\nthree times. ");
+    expect(made).toEqual({ status: "done", id: await idOf(at, "Look three times.") });
+    expect(at.events()).toBeGreaterThan(events);
+    await edit(at, await idOf(at, "Lost."), "Found.");
+    await edit(at, await idOf(at, "Mate."), "First mate.");
+    expect(at.file()).toBe(before.replace("Look twice. [project: Old name (quizlab); new; suggested by the first mate: w]", "Look three times. [project: Old name (quizlab)]").replace("Lost.", "Found.").replace("Mate. [", "First mate. ["));
+    expect(await lineOf(at, "Look three times.")).toMatchObject({ isNew: false, heard: { from: "window" }, reach: { to: "project", id: "quizlab" } });
+    // Approved: the first mate does not change it on its own idea.
+    expect(await at.change({ op: "replace", id: await idOf(at, "Look three times."), text: "Look once.", why: "w" })).toContain("is approved by the captain");
+  });
+
+  it("puts a line into the other list and back, and approves it", async () => {
+    const at = await world();
+    at.write("- Stay.\n- Go. [new; suggested by the first mate: w]\n");
+    const out = await move(at, await idOf(at, "Go."), "everywhere");
+    expect(out).toEqual({ status: "done", id: await idOf(at, "Go.") });
+    expect([at.file(), linesIn(at.file(null))]).toEqual(["- Stay.\n", ["- Go."]]);
+    expect(await lineOf(at, "Go.")).toMatchObject({ isNew: false, list: "everywhere", heard: { from: "window" } });
+    await move(at, await idOf(at, "Go."), "group");
+    expect([at.file(), linesIn(at.file(null))]).toEqual(["- Stay.\n- Go.\n", []]);
+    expect((await at.read()).turnedDown).toEqual([]);
+    // On the list it is in, a new line is approved.
+    at.write("- Fresh. [new]\n");
+    expect(await move(at, await idOf(at, "Fresh."), "group")).toMatchObject({ status: "done" });
+    expect(at.file()).toBe("- Fresh.\n");
+  });
+
+  it("is refused in plain words, with nothing written, for what cannot be a line of its own", async () => {
+    const at = await world();
+    at.write("- One.\n- Two.\n- Quiz. [project: QuizLab]\n- Mate. [first mate only]\n");
+    at.write("- ONE\n", null);
+    const [before, id] = [at.file(), await idOf(at, "One.")];
+    const why = async (made: Promise<EditedAnswer>) => ((each) => (each.status === "refused" ? each.refusal : each.status))(await made);
+    expect(await why(edit(at, id, "two"))).toBe("There is another direction with these words.");
+    expect(await why(edit(at, id, "?!"))).toBe("It has no words in it.");
+    expect(await why(edit(at, id, "word ".repeat(500)))).toBe("It is longer than 2,000 characters.");
+    expect(await why(edit(at, id, "One. [new]"))).toContain("ends in brackets");
+    expect(await why(move(at, id, "everywhere"))).toBe("There is another direction with these words.");
+    for (const text of ["Quiz.", "Mate."]) expect(await why(move(at, await idOf(at, text), "everywhere"))).toContain("for one project or for the first mate only");
+    expect(at.file()).toBe(before);
+    expect(await at.call("directions.edit", { groupId: "nowhere", id, text: "x", seen: [] })).toEqual({ status: "missing" });
+  });
+
+  it("writes nothing over what another hand has changed, and gives the line as it is now", async () => {
+    const at = await world();
+    putCard(at, "flour", { answer: "buy" });
+    at.write("- One.\n- Two.\n");
+    const seen = (await at.list()).lines.map(({ id }) => id);
+    const [one = "", two = ""] = seen;
+    // By hand in the file.
+    at.write("- One, by hand.\n- Two.\n");
+    expect(await edit(at, one, "Mine.", seen)).toMatchObject({ status: "gone", now: { text: "One, by hand." } });
+    expect(await move(at, one, "everywhere", seen)).toMatchObject({ status: "gone", now: { text: "One, by hand." } });
+    // By the first mate, in two steps and to the other list, whatever else is new.
+    const twice = idIn(await at.change({ op: "replace", id: two, text: "Two twice.", from: cardId("flour") }));
+    expect(twice).toBe(two);
+    await at.change({ op: "replace", id: await idOf(at, "Two twice."), text: "Two for all.", scope: "everywhere", from: cardId("flour") });
+    expect(await edit(at, two, "Mine.", seen)).toMatchObject({ status: "gone", now: { text: "Two for all.", list: "everywhere" } });
+    expect(at.file()).toBe("- One, by hand.\n");
+    // One that was taken away is not said to be another that came.
+    await at.review("delete", await idOf(at, "Two for all."));
+    await at.change({ op: "add", text: "Something else.", scope: "group", why: "w" });
+    expect(await edit(at, two, "Mine.", seen)).toEqual({ status: "gone" });
+  });
+
+  it("tells a crewmate in a terminal, with its next text, that the old words are over and what holds now", async () => {
+    const at = await world();
+    at.write("- Be brief.\n- Ask first.\n");
+    const mate = await started(at);
+    await edit(at, await idOf(at, "Be brief."), "Be very brief.");
+    await move(at, await idOf(at, "Ask first."), "everywhere");
+    expect(mate.sent()).toEqual([]);
+    await mate.send("Go on.");
+    await arrives(() => mate.sent().map(textsIn)).toEqual([["Ask first.", "Be very brief."]]);
+    expect(mate.sent()[0]).toContain('- taken back: "Be brief."\n');
+    expect(mate.sent()[0]).toContain('- "Ask first." was for This group and is now for ');
+    expect((await at.crew.directions.forFirstMate(GROUP)).lines.map(({ text }) => text)).toEqual(["Ask first.", "Be very brief."]);
+  });
+
+  it("is not in the list of another group once the line is moved out of all groups", async () => {
+    const at = await world();
+    at.write("- Shop's too.\n", null);
+    const shops = async () => (await at.crew.directions.forFirstMate("g-shop")).lines.map(({ text }) => text);
+    expect(await shops()).toEqual(["Shop's too."]);
+    await move(at, await idOf(at, "Shop's too."), "group");
+    expect(await shops()).toEqual([]);
   });
 });
 

@@ -4,7 +4,7 @@ import type { HostClient } from "pomade-kit/sdk";
 import { useCallback } from "react";
 
 import { APP_ID } from "../../app";
-import { DIRECTION_METHODS, type DirectionRequest, DIRECTIONS_CHANGED, type DirectionsAnswer, type DirectionsRequest, type ReviewedAnswer } from "../../directions/api";
+import { type Direction, DIRECTION_METHODS, type DirectionRequest, DIRECTIONS_CHANGED, type DirectionsAnswer, type DirectionsRequest, type EditedAnswer, type EditRequest, type MoveRequest, type ReviewedAnswer } from "../../directions/api";
 import { GROUPS_CHANGED } from "../../groups/api";
 import { type Loaded, useLoaded } from "../core/backend";
 import { act } from "./crewCalls";
@@ -36,3 +36,23 @@ export const review = (host: HostClient, how: Review, request: DirectionRequest)
         return `${NOT[how]}. Pomade does not have this group any more.`;
     }
   });
+
+/** `gone`: another hand was there first; `now` is the line as that left it, when Crew can tell. */
+export type Edited = { status: "done"; id: string } | { status: "refused"; why: string } | { status: "gone"; now?: Direction };
+
+async function change(not: string, call: () => Promise<unknown>): Promise<Edited> {
+  let made: Edited | undefined;
+  const why = await act(not, async () => {
+    const said = (await call()) as EditedAnswer;
+    if (said.status === "missing") return `${not}. Pomade does not have this group any more.`;
+    if (said.status === "refused") return `${not}. ${said.refusal}`;
+    made = said;
+    return undefined;
+  });
+  return made ?? { status: "refused", why: why ?? not };
+}
+
+export const NOT_SAVED = "Your words were not saved";
+export const NOT_MOVED = "The direction was not moved";
+export const editLine = (host: HostClient, request: EditRequest): Promise<Edited> => change(NOT_SAVED, () => host.apps.call(APP_ID, DIRECTION_METHODS.edit, request));
+export const moveLine = (host: HostClient, request: MoveRequest): Promise<Edited> => change(NOT_MOVED, () => host.apps.call(APP_ID, DIRECTION_METHODS.move, request));

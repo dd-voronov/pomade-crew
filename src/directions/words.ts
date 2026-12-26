@@ -34,6 +34,15 @@ export const DIRECTION_REFUSALS = {
   notNew: "This line is approved. Delete it to take it away.",
 } as const;
 
+/** Why an edit or a move of the Owner's was not made, as the end of a sentence on their screen. */
+export const OWNER_REFUSALS = {
+  long: (most: number): string => `It is longer than ${most.toLocaleString("en-US")} characters.`,
+  noWords: "It has no words in it.",
+  again: "There is another direction with these words.",
+  brackets: "It ends in brackets that Crew reads as marks of its own, such as [new]. Write its end in another way.",
+  notMoved: "It is for one project or for the first mate only. Tell the first mate whom it should be for.",
+} as const;
+
 /** The key of words that say the same but for case, marks and spaces; empty for words with no letter in them. */
 export const sameWords = (text: string): string =>
   oneLine(text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " "));

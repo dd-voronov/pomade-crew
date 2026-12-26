@@ -21,6 +21,13 @@
   background: var(--warning-soft);
   font-size: var(--fs-sm);
   line-height: 20px;
+  max-height: 40%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.refusal p {
+  margin: 0;
 }
 
 .body {
@@ -52,9 +59,7 @@
   margin: 0;
 }
 
-.text,
-.why,
-.line > span {
+.why {
   overflow-wrap: anywhere;
 }
 
@@ -72,6 +77,9 @@
 }
 
 .text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   font-weight: var(--fw-medium);
 }
 
@@ -109,13 +117,46 @@
   background: var(--hover-bg);
 }
 
-.line > span {
+/* The field lies over the words, which give it its size: nothing moves when it opens. */
+.words {
+  position: relative;
   flex: 1;
   min-width: 0;
   padding: 2px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.delete {
+.words[data-open] > span {
+  visibility: hidden;
+}
+
+.words textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: inherit;
+  border: 0;
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 1px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow: hidden;
+  overflow-wrap: inherit;
+  resize: none;
+  white-space: inherit;
+}
+
+.tools {
+  flex: none;
+  display: flex;
+}
+
+.tool {
   flex: none;
   display: grid;
   place-items: center;
@@ -132,16 +173,69 @@
   cursor: pointer;
 }
 
-.line:hover .delete,
-.delete:focus-visible {
+:is(.line, .fresh):hover .tool,
+.tool:focus-visible {
   opacity: 1;
 }
 
-.delete:hover {
+.tool:hover {
   background: var(--hover-bg);
   color: var(--text);
 }
 
-.delete:active {
+.tool:active {
   background: var(--active-bg);
+}
+
+/* Their room stays. */
+[data-edited] :is(.tools, .origin > button) {
+  visibility: hidden;
+}
+
+[data-moves]:not([data-edited]) {
+  cursor: grab;
+}
+
+.body[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+[data-dragged] {
+  opacity: 0.4;
+}
+
+.body section {
+  border-radius: var(--radius-sm);
+  outline-offset: 7px;
+}
+
+.body section[data-takes] {
+  outline: 1px dashed var(--border-strong);
+}
+
+.body section[data-over] {
+  outline: 1px solid var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 7px var(--accent-soft);
+}
+
+.dragged {
+  position: fixed;
+  z-index: var(--z-menu);
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.dragged > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }

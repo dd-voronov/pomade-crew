@@ -12,6 +12,10 @@ export const DIRECTION_METHODS = {
   dismiss: "directions.dismiss",
   /** `DirectionRequest` → `ReviewedAnswer`: the Owner deletes any line; it is remembered. */
   delete: "directions.delete",
+  /** `EditRequest` → `EditedAnswer`: the Owner's words for a line, which is approved by that. */
+  edit: "directions.edit",
+  /** `MoveRequest` → `EditedAnswer`: the Owner puts a line into the other list, which approves it. */
+  move: "directions.move",
   /** `ChangeRequest` → `CrewmateAnswer`: the first mate adds, replaces or removes a line. */
   change: "directions.change",
   /** `{ caller }` → `ServedAnswer`: the first mate reads the lines, and those it is not to suggest again. */
@@ -59,6 +63,19 @@ export type ReviewedAnswer =
   /** Pomade has no such top-level group. */
   | { status: "missing" };
 
+/** `seen`: the ids of all the lines the Owner had before them. By them a line that was changed by hand meanwhile is found. */
+export type EditRequest = DirectionRequest & { text: string; seen: string[] };
+/** Only a line for a whole group or for every group moves; one for a project or the first mate alone is refused. */
+export type MoveRequest = DirectionRequest & { to: Direction["list"]; seen: string[] };
+/** `refused` is a sentence for the Owner. */
+export type EditedAnswer =
+  /** The id the line has now. */
+  | { status: "done"; id: string }
+  /** The line is not there as it was read, and nothing was written; `now`: what became of it, as far as Crew can tell. */
+  | { status: "gone"; now?: Direction }
+  | { status: "refused"; refusal: string }
+  | { status: "missing" };
+
 /** The scope words of the command: `everywhere`, `group`, `captain`, or a project's id or name. */
 export type DirectionChange =
   | { op: "add"; text: string; scope: string; from?: string; why?: string; suggested_by?: string }
@@ -67,7 +84,8 @@ export type DirectionChange =
 export type ChangeRequest = { caller: Caller; params: DirectionChange };
 
 /**
- * Where the Owner's own words for a line were heard, by Crew's record; `window` is Keep in the list on Crew's screen. An
+ * Where the Owner's own words for a line were heard, by Crew's record; `window` is the Owner's hand in the list on
+ * Crew's screen: Keep, an edit or a move. An
  * engine's first mate also hears them in the message of its `turn`, in a task's `crewmate-tab`, and in the Owner's
  * `standing` reply on a task.
  */

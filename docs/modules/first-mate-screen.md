@@ -134,9 +134,19 @@ The button has a pale count of the new lines, and none at zero. They never count
 
 The new lines stand on top, "New, already in use": the line, why, whom it reaches and who suggested it. **Keep** approves
 one and it goes down to the others; **Dismiss** removes it. The approved lines stand under whom they reach: every group,
-the whole group, each project, first mate only (`directions.ts`); a heading with no line is not there. **×**, shown on the
-line under the pointer and at the keyboard's focus, deletes one. What was dismissed or deleted is remembered, and a notice
+the whole group, each project, first mate only (`directions.ts`); a heading with no line is not there, but for the first two, which lines are moved between. The
+buttons at a line's right show on the line under the pointer and at the keyboard's focus. **×** deletes one. What was dismissed or deleted is remembered, and a notice
 says the first mate will not suggest it again.
+
+**A line is changed where it stands** (`DirectionLine.tsx`), by a double-click or its pencil. The field lies over the words,
+which keep its size, so nothing moves. Enter saves, and so does a press elsewhere in Crew; Esc or an empty text leaves the line as it
+was. When the window itself loses the keyboard the field stays open and nothing is saved. While it is open the line stays in its place, whatever another hand does. When another hand
+changed it, nothing is saved: a notice has the words there are now and those the Owner wrote. Words that cannot be a line stay in
+the field, with the reason.
+
+**A line is dragged** (`useLineDrag.ts`) between "Every group" and the whole group: the part that takes it has a dashed edge,
+and is tinted under the pointer. The arrow at its right does the same. Esc, or a release elsewhere, moves nothing. A new line may
+be dropped on its own part too, which approves it. A line for a project or the first mate only stays where it is and has no arrow.
 
 No line is added here: the foot sends the Owner to the first mate. The list follows each change, also one made by hand in
 the files. A press on a line that was changed or removed meanwhile does nothing and says so, over the list as it is now.
@@ -166,7 +176,7 @@ crew waits for the Owner's next message. After Start fresh it is "starts with yo
 |---|---|
 | `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the directions' headings, the words |
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
-| `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line that comes while the popup is open, a press on one that was changed |
+| `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line changed in its place, dragged and moved by the keyboard, at 1280 and 374 px, a line that comes while the popup is open, a press and an edit on one that was changed |
 | `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
 | `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; what a double-click selects; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
 | `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |

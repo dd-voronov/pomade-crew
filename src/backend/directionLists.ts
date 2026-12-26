@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 
 import type { GroupProject } from "../groups/api.ts";
 import type { Direction, Heard, Reach, TurnedDown } from "../directions/api.ts";
-import { type Entry, type Item, itemsOf, lineOf, withItem, withItems } from "../directions/document.ts";
+import { type Entry, type Item, itemsOf, lineOf, oneLine, withItem, withItems } from "../directions/document.ts";
 import { firstText, sameWords } from "../directions/words.ts";
 import { documentPathOf } from "./groupDocuments.ts";
 import { whenThere, writeWhole } from "./taskFiles.ts";
@@ -29,6 +29,8 @@ const recordPathOf = (list: ListOf): string => `${APP_FOLDER}/directions/${list 
 
 /** A line of a list as the backend works with it. */
 export type ListedLine = Direction & { of: ListOf; heard?: Heard };
+/** The line as the screen has it. */
+export const shownLine = ({ of: _of, heard: _heard, ...line }: ListedLine): Direction => line;
 
 type Became = "added" | "replaced" | "removed" | "kept" | "dismissed" | "deleted" | "withdrawn";
 export type RecordEvent = {
@@ -191,6 +193,20 @@ export function directionLists({ workspace, now = Date.now }: { workspace: strin
       const kept = change(of, id, ({ suggestedBy: _by, why: _why, ...item }) => lineOf({ ...item, isNew: false }) ?? item.text);
       if (kept) note(of, { kind: "kept", id, text, heard: { from: "window" } });
       return kept;
+    },
+
+    /** The Owner's words in the line's place; whom it is for stays as the file has it. Approved from now on. */
+    reword({ id, of, text }: ListedLine, words: string): { id: string } | "gone" | "unfit" {
+      const [item] = itemsWith(textOf(of) ?? "", of, id);
+      if (!item) return "gone";
+      const { mateOnly, project } = item;
+      const entry: Entry = { text: oneLine(words), mateOnly, ...(project ? { project } : {}), isNew: false };
+      const line = lineOf(entry);
+      if (line === undefined) return "unfit";
+      if (!change(of, id, () => line)) return "gone";
+      const made = idOf(entry, of);
+      note(of, { kind: "replaced", id: made, text: entry.text, before: { id, text }, heard: { from: "window" } });
+      return { id: made };
     },
 
     /** Takes a line away. False when it is not there as it was. */

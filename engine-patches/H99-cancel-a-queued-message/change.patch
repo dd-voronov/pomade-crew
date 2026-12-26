@@ -572,6 +572,45 @@ index a8fce9eac3f6bed012d816ccc660401aaf6fa51a..9991c0b1d5c015c51675fe4ed991b955
    letGoIdle: "serves",
    cutSummary: {
      stays: "one-record",
+diff --git a/src/core/session/bounds.test.ts b/src/core/session/bounds.test.ts
+index a19b3c375ba275ad24c5f0920d49d1790b84bb3e..4b3553050c1830ae48e93d4d9efb8522a332fbfe 100644
+--- a/src/core/session/bounds.test.ts
++++ b/src/core/session/bounds.test.ts
+@@ -225,6 +225,19 @@ describe("the watched bounds on the host's one clock", () => {
+     expect(clock.registrations()).toEqual([]);
+   });
+ 
++  it("passes a steer that is taken back on to the session, and takes back none where the session cannot", async () => {
++    const { session, fake } = await watched();
++    const asked: string[] = [];
++    fake.withdrawSteer = async (text: string) => {
++      asked.push(text);
++      return true;
++    };
++    expect(await session.withdrawSteer?.("One more thing.")).toBe(true);
++    expect(asked).toEqual(["One more thing."]);
++    Object.assign(fake, { withdrawSteer: undefined });
++    expect(await session.withdrawSteer?.("One more thing.")).toBe(false);
++  });
++
+   it("serves the rest of the contract as the session does", async () => {
+     const { session, fake } = await watched();
+     expect(session.sessionId).toBe(fake.sessionId);
+diff --git a/src/core/session/bounds.ts b/src/core/session/bounds.ts
+index 3a20bdf4fe3751887af44701846d97baa120c268..54f276342e61c483a16e64b05d6872274fd23379 100644
+--- a/src/core/session/bounds.ts
++++ b/src/core/session/bounds.ts
+@@ -258,6 +258,10 @@ class WatchedSession implements ModelSession {
+     return this.inner.takeUndeliveredSteers();
+   }
+ 
++  withdrawSteer(text: string): Promise<boolean> {
++    return this.inner.withdrawSteer?.(text) ?? Promise.resolve(false);
++  }
++
+   setThinkingLevel(level: ThinkingLevel): void {
+     this.inner.setThinkingLevel(level);
+   }
 diff --git a/src/core/session/session.ts b/src/core/session/session.ts
 index 6de758deaf3dfdb4c2c0fa40540a0c5924010906..6beb20539e38d6a174d7b2cecf5eb5bb6c8200da 100644
 --- a/src/core/session/session.ts

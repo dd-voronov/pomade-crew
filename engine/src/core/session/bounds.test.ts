@@ -225,6 +225,19 @@ describe("the watched bounds on the host's one clock", () => {
     expect(clock.registrations()).toEqual([]);
   });
 
+  it("passes a steer that is taken back on to the session, and takes back none where the session cannot", async () => {
+    const { session, fake } = await watched();
+    const asked: string[] = [];
+    fake.withdrawSteer = async (text: string) => {
+      asked.push(text);
+      return true;
+    };
+    expect(await session.withdrawSteer?.("One more thing.")).toBe(true);
+    expect(asked).toEqual(["One more thing."]);
+    Object.assign(fake, { withdrawSteer: undefined });
+    expect(await session.withdrawSteer?.("One more thing.")).toBe(false);
+  });
+
   it("serves the rest of the contract as the session does", async () => {
     const { session, fake } = await watched();
     expect(session.sessionId).toBe(fake.sessionId);

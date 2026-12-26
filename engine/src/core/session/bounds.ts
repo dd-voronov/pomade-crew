@@ -258,6 +258,10 @@ class WatchedSession implements ModelSession {
     return this.inner.takeUndeliveredSteers();
   }
 
+  withdrawSteer(text: string): Promise<boolean> {
+    return this.inner.withdrawSteer?.(text) ?? Promise.resolve(false);
+  }
+
   setThinkingLevel(level: ThinkingLevel): void {
     this.inner.setThinkingLevel(level);
   }

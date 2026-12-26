@@ -1,7 +1,7 @@
 {
   "id": "pomade-crew",
   "name": "Crew",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "hostApi": 0,
   "skills": ["skills/pomade-crew-cards"],
   "icon": "icon.svg",

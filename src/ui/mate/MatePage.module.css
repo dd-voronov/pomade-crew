@@ -45,6 +45,18 @@
   flex: 1;
 }
 
+/* The buttons stay whole; the group's name gives way last. */
+@media (max-width: 600px) {
+  .top {
+    gap: 6px;
+    padding: 0 var(--space-3);
+  }
+
+  .sum {
+    display: none;
+  }
+}
+
 .row {
   flex: 1;
   min-height: 0;

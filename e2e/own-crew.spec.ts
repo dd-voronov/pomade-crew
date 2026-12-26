@@ -194,3 +194,16 @@ test("every time follows the hours of the Mac, at once when they change", async 
     },
   );
 });
+
+test("the gear of the first mate's screen opens Crew's settings in the Workspace project, in own sessions too", async ({ page }) => {
+  await withOwnCrew(
+    page,
+    async (crew) => {
+      const screen = await crew.screen();
+      await screen.getByRole("button", { name: "Crew settings" }).click();
+      await expect.poll(() => crew.fake.appTabs).toMatchObject([{ route: "settings", projectId: "__workspace__" }]);
+      await expect(crew.tab.getByRole("heading", { name: "Crew settings" })).toBeVisible();
+    },
+    threeAtWork,
+  );
+});

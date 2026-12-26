@@ -130,6 +130,21 @@ describe("a first mate's session", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("lets go of a message it has not heard, says when it has heard it, and has none to cancel elsewhere", async () => {
+    let done: "cancelled" | "read" = "cancelled";
+    const asked: string[] = [];
+    const { view, call } = stand(undefined, { ...sessions, mate: { ...sessions.mate, waiting: () => [{ id: "a-7", at: 1, text: "Go on", cancels: true }], cancel: (id) => (asked.push(id), Promise.resolve(done)) } });
+    const publish = vi.fn(() => Promise.resolve());
+    view.connected({ events: { publish } } as never);
+    expect(await call(SESSION_METHODS.cancel, { ...MATE, id: "a-7" })).toEqual({ status: "cancelled", text: "Go on" });
+    expect(publish).toHaveBeenCalledWith("mates.changed", {});
+    done = "read";
+    expect(await call(SESSION_METHODS.cancel, { ...MATE, id: "a-7" })).toEqual({ status: "heard" });
+    expect(publish).toHaveBeenCalledOnce();
+    for (const key of [KEY, { ...MATE, past: "s-old" }]) await expect(call(SESSION_METHODS.cancel, { ...key, id: "a-7" })).rejects.toThrow();
+    expect(asked).toEqual(["a-7", "a-7"]);
+  });
+
   it("is given the text of a file the Owner hands it", async () => {
     const { call, asked } = stand(undefined, sessions);
     await call(SESSION_METHODS.file, { ...MATE, id: "f", at: 0, data: Buffer.from("- Be brief.").toString("base64") });

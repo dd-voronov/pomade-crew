@@ -7,10 +7,10 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Engine } from "../../engine/contract.ts";
-import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
+import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
 import type { InsideAnswer } from "../../engine/insideApi.ts";
 import type { Group } from "../../groups/api.ts";
-import { MATE_METHODS, type MateSend, type PastConversations } from "../../mates/api.ts";
+import { MATE_METHODS, MATES_CHANGED, type MateSend, type PastConversations } from "../../mates/api.ts";
 import type { Conversations } from "../mates/conversations.ts";
 import { MATE_REFUSALS } from "../../mates/words.ts";
 import { insideAnswer } from "./inside.ts";
@@ -241,8 +241,19 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     return answer;
   };
 
+  const cancel = async (key: SessionKey, id: string): Promise<SessionCancel> => {
+    // Only a first mate's present conversation has lines that can be cancelled.
+    if (key.lane !== MATE_LANE || key.past !== undefined) throw invalid();
+    const { mate } = running(key).engine.sessions;
+    const text = mate.waiting().find((message) => message.id === id)?.text ?? "";
+    if ((await mate.cancel(id)) === "read") return { status: "heard" };
+    tell(nameOf(key.groupId, key.lane), key);
+    pomade?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`a cancelled message was not told of: ${String(error)}`));
+    return { status: "cancelled", text };
+  };
+
   const serve =
-    (answer: (key: SessionKey, params: JsonValue) => Promise<SessionAnswer | InsideAnswer | SessionEarlier | SessionResult | SessionPicture | SessionSend | null>): ApiHandler =>
+    (answer: (key: SessionKey, params: JsonValue) => Promise<SessionAnswer | InsideAnswer | SessionEarlier | SessionResult | SessionPicture | SessionSend | SessionCancel | null>): ApiHandler =>
     async (params) =>
       (await answer(keyIn(params), params)) as unknown as JsonValue;
 
@@ -283,6 +294,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
         return Promise.resolve(null);
       }),
       [SESSION_METHODS.send]: serve(send),
+      [SESSION_METHODS.cancel]: serve((key, params) => cancel(key, textIn(params, "id"))),
       [SESSION_METHODS.interrupt]: serve((key) => {
         // The first mate's turn is not the Owner's to end here.
         if (key.lane === MATE_LANE) throw invalid();
@@ -294,7 +306,8 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     },
     heard(groupId, channel, payload) {
       if (channel !== DOINGS || typeof payload !== "object" || payload === null) return;
-      const { taskId } = payload as { taskId?: unknown };
+      // What names no task is of the conversation with the first mate.
+      const { taskId = MATE_LANE } = payload as { taskId?: unknown };
       if (typeof taskId === "string") tell(nameOf(groupId, taskId), { groupId, lane: taskId });
     },
   };

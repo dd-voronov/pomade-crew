@@ -18,6 +18,7 @@ describe("a line of the engine's in the view's words", () => {
     const sent = { kind: "sent", id: "s", at: 1, from: "firstmate", text: "see <file>…</file>", words: "see", files: [{ name: "a.csv", bytes: 9 }] } as const;
     expect(lineOf({ ...sent, files: [...sent.files], queued: true })).toMatchObject({ from: "mate", text: "see", waits: "queued", files: [{ name: "a.csv", bytes: 9 }] });
     expect(lineOf({ ...sent, files: [...sent.files], queued: true, undelivered: true })).toMatchObject({ waits: "never" });
+    expect(lineOf({ kind: "sent", id: "ask:a-7", at: 1, from: "captain", text: "look", queued: true, cancels: "a-7" })).toEqual({ kind: "sent", id: "ask:a-7", at: 1, from: "owner", text: "look", waits: "queued", cancel: "a-7" });
   });
 });
 

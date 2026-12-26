@@ -106,6 +106,14 @@ it("tells what the first mate does and the last exchange, and sends it the Owner
   expect(await ask("mates.send", { groupId: "g-shop", text: "Again" })).toEqual({ status: "refused", reason: "No room." });
 });
 
+it("shows each message that waits once, after what was said", async () => {
+  const { engine, ask } = await crew();
+  engine.answers["inf:conversation:last-turn"] = () => ({ askId: "a-2", you: "Codes first.", reply: null, sentAt: AT, previous: { askId: "a-1", you: "Hello", reply: null } });
+  const { sessions } = engine.running.engine;
+  Object.assign(engine.running.engine, { sessions: { ...sessions, mate: { ...sessions.mate, waiting: () => [{ id: "a-2", at: AT, text: "Codes first.", cancels: true }, { id: "a-3", at: AT, text: "On the card", cancels: false }] } } });
+  expect((await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).exchange).toEqual([{ who: "you", text: "Hello" }, { who: "you", text: "Codes first.", queued: true, cancel: "a-2" }, { who: "you", text: "On the card", queued: true }]);
+});
+
 it("refuses what only a first mate in a terminal asks", async () => {
   const { ask } = await crew();
   const caller = { projectId: "quizlab", tabId: "tab-1", sessionId: "s-1", cwd: "/Users/me/ws" };

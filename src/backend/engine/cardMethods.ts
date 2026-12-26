@@ -11,6 +11,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardList, type CommentAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer } from "../../cards/api.ts";
 import { type CardNote, COMMENT_MAX, notesText } from "../../cards/notes.ts";
 import { groupOfScope } from "../../cards/ofCrew.ts";
+import { LEFT_OUT } from "../../engine/leftOut.ts";
 import { answersOf, notesOf, revisionOf as revisionAsked } from "../cardService.ts";
 import { bodyText } from "../cardIndex.ts";
 import { asJson, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "../params.ts";
@@ -139,7 +140,10 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     void cards.look();
     const after = await cards.one(shown.row.cardId);
     const leads = said?.effect?.kind === "open" && (said.effect.target === "settings" || said.effect.target === "subscriptions");
-    return { status: "answered", saved: (after?.shown ?? shown).saved, ...(leads ? { opens: "settings" } : {}) };
+    const { saved } = after?.shown ?? shown;
+    const effect = shown.saved.card.actions.find(({ id }) => id === button)?.effect;
+    const asWords = effect?.kind === "open" && LEFT_OUT.opens.includes(effect.target) && saved.state === "open";
+    return { status: "answered", saved, ...(leads ? { opens: "settings" } : {}), ...(asWords ? { asWords } : {}) };
   };
 
   return {

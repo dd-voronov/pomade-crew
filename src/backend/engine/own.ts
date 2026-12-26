@@ -123,12 +123,14 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     saidOnce.add(words);
   };
   let followed = false;
+  /** As last read from Pomade. */
+  let groupsNow: readonly Group[] = [];
   const enginesNow = (): { running: string[]; starting: boolean } => {
     const states = engines.states();
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
   const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended: lookAtMate, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => engines.states().flatMap((each) => (each.groupId === groupId ? [] : [each.name])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, browsers, atWork: (group, now) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, browsers, atWork: (group, now) => {
     working.heard(group, now);
     reports.look();
   }, started: (groupId, engine) => mates.started(groupId, engine.sessions), news: (groupId, channel, payload) => {
@@ -157,7 +159,8 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     return groups;
   };
   const followNow = async (): Promise<void> => {
-    await engines.follow(withDocuments((await listed()).groups));
+    groupsNow = (await listed()).groups;
+    await engines.follow(withDocuments(groupsNow));
     followed = true;
     screens.started();
   };

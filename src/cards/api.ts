@@ -305,8 +305,11 @@ export type ReviewAnswer = { status: "kept" | "missing" };
  */
 export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[]; notes?: CardNote[] };
 export type AnswerAnswer =
-  /** `opens`: the button leads to this page of Crew's, whether or not the card stays. */
-  | { status: "answered"; saved: SavedCard; opens?: "settings" }
+  /**
+   * `opens`: the button leads to this page of Crew's, whether or not the card stays. `asWords`: Crew has no page the
+   * button could open, so the press went to the agent as the Owner's words and the card stays.
+   */
+  | { status: "answered"; saved: SavedCard; opens?: "settings"; asWords?: true }
   /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */
   | { status: "refused"; reason: string }
   | { status: "missing" };

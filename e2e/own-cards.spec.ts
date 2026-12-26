@@ -78,7 +78,7 @@ test("a button that opens nothing in Crew sends its answer, says so, and the car
       const field = tab.getByRole("textbox", { name: "Anything to add?" });
       await field.fill("or ask Shop");
       await tab.getByRole("button", { name: "Sign in to GitHub" }).click();
-      await expect(tab.getByText("This button opens nothing. Your answer is sent, and the card stays until the reply.")).toBeVisible();
+      await expect(tab.getByText("Crew can’t open anything from this button. Your choice was sent to the agent, and the card stays here until it replies.")).toBeVisible();
       await expect(field).toHaveValue("");
       await expect(tab.getByRole("button", { name: "Sign in to GitHub" })).toBeEnabled();
       expect(engine.asked.filter(([request]) => request === "inf:cards:act")).toHaveLength(1);

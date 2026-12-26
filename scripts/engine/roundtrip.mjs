@@ -1,4 +1,4 @@
-// npm run engine:roundtrip -- [trip | folders | alone | linked | fresh | files | general | work --workspace <folder>] [--electron <program>] [--keep]
+// npm run engine:roundtrip -- [trip | folders | alone | linked | fresh | queued | files | general | work --workspace <folder>] [--electron <program>] [--keep]
 // Proves the built engine: from a copy of `dist/engine/` with nothing beside it, on Pomade's Electron as Node, under
 // Crew's own manager. The scripts, each in a box (box.mjs) that lets no connection out; without a name all but the last three run:
 //   trip    three groups start in one process, and in each a change goes from the Owner's words to a merge card, in one to a
@@ -9,6 +9,8 @@
 //   linked  a task of one group waits for a task of another, over a restart, and one crewmate works at a time over all
 //           groups (roundtrip/linked.ts)
 //   fresh   a first mate's conversation ends and is put away, and nothing of it reaches the next one (roundtrip/fresh.ts)
+//   queued  messages wait while a first mate is at work; one is cancelled and never reaches it, over a restart too, and one
+//           it has heard is not (roundtrip/queued.ts)
 //   files   one group's work to a merge, with the files of its task and cards and its sessions as the Agents app gets
 //           them; runs only when named (roundtrip/files.ts)
 //   general the crew without the Owner's general instructions and with them again, by all that Claude was sent, and
@@ -33,7 +35,7 @@ const built = join(root, "dist/engine");
 for (const [path, how] of [[join(built, "entry.mjs"), "run npm run build"], [electron, "name Pomade's Electron with --electron"]])
   if (!existsSync(path)) throw new Error(`no ${path}: ${how}`);
 
-const SCRIPTS = { trip: { file: "inside", preload: [] }, folders: { file: "folders", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] }, linked: { file: "linked", preload: [] }, fresh: { file: "fresh", preload: [] }, files: { file: "files", preload: [], onlyNamed: true }, general: { file: "general", preload: [], onlyNamed: true }, work: { file: "work", preload: [], onlyNamed: true } };
+const SCRIPTS = { trip: { file: "inside", preload: [] }, folders: { file: "folders", preload: [] }, alone: { file: "alone", preload: ["jumpClock.cjs"] }, linked: { file: "linked", preload: [] }, fresh: { file: "fresh", preload: [] }, queued: { file: "queued", preload: [] }, files: { file: "files", preload: [], onlyNamed: true }, general: { file: "general", preload: [], onlyNamed: true }, work: { file: "work", preload: [], onlyNamed: true } };
 const named = args.slice(2).filter((each) => each in SCRIPTS);
 if (named.includes("work") !== (workspace !== undefined)) throw new Error("`work` and --workspace go together");
 // The script writes a made-up sign-in there and starts engines on made-up groups.

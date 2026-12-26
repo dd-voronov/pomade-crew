@@ -97,7 +97,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
     // INF-10098: holds, reviews and waits beyond these rules are the delivery guide's, which the core names.
     expect(core).toContain("follow the delivery guide");
     expect(core).toContain("Read PR ci from its report or crew_status");
-    expect(core).toContain("locate_project, then app_change project-setup, then proceed");
+    expect(core).toContain("A project your context does not list is not in your group");
   });
 
   it("asks for the shape's facts and names no tier (v2.8)", () => {

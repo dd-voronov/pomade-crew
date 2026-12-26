@@ -21,7 +21,6 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `update_task` | first mate | changes a task, starts it or holds it |
 | `link_tasks` | first mate | links tasks that wait on each other, also on one of another group |
 | `open_work` | first mate | reads what is still open |
-| `locate_project` | first mate | finds a project's folder on this Mac |
 | `read_project_file` | first mate | reads a text file of its group's projects, up to 2,000 lines at a time |
 | `search_project` | first mate | searches their file names and text, up to 100 hits; never in `.git` and `node_modules` |
 | `supervision_log` | first mate | reads what the engine noticed about the crew |

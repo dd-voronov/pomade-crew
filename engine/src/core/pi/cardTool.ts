@@ -460,7 +460,15 @@ export const REPLY_ALONE_REFUSAL =
 export const ANSWERS_MESSAGE_REFUSAL_HINT =
   "answers_message takes only the number of the captain's line it answers, as a wake or the card's thread gives it, such as 5897, never a message's id. A message with no such number, such as one typed outside any card, takes none: leave answers_message out. Nothing was shown.";
 
-const EMIT_CARD_REFUSAL_HINTS = { answers_message: ANSWERS_MESSAGE_REFUSAL_HINT } as const;
+/** What an agent reads when it gives a button an effect there is none of, such as a sign-in. */
+// i18n-exempt: tool schema refusal served only to the agent
+const ACTIONS_REFUSAL_HINT =
+  "No button opens a page of the app, chooses a folder or starts a sign-in. Ask for that in the card's words, and give each choice as an action without an effect: the captain's press comes back to you as their answer. Nothing was shown.";
+
+const EMIT_CARD_REFUSAL_HINTS = {
+  answers_message: ANSWERS_MESSAGE_REFUSAL_HINT,
+  actions: ACTIONS_REFUSAL_HINT,
+} as const;
 
 /** A card as the tool reads it from the call, before any action is checked for words. */
 type DeclaredCard = Omit<EmittedCard, "actions"> & { actions: DeclaredAction[] };
@@ -522,47 +530,14 @@ const requestWriteEffectParam = Type.Object({
   ask: Type.String(),
 });
 
-const settingsPlaceParams = {};
-const openEffectParam = Type.Object({
-  kind: Type.Literal("open"),
-  target: stringEnum(["projects"]),
-  sign_in: Type.Optional(Type.String()),
-  ...settingsPlaceParams,
-});
-
 /**
- * A crewmate's open effect: the same, and the reader it wrote for an
- * account's allowance reader sheet (`readerFill`).
- */
-const readerFillParams = {};
-const crewOpenEffectParam = Type.Object({
-  ...openEffectParam.properties,
-  ...readerFillParams,
-});
-
-/**
- * The Firstmate's open effect: the same, `folder` on `projects` for a
- * Choose folder button (docs/fleet.md, "A folder that is not there"), and
- * `wrapped` for Open Wrapped (docs/usage.md, "The December door"). Its words
- * ride the actions parameter.
- */
-const firstmateOpenEffectParam = Type.Object({
-  ...openEffectParam.properties,
-  target: stringEnum(["projects"]),
-  folder: Type.Optional(Type.Boolean()),
-});
-
-/**
- * The open effect a crewmate whose task has its own browser may also
- * declare: its browser's view, with the captain in control, on a card that
+ * The one open effect, which a crewmate whose task has its own browser may
+ * also declare: its browser's view, with the captain in control, on a card that
  * asks for his help (`browser_handoff`).
  */
 const browserOpenEffectParam = Type.Object({
   kind: Type.Literal("open"),
-  target: stringEnum(["projects", "browser"]),
-  sign_in: Type.Optional(Type.String()),
-  ...settingsPlaceParams,
-  ...readerFillParams,
+  target: stringEnum(["browser"]),
 });
 
 /**
@@ -688,7 +663,7 @@ const sharedCardParams = {
   ),
   actions: Type.Optional(
     Type.Array(
-      actionParam(Type.Union([mergeEffectParam, settleEffectParam, firstmateOpenEffectParam])),
+      actionParam(Type.Union([mergeEffectParam, settleEffectParam])),
       { description: CARD_PARAMS.actions },
     ),
   ),
@@ -889,12 +864,7 @@ function crewmateCardParamsFor(mode?: AppToolWordsMode) {
     actions: Type.Optional(
       Type.Array(
         crewActionParam(
-          Type.Union([
-            mergeEffectParam,
-            settleEffectParam,
-            requestWriteEffectParam,
-            crewOpenEffectParam,
-          ]),
+          Type.Union([mergeEffectParam, settleEffectParam, requestWriteEffectParam]),
         ),
         {
           description: crewCardActionsDescription(mode),

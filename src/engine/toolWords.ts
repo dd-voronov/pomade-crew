@@ -14,7 +14,6 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   update_task: "changes a task, starts it or holds it",
   link_tasks: "links tasks that wait on each other, also on one of another group",
   open_work: "reads what is still open",
-  locate_project: "finds a project's folder on this Mac",
   read_project_file: "reads a text file of its group's projects, up to 2,000 lines at a time",
   search_project: "searches their file names and text, up to 100 hits; never in .git and node_modules",
   supervision_log: "reads what the engine noticed about the crew",

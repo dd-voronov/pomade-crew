@@ -1,6 +1,7 @@
 import type { OpenEffect } from "@shared/cards";
 import { HERE } from "@shared/deviceNames";
 import { notSignedInText } from "@shared/forges";
+import { isOffered } from "../leftOut";
 
 /**
  * "Not signed in to <host>" as an OUTCOME with ways out (git integration
@@ -10,7 +11,8 @@ import { notSignedInText } from "@shared/forges";
  * the typed ways, so the card carries them as they are:
  *
  * - sign in: an `open` effect that lands on Settings -> Projects with the
- *   host's sign-in already started, so the code is on screen;
+ *   host's sign-in already started, so the code is on screen. Where the app
+ *   has no such page, words that say how the captain signs in themself;
  * - keep it on this Mac: `app_change project-settings delivery local-only`, the
  *   captain's standing other way out - a forge is never required, and once
  *   a project is kept here nothing asks for a sign-in for it again. Only
@@ -20,6 +22,7 @@ import { notSignedInText } from "@shared/forges";
 export type SignInWay = { label: string } & (
   | { effect: OpenEffect }
   | { tool: "app_change"; args: Record<string, unknown> }
+  | { words: string }
 );
 
 export type SignInRefusal = {
@@ -29,11 +32,18 @@ export type SignInRefusal = {
   text: string;
 };
 
+/** How the captain signs in where no button does it. */
+// i18n-exempt: served to an agent, never shown to a person
+const signInWords = ({ host, name }: { host: string; name: string }): string =>
+  `Ask in words: the captain signs in to ${name} in a terminal${host === "github.com" ? ", with gh auth login," : ""} and tells you when it is done. No button does it.`;
+
 export function signInWays(input: { host: string; name: string; repoId?: string }): SignInWay[] {
   return [
     {
       label: `Sign in to ${input.name}`,
-      effect: { kind: "open", target: "projects", signIn: input.host },
+      ...(isOffered("opens", "projects")
+        ? { effect: { kind: "open", target: "projects", signIn: input.host } }
+        : { words: signInWords(input) }),
     },
     ...(input.repoId
       ? [

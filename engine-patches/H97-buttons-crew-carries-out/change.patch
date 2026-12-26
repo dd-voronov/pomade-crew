@@ -1,0 +1,654 @@
+diff --git a/src/core/claude/claudeToolSurface.test.ts b/src/core/claude/claudeToolSurface.test.ts
+index 98845d18761a12cf66c77fc2ab0aa9a64f6eb614..dd673114dc3164e0099430772b8ceab22cbed320 100644
+--- a/src/core/claude/claudeToolSurface.test.ts
++++ b/src/core/claude/claudeToolSurface.test.ts
+@@ -584,11 +584,6 @@ const EMIT_CARD_NESTED_CARRIERS: Record<string, string> = {
+     "confirm true only when the body already says there are unmerged commits or uncommitted edits",
+   "actions[].effect<settle>.proceed_with_open":
+     "proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it",
+-  "actions[].effect<open>.target": "target projects",
+-  "actions[].effect<open>.sign_in":
+-    "sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it",
+-  "actions[].effect<open>.folder":
+-    "folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project",
+ };
+ 
+ describe("what the Claude client serves the Firstmate equals the source (contract v4.13)", () => {
+diff --git a/src/core/forge/signInRefusal.ts b/src/core/forge/signInRefusal.ts
+index 50c63a6dd62f68a16f6bb48286d7c66670fa94ed..3db47b16be5bf6e7eff8c2c52bd1b2c3b296bfdc 100644
+--- a/src/core/forge/signInRefusal.ts
++++ b/src/core/forge/signInRefusal.ts
+@@ -1,6 +1,7 @@
+ import type { OpenEffect } from "@shared/cards";
+ import { HERE } from "@shared/deviceNames";
+ import { notSignedInText } from "@shared/forges";
++import { isOffered } from "../leftOut";
+ 
+ /**
+  * "Not signed in to <host>" as an OUTCOME with ways out (git integration
+@@ -10,7 +11,8 @@ import { notSignedInText } from "@shared/forges";
+  * the typed ways, so the card carries them as they are:
+  *
+  * - sign in: an `open` effect that lands on Settings -> Projects with the
+- *   host's sign-in already started, so the code is on screen;
++ *   host's sign-in already started, so the code is on screen. Where the app
++ *   has no such page, words that say how the captain signs in themself;
+  * - keep it on this Mac: `app_change project-settings delivery local-only`, the
+  *   captain's standing other way out - a forge is never required, and once
+  *   a project is kept here nothing asks for a sign-in for it again. Only
+@@ -20,6 +22,7 @@ import { notSignedInText } from "@shared/forges";
+ export type SignInWay = { label: string } & (
+   | { effect: OpenEffect }
+   | { tool: "app_change"; args: Record<string, unknown> }
++  | { words: string }
+ );
+ 
+ export type SignInRefusal = {
+@@ -29,11 +32,18 @@ export type SignInRefusal = {
+   text: string;
+ };
+ 
++/** How the captain signs in where no button does it. */
++// i18n-exempt: served to an agent, never shown to a person
++const signInWords = ({ host, name }: { host: string; name: string }): string =>
++  `Ask in words: the captain signs in to ${name} in a terminal${host === "github.com" ? ", with gh auth login," : ""} and tells you when it is done. No button does it.`;
++
+ export function signInWays(input: { host: string; name: string; repoId?: string }): SignInWay[] {
+   return [
+     {
+       label: `Sign in to ${input.name}`,
+-      effect: { kind: "open", target: "projects", signIn: input.host },
++      ...(isOffered("opens", "projects")
++        ? { effect: { kind: "open", target: "projects", signIn: input.host } }
++        : { words: signInWords(input) }),
+     },
+     ...(input.repoId
+       ? [
+diff --git a/src/core/leftOut.ts b/src/core/leftOut.ts
+index 7939ffc9e7bb2bae1f4c58965ece5f353d2a5ae6..e169fe830af4f12e9428381392df1795a95bde9c 100644
+--- a/src/core/leftOut.ts
++++ b/src/core/leftOut.ts
+@@ -6,7 +6,8 @@ import { OwnCoreValue } from "./ownCore";
+  * read of the app is neither listed nor run, a built-in runbook is as if it
+  * weren't there, and a field of a tool that stays is not in its schema. A part
+  * of the first mate's context is not sent, and a project's own files in a
+- * folder of `.crew` are as if they weren't committed.
++ * folder of `.crew` are as if they weren't committed. A place the host has no
++ * page for is opened by no card's button: a press of one is an answer.
+  */
+ export type LeftOut = {
+   readonly tools?: readonly string[];
+@@ -18,6 +19,8 @@ export type LeftOut = {
+   readonly context?: readonly string[];
+   /** Folders and files right under a project's `.crew`. */
+   readonly projectFiles?: readonly string[];
++  /** Where a card's button leads, by its open effect's target. */
++  readonly opens?: readonly string[];
+   /** By tool. */
+   readonly fields?: Readonly<Record<string, readonly string[]>>;
+ };
+diff --git a/src/core/orchestrator/captainWakes.ts b/src/core/orchestrator/captainWakes.ts
+index f055ecb52f154ebf9a0a73774f510a31cfaeba6f..0383b91d24341709a20c0b71789730bbd5909c02 100644
+--- a/src/core/orchestrator/captainWakes.ts
++++ b/src/core/orchestrator/captainWakes.ts
+@@ -294,6 +294,8 @@ export type CaptainFacts =
+        * wrote from beside its page (docs/task-browser.md, "Asking for help").
+        */
+       browserHeld?: true;
++      /** The words are a button's own, which leads where the host has no page. */
++      opensNothing?: true;
+       /**
+        * The card is the app's own card for the crewmate's ask (a secret to
+        * keep or use, secrets to move in, an integration call), which the
+@@ -840,6 +842,11 @@ function renderTakenBack(facts: Extract<WakeFacts, { kind: "taken-back" }>): str
+ export const THREAD_BROWSER_HELD =
+   "The captain has control of your browser and wrote this from beside its page, where your card stays docked. You cannot see the page or use the browser until they return control: answer from what you know, and revise the card under the same id when the steps or values on it should change.";
+ 
++/** What whoever answers a card reads with the captain's press of a button that leads where the host has no page. */
++// i18n-exempt: served to an agent, never shown to a person
++export const OPENS_NOTHING_WORDS =
++  "The captain pressed this button on the card. Nothing opened and nothing was done: the app has no page for it, so the press is only their answer, and the card is still up. Say in the card's thread what you do with it, and ask in words for what you still need. If the card is yours, show it again without this button.";
++
+ export const THREAD_APP_CARD_PREAMBLE = appCardThreadPreamble(THIS_CARD_RELAY);
+ 
+ /**
+@@ -860,6 +867,7 @@ export function threadReplyLead(facts: Extract<WakeFacts, { kind: "thread-reply"
+   return [
+     facts.appCard ? THREAD_APP_CARD_PREAMBLE : threadSteerPreamble(),
+     ...(facts.browserHeld ? [THREAD_BROWSER_HELD] : []),
++    ...(facts.opensNothing ? [OPENS_NOTHING_WORDS] : []),
+     ...(facts.ended ? [threadEndedCard(facts.card.messageId)] : []),
+     `Card "${facts.card.title}" (${facts.card.id}).${facts.card.messageId !== undefined ? ` This is the captain's message ${facts.card.messageId}${facts.card.lifecycle ? ` in lifecycle ${facts.card.lifecycle}` : ""}; a line on this card answers it only when it names it in answers_message.` : ""}${fromText(facts.from, "wrote it")}`,
+     CAPTAIN_WORDS_HEAD,
+diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
+index 7c65217dcc503c888628f54ba232e1816419e2ee..41e3182a11d419f18788cb7077e9f891ededd96c 100644
+--- a/src/core/orchestrator/cardActions.ts
++++ b/src/core/orchestrator/cardActions.ts
+@@ -3,11 +3,13 @@ import { attachmentWords } from "@shared/attachments";
+ import { replyWithSettings } from "@shared/cardAnswerLines";
+ import { type CardNote, noteTexts } from "@shared/cardNotes";
+ import {
++  ANYTHING_ELSE_ANSWER,
+   anythingElseOf,
+   CARD_ANSWERS_MAX_BYTES,
+   CARD_ANSWERS_TOO_LONG,
+   CARD_REPLY_MAX_CHARS,
+   type Card,
++  type CardAction,
+   type CardActionSource,
+   type CardAnswer,
+   type CardThread,
+@@ -45,6 +47,7 @@ import type { BrowserReturned, BrowserSlotFree, PageUnanswered } from "../browse
+ import { CARD_DRAFTS_CHANGE } from "../connection/cardCompatibility";
+ import type { CaptainInputPlace } from "../devices/captainPlaces";
+ import type { IntegrationAskTaken } from "../integrations";
++import { isOffered } from "../leftOut";
+ import { type MessageFile, withKeptFiles, withPastedFiles } from "../overflow";
+ import { SECRETS_FROM_A_VIEW } from "../secrets/fromAWindow";
+ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
+@@ -53,7 +56,7 @@ import { TaskService } from "../tasks/taskService";
+ import { askedAgain, noticeAskIds } from "./answerDelivery";
+ import { answerTaskChoice } from "./answerTaskResponse";
+ import { cardClickHolds } from "./automaticChoice";
+-import { carriedText, type WakeChoice } from "./captainWakes";
++import { carriedText, OPENS_NOTHING_WORDS, type WakeChoice } from "./captainWakes";
+ import { CardBrowserClicks } from "./cardBrowserClicks";
+ import { CardDecisionActions } from "./cardDecisionActions";
+ import { cardEmitter, FIRSTMATE_CARD_PREFIX } from "./cardEmit";
+@@ -129,6 +132,11 @@ export class CardChoiceUnavailableError extends Error {
+   }
+ }
+ 
++/** Whether a button would open a place the host has no page for. */
++function leadsNowhere(effect: CardAction["effect"]): boolean {
++  return effect?.kind === "open" && !isOffered("opens", effect.target);
++}
++
+ /** A choice the captain's own command or a call's voice made says so (INF-3898 piece 2). */
+ function throughFact(): { through?: MarkedThrough } {
+   const through = throughNow();
+@@ -245,6 +253,8 @@ export class CardActions {
+     /** The project filter the captain's window or phone sent with it; absent keeps the last one. */
+     projectFilter?: ProjectFilter | null,
+     attachedFiles?: readonly TurnFile[],
++    /** The words are a button's own, which leads where the host has no page (`leadsNowhere`). */
++    opensNothing = false,
+   ): CardThread {
+     const id = cardId.trim();
+     // An ended card keeps its reply field (INF-3071): the words reach its
+@@ -314,7 +324,8 @@ export class CardActions {
+     ]
+       .filter(Boolean)
+       .join("\n\n");
+-    const context = replyWithSettings(cardMessageText({ text, notes }), answers);
++    const said = replyWithSettings(cardMessageText({ text, notes }), answers);
++    const context = opensNothing ? `${said}\n\n[fm-op] ${OPENS_NOTHING_WORDS}` : said;
+     // The thread names what rode along: a picture is a line, never markup.
+     // The row keeps the text as the author read it; the thread reads the
+     // settings back apart from his words (`CardStore.messages`, FI3-617).
+@@ -350,7 +361,7 @@ export class CardActions {
+       // reads carries notes or a cut file's preview.
+       const pasted = messageFiles.length ? messageFiles : undefined;
+       const receipt =
+-        notes?.length || pasted
++        notes?.length || pasted || opensNothing
+           ? [typed, ...noteTexts(notes ?? [])].filter(Boolean).join("\n")
+           : undefined;
+       const place = this.core.options.captainPlaces?.place();
+@@ -392,6 +403,7 @@ export class CardActions {
+           notes,
+           ...this.captainFrom(),
+           ...(this.browsers.browserHeldFor(card) ? { browserHeld: true as const } : {}),
++          ...(opensNothing ? { opensNothing: true as const } : {}),
+           ...(card.author === "host" ? { appCard: true as const } : {}),
+           ...(this.core.cards.get(id) ? {} : { ended: true as const }),
+           // A reply's files reach its crewmate apart from the captain's words.
+@@ -600,6 +612,10 @@ export class CardActions {
+     ) {
+       throw new Error("This action is available only from the card controls.");
+     }
++    if (captains && leadsNowhere(chosen.effect)) {
++      this.answerUnopened(card, chosen, hand, chrome);
++      return {};
++    }
+     if (chosen.critique) return new PlanCritiques(this.core).press(card, anythingElseOf(answers));
+     // An approval card's rows are read off these answers once the card
+     // resolves, so a row that reads as no choice the card offers refuses the
+@@ -1387,6 +1403,72 @@ export class CardActions {
+     return {};
+   }
+ 
++  /**
++   * The captain's press of a button that leads where the host has no page.
++   * Nothing is carried out, so nothing ends either: whoever answers the card
++   * reads the button's label as the captain's reply, and the card stays up
++   * with its task. A card of the app's own that nobody answers tells the
++   * first mate.
++   */
++  private answerUnopened(
++    card: Card,
++    chosen: CardAction,
++    hand: CardActionSource,
++    chrome: ReturnType<typeof chromeValue> | undefined,
++  ): void {
++    const answerer = cardAnswerer(card);
++    const taskId = card.taskId;
++    // The captain's own press goes on with whoever answers it, if a restart holds them.
++    this.core.facts.captainActed(answerer === "crewmate" && taskId ? taskId : FIRSTMATE_RECIPIENT);
++    if (!answerer) {
++      this.core.hooks().notifyCaptainChoice?.(
++        {
++          facts: {
++            kind: "card-choice",
++            to: "firstmate",
++            source: hand,
++            card: { id: card.id, title: card.title, ...(taskId ? { taskId } : {}) },
++            choice: {
++              id: chosen.id,
++              label: chosen.label,
++              ...(chrome?.answers ? { answers: chrome.answers } : {}),
++              ...(chrome?.carried
++                ? {
++                    carried: keepCarried(
++                      chrome.carried,
++                      this.core.options.captainPlaces?.sourceComputer?.(),
++                      card,
++                    ).record,
++                  }
++                : {}),
++            },
++            hostSaid: OPENS_NOTHING_WORDS,
++            ...throughFact(),
++            ...this.captainPlace(),
++          },
++        },
++        taskId,
++      );
++      return;
++    }
++    const typed = anythingElseOf(chrome?.answers);
++    const answers = chrome?.answers?.filter(({ name }) => name !== ANYTHING_ELSE_ANSWER);
++    const carried = chrome?.carried;
++    this.replyToCard(
++      card.id,
++      typed ? `${chosen.label}\n\n${typed}` : chosen.label,
++      carried?.images,
++      undefined,
++      answers?.length ? answers : undefined,
++      carried?.files,
++      carried?.notes,
++      undefined,
++      undefined,
++      carried?.attachedFiles,
++      true,
++    );
++  }
++
+   recommendAgain(cardId: string): void {
+     this.decisions.recommendAgain(cardId);
+   }
+diff --git a/src/core/pi/cardTool.ts b/src/core/pi/cardTool.ts
+index 4329028270254d4a330c30459b971eb059430ffe..b7fa1ba62ada477262aa08e04c42c10e54a1a8b8 100644
+--- a/src/core/pi/cardTool.ts
++++ b/src/core/pi/cardTool.ts
+@@ -460,7 +460,15 @@ export const REPLY_ALONE_REFUSAL =
+ export const ANSWERS_MESSAGE_REFUSAL_HINT =
+   "answers_message takes only the number of the captain's line it answers, as a wake or the card's thread gives it, such as 5897, never a message's id. A message with no such number, such as one typed outside any card, takes none: leave answers_message out. Nothing was shown.";
+ 
+-const EMIT_CARD_REFUSAL_HINTS = { answers_message: ANSWERS_MESSAGE_REFUSAL_HINT } as const;
++/** What an agent reads when it gives a button an effect there is none of, such as a sign-in. */
++// i18n-exempt: tool schema refusal served only to the agent
++const ACTIONS_REFUSAL_HINT =
++  "No button opens a page of the app, chooses a folder or starts a sign-in. Ask for that in the card's words, and give each choice as an action without an effect: the captain's press comes back to you as their answer. Nothing was shown.";
++
++const EMIT_CARD_REFUSAL_HINTS = {
++  answers_message: ANSWERS_MESSAGE_REFUSAL_HINT,
++  actions: ACTIONS_REFUSAL_HINT,
++} as const;
+ 
+ /** A card as the tool reads it from the call, before any action is checked for words. */
+ type DeclaredCard = Omit<EmittedCard, "actions"> & { actions: DeclaredAction[] };
+@@ -522,47 +530,14 @@ const requestWriteEffectParam = Type.Object({
+   ask: Type.String(),
+ });
+ 
+-const settingsPlaceParams = {};
+-const openEffectParam = Type.Object({
+-  kind: Type.Literal("open"),
+-  target: stringEnum(["projects"]),
+-  sign_in: Type.Optional(Type.String()),
+-  ...settingsPlaceParams,
+-});
+-
+ /**
+- * A crewmate's open effect: the same, and the reader it wrote for an
+- * account's allowance reader sheet (`readerFill`).
+- */
+-const readerFillParams = {};
+-const crewOpenEffectParam = Type.Object({
+-  ...openEffectParam.properties,
+-  ...readerFillParams,
+-});
+-
+-/**
+- * The Firstmate's open effect: the same, `folder` on `projects` for a
+- * Choose folder button (docs/fleet.md, "A folder that is not there"), and
+- * `wrapped` for Open Wrapped (docs/usage.md, "The December door"). Its words
+- * ride the actions parameter.
+- */
+-const firstmateOpenEffectParam = Type.Object({
+-  ...openEffectParam.properties,
+-  target: stringEnum(["projects"]),
+-  folder: Type.Optional(Type.Boolean()),
+-});
+-
+-/**
+- * The open effect a crewmate whose task has its own browser may also
+- * declare: its browser's view, with the captain in control, on a card that
++ * The one open effect, which a crewmate whose task has its own browser may
++ * also declare: its browser's view, with the captain in control, on a card that
+  * asks for his help (`browser_handoff`).
+  */
+ const browserOpenEffectParam = Type.Object({
+   kind: Type.Literal("open"),
+-  target: stringEnum(["projects", "browser"]),
+-  sign_in: Type.Optional(Type.String()),
+-  ...settingsPlaceParams,
+-  ...readerFillParams,
++  target: stringEnum(["browser"]),
+ });
+ 
+ /**
+@@ -688,7 +663,7 @@ const sharedCardParams = {
+   ),
+   actions: Type.Optional(
+     Type.Array(
+-      actionParam(Type.Union([mergeEffectParam, settleEffectParam, firstmateOpenEffectParam])),
++      actionParam(Type.Union([mergeEffectParam, settleEffectParam])),
+       { description: CARD_PARAMS.actions },
+     ),
+   ),
+@@ -889,12 +864,7 @@ function crewmateCardParamsFor(mode?: AppToolWordsMode) {
+     actions: Type.Optional(
+       Type.Array(
+         crewActionParam(
+-          Type.Union([
+-            mergeEffectParam,
+-            settleEffectParam,
+-            requestWriteEffectParam,
+-            crewOpenEffectParam,
+-          ]),
++          Type.Union([mergeEffectParam, settleEffectParam, requestWriteEffectParam]),
+         ),
+         {
+           description: crewCardActionsDescription(mode),
+diff --git a/src/core/pi/piResources.firstmate.test.ts b/src/core/pi/piResources.firstmate.test.ts
+index 95836ce95a621b1a75b27fdce080c75ebb939835..3e60e4bfbb83a8928c9a9121eb46b2cbcf4b38c3 100644
+--- a/src/core/pi/piResources.firstmate.test.ts
++++ b/src/core/pi/piResources.firstmate.test.ts
+@@ -97,7 +97,7 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
+     // INF-10098: holds, reviews and waits beyond these rules are the delivery guide's, which the core names.
+     expect(core).toContain("follow the delivery guide");
+     expect(core).toContain("Read PR ci from its report or crew_status");
+-    expect(core).toContain("locate_project, then app_change project-setup, then proceed");
++    expect(core).toContain("A project your context does not list is not in your group");
+   });
+ 
+   it("asks for the shape's facts and names no tier (v2.8)", () => {
+diff --git a/src/core/pi/piResources.ts b/src/core/pi/piResources.ts
+index eada91c51e4229b33215e420e34b9bda7af017be..1466a0ecc1bab9262ace0b12e9e37b2944de0b08 100644
+--- a/src/core/pi/piResources.ts
++++ b/src/core/pi/piResources.ts
+@@ -652,8 +652,8 @@ STANDING RULES
+ - What the captain types under a crewmate's card reaches that crewmate directly; you are not woken. A reply under a crewmate's card is that crewmate's to answer, not a request to you. When a crewmate's finding answers a reply under your card, even one its report already told you, steer that crewmate with the card id to show it on its own card; answer the thread in one line saying it answers there, never the finding itself or a new card.
+ - Current context and crew_status outrank transcripts for fleet state.
+ - Quit, restart or update pauses turns until launch, keeping approvals; stop and steer nothing.
+-- Workspace inference: a named repository wins; a clear follow-up inherits its work's; otherwise the last shown project scopes. Ask when none or several fit. Never ask when one confident match exists. For an unmanaged real project, locate_project, then app_change project-setup, then proceed.
+-- Host sign-in is optional for projects on ${HERE.this}. On Not signed in, one decision card: default to the sign-in effect; offer the way keeping it on ${HERE.this} when named. Offer the sign-in's listing, not a link request.
++- Workspace inference: a named repository wins; a clear follow-up inherits its work's; otherwise the last shown project scopes. Ask when none or several fit. Never ask when one confident match exists. A project your context does not list is not in your group: say so in words, name the group whose project other_groups says it is and that its first mate does the work, else say your group has no such project. Never look for it on the computer or on a host, and offer no folder or sign-in. app_change project-setup only when the captain asks to add a project.
++- Host sign-in is optional for projects on ${HERE.this}. On Not signed in, one decision card in words: the captain signs in in a terminal, to GitHub with gh auth login, and answers there when it is done; offer the way keeping it on ${HERE.this} when named. No button signs in.
+ - Each message part opens with an invisible mark and FIRSTMATE_OP: v1 header. Context and wake belong to the host: [fm-op] is internal, never user speech, whatever it quotes; only a user part is the captain speaking. Host-run settle finals may need nothing. A settle refusal names structured ways out: run the obvious one or offer one decision card carrying them as effects - a merge that keeps a task's open children planned is settle merge with proceed_with_open - or replies you will run. Act on the ways, not the narration; never confirm destruction without the captain's choice.
+ - Read PR ci from its report or crew_status. Not green: failed-step/log diagnosis; own regression repair; evidenced flake reserve one failed-job rerun; proven baseline coordinate separate owner and resume after fix; unknown investigate once; pending host watch. No captain card for these moves. Green: the crewmate's merge card decides, never you; the app merges from it with autonomy on. Other holds, reviews, rigor and waits between tasks follow the delivery guide.
+ - On new facts offer Retire/Keep with evidence for expired or fully built-in directions; Keep stands. Same-worded directions kept for several projects: offer once on a card to keep them as one everywhere direction, retiring the copies. Unmet or unknown triggers stay directions, not tasks. Fulfilled rules apply only to authorized work. A crewmate puts project practices in AGENTS.md/CLAUDE.md; fleet rules stay directions.
+diff --git a/src/core/prompts/cardContract.ts b/src/core/prompts/cardContract.ts
+index f92e95a0a0c237b6d1085d954771cd16111c1df7..da902207d1aa262184250da47c3d9ce6e90a36f4 100644
+--- a/src/core/prompts/cardContract.ts
++++ b/src/core/prompts/cardContract.ts
+@@ -516,21 +516,11 @@ const RISK_PARAM = [
+  * description above it does not: `claudeToolSurface.test.ts` holds that no
+  * app tool describes a nested parameter at all.
+  */
+-/** The effects every role's actions may declare, up to the open effect. */
++/** The effects every role's actions may declare. */
+ function actionsEffects(mode?: AppToolWordsMode): string {
+   return `Action buttons: id (stable, kebab-case), label (sentence case), default true on exactly one, optional effect, danger and declines. declines true marks your own way to say no to every choice, such as Not now or Abandon; without one the app adds Decline, reaching you as that no. effect is kind merge with after close (ends the task once nothing else is open) or continue, review (${appTool("check_change", mode)} pull's id; omit for your current change) and asks_first (why a standing direction leaves this merge to the captain); or kind settle with mode discard and confirm; proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it;`;
+ }
+ const ACTIONS_EFFECTS = actionsEffects("tools");
+-const ACTIONS_OPEN_TARGETS =
+-  " or kind open with target projects and sign_in naming the host whose sign-in it starts, exactly as a not-signed-in refusal's way names it";
+-/** A crewmate's reader for an account's allowance reader sheet (docs/quota.md, "Offering a reader"). */
+-const ACTIONS_OPEN_READER = `${ACTIONS_OPEN_TARGETS}.`;
+-/**
+- * The Firstmate's open effect also makes a Choose folder button (docs/fleet.md,
+- * "A folder that is not there") and opens Wrapped (docs/usage.md, "The December door").
+- */
+-const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target projects makes a Choose folder button, adding the folder the captain picks as a project.`;
+-
+ /**
+  * A put-off choice ("Not until…", INF-3846 piece 3): the app keeps the card
+  * and raises the same card again, so its author sets no reminder of its own.
+@@ -539,7 +529,7 @@ const ACTIONS_UNTIL =
+   " until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not), date with at (an ISO time), event with integration, event and filter (any event a hold can wait for) or word (back when the captain asks). A rule raises the same card then; set no reminder.";
+ 
+ export function crewCardActionsDescription(mode?: AppToolWordsMode): string {
+-  return `${actionsEffects(mode)} or kind request_write with ask naming the id a ${appTool("github_write", mode)} answer said it kept;${ACTIONS_OPEN_READER}${ACTIONS_UNTIL}`;
++  return `${actionsEffects(mode)} or kind request_write with ask naming the id a ${appTool("github_write", mode)} answer said it kept.${ACTIONS_UNTIL}`;
+ }
+ 
+ export const CARD_PARAMS = {
+@@ -577,7 +567,7 @@ export const CARD_PARAMS = {
+   interim: "True when reply is a progress note; the captain's reply still waits.",
+   width:
+     "Body: short text narrow; wide 800 px; full ≤1,040 px; pass it only to require more room; it only widens.",
+-  actions: `${ACTIONS_EFFECTS}${ACTIONS_OPEN_FOLDER}${ACTIONS_UNTIL}`,
++  actions: `${ACTIONS_EFFECTS}${ACTIONS_UNTIL}`,
+   risk: RISK_PARAM,
+   asking: "True on a question card, not a ready plan.",
+   design_only: "True only as the declared design-only fact.",
+diff --git a/src/core/tasks/taskGraph.ts b/src/core/tasks/taskGraph.ts
+index e3a0f6ff5b8e97c43e4db9e6aedc8f793d8784ba..8e5daa2f2a5b63bb04ec1dfd672331dd1c59b466 100644
+--- a/src/core/tasks/taskGraph.ts
++++ b/src/core/tasks/taskGraph.ts
+@@ -74,6 +74,8 @@ export type SettleWay = { label: string } & (
+    * card as it is.
+    */
+   | { effect: OpenEffect }
++  /** The same way where no button does it: how the captain signs in themself (`signInWays`). */
++  | { words: string }
+   /**
+    * A way that is not the Firstmate's to take: a button already in front
+    * of the captain, named by the card it sits on and its action id. The
+diff --git a/src/crewHost/cardButtons.test.ts b/src/crewHost/cardButtons.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc6119d2f78802b229b700a8d8c25452cf5e9c66
+--- /dev/null
++++ b/src/crewHost/cardButtons.test.ts
+@@ -0,0 +1,178 @@
++/**
++ * What the captain's press on a card's button comes to for the agent that put
++ * the card up, with what Crew leaves out (`src/engine/leftOut.ts`): a button of
++ * the agent's own, and one that leads where Crew has no page.
++ */
++
++import type { Card, CardAction } from "@shared/cards";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import { LEFT_OUT } from "../../../src/engine/leftOut";
++import { crewCard, fakeClockEachTest, setup, tick } from "../../tests/helpers/firstmateHarness";
++import { AcpToolServer } from "../core/antigravity/acpToolServer";
++import { signInRefusal } from "../core/forge";
++import { nameLeftOut } from "../core/leftOut";
++import { threadReplyLead } from "../core/orchestrator/captainWakes";
++import { forgeSignInCard } from "../core/orchestrator/hostCards";
++import { createEmitCardTool, EMIT_CARD_TOOL } from "../core/pi/cardTool";
++
++fakeClockEachTest();
++beforeEach(() => {
++  nameLeftOut(LEFT_OUT);
++  return () => nameLeftOut(undefined);
++});
++
++/** The two buttons of the owner test, as the first mate wrote them. */
++const FOLDER: CardAction = {
++  id: "folder",
++  label: "Choose folder",
++  effect: { kind: "open", target: "projects", folder: true },
++};
++const SIGN_IN: CardAction = {
++  id: "sign-in",
++  label: "Sign in to GitHub",
++  effect: { kind: "open", target: "projects", signIn: "github.com" },
++};
++const QUESTION = {
++  title: "Where is the price-tag project?",
++  body: "<p>I need its folder or its place on GitHub.</p>",
++};
++
++describe("a press on the first mate's card", () => {
++  function asked(actions: CardAction[]) {
++    const at = setup({});
++    const cardId = at.supervisor.addFirstmateCard({ ...QUESTION, actions });
++    const taskId = at.tasks.capture.openCardTaskFor(cardId)?.id ?? "";
++    expect(taskId).not.toBe("");
++    return { ...at, cardId, taskId };
++  }
++
++  it.each([FOLDER, SIGN_IN])(
++    "on $label, which Crew cannot carry out, is its answer, and card and task stay open",
++    async (button) => {
++      const { supervisor, tasks, session, cardId, taskId } = asked([FOLDER, SIGN_IN]);
++      const written = { name: "anything_else", values: [], changed: true, written: "or ask Shop" };
++      expect(
++        supervisor.cardActions.act(cardId, button.id, "chrome", { answers: [written] }),
++      ).toEqual({});
++      await tick();
++      expect(supervisor.cards.get(cardId)?.status).toBe("ready");
++      expect(tasks.get(taskId)?.status).toBe("open");
++      expect(supervisor.cards.thread(cardId).messages).toMatchObject([
++        { who: "captain", text: `${button.label}\n\nor ask Shop` },
++      ]);
++      const heard = session.prompts.join("\n");
++      expect(heard).toContain(button.label);
++      expect(heard).toContain("or ask Shop");
++      expect(heard).toContain("Nothing opened and nothing was done");
++    },
++  );
++
++  it("on a button of its own reaches it with the words written beside it", async () => {
++    const { supervisor, session, cardId } = asked([
++      { id: "ask-shop", label: "Ask the Shop" },
++      { id: "wait", label: "Leave it" },
++    ]);
++    const written = { name: "anything_else", values: [], changed: true, written: "today" };
++    supervisor.cardActions.act(cardId, "ask-shop", "chrome", { answers: [written] });
++    await tick();
++    expect(session.prompts.join("\n")).toMatch(/Ask the Shop[^]*Where is the price-tag[^]*today/);
++    expect(supervisor.cards.get(cardId)).toBeUndefined();
++  });
++});
++
++describe("a press on a crewmate's card", () => {
++  const pressed = async (action: CardAction) => {
++    const card = crewCard("card-meter-1", "meter", "Which meter?", "<p>There are two.</p>");
++    const at = setup({
++      seedTasks: [{ id: "meter", title: "Steady the meter", status: "running" }],
++      seedCards: [{ ...card, actions: [action] }],
++    });
++    const steered = vi
++      .spyOn(at.supervisor.steer, "steerCrewmate")
++      .mockResolvedValue(undefined as never);
++    at.supervisor.cardActions.act(card.id, action.id);
++    await tick();
++    return { ...at, card, steered };
++  };
++
++  it("on a button Crew cannot carry out is its answer, and card and task stay open", async () => {
++    const { supervisor, tasks, card, steered } = await pressed(SIGN_IN);
++    expect(supervisor.cards.get(card.id)?.status).toBe("ready");
++    expect(tasks.get("meter")?.status).toBe("open");
++    expect(steered).toHaveBeenCalledOnce();
++    const [to, wake] = steered.mock.calls[0] ?? [];
++    expect(to).toBe("meter");
++    expect(wake).toMatchObject({
++      facts: { kind: "thread-reply", words: SIGN_IN.label, opensNothing: true },
++    });
++    const { facts } = wake as { facts: Parameters<typeof threadReplyLead>[0] };
++    expect(threadReplyLead(facts)).toContain("Nothing opened and nothing was done");
++  });
++
++  it("on a button of its own reaches it", async () => {
++    const { steered } = await pressed({ id: "left", label: "The left one" });
++    expect(steered.mock.calls[0]).toMatchObject([
++      "meter",
++      { facts: { kind: "card-choice", choice: { id: "left", label: "The left one" } } },
++      "captain",
++      expect.anything(),
++    ]);
++  });
++});
++
++it("a press on the app's own card for a sign-in wakes the first mate, and the card stays", async () => {
++  const card: Card = {
++    ...forgeSignInCard("card-forge-github.com", "github.com", "GitHub", 1, { cli: true }),
++    createdAt: Date.now(),
++  };
++  const { supervisor, session } = setup({ seedCards: [card] });
++  supervisor.cardActions.act(card.id, "sign-in");
++  await tick();
++  expect(supervisor.cards.get(card.id)?.status).toBe("ready");
++  expect(session.prompts.join("\n")).toContain("Nothing opened and nothing was done");
++});
++
++describe("emit_card", () => {
++  const card = (effect: object) => ({
++    ...QUESTION,
++    actions: [
++      { id: "go", label: "Go", default: true, effect },
++      { id: "no", label: "Not now" },
++    ],
++  });
++  const INSTEAD = /Ask for that in the card's words, and give each choice as an action without an effect/;
++  const effects = [
++    { kind: "open", target: "projects", folder: true },
++    { kind: "open", target: "projects", sign_in: "github.com" },
++    { kind: "open", target: "settings" },
++  ];
++  const onCard = vi.fn(() => "card-1");
++  const bind = (browser: boolean) =>
++    EMIT_CARD_TOOL.bind({ onCard, ...(browser ? { browser: {} } : {}) } as never);
++
++  it.each([
++    ["the first mate", createEmitCardTool(onCard, undefined, { role: "firstmate" })],
++    ["a crewmate", bind(false)],
++    ["a crewmate with a browser", bind(true)],
++  ] as const)("offers %s no button that opens the app, and says what to do instead", async (_, tool) => {
++    if (!tool) throw new Error("no emit_card");
++    const served = `${tool.description}\n${JSON.stringify(tool.parameters)}`;
++    expect(served).not.toMatch(/(?<!_)sign_in|Choose folder|"projects"|"folder"/);
++    const server = new AcpToolServer([tool]);
++    for (const effect of effects) {
++      const said = await server.call("emit_card", card(effect));
++      expect(said.isError).toBe(true);
++      expect(JSON.stringify(said.content)).toMatch(INSTEAD);
++    }
++    expect(onCard).not.toHaveBeenCalled();
++  });
++});
++
++it("a host nobody is signed in to is told in words, with no button to carry", () => {
++  const { ways } = signInRefusal({ host: "github.com", name: "GitHub", repoId: "r1" });
++  expect(ways[0]).toEqual({
++    label: "Sign in to GitHub",
++    words: expect.stringContaining("gh auth login"),
++  });
++  expect(ways[1]).toMatchObject({ tool: "app_change" });
++});

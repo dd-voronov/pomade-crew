@@ -17,7 +17,7 @@ const all = [SHOP, QUIZ, MONEY];
 function world() {
   const workspace = tempFolder();
   const had = new Map<string, Map<string, string>>(all.map(({ id }) => [id, new Map()]));
-  const at = { isUp: true, to: SHOP as GroupName, next: QUIZ as GroupName | undefined, runs: 0, tried: [] as string[][] };
+  const at = { isUp: true, isStuck: false, to: SHOP as GroupName, next: QUIZ as GroupName | undefined, runs: 0, tried: [] as string[][] };
   const router: Router = {
     sort: ({ message }) => {
       at.runs += 1;
@@ -42,7 +42,7 @@ function world() {
         const asks = had.get(groupId);
         if (!at.isUp || !asks) return undefined;
         const request = (id: string): EngineRequest | undefined => (asks.has(id) ? { state: "heard", tasks: [] } : undefined);
-        return { engine: { sessions: { mate: { take: ({ id, text }) => Promise.resolve(void asks.set(id, text)), request, present: () => "s" } } } };
+        return { engine: { sessions: { mate: { take: ({ id, text }) => Promise.resolve(void asks.set(id, text)), request, present: () => "s", callBack: (id) => (asks.delete(id), at.isStuck ? new Promise(() => {}) : Promise.resolve("cancelled" as const)), calledBack: () => [], stopWork: () => Promise.resolve() } } } };
       },
       changed: () => {},
       say: () => {},
@@ -75,7 +75,7 @@ it("takes a request from group to group with the reasons, and asks the Owner aft
   mate.passedOf(QUIZ.id)?.sendBack(idIn(QUIZ), "Not a quiz.");
   await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "asks", askedWhy: "Shop and QuizLab sent it back." }));
   expect(at.tried).toEqual([["Shop: We sell nothing."]]);
-  mate.pick(lineOf(mate)?.id ?? "", MONEY);
+  void mate.pick(lineOf(mate)?.id ?? "", MONEY);
   await vi.waitFor(() => expect([...(had.get(MONEY.id)?.values() ?? [])]).toEqual(["Fix the price"]));
 });
 
@@ -126,4 +126,25 @@ it("switched off, what a group has already can still come back, and no model is 
   expect(mate.passedOf(SHOP.id)).toBeUndefined();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(at.runs).toBe(runs);
+});
+
+it("tells the group's engine from the press on that a request is called back, also when it ends with the First Mate switched off", async () => {
+  const { at, start, idIn } = world();
+  const on = start();
+  on.send("Fix the price");
+  await vi.waitFor(() => expect(on.openIn(SHOP.id)).toEqual([idIn(SHOP)]));
+  await vi.waitFor(() => expect(on.passedOf(SHOP.id)?.state(idIn(SHOP))).toBe("open"));
+  const [askId, request] = [idIn(SHOP), lineOf(on)?.id ?? ""];
+  at.isStuck = true;
+  void on.callBack(request);
+  expect(on.passedOf(SHOP.id)?.state(askId)).toBe("called-back");
+  expect(on.openIn(SHOP.id)).toEqual([]);
+  on.stop();
+  at.isStuck = false;
+  const off = start(false);
+  expect(off.passedOf(SHOP.id)?.state(askId)).toBe("called-back");
+  expect(await off.callBack(request)).toEqual({ status: "refused", reason: "The First Mate is switched off." });
+  expect(await off.pick(request, QUIZ)).toEqual({ status: "refused", reason: "The First Mate is switched off." });
+  off.look();
+  await vi.waitFor(() => expect(off.passedOf(SHOP.id)).toBeUndefined());
 });

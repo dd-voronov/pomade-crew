@@ -45,7 +45,7 @@ async function world(engines: FakeEngine[], { failed = [] as string[], messages 
   const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), say: () => {} });
   const list = () => Promise.resolve(tree);
   const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, ...(messages ? { messages: { lines: () => messages, problem: () => undefined } } : {}), say: () => {}, now: () => at.now });
-  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => ({ status: "done" as const })) };
+  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })) };
   const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
@@ -170,7 +170,14 @@ it("takes a message as it was written, and the group the Owner names, from Crew 
   expect(await ask("firstMate.send", { text: " " })).toEqual({ status: "refused", reason: "Write something first." });
   await expect(ask("firstMate.send", {})).rejects.toThrow("Give a text.");
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-shop" })).toEqual({ status: "done" });
-  expect(mate.pick).toHaveBeenCalledWith("r", { id: "g-shop", name: "Shop" });
+  expect(mate.pick).toHaveBeenLastCalledWith("r", { id: "g-shop", name: "Shop" }, false);
+  await ask("firstMate.pick", { request: "r", groupId: "g-shop", stopWork: true });
+  expect(mate.pick).toHaveBeenLastCalledWith("r", { id: "g-shop", name: "Shop" }, true);
+  expect(await ask("firstMate.callBack", { request: "r" })).toEqual({ status: "called-back", left: [] });
+  expect(mate.callBack).toHaveBeenLastCalledWith("r", false);
+  await ask("firstMate.callBack", { request: "r", stopWork: true });
+  expect(mate.callBack).toHaveBeenLastCalledWith("r", true);
+  await expect(ask("firstMate.callBack", { request: "r", stopWork: "yes" })).rejects.toThrow("stopWork is not true or false");
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-gone" })).toEqual({ status: "missing" });
   await expect(ask("firstMate.send", { text: "One" }, "pomade-notes")).rejects.toThrow();
   expect(mate.send).toHaveBeenCalledTimes(2);

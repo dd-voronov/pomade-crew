@@ -166,6 +166,9 @@ export const startEngine: StartEngine = async ({
         fresh: () => own.run(() => sessions.mate.fresh()),
         take: (message) => own.run(() => passed.take(message)),
         request: (id) => own.run(() => passed.request(id)),
+        callBack: (id) => own.run(() => passed.callBack(id)),
+        calledBack: (id) => own.run(() => passed.calledBack(id)),
+        stopWork: (id) => own.run(() => passed.stopWork(id)),
       },
     },
     cards: {

@@ -467,7 +467,8 @@ from before has both until it ends; the tool goes at the next start.
   handed over again after a stop under the same `askId`. A damaged file is put aside and named in `problem`.
 - `desk.ts` works through the record, one message at a time in the order they were written, and finds the First Mate's own answers when nothing is left to
   sort. It alone chooses which messages before this one a run is told of (`earlierThan`): the last six. While no model can run, the messages wait and
-  are tried every five minutes and at each `look()`: at an engine's start, a Continue, another account. `firstMate.pick` is the Owner's own choice for a request that asks.
+  are tried every five minutes and at each `look()`: at an engine's start, a Continue, another account. `firstMate.pick` is the Owner's own choice for
+  a request that asks, and sends one that a group has elsewhere.
 - `delivery.ts` gives a request to the group's engine as a message the Owner wrote there, word for word (`sessions.mate.take`, patch `H132`). The
   engine keeps it under its `askId` and knows it again, so nothing goes twice. While the engine starts or did not start, the request waits
   and says so. After a restart a request from before it waits for the leader's Continue, or for a newer message to that group.
@@ -486,6 +487,21 @@ from before has both until it ends; the tool goes at the next start.
 - **Back.** The leader's context lists such messages under `passed_on`, and it has one tool more, `send_back_request`, with a reason
   the Owner reads. The engine refuses it for a message the Owner wrote there directly and for one with work under it. The request
   goes to the next group when the router is sure of it; after two groups the Owner is asked. That leader keeps no open message of it.
+- **Calling back** (`firstMate.callBack`, `desk.ts`, patch `H134`) takes a request from wherever it is. One that no group has is closed in the
+  record. One in the leader's queue is taken out of it, and one the leader has read is taken back there: from then on no work can be begun for it.
+  - When it would close tasks, the answer is `asks` with those tasks and nothing is done; the same call with `stopWork: true` goes on. So it is too
+    when the leader began a task as the Owner pressed: that request stays with the group until the Owner says more.
+  - Closed is only what this message alone began, by the engine's own discard (`sessions.mate.stopWork`), so the changes are among the kept work.
+    A team lead's crew closes with it. The leader is told to undo the rest and to leave every task alone.
+  - All other tasks stay, each with its sentence in `left` (`left.ts`): one that was there before or serves another message, one with something on the
+    main branch or a merge under way, one that changes the project's own folder, a finished one, and one that could not be stopped. The discard answers
+    nothing, so this is read from the tasks afterwards. A task the message only gave advice to was there before it.
+  - The leg is `calling-back` in the record before anything is done. Every step can be made again, and all are, until the leader's turn is over:
+    after a stop, an engine's start and at each `look()`. The answer comes after ten seconds at most, as `calling-back` when it still goes on;
+    the request's line has `callingBack` until it ends. With the switch off nothing is called back, but what was begun ends.
+- **Sending elsewhere** is `firstMate.pick` for a request that a group has: a call back whose record names the next group too. The new leg begins in the
+  write that ends the old one, so it goes once. One whose engine is away and never had it goes on at once. The router doesn't choose a group the
+  Owner took the request from.
 
 ### The Owner's hand on what the agents read
 

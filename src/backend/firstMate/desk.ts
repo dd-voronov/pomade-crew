@@ -3,11 +3,12 @@
 // tries again: when the account or an engine is another than it was, and by itself every few minutes.
 
 import type { GroupList } from "../../groups/api.ts";
-import type { MessageLine } from "../../firstMate/api.ts";
+import type { CallBackAnswer, MessageLine, PickAnswer } from "../../firstMate/api.ts";
 import type { Answerer } from "./answer.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Knowledge } from "./knows.ts";
-import { type GroupName, isUnanswered, type LegTask, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
+import { leftOf, stopsOf } from "./left.ts";
+import { type GroupName, isUnanswered, type Leg, type LegTask, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
 import type { Earlier, Question, Router } from "./router.ts";
 
 /** The most the engine takes in one message (`CONVERSE_TEXT_MAX_CHARS`). */
@@ -21,6 +22,8 @@ const TRIED_MOST = 2;
 const READS_AFTER_MS = 300;
 /** A leader may begin a task for a request well after the turn that read it: with the Owner's answer on a card. */
 const READ_FOR_MS = 24 * 60 * 60_000;
+/** How long the Owner's press waits for a group that is not done with a request; it goes on by itself after that. */
+const ANSWERS_AFTER_MS = 10_000;
 
 export type DeskOptions = {
   record: Requests;
@@ -36,13 +39,16 @@ export type DeskOptions = {
   now?: () => number;
   triesAgainMs?: number;
   readsAfterMs?: number;
+  answersAfterMs?: number;
 };
 
 export type Desk = {
   /** The Owner's message; it is kept once this answers. */
   send: (text: string) => { status: "done"; message: string } | { status: "refused"; reason: string };
-  /** The Owner names the group, for a request that it is asked about or looked for, or for a whole message that is not sorted yet. */
-  pick: (id: string, group: GroupName) => { status: "done" } | { status: "refused"; reason: string };
+  /** The Owner names the group, for a request or for a whole message that is not sorted yet. One that another group has is called back first. */
+  pick: (id: string, group: GroupName, stopWork?: boolean) => Promise<Exclude<PickAnswer, { status: "missing" }>>;
+  /** The Owner takes a request back, or a whole message that is not sorted yet. */
+  callBack: (id: string, stopWork?: boolean) => Promise<CallBackAnswer>;
   /** The leader sent the request back. */
   sentBack: (askId: string, reason: string) => void;
   /** Something happened in this group: what waits for it may go, and what is there may have come further. */
@@ -58,9 +64,16 @@ export type Desk = {
   stop: () => void;
 };
 
-const triedOf = ({ legs }: Request): { group: string; name: string; said: string }[] => legs.flatMap(({ state, group, groupName, reason }) => (state === "back" ? [{ group, name: groupName, said: reason ?? "" }] : []));
+const IS_GONE = "This request is not there any more.";
+type Tried = { group: string; name: string; said: string };
+const triedOf = ({ legs }: Request): Tried[] => legs.flatMap(({ state, group, groupName, reason }) => (state === "back" ? [{ group, name: groupName, said: reason ?? "" }] : []));
+/** The groups the Owner took it from are no choice for the First Mate either. */
+const takenFrom = ({ legs }: Request): Tried[] => legs.flatMap(({ state, group, groupName }) => (state === "called-back" || state === "calling-back" ? [{ group, name: groupName, said: "The captain took it back from this group." }] : []));
 
-export function deskOf({ record, router, answerer, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS, readsAfterMs = READS_AFTER_MS }: DeskOptions): Desk {
+/** The leg by which a group has it, or is giving it back. */
+const legWith = ({ ask, calledBack, legs }: Request): Leg | undefined => (ask || calledBack !== undefined ? undefined : legs.slice(-1).find(({ state }) => state !== "back" && state !== "called-back"));
+
+export function deskOf({ record, router, answerer, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS, readsAfterMs = READS_AFTER_MS, answersAfterMs = ANSWERS_AFTER_MS }: DeskOptions): Desk {
   const startedAt = now();
   const stopping = new AbortController();
   const { signal } = stopping;
@@ -111,13 +124,15 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
       record.goesOn(request.id, { asks: { likely: [], why: `${tried.map(({ name }) => name).join(" and ")} sent it back.` } });
       return undefined;
     }
-    const end = await router.again({ words: sentText(request), knows: await knows(await groups()), tried }, signal);
+    const end = await router.again({ words: sentText(request), knows: await knows(await groups()), tried: [...tried, ...takenFrom(request)] }, signal);
     if (!end.ok) return end.why;
     // The Owner may have chosen meanwhile.
     if (!signal.aborted && isLookedFor()) record.goesOn(request.id, end.to ? { to: end.to, by: "first-mate" } : { asks: { likely: end.likely, why: end.why } }, { costUsd: end.costUsd });
     return undefined;
   };
 
+  /** Those an engine is being handed this moment. */
+  const onItsWay = new Map<string, Promise<unknown>>();
   /** What is `sending`, the oldest first. Behind one that waits, the others to the same group wait too: a leader hears the Owner in the order they wrote. */
   const handOver = async (): Promise<void> => {
     const legs = record.requests().flatMap((request) => request.legs.flatMap((leg) => (leg.state === "sending" ? [{ request, leg }] : [])));
@@ -133,7 +148,9 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
       let why = blocked.get(leg.group);
       if (why === undefined) {
         try {
-          const end = await delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request), isLeft: !writtenTo.has(leg.group) });
+          const handing = delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request), isLeft: !writtenTo.has(leg.group) });
+          onItsWay.set(leg.askId, handing);
+          const end = await handing.finally(() => onItsWay.delete(leg.askId));
           // It may have moved on by itself meanwhile: the leader can be quicker than this answer.
           if (end === "there" && presentLeg(request.id, leg.askId)?.state === "sending") record.leg(leg.askId, { state: "there" });
           if (end !== "there") why = end.waits;
@@ -155,6 +172,80 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
   /** One round after the other, and none waits for a run of the model: what the Owner chose goes at once. */
   let handing: Promise<void> = Promise.resolve();
   const handAll = (): Promise<void> => (handing = handing.then(handOver, handOver));
+
+  const handNow = (): void => void handAll().catch((error: unknown) => say(`a request was not handed over: ${String(error)}`));
+
+  const legNow = (askId: string): Leg | undefined => record.requests().flatMap(({ legs }) => legs).find((each) => each.askId === askId);
+  /**
+   * Goes on with a leg that is `calling-back` until it has ended, or its engine is away. Each round does all steps again: the leader is told,
+   * the tasks are closed, and what became of them is read. The last round comes after the leader's turn, which may have begun one more.
+   */
+  const undo = async (askId: string): Promise<void> => {
+    await onItsWay.get(askId)?.catch(() => undefined);
+    for (;;) {
+      const leg = legNow(askId);
+      if (hasStopped() || leg?.state !== "calling-back") return;
+      const undone = await delivery.callBack(askId, leg.group, leg.stopWork === true);
+      // Without an engine it goes on at its start.
+      if (hasStopped() || !undone) return;
+      const { isOver, tasks } = undone;
+      // The Owner may have allowed it while this round ran.
+      if (isOver && !leg.stopWork && legNow(askId)?.stopWork) continue;
+      if (isOver && !leg.stopWork && stopsOf(tasks).length > 0) return record.staysWith(askId, tasks.map(({ id, key, title, is }) => ({ id, key, title, began: is !== "before" })));
+      if (isOver) {
+        record.calledBack(askId, leftOf(tasks));
+        return handNow();
+      }
+      await new Promise((resolve) => setTimeout(resolve, readsAfterMs));
+    }
+  };
+  const undoing = new Map<string, Promise<void>>();
+  /** One at a time for each leg, so that a second press hears what the first one does. */
+  const undoOnce = (askId: string): Promise<void> => {
+    const running = undoing.get(askId);
+    if (running) return running;
+    const run = undo(askId)
+      .catch((error: unknown) => say(`a request was not called back yet: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => undoing.delete(askId));
+    undoing.set(askId, run);
+    return run;
+  };
+  const undoAll = (): void => {
+    for (const { legs } of record.requests()) for (const { askId, state } of legs) if (state === "calling-back") void undoOnce(askId);
+  };
+
+  /** Calls the request back from the group that has it; `next` is where it goes then. */
+  const takeFrom = async ({ askId, group }: Leg, stopWork: boolean, next?: GroupName): Promise<CallBackAnswer> => {
+    // While its engine is away, the record says what it knew last.
+    const stops = (): ReturnType<typeof stopsOf> => {
+      const found = delivery.tasksOf(askId, group);
+      return found ? stopsOf(found) : (legNow(askId)?.tasks ?? []).flatMap(({ id, key, title, began }) => (began ? [{ id, key, title }] : []));
+    };
+    const asks = (): CallBackAnswer | undefined => {
+      const found = stops();
+      return found.length > 0 && !stopWork && !legNow(askId)?.stopWork ? { status: "asks", tasks: found } : undefined;
+    };
+    const asked = asks();
+    if (asked) return asked;
+    record.callsBack(askId, { stopWork, ...(next ? { next } : {}) });
+    waits.delete(askId);
+    let timer: NodeJS.Timeout | undefined;
+    const isLong = await Promise.race([undoOnce(askId).then(() => false), new Promise<true>((resolve) => (timer = setTimeout(() => resolve(true), answersAfterMs)))]);
+    clearTimeout(timer);
+    const leg = legNow(askId);
+    if (leg?.state === "called-back") return { status: "called-back", left: leg.left ?? [] };
+    if (leg?.unsent && !isLong && delivery.tasksOf(askId, group) === undefined) {
+      // Its group has not begun with it. What a stop may have left there is taken out when the engine starts.
+      record.sendsNext(askId);
+      handNow();
+      return { status: "called-back", left: [] };
+    }
+    // The leader began a task as the Owner pressed.
+    const late = asks();
+    if (late) return late;
+    return { status: "calling-back" };
+  };
+  const notKept = (error: unknown): { status: "refused"; reason: string } => ({ status: "refused", reason: `It was not kept: ${error instanceof Error ? error.message : String(error)}` });
 
   /** The legs that are with their leader and may come further. */
   const withLeaders = (groupId?: string): Request["legs"] =>
@@ -213,6 +304,7 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
   };
   const look = (): void => {
     if (signal.aborted) return;
+    undoAll();
     isDue = true;
     working ??= work()
       .catch((error: unknown) => {
@@ -241,19 +333,43 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
       look();
       return { status: "done", message: message.id };
     },
-    pick(id, group) {
+    async pick(id, group, stopWork = false) {
       const message = record.messages().find((each) => each.id === id);
       const request = record.request(id);
-      if (message && message.stage !== "sorted") {
-        record.sorted(id, { requests: [{ words: message.text.trim(), goes: { to: group, by: "owner" } }], answers: [], costUsd: 0 });
-      } else if (request && ["asks", "looking"].includes(stateOf(request))) {
-        record.goesOn(id, { to: group, by: "owner" });
-      } else return { status: "refused", reason: request ? "It is with a group already." : "This request is not there any more." };
-      handAll().catch((error: unknown) => say(`a request was not handed over: ${String(error)}`));
+      const leg = request && legWith(request);
+      try {
+        if (message && message.stage !== "sorted") {
+          record.sorted(id, { requests: [{ words: message.text.trim(), goes: { to: group, by: "owner" } }], answers: [], costUsd: 0 });
+        } else if (!request) return { status: "refused", reason: IS_GONE };
+        else if (leg) {
+          if (leg.group === group.id && leg.state !== "calling-back") return { status: "refused", reason: "It is with this group already." };
+          const end = await takeFrom(leg, stopWork, group);
+          if (end.status === "asks" || end.status === "refused") return end;
+          return { status: "done", ...(end.status === "called-back" && end.left.length > 0 ? { left: end.left } : {}) };
+        } else record.goesOn(id, { to: group, by: "owner" });
+      } catch (error) {
+        return notKept(error);
+      }
+      handNow();
       look();
       return { status: "done" };
     },
+    async callBack(id, stopWork = false) {
+      const request = record.request(id);
+      const leg = request && legWith(request);
+      try {
+        if (leg) return await takeFrom(leg, stopWork);
+        if (request && stateOf(request) === "called-back") return { status: "called-back", left: request.legs.at(-1)?.left ?? [] };
+        if (!request && !record.messages().some((each) => each.id === id && each.stage !== "sorted")) return { status: "refused", reason: IS_GONE };
+        record.closes(id);
+        return { status: "called-back", left: [] };
+      } catch (error) {
+        return notKept(error);
+      }
+    },
     sentBack(askId, reason) {
+      // The Owner was quicker.
+      if (["calling-back", "called-back"].includes(legNow(askId)?.state ?? "")) return;
       record.leg(askId, { state: "back", reason });
       waits.delete(askId);
       look();
@@ -272,7 +388,9 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, chan
     groupsAre(present) {
       const here = new Set(present.map(({ id }) => id));
       for (const request of record.requests()) {
-        const last = request.legs.at(-1);
+        for (const { askId, state, group, groupName, tasks = [] } of request.legs)
+          if (state === "calling-back" && !here.has(group)) record.calledBack(askId, tasks.some(({ began }) => began) ? [`The group ${groupName} is gone, so nothing was stopped there.`] : []);
+        const last = record.request(request.id)?.legs.at(-1);
         if (!last || here.has(last.group) || (last.state !== "sending" && last.state !== "there")) continue;
         const why = `The group ${last.groupName} is gone.`;
         record.goesOn(request.id, { asks: { likely: [], why } }, { ends: why });

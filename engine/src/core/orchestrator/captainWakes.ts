@@ -419,6 +419,8 @@ export type CaptainFacts =
       }[];
       /** The words of the message that replaced it, when one did. */
       replacement?: string;
+      /** The host closes the tasks that came only from it, so the first mate undoes the rest alone. */
+      appCloses?: boolean;
     };
 
 /** What the app's Decline means to the card's author (INF-3108, revised INF-9684). */
@@ -827,9 +829,13 @@ function renderTakenBack(facts: Extract<WakeFacts, { kind: "taken-back" }>): str
     return `[fm-op] ${which}${replaced} Do not carry out what it asked, and finish this turn without it: every call for it is refused from now on, including one that names no message. Work for another message names that message's ask_id. Once this turn ends, the app lists what it already caused for you to undo.`;
   }
   // i18n-exempt: a wake served to the first mate, never shown to a person
+  const undo = facts.appCloses
+    ? "The app itself stops and closes the tasks that came only from this message, keeps their changes, and leaves every other task as it is: do not close, drop, stop or start a task for it. Undo the rest that came only from this message: close a card it raised, tell a crewmate it steered to ignore those words, cancel a schedule it made, and retire knowledge or a direction it recorded."
+    : "Undo each that came only from this message: drop a task it filed, stop a crewmate it started and keep its work, close a card it raised, tell a crewmate it steered to ignore those words, cancel a schedule it made, and retire knowledge or a direction it recorded.";
+  // i18n-exempt: a wake served to the first mate, never shown to a person
   const caused =
     facts.caused.length > 0
-      ? ` What it already caused: ${facts.caused.map(causedItem).join("; ")}. Undo each that came only from this message: drop a task it filed, stop a crewmate it started and keep its work, close a card it raised, tell a crewmate it steered to ignore those words, cancel a schedule it made, and retire knowledge or a direction it recorded. Set ask_id to "" on each of these calls.`
+      ? ` What it already caused: ${facts.caused.map(causedItem).join("; ")}. ${undo} Set ask_id to "" on each of these calls.`
       : " The app recorded nothing it caused.";
   // i18n-exempt: a wake served to the first mate, never shown to a person
   return `[fm-op] ${which} Do not carry out what it asked.${caused}${replaced} Close with one line for the captain saying what you undid and what you cannot undo, such as a message already sent elsewhere or a merge already made.`;

@@ -375,6 +375,7 @@ export class FirstmateAgent {
       now: () => this.now(),
       holds: (id) => this.holdsWords(id) || (this.running && this.turn.liveCaptain?.askId === id),
       steer: (input) => this.appSteer(input),
+      busy: () => this.running,
       began: (id) =>
         this.running && (this.turn.read.has(id) || this.turn.liveCaptain?.askId === id),
       withdrawSteer: (id) => this.withdrawSteer(id),
@@ -576,6 +577,16 @@ export class FirstmateAgent {
   /** The captain cancels a message the first mate has not read. */
   cancelMessage(askId: string): Promise<CancelOutcome> {
     return this.takeBacks.cancel(askId);
+  }
+
+  /** The host calls back a message it brought (`HostPassedRequests`), however far it has got. */
+  callBackMessage(askId: string): Promise<"cancelled" | "undoing"> {
+    return this.takeBacks.callBack(askId);
+  }
+
+  /** Whether the turn a message was called back in still runs. */
+  holdsCalledBack(askId: string): boolean {
+    return this.takeBacks.holding(askId);
   }
 
   /** A message steered into the running turn leaves it, when the session still holds it unread. */

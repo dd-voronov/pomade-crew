@@ -11,8 +11,11 @@ import { takenBackRefusalText } from "./takeBack";
  * back to the host with `send_back_request`, and nothing more is done for it.
  */
 export type HostPassedRequests = {
-  /** `back`: this first mate sent it back. Undefined: the captain wrote it here. */
-  state(askId: string): "open" | "back" | undefined;
+  /**
+   * `back`: this first mate sent it back. `called-back`: the captain took it from this crew, and the host closes
+   * the work it began. Undefined: the captain wrote it here.
+   */
+  state(askId: string): "open" | "back" | "called-back" | undefined;
   /** Kept by the host once it returns; a throw keeps nothing. */
   sendBack(askId: string, reason: string): void;
 };
@@ -71,8 +74,9 @@ export function createSendBackTool({ passed, tasks, nameRefusal, sentBack }: Sen
     run: ({ ask_id: askId, reason: given }) => {
       const reason = given.trim();
       const ask = tasks.capture.getAsk(askId);
-      if (ask?.takenBackAt !== undefined) return { text: takenBackRefusalText(askId) };
       const state = passed.state(askId);
+      if (ask?.takenBackAt !== undefined || state === "called-back")
+        return { text: takenBackRefusalText(askId) };
       if (state === "back")
         return { text: `Message ${askId} is sent back already. Do nothing more for it.` };
       const unnamed = nameRefusal(askId);

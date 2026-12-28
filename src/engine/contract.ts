@@ -102,8 +102,8 @@ export type EngineOutsideWaits = {
 
 /** The Owner's messages that Crew brings this group's first mate (`EnginePassed`), and hears back of. */
 export type EnginePassedRequests = {
-  /** `back`: this first mate sent it back. Undefined: the Owner wrote it to the first mate directly. */
-  state: (id: string) => "open" | "back" | undefined;
+  /** `back`: this first mate sent it back. `called-back`: the Owner took it from this group, and Crew closes the work it began. Undefined: the Owner wrote it to the first mate directly. */
+  state: (id: string) => "open" | "back" | "called-back" | undefined;
   /** Kept once it returns; a throw keeps nothing. */
   sendBack: (id: string, reason: string) => void;
 };
@@ -636,12 +636,30 @@ export type EngineRequest = {
   tasks: { id: string; key: string; title: string; status: EngineTask["status"]; /** The message began it. */ began: boolean }[];
 };
 
+/**
+ * What calling a message back makes of a task it is about. `stops`: the message alone began it, and `stopWork` closes it. `over`: nothing of
+ * it goes on or needs a word. All others are left alone: `before`, the task was there before the message; `shared`, it serves another message
+ * too; `landed`, something of it is on the main branch; `merging`, a merge of it is approved or under way; `in-folder`, it changes the
+ * project's own folder; `finished`, it was done.
+ */
+export type EngineCalledBackTask = { id: string; key: string; title: string; is: "stops" | "over" | "before" | "shared" | "landed" | "merging" | "in-folder" | "finished" };
+
 /** The Owner's messages that Crew brings the first mate, each under an id Crew gives it. To the first mate they are the Owner's own. */
 export type EnginePassed = {
   /** Settles once the engine has saved it, before any turn begins with it; one it has already is not taken twice. Rejects when it has it not. */
   take: (message: { id: string; text: string }) => Promise<void>;
   /** Undefined: the engine has no such message, or the Owner cancelled it. */
   request: (id: string) => EngineRequest | undefined;
+  /**
+   * Takes the message back however far it has got. `cancelled`: the first mate never hears it, and nothing of it stays; so also when there is no
+   * such message. `undoing`: from now on it can do nothing for it, and is told to undo what it did besides tasks. While `request` says
+   * `heard`, its turn goes on, and a task that it was about to file for the message may still come. Harmless a second time.
+   */
+  callBack: (id: string) => Promise<"cancelled" | "undoing">;
+  /** The tasks it is about, by what calling it back makes of each. */
+  calledBack: (id: string) => EngineCalledBackTask[];
+  /** The Owner's discard of each task that `stops`; settles once they are closed or refused it, which only `calledBack` tells. */
+  stopWork: (id: string) => Promise<void>;
 };
 
 export type EngineSessions = {

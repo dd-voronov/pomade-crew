@@ -94,7 +94,7 @@ it("forgets what is settled after 30 days, and beyond 500 messages, and nothing 
   sortedTo(record, asked.id, { asks: { likely: [], why: "Which?" } });
   const done = record.add("Done");
   sortedTo(record, done.id, to(BAKERY));
-  record.leg(record.requests()[1]!.legs[0]!.askId, { state: "called-back", left: ["SHOP-1 is on main."] });
+  record.calledBack(record.requests()[1]!.legs[0]!.askId, ["SHOP-1 is on main."]);
   at.now += 30 * DAY + 1;
   record.add("New");
   expect(record.messages().map(({ text }) => text)).toEqual(["Open", "New"]);

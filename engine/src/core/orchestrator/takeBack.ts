@@ -13,6 +13,7 @@ import { excerptOf } from "./answerDelivery";
 import type { AskCapture } from "./askCapture";
 import { takenBackHeldWake, takenBackWake } from "./captainWakes";
 import type { ServedInput } from "./decisionCapture";
+import type { HostPassedRequests } from "./passedRequests";
 import { renderWake, type TypedWake } from "./wakes";
 
 /**
@@ -162,12 +163,13 @@ export function queueTakenBackWake(
   tasks: TaskService,
   inbox: InboxStore,
   askId: string,
+  appCloses = false,
 ): number | null {
   const replacement = tasks.capture.replacementOf(askId);
   const found = facts(tasks, askId, replacement?.text);
   if (!found) return null;
   if (replacement?.spoken && found.caused.length === 0) return null;
-  return inbox.enqueueCaptainOnce(FIRSTMATE_RECIPIENT, takenBackWake(found), TAKEN_BACK_REF);
+  return inbox.enqueueCaptainOnce(FIRSTMATE_RECIPIENT, takenBackWake(appCloses ? { ...found, appCloses } : found), TAKEN_BACK_REF);
 }
 
 /** A message of the captain's whose turn has not ended, and how far it has got. */
@@ -192,6 +194,10 @@ export type TakeBackHost = {
   holds(askId: string): boolean;
   /** Tells the running turn at once; best effort, as the refusal gate holds without it. */
   steer(input: ServedInput): void;
+  /** Whether a turn runs, whatever it read. */
+  busy(): boolean;
+  /** The host's keeping of the messages it brings; one it calls back has its work closed by the host. */
+  passedRequests?: HostPassedRequests;
   /** Whether a running turn read the message or began with it. */
   began(askId: string): boolean;
   /** Takes the message's steer out of the running turn; false when the session no longer has it. */
@@ -296,6 +302,29 @@ export class TakeBacks {
   }
 
   /**
+   * The host calls back a message it brought, at any time: cancelled when no
+   * turn read it, else taken back as the captain's newest is. The host closes
+   * the work it began. Asked again, each step it missed is made and no other.
+   */
+  async callBack(askId: string): Promise<"cancelled" | "undoing"> {
+    if ((await this.cancel(askId)) === "cancelled") return "cancelled";
+    if (this.held.has(askId)) return "undoing";
+    const isNew = this.host.tasks.capture.takeBack(askId);
+    // A turn that never read it can be at work on it too, such as on an answer to its card.
+    this.after(askId, undefined, isNew && this.host.busy());
+    return "undoing";
+  }
+
+  /** Whether a turn still runs that a tool call for this taken-back message may be under way in. */
+  holding(askId: string): boolean {
+    return this.held.has(askId);
+  }
+
+  private calledBack(askId: string): boolean {
+    return this.host.passedRequests?.state(askId) === "called-back";
+  }
+
+  /**
    * The message a new one replaces, when it may: the newest and not taken
    * back. A view's replacement keeps no window, since the mark was shown
    * while the draft was open; a call's spoken one shows no draft, so the
@@ -326,13 +355,19 @@ export class TakeBacks {
     return true;
   }
 
-  private after(askId: string, replacement?: string): "withdrawn" | "stopping" | "undoing" {
+  private after(
+    askId: string,
+    replacement?: string,
+    waitsForTurn = false,
+  ): "withdrawn" | "stopping" | "undoing" {
     const { inbox, tasks } = this.host;
     this.host.answerEnded(askId);
     const withdrawn = withdrawWaiting(inbox, askId);
     const handing = this.handingOff.get(askId);
-    if (inFlight(inbox, askId) || this.host.holds(askId) || handing === true) {
+    const isRead = inFlight(inbox, askId) || this.host.holds(askId) || handing === true;
+    if (isRead || waitsForTurn) {
       this.held.add(askId);
+      if (!isRead) return "stopping";
       const wake = heldWake(tasks, askId, replacement);
       const body = wake && renderWake(wake);
       if (body)
@@ -348,7 +383,7 @@ export class TakeBacks {
       .getAsk(askId)
       ?.deliveryFacts.entries.some((entry) => entry.outcome === "action");
     if (withdrawn && !caused) return this.withdrawn(askId);
-    queueTakenBackWake(tasks, inbox, askId);
+    queueTakenBackWake(tasks, inbox, askId, this.calledBack(askId));
     this.host.drain();
     return "undoing";
   }
@@ -405,7 +440,7 @@ export class TakeBacks {
       if (this.host.tasks.capture.getAsk(id)?.takenBackAt === undefined) continue;
       withdrawWaiting(this.host.inbox, id);
       this.host.asks.closeTakenBack(id);
-      queueTakenBackWake(this.host.tasks, this.host.inbox, id);
+      queueTakenBackWake(this.host.tasks, this.host.inbox, id, this.calledBack(id));
     }
   }
 }

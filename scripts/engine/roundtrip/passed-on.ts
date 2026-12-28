@@ -1,8 +1,10 @@
 // The workspace's First Mate over two groups' engines, in the box: switched off, an agent reads and has nothing of it.
 // Switched on, the Owner's words go to the wrong group, whose leader sends them back, and on to the right one, which
 // starts a crewmate for them. A request that a stop left on its way waits for its leader's Continue, and one the engine
-// has already is not sent again. Which group a message is for is made up here; `router.ts` has a model of its own.
+// has already is not sent again. At last the Owner calls back the one with work, which is closed with its change kept, and
+// sends another to a group of their own choice. Which group a message is for is made up here; `router.ts` has a model of its own.
 
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,7 +14,7 @@ import { workspaceMate, type WorkspaceMate } from "../../../src/backend/firstMat
 import type { Router } from "../../../src/backend/firstMate/router.ts";
 import type { Engine } from "../../../src/engine/contract.ts";
 import { type Answer, answerBy, cardsOf, connectionsTried, expect, finish, projectFolder, projects, running, say, startEngines, until, workspace } from "./place.ts";
-import { asked, crewScript, documentOf } from "./script.ts";
+import { asked, crewScript, documentOf, LINE } from "./script.ts";
 
 const SHOP = { id: "g-one", name: "Bakery" };
 const QUIZ = { id: "g-two", name: "QuizLab" };
@@ -27,6 +29,7 @@ mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
 const HELLO = asked(QUIZ.name);
 const REASON = "QuizLab is a project of another group.";
 const LEFT = "Tell me what is baked on Mondays.";
+const ELSEWHERE = "Say when the tests ran last.";
 /** What each group's first mate was sent. */
 const heard: Record<string, StubRequest["body"][]> = { [SHOP.id]: [], [QUIZ.id]: [] };
 const quiz = crewScript({ [QUIZ.id]: QUIZ.name });
@@ -125,6 +128,28 @@ expect("and was not sent a second time", sentTo(QUIZ.id, HELLO) === 1);
 engines?.goOn(SHOP.id, "firstmate");
 await until("after Continue its leader answered it", 60, () => requestNow(LEFT)?.state === "taken" && isIdle(SHOP.id)());
 expect("once", sentTo(SHOP.id, LEFT) === 1);
+
+const idOf = (words: string): string => requestNow(words)?.id ?? "";
+const gitOfQuiz = (...args: string[]): string => execFileSync("git", ["-C", join(workspace, `Projects/${QUIZ.name}`), ...args], { encoding: "utf8" });
+const COMMIT = "Add a hello line to the README";
+await until("the crewmate has committed its change", 60, () => gitOfQuiz("log", "--all", "--format=%s").includes(COMMIT));
+const asks = await mate.callBack(idOf(HELLO));
+expect(`before it closes work the First Mate asks about ${key}`, asks.status === "asks" && asks.tasks.map((task) => task.key).join() === key && engineOf(QUIZ.id).task(key)?.status === "active");
+const taskId = engineOf(QUIZ.id).task(key)?.id ?? "";
+const end = await mate.callBack(idOf(HELLO), true);
+expect(`with the Owner's yes it is called back whole: ${JSON.stringify(end)}`, end.status === "called-back" && end.left.length === 0);
+expect("its task is closed", engineOf(QUIZ.id).task(key)?.status === "dropped");
+const isKept = (): boolean => gitOfQuiz("for-each-ref", `refs/infinitary/kept/${taskId}`) !== "" && gitOfQuiz("show", `refs/infinitary/kept/${taskId}:README.md`).includes(LINE);
+await until("its change is among the kept work", 30, isKept);
+expect(`and not on main${isKept() ? "" : `: ${taskId} of ${gitOfQuiz("for-each-ref")}`}`, !gitOfQuiz("show", "main:README.md").includes(LINE));
+await until("its leader was told, and that the app closes the tasks", 60, () => JSON.stringify(heard[QUIZ.id]?.at(-1)?.messages ?? "").includes("The app itself stops and closes the tasks") && isIdle(QUIZ.id)());
+mate.send(ELSEWHERE);
+await until("a leader heard another request", 60, () => requestNow(ELSEWHERE)?.state === "taken" && isIdle(SHOP.id)());
+expect("the Owner sends it elsewhere", (await mate.pick(idOf(ELSEWHERE), QUIZ)).status === "done");
+await until("the group they chose has it", 60, () => requestNow(ELSEWHERE)?.to === QUIZ.id && requestNow(ELSEWHERE)?.state === "taken" && isIdle(QUIZ.id)());
+expect("once", sentTo(QUIZ.id, ELSEWHERE) === 1);
+const { tasks: after } = (await engineOf(QUIZ.id).ask("inf:tasks:board", [])) as { tasks: { title: string; kind: string; status: string }[] };
+expect("and no work of what was called back goes on", after.every(({ kind, status }) => kind !== "work" || status === "dropped"));
 
 await stopAll();
 const tried = connectionsTried();

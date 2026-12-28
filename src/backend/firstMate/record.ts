@@ -55,6 +55,12 @@ export type Leg = {
   /** Why the group sent it back. */
   reason?: string;
   endedAt?: number;
+  /** With `calling-back`: the Owner knows that the tasks it began are closed. */
+  stopWork?: boolean;
+  /** With `calling-back`: it was `sending` until then, so its engine need not have it. */
+  unsent?: boolean;
+  /** With `calling-back`: where the Owner sends it once this leg has ended, and when they said so. */
+  next?: { to: GroupName; at: number };
   /** What calling back could not undo. */
   left?: string[];
 };
@@ -69,6 +75,8 @@ export type Request = {
   ask?: { likely: string[]; why: string; at: number };
   /** The Owner's replies to such questions, sent along under the words. */
   added?: string[];
+  /** When the Owner called it back while it was with no group. */
+  calledBack?: number;
 };
 
 export type GroupName = { id: string; name: string };
@@ -82,7 +90,8 @@ export type Answered = { reply: string; changed: MateDocument[]; costUsd: number
 export type RequestState = RequestLine["state"];
 
 /** What the screens call its state. */
-export function stateOf({ ask, legs }: Pick<Request, "ask" | "legs">): RequestState {
+export function stateOf({ ask, legs, calledBack }: Pick<Request, "ask" | "legs" | "calledBack">): RequestState {
+  if (calledBack !== undefined) return "called-back";
   if (ask) return "asks";
   switch (legs.at(-1)?.state) {
     case "sending":
@@ -119,15 +128,25 @@ export type Requests = {
   /** Another leg begins, or the Owner is asked; a question that was open is answered. `ends`: why the last leg comes back in the same write. */
   goesOn: (request: string, goes: Goes, more?: { costUsd?: number; ends?: string }) => void;
   /** A leg moves on. An unknown `askId` changes nothing. */
-  leg: (askId: string, change: Partial<Pick<Leg, "state" | "tasks" | "reason" | "left">>) => void;
+  leg: (askId: string, change: Partial<Pick<Leg, "state" | "tasks" | "reason">>) => void;
+  /** The Owner calls back what no group has: a request that asks or is looked for, or a whole message that is not sorted. */
+  closes: (id: string) => void;
+  /** The Owner calls this leg back; `next` is where it goes then. Of two such words the later one says where to, and a yes to closing its tasks stands. */
+  callsBack: (askId: string, how: { stopWork: boolean; next?: GroupName }) => void;
+  /** The leg has ended, and the next one the Owner chose begins in the same write. */
+  calledBack: (askId: string, left: string[]) => void;
+  /** The next leg begins, though this one has not ended: nobody waits for an engine that is away. */
+  sendsNext: (askId: string) => void;
+  /** Work turned up that the Owner was not asked about: the group keeps the request. */
+  staysWith: (askId: string, tasks: LegTask[]) => void;
 };
 
 export type RequestsOptions = { workspace: string; changed?: () => void; say: (words: string) => void; now?: () => number };
 
 type Saved = { messages: Message[]; requests: Request[] };
 
-/** Nothing is on its way, asked or looked for any more. */
-const isSettled = (request: Request): boolean => ["taken", "called-back"].includes(stateOf(request)) && request.legs.at(-1)?.state !== "calling-back";
+/** Nothing is on its way, asked, looked for or being called back any more. */
+const isSettled = (request: Request): boolean => ["taken", "called-back"].includes(stateOf(request)) && request.legs.every(({ state }) => state !== "calling-back");
 
 /** The First Mate has to answer a part of it. */
 export const isUnanswered = ({ stage, toMe, reply }: Message): boolean => stage === "sorted" && toMe !== undefined && reply === undefined;
@@ -192,12 +211,26 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
     return answer;
   };
 
-  const goes = (request: Request, where: Goes): void => {
+  const goes = (request: Request, where: Goes, at = now()): void => {
+    delete request.calledBack;
     if ("asks" in where) request.ask = { ...where.asks, at: now() };
     else {
       delete request.ask;
-      request.legs.push({ group: where.to.id, groupName: where.to.name, by: where.by, askId: randomUUID(), at: now(), state: "sending" });
+      request.legs.push({ group: where.to.id, groupName: where.to.name, by: where.by, askId: randomUUID(), at, state: "sending" });
     }
+  };
+  /** Its time is that of the Owner's word: after a restart it waits as what was written before does. */
+  const goesNext = (leg: Leg, request: Request): void => {
+    const { next } = leg;
+    delete leg.next;
+    if (next) goes(request, { to: next.to, by: "owner" }, next.at);
+  };
+  /** Edits the leg in the draft. An unknown `askId` changes nothing. */
+  const changeLeg = (askId: string, edit: (leg: Leg, request: Request) => void): void => {
+    if (!saved.requests.some(({ legs }) => legs.some((each) => each.askId === askId))) return;
+    change((draft) => {
+      for (const request of draft.requests) for (const leg of request.legs) if (leg.askId === askId) return edit(leg, request);
+    });
   };
   const addCost = (draft: Saved, id: string, costUsd: number | undefined): void => {
     const message = draft.messages.find((each) => each.id === id);
@@ -258,39 +291,73 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
         goes(request, where);
       });
     },
-    leg(askId, to) {
-      if (!saved.requests.some(({ legs }) => legs.some((each) => each.askId === askId))) return;
-      change((draft) => {
-        const leg = draft.requests.flatMap(({ legs }) => legs).find((each) => each.askId === askId);
-        if (!leg) return;
+    leg: (askId, to) =>
+      changeLeg(askId, (leg) => {
         const ends = (to.state === "back" || to.state === "called-back") && leg.endedAt === undefined;
         Object.assign(leg, to, ends ? { endedAt: now() } : {});
+      }),
+    closes(id) {
+      change((draft) => {
+        const message = draft.messages.find((each) => each.id === id && each.stage !== "sorted");
+        if (message) {
+          message.stage = "sorted";
+          delete message.why;
+          draft.requests.push({ id: randomUUID(), message: id, words: message.text.trim(), legs: [], calledBack: now() });
+        }
+        const request = draft.requests.find((each) => each.id === id);
+        if (!request) return;
+        delete request.ask;
+        request.calledBack = now();
       });
     },
+    callsBack: (askId, { stopWork, next }) =>
+      changeLeg(askId, (leg) => {
+        if (leg.state === "sending") leg.unsent = true;
+        leg.state = "calling-back";
+        if (stopWork) leg.stopWork = true;
+        if (next) leg.next = { to: next, at: now() };
+        else delete leg.next;
+      }),
+    calledBack: (askId, left) =>
+      changeLeg(askId, (leg, request) => {
+        delete leg.stopWork;
+        delete leg.unsent;
+        Object.assign(leg, { state: "called-back", endedAt: now() }, left.length > 0 ? { left } : {});
+        goesNext(leg, request);
+      }),
+    sendsNext: (askId) => changeLeg(askId, goesNext),
+    staysWith: (askId, tasks) =>
+      changeLeg(askId, (leg) => {
+        delete leg.unsent;
+        delete leg.next;
+        Object.assign(leg, { state: "taken", tasks });
+      }),
   };
 }
 
 /** The messages for the screen: those with something open, and those of the last 24 hours. `waits` says why a leg has not reached its leader. */
 export function messageLines({ messages, requests }: Pick<Requests, "messages" | "requests">, now: number, waits: (askId: string) => string | undefined): MessageLine[] {
   const lineOf = (request: Request): RequestLine => {
-    const { id, words, legs, ask } = request;
+    const { id, words, legs, ask, calledBack } = request;
     const state = stateOf(request);
     const last = legs.at(-1);
-    const isWith = last !== undefined && last.state !== "back";
+    const isWith = last !== undefined && last.state !== "back" && calledBack === undefined;
     // The one it began says more of it than one it only told something.
     const task = isWith ? (last.tasks?.find(({ began }) => began) ?? last.tasks?.[0]) : undefined;
+    const left = legs.flatMap((leg) => leg.left ?? []);
     const why = last?.state === "sending" ? waits(last.askId) : undefined;
     return {
       id,
       words,
-      at: last?.at ?? ask?.at ?? 0,
+      at: calledBack ?? last?.at ?? ask?.at ?? 0,
       state,
       ...(isWith ? { to: last.group } : {}),
       ...(task ? { task: { id: task.id, key: task.key } } : {}),
       ...(state === "sent" && why !== undefined ? { waits: why } : {}),
       ...(ask ? { likely: ask.likely, askedWhy: ask.why } : {}),
       tried: legs.flatMap((leg) => (leg.state === "back" ? [{ to: leg.group, name: leg.groupName, at: leg.endedAt ?? leg.at, said: leg.reason ?? "" }] : [])),
-      ...(last?.left ? { left: last.left } : {}),
+      ...(last?.state === "calling-back" ? { callingBack: last.next ? { next: last.next.to.id } : {} } : {}),
+      ...(left.length > 0 ? { left } : {}),
     };
   };
   return messages().flatMap((message): MessageLine[] => {

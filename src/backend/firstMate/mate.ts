@@ -25,7 +25,7 @@ export type WorkspaceMateOptions = DeliveryOptions & {
   say: (words: string) => void;
 };
 
-export type WorkspaceMate = Pick<Desk, "send" | "pick" | "look" | "groupsAre" | "stop"> & {
+export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "look" | "groupsAre" | "stop"> & {
   isOn: boolean;
   /** For `firstMate.read`; undefined while it is off. */
   messages: { lines: Desk["lines"]; problem: () => string | undefined } | undefined;
@@ -44,12 +44,14 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
   const off: Router & Answerer = { sort: none, again: none, answer: none };
   const desk = deskOf({ record, router: isOn ? router : off, answerer: isOn ? answerer : off, delivery: deliveryTo({ states, engineOf }), groups, knows, changed, say });
   const legsIn = (groupId: string): Leg[] => record.requests().flatMap(({ legs }) => legs.filter(({ group }) => group === groupId));
+  const isCalledBack = ({ state }: Leg): boolean => state === "calling-back" || state === "called-back";
   const isOpen = ({ state }: Leg): boolean => state === "sending" || state === "there";
 
   const passed = (groupId: string): EnginePassedRequests => ({
     state(id) {
       const leg = legsIn(groupId).find(({ askId }) => askId === id);
       if (leg?.state === "back") return "back";
+      if (leg && isCalledBack(leg)) return "called-back";
       return leg && (isOpen(leg) || leg.state === "taken") ? "open" : undefined;
     },
     sendBack: desk.sentBack,
@@ -59,9 +61,11 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
     ...desk,
     isOn,
     send: (text) => (isOn ? desk.send(text) : { status: "refused", reason: OFF }),
+    pick: (...given) => (isOn ? desk.pick(...given) : Promise.resolve({ status: "refused", reason: OFF })),
+    callBack: (...given) => (isOn ? desk.callBack(...given) : Promise.resolve({ status: "refused", reason: OFF })),
     messages: isOn ? { lines: desk.lines, problem: record.problem } : undefined,
     hindrance: () => (isOn ? desk.hindrance() : undefined),
-    passedOf: (groupId) => (isOn || legsIn(groupId).some(isOpen) ? passed(groupId) : undefined),
+    passedOf: (groupId) => (isOn || legsIn(groupId).some((leg) => isOpen(leg) || leg.state === "calling-back") ? passed(groupId) : undefined),
     openIn: (groupId) => legsIn(groupId).filter(isOpen).map(({ askId }) => askId),
     heard(groupId, channel) {
       if (GOES_ON.includes(channel)) desk.look();

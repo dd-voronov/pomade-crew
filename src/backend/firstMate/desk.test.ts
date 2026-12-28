@@ -65,6 +65,8 @@ function world() {
           if (at.end === "there" && !engine.has(message.askId)) engine.set(message.askId, message);
           return at.killed ? new Promise(() => {}) : Promise.resolve(at.end);
         },
+        tasksOf: () => [],
+        callBack: () => Promise.reject(new Error("nobody called it back")),
         became: (askId) => (at.isRunning ? (at.became[engine.get(askId)?.text ?? ""] ?? { state: "waiting", tasks: [] }) : undefined),
       },
       groups: () => Promise.resolve({ groups: GROUPS, ungrouped: [] }),
@@ -161,23 +163,23 @@ it("keeps every message while no model can run, and sorts them all once one can"
   expect(desk.lines()[0]).not.toHaveProperty("why");
 });
 
-it("lets the Owner name the group: for a message that waits, for a question, and for nothing else", async () => {
+it("lets the Owner name the group: for a message that waits and for a question, and not the group that has it", async () => {
   const { at, engine, start } = world();
   at.sort = () => ({ ok: false, why: "Claude is signed out." });
   const { desk, send, record, states } = start();
   const waits = send(" One ");
   await vi.waitFor(() => expect(desk.lines()[0]?.stage).toBe("waits"));
-  expect(desk.pick(waits, QUIZ)).toEqual({ status: "done" });
+  expect(await desk.pick(waits, QUIZ)).toEqual({ status: "done" });
   await vi.waitFor(() => expect([...engine.values()]).toMatchObject([{ group: QUIZ, text: "One" }]));
   at.sort = whole({ asks: { likely: ["g-quiz"], why: "Which?" } });
   send("Two");
   await vi.waitFor(() => expect(states()).toEqual(["sent g-quiz", "asks"]));
   const asked = record.requests()[1]!.id;
-  expect(desk.pick(asked, MONEY)).toEqual({ status: "done" });
+  expect(await desk.pick(asked, MONEY)).toEqual({ status: "done" });
   await vi.waitFor(() => expect(texts(engine)).toEqual(["One", "Two"]));
   expect(record.request(asked)?.legs).toMatchObject([{ by: "owner", group: "g-money" }]);
-  expect(desk.pick(asked, QUIZ)).toEqual({ status: "refused", reason: "It is with a group already." });
-  expect(desk.pick("gone", QUIZ)).toMatchObject({ status: "refused" });
+  expect(await desk.pick(asked, MONEY)).toEqual({ status: "refused", reason: "It is with this group already." });
+  expect(await desk.pick("gone", QUIZ)).toMatchObject({ status: "refused" });
 });
 
 it("the Owner's own choice stands when the run it overtook answers later", async () => {
@@ -187,7 +189,7 @@ it("the Owner's own choice stands when the run it overtook answers later", async
   const { desk, send, states } = start();
   const id = send("One");
   await vi.waitFor(() => expect(at.sorts).toHaveLength(1));
-  desk.pick(id, QUIZ);
+  void desk.pick(id, QUIZ);
   // It does not wait for the run either.
   await vi.waitFor(() => expect([...engine.values()]).toMatchObject([{ group: QUIZ }]));
   answer(toBakery(at.sorts[0]!));
@@ -314,7 +316,7 @@ it("counts the Owner's choice of a group as their word, however old the message 
   at.now = 2000;
   const second = start();
   const [request] = second.record.requests();
-  expect(second.desk.pick(request?.id ?? "", QUIZ)).toEqual({ status: "done" });
+  expect(await second.desk.pick(request?.id ?? "", QUIZ)).toEqual({ status: "done" });
   await vi.waitFor(() => expect(at.handed).toMatchObject([{ text: "One", group: QUIZ, isLeft: false }]));
 });
 

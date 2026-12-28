@@ -15,7 +15,7 @@ function world(state: EngineState | undefined, { isNew = false } = {}) {
     return Promise.resolve();
   });
   const at = { state };
-  const mate = { take, request: (id: string) => had.get(id), present: () => (isNew ? undefined : "session-1") };
+  const mate = { take, request: (id: string) => had.get(id), present: () => (isNew ? undefined : "session-1"), callBack: () => Promise.resolve("cancelled" as const), calledBack: () => [], stopWork: () => Promise.resolve() };
   const delivery = deliveryTo({ states: () => (at.state ? [at.state] : []), engineOf: () => (at.state?.status === "running" ? { engine: { sessions: { mate } } } : undefined) });
   return { at, take, had, delivery };
 }

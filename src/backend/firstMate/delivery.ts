@@ -1,7 +1,7 @@
 // How a request reaches the leader of a group, and what became of it there. The group's engine is behind it.
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineRequest } from "../../engine/contract.ts";
+import type { Engine, EngineCalledBackTask, EngineRequest } from "../../engine/contract.ts";
 import { FIRST_MATE } from "../engine/cardShapes.ts";
 import type { GroupName } from "./record.ts";
 
@@ -17,11 +17,18 @@ export type Delivery = {
   handOver: (message: Handover) => Promise<HandedOver>;
   /** What became of a message that is there; `gone`: the Owner cancelled it in the group. Undefined while its engine does not run. */
   became: (askId: string, groupId: string) => EngineRequest | "gone" | undefined;
+  /** What calling a message back makes of each task it is about; undefined while its engine does not run. */
+  tasksOf: (askId: string, groupId: string) => EngineCalledBackTask[] | undefined;
+  /**
+   * Takes it from its leader, and with `stopWork` closes the tasks it began; harmless any number of times. `isOver`: no turn runs any more
+   * that could begin another, so `tasks` are all. Undefined while its engine does not run.
+   */
+  callBack: (askId: string, groupId: string, stopWork: boolean) => Promise<{ isOver: boolean; tasks: EngineCalledBackTask[] } | undefined>;
 };
 
 export type DeliveryOptions = {
   states: () => readonly EngineState[];
-  engineOf: (groupId: string) => { engine: { sessions: { mate: Pick<Engine["sessions"]["mate"], "take" | "request" | "present"> } } } | undefined;
+  engineOf: (groupId: string) => { engine: { sessions: { mate: Pick<Engine["sessions"]["mate"], "take" | "request" | "present" | "callBack" | "calledBack" | "stopWork"> } } } | undefined;
 };
 
 export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
@@ -30,9 +37,10 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
     const state = states().find((each) => each.groupId === groupId);
     return state?.status === "running" && state.waiting.some(({ lane }) => lane === FIRST_MATE) && engineOf(groupId)?.engine.sessions.mate.present() !== undefined;
   };
+  const mateOf = (groupId: string) => engineOf(groupId)?.engine.sessions.mate;
   return {
     async handOver({ askId, group, text, isLeft }) {
-      const mate = engineOf(group.id)?.engine.sessions.mate;
+      const mate = mateOf(group.id);
       if (!mate) {
         const state = states().find(({ groupId }) => groupId === group.id);
         return { waits: state?.status === "failed" ? `The sessions of ${group.name} did not start: ${state.reason}` : `The sessions of ${group.name} are starting.` };
@@ -43,8 +51,20 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
       return "there";
     },
     became(askId, groupId) {
-      const mate = engineOf(groupId)?.engine.sessions.mate;
+      const mate = mateOf(groupId);
       return mate && (mate.request(askId) ?? "gone");
+    },
+    tasksOf: (askId, groupId) => mateOf(groupId)?.calledBack(askId),
+    async callBack(askId, groupId, stopWork) {
+      const mate = mateOf(groupId);
+      if (!mate) return undefined;
+      if ((await mate.callBack(askId)) === "cancelled") return { isOver: true, tasks: [] };
+      if (stopWork) await mate.stopWork(askId);
+      const state = mate.request(askId)?.state;
+      const isOver = state !== "waiting" && state !== "heard";
+      // One may have come while the others were closed.
+      if (isOver && stopWork) await mate.stopWork(askId);
+      return { isOver, tasks: mate.calledBack(askId) };
     },
   };
 }

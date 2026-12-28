@@ -11,8 +11,10 @@ export const FIRST_MATE_METHODS = {
   read: "firstMate.read",
   /** `SendRequest` → `SendAnswer`: the Owner's message, for whichever groups it is meant. */
   send: "firstMate.send",
-  /** `PickRequest` → `PickAnswer`: the Owner names the group. */
+  /** `PickRequest` → `PickAnswer`: the Owner names the group, also in place of the one that has it. */
   pick: "firstMate.pick",
+  /** `CallBackRequest` → `CallBackAnswer`: the Owner takes a request back, however far it has got. */
+  callBack: "firstMate.callBack",
   /** `AboutRequest` → `AboutAnswer`: what is written about a group or a project. */
   about: "firstMate.about",
   /** `SetAboutRequest` → `AboutAnswer`: the Owner's own sentence; an empty one takes it away. */
@@ -110,7 +112,9 @@ export type RequestLine = {
   askedWhy?: string;
   /** The groups that sent it back, the oldest first; `name` as it was then. */
   tried: { to: string; name: string; at: number; said: string }[];
-  /** With `called-back`: what could not be undone. */
+  /** With `called-back`: the group is not done with it yet, or its sessions have to start first. `next`: the id of the group it goes to then. */
+  callingBack?: { next?: string };
+  /** What calling it back could not undo, a sentence each. */
   left?: string[];
 };
 
@@ -140,6 +144,16 @@ export type SetMateSettingsAnswer = { status: "ok"; settings: MateSettings } | {
 export type SendRequest = { text: string; files?: { id: string; name: string }[] };
 /** `message`: its id in `FirstMateAnswer`. */
 export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
-/** `request`: the id of a request that asks or is looked for, or of a whole message that nobody could sort yet. */
-export type PickRequest = { request: string; groupId: string };
-export type PickAnswer = { status: "done" } | /** Pomade has no such top-level group. */ { status: "missing" } | { status: "refused"; reason: string };
+/**
+ * `request`: the id of a request, or of a whole message that nobody could sort yet. One that a group has is called back from it first.
+ * `stopWork` is as in `CallBackRequest`.
+ */
+export type PickRequest = { request: string; groupId: string; stopWork?: boolean };
+/** `left`: what calling it back could not undo. */
+export type PickAnswer = { status: "done"; left?: string[] } | StopsWork | /** Pomade has no such top-level group. */ { status: "missing" } | { status: "refused"; reason: string };
+
+/** Nothing was done: these tasks were begun for the request and would be closed, their changes kept. Asked again with `stopWork: true` it goes on. */
+export type StopsWork = { status: "asks"; tasks: { id: string; key: string; title: string }[] };
+export type CallBackRequest = { request: string; /** The Owner knows that its tasks are closed. */ stopWork?: boolean };
+/** `calling-back`: it is, but the group is not done with it yet; `callingBack` goes from its line then, and `left` is there. */
+export type CallBackAnswer = { status: "called-back"; left: string[] } | { status: "calling-back" } | StopsWork | { status: "refused"; reason: string };

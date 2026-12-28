@@ -1,8 +1,18 @@
 import { prepareComposerTurn, WHOLE_FILE_CHARS } from "@core/composerTurn";
 import type { Core } from "@core/index";
+import { crewOf, isLead } from "@core/orchestrator/chain";
+import { deliverableOf } from "@core/orchestrator/workShape";
 import { prepared } from "@core/storage/statements";
+import type { TaskRecord } from "@core/storage/taskRecords";
 import { startedBy } from "@core/tasks/taskOrigin";
-import type { EnginePassed, EngineRequest, EngineTask } from "../../../src/engine/contract";
+import { TaskService } from "@core/tasks/taskService";
+import { isFolderWork } from "@shared/routingPolicy";
+import type {
+  EngineCalledBackTask,
+  EnginePassed,
+  EngineRequest,
+  EngineTask,
+} from "../../../src/engine/contract";
 
 type Row = {
   id: string;
@@ -19,7 +29,11 @@ export function passedMessages(
     tasks,
     captainPlaces,
     recordDatabase,
-  }: Pick<Core["services"], "firstmate" | "tasks" | "captainPlaces" | "recordDatabase">,
+    supervisor,
+  }: Pick<
+    Core["services"],
+    "firstmate" | "tasks" | "captainPlaces" | "recordDatabase" | "supervisor"
+  >,
   say: (words: string) => void,
 ): EnginePassed {
   const has = (id: string) => tasks.capture.getAsk(id) !== undefined;
@@ -38,7 +52,69 @@ export function passedMessages(
       return data.tie === true ? [] : [{ ...task, key: key || task.id, began: startedBy({ data }) }];
     });
 
+  /** Something of it is on the main branch. A merge that leaves its task open writes no event of its own, but its change has a receipt. */
+  const isLanded = ({ id, shape, delivery, closedReason }: TaskRecord): boolean =>
+    shape?.lead_end?.merged !== undefined ||
+    ["landed", "merged", "released"].includes(closedReason ?? "") ||
+    delivery?.ci === "merged" ||
+    delivery?.landedMode !== undefined ||
+    (delivery?.mergeReviews ?? []).some(({ receipt }) => receipt !== undefined) ||
+    tasks.changesFor(id).some(({ receipt }) => receipt?.outcome === "merged") ||
+    tasks.timeline(id).some(({ kind }) => kind === "landed" || kind === "merged");
+  const isMerging = ({ id, pendingSettle, delivery }: TaskRecord): boolean =>
+    ["merge-pr", "land"].includes(supervisor.settling.locks.holder(id) ?? "") ||
+    Boolean(pendingSettle) ||
+    delivery?.mergeAuthorization?.status === "standing";
+  /** Whether another message of the captain's, not taken back, is about it too. */
+  const isShared = (taskId: string, askId: string): boolean =>
+    tasks
+      .timeline(taskId)
+      .some(
+        ({ kind, ref, data }) =>
+          kind === "ask" &&
+          ref !== null &&
+          ref !== askId &&
+          data?.tie !== true &&
+          tasks.capture.getAsk(ref)?.takenBackAt === undefined,
+      );
+
+  const whatOf = (askId: string, record: TaskRecord, began: boolean): EngineCalledBackTask["is"] => {
+    const isClosed = TaskService.isClosed(record);
+    const ask = tasks.capture.getAsk(askId);
+    // One from the backlog that the message only started is not its own.
+    if (!began || !ask || record.createdAt < ask.at) return isClosed ? "over" : "before";
+    if (isLanded(record)) return "landed";
+    if (isClosed) return record.status === "done" ? "finished" : "over";
+    if (isShared(record.id, askId)) return "shared";
+    // Its crew closes with a lead, and one of them may be writing to its branch.
+    if ([record, ...(isLead(record) ? crewOf(tasks, record.id) : [])].some(isMerging)) return "merging";
+    if (
+      isFolderWork(record.shape?.in_place) &&
+      record.startedAt != null &&
+      deliverableOf(record) !== "answer"
+    )
+      return "in-folder";
+    return "stops";
+  };
+  const calledBack = (askId: string): EngineCalledBackTask[] =>
+    workOf(askId).flatMap(({ id, key, title, began }) => {
+      const record = tasks.get(id);
+      return record ? [{ id, key, title, is: whatOf(askId, record, began) }] : [];
+    });
+
   return {
+    callBack: (id) =>
+      has(id) ? firstmate.callBackMessage(id) : Promise.resolve("cancelled" as const),
+    calledBack,
+    async stopWork(askId) {
+      const stopping: Promise<void>[] = [];
+      for (const { id } of calledBack(askId)) {
+        // Read again at the very moment: a discard of a closed task can remove what it could not save.
+        const now = calledBack(askId).find((task) => task.id === id);
+        if (now?.is === "stops") stopping.push(supervisor.settling.settle.requestDiscard(id));
+      }
+      await Promise.all(stopping);
+    },
     take: ({ id, text }) =>
       new Promise<void>((resolve, reject) => {
         if (has(id)) return resolve();
@@ -60,14 +136,9 @@ export function passedMessages(
       const ask = tasks.capture.getAsk(id);
       if (!ask) return undefined;
       const unended = firstmate.unendedMessages().find((message) => message.ask.id === id);
-      const state =
-        ask.turnState === "open"
-          ? unended?.waits
-            ? "waiting"
-            : "heard"
-          : ask.turnState === "failed"
-            ? "failed"
-            : "ended";
+      const isOpen = ask.turnState === "open" || firstmate.holdsCalledBack(id);
+      const ended = ask.turnState === "failed" ? "failed" : "ended";
+      const state = !isOpen ? ended : unended?.waits ? "waiting" : "heard";
       return { state, tasks: workOf(id) };
     },
   };

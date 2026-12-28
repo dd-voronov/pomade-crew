@@ -1,0 +1,11 @@
+# H134 — A passed-on message called back from outside the conversation
+
+**What:** the host may call back a message it brought the first mate (`EngineSessions.mate.callBack`), however far it has got. One the first mate has not read is taken out of the queue. One it has read is taken back as the captain's own "take back" does it, with three differences. It works for a message that was read turns ago. While a turn runs, the words wait for its end and are not written into it. And they say that the app itself stops and closes the tasks that came only from this message, so the first mate undoes the rest and leaves every task as it is. No work can be started for such a message from the moment the host's `passedRequests.state` says `called-back`, and `send_back_request` is refused for it.
+
+`mate.calledBack` says of each task the message is about what calling back makes of it, read from the record at that moment. `stops`: it began for this message, serves no other and has nothing on the main branch. All others stay: one that was there before, one that another message is about too, one with a merge behind it or under way, one that works in the project's own folder, and one that is finished. A merge that leaves its task open writes no event of its own, so the merge is asked for in the delivery, the change's receipt, the reviews and a lead's end as well as in the events. A team lead counts with its crew. `mate.stopWork` closes those that stop with the discard behind the captain's own press, which keeps the changes; each is read again right before, so no closed task is discarded a second time, which would remove a kept copy.
+
+**Why:** in Crew the captain takes a request back from the workspace's First Mate, above the groups' first mates, or sends it to another group. A model must not be the one that decides which work ends, and the work that ends must be able to come back.
+
+**Infinitary's files it changes:** in `src/core/orchestrator/`: `captainWakes.ts`, `firstmateAgent.ts` and `takeBack.ts`. Of `H132`: `orchestrator/passedRequests.ts` and `crewHost/passed.ts`; of Crew's: `crewHost/entry.ts`.
+
+**Its test:** `src/crewHost/callBack.test.ts`; Crew's `src/backend/firstMate/callBack.test.ts`; and the round trip `passed-on`.

@@ -2,7 +2,7 @@
 
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
-import { ABOUT_MAX, type AboutAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type SendAnswer } from "../../firstMate/api.ts";
+import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type SendAnswer } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { pickIn } from "../../tasks/models.ts";
 import { closedToOthers } from "../closedToOthers.ts";
@@ -20,7 +20,7 @@ export type FirstMateMethodsOptions = {
   host: () => HostClient | undefined;
   list: () => ReturnType<HostClient["project"]["list"]>;
   read: () => Promise<FirstMateAnswer>;
-  mate: Pick<WorkspaceMate, "send" | "pick">;
+  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack">;
   abouts: Abouts;
   documents: MateDocuments;
   choices: Pick<MateChoices, "read" | "set">;
@@ -39,6 +39,10 @@ export type FirstMateMethods = {
 function documentIn(params: Params): MateDocument {
   const name = neededText(params, "name");
   return MATE_DOCUMENTS.find((each) => each === name) ?? invalid(`name is none of ${MATE_DOCUMENTS.join(", ")}.`);
+}
+
+function stopsWork({ stopWork = false }: Params): boolean {
+  return typeof stopWork === "boolean" ? stopWork : invalid("stopWork is not true or false.");
 }
 
 export function firstMateMethods({ host, list, read, mate, abouts, documents, choices, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
@@ -77,7 +81,11 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
           const params = paramsOf(raw);
           const [request, groupId] = [neededText(params, "request"), neededText(params, "groupId")];
           const group = groupList(await list()).groups.find(({ id }) => id === groupId);
-          return asJson(group ? mate.pick(request, { id: group.id, name: group.name }) : ({ status: "missing" } satisfies PickAnswer));
+          return asJson(group ? await mate.pick(request, { id: group.id, name: group.name }, stopsWork(params)) : ({ status: "missing" } satisfies PickAnswer));
+        },
+        [FIRST_MATE_METHODS.callBack]: async (raw) => {
+          const params = paramsOf(raw);
+          return asJson((await mate.callBack(neededText(params, "request"), stopsWork(params))) satisfies CallBackAnswer);
         },
         [FIRST_MATE_METHODS.about]: async (raw) => {
           const what = await named(paramsOf(raw));

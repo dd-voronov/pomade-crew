@@ -61,8 +61,14 @@ test("shows the context, each part under its source, the tools and the files, an
 
   await inside.getByRole("region", { name: "Tools" }).getByRole("button", { name: /emit_card/ }).click();
   await expect(inside.getByRole("region", { name: "Tools" })).toContainText("Puts up a card for the captain.");
-  await inside.getByRole("region", { name: "Files" }).getByRole("button", { name: "QuizLab/src/settings/SettingsPage.tsx" }).scrollIntoViewIfNeeded();
+  const files = inside.getByRole("region", { name: "Files" });
+  await files.getByRole("button", { name: "QuizLab/src/settings/theme.ts" }).scrollIntoViewIfNeeded();
+  // Two digits of an estimate; what a fold took out counts nothing.
+  await expect(files.getByText(/ · .*(tokens|context|yet)$/)).toHaveText([/^3 times, 1 taken out · .+ · about 12,000 tokens$/, /^\S.* · about 1,900 tokens$/, /^\S.* · size not told yet$/, /^2 times · .+ · taken out of the context$/]);
   await shoot(inside, info, "wide-end");
+  stage.fake.setTheme("dark");
+  await expect(stage.screen.locator("html")).toHaveAttribute("data-theme", "dark");
+  await shoot(inside, info, "wide-end-dark");
 
   await inside.press("Escape");
   await expect(inside).toHaveCount(0);
@@ -116,7 +122,11 @@ test("stands in 374 px: long lines, a very long part, a wide table", async ({ op
   await inside.getByText("The last line.").scrollIntoViewIfNeeded();
   await inside.getByRole("region", { name: "Tools" }).scrollIntoViewIfNeeded();
   await shoot(inside, info, "narrow-tools");
-  await inside.getByRole("region", { name: "Files" }).scrollIntoViewIfNeeded();
+  const read = inside.getByRole("region", { name: "Files" });
+  await read.scrollIntoViewIfNeeded();
+  // A file's name has the width to itself, its size stands under it.
+  const [name, size] = await Promise.all([read.getByRole("button", { name: /SettingsPage/ }).boundingBox(), read.getByText(/about 12,000 tokens/).boundingBox()]);
+  expect(size?.y).toBeGreaterThanOrEqual((name?.y ?? 0) + (name?.height ?? Infinity));
   await shoot(inside, info, "narrow-files");
   app.host.close();
 });

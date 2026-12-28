@@ -468,8 +468,12 @@ export type EngineContextUsage = {
   attachments: { name: string; tokens: number }[];
 };
 
-/** A file the agent read with its reading tool. `at`: when last, in ms. */
-export type EngineRead = { path: string; times: number; at: number };
+/**
+ * A file the agent read with its reading tool. `at`: when last, in ms. `tokens`: about how much of the context it takes
+ * now, all its readings together; null while nothing tells it. `out`: readings that a fold, or Claude Code alone, has taken
+ * out of the context since; they are not in `tokens`.
+ */
+export type EngineRead = { path: string; times: number; at: number; tokens: number | null; out: number };
 
 /** What one session of an agent's was given, and what it holds. */
 export type EngineInside = {

@@ -76,11 +76,55 @@ describe("what is inside an agent's session", () => {
       usage: { ...USAGE, live: true },
       full: { tokens: 43210, at: at(4) },
       reads: [
-        { path: "/copy/a.ts", times: 2, at: at(4) },
-        { path: "/copy/b.ts", times: 1, at: at(2) },
+        { path: "/copy/a.ts", times: 2, at: at(4), out: 0 },
+        { path: "/copy/b.ts", times: 1, at: at(2), out: 0 },
       ],
     });
     expect(contextUsageOf).toHaveBeenCalledWith("t-1");
+  });
+
+  it("says of each file how much of the context it takes now: every reading that is still there, once", async () => {
+    const { of, crewFile } = world();
+    const text = (lines: number) => "1\tconst quiz = open(\"red\", 12);\n".repeat(lines);
+    const took = (tokens: number) => ({ input_tokens: tokens, output_tokens: 100 });
+    const read = (id: string, name: string) => call(id, "Read", { file_path: `/copy/${name}` });
+    const system = (minute: number, more: object) => `${JSON.stringify({ uuid: `s-${minute}`, sessionId: CREW, timestamp: new Date(at(minute)).toISOString(), ...more })}\n`;
+    const before =
+      line(CREW, 1, "user", "Do it") +
+      line(CREW, 2, "assistant", [read("a", "a.ts"), read("b", "b.ts"), read("c", "c.ts")], took(10_000)) +
+      line(CREW, 3, "user", [answer("a", text(300)), answer("b", text(100)), answer("c", text(100))]);
+    const after =
+      line(CREW, 4, "assistant", [read("a2", "a.ts")], took(20_100)) +
+      line(CREW, 5, "user", [answer("a2", text(300))]) +
+      // The client wrote it a second time.
+      line(CREW, 6, "user", [answer("a2", text(300))]) +
+      line(CREW, 7, "assistant", "Done", took(26_200));
+    writeFileSync(crewFile, before + after);
+    const sizes = async () => (await of("t-1"))?.reads.map(({ path, times, tokens, out }) => [path, times, tokens, out]);
+    expect(await sizes()).toEqual([
+      ["/copy/a.ts", 2, 12_000, 0],
+      ["/copy/b.ts", 1, 2_000, 0],
+      ["/copy/c.ts", 1, 2_000, 0],
+    ]);
+
+    const fold = system(8, { type: "system", subtype: "compact_boundary", compactMetadata: { preTokens: 26_300, postTokens: 9_000 } });
+    const back = system(9, { type: "attachment", attachment: { type: "file", filename: "/copy/b.ts", content: { type: "text", file: { filePath: "/copy/b.ts", content: text(100) } } } });
+    writeFileSync(
+      crewFile,
+      before +
+        after +
+        fold +
+        back +
+        line(CREW, 10, "assistant", [read("a3", "a.ts")], took(9_000)) +
+        line(CREW, 11, "user", [answer("a3", text(300))]) +
+        line(CREW, 12, "assistant", "Done", took(15_100)),
+    );
+    expect(await sizes()).toEqual([
+      ["/copy/a.ts", 3, 6_000, 2],
+      // Claude Code gave it back by itself.
+      ["/copy/b.ts", 1, expect.closeTo(2_000, -3), 0],
+      ["/copy/c.ts", 1, 0, 1],
+    ]);
   });
 
   it("is the last count of one that does not run, and nothing of one that kept nothing", async () => {

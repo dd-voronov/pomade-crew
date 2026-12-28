@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
 import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
@@ -12,6 +13,7 @@ import { FIRSTMATE_SESSION_ID } from "@shared/observe";
 import { userTextOf } from "@shared/servedFrame";
 import { decode } from "@toon-format/toon";
 import type { EngineInside, EngineRead } from "../../../src/engine/contract";
+import { type Held, heldAnswers } from "./heldAnswers";
 
 type Services = Core["services"];
 type Entry = Record<string, unknown>;
@@ -33,14 +35,28 @@ function timeOf(entry: Entry): number {
   return typeof at === "number" && Number.isFinite(at) ? at : 0;
 }
 
+/** The lines a client wrote, as they stand; one cut short is left out. */
+function linesOf(path: string): Entry[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        return line ? [fieldsOf(JSON.parse(line))] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
 /** The files an agent read with its reading tool, the first read first; one it was refused is none. */
 export function filesRead(
   entries: readonly Entry[],
+  { answers, given }: ReturnType<typeof heldAnswers>,
   cwd: string,
   folderOf: (project: string) => string | undefined,
 ): EngineRead[] {
   const asked = new Map<string, { at: number; path?: string }>();
-  const read = new Map<string, EngineRead>();
+  const read = new Map<string, { at: number; readings: Map<string, Held | undefined> }>();
   for (const entry of entries) {
     const message = fieldsOf(entry.message);
     if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -65,9 +81,24 @@ export function filesRead(
     if (found === undefined) continue;
     const path = isAbsolute(found) ? found : join(cwd, found);
     const before = read.get(path);
-    read.set(path, { path, times: (before?.times ?? 0) + 1, at: call.at || (before?.at ?? 0) });
+    // The client may write one answer twice.
+    const readings = before?.readings ?? new Map<string, Held | undefined>();
+    readings.set(message.toolCallId, answers.get(message.toolCallId));
+    read.set(path, { at: call.at || (before?.at ?? 0), readings });
   }
-  return [...read.values()];
+  return [...read].map(([path, { at, readings }]) => {
+    const copies = given.filter((each) => each.path === path && !each.out);
+    const held = [...[...readings.values()].filter((each) => !each?.out), ...copies];
+    const sizes = held.map((each) => each?.tokens ?? null);
+    return {
+      path,
+      times: readings.size,
+      at,
+      tokens: sizes.includes(null) ? null : Math.round(sizes.reduce<number>((sum, each) => sum + (each ?? 0), 0)),
+      // A copy the client gave back stands for a reading that is gone.
+      out: Math.max(0, readings.size - held.length),
+    };
+  });
 }
 
 function answered(
@@ -151,8 +182,10 @@ export function insideSessions({
       const client = kindOf(lines, "client").at(-1);
       const kept = kindOf(lines, "usage").at(-1);
       let entries: readonly Entry[] = [];
+      let held = heldAnswers([]);
       try {
         entries = readSession(files.transcript).entries as readonly Entry[];
+        held = heldAnswers(linesOf(files.transcript));
       } catch {
         // It has said nothing yet.
       }
@@ -177,7 +210,7 @@ export function insideSessions({
             ? { at: kept.at, live: false, ...kept.usage }
             : null,
         full: lastFull(entries),
-        reads: filesRead(entries, cwd, folderOf),
+        reads: filesRead(entries, held, cwd, folderOf),
       };
     },
   };

@@ -197,8 +197,10 @@ export function insideOf(): Inside & { context: NonNullable<Inside["context"]>; 
       skills: ["dataviz", "claude-api"],
     },
     files: [
-      { path: "Apps/Crew/data/settings/SettingsPage.tsx", projectId: "__workspace__", shown: "QuizLab/src/settings/SettingsPage.tsx", gone: false, times: 3, at },
-      { path: "Projects/QuizLab/docs/old-plan.md", projectId: "quizlab", shown: "Projects/QuizLab/docs/old-plan.md", gone: true, times: 1, at },
+      { path: "Apps/Crew/data/settings/SettingsPage.tsx", projectId: "__workspace__", shown: "QuizLab/src/settings/SettingsPage.tsx", gone: false, times: 3, at, tokens: 12_345, out: 1 },
+      { path: "Projects/QuizLab/docs/old-plan.md", projectId: "quizlab", shown: "Projects/QuizLab/docs/old-plan.md", gone: true, times: 1, at, tokens: 1938, out: 0 },
+      { path: "Projects/QuizLab/docs/plan.pdf", projectId: "quizlab", shown: "Projects/QuizLab/docs/plan.pdf", gone: false, times: 1, at, tokens: null, out: 0 },
+      { path: "Apps/Crew/data/settings/theme.ts", projectId: "__workspace__", shown: "QuizLab/src/settings/theme.ts", gone: false, times: 2, at, tokens: 0, out: 2 },
     ],
   };
 }

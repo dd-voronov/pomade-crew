@@ -437,6 +437,12 @@ the instructions with the source of each part, the tools and the files read. The
   counts by some twenty requests for an answer of one token. A count without instructions is none. Without a client the last count
   stands, with its time. What the `Read` tool
   answered counts as files, and is taken off the messages.
+- **A file's size is an estimate**, for Claude Code counts what its `Read` tool answered in one sum, and too low
+  (`engine/src/crewHost/heldAnswers.ts`, patch `H83`). What a request took in, less what the one before it took in and wrote, is
+  what came in between; the answers, messages and notes of that turn, with the tools that came after the first call, share it by how many tokens their text looks like, and a PDF
+  takes what is left. Where no two requests tell it, the session's usual measure does. A reading that a fold (`compact_boundary`)
+  or a `content-replacement` took out counts nothing; a file Claude Code gives back after a fold counts. What it clears
+  without a line in its transcript can't be seen, and a file read through the shell is not listed: a command doesn't tell for certain what it read.
 - **What Claude Code keeps to itself** is named: its instructions for coding, with their size and the opening's together, since it gives
   no other; its notes in messages, each with its size; its own tools and skills.
 - A file is held against what stands in it now, as Crew would give it; `GROUP.md` with its cut.

@@ -18,6 +18,8 @@ type Known = Extract<InsideAnswer, { status: "ok" }>;
 type Folds = { open: ReadonlySet<string>; toggle: (id: string) => void };
 
 const count = (tokens: number): string => tokens.toLocaleString("en-US");
+/** Two digits: an estimate says no more. */
+const about = (tokens: number): string => `about ${count(Number(tokens.toPrecision(2)))} tokens`;
 const sizeOf = (parts: readonly InsidePart[]): number => parts.reduce((sum, { text }) => sum + text.length, 0);
 const When = ({ at }: { at: number }): ReactElement => <time title={fullTime(at)}>{shortTime(at, Date.now())}</time>;
 
@@ -400,8 +402,8 @@ function Files({ files, onOpenFile }: { files: Known["files"]; onOpenFile: (file
           )}
           {file.gone && <span className={styles.badge}>not there now</span>}
           <span className={styles.number}>
-            {file.times > 1 && `${count(file.times)} times · `}
-            <When at={file.at} />
+            {file.times > 1 && `${count(file.times)} times${file.out > 0 && file.out < file.times ? `, ${count(file.out)} taken out` : ""} · `}
+            <When at={file.at} /> · {file.out === file.times ? "taken out of the context" : file.tokens === null ? "size not told yet" : about(file.tokens)}
           </span>
         </div>
       ))}

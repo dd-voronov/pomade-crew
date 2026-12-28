@@ -69,6 +69,9 @@ export type InsideContext = {
 /** `words`: what it is for, to the Owner; empty when nobody wrote it. `text`: what the agent reads of it; null when Claude Code keeps it to itself. */
 export type InsideTool = { name: string; words: string; text: string | null; tokens: number | null };
 
+/** `tokens`: about how much it takes now; null while nothing tells it. `out`: how many of its readings are in the context no more. */
+export type InsideRead = InsideFile & { times: number; at: number; tokens: number | null; out: number };
+
 export type InsideAnswer =
   | {
       status: "ok";
@@ -93,8 +96,8 @@ export type InsideAnswer =
         claude: InsideTool[];
         skills: string[];
       };
-      /** Read with the reading tool, the first one first. */
-      files: (InsideFile & { times: number; at: number })[];
+      /** Read with the reading tool, the one that takes the most of the context first. */
+      files: InsideRead[];
     }
   /** No such session, or it has not begun. */
   | { status: "missing" };

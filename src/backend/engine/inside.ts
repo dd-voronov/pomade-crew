@@ -173,6 +173,6 @@ export function insideAnswer(found: EngineInside, options: InsideOptions): Insid
       claude: (client?.tools ?? []).filter((name) => !(tools ?? []).some((each) => each.name === name)).map((name) => ({ name, words: CLAUDE_TOOL_WORDS[name] ?? "", text: null, tokens: null })),
       skills: client?.skills ?? [],
     },
-    files: reads.map(({ path, times, at }) => ({ ...fileOf(path), times, at })),
+    files: reads.map(({ path, ...read }) => ({ ...fileOf(path), ...read })).sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0)),
   };
 }

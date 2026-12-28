@@ -161,11 +161,17 @@ describe("its tools and files", () => {
     const folder = join(workspace, "Apps/Crew/.pomade/worktrees/t-1");
     const inCopy = put("Apps/Crew/.pomade/worktrees/t-1/src/a.ts", "a");
     put("Projects/QuizLab/README.md", "r");
-    const { files } = look({ folder, reads: [inCopy, join(workspace, "Projects/QuizLab/README.md"), "/elsewhere/b.md"].map((path) => ({ path, times: 2, at: 3 })) });
+    const { files } = look({ folder, reads: [inCopy, join(workspace, "Projects/QuizLab/README.md"), "/elsewhere/b.md"].map((path) => ({ path, times: 2, at: 3, tokens: 40, out: 1 })) });
     expect(files).toEqual([
-      { path: "Apps/Crew/.pomade/worktrees/t-1/src/a.ts", projectId: "__workspace__", shown: "QuizLab/src/a.ts", gone: false, times: 2, at: 3 },
-      { path: "Projects/QuizLab/README.md", projectId: "quizlab", shown: "Projects/QuizLab/README.md", gone: false, times: 2, at: 3 },
-      { path: "/elsewhere/b.md", projectId: "__workspace__", shown: "/elsewhere/b.md", gone: true, times: 2, at: 3 },
+      { path: "Apps/Crew/.pomade/worktrees/t-1/src/a.ts", projectId: "__workspace__", shown: "QuizLab/src/a.ts", gone: false, times: 2, at: 3, tokens: 40, out: 1 },
+      { path: "Projects/QuizLab/README.md", projectId: "quizlab", shown: "Projects/QuizLab/README.md", gone: false, times: 2, at: 3, tokens: 40, out: 1 },
+      { path: "/elsewhere/b.md", projectId: "__workspace__", shown: "/elsewhere/b.md", gone: true, times: 2, at: 3, tokens: 40, out: 1 },
     ]);
+  });
+
+  it("puts the file that takes the most of the context first, the others in the order they were read", () => {
+    const read = (path: string, tokens: number | null): EngineInside["reads"][number] => ({ path, times: 1, at: 3, tokens, out: 0 });
+    const { files } = look({ reads: [read("/none.md", 0), read("/small.md", 20), read("/untold.pdf", null), read("/large.md", 3000)] });
+    expect(files.map(({ path }) => path)).toEqual(["/large.md", "/small.md", "/none.md", "/untold.pdf"]);
   });
 });

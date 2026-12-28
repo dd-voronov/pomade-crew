@@ -339,7 +339,8 @@ button.path:hover {
 /* A narrow popup: the size goes under the words. */
 @container session (max-width: 479px) {
   .fold > .row,
-  .still {
+  .still,
+  .file {
     flex-wrap: wrap;
     row-gap: 2px;
   }
@@ -348,7 +349,8 @@ button.path:hover {
     flex-basis: calc(100% - 24px);
   }
 
-  .still > :is(.what, .tool) {
+  .still > :is(.what, .tool),
+  .path {
     flex-basis: 100%;
   }
 

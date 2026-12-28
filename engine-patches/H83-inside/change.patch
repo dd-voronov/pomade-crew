@@ -529,7 +529,7 @@ index ecbf5738519638c45ce82c5371d42bd01f67ab15..e31fbdaa8b2e779b79754c29c538ccd3
  function withheldFields(withheld: "policy" | undefined): { bypassWithheld?: true } {
    return withheld ? { bypassWithheld: true } : {};
 diff --git a/src/core/host.ts b/src/core/host.ts
-index ff40fe8c2436eedf025854d2d5ad32a27a0f3bef..801f9d5c8b4f572bc99b86c9ac3afbf20eaa8073 100644
+index 28c07915dae360890a975e8e1ac55ffe339a1ab3..035285c7b220f662122fa4b2c0555916b8f78d52 100644
 --- a/src/core/host.ts
 +++ b/src/core/host.ts
 @@ -11,6 +11,7 @@ import type { MediaProbe, TypefaceProbe } from "./pi/cardImages";
@@ -540,7 +540,7 @@ index ff40fe8c2436eedf025854d2d5ad32a27a0f3bef..801f9d5c8b4f572bc99b86c9ac3afbf2
  import type { FolderRules } from "./workspace/folderProjects";
  /**
   * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
-@@ -1019,7 +1020,8 @@ export type HostCapabilities = {
+@@ -1025,7 +1026,8 @@ export type HostCapabilities = {
  /**
   * The host's own words for the agents, asked for each time they are served,
   * so what the host reads from a file is never older than the turn. Neither
@@ -550,7 +550,7 @@ index ff40fe8c2436eedf025854d2d5ad32a27a0f3bef..801f9d5c8b4f572bc99b86c9ac3afbf2
   */
  export type HostAgentTexts = {
    /**
-@@ -1028,9 +1030,9 @@ export type HostAgentTexts = {
+@@ -1034,9 +1036,9 @@ export type HostAgentTexts = {
     * words change (`ContextDelivery`); undefined is an empty section. A
     * section of the app's own name is not served.
     */
@@ -719,7 +719,7 @@ index b84f66b55f19eedd89af34627d00e44bf842d442..d40433b772c732b389f2763bf3de3318
          task,
          ids,
 diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
-index 933a6fa532d3980cca63a46f55e0436dbe667095..44d296b8f7c0eddceb93193c18718bc026d2d0e5 100644
+index 468f19b271593eec06d2ae5970ce95c61c1fcee1..419040081d7e8d7b6c787bfade67b1d7282ef81a 100644
 --- a/src/core/orchestrator/firstmateAgent.ts
 +++ b/src/core/orchestrator/firstmateAgent.ts
 @@ -23,6 +23,7 @@ import type { CaptainInputPlace } from "../devices/captainPlaces";
@@ -744,7 +744,7 @@ index 933a6fa532d3980cca63a46f55e0436dbe667095..44d296b8f7c0eddceb93193c18718bc0
      );
      this.sourceRead = new SourceFactsRead(options.selfSourceFactsAsync, options.selfSourceStamp);
      this.seat = new FirstmateSeat(options, {
-@@ -1125,6 +1129,11 @@ export class FirstmateAgent {
+@@ -1146,6 +1150,11 @@ export class FirstmateAgent {
      return this.seat.sessionFile();
    }
  
@@ -1593,12 +1593,551 @@ index fcad4fdb8b52bc7add5ac39896e31ceecb3e50af..562b1eceb0cb55a565404c8899d6f546
        ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
        mate: {
          present: () => own.run(() => sessions.mate.present()),
+diff --git a/src/crewHost/heldAnswers.fixtures.ts b/src/crewHost/heldAnswers.fixtures.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..edda2a5431d8bfa9aa4ec9cefd23cf4149e5b2a2
+--- /dev/null
++++ b/src/crewHost/heldAnswers.fixtures.ts
+@@ -0,0 +1,39 @@
++/**
++ * Five made-up files as a reading tool answers them. `tokens`: what a public
++ * tokenizer (o200k_base) counts in `text`, taken down once.
++ */
++const numbered = (lines: string[]): string => lines.map((line, at) => `${at + 1}\t${line}`).join("\n");
++const times = (count: number, lines: (at: number) => string[]): string =>
++  numbered(Array.from({ length: count }, (_, at) => lines(at + 1)).flat());
++
++export const FILES = {
++  code: {
++    tokens: 2640,
++    text: times(40, (at) => [
++      `export function scoreOf${at}(answers: readonly Answer[], quiz: Quiz): number {`,
++      `  const right = answers.filter(({ id, value }) => quiz.key.get(id) === value);`,
++      `  return Math.round((right.length / Math.max(1, quiz.questions.length)) * ${at * 10});`,
++      "}",
++      "",
++    ]),
++  },
++  prose: {
++    tokens: 2320,
++    text: times(40, (at) => [
++      `Lesson ${at}. A quiz begins when the teacher opens it, and everyone in the class sees the first question at the same moment. Nobody can go back to a question once the next one is shown, so the teacher waits until most of the answers have come in.`,
++      "",
++    ]),
++  },
++  data: {
++    tokens: 2280,
++    text: times(60, (at) => ["  {", `    "id": "question-${at}",`, `    "points": ${at * 5},`, `    "choices": ["red", "green", "blue"]`, "  },"]),
++  },
++  styles: {
++    tokens: 1680,
++    text: times(40, (at) => [`.answer-${at} {`, "  display: flex;", `  padding: ${at}px var(--space-2);`, "  border: 1px solid var(--border);", "}", ""]),
++  },
++  russian: {
++    tokens: 1400,
++    text: times(40, (at) => [`Урок ${at}. Учитель открывает викторину, и весь класс видит первый вопрос одновременно. Вернуться к прошлому вопросу нельзя.`, ""]),
++  },
++};
+diff --git a/src/crewHost/heldAnswers.test.ts b/src/crewHost/heldAnswers.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b9fdef7203c362f1d546f0e4ff927a48e832b17
+--- /dev/null
++++ b/src/crewHost/heldAnswers.test.ts
+@@ -0,0 +1,219 @@
++import { describe, expect, it } from "vitest";
++import { type Held, heldAnswers, pictureTokens, weightOf } from "./heldAnswers";
++import { FILES } from "./heldAnswers.fixtures";
++
++type Name = keyof typeof FILES;
++type Entry = Record<string, unknown>;
++
++/** A made-up record of a session, whose requests count what is in its context as a provider does. */
++class Session {
++  readonly lines: Entry[] = [];
++  /** What the next request takes in, by the true count. */
++  private context = 20_000;
++  private said = 0;
++  model = "claude-opus-5-5";
++
++  private add(line: Entry): this {
++    this.lines.push({ uuid: `u-${this.lines.length}`, ...line });
++    return this;
++  }
++  get lastUuid(): unknown {
++    return this.lines.at(-1)?.uuid;
++  }
++
++  /** A request, and its answer of 300 tokens, written as one line for each call. */
++  asks(...ids: string[]): this {
++    const id = `m-${++this.said}`;
++    const usage = { input_tokens: 5, cache_read_input_tokens: this.context - 1005, cache_creation_input_tokens: 1000 };
++    this.context += 300;
++    const calls = ids.map((each) => ({ type: "tool_use", id: each, name: "Read", input: {} }));
++    for (const [at, block] of [{ type: "text", text: "I look." }, ...calls].entries())
++      this.add({ type: "assistant", message: { id, model: this.model, role: "assistant", content: [block], usage: { ...usage, output_tokens: at === ids.length ? 300 : 3 } } });
++    return this;
++  }
++  result(id: string, content: unknown, tokens: number): this {
++    this.context += tokens;
++    return this.add({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] } });
++  }
++  /** The model of today counts more tokens than the tokenizer of the fixtures. */
++  file(id: string, name: Name): this {
++    return this.result(id, FILES[name].text, FILES[name].tokens * 1.3);
++  }
++  line(entry: Entry, tokens = 0): this {
++    this.context += tokens;
++    return this.add(entry);
++  }
++  fold(compactMetadata: Entry = {}): this {
++    this.context = 24_000;
++    this.add({ type: "system", subtype: "compact_boundary", compactMetadata: { preTokens: 90_000, postTokens: 24_000, ...compactMetadata } });
++    return this.add({ type: "user", isCompactSummary: true, message: { role: "user", content: "It read some files." } });
++  }
++  held(id: string): Held | undefined {
++    return heldAnswers(this.lines).answers.get(id);
++  }
++}
++const truth = (name: Name): number => FILES[name].tokens * 1.3;
++const offBy = (held: Held | undefined, tokens: number): number => Math.abs((held?.tokens ?? Number.NaN) / tokens - 1);
++const PNG = (width: number, height: number): string => {
++  const data = Buffer.alloc(24);
++  data.writeUInt32BE(0x89504e47, 0);
++  data.writeUInt32BE(width, 16);
++  data.writeUInt32BE(height, 20);
++  return data.toString("base64");
++};
++const picture = (data: string) => [{ type: "image", source: { type: "base64", media_type: "image/png", data } }];
++
++describe("how much of the context an answer takes", () => {
++  it("is what came in between two requests, when it came alone", () => {
++    const session = new Session().asks("a").file("a", "code").asks("b").file("b", "prose").asks();
++    expect(session.held("a")?.tokens).toBeCloseTo(truth("code"));
++    expect(session.held("b")?.tokens).toBeCloseTo(truth("prose"));
++  });
++
++  it("shares what came in one turn, code beside prose and data, none off by a quarter", () => {
++    const names = Object.keys(FILES) as Name[];
++    const session = new Session().asks(...names);
++    for (const name of names) session.file(name, name);
++    session.asks();
++    for (const name of names) expect(offBy(session.held(name), truth(name)), name).toBeLessThan(0.25);
++    const sum = names.reduce((all, name) => all + (session.held(name)?.tokens ?? 0), 0);
++    expect(sum).toBeCloseTo(names.reduce((all, name) => all + truth(name), 0));
++  });
++
++  it("leaves to other answers, messages and the client's own notes what is theirs", () => {
++    const session = new Session()
++      .asks("a", "shell")
++      .file("a", "code")
++      .file("shell", "data")
++      .line({ type: "attachment", attachment: { type: "nested_memory", path: "/copy/CLAUDE.md", content: { content: FILES.prose.text } } }, truth("prose"))
++      .line({ type: "user", message: { role: "user", content: FILES.styles.text } }, truth("styles"))
++      .asks();
++    expect(offBy(session.held("a"), truth("code"))).toBeLessThan(0.25);
++  });
++
++  it("leaves to the tools that came after the first call what is theirs, and nothing to the client's record of the prompt", () => {
++    const tools = Array.from({ length: 12 }, (_, at) => ({
++      name: `mcp__quiz__change_${at}`,
++      listing: "0123456789abcdef",
++      definition: {
++        name: `mcp__quiz__change_${at}`,
++        description: "Changes one question of a quiz that is open, or puts a new one after it. The class sees the change at once.",
++        input_schema: { type: "object", properties: { quiz: { type: "string" }, place: { type: "number", description: "Where the question stands, from 1." } }, required: ["quiz"] },
++      },
++    }));
++    const names = tools.map(({ name }) => name);
++    const lessons = FILES.prose.text.slice(0, 5000);
++    // Counted apart with the tokenizer of the fixtures, as the agent gets them.
++    const counted = { tools: 1067, lessons: 1159 };
++    const delta = { type: "deferred_tools_delta", addedNames: names, surfacedNames: names, addedLines: names, removedNames: [], surfacedDefinitions: tools };
++    const session = new Session()
++      .asks("a", "b")
++      .file("a", "code")
++      .file("b", "russian")
++      .line({ type: "attachment", attachment: { type: "prompt_snapshot", systemPrompt: [FILES.prose.text], tools: [{ name: "Read", schema: { content: FILES.data.text } }] } })
++      .line({ type: "attachment", attachment: delta }, counted.tools * 1.3)
++      .line({ type: "attachment", attachment: { type: "mcp_instructions_delta", addedNames: ["quiz"], addedBlocks: [lessons], removedNames: [] } }, counted.lessons * 1.3)
++      .line({ type: "attachment", attachment: { type: "budget_usd", used: 0.01, total: 1, remaining: 0.99 } }, 25)
++      .asks();
++    for (const [id, name] of [["a", "code"], ["b", "russian"]] as const)
++      expect(offBy(session.held(id), truth(name)), id).toBeLessThan(0.15);
++  });
++
++  it("goes by the session's own measure where no request tells: the last answers, another model, words nobody wrote down", () => {
++    const session = new Session().asks("a").file("a", "code").asks("b").file("b", "data").asks("c").file("c", "styles");
++    session.model = "claude-haiku-4-5";
++    session.asks("d").file("d", "prose").line({ type: "progress" }, 40_000).asks("e").file("e", "code");
++    for (const [id, name] of [["c", "styles"], ["d", "prose"], ["e", "code"]] as const)
++      expect(offBy(session.held(id), truth(name)), id).toBeLessThan(0.25);
++  });
++
++  it("counts an answer the client wrote twice once", () => {
++    const session = new Session().asks("a", "b").file("a", "code");
++    session.line({ ...session.lines.at(-1), uuid: "again" }).file("b", "code").asks();
++    expect(session.held("a")?.tokens).toBeCloseTo(truth("code"));
++    expect(session.held("b")?.tokens).toBeCloseTo(truth("code"));
++  });
++
++  it("leaves out a helper's own calls", () => {
++    const session = new Session().asks("a").file("a", "code");
++    session.line({ type: "user", isSidechain: true, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "x", content: FILES.prose.text }] } }).asks();
++    expect(session.held("x")).toBeUndefined();
++    expect(session.held("a")?.tokens).toBeCloseTo(truth("code"));
++  });
++});
++
++describe("what left the context", () => {
++  it("is all that stood before a fold, and what came after is measured anew", () => {
++    const session = new Session().asks("a").file("a", "code").asks().fold().asks("b").file("b", "code").asks();
++    expect(session.held("a")?.out).toBe(true);
++    expect(session.held("b")).toMatchObject({ out: false, tokens: expect.closeTo(truth("code")) });
++  });
++
++  it("is not what the fold kept, by name or by its two ends, nor what stands in the record again after it", () => {
++    for (const how of ["names", "ends", "again"]) {
++      const session = new Session().asks("a").file("a", "code").asks("b").file("b", "prose");
++      const uuid = session.lastUuid;
++      const again = session.lines.at(-1);
++      session.asks();
++      if (how === "names") session.fold({ preservedMessages: { anchorUuid: "s", uuids: [uuid] } });
++      else if (how === "ends") session.fold({ preservedSegment: { headUuid: uuid, anchorUuid: "s", tailUuid: session.lastUuid } });
++      else session.fold().line({ ...again, uuid: "again" });
++      session.asks();
++      expect([session.held("a")?.out, session.held("b")?.out], how).toEqual([true, false]);
++      expect(offBy(session.held("b"), truth("prose")), how).toBeLessThan(0.01);
++    }
++  });
++
++  it("is an answer the client put something short in place of, before a request took it in or later", () => {
++    const replaced = (id: string) => ({ type: "content-replacement", replacements: [{ kind: "tool-result", toolUseId: id, replacement: "Saved to a file." }] });
++    const session = new Session().asks("a", "b").file("a", "code").line(replaced("a"), 5 - truth("code")).file("b", "prose").asks("c");
++    session.file("c", "data").line(replaced("b"), 5 - truth("prose")).asks();
++    expect([session.held("a")?.out, session.held("b")?.out, session.held("c")?.out]).toEqual([true, true, false]);
++    expect(offBy(session.held("b"), truth("prose"))).toBeLessThan(0.05);
++    expect(offBy(session.held("c"), truth("data"))).toBeLessThan(0.25);
++  });
++});
++
++describe("files of other kinds", () => {
++  it("a picture takes what came in, alone, and what its size says, beside text or before a request took it in", () => {
++    const session = new Session().asks("a").result("a", picture(PNG(1500, 1000)), 1600).asks("b", "c").file("b", "code");
++    session.result("c", picture(PNG(1500, 1000)), 2000).asks("d").result("d", picture(PNG(750, 100)), 100);
++    expect(session.held("a")?.tokens).toBeCloseTo(1600);
++    expect(offBy(session.held("b"), truth("code"))).toBeLessThan(0.25);
++    expect(offBy(session.held("c"), 2000)).toBeLessThan(0.25);
++    expect(session.held("d")?.tokens).toBe(100);
++  });
++
++  it("a document takes what the text beside it leaves, and nobody knows before a request took it in", () => {
++    const document = { type: "user", isMeta: true, message: { role: "user", content: [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0=" } }] } };
++    const session = new Session().asks("a").file("a", "code").asks("b", "c").result("b", "PDF file read: /copy/b.pdf (2MB)", 12);
++    session.line(document, 30_000);
++    expect(session.held("b")?.tokens).toBeNull();
++    session.file("c", "code").asks();
++    expect(offBy(session.held("b"), 30_000)).toBeLessThan(0.05);
++    expect(offBy(session.held("c"), truth("code"))).toBeLessThan(0.05);
++  });
++
++  it("a file the client gives by itself is told by its path", () => {
++    const session = new Session().asks("a").file("a", "code").asks().fold();
++    const content = FILES.code.text.replace(/^\d+\t/gm, "");
++    session.line({ type: "attachment", attachment: { type: "file", filename: "/copy/a.ts", content: { type: "text", file: { filePath: "/copy/a.ts", content } } } }, truth("code")).asks();
++    const { given } = heldAnswers(session.lines);
++    expect(given).toMatchObject([{ path: "/copy/a.ts", out: false }]);
++    expect(offBy(given[0], truth("code"))).toBeLessThan(0.01);
++  });
++});
++
++it("reads a picture's size from a PNG and a JPEG alone", () => {
++  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xc0, 0, 17, 8, 0x03, 0xe8, 0x05, 0xdc, 3, 0, 0]);
++  expect(pictureTokens(jpeg.toString("base64"))).toBe(2000);
++  expect(pictureTokens(PNG(1500, 1000))).toBe(2000);
++  expect(pictureTokens(PNG(9000, 9000))).toBe(4784);
++  for (const data of ["", "R0lGODlh", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4]).toString("base64"), Buffer.alloc(40, 0xff).fill(0xd8, 1, 2).toString("base64")])
++    expect(pictureTokens(data)).toBeUndefined();
++});
++
++it("weighs code, prose, data and other alphabets alike", () => {
++  const weights = Object.values(FILES).map(({ text, tokens }) => weightOf(text) / tokens);
++  expect(Math.max(...weights) / Math.min(...weights)).toBeLessThan(1.4);
++});
+diff --git a/src/crewHost/heldAnswers.ts b/src/crewHost/heldAnswers.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9a6dfc226bea273bc1f1af76d717fb57f9f6c3e
+--- /dev/null
++++ b/src/crewHost/heldAnswers.ts
+@@ -0,0 +1,263 @@
++/**
++ * How much of an agent's context each answer of a tool takes now, from the
++ * lines the Claude client wrote of the session.
++ *
++ * Nobody counts a single answer. What a request took in, less what the one
++ * before it took in and wrote, is what came in between, by the provider's own
++ * count, and the pieces that came share it by how many tokens their text looks
++ * like. Where two requests say nothing about it (the first after a fold, the
++ * answers no request took in yet, another model), a piece counts as its text
++ * does elsewhere in the session. So every size is an estimate.
++ */
++
++type Entry = Record<string, unknown>;
++
++/** Something that stands in the context by itself. */
++export type Held = {
++  /** Null: nothing tells it yet, as with a document no request took in. */
++  tokens: number | null;
++  /** Taken out of the context since, by a fold or by the client alone. */
++  out: boolean;
++};
++
++/** A piece of what came in between two requests. A document's size can't be told from its data. */
++type Piece = { of?: Holding } & ({ kind: "text"; weight: number } | { kind: "picture"; tokens: number } | { kind: "document" });
++type Holding = Held & { line: unknown };
++type Request = { model: unknown; took: number; wrote: number };
++/** What came between two requests. `mixed`: something else left at the same time. */
++type Gap = { before?: Request; after?: Request; mixed?: true; pieces: Piece[] };
++
++/** Tokens for each unit of `weightOf`, where the session has nothing to learn it from. */
++const USUAL = 1.3;
++/** Past this many times what its text looks like, or under one part in as many, a gap holds something the record does not name. */
++const BELIEVED = 2;
++/** The provider's rule for a picture, and the most one takes. */
++const PIXELS_PER_TOKEN = 750;
++const PICTURE_MOST = 4784;
++/**
++ * Where an attachment of the client's keeps the words it gives. `addedLines`
++ * and `addedBlocks` name tools that came and tell how to use their servers.
++ * Those with none of these, such as the budget, give the agent a few lines.
++ */
++const WORDS = new Set(["content", "text", "prompt", "snippet", "source", "addedLines", "addedBlocks"]);
++/** What describes a tool that came, which the agent gets whole. */
++const DEFINITION = "definition";
++/** The client's note for itself of the prompt as it stands; the agent has that already. */
++const PROMPT_RECORD = "prompt_snapshot";
++
++const fieldsOf = (value: unknown): Entry =>
++  value !== null && typeof value === "object" ? (value as Entry) : {};
++const listOf = (value: unknown): Entry[] => (Array.isArray(value) ? value.map(fieldsOf) : []);
++const numberOf = (value: unknown): number =>
++  typeof value === "number" && Number.isFinite(value) ? value : 0;
++
++/**
++ * How many tokens a text looks like, up to a factor that is the same for code,
++ * prose and data; by length alone code would count for a third less than prose.
++ */
++export function weightOf(text: string): number {
++  let weight = 0;
++  for (const [, word, digits, space, foreign] of text.matchAll(
++    // biome-ignore lint/suspicious/noControlCharactersInRegex: everything outside ASCII
++    /([A-Za-z]+)|(\d+)|(\s+)|([^\x00-\x7f]+)|[^]/g,
++  )) {
++    if (word) weight += Math.ceil(word.length / 6);
++    else if (digits) weight += Math.ceil(digits.length / 3);
++    else if (space) weight += space === " " ? 0 : 1;
++    else if (foreign) weight += foreign.length / 2.5;
++    else weight += 0.75;
++  }
++  return weight;
++}
++
++/** What a picture takes, by its size in pixels; undefined when its data does not say. */
++export function pictureTokens(base64: string): number | undefined {
++  const data = Buffer.from(base64, "base64");
++  const tokens = (width: number, height: number): number =>
++    Math.min(PICTURE_MOST, Math.ceil((width * height) / PIXELS_PER_TOKEN));
++  if (data.length >= 24 && data.readUInt32BE(0) === 0x89504e47)
++    return tokens(data.readUInt32BE(16), data.readUInt32BE(20));
++  if (data.length < 4 || data.readUInt16BE(0) !== 0xffd8) return undefined;
++  // A JPEG names its size in its frame's header, after segments of any length.
++  for (let at = 2; at + 9 <= data.length; at += 2 + data.readUInt16BE(at + 2)) {
++    const mark = data.readUInt16BE(at);
++    if (mark >= 0xffc0 && mark <= 0xffcf && ![0xffc4, 0xffc8, 0xffcc].includes(mark))
++      return tokens(data.readUInt16BE(at + 7), data.readUInt16BE(at + 5));
++    if (mark < 0xff00) return undefined;
++  }
++  return undefined;
++}
++
++const textPiece = (text: string): Piece => ({ kind: "text", weight: weightOf(text) });
++
++function dataPiece(data: unknown): Piece {
++  const tokens = typeof data === "string" ? pictureTokens(data) : undefined;
++  return tokens === undefined ? { kind: "document" } : { kind: "picture", tokens };
++}
++
++/** The pieces of a message's content, or of an answer's. */
++function piecesOf(content: unknown): Piece[] {
++  if (typeof content === "string") return [textPiece(content)];
++  return listOf(content).flatMap((block): Piece[] => {
++    if (block.type === "text" && typeof block.text === "string") return [textPiece(block.text)];
++    if (block.type !== "image" && block.type !== "document") return [];
++    const source = fieldsOf(block.source);
++    return [source.type === "text" ? textPiece(String(source.data)) : dataPiece(source.data)];
++  });
++}
++
++function wordsIn(value: unknown, name = ""): string[] {
++  if (name === DEFINITION) return [JSON.stringify(value)];
++  if (typeof value === "string") return WORDS.has(name) ? [value] : [];
++  if (Array.isArray(value)) return value.flatMap((each) => wordsIn(each, name));
++  return Object.entries(fieldsOf(value)).flatMap(([key, each]) => wordsIn(each, key));
++}
++
++/** The pieces of a file the client gives by itself, which the agent gets with the numbers of its lines. */
++function filePieces(attachment: Entry): Piece[] {
++  const file = fieldsOf(fieldsOf(attachment.content).file);
++  if (typeof file.base64 === "string") return [dataPiece(file.base64)];
++  const words = wordsIn(attachment.content).join("\n");
++  return [textPiece(words.split("\n").map((line, at) => `${at + 1}\t${line}`).join("\n"))];
++}
++
++/** The lines a fold left in the context, by their ids. */
++function keptBy(boundary: Entry, lines: readonly Entry[]): ReadonlySet<unknown> {
++  const fold = fieldsOf(boundary.compactMetadata);
++  const { uuids, allUuids } = fieldsOf(fold.preservedMessages);
++  if (Array.isArray(uuids)) return new Set([...uuids, ...(Array.isArray(allUuids) ? allUuids : [])]);
++  const { headUuid, tailUuid } = fieldsOf(fold.preservedSegment);
++  const place = (uuid: unknown): number =>
++    uuid === undefined ? -1 : lines.findIndex((line) => line.uuid === uuid);
++  const head = place(headUuid);
++  return new Set(head < 0 ? [] : lines.slice(head, place(tailUuid) + 1).map(({ uuid }) => uuid));
++}
++
++/** Gives every piece's tokens to what it is of. */
++function measure(gaps: readonly Gap[]): void {
++  const cameIn = ({ before, after, mixed }: Gap): number | undefined => {
++    if (!before || !after || mixed || before.model !== after.model) return undefined;
++    const tokens = after.took - before.took - before.wrote;
++    return tokens > 0 ? tokens : undefined;
++  };
++  const looksLike = (pieces: readonly Piece[], usual: number): number =>
++    pieces.reduce((sum, each) => {
++      if (each.kind === "document") return sum;
++      return sum + (each.kind === "text" ? each.weight * usual : each.tokens);
++    }, 0);
++  const believed = (times: number): boolean => times <= BELIEVED && times >= 1 / BELIEVED;
++
++  const learned = { tokens: 0, weight: 0 };
++  for (const gap of gaps) {
++    const tokens = cameIn(gap);
++    const weight = looksLike(gap.pieces, 1);
++    if (tokens === undefined || gap.pieces.some(({ kind }) => kind !== "text")) continue;
++    if (!believed(tokens / (weight * USUAL))) continue;
++    learned.tokens += tokens;
++    learned.weight += weight;
++  }
++  const usual = learned.weight > 0 ? learned.tokens / learned.weight : USUAL;
++
++  for (const gap of gaps) {
++    const tokens = cameIn(gap);
++    const known = looksLike(gap.pieces, usual);
++    const documents = gap.pieces.filter(({ kind }) => kind === "document").length;
++    const pictures = gap.pieces.some(({ kind }) => kind === "picture");
++    const times = tokens === undefined || known === 0 || documents > 0 ? 1 : tokens / known;
++    // A picture is made smaller before it is read, by a rule of each model's.
++    const share = pictures || believed(times) ? times : 1;
++    for (const piece of gap.pieces) {
++      const { of } = piece;
++      if (!of || of.tokens === null) continue;
++      if (piece.kind !== "document") of.tokens += looksLike([piece], usual) * share;
++      else of.tokens = tokens === undefined ? null : of.tokens + Math.max(0, tokens - known) / documents;
++    }
++  }
++}
++
++/**
++ * The answers by the id of their call, and the files the client gave by
++ * itself, as it gives some back after a fold. `lines`: the client's own.
++ */
++export function heldAnswers(lines: readonly Entry[]): {
++  answers: ReadonlyMap<string, Held>;
++  given: readonly (Held & { path: string })[];
++} {
++  const answers = new Map<string, Holding>();
++  const given: (Holding & { path: string })[] = [];
++  const requests = new Map<unknown, Request>();
++  const gaps: Gap[] = [];
++  let gap: Gap = { pieces: [] };
++  let last: Holding | undefined;
++  const next = (before?: Request): void => {
++    gaps.push(gap);
++    gap = { ...(before ? { before } : {}), pieces: [] };
++    last = undefined;
++  };
++
++  for (const line of lines) {
++    if (line.isSidechain === true) continue;
++    const message = fieldsOf(line.message);
++    if (line.type === "assistant") {
++      const usage = fieldsOf(message.usage);
++      const took =
++        numberOf(usage.input_tokens) +
++        numberOf(usage.cache_read_input_tokens) +
++        numberOf(usage.cache_creation_input_tokens);
++      if (took === 0 || line.isApiErrorMessage === true) continue;
++      const wrote = numberOf(usage.output_tokens);
++      // One line for each block of a message, answers in between; the last one has the whole count.
++      const known = requests.get(message.id);
++      if (known) Object.assign(known, { took, wrote });
++      else {
++        const request = { model: message.model, took, wrote };
++        requests.set(message.id, request);
++        gap.after = request;
++        next(request);
++      }
++    } else if (line.type === "system" && line.subtype === "compact_boundary") {
++      const kept = keptBy(line, lines);
++      for (const each of [...answers.values(), ...given]) each.out ||= !kept.has(each.line);
++      next();
++    } else if (line.type === "content-replacement" && line.agentId === undefined) {
++      for (const { toolUseId, replacement } of listOf(line.replacements)) {
++        const answer = answers.get(String(toolUseId));
++        if (!answer) continue;
++        answer.out = true;
++        const others = gap.pieces.filter(({ of }) => of !== answer);
++        if (others.length === gap.pieces.length) gap.mixed = true;
++        else gap.pieces = [...others, textPiece(String(replacement))];
++      }
++    } else if (line.type === "attachment") {
++      const attachment = fieldsOf(line.attachment);
++      if (attachment.type === "file" && typeof attachment.filename === "string") {
++        const file = { path: attachment.filename, tokens: 0, out: false, line: line.uuid };
++        given.push(file);
++        gap.pieces.push(...filePieces(attachment).map((piece) => ({ ...piece, of: file })));
++      } else if (attachment.type !== PROMPT_RECORD)
++        gap.pieces.push(textPiece(wordsIn(attachment).join("\n")));
++    } else if (line.type === "user") {
++      const results = listOf(message.content).filter(({ type }) => type === "tool_result");
++      for (const { tool_use_id: id, content } of results) {
++        if (typeof id !== "string") continue;
++        const stands = answers.get(id);
++        if (stands) {
++          // The client wrote it a second time: once more after a fold, it is in the context again.
++          stands.out = false;
++          continue;
++        }
++        const answer: Holding = { tokens: 0, out: false, line: line.uuid };
++        answers.set(id, answer);
++        gap.pieces.push(...piecesOf(content).map((piece) => ({ ...piece, of: answer })));
++        last = answer;
++      }
++      // A document's data, and a page's picture, stand in a line of their own after the answer.
++      const of = line.isMeta === true && results.length === 0 ? last : undefined;
++      for (const piece of piecesOf(message.content))
++        gap.pieces.push(of && piece.kind !== "text" ? { ...piece, of } : piece);
++    }
++  }
++  gaps.push(gap);
++  measure(gaps);
++  return { answers, given };
++}
 diff --git a/src/crewHost/inside.test.ts b/src/crewHost/inside.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9626ec24990b24ed369a39124201f0c072b68ca
+index 0000000000000000000000000000000000000000..2552157004ca3fa106ec5d76ad6ad4b2712f48ac
 --- /dev/null
 +++ b/src/crewHost/inside.test.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,155 @@
 +import { mkdirSync, writeFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { crewmateSessionsDir } from "@core/paths";
@@ -1677,11 +2216,55 @@ index 0000000000000000000000000000000000000000..d9626ec24990b24ed369a39124201f0c
 +      usage: { ...USAGE, live: true },
 +      full: { tokens: 43210, at: at(4) },
 +      reads: [
-+        { path: "/copy/a.ts", times: 2, at: at(4) },
-+        { path: "/copy/b.ts", times: 1, at: at(2) },
++        { path: "/copy/a.ts", times: 2, at: at(4), out: 0 },
++        { path: "/copy/b.ts", times: 1, at: at(2), out: 0 },
 +      ],
 +    });
 +    expect(contextUsageOf).toHaveBeenCalledWith("t-1");
++  });
++
++  it("says of each file how much of the context it takes now: every reading that is still there, once", async () => {
++    const { of, crewFile } = world();
++    const text = (lines: number) => "1\tconst quiz = open(\"red\", 12);\n".repeat(lines);
++    const took = (tokens: number) => ({ input_tokens: tokens, output_tokens: 100 });
++    const read = (id: string, name: string) => call(id, "Read", { file_path: `/copy/${name}` });
++    const system = (minute: number, more: object) => `${JSON.stringify({ uuid: `s-${minute}`, sessionId: CREW, timestamp: new Date(at(minute)).toISOString(), ...more })}\n`;
++    const before =
++      line(CREW, 1, "user", "Do it") +
++      line(CREW, 2, "assistant", [read("a", "a.ts"), read("b", "b.ts"), read("c", "c.ts")], took(10_000)) +
++      line(CREW, 3, "user", [answer("a", text(300)), answer("b", text(100)), answer("c", text(100))]);
++    const after =
++      line(CREW, 4, "assistant", [read("a2", "a.ts")], took(20_100)) +
++      line(CREW, 5, "user", [answer("a2", text(300))]) +
++      // The client wrote it a second time.
++      line(CREW, 6, "user", [answer("a2", text(300))]) +
++      line(CREW, 7, "assistant", "Done", took(26_200));
++    writeFileSync(crewFile, before + after);
++    const sizes = async () => (await of("t-1"))?.reads.map(({ path, times, tokens, out }) => [path, times, tokens, out]);
++    expect(await sizes()).toEqual([
++      ["/copy/a.ts", 2, 12_000, 0],
++      ["/copy/b.ts", 1, 2_000, 0],
++      ["/copy/c.ts", 1, 2_000, 0],
++    ]);
++
++    const fold = system(8, { type: "system", subtype: "compact_boundary", compactMetadata: { preTokens: 26_300, postTokens: 9_000 } });
++    const back = system(9, { type: "attachment", attachment: { type: "file", filename: "/copy/b.ts", content: { type: "text", file: { filePath: "/copy/b.ts", content: text(100) } } } });
++    writeFileSync(
++      crewFile,
++      before +
++        after +
++        fold +
++        back +
++        line(CREW, 10, "assistant", [read("a3", "a.ts")], took(9_000)) +
++        line(CREW, 11, "user", [answer("a3", text(300))]) +
++        line(CREW, 12, "assistant", "Done", took(15_100)),
++    );
++    expect(await sizes()).toEqual([
++      ["/copy/a.ts", 3, 6_000, 2],
++      // Claude Code gave it back by itself.
++      ["/copy/b.ts", 1, expect.closeTo(2_000, -3), 0],
++      ["/copy/c.ts", 1, 0, 1],
++    ]);
 +  });
 +
 +  it("is the last count of one that does not run, and nothing of one that kept nothing", async () => {
@@ -1712,10 +2295,11 @@ index 0000000000000000000000000000000000000000..d9626ec24990b24ed369a39124201f0c
 +});
 diff --git a/src/crewHost/inside.ts b/src/crewHost/inside.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d6b7c76ea
+index 0000000000000000000000000000000000000000..851a572a5f6ad46d6bee24d16dd49dc839d9c77a
 --- /dev/null
 +++ b/src/crewHost/inside.ts
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,217 @@
++import { readFileSync } from "node:fs";
 +import { isAbsolute, join } from "node:path";
 +import { defaultClaudeConfigDir } from "@core/claude/claudeQuota";
 +import { newestClientTranscript, seatSessionFiles } from "@core/claude/claudeTranscript";
@@ -1730,6 +2314,7 @@ index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d
 +import { userTextOf } from "@shared/servedFrame";
 +import { decode } from "@toon-format/toon";
 +import type { EngineInside, EngineRead } from "../../../src/engine/contract";
++import { type Held, heldAnswers } from "./heldAnswers";
 +
 +type Services = Core["services"];
 +type Entry = Record<string, unknown>;
@@ -1751,14 +2336,28 @@ index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d
 +  return typeof at === "number" && Number.isFinite(at) ? at : 0;
 +}
 +
++/** The lines a client wrote, as they stand; one cut short is left out. */
++function linesOf(path: string): Entry[] {
++  return readFileSync(path, "utf8")
++    .split("\n")
++    .flatMap((line) => {
++      try {
++        return line ? [fieldsOf(JSON.parse(line))] : [];
++      } catch {
++        return [];
++      }
++    });
++}
++
 +/** The files an agent read with its reading tool, the first read first; one it was refused is none. */
 +export function filesRead(
 +  entries: readonly Entry[],
++  { answers, given }: ReturnType<typeof heldAnswers>,
 +  cwd: string,
 +  folderOf: (project: string) => string | undefined,
 +): EngineRead[] {
 +  const asked = new Map<string, { at: number; path?: string }>();
-+  const read = new Map<string, EngineRead>();
++  const read = new Map<string, { at: number; readings: Map<string, Held | undefined> }>();
 +  for (const entry of entries) {
 +    const message = fieldsOf(entry.message);
 +    if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -1783,9 +2382,24 @@ index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d
 +    if (found === undefined) continue;
 +    const path = isAbsolute(found) ? found : join(cwd, found);
 +    const before = read.get(path);
-+    read.set(path, { path, times: (before?.times ?? 0) + 1, at: call.at || (before?.at ?? 0) });
++    // The client may write one answer twice.
++    const readings = before?.readings ?? new Map<string, Held | undefined>();
++    readings.set(message.toolCallId, answers.get(message.toolCallId));
++    read.set(path, { at: call.at || (before?.at ?? 0), readings });
 +  }
-+  return [...read.values()];
++  return [...read].map(([path, { at, readings }]) => {
++    const copies = given.filter((each) => each.path === path && !each.out);
++    const held = [...[...readings.values()].filter((each) => !each?.out), ...copies];
++    const sizes = held.map((each) => each?.tokens ?? null);
++    return {
++      path,
++      times: readings.size,
++      at,
++      tokens: sizes.includes(null) ? null : Math.round(sizes.reduce<number>((sum, each) => sum + (each ?? 0), 0)),
++      // A copy the client gave back stands for a reading that is gone.
++      out: Math.max(0, readings.size - held.length),
++    };
++  });
 +}
 +
 +function answered(
@@ -1869,8 +2483,10 @@ index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d
 +      const client = kindOf(lines, "client").at(-1);
 +      const kept = kindOf(lines, "usage").at(-1);
 +      let entries: readonly Entry[] = [];
++      let held = heldAnswers([]);
 +      try {
 +        entries = readSession(files.transcript).entries as readonly Entry[];
++        held = heldAnswers(linesOf(files.transcript));
 +      } catch {
 +        // It has said nothing yet.
 +      }
@@ -1895,7 +2511,7 @@ index 0000000000000000000000000000000000000000..1e740001a074e49b7935e8d46a5a849d
 +            ? { at: kept.at, live: false, ...kept.usage }
 +            : null,
 +        full: lastFull(entries),
-+        reads: filesRead(entries, cwd, folderOf),
++        reads: filesRead(entries, held, cwd, folderOf),
 +      };
 +    },
 +  };

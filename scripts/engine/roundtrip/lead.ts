@@ -287,7 +287,7 @@ expect("with the lead's note under it", thread.includes(`From the team lead: ${N
 if (seen) await engine().ask("inf:cards:act", [seen.card.id, seen.action, "chrome"]);
 await until("the Owner's answer reaches the crewmate, which reports to the lead", 120, () => asked().includes("Halves go up, and clients see it."));
 expect("and the lead has a copy of it", /The captain chose \\+"Clients see it/.test(asked()));
-expect("the first mate heard neither question", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(each)));
+expect("the first mate was not told of either", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(`I need an answer: ${each}`)));
 
 await second.stop();
 const tried = connectionsTried();

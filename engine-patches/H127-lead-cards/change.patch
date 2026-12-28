@@ -11,6 +11,35 @@ index cac507a722a3716a796ba44203671ea280487f6a..d63b0f58edb70c736d3d0165a536c658
    crew: "my_crew",
    tellFirstmate: "tell_first_mate",
  } as const;
+diff --git a/src/core/orchestrator/answerTaskResponse.ts b/src/core/orchestrator/answerTaskResponse.ts
+index 7ce664de36e9283b4fcfb558e5030a68765d822a..aefe6df0e2ae4dc1f2cd406ac5b311feb9fc7d71 100644
+--- a/src/core/orchestrator/answerTaskResponse.ts
++++ b/src/core/orchestrator/answerTaskResponse.ts
+@@ -9,7 +9,10 @@ export function taskResultResponse(
+   record: TaskRecord | undefined,
+   resolved: CardResolved,
+   by: "captain" | "firstmate" | "crewmate" | "host",
++  lead?: TaskRecord,
+ ): boolean {
++  // A team lead closes its crew itself: the answer is its crewmate's to go on with.
++  if (lead) return false;
+   const { how, action } = resolved;
+   // An author's withdrawal or a duplicate flag takes the ask back unanswered.
+   if (withdrawsAsk(how)) return false;
+@@ -43,11 +46,12 @@ export function answerTaskChoice(
+   card: Card,
+   record: TaskRecord | undefined,
+   action: string | undefined,
++  lead?: TaskRecord,
+ ): boolean {
+   return (
+     action !== undefined &&
+     card.actions.some((entry) => entry.id === action) &&
+     record?.shape?.deliverable === "answer" &&
+-    taskResultResponse(card, record, { how: "chose", action }, "captain")
++    taskResultResponse(card, record, { how: "chose", action }, "captain", lead)
+   );
+ }
 diff --git a/src/core/orchestrator/captainHalts.ts b/src/core/orchestrator/captainHalts.ts
 index 50375e54bbdbbfcb5e8c5c8d86a71a4866db9ccc..72e8f08f9c956d9e6b259041fb02b2842489bdad 100644
 --- a/src/core/orchestrator/captainHalts.ts
@@ -48,6 +77,23 @@ index 50375e54bbdbbfcb5e8c5c8d86a71a4866db9ccc..72e8f08f9c956d9e6b259041fb02b284
    /** A turn its client began by itself, such as on the end of a background command. */
    turnBegan(task: TaskRuntime): void {
      const hold = this.core.facts.ownerHold(task.id);
+diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
+index d025c6c2f56dac27e2002ebfe08448f155e2b206..23ecbcba2d5667615b106c1d9c622c82bc75e1c2 100644
+--- a/src/core/orchestrator/cardActions.ts
++++ b/src/core/orchestrator/cardActions.ts
+@@ -1670,7 +1670,11 @@ export class CardActions {
+   ): string | undefined {
+     const tasks = this.core.options.tasks;
+     // An answer task's choice closes it, and the first mate's notice carries the choice.
+-    if (!replying && card.taskId && answerTaskChoice(card, tasks.get(card.taskId), chosen.id))
++    if (
++      !replying &&
++      card.taskId &&
++      answerTaskChoice(card, tasks.get(card.taskId), chosen.id, leadOf(tasks, card.taskId))
++    )
+       return undefined;
+     const asker =
+       card.author === "host" && card.taskId && cardAnswerer(card) === "crewmate"
 diff --git a/src/core/orchestrator/cardRelease.ts b/src/core/orchestrator/cardRelease.ts
 index a5241282234475b4d7e8671109f0ee99b471d2ae..ff0ae8d45d1ce3fdb256de8c4ee058f1022c44b5 100644
 --- a/src/core/orchestrator/cardRelease.ts
@@ -598,6 +644,29 @@ index c4793aa7baaa622461c7696f6675647df5552d07..a6b0e469faf6e1eb07e22b4573ed8411
      this.core.ladder.reconcileIdle(now);
    }
  
+diff --git a/src/core/orchestrator/declaredCloses.ts b/src/core/orchestrator/declaredCloses.ts
+index 54eef0288af60b2af20836a5e134c1bbafc40dec..4d8e3ed10e56b7b2723010a8ca9668349c9c6887 100644
+--- a/src/core/orchestrator/declaredCloses.ts
++++ b/src/core/orchestrator/declaredCloses.ts
+@@ -4,6 +4,7 @@ import type { TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { taskResultResponse } from "./answerTaskResponse";
+ import type { AnswerTaskClosedPayload } from "./captainWakes";
++import { leadOf } from "./chain";
+ import { readerWroteCard } from "./readerData";
+ import type { SettleServiceHost } from "./settleHost";
+ import type { TaskClosing } from "./taskClose";
+@@ -44,7 +45,9 @@ export class DeclaredCloses {
+     carried?: ChoiceCarriedRecord,
+   ): boolean {
+     const record = card.taskId ? this.host.tasks.get(card.taskId) : undefined;
+-    if (!taskResultResponse(card, record, resolved, by) || !record || !card.taskId) return false;
++    if (!record || !card.taskId) return false;
++    const lead = leadOf(this.host.tasks, record.id);
++    if (!taskResultResponse(card, record, resolved, by, lead)) return false;
+     const { how, action } = resolved;
+     const signedOff = how === "signed-off";
+     // A settle resolves under the one action it put in the card's place, which
 diff --git a/src/core/orchestrator/hostOps.ts b/src/core/orchestrator/hostOps.ts
 index 65f4653fb5bc036ff18f3e2df79dc3f1e6c6747d..016601d7739f249883121cc900689cb8777b446b 100644
 --- a/src/core/orchestrator/hostOps.ts
@@ -643,10 +712,10 @@ index 65f4653fb5bc036ff18f3e2df79dc3f1e6c6747d..016601d7739f249883121cc900689cb8
      if (crashHeld)
 diff --git a/src/core/orchestrator/leadCards.test.ts b/src/core/orchestrator/leadCards.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc35acf728d321cf1685f54fa0b166e2e74f6b91
+index 0000000000000000000000000000000000000000..f80cd7ade6cb907bd134c9c3c90e1116a5b7626f
 --- /dev/null
 +++ b/src/core/orchestrator/leadCards.test.ts
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,315 @@
 +/**
 + * The cards of a team lead's crew (`leadCards.ts`): they wait for the lead
 + * and not for the captain, the lead answers one or passes it on, and none is
@@ -820,6 +889,17 @@ index 0000000000000000000000000000000000000000..bc35acf728d321cf1685f54fa0b166e2
 +  expect(h.heardBy(h.own)).toMatch(/The captain chose "Round up" on its card/);
 +});
 +
++it("the captain's choice on a passed-on question leaves the crewmate its task, which its lead closes", async () => {
++  const h = await led();
++  const card = await h.ask({ continues: false });
++  await h.tools.raiseCard({ card: card.id, note: "Yours." });
++  h.supervisor.cardActions.act(card.id, "up");
++  await tick();
++  expect(h.tasks.get(h.id)?.status).toBe("active");
++  expect(h.heardBy(h.mate)).toContain('chose "Round up"');
++  expect(h.heardBy(h.own)).toMatch(/The captain chose "Round up" on its card/);
++});
++
 +it("a consent, a page to take over and a card of the app's own go straight to the captain", async () => {
 +  const h = await led();
 +  const consent = await h.ask({ allows: { action: "up", covers: "One call to the bank's test account." } });
@@ -926,6 +1006,7 @@ index 0000000000000000000000000000000000000000..bc35acf728d321cf1685f54fa0b166e2
 +  await h.end(h.mate, h.id, "Two fees. I filed one follow-up.");
 +  const filed = h.tasks.list().find((row) => row.title === "Drop the old fee table");
 +  expect(String(await said)).toContain(filed?.key ?? "no follow-up");
++  expect(String(await said)).toContain("Your team lead hears about it with your report");
 +  expect(h.heardBy(h.own)).toContain(filed?.key ?? "no follow-up");
 +  expect(JSON.parse(await h.tools.crew())).toContainEqual(
 +    expect.objectContaining({ task: filed?.key, status: "a follow-up, not started", filedBy: h.task.key }),
@@ -944,6 +1025,10 @@ index 0000000000000000000000000000000000000000..bc35acf728d321cf1685f54fa0b166e2
 +  expect(report(h.id)).toContain("your team lead gives it");
 +  expect(report(h.id)).not.toContain("first mate is woken");
 +  expect(report(taskId)).toContain("Your task now waits on the captain");
++  const done = (id: string) =>
++    String(h.specs.findLast((each) => each.taskId === id)?.onReport?.("The fees are read.", undefined, { finished: true } as never));
++  expect(done(h.id)).toContain("Your team lead hears it when this turn ends and closes your task.");
++  expect(done(taskId)).toContain("The first mate hears it when this turn ends and closes your task.");
 +  expect(h.mate.promptCalls[0]).toContain("Your cards go to your lead too");
 +});
 diff --git a/src/core/orchestrator/leadCards.ts b/src/core/orchestrator/leadCards.ts
@@ -1629,7 +1714,7 @@ index 0000000000000000000000000000000000000000..7b64ef6a7222e140ca60f0bd4454ae8e
 +    `The captain ${facts.as} you and your whole crew${facts.as === "paused" ? ", each after the step it was on" : ", each in the middle of its turn"}. All of you waited for the captain's word, and you have it now: what they write to you comes first, and without a word of theirs you go on as before. A crewmate the captain ${facts.as === "paused" ? "paused" : "paused or stopped"} by itself still waits for them; ${LEAD_TOOLS.crew} shows which.`,
 +};
 diff --git a/src/core/orchestrator/reportIntake.ts b/src/core/orchestrator/reportIntake.ts
-index 1c01c72b0150666df7f8b028e91e815c287c5880..4bcd757dfe86b512f019d893ed534fbbf5822a4b 100644
+index 1c01c72b0150666df7f8b028e91e815c287c5880..61e275c1f80e46c70084b28455de09f3c98d1213 100644
 --- a/src/core/orchestrator/reportIntake.ts
 +++ b/src/core/orchestrator/reportIntake.ts
 @@ -50,6 +50,7 @@ import { checkDocuments, documentsUnsaid } from "./briefDocuments";
@@ -1640,6 +1725,15 @@ index 1c01c72b0150666df7f8b028e91e815c287c5880..4bcd757dfe86b512f019d893ed534fbb
  import { checkedOutHead, otherCheckedOutBranch } from "./checkedOutHead";
  import type { TaskRuntime } from "./crewRuntime";
  import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+@@ -204,7 +205,7 @@ export class ReportIntake {
+       title: reader ? readerDataLine(title, at) : title,
+       blocks: Boolean(input.blocksMe),
+     });
+-    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. The first mate hears about it with your report and decides when it runs; keep going on your own task.`;
++    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. ${leadOf(this.options.tasks, origin.id) ? "Your team lead" : "The first mate"} hears about it with your report and decides when it runs; keep going on your own task.`;
+   }
+ 
+   verifyValidationEvidence(taskId: string): void {
 @@ -598,6 +599,7 @@ export class ReportIntake {
      this.host.noteTaskActivity(task);
      if (responseReceipts.length) this.host.pokeInbox();
@@ -1700,6 +1794,22 @@ index 1c01c72b0150666df7f8b028e91e815c287c5880..4bcd757dfe86b512f019d893ed534fbb
        );
      } else if (declaration?.finished) {
        receipt.push("The first mate hears it when this turn ends and closes your task.");
+@@ -692,6 +703,15 @@ export class ReportIntake {
+         "It goes on your task's record when this turn ends; whether the first mate is woken for it depends on your task's state. If the first mate must act on it, report again with needs_firstmate.",
+       );
+     }
++    // Its reports go to its team lead, in every place where they would go to the first mate.
++    if (isOfCrew)
++      receipt.splice(
++        0,
++        receipt.length,
++        ...receipt.map((line) =>
++          line.replaceAll("The first mate", "Your team lead").replaceAll("the first mate", "your team lead"),
++        ),
++      );
+     // A fold can drop the list from the crewmate's conversation (INF-9143), so
+     // while an item is still to be done its answer hands the saved list back.
+     const plan = planOf(this.options.tasks.timeline(task.id));
 diff --git a/src/core/orchestrator/wakes.ts b/src/core/orchestrator/wakes.ts
 index da0587d61673e0b92aadb19617bbd96f10bbea69..3693e0c4d2422046f3e46ca74d599a9f2321eec8 100644
 --- a/src/core/orchestrator/wakes.ts

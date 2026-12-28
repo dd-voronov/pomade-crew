@@ -171,6 +171,17 @@ it("a card passed on is the captain's, whose answer goes to the crewmate and in 
   expect(h.heardBy(h.own)).toMatch(/The captain chose "Round up" on its card/);
 });
 
+it("the captain's choice on a passed-on question leaves the crewmate its task, which its lead closes", async () => {
+  const h = await led();
+  const card = await h.ask({ continues: false });
+  await h.tools.raiseCard({ card: card.id, note: "Yours." });
+  h.supervisor.cardActions.act(card.id, "up");
+  await tick();
+  expect(h.tasks.get(h.id)?.status).toBe("active");
+  expect(h.heardBy(h.mate)).toContain('chose "Round up"');
+  expect(h.heardBy(h.own)).toMatch(/The captain chose "Round up" on its card/);
+});
+
 it("a consent, a page to take over and a card of the app's own go straight to the captain", async () => {
   const h = await led();
   const consent = await h.ask({ allows: { action: "up", covers: "One call to the bank's test account." } });
@@ -277,6 +288,7 @@ it("a follow-up of its crew is the lead's to close, and it sees it in its crew",
   await h.end(h.mate, h.id, "Two fees. I filed one follow-up.");
   const filed = h.tasks.list().find((row) => row.title === "Drop the old fee table");
   expect(String(await said)).toContain(filed?.key ?? "no follow-up");
+  expect(String(await said)).toContain("Your team lead hears about it with your report");
   expect(h.heardBy(h.own)).toContain(filed?.key ?? "no follow-up");
   expect(JSON.parse(await h.tools.crew())).toContainEqual(
     expect.objectContaining({ task: filed?.key, status: "a follow-up, not started", filedBy: h.task.key }),
@@ -295,5 +307,9 @@ it("a crewmate is told that its lead answers, and one with no lead that the capt
   expect(report(h.id)).toContain("your team lead gives it");
   expect(report(h.id)).not.toContain("first mate is woken");
   expect(report(taskId)).toContain("Your task now waits on the captain");
+  const done = (id: string) =>
+    String(h.specs.findLast((each) => each.taskId === id)?.onReport?.("The fees are read.", undefined, { finished: true } as never));
+  expect(done(h.id)).toContain("Your team lead hears it when this turn ends and closes your task.");
+  expect(done(taskId)).toContain("The first mate hears it when this turn ends and closes your task.");
   expect(h.mate.promptCalls[0]).toContain("Your cards go to your lead too");
 });

@@ -205,7 +205,7 @@ export class ReportIntake {
       title: reader ? readerDataLine(title, at) : title,
       blocks: Boolean(input.blocksMe),
     });
-    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. The first mate hears about it with your report and decides when it runs; keep going on your own task.`;
+    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. ${leadOf(this.options.tasks, origin.id) ? "Your team lead" : "The first mate"} hears about it with your report and decides when it runs; keep going on your own task.`;
   }
 
   verifyValidationEvidence(taskId: string): void {
@@ -703,6 +703,15 @@ export class ReportIntake {
         "It goes on your task's record when this turn ends; whether the first mate is woken for it depends on your task's state. If the first mate must act on it, report again with needs_firstmate.",
       );
     }
+    // Its reports go to its team lead, in every place where they would go to the first mate.
+    if (isOfCrew)
+      receipt.splice(
+        0,
+        receipt.length,
+        ...receipt.map((line) =>
+          line.replaceAll("The first mate", "Your team lead").replaceAll("the first mate", "your team lead"),
+        ),
+      );
     // A fold can drop the list from the crewmate's conversation (INF-9143), so
     // while an item is still to be done its answer hands the saved list back.
     const plan = planOf(this.options.tasks.timeline(task.id));

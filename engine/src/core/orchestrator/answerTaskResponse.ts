@@ -9,7 +9,10 @@ export function taskResultResponse(
   record: TaskRecord | undefined,
   resolved: CardResolved,
   by: "captain" | "firstmate" | "crewmate" | "host",
+  lead?: TaskRecord,
 ): boolean {
+  // A team lead closes its crew itself: the answer is its crewmate's to go on with.
+  if (lead) return false;
   const { how, action } = resolved;
   // An author's withdrawal or a duplicate flag takes the ask back unanswered.
   if (withdrawsAsk(how)) return false;
@@ -43,11 +46,12 @@ export function answerTaskChoice(
   card: Card,
   record: TaskRecord | undefined,
   action: string | undefined,
+  lead?: TaskRecord,
 ): boolean {
   return (
     action !== undefined &&
     card.actions.some((entry) => entry.id === action) &&
     record?.shape?.deliverable === "answer" &&
-    taskResultResponse(card, record, { how: "chose", action }, "captain")
+    taskResultResponse(card, record, { how: "chose", action }, "captain", lead)
   );
 }

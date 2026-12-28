@@ -660,7 +660,7 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
     or notice of the Owner's, nor among the closed cards. `leadCards.ts` (patch `H127`) has what becomes of it: `answer_card` closes the card
     with the lead's own answer, which is never the Owner's word, and `raise_card` puts it on the Owner's stack as the crewmate's card, with the
     lead's note first in its thread. A raised card stays the Owner's for as long as it is open: a note on the task's timeline says so. The
-    Owner's answer goes to the crewmate.
+    Owner's answer goes to the crewmate, and ends no task of the crew: the lead closes those.
   - A consent, a page to take over, steps only a person can do, and the engine's own cards about costs, a stuck crewmate or a sign-in never wait for a lead.
   - A question goes to the Owner by itself when the lead has left it for 30 minutes and is neither at work nor held, and any card of the crew when
     the lead has closed. What is held is worked out anew at each start.

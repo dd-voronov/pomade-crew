@@ -4,6 +4,7 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { taskResultResponse } from "./answerTaskResponse";
 import type { AnswerTaskClosedPayload } from "./captainWakes";
+import { leadOf } from "./chain";
 import { readerWroteCard } from "./readerData";
 import type { SettleServiceHost } from "./settleHost";
 import type { TaskClosing } from "./taskClose";
@@ -44,7 +45,9 @@ export class DeclaredCloses {
     carried?: ChoiceCarriedRecord,
   ): boolean {
     const record = card.taskId ? this.host.tasks.get(card.taskId) : undefined;
-    if (!taskResultResponse(card, record, resolved, by) || !record || !card.taskId) return false;
+    if (!record || !card.taskId) return false;
+    const lead = leadOf(this.host.tasks, record.id);
+    if (!taskResultResponse(card, record, resolved, by, lead)) return false;
     const { how, action } = resolved;
     const signedOff = how === "signed-off";
     // A settle resolves under the one action it put in the card's place, which

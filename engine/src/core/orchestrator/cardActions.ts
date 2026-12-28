@@ -1670,7 +1670,11 @@ export class CardActions {
   ): string | undefined {
     const tasks = this.core.options.tasks;
     // An answer task's choice closes it, and the first mate's notice carries the choice.
-    if (!replying && card.taskId && answerTaskChoice(card, tasks.get(card.taskId), chosen.id))
+    if (
+      !replying &&
+      card.taskId &&
+      answerTaskChoice(card, tasks.get(card.taskId), chosen.id, leadOf(tasks, card.taskId))
+    )
       return undefined;
     const asker =
       card.author === "host" && card.taskId && cardAnswerer(card) === "crewmate"

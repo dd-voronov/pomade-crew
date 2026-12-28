@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cut, wordsOf } from "./segments.ts";
+import { cut, piecesOf, wordsOf } from "./segments.ts";
 
 const all = (pieces: readonly string[]): number[] => pieces.map((_, at) => at + 1);
 
@@ -46,6 +46,13 @@ describe("cut", () => {
       expect(wordsOf(pieces, all(pieces))).toBe(text.trim());
     }
   });
+});
+
+it("knows which pieces are of one sentence", () => {
+  const sentencesOf = (text: string): number[] => piecesOf(text).map(({ sentence }) => sentence);
+  expect(sentencesOf("Tomatoes: when, and where? Then the beans.")).toEqual([0, 0, 0, 1]);
+  expect(sentencesOf("Two things:\n- the till\n- the oven")).toEqual([0, 0, 1]);
+  expect(sentencesOf("\n\nOne.\n\nTwo.")).toEqual([0, 1]);
 });
 
 describe("wordsOf", () => {

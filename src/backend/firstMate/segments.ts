@@ -31,20 +31,30 @@ function linesOf(text: string): { text: string; whole: boolean }[] {
   return parts;
 }
 
+export type Piece = { text: string; /** Pieces of one sentence have the same number. What a colon announces is of the sentence before it. */ sentence: number };
+
 /** The pieces of a message, in order. None is blank, but the only one of a blank message. */
-export function cut(message: string): string[] {
-  const raw = linesOf(message).flatMap(({ text, whole }) => (whole ? [text] : [...sentences.segment(text)].flatMap(({ segment }) => segment.split(PAUSE))));
-  const pieces: string[] = [];
+export function piecesOf(message: string): Piece[] {
+  const whole = linesOf(message).flatMap(({ text, whole: isWhole }) => (isWhole ? [[text]] : [...sentences.segment(text)].map(({ segment }) => segment.split(PAUSE))));
+  const pieces: Piece[] = [];
   let blank = "";
-  for (const piece of raw) {
-    if (piece.trim() !== "") {
-      pieces.push(blank + piece);
-      blank = "";
-    } else if (pieces.length > 0) pieces[pieces.length - 1] += piece;
-    else blank += piece;
+  let sentence = 0;
+  for (const parts of whole) {
+    const last = pieces.at(-1);
+    if (last) sentence = last.sentence + (last.text.trimEnd().endsWith(":") ? 0 : 1);
+    for (const text of parts) {
+      const before = pieces.at(-1);
+      if (text.trim() !== "") {
+        pieces.push({ text: blank + text, sentence });
+        blank = "";
+      } else if (before) before.text += text;
+      else blank += text;
+    }
   }
-  return blank === "" ? pieces : [blank];
+  return blank === "" ? pieces : [{ text: blank, sentence }];
 }
+
+export const cut = (message: string): string[] => piecesOf(message).map(({ text }) => text);
 
 /** The words of the pieces with these numbers, from 1: neighbours as they stood, others on a line of their own. */
 export function wordsOf(pieces: readonly string[], numbers: readonly number[]): string {

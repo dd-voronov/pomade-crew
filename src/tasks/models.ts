@@ -40,6 +40,10 @@ export const CREWMATE_AGENTS_KEY = "crewmateAgents";
 /** What the first mates run on; nothing saved: the model of Hard. */
 export const FIRST_MATE_MODEL_KEY = "firstMateModel";
 
+/** What the workspace's First Mate sorts messages with; nothing saved: the cheapest, which is enough for it. */
+export const WORKSPACE_MATE_MODEL_KEY = "workspaceMateModel";
+const WORKSPACE_MATE_START: ModelPick = { model: "haiku", effort: "low" };
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isPick = (value: unknown): value is ModelPick => isObject(value) && isWord(value.model) && isWord(value.effort);
@@ -65,6 +69,12 @@ export function crewmateAgentsOf(saved: JsonValue | null | undefined): readonly 
 
 /** What the first mates run on, in order: their own row's model, then Normal's. */
 export const firstMateCandidates = (pick: ModelPick, table: ModelTable): ModelPick[] => [pick, ...table.medium.slice(0, 1).filter(({ model }) => model !== pick.model)];
+
+/** What it runs on, in order: its own row's model, then those of Simple and Normal, each model once. */
+export function workspaceMateCandidates(saved: JsonValue | null | undefined, table: ModelTable): ModelPick[] {
+  const own = isPick(saved) ? { model: saved.model, effort: saved.effort } : WORKSPACE_MATE_START;
+  return [own, ...[table.low[0], table.medium[0]].filter(({ model }, at, all) => model !== own.model && all.findIndex((each) => each.model === model) === at)];
+}
 
 /** A pick to try for a level, and the level it is from. */
 export type Candidate = ModelPick & { from: Level };

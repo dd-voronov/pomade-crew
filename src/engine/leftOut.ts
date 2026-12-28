@@ -69,6 +69,10 @@ export const LEFT_OUT_PARTS = {
     // A rule that a project's repository declares.
     projectFiles: ["rules"],
   },
+  roles: {
+    why: "Crew itself gives a role its file (`src/backend/engine/instructions.ts`). The engine would tell the first mate that it reads no such file.",
+    projectFiles: ["roles"],
+  },
   knowledge: {
     // The standing directions are kept in the same place of the engine and stay, `knowledge.directions` too.
     why: "Knowledge is kept outside Crew.",

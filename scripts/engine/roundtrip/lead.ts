@@ -334,6 +334,8 @@ await until("the Owner's answer reaches the crewmate, which reports to the lead"
 expect("and the lead has a copy of it", /The captain chose \\+"Clients see it/.test(asked()));
 expect("the first mate was not told of either", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(`I need an answer: ${each}`)));
 
+expect("nor of the file for team leads, as if it were none of the project's", !(heard.get("first mate") ?? "").includes(".crew/roles/team-lead.md"));
+
 await second.stop();
 const tried = connectionsTried();
 expect(`no connection beyond this Mac was tried${tried.length > 0 ? `: ${JSON.stringify(tried).slice(0, 600)}` : ""}`, tried.length === 0);

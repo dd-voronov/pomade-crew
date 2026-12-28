@@ -504,6 +504,8 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
 
     // Only a card of the crew's own sessions has such a button.
     [CARD_METHODS.openPage]: () => Promise.resolve(answer({ status: "missing" })),
+    // An agent in a terminal is sent words alone.
+    [CARD_METHODS.sent]: () => Promise.resolve(answer({ status: "missing" })),
 
     [CARD_METHODS.openAgent]: async (raw) => {
       const place = await placeOf(paramsOf(raw));

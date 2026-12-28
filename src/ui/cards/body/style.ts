@@ -41,6 +41,8 @@ const MARKUP = `
     -webkit-font-smoothing: antialiased;
   }
   ::selection, ::highlight(crew-selecting) { background-color: var(--selection); }
+  ::highlight(crew-found) { background-color: var(--accent-tint-strong); }
+  ::highlight(crew-found-here) { background-color: var(--accent); color: var(--accent-contrast); }
   :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   [data-crew-inset] { float: right; }
   /* A bar beside what is new, in the card's margin, which the frame reaches into (CardView.module.css). */

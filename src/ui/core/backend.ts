@@ -22,6 +22,7 @@ import {
   type PictureAnswer,
   type ReadAnswer,
   type ReviewRequest,
+  type SentAnswer,
 } from "../../cards/api";
 import { APP_ID } from "../../app";
 import { ENGINE_METHODS } from "../../engine/api";
@@ -57,6 +58,8 @@ export const readPicture = (host: HostClient, projectId: string, cardId: string,
 
 export const findFile = (host: HostClient, projectId: string, cardId: string, link: number, at: number): Promise<FileAnswer> =>
   host.apps.call(APP_ID, CARD_METHODS.file, { projectId, cardId, link, at }) as Promise<FileAnswer>;
+
+export const findSent = (host: HostClient, projectId: string, cardId: string, line: number): Promise<SentAnswer> => host.apps.call(APP_ID, CARD_METHODS.sent, { projectId, cardId, line }) as Promise<SentAnswer>;
 
 export const openCardPage = (host: HostClient, projectId: string, cardId: string): Promise<OpenPageAnswer> => host.apps.call(APP_ID, CARD_METHODS.openPage, { projectId, cardId }) as Promise<OpenPageAnswer>;
 

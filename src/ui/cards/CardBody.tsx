@@ -32,6 +32,10 @@ export type CardBodyHandle = {
   /** Asks for the part with this mark: `onReveal` then tells where it is. */
   reveal(mark: string): void;
   deselect(): void;
+  /** Marks the words in the body, also in one drawn anew; `onFound` then tells in how many places they are. */
+  find(words: string): void;
+  /** Marks place number `at` as the one the user is at; with `moves` it is brought into sight. */
+  stand(at: number, moves: boolean): void;
 };
 
 export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
@@ -45,6 +49,7 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   onAnswers: (reading: BodyReading) => void;
   /** A part of the body has to be seen: its top and height within the frame. */
   onReveal: (frame: HTMLElement, part: { top: number; height: number }) => void;
+  onFound: (words: string, count: number) => void;
   /** A press on a link; without the callback it does nothing. */
   onOpenLink?: ((href: string) => void) | undefined;
   /** A press on a file's name, by its number in `links`, at a point under it; `apart`: with Cmd. */
@@ -62,7 +67,7 @@ export type CardBodyProps = Omit<BodyParts, "inset" | "theme"> & {
   onPage: (message: PageMessage, frame: HTMLElement) => void;
 };
 
-export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, links, given, onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed, marks, pointing, onPage }: CardBodyProps): ReactElement {
+export function CardBody({ title, ref, body, strip, inset, locked, picks, pictures, links, given, onAnswers, onReveal, onFound, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed, marks, pointing, onPage }: CardBodyProps): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(FIRST_HEIGHT);
   const { lead, trail } = strip;
@@ -133,6 +138,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
   useLayoutEffect(() => {
     critique.current.isDrawn = false;
   }, [document]);
+  const sought = useRef({ words: "", at: -1 });
   const reads = useRef({ last: 0, waiting: new Map<number, (reading: BodyReading) => void>() });
   useImperativeHandle(
     ref,
@@ -161,6 +167,14 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
       },
       reveal: (id) => tellPage({ type: "reveal", id }),
       deselect: () => tell({ type: "deselect" }),
+      find(words) {
+        sought.current = { words, at: -1 };
+        tell({ type: "find", words });
+      },
+      stand(at, moves) {
+        sought.current.at = at;
+        tell({ type: "stand", at, moves });
+      },
     }),
     [],
   );
@@ -181,6 +195,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         }
         case "reveal":
           onReveal(frame.current, { top: said.top, height: said.height });
+          break;
+        case "found":
+          onFound(said.words, said.count);
           break;
         case "link":
           onOpenLink?.(said.href);
@@ -212,7 +229,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     };
     window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
-  }, [onAnswers, onReveal, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed]);
+  }, [onAnswers, onReveal, onFound, onOpenLink, onOpenFile, onOpenPicture, onPictureMenu, onActed]);
 
   return (
     <iframe
@@ -228,6 +245,10 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         tell({ type: "theme", theme });
         if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
         if (!locked) tell({ type: "fill", answers: [...given] });
+        if (sought.current.words !== "") {
+          tell({ type: "find", words: sought.current.words });
+          tell({ type: "stand", at: sought.current.at, moves: false });
+        }
         critique.current.isDrawn = hasCritique(body);
         if (!critique.current.isDrawn || !critique.current.isWanted) return;
         critique.current.isWanted = false;

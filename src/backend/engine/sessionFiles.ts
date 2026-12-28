@@ -1,6 +1,7 @@
 // The files on their way to an engine with the Owner's words: they come in parts, are held in memory until their words
 // come, and go in the engine's own forms.
 
+import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
 import { FILE_BYTES, type SessionFile, type SessionFilePartRequest } from "../../engine/sessionApi.ts";
@@ -46,6 +47,17 @@ function textOf(bytes: Buffer): string | undefined {
     return undefined;
   }
 }
+
+/** The `files` of a call, which were handed over before it. */
+export function sessionFilesOf(files: JsonValue = []): SessionFile[] {
+  if (!Array.isArray(files)) throw unread();
+  return files.map((each) => {
+    const { id, name } = typeof each === "object" && each !== null && !Array.isArray(each) ? each : {};
+    if (typeof id !== "string" || id === "" || typeof name !== "string" || name === "") throw unread();
+    return { id, name };
+  });
+}
+const unread = (): HostError => new HostError("invalid-params", "Each of `files` has an `id` and a `name`.");
 
 export function sessionFiles(now: () => number = Date.now): SessionFiles {
   const held = new Map<string, { at: number; bytes: number; parts: Buffer[] }>();

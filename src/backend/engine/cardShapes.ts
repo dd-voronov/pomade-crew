@@ -3,7 +3,7 @@
 
 import { type Card, type CardAnswered, type CardOwner, cardKind, mergeEffectOf, type SavedCard } from "pomade-kit/cards";
 
-import type { CardLane, CardLeftOut, CardLine, CardNews, CardPictureFile, CardRow, CardWebPage, OwnCard } from "../../cards/api.ts";
+import type { CardLane, CardLeftOut, CardLine, CardNews, CardPictureFile, CardRow, CardWebPage, OwnCard, SentFile } from "../../cards/api.ts";
 import { htmlTags } from "../../cards/htmlTags.ts";
 import { DECLINE_ACTION_ID } from "../../process/ported/shared/cardLeave.ts";
 import type { EngineCardTask, EngineClosedCard, EngineCardMerge, WaitingLane } from "../../engine/contract.ts";
@@ -33,8 +33,12 @@ export type EnginePast = Pick<Card, "title" | "body"> & {
   ending: { how: "chose" | "dismissed" | "author-withdrawal" | "host-withdrawal" | "task-retired" | "duplicate" | "unknown"; at: number; actionId?: string; label?: string; by?: string };
   answers: Answers;
   messages: EngineMessage[];
+  /** What went with the press that closed it. */
+  carried?: EngineSent;
 };
-export type EngineMessage = { id: number; who: CardLine["who"]; text: string; at: number };
+type EngineSent = { sent?: { pictures: { name?: string; bytes: number }[] }; files?: { name: string; bytes: number }[] };
+/** `text` is what its reader was given; `words` the Owner's alone, on a line that sent files too. */
+export type EngineMessage = EngineSent & { id: number; who: CardLine["who"]; text: string; words?: string; at: number; answers?: Answers };
 
 /** A card with whose it is and what of it waits. */
 export type OwnShown = {
@@ -44,6 +48,8 @@ export type OwnShown = {
   /** Higher stands first. */
   priority: number;
   own: OwnCard;
+  /** The first mate reads what the Owner writes under it, whoever wrote the card. */
+  mateReads: boolean;
   /** On a card with a Merge that waits for the Owner. */
   leftOut: CardLeftOut[];
   /** The Owner's answer has not reached the one who asked. */
@@ -250,6 +256,7 @@ function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revi
     },
     saved,
     priority: card.priority,
+    mateReads: isFirstmates(card) || card.answeredBy === "firstmate",
     leftOut: saved.state === "open" && card.taskId !== undefined && plain.actions.some((action) => mergeEffectOf(action) !== undefined) ? leftOut(card.taskId) : [],
     own: { byCrew, news, lane: laneOf(group.id, card), replies: canReply(card), marks: news?.is === "changed" && !news.rewritten ? (card.changes?.marks ?? []) : [] },
   };
@@ -267,11 +274,20 @@ export function openShown(of: Of, card: EngineCard): OwnShown {
 export function closedShown(of: Of, closed: EngineClosedCard, { card, past }: { card: EngineCard; past: EnginePast }): OwnShown {
   const seen = { ...card, title: past.title, body: past.body };
   const revision = revisionOf(card.offerId);
-  return { ...shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting)), ...(closed.unheard ? { unheard: true } : {}) };
+  const was = shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting));
+  const sent = sentOf(past.carried ?? {});
+  return { ...was, own: { ...was.own, ...(sent.length > 0 ? { sent } : {}) }, ...(closed.unheard ? { unheard: true } : {}) };
 }
 
-/** A line with no text is one the Owner's answers to a note's questions went in: nothing was written. */
-export const linesOf = (messages: readonly EngineMessage[]): CardLine[] => messages.flatMap(({ id, who, text, at }) => (text === "" ? [] : [{ number: id, who, text, at }]));
+const sentOf = ({ sent, files = [] }: EngineSent): SentFile[] => [...(sent?.pictures ?? []).map(({ name = "picture", bytes }) => ({ name, bytes, picture: true as const })), ...files.map(({ name, bytes }) => ({ name, bytes }))];
+const isPick = ({ name, values, written }: Answers[number]): boolean => name !== FIELD_ANSWER && (values.length > 0 || (written ?? "") !== "");
+
+/** A line with neither text nor files is one the Owner's answers to a note's questions went in: nothing was written. */
+export const linesOf = (messages: readonly EngineMessage[]): CardLine[] =>
+  messages.flatMap(({ id, who, text, words = text, at, answers = [], ...sent }) => {
+    const [files, picks] = [sentOf(sent), answers.filter(isPick)];
+    return words === "" && files.length === 0 ? [] : [{ number: id, who, text: words, at, ...(files.length > 0 ? { files } : {}), ...(picks.length > 0 ? { picks } : {}) }];
+  });
 
 /** The one picture address a body of the engine's has: `<scheme>://images/<task>-<32 hex>.<ending>`. */
 const PICTURE = /^[a-z][a-z\d-]*:\/\/images\/(([\w-]{1,64})-[\da-f]{32}\.(?:png|jpg|webp))$/;

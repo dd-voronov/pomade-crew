@@ -73,15 +73,22 @@ function LoadedShot({ parts, of, line, name, open, onToggle }: Pick<SessionLineP
 export function FileChip({ name, bytes, sign, children }: { name: string; bytes: number; sign?: ReactNode; children?: ReactNode }): ReactElement {
   return (
     <span className={styles.file}>
-      <span className={styles.fileSign}>{sign ?? <FileMark />}</span>
-      <span className={styles.fileName} title={name}>
-        {name}
-      </span>
-      <span className={styles.fileSize}>{sizeWords(bytes)}</span>
+      {fileParts(name, bytes, sign ?? <FileMark />, name)}
       {children}
     </span>
   );
 }
+
+/** What a file's chip says; its text is one name for whoever hears it. */
+export const fileParts = (name: string, bytes: number, sign: ReactNode, hint?: string): ReactElement => (
+  <>
+    <span className={styles.fileSign}>{sign}</span>
+    <span className={styles.fileName} title={hint}>
+      {name}
+    </span>
+    <span className={styles.fileSize}>{sizeWords(bytes)}</span>
+  </>
+);
 
 const SIGNS: Record<DiffRow["kind"], string> = { added: "+ ", removed: "- ", context: "  ", gap: "" };
 

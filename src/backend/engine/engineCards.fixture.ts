@@ -9,7 +9,7 @@ import type { RunningGroup } from "./engines.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 import type { EngineTaskWhole } from "./taskShapes.ts";
 
-export const NO_CARDS: Engine["cards"] = { closed: () => [], whole: () => undefined, taskOf: () => undefined };
+export const NO_CARDS: Engine["cards"] = { closed: () => [], whole: () => undefined, taskOf: () => undefined, sent: () => [] };
 export const NO_RECORDS: Engine["records"] = { tasks: () => [], task: () => undefined, cards: () => [], onChange: () => () => {} };
 
 export const NOBODY: ReturnType<Engine["holding"]> = { turns: [], commands: [], merging: [], firstmate: false };
@@ -141,6 +141,8 @@ export type FakeEngine = {
   tasks: Record<string, EngineCardTask>;
   threads: Record<string, EngineMessage[]>;
   waiting: WaitingLane[];
+  /** Where the copies lie of what went with a line, by the card and the line's number; without one, with its answer. */
+  sent: Record<string, string[]>;
   /** The copies of private files of every task. */
   leftOut: LeftOutFile[];
   /** The board; each task whole. */
@@ -163,6 +165,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
     tasks: { "9f2c1a7b": { key: "SHOP-9", title: "Shipping", project: "r-shop", closed: false, works: false } },
     threads: {},
     waiting: [],
+    sent: {},
     leftOut: [],
     board: [],
     held: [],
@@ -190,6 +193,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
           closed: (limit) => fake.closed.slice(0, limit).map(({ id, at, unheard, pageReturned, merge }) => ({ id, at, unheard, ...(pageReturned ? { pageReturned } : {}), ...(merge ? { merge } : {}) })),
           whole: (id) => fake.closed.find((each) => each.id === id),
           taskOf: (id) => fake.tasks[id],
+          sent: (id, line) => fake.sent[line === undefined ? id : `${id}/${line}`] ?? [],
         },
         records: NO_RECORDS,
         holding: () => NOBODY,

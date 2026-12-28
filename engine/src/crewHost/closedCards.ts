@@ -19,7 +19,7 @@ export function closedCards(
   taskOf: (taskId: string) => TaskRecord | undefined,
   /** Where its work came from: the core adds it to the cards on the stage alone. */
   askedAbout: (card: Card) => CardAsked | undefined,
-): EngineCards {
+): Omit<EngineCards, "sent"> {
   const cards = new CardStore(db);
   const inbox = new InboxStore(db);
 

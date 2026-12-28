@@ -50,6 +50,13 @@ export const Clip = (): ReactElement => (
     <path d="M13.3 7.4 8.1 12.6a3.2 3.2 0 0 1-4.5-4.5l5.5-5.5a2.1 2.1 0 0 1 3 3l-5.5 5.5a1.05 1.05 0 0 1-1.5-1.5l4.9-4.9" />
   </svg>
 );
+export const PictureMark = (): ReactElement => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="3" width="12" height="10" rx="1.2" />
+    <path d="m2.3 11.4 3.4-3.2 2.5 2.2 2-1.7 3.5 2.9" />
+    <circle cx="10.4" cy="6" r="1" />
+  </svg>
+);
 export const FileMark = (): ReactElement => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
     <path d="M9.3 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.3z" />

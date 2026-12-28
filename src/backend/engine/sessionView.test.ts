@@ -5,6 +5,7 @@ import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts"
 import type { EngineInside, EngineSessions } from "../../engine/contract.ts";
 import { MATES_CHANGED, type PastConversation } from "../../mates/api.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
+import { sessionFiles } from "./sessionFiles.ts";
 import { sessionView } from "./sessionView.ts";
 
 const GROUP = { id: "g-quiz", name: "Quiz", projects: [{ id: "quizlab", name: "QuizLab", root: "Projects/QuizLab" }] };
@@ -24,14 +25,14 @@ function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIO
     "inf:task:interrupt": { ok: true },
   };
   const said: string[] = [];
-  const cards = { closed: () => [], whole: () => undefined, taskOf: () => ({ key: "QUIZ-1", title: "Theme toggle", project: "r-1", closed: false, works: true }) };
+  const cards = { sent: () => [], closed: () => [], whole: () => undefined, taskOf: () => ({ key: "QUIZ-1", title: "Theme toggle", project: "r-1", closed: false, works: true }) };
   const ended: [string, number][] = [];
   const inFiles = new Map<string, PastConversation>();
   const ask = (request: string, args: readonly unknown[]): Promise<unknown> => {
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (...one) => void ended.push(one), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", files: sessionFiles(), engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (...one) => void ended.push(one), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
   return { view, asked, said, ended, inFiles, call, read };

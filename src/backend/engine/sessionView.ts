@@ -7,14 +7,14 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
 import type { Engine } from "../../engine/contract.ts";
-import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionChange, type SessionEarlier, type SessionFile, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
+import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionChange, type SessionEarlier, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
 import type { InsideAnswer } from "../../engine/insideApi.ts";
 import type { Group } from "../../groups/api.ts";
 import { MATE_METHODS, MATES_CHANGED, type MateSend, type PastConversations } from "../../mates/api.ts";
 import type { Conversations } from "../mates/conversations.ts";
 import { MATE_REFUSALS } from "../../mates/words.ts";
 import { insideAnswer } from "./inside.ts";
-import { sessionFiles } from "./sessionFiles.ts";
+import { sessionFilesOf, type SessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
 /** A session is told of at most this often, and only while someone read it lately; a view that is shown reads at least each ten seconds. */
@@ -27,6 +27,8 @@ const DOINGS = "inf:event";
 
 type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards"> };
 export type SessionViewOptions = {
+  /** The files that wait for the Owner's words, of a card's field too. */
+  files: SessionFiles;
   workspace: string;
   /** The engine that runs for a group. */
   engineOf: (groupId: string) => RunningEngine | undefined;
@@ -94,19 +96,13 @@ function keyIn(params: JsonValue): SessionKey {
   const { past } = fields(params);
   return { groupId: textIn(params, "groupId"), lane: textIn(params, "lane"), ...(past === undefined ? {} : { past: textIn(params, "past") }) };
 }
-function filesIn(params: JsonValue): SessionFile[] {
-  const { files = [] } = fields(params);
-  if (!Array.isArray(files)) throw invalid();
-  return files.map((each) => ({ id: textIn(each, "id"), name: textIn(each, "name") }));
-}
 const isUnknown = (error: unknown): boolean => error instanceof Error && error.message.startsWith("Unknown task");
 
-export function sessionView({ workspace, engineOf, engines, written, ended, say }: SessionViewOptions): SessionView {
+export function sessionView({ workspace, engineOf, engines, files, written, ended, say }: SessionViewOptions): SessionView {
   let pomade: Pick<HostClient, "events"> | undefined;
   /** The sessions read lately, by group and lane: when last, and the word of a change that is on its way. */
   const watched = new Map<string, { at: number; telling?: NodeJS.Timeout }>();
   const records = new Map<string, { at: number; record: Promise<TaskRecord> }>();
-  const files = sessionFiles();
   const nameOf = (groupId: string, lane: string): string => `${groupId}/${lane}`;
 
   const running = ({ groupId }: SessionKey): RunningEngine => {
@@ -232,7 +228,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
   };
 
   const send = async (key: SessionKey, params: JsonValue): Promise<SessionSend> => {
-    const chosen = filesIn(params);
+    const chosen = sessionFilesOf(fields(params).files);
     const { text = "" } = fields(params);
     if (typeof text !== "string" || (text === "" && chosen.length === 0)) throw invalid();
     if (key.past !== undefined) return { status: "refused", reason: "This conversation has ended." };

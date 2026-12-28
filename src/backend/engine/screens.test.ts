@@ -15,6 +15,7 @@ import { AT, FEE, type FakeEngine, fakeEngine, PLAN, SHIPPING, SIGNED_IN } from 
 import { crewScreens } from "./screens.ts";
 import { mateStates } from "../mates/mateState.ts";
 import { terminalsCrew } from "./terminalsCrew.ts";
+import { sessionFiles } from "./sessionFiles.ts";
 
 async function crew(before: (engine: FakeEngine) => void = () => {}, endedAt = () => 0) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "crew-screens-")));
@@ -28,7 +29,7 @@ async function crew(before: (engine: FakeEngine) => void = () => {}, endedAt = (
   const state = join(tmp, "app-state", APP_ID);
   mkdirSync(state, { recursive: true });
   const { id } = engine.running.group;
-  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, mates: mateStates(state, () => {}) }), endedAt, account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, mates: mateStates(state, () => {}) }), endedAt, files: sessionFiles(), account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
   onTestFinished(() => {
     screens.stop();
     host.close();

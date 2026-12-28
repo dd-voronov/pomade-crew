@@ -52,7 +52,7 @@ async function linesOf(card: Locator): Promise<string[]> {
   const foot = card.locator("footer");
   const field = await boxOf(foot.getByRole("textbox"));
   const lines = new Map<number, { words: string[]; right: number }>();
-  for (const button of await foot.locator("textarea ~ div").getByRole("button").all()) {
+  for (const button of await foot.locator("[data-foot]").getByRole("button").all()) {
     const { x, y, width } = await boxOf(button);
     expect(x).toBeGreaterThanOrEqual(field.x - 0.5);
     const { words, right } = lines.get(y) ?? { words: [], right: -Infinity };

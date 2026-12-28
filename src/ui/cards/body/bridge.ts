@@ -8,6 +8,7 @@ import type { CardAnswer } from "pomade-kit/cards";
 import type { PageTheme } from "../../core/theme";
 
 import type { QuestionCounts } from "../questionWords";
+import findWords from "./findWords.js?raw";
 import { OPTIONS_CHART_SCRIPT } from "./optionsChart";
 import { QUESTIONS_SCRIPT } from "./questions";
 
@@ -36,6 +37,8 @@ export type BodyMessage =
   | ({ type: "answers"; seq?: number } & BodyReading)
   /** The part of the body the user has to see now. */
   | { type: "reveal"; top: number; height: number }
+  /** In how many places the words are that the page looks for. */
+  | { type: "found"; words: string; count: number }
   /** The user moved, scrolled, pressed or typed in the body; once a second at most. */
   | { type: "acted" }
   /** A shortcut, or Esc, pressed while the body has the keyboard. */
@@ -56,6 +59,10 @@ export type BodyCommand =
   | { type: "step"; to: QuestionStep }
   /** Tell where the line on a plan's critique is. */
   | { type: "showCritique" }
+  /** Mark each place where the words are, and tell how many there are; "" for none. */
+  | { type: "find"; words: string }
+  /** Mark place number `at` as the one the user is at, or none for -1, and with `moves` tell where it is. */
+  | { type: "stand"; at: number; moves: boolean }
   /** Nothing is selected any more. */
   | { type: "deselect" };
 
@@ -83,6 +90,17 @@ export const BRIDGE_SCRIPT = `(() => {
   };
   if (root.dataset.crewTheme) wear(JSON.parse(root.dataset.crewTheme));
 ${QUESTIONS_SCRIPT}
+${findWords.replace("export ", "")}
+  let found = [];
+  const stand = (at, moves) => {
+    const here = found[at];
+    CSS.highlights.set("crew-found", new Highlight(...found.filter((place) => place !== here)));
+    CSS.highlights.set("crew-found-here", here ? new Highlight(here) : new Highlight());
+    if (!here || !moves) return;
+    const holder = here.startContainer.parentElement;
+    for (let fold = holder.checkVisibility() ? null : holder.closest("details:not([open])"); fold; fold = fold.parentElement.closest("details:not([open])")) fold.open = true;
+    reveal(here);
+  };
 ${OPTIONS_CHART_SCRIPT}
   addEventListener("DOMContentLoaded", () => {
     drawCharts();
@@ -113,6 +131,11 @@ ${OPTIONS_CHART_SCRIPT}
     else if (command?.type === "showUnanswered") showUnanswered();
     else if (command?.type === "step") step(command.to);
     else if (command?.type === "showCritique") reveal(document.querySelector(".inf-plan-critique"));
+    else if (command?.type === "find") {
+      found = findWords(document.body, command.words);
+      stand(-1, false);
+      send({ type: "found", words: command.words, count: found.length });
+    } else if (command?.type === "stand") stand(command.at, command.moves);
     else if (command?.type === "deselect") getSelection()?.removeAllRanges();
   });
   // From the kit's script: where the mark is that the page asked for.
@@ -164,6 +187,14 @@ ${OPTIONS_CHART_SCRIPT}
     event.preventDefault();
     send({ type: "pictureMenu", src, x: event.clientX, y: event.clientY });
   });
+  // A file that is dropped here by mistake does not take the card's place.
+  for (const act of ["dragover", "drop"]) {
+    addEventListener(act, (event) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    });
+  }
   addEventListener("auxclick", (event) => { if (event.target.closest?.("a, area")) event.preventDefault(); });
   addEventListener("keydown", (event) => {
     const { key, code, metaKey, ctrlKey, altKey, shiftKey, repeat, defaultPrevented } = event;
@@ -179,4 +210,4 @@ ${OPTIONS_CHART_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-NtlaEyCKu0mkdTEtWys96JrGVYKqJAznUz1rosj7pak=";
+export const BRIDGE_HASH = "sha256-r15rwStZIXbF7gpvk2NFbibuPkhXH/NqT112299Rk04=";

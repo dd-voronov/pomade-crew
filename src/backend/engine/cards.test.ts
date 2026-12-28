@@ -1,6 +1,6 @@
 // The cards of the crew's own sessions as Crew's screens read, answer and are told of them, over an engine's answers.
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,15 +8,17 @@ import { cardSchema } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer } from "../../cards/api.ts";
+import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type SentAnswer } from "../../cards/api.ts";
 import { planCard } from "../../cards/planCard.fixture.ts";
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
-import { type EngineCard, revisionOf } from "./cardShapes.ts";
+import { filesOfCard } from "./cardFileShapes.ts";
+import { type EngineCard, type EngineMessage, revisionOf } from "./cardShapes.ts";
 import type { EngineTaskRecord } from "../../engine/contract.ts";
 import { answerFee, AT, basketCard, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, GAME, MERGE, NOT_YET, PLAN, SAID, signInCard, STUCK } from "./engineCards.fixture.ts";
 import { HOLDS_NEWS } from "./engines.ts";
 import { type GroupCards, groupCards } from "./groupCards.ts";
+import { sessionFiles, type SessionFiles } from "./sessionFiles.ts";
 
 const rowOf = (cardId: string, more: object): CardRow => ({ path: `project-p-shop/${cardId}.json`, cardId, owner: { kind: "project", id: "p-shop" }, status: "ok", title: cardId, kind: "decision", state: "open", relatedProjects: [], taskId: null, session: "s", revision: 1, createdAt: AT, revisedAt: AT, closedAt: null, answerButton: null, answerLabel: null, answerWords: null, ...more }) as CardRow;
 
@@ -27,6 +29,7 @@ let told: CardsChanged[];
 let cards: GroupCards;
 let presses: CardPresses;
 let passed: string[];
+let sent: SessionFiles;
 let handlers: Record<string, ApiHandler>;
 const say = (words: string): void => expect.unreachable(words);
 
@@ -36,6 +39,7 @@ beforeEach(() => {
   files = [];
   told = [];
   passed = [];
+  sent = sessionFiles(() => AT);
   cards = groupCards({ running: () => [shop.running], changed: (change) => void told.push(change), say, settlesMs: 1 });
   presses = cardPresses({ file: join(tmp, "presses.json"), say, now: () => AT + 100_000 });
   const ordinary = Object.fromEntries(
@@ -47,7 +51,7 @@ beforeEach(() => {
       },
     ]),
   );
-  handlers = cardMethods({ ordinary, cards, presses, account: { shown: () => undefined, press: () => ({ status: "missing" }) }, workspace: "/ws", now: () => AT + 100_000 });
+  handlers = cardMethods({ ordinary, cards, presses, files: sent, account: { shown: () => undefined, press: () => ({ status: "missing" }) }, workspace: tmp, now: () => AT + 100_000 });
 });
 afterEach(() => {
   cards.stop();
@@ -299,7 +303,7 @@ describe("a card with a web page", () => {
 
   it("leads to the project's file as Pomade names it, and answers nothing on the card", async () => {
     shop.open = [GAME];
-    shop.answers["inf:cards:open-page"] = () => ({ file: "/ws/Projects/shop/game/index.html" });
+    shop.answers["inf:cards:open-page"] = () => ({ file: join(tmp, "Projects/shop/game/index.html") });
     expect(await open()).toEqual({ status: "file", path: "Projects/shop/game/index.html", projectId: "p-shop" });
     expect(shop.asked.map(([request]) => request).filter((request) => /act|note-done/.test(request))).toEqual([]);
   });
@@ -328,6 +332,90 @@ describe("words under a card", () => {
   it("are refused where nobody reads them", async () => {
     shop.open = [{ ...STUCK, id: FEE.id, answeredBy: undefined } as never];
     expect(await say("Hello")).toEqual({ status: "refused", reason: "Nobody reads words under this card. Use its button." });
+  });
+});
+
+describe("files under a card", () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("the shop")]);
+  const CSV = Buffer.from("SPRING,10\n");
+  const PICKS = [{ name: "per", values: ["order"], labels: ["Order"], changed: true }];
+  /** Handed over, as a frame does it before the words. */
+  const handed = (): { id: string; name: string }[] => {
+    sent.part({ id: "a", at: 0, data: PNG.toString("base64") });
+    sent.part({ id: "b", at: 0, data: CSV.toString("base64") });
+    return [{ id: "a", name: "shop.png" }, { id: "b", name: "codes.csv" }];
+  };
+  const IMAGES = [{ mimeType: "image/png", data: PNG.toString("base64"), name: "shop.png" }];
+  /** As the engine tells the line: its `text` is for the reader. */
+  const LINE: EngineMessage = { id: 44, who: "captain", text: "Like this\n[attached 1 image: shop.png]", words: "Like this", at: AT + 99_000, sent: { pictures: [{ name: "shop.png", bytes: PNG.length }] }, files: [{ name: "codes.csv", bytes: CSV.length }], answers: [...PICKS, { name: "note", values: [], changed: false }] };
+  const comment = (params: object): Promise<CommentAnswer> => call(CARD_METHODS.comment, { cardId: FEE.id, revision: revisionOf(FEE.offerId), ...params });
+  const repliesOf = (): unknown[] => shop.asked.filter(([request]) => request === "inf:cards:reply").map(([, , said]) => said);
+  beforeEach(() => {
+    shop.open = [FEE];
+    shop.answers["inf:cards:reply"] = () => ({ messages: (shop.threads[FEE.id] = [LINE]) });
+  });
+
+  it("go with words and with how the questions stand, once", async () => {
+    const files = handed();
+    expect(await comment({ words: "Like this", files, answers: PICKS })).toEqual({ status: "sent", number: 44 });
+    expect(repliesOf()).toEqual([{ text: "Like this", answers: PICKS, images: IMAGES, attachedFiles: [{ name: "codes.csv", data: CSV.toString("base64") }] }]);
+    expect(await comment({ words: "Like this", files, answers: PICKS })).toEqual({ status: "sent", number: 44 });
+    expect(repliesOf()).toHaveLength(1);
+    await expect(comment({ words: "Like this", files, answers: [{ ...PICKS[0], values: ["weight"] }] })).resolves.toMatchObject({ status: "refused", reason: "shop.png did not arrive whole. Send it again." });
+  });
+
+  it("go without words, and to a first mate with a text's own words", async () => {
+    shop.open = [PLAN];
+    await call(CARD_METHODS.comment, { cardId: PLAN.id, revision: revisionOf(PLAN.offerId), files: handed() });
+    expect(repliesOf()).toEqual([{ text: "", images: IMAGES, files: [{ name: "codes.csv", text: "SPRING,10\n" }] }]);
+    shop.open = [{ ...STUCK, answeredBy: "firstmate" }];
+    await call(CARD_METHODS.comment, { cardId: STUCK.id, revision: revisionOf(STUCK.offerId), files: handed() });
+    expect(repliesOf()[1]).toMatchObject({ files: [{ name: "codes.csv" }] });
+  });
+
+  it("go with a button, and stay for the next press when the engine refuses it", async () => {
+    const files = handed();
+    shop.answers["inf:cards:act"] = () => ({ refusal: "Not now." });
+    expect(await press({ files })).toEqual({ status: "refused", reason: "Not now." });
+    delete shop.answers["inf:cards:act"];
+    expect(await press({ files })).toMatchObject({ status: "answered" });
+    expect(shop.asked.filter(([request]) => request === "inf:cards:act").at(-1)?.[4]).toEqual({ answers: [], images: IMAGES, attachedFiles: [{ name: "codes.csv", data: CSV.toString("base64") }] });
+  });
+
+  it("are shown with the words alone and the answers there were", async () => {
+    shop.threads[FEE.id] = [LINE, { id: 45, who: "captain", text: "[attached 1 image: shop.png]", words: "", at: AT + 99_500, sent: { pictures: [{ name: "shop.png", bytes: 5 }] } }];
+    expect((await read(FEE.id)).thread).toEqual([
+      { number: 44, who: "captain", text: "Like this", at: AT + 99_000, files: [{ name: "shop.png", bytes: PNG.length, picture: true }, { name: "codes.csv", bytes: CSV.length }], picks: PICKS },
+      { number: 45, who: "captain", text: "", at: AT + 99_500, files: [{ name: "shop.png", bytes: 5, picture: true }] },
+    ]);
+  });
+
+  it("are opened by where their copies lie, and one that is gone is none", async () => {
+    const copy = join(tmp, "Apps/kept/a.png");
+    mkdirSync(join(tmp, "Apps/kept"), { recursive: true });
+    writeFileSync(copy, PNG);
+    shop.sent = { [`${FEE.id}/44`]: [copy, join(tmp, "Apps/kept/gone.csv"), tmpdir()], [FEE.id]: [copy] };
+    const where = (line: unknown, cardId: string = FEE.id): Promise<SentAnswer> => call(CARD_METHODS.sent, { cardId, line });
+    expect(await where(44)).toEqual({ status: "ok", paths: ["Apps/kept/a.png", null, null] });
+    expect(await where(0)).toEqual({ status: "ok", paths: ["Apps/kept/a.png"] });
+    expect(await where(44, "card-other")).toEqual({ status: "missing" });
+    await expect(where("44")).rejects.toThrow("line is not a number");
+  });
+
+  it("that went with an answer stand on the closed card", async () => {
+    answerFee(shop);
+    const [closed] = shop.closed;
+    if (closed) closed.past = { ...closed.past, carried: { sent: { pictures: [{ name: "shop.png", bytes: 5 }] } } };
+    expect((await read(FEE.id)).own?.sent).toEqual([{ name: "shop.png", bytes: 5, picture: true }]);
+  });
+
+  it("leave only their names in the card files, which are under git", async () => {
+    const { group, shown } = (await cards.one(FEE.id)) ?? {};
+    expect(group).toBeDefined();
+    if (!shown) return;
+    const { thread } = filesOfCard(shown, [{ ...LINE, text: "Like this\n\n<file name=\"codes.csv\">SPRING,10</file>" }]);
+    expect(thread).toContain("Like this\\n[attached shop.png, codes.csv]");
+    expect(thread).not.toContain("SPRING");
   });
 });
 
@@ -368,6 +456,19 @@ describe("a stop of Crew in the middle of a press", () => {
     const next = await cutShort(() => call(CARD_METHODS.comment, { cardId: FEE.id, revision: 1, words: "Hello" }), "inf:cards:reply");
     shop.threads[FEE.id] = [{ id: 8, who: "captain", text: "Hello", at: AT + 100_001 }];
     await next.resume("g-shop", shop.running.engine);
+    expect(shop.asked.map(([request]) => request)).toEqual(["inf:cards:thread"]);
+  });
+
+  it("knows words by themselves that went with files, and sends the files again too", async () => {
+    shop.open = [FEE];
+    sent.part({ id: "a", at: 0, data: "AAAA" });
+    const next = await cutShort(() => call(CARD_METHODS.comment, { cardId: FEE.id, revision: 1, words: "Hello", files: [{ id: "a", name: "a.bin" }] }), "inf:cards:reply");
+    const again = cardPresses({ file: join(tmp, "presses.json"), say });
+    await next.resume("g-shop", shop.running.engine);
+    expect(shop.asked.find(([request]) => request === "inf:cards:reply")?.[2]).toEqual({ text: "Hello", attachedFiles: [{ name: "a.bin", data: "AAAA" }] });
+    shop.asked = [];
+    shop.threads[FEE.id] = [{ id: 8, who: "captain", text: "Hello\n[attached a.bin]", words: "Hello", at: AT + 100_001 }];
+    await again.resume("g-shop", shop.running.engine);
     expect(shop.asked.map(([request]) => request)).toEqual(["inf:cards:thread"]);
   });
 });

@@ -8,7 +8,7 @@ import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, us
 import { withoutCodeMarks } from "../../cards/codeMarks";
 import { groupScope } from "../../cards/ofCrew";
 import { MATE_LANE } from "../../engine/sessionApi";
-import { plural } from "../cards/CardFoot";
+import { plural } from "../session/heldLines";
 import { CardList, type ListedCard } from "../cards/CardList";
 import { useSeenIn } from "../cards/seen";
 import { Button } from "../core/Button";

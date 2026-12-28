@@ -19,5 +19,7 @@ export const choiceCarriedRecordSchema = z.strictObject({
   keptFiles: z.array(keptFileRefSchema).optional(),
   /** The text and kept files in `files` by name and size alone, drawn as rows; absent from a choice saved before. */
   sentFiles: sentLineFields.files,
+  /** Where the copy of each of `sentFiles` lies, in their order; no view is told. */
+  sentPaths: z.array(z.string()).optional(),
 });
 export type ChoiceCarriedRecord = z.infer<typeof choiceCarriedRecordSchema>;

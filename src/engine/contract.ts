@@ -620,6 +620,8 @@ export type EngineCards = {
   closed: (limit: number) => EngineClosedCard[];
   /** One of them in the engine's own form: as it was kept, and as `inf:cards:past` gives it. */
   whole: (id: string) => { card: unknown; past: unknown } | undefined;
+  /** Where the copies of the Owner's files lie, absolute: those of that line under the card, else those that went with its answer. Pictures first. */
+  sent: (id: string, line?: number) => string[];
 };
 
 /** A task as it is saved, for its files. A field that is not set is absent; paths are absolute. */

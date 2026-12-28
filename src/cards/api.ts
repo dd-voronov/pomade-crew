@@ -4,6 +4,7 @@
 import type { CardAnswered, CardMessageWho, CardOwner, CardState, EmitCardParams, SavedCard } from "pomade-kit/cards";
 
 import type { Sessions } from "../engine/api.ts";
+import type { SessionFile } from "../engine/sessionApi.ts";
 import type { CardNote } from "./notes.ts";
 import type { CardTimes } from "./times.ts";
 
@@ -36,6 +37,8 @@ export const CARD_METHODS = {
   file: "cards.file",
   /** `OpenPageRequest` → `OpenPageAnswer`: what a card's button for a page of its project leads to now. It answers nothing on the card. */
   openPage: "cards.openPage",
+  /** `SentRequest` → `SentAnswer`: where the copies lie of the files the Owner sent with a line, for a frame to open. */
+  sent: "cards.sent",
 } as const;
 
 /** Published when cards change, whoever changed them, or an answer's delivery does; its payload is `CardsChanged`. */
@@ -133,6 +136,8 @@ export type OwnCard = Omit<OwnRow, "order"> & {
   replies: boolean;
   /** Where the tag of each part that is new starts in the body; empty for a card that was rewritten. */
   marks: number[];
+  /** What went with the answer that closed it. */
+  sent?: SentFile[];
   /** Only on an open card. */
   page?: CardWebPage;
   /** What a button does, for the pointer resting on it, by its id. */
@@ -178,7 +183,10 @@ export type CardList = { count: number; cards: CardRow[]; own?: true };
  */
 export type CardAgent = { tabId: string; sessionId: string | null; agentId: string | null; cwd: string | null };
 
-export type CardLine = { number: number; who: CardMessageWho; text: string; at: number };
+/** A file the Owner sent with a line; the pictures of one stand first. */
+export type SentFile = { name: string; bytes: number; picture?: true };
+/** `picks`: how the card's questions stood when the line was sent. A line without words has `files`. */
+export type CardLine = { number: number; who: CardMessageWho; text: string; at: number; files?: SentFile[]; picks?: NonNullable<CardAnswered["answers"]> };
 
 /** A picture of a card's body, in the body's order; one the body shows twice is here twice. */
 export type CardPictureFile = {
@@ -275,6 +283,13 @@ export type FileAnswer =
   | { status: "ok"; path: string; projectId: string }
   | { status: "missing" };
 
+/** `line` is the number of a line of the thread; 0 for the answer that closed the card. */
+export type SentRequest = Scope & { cardId: string; line: number };
+export type SentAnswer =
+  /** One for each of the line's files, relative to the workspace; null for a copy that is gone. */
+  | { status: "ok"; paths: (string | null)[] }
+  | { status: "missing" };
+
 export type OpenPageRequest = Scope & { cardId: string };
 export type OpenPageAnswer =
   /** `path` is relative to the workspace. */
@@ -302,8 +317,9 @@ export type ReviewAnswer = { status: "kept" | "missing" };
  * The Owner's answer: a button of the card's own, the app's Decline or a note's button, with the words of
  * "Anything to add?" and the answers to the body's questions, given on the revision the Owner saw. `putBack`, with
  * the button that merges alone: those of the card's `leftOut` that are to land. `notes` go into the card's thread.
+ * `files`, for the crew's own sessions: handed over before with `sessions.file`.
  */
-export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[]; notes?: CardNote[] };
+export type AnswerRequest = Scope & { cardId: string; revision: number; button: string; words?: string; answers?: CardAnswered["answers"]; putBack?: { path: string; hash: string }[]; notes?: CardNote[]; files?: SessionFile[] };
 export type AnswerAnswer =
   /**
    * `opens`: the button leads to this page of Crew's, whether or not the card stays. `asWords`: Crew has no page the
@@ -315,8 +331,11 @@ export type AnswerAnswer =
   | { status: "refused"; reason: string }
   | { status: "missing" };
 
-/** `revision` is the one the Owner was looking at. One of `words` and `notes` holds something. */
-export type CommentRequest = Scope & { cardId: string; revision: number; words?: string; notes?: CardNote[] };
+/**
+ * `revision` is the one the Owner was looking at. One of `words`, `notes` and `files` holds something. `files` and
+ * `answers`, how the card's questions stand now, are for the crew's own sessions.
+ */
+export type CommentRequest = Scope & { cardId: string; revision: number; words?: string; notes?: CardNote[]; files?: SessionFile[]; answers?: CardAnswered["answers"] };
 export type CommentAnswer =
   /** `number` is the message's in the thread. */
   | { status: "sent"; number: number }

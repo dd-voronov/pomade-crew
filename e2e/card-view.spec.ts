@@ -408,6 +408,19 @@ test("a card's conversation stands beside it, grows as the agent replies, and st
   await expect(said.locator("p")).toHaveCount(2);
 });
 
+test("the card of an agent in a terminal takes no file, and its words are found with ⌘F", async ({ crew }) => {
+  await crew.put(withReply(DECISION, "Old Mill has the bags again."));
+  const card = await openCard(crew, /flour supplier/);
+  await expect(card.getByRole("log", { name: "Conversation" })).toBeVisible();
+  await expect(card.locator("input[type=file]")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Add files" })).toHaveCount(0);
+  await card.getByLabel("Anything to add?").press("ControlOrMeta+f");
+  await crew.page.keyboard.type("bags again");
+  await expect(card.getByRole("search").getByRole("status")).toHaveText("1 of 1");
+  await crew.page.keyboard.press("Escape");
+  await expect(card.getByLabel("Anything to add?")).toBeFocused();
+});
+
 test("a long conversation scrolls by itself: it follows new lines, and stays where the user reads", async ({ crew }) => {
   await crew.put(NOTE);
   const words = (line: number) => `Line ${line}. ${"The basket and the opening hours are in one row now. ".repeat(6)}`;

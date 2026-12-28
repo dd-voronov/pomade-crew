@@ -405,3 +405,17 @@
   margin: 0;
   padding: 6px var(--space-2) 6px var(--side);
 }
+
+/* What is held over the card's text is over the card: its frame would keep it. */
+.card[data-over] iframe {
+  pointer-events: none;
+}
+
+.card ::highlight(crew-found) {
+  background-color: var(--accent-tint-strong);
+}
+
+.card ::highlight(crew-found-here) {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+}

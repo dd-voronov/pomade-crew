@@ -7,12 +7,15 @@ import { type CSSProperties, type ReactElement, type ReactNode, useCallback, use
 import { withoutCodeMarks } from "../../cards/codeMarks";
 import type { CardNote } from "../../cards/notes";
 import { shownKind } from "../../cards/shownKind";
+import type { SessionFile } from "../../engine/sessionApi";
 import type { AgentReach, CardDelivery, CardFileLink, CardLanding, CardLeftOut, CardLine, OwnCard } from "../../cards/api";
 import { Button, IconButton } from "../core/Button";
 import { KindChip } from "../core/Chip";
 import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
+import { type Chosen, choose, letGo } from "../session/chosenFiles";
+import { useDrop } from "../session/SessionFoot";
 import { withAnswer } from "./answerLine";
 import { Asked } from "./Asked";
 import { writtenBy } from "./askedWords";
@@ -25,6 +28,7 @@ import { CardFoot, Cue } from "./CardFoot";
 import { CONVERSATION_WIDTH, wantedWidth } from "./cardLayout";
 import styles from "./CardView.module.css";
 import { Conversation } from "./Conversation";
+import { FindInCard, SEEK } from "./FindInCard";
 import { type FooterButton, footerButtons } from "./footer";
 import { LeftOut, versionOf } from "./LeftOut";
 import { Linked } from "./Linked";
@@ -35,12 +39,15 @@ import type { CardDraft } from "./notes/unsent";
 import { sentNote, useNotes } from "./notes/useNotes";
 import { Outcome } from "./Outcome";
 import { QuestionCount } from "./QuestionCount";
+import { questionsOf } from "./picksWords";
 import { keyOf, useCardKeys } from "./useCardKeys";
+import { useFindKey } from "./useFindKey";
 
 export const CARD_WIDTHS = [560, 800] as const;
 export type CardWidth = (typeof CARD_WIDTHS)[number];
 
-export type GivenComment = { words: string; notes: CardNote[]; revision: number };
+/** `answers`: how the card's questions stand, once one of them was answered. */
+export type GivenComment = { words: string; notes: CardNote[]; files: SessionFile[]; revision: number; answers?: CardAnswer[] };
 export type GivenAnswer = GivenComment & { button: string; answers: CardAnswer[]; putBack?: { path: string; hash: string }[] };
 
 /** What a card in a popup has more: it fills the popup's height, and its head ends in the popup's own buttons. */
@@ -60,8 +67,11 @@ export type CardPopup = {
   fill: boolean;
 };
 
-/** How far down the body was scrolled, and whether the conversation was hidden; the view keeps it current, and starts there. */
-export type CardPlace = { top: number; folded?: boolean };
+/**
+ * How far down the body was scrolled, whether the conversation was hidden, and the files that wait to be sent; the view
+ * keeps it current, and starts there.
+ */
+export type CardPlace = { top: number; folded?: boolean; files?: readonly Chosen[] };
 
 /** Undefined once it is done, else why it is not, in a sentence for the user. */
 type Refusal = string | undefined;
@@ -121,6 +131,10 @@ export type CardViewProps = {
   onAnswer: (answer: GivenAnswer) => Promise<Refusal | Pressed>;
   /** Words under an open card and notes on its parts, which press no button. */
   onComment: (comment: GivenComment) => Promise<Refusal>;
+  /** Hands files over that go with the next answer or comment; rejects when one was not taken. Without it none can be added. */
+  onHandOver?: ((files: readonly Chosen[]) => Promise<SessionFile[]>) | undefined;
+  /** A press on a file that went with a line of the conversation, by the line's number and its place there. */
+  onOpenSent: (line: number, at: number) => Promise<Refusal>;
   agent: AgentReach;
   /** That agent is in the middle of a turn. */
   agentWorks: boolean;
@@ -148,8 +162,12 @@ const NO_LINKS: [] = [];
 const UNDER_NAME = 4;
 const NO_NOTES: [] = [];
 const NO_MARKS: [] = [];
+const NO_FILES: readonly Chosen[] = [];
+const FILES_NOT_SENT = "The files could not be read or handed over, so nothing was sent. Press again.";
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
+/** By the user: a text that the card brings along is none, nor is a default. */
+const isPicked = ({ changed, skipped, labels = [] }: CardAnswer): boolean => changed || (skipped !== true && labels.some((label) => label !== ""));
 const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0, counts: { all: 0, picked: 0, defaults: 0 } };
 const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most a card's answers may weigh: Infinitary's. */
@@ -186,6 +204,8 @@ export function CardView({
   onDraft,
   onAnswer,
   onComment,
+  onHandOver,
+  onOpenSent,
   agent,
   agentWorks,
   onOpenAgent,
@@ -221,15 +241,26 @@ export function CardView({
   const [menu, setMenu] = useState<{ src: string; at: Point }>();
   /** The name whose file is being chosen: its number, and where the menu stands. */
   const [choosing, setChoosing] = useState<{ link: number; at: Point }>();
+  const [chosen, setChosen] = useState(place?.files ?? NO_FILES);
+  const keepChosen = (files: readonly Chosen[]) => {
+    if (place) place.files = files;
+    setChosen(files);
+  };
+  /** Why a file did not go in. */
+  const [fileRefusal, setFileRefusal] = useState("");
+  /** The words that are looked for in the card; undefined while nothing is. */
+  const [sought, setSought] = useState<string>();
+  const [found, setFound] = useState({ words: "", count: 0 });
+  const onFound = useCallback((words: string, count: number) => setFound({ words, count }), []);
   const pressed = useRef(false);
   const bodyFrame = useRef<CardBodyHandle>(null);
   const done = !open || taken === revision;
   const field = useRef<HTMLTextAreaElement>(null);
-  const lines = useMemo(() => withAnswer(thread, saved, own !== undefined), [thread, saved, own]);
+  const lines = useMemo(() => withAnswer(thread, saved, own), [thread, saved, own]);
   const waiting = open ? notes.notes.length : 0;
   const hasTalk = lines.length > 0 || waiting > 0;
   /** The conversation is a column of the card, and the card's foot is at its end. */
-  const talk = hasTalk && !folded;
+  const talk = hasTalk && (!folded || sought !== undefined);
   const fold = (hide: boolean) => {
     if (place) place.folded = hide;
     setFolded(hide);
@@ -246,17 +277,19 @@ export function CardView({
     onDraft?.(done ? undefined : { words, answers: reading.answers, putBack, notes: notes.all });
   }, [onDraft, done, words, reading, putBack, notes.all]);
 
-  // Esc is done with the box, then the field of a comment, then the mode, and only then what the card stands in.
+  // Esc is done with the search, where the keyboard is in it, then with the box, then the field of a comment, then the mode, and only then what the card stands in.
   const { commenting, comment, box, close, editing, leave } = notes;
   const isNoting = commenting || box !== undefined || editing !== undefined;
+  const isFinding = sought !== undefined;
   useEffect(() => {
-    if (!isNoting) return;
+    if (!isNoting && !isFinding) return;
     const press = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       // Under a popup that covers the card, Esc is that popup's.
       if (!scroller.current?.checkVisibility({ visibilityProperty: true })) return;
       event.preventDefault();
-      if (box) close(true);
+      if (isFinding && (!isNoting || (event.target instanceof Element && event.target.closest("[data-find]")))) closeFind();
+      else if (box) close(true);
       else if (editing) leave();
       else comment(false);
     };
@@ -301,9 +334,12 @@ export function CardView({
     }
     if (new TextEncoder().encode(JSON.stringify(read.answers)).byteLength > ANSWERS_MAX_BYTES) return setRefusal("These answers are too long to send. Shorten them and press again.");
     setSending(true);
-    const said = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) && !onTurnFile ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
+    const handed = await handOver();
+    if (!handed) return;
+    const said = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), files: handed, answers: read.answers, revision, ...(action && mergeEffectOf(action) && !onTurnFile ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
     const { stays, words: told, sent, critique }: Pressed = typeof said === "string" ? { stays: true, words: said } : (said ?? { stays: false });
+    if (sent || !stays) forgetFiles();
     if (sent) forgetWords();
     if (critique) bodyFrame.current?.showCritique();
     if (!stays) setTaken(revision);
@@ -313,14 +349,36 @@ export function CardView({
     setWords("");
     notes.clear();
   };
+  const forgetFiles = (): void => {
+    chosen.forEach(letGo);
+    keepChosen(NO_FILES);
+    setFileRefusal("");
+  };
+  /** Undefined when they were not taken, which the user is told. */
+  const handOver = async (): Promise<SessionFile[] | undefined> => {
+    if (chosen.length === 0) return [];
+    try {
+      return await onHandOver?.(chosen);
+    } catch (error) {
+      console.error("Crew: a file was not handed over", error);
+      setSending(false);
+      setRefusal(FILES_NOT_SENT);
+      return undefined;
+    }
+  };
   const sendComment = async (): Promise<void> => {
     const { all } = notes;
-    if (words.trim() === "" && all.length === 0) return field.current?.focus();
+    if (words.trim() === "" && all.length === 0 && chosen.length === 0) return field.current?.focus();
     setRefusal(undefined);
     setSending(true);
-    const refused = await onComment({ words: words.trim(), notes: all.map(sentNote), revision });
+    // As they stand this moment; a body that does not say them holds back no words.
+    const read = own && reading.answers.some(isPicked) ? await bodyFrame.current?.read() : undefined;
+    const handed = await handOver();
+    if (!handed) return;
+    const refused = await onComment({ words: words.trim(), notes: all.map(sentNote), files: handed, revision, ...(read ? { answers: read.answers } : {}) });
     setSending(false);
     if (refused !== undefined) return setRefusal(refused);
+    forgetFiles();
     forgetWords();
     fold(false);
   };
@@ -346,6 +404,20 @@ export function CardView({
     setRefusal(await onOpenAgent());
   };
 
+  const takesFiles = open && onHandOver !== undefined && !done && !sending;
+  const held = useRef(chosen);
+  held.current = chosen;
+  const addFiles = (files: File[]): void => {
+    if (!takesFiles) return;
+    setFileRefusal("");
+    void choose(held.current, files).then(({ taken, refusal: why = "" }) => {
+      keepChosen([...held.current, ...taken]);
+      setFileRefusal(why);
+      field.current?.focus({ preventScroll: true });
+    });
+  };
+  const drop = useDrop(takesFiles ? addFiles : undefined);
+
   const off = open ? "Your answer is being sent" : CLOSED[saved.state];
   const shownButtons = !open ? [] : isEnded ? [CLOSE] : footerButtons(card);
   const buttons = shownButtons.map((shown, at) => {
@@ -370,6 +442,25 @@ export function CardView({
     article,
     buttons.map(({ onPress }) => onPress),
   );
+  /** What had the keyboard before the search. */
+  const before = useRef<Element | null>(null);
+  const find = () => {
+    if (isFinding) return article.current?.querySelector<HTMLInputElement>("[data-find] input")?.select();
+    before.current = document.activeElement;
+    setSought("");
+  };
+  const closeFind = () => {
+    setSought(undefined);
+    setFound({ words: "", count: 0 });
+    const back = before.current instanceof HTMLElement && before.current !== document.body && article.current?.contains(before.current) ? before.current : scroller.current;
+    back?.focus({ preventScroll: true });
+  };
+  useFindKey(article, find);
+  const questions = useMemo(() => questionsOf(card.body), [card.body]);
+  const openSent = async (line: number, at: number) => {
+    setRefusal(undefined);
+    setRefusal(await onOpenSent(line, at));
+  };
   const footNote = isEnded && words.trim() !== "" ? "Your message goes with Close" : "";
   const toAnswer = shownButtons.some(({ waits }) => waits) ? reading.unanswered : 0;
   const count = !isEnded && reading.counts.all > 0 && <QuestionCount counts={reading.counts} toAnswer={toAnswer} onStep={(to) => bodyFrame.current?.step(to)} />;
@@ -421,7 +512,7 @@ export function CardView({
 
   return (
     <div className={styles.room}>
-      <article ref={article} className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
+      <article ref={article} className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} data-over={drop.over || undefined} {...drop.on} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
         <header className={styles.head}>
           {byCrew ? (
             <span className={styles.app} title="From Crew itself">
@@ -430,62 +521,68 @@ export function CardView({
           ) : (
             <KindChip kind={isEnded ? "decision" : shownKind(card)} size={popup ? "medium" : "large"} />
           )}
-          <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
-            {popup?.onOpenTask ? (
-              <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
-                {name}
-                {inPlace}
-              </button>
-            ) : (
-              <span>
-                {name}
-                {inPlace}
-              </span>
-            )}
-          </span>
-          {writer && (
-            <span className={styles.model} title={writer.hint}>
-              {writer.name}
-              {writer.effort !== "" && <span className={styles.words}> · {writer.effort}</span>}
-            </span>
-          )}
-          {!done && !isEnded && !byCrew && (
-            <span className={styles.collapses}>
-              <Button
-                size="small"
-                name="Comment"
-                pressed={commenting}
-                hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
-                onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
-              >
-                <PointerIcon />
-                <span className={styles.words}>Comment</span>
-              </Button>
-            </span>
-          )}
-          {popup ? (
-            <>
-              {!own && (
-                <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
-                  Open terminal
-                </Button>
-              )}
-              {own?.lane && openSession(popup.onOpenTerminal)}
-              {popup.tools}
-            </>
+          {isFinding ? (
+            <FindInCard card={article} body={bodyFrame} text={scroller} words={sought} onWords={setSought} found={found} version={`${revision}/${lines.length}/${talk}/${landing?.status}`} onClose={closeFind} />
           ) : (
             <>
-              {!own && (
-                <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
-                  Open agent
-                </Button>
+              <span className={styles.meta} title={popup ? undefined : `${card.meta} · ${projectName}`}>
+                {popup?.onOpenTask ? (
+                  <button type="button" title="Open the task" data-drags="" onClick={popup.onOpenTask}>
+                    {name}
+                    {inPlace}
+                  </button>
+                ) : (
+                  <span>
+                    {name}
+                    {inPlace}
+                  </span>
+                )}
+              </span>
+              {writer && (
+                <span className={styles.model} title={writer.hint}>
+                  {writer.name}
+                  {writer.effort !== "" && <span className={styles.words}> · {writer.effort}</span>}
+                </span>
               )}
-              {own?.lane && openSession(() => void openAgent())}
-              <time className={styles.time} title={fullTime(saved.revisedAt)}>
-                {shortTime(saved.revisedAt, now)}
-              </time>
+              {!done && !isEnded && !byCrew && (
+                <span className={styles.collapses}>
+                  <Button
+                    size="small"
+                    name="Comment"
+                    pressed={commenting}
+                    hint={notes.isFull ? "Send these comments first" : commenting ? "Stop commenting" : "Comment on parts of this card"}
+                    onPress={sending || (notes.isFull && !commenting) ? undefined : () => comment(!commenting)}
+                  >
+                    <PointerIcon />
+                    <span className={styles.words}>Comment</span>
+                  </Button>
+                </span>
+              )}
+              {popup ? (
+                <>
+                  {!own && (
+                    <Button size="small" onPress={popup.terminalOff === undefined ? popup.onOpenTerminal : undefined} hint={popup.terminalOff}>
+                      Open terminal
+                    </Button>
+                  )}
+                  {own?.lane && openSession(popup.onOpenTerminal)}
+                </>
+              ) : (
+                <>
+                  {!own && (
+                    <Button size="small" look="ghost" onPress={agent.possible ? () => void openAgent() : undefined} hint={agent.possible ? "Show the terminal of the agent that wrote this card" : agent.reason}>
+                      Open agent
+                    </Button>
+                  )}
+                  {own?.lane && openSession(() => void openAgent())}
+                  <time className={styles.time} title={fullTime(saved.revisedAt)}>
+                    {shortTime(saved.revisedAt, now)}
+                  </time>
+                </>
+              )}
             </>
           )}
+          {popup?.tools}
         </header>
         {refusal !== undefined && (
           <p className={styles.refusal} role="alert">
@@ -496,11 +593,11 @@ export function CardView({
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>
-              <div ref={title} className={styles.titleRow} data-charted={charted || undefined} style={charted ? CHART_ROOM : undefined}>
+              <div ref={title} {...SEEK} className={styles.titleRow} data-charted={charted || undefined} style={charted ? CHART_ROOM : undefined}>
                 <h1 className={styles.title}>
                   <Linked text={card.title} links={links} onOpenFile={pressFile} />
                 </h1>
-                {card.asked && <Asked asked={card.asked} now={now} />}
+                {card.asked && <Asked asked={card.asked} now={now} sought={sought ?? ""} />}
                 {card.risk && (
                   <div className={styles.chart}>
                     <RiskChart risk={card.risk} />
@@ -523,6 +620,7 @@ export function CardView({
                       given={reading.answers}
                       onAnswers={setReading}
                       onReveal={reveal}
+                      onFound={onFound}
                       onOpenLink={onOpenLink}
                       onOpenFile={pressFile}
                       onOpenPicture={onOpenPicture}
@@ -583,6 +681,7 @@ export function CardView({
                         label="Hide the conversation"
                         onPress={() => {
                           known.current = notes.settle();
+                          if (isFinding) closeFind();
                           fold(true);
                         }}
                       >
@@ -595,6 +694,9 @@ export function CardView({
                       now={now}
                       links={links}
                       onOpenFile={pressFile}
+                      questions={questions}
+                      onOpenSent={(line, at) => void openSent(line, at)}
+                      sought={sought ?? ""}
                       after={undelivered ?? (isAtWork ? "working" : undefined)}
                       notes={open ? notes : { ...notes, notes: NO_NOTES }}
                       off={done || sending}
@@ -624,6 +726,19 @@ export function CardView({
                     }
                     words={words}
                     onWrite={setWords}
+                    files={
+                      onHandOver && {
+                        chosen,
+                        onAdd: addFiles,
+                        onTakeAway(file) {
+                          letGo(file);
+                          setFileRefusal("");
+                          keepChosen(chosen.filter((each) => each !== file));
+                        },
+                        over: drop.over,
+                        refusal: fileRefusal,
+                      }
+                    }
                     off={done || sending}
                     unsent={waiting}
                     note={footNote}

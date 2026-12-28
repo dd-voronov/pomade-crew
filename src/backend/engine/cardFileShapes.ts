@@ -37,8 +37,15 @@ function pictured(body: string): { body: string; pictures: Map<string, string> }
 
 /** What a line has beside its words, such as marks on a picture, may be in a form the kit does not know: then the words go alone. */
 function lineOf({ id: _id, cardId: _cardId, ...message }: EngineMessage & { cardId?: string }): string {
+  const { files = [], sent } = message;
+  const names = [...(sent?.pictures ?? []), ...files].map(({ name = "picture" }) => name);
+  if (names.length > 0) {
+    // Its text holds what was in them for its reader. These files are under git, so the names alone go there.
+    const { who, words = "", at } = message;
+    return threadLineText({ kind: "message", who, text: `${words === "" ? "" : `${words}\n`}[attached ${names.join(", ")}]`, at });
+  }
   try {
-    return threadLineText({ kind: "message", ...message });
+    return threadLineText({ kind: "message", ...message } as Parameters<typeof threadLineText>[0]);
   } catch {
     const { who, text, at } = message;
     return threadLineText({ kind: "message", who, text, at });

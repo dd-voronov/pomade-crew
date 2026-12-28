@@ -2,16 +2,18 @@
 // agents put up in Crew's card files. A call that names a card goes to the side that has it, and neither side ever
 // writes into the other.
 
+import { existsSync } from "node:fs";
 import { relative, sep } from "node:path";
 
 import { type CardAnswered, type CardOwner, mergeEffectOf } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
 import type { JsonValue } from "pomade-kit/protocol";
 
-import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardList, type CommentAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer } from "../../cards/api.ts";
+import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardLine, type CardList, type CommentAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer, type SentAnswer } from "../../cards/api.ts";
 import { type CardNote, COMMENT_MAX, notesText } from "../../cards/notes.ts";
 import { groupOfScope } from "../../cards/ofCrew.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
+import type { SessionFile } from "../../engine/sessionApi.ts";
 import { answersOf, notesOf, revisionOf as revisionAsked } from "../cardService.ts";
 import { bodyText } from "../cardIndex.ts";
 import { asJson, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "../params.ts";
@@ -20,12 +22,15 @@ import { type CardPresses, withField } from "./cardPresses.ts";
 import { type EngineMessage, FIRST_MATE, linesOf, type OwnShown, pictureFile, picturesOf } from "./cardShapes.ts";
 import { type GroupCards, inOrder } from "./groupCards.ts";
 import type { RunningGroup } from "./engines.ts";
+import { sessionFilesOf, type SessionFiles } from "./sessionFiles.ts";
 
 export type CardMethodsOptions = {
   /** `cards.*` over Crew's card files (`cardService.ts`), for the agents that are not of the crew. */
   ordinary: Record<string, ApiHandler>;
   cards: Pick<GroupCards, "all" | "one" | "look">;
   presses: Pick<CardPresses, "press">;
+  /** The files that wait for their words. */
+  files: Pick<SessionFiles, "of" | "drop">;
   /** The cards about the account of every group. */
   account: Pick<AccountCards, "shown" | "press">;
   /** The workspace's folder, with no symlink in it. */
@@ -35,10 +40,11 @@ export type CardMethodsOptions = {
 
 /** The same words again within this time are one send. */
 const SENT_AGAIN_MS = 60_000;
+type Answers = NonNullable<CardAnswered["answers"]>;
 /** How long a quote may be, until the whole fits in a message. */
 const QUOTES = [2000, 600, 200, 60, 0];
 
-const answer = (value: CardList | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | OpenPageAnswer | ReviewAnswer): JsonValue => asJson(value);
+const answer = (value: CardList | ReadAnswer | AnswerAnswer | CommentAnswer | PictureAnswer | OpenAgentAnswer | OpenPageAnswer | ReviewAnswer | SentAnswer): JsonValue => asJson(value);
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** The Owner's words and notes as one message; undefined when it is longer than the engine takes. */
@@ -47,6 +53,12 @@ function messageOf(words: string, notes: readonly CardNote[]): string | undefine
   return QUOTES.map((quoteMax) => notesText(words, notes, { quoteMax })).find((text) => text.length <= COMMENT_MAX);
 }
 const TOO_LONG = `Your words and comments are over ${COMMENT_MAX} characters together. Send some of them first with Chat.`;
+
+/** One send again: the same words, files and answers. */
+const isSame = (last: CardLine | undefined, words: string, files: readonly { name: string }[], picks: Answers): boolean => {
+  const said = (names: readonly { name: string }[], answers: Answers): string => JSON.stringify([names.map(({ name }) => name).sort(), answers.map(({ name, values, written = "" }) => [name, values, written])]);
+  return last?.who === "captain" && last.text === words && said(last.files ?? [], last.picks ?? []) === said(files, picks);
+};
 
 /** A merge of the version from before the Owner chose would not do what they chose. */
 const NOT_THIS_VERSION = "Your choice of private files holds from the card’s next version on. Press Merge on that one, or take the choice back.";
@@ -69,7 +81,7 @@ function changedWords({ own: { news } }: OwnShown): string {
 const landingOf = ({ saved }: OwnShown, closed: { merge?: { is: string; sha?: string } } | undefined, pullRequest: number | undefined): CardLanding | null =>
   saved.state === "answered" && closed?.merge?.is === "merged" ? { ...(pullRequest === undefined ? {} : { pullRequest }), status: "done", kind: "merge", at: saved.answered.at, commit: closed.merge.sha ?? null } : null;
 
-export function cardMethods({ ordinary, cards, presses, account, workspace, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
+export function cardMethods({ ordinary, cards, presses, files, account, workspace, now = Date.now }: CardMethodsOptions): Record<string, ApiHandler> {
   const pass = (method: string): ApiHandler => ordinary[method] as ApiHandler;
 
   const listed = async (params: Params, method: string, raw: JsonValue, context: Parameters<ApiHandler>[1], has: (shown: OwnShown) => boolean): Promise<CardList> => {
@@ -130,13 +142,15 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     if (lane.lane === FIRST_MATE) return ((await engine.ask("inf:conversation:state", [])) as { busy?: boolean } | null)?.busy === true;
     return engine.cards.taskOf(lane.lane)?.works === true;
   };
-  const pressed = async (group: RunningGroup, shown: OwnShown, button: string, answers: NonNullable<CardAnswered["answers"]>, text: string): Promise<AnswerAnswer> => {
+  const pressed = async (group: RunningGroup, shown: OwnShown, button: string, answers: Answers, text: string, sent: readonly SessionFile[]): Promise<AnswerAnswer> => {
     const { offerId, lifecycleId, ended = false } = shown.offer ?? {};
     const offer = { groupId: group.group.id, cardId: shown.row.cardId, ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }) };
     const isNote = ended || shown.saved.card.actions.length === 0;
     const given = withField(answers, text);
-    const said = (await presses.press(group.engine, isNote ? { ...offer, does: "note", answers: given } : { ...offer, does: "choose", action: button, answers: given })) as { effect?: { kind: string; target?: string }; refusal?: string } | null;
+    const along = sent.length > 0 ? { files: files.of(sent, shown.mateReads) } : {};
+    const said = (await presses.press(group.engine, isNote ? { ...offer, does: "note", answers: given, ...along } : { ...offer, does: "choose", action: button, answers: given, ...along })) as { effect?: { kind: string; target?: string }; refusal?: string } | null;
     if (said?.refusal !== undefined) return { status: "refused", reason: said.refusal };
+    files.drop(sent);
     void cards.look();
     const after = await cards.one(shown.row.cardId);
     const leads = said?.effect?.kind === "open" && (said.effect.target === "settings" || said.effect.target === "subscriptions");
@@ -198,7 +212,7 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
       const merges = shown.saved.card.actions.some((action) => action.id === button && mergeEffectOf(action) !== undefined);
       if (merges && shown.leftOut.some(({ waits }) => waits)) return answer({ status: "refused", reason: NOT_THIS_VERSION });
       try {
-        return answer(await pressed(group, shown, button, answersOf(params) ?? [], text));
+        return answer(await pressed(group, shown, button, answersOf(params) ?? [], text, sessionFilesOf(params.files as JsonValue)));
       } catch (error) {
         return answer({ status: "refused", reason: reasonOf(error) });
       }
@@ -208,17 +222,19 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
       revisionAsked(params);
       const words = (textOf(params, "words") ?? "").trim();
       const notes = notesOf(params);
-      if (words === "" && notes.length === 0) invalid("There is nothing to send.");
+      const [chosen, answers] = [sessionFilesOf(params.files as JsonValue), answersOf(params) ?? []];
+      if (words === "" && notes.length === 0 && chosen.length === 0) invalid("There is nothing to send.");
       if (shown.saved.state !== "open") return answer({ status: "refused", reason: shown.saved.state === "answered" ? "The card is already answered." : "The card was withdrawn." });
       if (!shown.own.replies) return answer({ status: "refused", reason: "Nobody reads words under this card. Use its button." });
       const text = messageOf(words, notes);
       if (text === undefined) return answer({ status: "refused", reason: TOO_LONG });
-      const last = (await threadOf(group, shown.row.cardId)).at(-1);
+      const last = linesOf(await threadOf(group, shown.row.cardId)).at(-1);
       // The same again at once is a send whose answer was lost.
-      if (last?.who === "captain" && last.text === text && now() - last.at < SENT_AGAIN_MS) return answer({ status: "sent", number: last.id });
+      if (last && isSame(last, text, chosen, answers) && now() - last.at < SENT_AGAIN_MS) return answer({ status: "sent", number: last.number });
       try {
         const { offerId, lifecycleId } = shown.offer ?? {};
-        const { messages } = (await presses.press(group.engine, { groupId: group.group.id, cardId: shown.row.cardId, ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }), does: "reply", text })) as { messages: EngineMessage[] };
+        const { messages } = (await presses.press(group.engine, { groupId: group.group.id, cardId: shown.row.cardId, ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }), does: "reply", text, ...(answers.length > 0 ? { answers } : {}), ...(chosen.length > 0 ? { files: files.of(chosen, shown.mateReads) } : {}) })) as { messages: EngineMessage[] };
+        files.drop(chosen);
         return answer({ status: "sent", number: messages.at(-1)?.id ?? 0 });
       } catch (error) {
         return answer({ status: "refused", reason: reasonOf(error) });
@@ -241,6 +257,16 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     }),
 
     [CARD_METHODS.file]: either(CARD_METHODS.file, () => Promise.resolve(asJson({ status: "missing" }))),
+
+    [CARD_METHODS.sent]: either(CARD_METHODS.sent, (params, { group, shown }) => {
+      const { line } = params;
+      if (typeof line !== "number") return invalid("line is not a number.");
+      const paths = group.engine.cards.sent(shown.row.cardId, line === 0 ? undefined : line).map((file) => {
+        const path = relative(workspace, file);
+        return path === ".." || path.startsWith(`..${sep}`) || !existsSync(file) ? null : path;
+      });
+      return Promise.resolve(answer({ status: "ok", paths }));
+    }),
 
     // Only an engine's card has such a button.
     [CARD_METHODS.openPage]: async (raw) => {

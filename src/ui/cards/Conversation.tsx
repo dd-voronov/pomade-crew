@@ -11,6 +11,8 @@ import styles from "./Conversation.module.css";
 import { Linked, type OnOpenFile } from "./Linked";
 import noteStyles from "./notes/Notes.module.css";
 import { UnsentNote, type UnsentNoteProps } from "./notes/UnsentNote";
+import { picksOf } from "./picksWords";
+import { Picks, SentFiles } from "./SentFiles";
 
 /** This near its foot the list follows what is new. */
 const FOOT = 24;
@@ -24,11 +26,17 @@ export type ConversationProps = Omit<UnsentNoteProps, "note"> & {
   now: number;
   links: readonly CardFileLink[];
   onOpenFile: OnOpenFile;
+  /** What the card asks, by the name of each question. */
+  questions: ReadonlyMap<string, string | null>;
+  /** Opens a file that went with a line, by the line's number and the file's place in it. */
+  onOpenSent: (line: number, at: number) => void;
+  /** The words the user looks for in the card; "" for none. */
+  sought: string;
   /** What goes on with the last message, in quiet words. */
   after?: string | undefined;
 };
 
-export function Conversation({ lines, isMates, now, links, onOpenFile, after, ...unsent }: ConversationProps): ReactElement {
+export function Conversation({ lines, isMates, now, links, onOpenFile, questions, onOpenSent, sought, after, ...unsent }: ConversationProps): ReactElement {
   const list = useRef<HTMLDivElement>(null);
   const atFoot = useRef(true);
   const drawn = useRef(0);
@@ -50,9 +58,10 @@ export function Conversation({ lines, isMates, now, links, onOpenFile, after, ..
   }, [notes.length]);
   return (
     <div ref={list} className={styles.list} role="region" aria-label="Messages" tabIndex={0} onScroll={({ currentTarget: box }) => (atFoot.current = box.scrollHeight - box.scrollTop - box.clientHeight <= FOOT)}>
-      <div role="log" aria-label="Conversation">
-        {lines.map(({ number, who, text, at }) => {
-          const pieces = who === "captain" ? saidPieces(text) : [{ quoted: false as const, text }];
+      <div role="log" aria-label="Conversation" data-seek="">
+        {lines.map(({ number, who, text, at, files = [], picks = [] }) => {
+          const pieces = text === "" ? [] : who === "captain" ? saidPieces(text) : [{ quoted: false as const, text }];
+          const settings = picksOf(picks, questions);
           return (
             <div key={number} className={styles.message} data-who={who}>
               <b>{whoSaid(who, isMates)}</b>
@@ -69,6 +78,13 @@ export function Conversation({ lines, isMates, now, links, onOpenFile, after, ..
                     </p>
                   ),
                 )}
+                {files.length > 0 && <SentFiles files={files} onOpen={(file) => onOpenSent(number, file)} />}
+                {text === "" && (
+                  <p className={styles.alone}>
+                    <time title={fullTime(at)}>{shortTime(at, now)}</time>
+                  </p>
+                )}
+                {settings.length > 0 && <Picks picks={settings} sought={sought} />}
               </div>
             </div>
           );

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { APP_ID } from "../../../src/app.ts";
 import type { Engines } from "../../../src/backend/engine/engines.ts";
 import { crewScreens } from "../../../src/backend/engine/screens.ts";
+import { sessionFiles } from "../../../src/backend/engine/sessionFiles.ts";
 import { terminalsCrew } from "../../../src/backend/engine/terminalsCrew.ts";
 import { mateStates } from "../../../src/backend/mates/mateState.ts";
 import { gitOf } from "../../../src/backend/git.ts";
@@ -23,6 +24,7 @@ export function screensOf(engines: Pick<Engines, "running">): { ask: <T>(method:
     running: engines.running,
     terminals: terminalsCrew({ workspace, mates: mateStates(state, say) }),
     endedAt: () => 0,
+    files: sessionFiles(),
     account: { read: () => Promise.resolve({ ...signedIn, limits: [] }), tryAgain: () => {} },
     say,
   });

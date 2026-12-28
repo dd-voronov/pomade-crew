@@ -329,6 +329,41 @@ The Owner can write to the card's agent without a choice; the card stays open. T
   says it to the agent, and the conversation draws those lines as a quote.
 - **Too long** for one text: the quotes are cut first, then the end, and the text names `pomade-crew-card show`.
 
+### Files and picks sent with a message
+
+Only a card of Crew's own sessions offers a file, while it is open and an agent or the first mate reads its replies (`own.replies` and
+`own.lane`). An answer to an agent in a terminal is typed text, and its thread is a file that travels with the workspace, so there is no
+place for a file there.
+
+- **Chosen files** (`cards/CardFoot.tsx`, `session/chosenFiles.ts`) come from the clip, a paste into the field or a drop anywhere on the card;
+  the body's bridge turns away a file dropped on its frame, which would open it. They stay with the card in the frame's memory, not in the
+  draft. They go with "Chat" and with every button, and stay when the send is refused.
+- **Limits.** 25 MB a message together, any kind. A file that is empty, a folder, too large or one too many for the rest is refused in a
+  sentence under the field. The engine takes a PNG, JPEG, GIF or WebP of up to 5 MB as a picture and everything else as a file.
+- **The way there** is the session view's: parts of 3 MB (`sessions.file`), then their ids with `cards.answer` or `cards.comment`
+  (`src/backend/engine/sessionFiles.ts`). The engine keeps its copies in its data folder, which no git of a project sees, and hands a crewmate
+  its own in the crewmate's `temp`, outside the worktree. So no file gets into a branch. The first mate opens no file: it gets a picture, and
+  the words of up to four text files.
+- **Under the message** (`cards/SentFiles.tsx`) are its files by the names they had. A press asks `cards.sent` for the copies' paths (patch
+  `H120-card-files`), then Pomade shows the picture or opens the file; a copy that is gone is said in a sentence. A card's file under git
+  gets the names alone.
+- **Picks.** Once the user picked something in the body, "Chat" sends how all questions stand, defaults too. They are under the message as
+  "settings · 3 values", folded (`cards/picksWords.ts`). What a card brought along unseen is not among them.
+
+### Search in a card
+
+⌘F opens a field in the card's head (`cards/FindInCard.tsx`). It counts the matches in the title, "You asked", the body and the conversation, in
+that order, and starts at the first.
+
+- **Whose ⌘F.** `cards/useFindKey.ts` takes the key while the keyboard is in the card or its body, or on nothing that takes text. A field, a
+  terminal or a session elsewhere in Crew's tab keeps it.
+- **One search, two documents.** `body/findWords.js` is imported by the page and is part of the body's script, so both find the same. A match
+  goes across bold words, code and line breaks. The page tells the body the words and the place (`find`, `stand`), and it answers with its count (`found`).
+  Matches are painted with the CSS Custom Highlight API; no markup changes.
+- **What is folded** opens for a match and folds again after: "You asked", the picks, a hidden conversation. A fold of the body opens when
+  the search comes to a match in it, and stays open.
+- **Esc** closes the search alone and gives the keyboard back. A new version of the card, or a new line, keeps the search and its place.
+
 ### The body's questions
 
 The bridge (`bridge.ts`, with `questions.ts`) reads plain radios, checkboxes, selects and text fields, by
@@ -503,6 +538,7 @@ the app id Pomade gives the caller: a process that reads Crew's key in Pomade's 
 | `cards.close`, `cards.reply`, `cards.reviseAction` | `{ caller, params }` — `params` as the verb's call takes them | `{ status: "answered" \| "refused" \| "invalid", text }` |
 | `cards.picture` | `{ cardId, src, projectId? \| caller? }` — `src` as in `pictures` | `{ status: "ok", type, base64 }` or `{ status: "missing" }` |
 | `cards.file` | `{ cardId, link, at, projectId? \| caller? }`: the number in `links`, and of a path in it | `{ status: "ok", path, projectId }` or `{ status: "missing" }` |
+| `cards.sent` | `{ cardId, line }`, of a card of Crew's own sessions: the message's `number`, or 0 for the files that went with the answer | `{ status: "ok", paths }`, relative to the workspace, `null` for a copy that is gone; or `{ status: "missing" }` |
 | `cards.openPage` | `{ cardId }`, of a card of Crew's own sessions | `{ status: "file", path, projectId }`, `path` relative to the workspace; `{ status: "page" }` when it is open as the task's page; `{ status: "refused", reason }` or `{ status: "missing" }` |
 | `cards.openAgent` | `{ cardId, projectId? \| caller? }` | `{ status: "opened", tabId }` or `{ status: "unavailable", reason }` |
 | `cards.review` | `{ cardId, view, from, to, over, projectId? }` — one span in front of the Owner, whole each time; `view` names it, `over` ends it | `{ status: "kept" }` or `{ status: "missing" }`; no event tells of it |
@@ -544,6 +580,7 @@ is closed are not told: a frame reads when it connects.
 | `e2e/card-foot.spec.ts` | the lines the foot's buttons stand in, in the column and beside a terminal, for one to four buttons; the outline of a part, by its pixels |
 | `e2e/card-parts.spec.ts` | an engine's plan with its ticks and every state of its critique; the count of a card's questions and its arrows; what the user asked, and the model; the keys of the buttons; wide and narrow, light and dark |
 | `e2e/options-chart.spec.ts` | the chart in its three forms, its options answered by hand and by keyboard, after a new version and a reload, a comment on one, and the tables that draw nothing; wide and narrow, light and dark |
+| `e2e/card-conversation.spec.ts` | files chosen, dropped, pasted, taken away, refused, sent and opened, and what the engine gets; the picks under a message; ⌘F, whose it is, its order and its place over a new version |
 | `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
@@ -576,6 +613,9 @@ is closed are not told: a frame reads when it connects.
 - **The last moment of typing can be lost** when the tab closes: a draft is written five times a second at most.
 - **A draft stays kept** in Crew's state when its card is answered or withdrawn elsewhere and never opened here again.
 - The list reads each card for its writer's name, which a `CardRow` does not carry.
+
+- **Chosen files that were not sent** are gone when Crew's tab closes or loads again; the words stay.
+- **A sent file opens under the engine's name for it,** such as `file-1-3f9a2c10.csv`.
 
 **Delivery and identity**
 

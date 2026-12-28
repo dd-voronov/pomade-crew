@@ -19,7 +19,7 @@ import type { Git } from "../git.ts";
 import { groupRowCounts } from "../groupRowCounts.ts";
 import { asJson } from "../params.ts";
 import { accountCards, SIGNED_OUT, USED_UP, type AccountCardsOptions } from "./accountCards.ts";
-import { cardMethods } from "./cardMethods.ts";
+import { cardMethods, type CardMethodsOptions } from "./cardMethods.ts";
 import { cardPresses } from "./cardPresses.ts";
 import { type RunningGroup, STARTED_NEWS } from "./engines.ts";
 import { groupCards } from "./groupCards.ts";
@@ -52,6 +52,8 @@ export type CrewScreensOptions = {
   /** What the crew of Pomade's terminals left. */
   terminals: Pick<TerminalsCrew, "caller" | "task" | "hasClosed">;
   endedAt: MateMethodsOptions["endedAt"];
+  /** The files that wait for the Owner's words. */
+  files: CardMethodsOptions["files"];
   /** The one account of every group. */
   account: Pick<AccountCardsOptions, "read" | "tryAgain">;
   say: (words: string) => void;
@@ -71,7 +73,7 @@ export type CrewScreens = {
   stop: () => void;
 };
 
-export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, account, say }: CrewScreensOptions): CrewScreens {
+export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, files, account, say }: CrewScreensOptions): CrewScreens {
   const publish = (event: string, payload: object): void => void host()?.events.publish(event, payload as CardsChanged).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   let isKnown = false;
   const cardsChanged = (change: CardsChanged): void => {
@@ -121,7 +123,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
 
   const off: OffWay = { card: (cardId) => (ordinary.isTerminals(cardId) ? "terminals" : undefined), task: (task) => (terminals.task(task) ? "terminals" : undefined) };
   const tabs = async (): ReturnType<HostClient["agentTabs"]["list"]> => (await host()?.agentTabs.list()) ?? [];
-  const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, account: ofAccount, workspace }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
+  const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, files, account: ofAccount, workspace }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
 
   return {
     handlers: {

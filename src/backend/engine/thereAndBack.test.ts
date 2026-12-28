@@ -38,6 +38,7 @@ import { crewScreens } from "./screens.ts";
 import { type Runs, runsOf, sessionsAtStart } from "./sessions.ts";
 import { endOwnMates, ownMates } from "./ownMates.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
+import { sessionFiles } from "./sessionFiles.ts";
 
 const GROUP = "g-quiz";
 const TASK = "0a1b2c3d";
@@ -151,7 +152,7 @@ async function world() {
     engine.running.waiting = hold.waiting;
     engine.running.goOn = hold.goOn;
     const left = terminalsCrew({ workspace, mates: states, ended: ended.ofTab });
-    const screens = crewScreens({ workspace, state, git: at.git, host: () => host, running: () => [engine.running], terminals: left, endedAt: mates.endedAt, account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: saying });
+    const screens = crewScreens({ workspace, state, git: at.git, host: () => host, running: () => [engine.running], terminals: left, endedAt: mates.endedAt, files: sessionFiles(), account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: saying });
     await screens.connected(host);
     screens.heard(GROUP, STARTED_NEWS, undefined);
     screens.started();

@@ -1,0 +1,86 @@
+.files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-top: 6px;
+}
+
+.files:first-child {
+  margin-top: 0;
+}
+
+button.file {
+  color: inherit;
+  cursor: pointer;
+}
+
+button.file:hover {
+  border-color: var(--border-strong);
+}
+
+.picks {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.picks > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.picks > button:hover {
+  color: var(--text);
+}
+
+.picks svg {
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.picks [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.picks dl {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.picks dl > div {
+  padding: 6px 0;
+}
+
+.picks dl > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.picks dt {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.picks dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.picks small {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}

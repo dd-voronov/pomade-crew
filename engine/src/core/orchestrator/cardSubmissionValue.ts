@@ -118,7 +118,7 @@ export function keepCarried(
             ),
           }
         : {}),
-      ...(sentFiles ? { sentFiles } : {}),
+      ...(sentFiles ? { sentFiles, sentPaths: cut.map(({ path }) => path) } : {}),
     },
     ...(carried.images?.length ? { images: carried.images } : {}),
   };

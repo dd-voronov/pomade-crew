@@ -84,6 +84,10 @@ Merge, Discard and Done itself.
 
 - **Chat** sends the words in **Anything to add?** without a choice. The card stays open, and the agent answers in the
   conversation or changes the card.
+- **Files:** press the paper clip in the field, drop files on the card, or paste a picture. Each waits above the field, and **×** takes
+  it away. They go with **Chat** or with any button of the card, up to 25 MB together. Crew says why it does not take one.
+- Files are there on the cards of Crew's own sessions. An agent in a terminal takes text only.
+- If you picked options and press **Chat**, your picks go along. **settings · 3 values** under your message shows them.
 - **A comment on a part:** press **Comment** at the top of the card, then click a part, such as a paragraph, a picture or
   an option, or select words. Write in the small box and press Enter. While **Comment** is on, a click only picks; press
   **Done** to stop.
@@ -231,6 +235,7 @@ An answer too long for one message arrives shortened, and tells the agent where 
 
 ## The agent, pictures and files
 
+- **A file you sent** is under your message. Press it to see it. Crew keeps its own copy, outside your projects, so it never gets into a branch.
 - **Open session**, at the top of a card from Crew's own sessions, opens [the session](own-sessions.md#read-a-session-and-write-to-it) of the agent behind it.
 - **Open agent**, at the top of any other card, brings up the agent's terminal. If its tab is closed, Crew opens a new
   one and resumes the session. The card of a crewmate leads to that crewmate, also after `/clear` in its terminal. When Crew cannot do that, the button is grey: point at it to read why. It follows the
@@ -239,11 +244,18 @@ An answer too long for one message arrives shortened, and tells the agent where 
   new tab**.
 - A card file that lists an attached file shows its name and size. **View** is grey: Crew keeps no copy of it.
 
+## Find words in a card
+
+Press **⌘F** while a card is open. The field takes the place of the card's head and says how many matches there are, in the text and in
+the conversation. Enter or **↓** goes to the next, Shift+Enter or **↑** to the one before, Escape closes the search. In a session or a
+terminal beside the card, ⌘F searches there.
+
 ## Keys
 
 | Keys | What they do |
 |---|---|
 | Enter, in **Anything to add?** | send, as **Chat** does |
+| Cmd+F | find words in the card |
 | Shift+Enter, in **Anything to add?** or a comment's box | a new line |
 | Escape, while a comment's box is open or **Comment** is on | close the box, then stop commenting; the card stays |
 | Enter, in a comment's box | add the comment |

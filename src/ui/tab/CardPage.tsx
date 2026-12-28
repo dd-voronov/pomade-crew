@@ -13,14 +13,16 @@ import { useMarkSeen } from "../cards/seen";
 import { cardPageLine, pageButton, pageItem, type PagePress, pressPage, type TaskPage } from "../cards/taskPage";
 import { usePage } from "../cards/usePage";
 import { useReview } from "../cards/useReview";
-import { answerCard, continueLane, commentOnCard, findFile, isSilent, listCards, openAgent, openCardPage, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
+import { answerCard, continueLane, commentOnCard, findFile, findSent, isSilent, listCards, openAgent, openCardPage, readCard, readPicture, turnLeftOut, useLoaded } from "../core/backend";
 import { inBackground } from "../core/log";
 import { CARD_OVER, notHereWords } from "../core/offWords";
 import { SETTINGS_TAB } from "../core/routes";
 import { useArrival } from "../core/presses";
 import { StatePage } from "../core/StatePage";
 import { useNow } from "../core/useNow";
+import { handOver as handFilesOver } from "../session/chosenFiles";
 import { openSessionTab } from "../session/openSession";
+import { withAnswer } from "../cards/answerLine";
 import styles from "./CardPage.module.css";
 
 type OkCard = Extract<ReadAnswer, { status: "ok" }>;
@@ -167,14 +169,14 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
   };
   /** The press on a card that asks the Owner to take its page. What they wrote goes first: the card may leave with the press. */
   const handOver = async (given: GivenAnswer, button: PagePress["button"], { page, handle }: { page: TaskPage; handle: PagePress["handle"] }): Promise<string | Pressed> => {
-    const sent = given.words !== "" || given.notes.length > 0;
+    const sent = given.words !== "" || given.notes.length > 0 || given.files.length > 0;
     if (sent) {
-      const refused = await comment(given);
+      const refused = await comment({ ...given, answers: [] });
       if (refused !== undefined) return refused;
     }
     let untold: string | Pressed | undefined;
     try {
-      const pressed = await pressPage(host, { page, handle, button, act: async () => (untold = await send({ ...given, words: "", notes: [] })) });
+      const pressed = await pressPage(host, { page, handle, button, act: async () => (untold = await send({ ...given, words: "", notes: [], files: [] })) });
       if (pressed.done === "refused") return { stays: true, words: pressed.words, sent };
       if (pressed.done === "told") return untold === undefined ? { stays: false, words: PAGE_WAS_GONE, sent } : { stays: true, words: `The page had stopped. ${typeof untold === "string" ? untold : ""}`.trim(), sent };
     } catch (error) {
@@ -281,6 +283,26 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
       return isSilent(error) ? SILENT : `Pomade could not open ${named}.`;
     }
   };
+  /** The Owner's own file, from the copy the engine keeps. */
+  const openSent = async (line: number, at: number): Promise<string | undefined> => {
+    const files = withAnswer(card.thread, card.saved, card.own).find(({ number }) => number === line)?.files ?? [];
+    const { name = "", picture } = files[at] ?? {};
+    try {
+      const said = await findSent(host, project.id, cardId, line);
+      const paths = said.status === "ok" ? said.paths : [];
+      const path = paths[at];
+      if (path == null) return `The copy of ${name} is not there any more.`;
+      if (picture) {
+        const shown = paths.filter((each, place) => files[place]?.picture && each !== null) as string[];
+        await host.pictures.show({ paths: shown, start: shown.indexOf(path) });
+      } else await showFile(path, project.id);
+      return undefined;
+    } catch (error) {
+      if (!isSilent(error)) console.error("Crew: a file that was sent was not opened", error);
+      return isSilent(error) ? SILENT : `Pomade could not open ${name}.`;
+    }
+  };
+  const lane = card.own?.replies ? card.own.lane : null;
   const pictureAt = (src: string): number => card.pictures.findIndex((picture) => picture.src === src);
   return (
     <div ref={holder} className={styles.holder}>
@@ -305,6 +327,8 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         onDraft={keep}
         onAnswer={answer}
         onComment={comment}
+        onHandOver={lane ? (files) => handFilesOver(host, lane, files) : undefined}
+        onOpenSent={openSent}
         agent={card.openAgent}
         agentWorks={card.agentWorks}
         onOpenAgent={goToAgent}

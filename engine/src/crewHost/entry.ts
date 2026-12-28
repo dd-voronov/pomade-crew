@@ -10,6 +10,7 @@ import type { StartEngine } from "../../../src/engine/contract";
 import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
 import { closedCards } from "./closedCards";
+import { sentCopies } from "./sentCopies";
 import { firstStart } from "./firstStart";
 import { holdingNow } from "./holding";
 import { crewHost } from "./host";
@@ -160,6 +161,7 @@ export const startEngine: StartEngine = async ({
       taskOf: (id) => own.run(() => closed.taskOf(id)),
       closed: (limit) => own.run(() => closed.closed(limit)),
       whole: (id) => own.run(() => closed.whole(id)),
+      sent: (id, line) => own.run(() => sentCopies(services.recordDatabase, id, line)),
     },
     records: {
       tasks: () => own.run(() => records.tasks()),

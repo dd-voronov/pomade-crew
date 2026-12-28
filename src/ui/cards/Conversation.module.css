@@ -55,6 +55,11 @@
   user-select: none;
 }
 
+/* Under files alone. */
+.message .alone time {
+  margin-left: 0;
+}
+
 .message blockquote {
   margin-top: var(--space-1);
 }

@@ -254,7 +254,7 @@ test("Chat needs no mode: it points at the empty field, and sends what is typed 
   const card = await openCard(crew);
   const chat = card.getByRole("button", { name: "Chat" });
   await expect(column(card)).toHaveCount(0);
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline⌘3", "Not yet⌘2", "Go live⌘1", "Chat"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["0 of 1 picked · 1 default", "Decline⌘3", "Not yet⌘2", "Go live⌘1", "Chat"]);
   const [field, first] = [await boxOf(fieldOf(card)), await boxOf(card.getByRole("button", { name: "Decline" }))];
   expect(first.y).toBeGreaterThan(field.y + field.height);
   await chat.click();

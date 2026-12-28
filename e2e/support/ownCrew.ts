@@ -24,6 +24,7 @@ import type * as OwnersFiles from "../../src/backend/engine/ownersFiles";
 import type * as ProjectChoices from "../../src/backend/engine/projectChoices";
 import type * as ReadOnlyFolders from "../../src/backend/engine/readOnlyFolders";
 import type * as Screens from "../../src/backend/engine/screens";
+import type * as SessionFiles from "../../src/backend/engine/sessionFiles";
 import type * as SessionView from "../../src/backend/engine/sessionView";
 import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
@@ -92,7 +93,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
-  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }, { keptWorks }, { projectChoices }, { closedTaskNews }, { ownMates }, { sessionView }] = await Promise.all([
+  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }, { keptWorks }, { projectChoices }, { closedTaskNews }, { ownMates }, { sessionView }, { sessionFiles }] = await Promise.all([
     load<typeof Screens>("src/backend/engine/screens.ts"),
     load<typeof OwnersFiles>("src/backend/engine/ownersFiles.ts"),
     load<typeof Engines>("src/backend/engine/engines.ts"),
@@ -104,10 +105,12 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     load<typeof ClosedTaskNews>("src/backend/engine/closedTaskNews.ts"),
     load<typeof OwnMates>("src/backend/engine/ownMates.ts"),
     load<typeof SessionView>("src/backend/engine/sessionView.ts"),
+    load<typeof SessionFiles>("src/backend/engine/sessionFiles.ts"),
   ]);
   const state = join(tmp, "app-state", manifest.id);
   const mates = ownMates({ state, shelf: { put: () => {}, go: () => {} }, say: () => {} });
-  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: mates.endedAt, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const sentFiles = sessionFiles();
+  const screens = crewScreens({ workspace: tmp, state, files: sentFiles, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: mates.endedAt, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
   const lock = readOnlyLock({ workspace: tmp, engineFolder: join(tmp, engine.running.data), state: join(state, "read-only"), projects: () => projects, git: gitOf(), say: () => {} });
   await lock.refresh();
   /** The choice as `clearing.ts` keeps it, for a branch that has none of these files yet. */
@@ -153,6 +156,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   const clock = stageClock();
   const sessions = sessionView({
     workspace: tmp,
+    files: sentFiles,
     engineOf: (groupId) => (groupId === GROUP ? engine.running : undefined),
     engines: () => ({ running: [GROUP], starting: false }),
     written: { list: () => [], sessions: () => [] },

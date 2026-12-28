@@ -7,23 +7,37 @@ import type { CardLine } from "../../cards/api";
 import { COMMENT_MAX, type CardNote, saidPieces } from "../../cards/notes";
 import { Button } from "../core/Button";
 import { ChatIcon } from "../core/icons";
+import type { Chosen } from "../session/chosenFiles";
+import { Clip } from "../session/marks";
+import { plural } from "../session/heldLines";
+import { FileChip } from "../session/SessionLine";
+import session from "../session/Session.module.css";
 import styles from "./CardFoot.module.css";
 import { whoSaid } from "./Conversation";
+import { carryWords } from "./carryWords";
 import { footLines } from "./footLines";
-
-export const plural = (count: number, what: string): string => `${count} ${what}${count === 1 ? "" : "s"}`;
-
-/** What goes along whichever button is pressed. */
-const carryWords = (typed: boolean, unsent: number): string => (unsent === 0 ? "" : `${typed ? "Your message and " : ""}${plural(unsent, "comment")} ${typed || unsent > 1 ? "go" : "goes"} with any button`);
 
 /** `wayOut`: with what sends when there is no room for one line. */
 export type FootButton = { id: string; wayOut: boolean; button: ReactElement };
+
+/** The files that go with what is sent next. */
+export type FootFiles = {
+  chosen: readonly Chosen[];
+  onAdd: (files: File[]) => void;
+  onTakeAway: (file: Chosen) => void;
+  /** Files are held over the card. */
+  over: boolean;
+  /** Why one did not go in; "" for none. */
+  refusal: string;
+};
 
 export type CardFootProps = {
   field: { current: HTMLTextAreaElement | null };
   above: ReactNode;
   words: string;
   onWrite: (words: string) => void;
+  /** Undefined where nobody can be handed a file. */
+  files: FootFiles | undefined;
   off: boolean;
   /** How many comments wait. */
   unsent: number;
@@ -35,34 +49,86 @@ export type CardFootProps = {
   onSend: () => void;
 };
 
-export function CardFoot({ field, above, words, onWrite, off, unsent, note, count, buttons, onSend }: CardFootProps): ReactElement {
+export function CardFoot({ field, above, words, onWrite, files, off, unsent, note, count, buttons, onSend }: CardFootProps): ReactElement {
   const typed = words.trim() !== "";
+  const picker = useRef<HTMLInputElement>(null);
+  const chosen = files?.chosen.length ?? 0;
   return (
     <footer className={styles.foot}>
       {above}
-      <textarea
-        ref={field}
-        rows={1}
-        placeholder="Anything to add?"
-        aria-label="Anything to add?"
-        readOnly={off}
-        maxLength={COMMENT_MAX}
-        value={words}
-        onChange={(event) => onWrite(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          if (!off) onSend();
-        }}
-      />
+      {files && chosen > 0 && (
+        <div className={`${session.chosen} ${styles.chosen}`}>
+          {files.chosen.map((each) => (
+            <FileChip key={each.id} name={each.name} bytes={each.file.size} sign={each.src === undefined ? undefined : <img src={each.src} alt="" />}>
+              <button
+                type="button"
+                aria-label={`Take away ${each.name}`}
+                title="Take away"
+                data-in-a-row=""
+                disabled={off}
+                onClick={() => {
+                  files.onTakeAway(each);
+                  field.current?.focus({ preventScroll: true });
+                }}
+              >
+                ×
+              </button>
+            </FileChip>
+          ))}
+        </div>
+      )}
+      <div className={styles.field} data-files={files ? "" : undefined} data-over={files?.over || undefined}>
+        <textarea
+          ref={field}
+          rows={1}
+          placeholder="Anything to add?"
+          aria-label="Anything to add?"
+          readOnly={off}
+          maxLength={COMMENT_MAX}
+          value={words}
+          onChange={(event) => onWrite(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!off) onSend();
+          }}
+          onPaste={(event) => {
+            if (!files || event.clipboardData.files.length === 0) return;
+            event.preventDefault();
+            files.onAdd([...event.clipboardData.files]);
+          }}
+        />
+        {files && (
+          <>
+            <button type="button" className={styles.clip} title="Add files" aria-label="Add files" disabled={off} onClick={() => picker.current?.click()}>
+              <Clip />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={({ target }) => {
+                files.onAdd([...(target.files ?? [])]);
+                target.value = "";
+              }}
+            />
+          </>
+        )}
+      </div>
+      {files && files.refusal !== "" && (
+        <p className={styles.line} role="alert" data-bad="">
+          {files.refusal}
+        </p>
+      )}
       <p className={styles.line} role="status">
-        {[carryWords(typed, unsent), note].filter((part) => part !== "").join(" · ")}
+        {[carryWords({ typed, files: chosen, comments: unsent }), note].filter((part) => part !== "").join(" · ")}
       </p>
       {count}
       <Actions
         buttons={buttons}
         send={
-          <Button look={unsent > 0 ? "primary" : typed ? "lit" : "ghost"} hint="Send without choosing" onPress={off ? undefined : onSend}>
+          <Button look={unsent > 0 ? "primary" : typed || chosen > 0 ? "lit" : "ghost"} hint="Send without choosing" onPress={off ? undefined : onSend}>
             {unsent > 0 ? (
               `Send ${plural(unsent, "comment")}`
             ) : (
@@ -118,9 +184,10 @@ function Actions({ buttons, send }: { buttons: readonly FootButton[]; send: Reac
 /** A hidden conversation in one line: who said the last thing, and what; a press shows it. */
 export function Cue({ last, unsent, isMates, onShow }: { last: CardLine | undefined; unsent: readonly CardNote[]; isMates: boolean; onShow: () => void }): ReactElement {
   const waits = unsent.at(-1);
-  const said = last?.who === "captain" ? saidPieces(last.text)
+  const words = last?.who === "captain" ? saidPieces(last.text)
           .filter(({ quoted }) => !quoted)
           .at(-1)?.text : last?.text;
+  const said = words || (last?.files ?? []).map(({ name }) => name).join(", ");
   return (
     <button type="button" className={styles.cue} title="Show the conversation" onClick={onShow}>
       <b>{waits || !last ? "you" : whoSaid(last.who, isMates)}</b>

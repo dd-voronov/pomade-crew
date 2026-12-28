@@ -10,13 +10,15 @@ import type { CardAnswered } from "pomade-kit/cards";
 import type { Engine } from "../../engine/contract.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { type EngineCard, type EngineMessage, FIELD_ANSWER } from "./cardShapes.ts";
+import type { EngineFiles } from "./sessionFiles.ts";
 
 type Answer = NonNullable<CardAnswered["answers"]>[number];
 export type Pressed = { groupId: string; cardId: string; offerId?: string; lifecycleId?: string } & (
-  | { does: "choose"; action: string; answers: Answer[] }
+  | { does: "choose"; action: string; answers: Answer[]; files?: EngineFiles }
   /** A note's own button, and an ended card's Close. */
-  | { does: "note"; answers: Answer[] }
-  | { does: "reply"; text: string }
+  | { does: "note"; answers: Answer[]; files?: EngineFiles }
+  /** `answers`: how the card's questions stand. */
+  | { does: "reply"; text: string; answers?: Answer[]; files?: EngineFiles }
 );
 /** `id` names the gesture for the engine too. */
 type Kept = Pressed & { id: string; at: number };
@@ -51,10 +53,11 @@ export function cardPresses({ file, say, now = Date.now }: CardPressesOptions): 
   };
   const forget = (id: string): void => save(kept.filter((each) => each.id !== id));
 
-  const send = (engine: Pick<Engine, "ask">, { id, cardId, offerId, lifecycleId, ...what }: Kept): Promise<unknown> => {
+  const send = (engine: Pick<Engine, "ask">, { id, cardId, offerId, lifecycleId, files, ...what }: Kept): Promise<unknown> => {
     const submission = { id, ...(offerId === undefined ? {} : { offerId }), ...(lifecycleId === undefined ? {} : { lifecycleId }) };
-    if (what.does === "reply") return engine.ask("inf:cards:reply", [cardId, what.text, submission]);
-    const value = what.answers.length > 0 ? [{ answers: what.answers }] : [];
+    const { answers = [] } = what;
+    if (what.does === "reply") return engine.ask("inf:cards:reply", [cardId, answers.length > 0 || files ? { text: what.text, ...(answers.length > 0 ? { answers } : {}), ...files } : what.text, submission]);
+    const value = answers.length > 0 || files ? [{ answers, ...files }] : [];
     if (what.does === "note") return engine.ask("inf:cards:note-done", [cardId, submission, ...value]);
     return engine.ask("inf:cards:act", [cardId, what.action, "chrome", value[0] ?? null, submission]);
   };
@@ -62,7 +65,7 @@ export function cardPresses({ file, say, now = Date.now }: CardPressesOptions): 
   const isNew = async (engine: Pick<Engine, "ask">, press: Kept): Promise<boolean> => {
     if (press.does === "reply") {
       const { messages } = (await engine.ask("inf:cards:thread", [press.cardId])) as { messages: EngineMessage[] };
-      return !messages.some(({ who, text, at }) => who === "captain" && text === press.text && at >= press.at);
+      return !messages.some(({ who, text, words = text, at }) => who === "captain" && words === press.text && at >= press.at);
     }
     const open = (await engine.ask("inf:cards:list", [])) as EngineCard[];
     return open.some(({ id, offerId }) => id === press.cardId && offerId === press.offerId);

@@ -1,7 +1,6 @@
 import {
   type AttachmentRef,
   attachmentRefSchema,
-  sentFilesOf,
   sentPicturesOf,
 } from "@shared/attachments";
 import { type CardNote, cardNotesSchema } from "@shared/cardNotes";
@@ -89,7 +88,8 @@ export class CardThreadStore {
         through ?? null,
         ...(original ? [input.captainText] : []),
         ...(kept ? [JSON.stringify(z.array(attachmentRefSchema).parse(kept))] : []),
-        ...(files ? [JSON.stringify(sentFilesOf(files))] : []),
+        // Whole, with where each copy lies: a reader takes only what `lineFiles` gives.
+        ...(files ? [JSON.stringify(files)] : []),
       );
     const id = Number(result.lastInsertRowid);
     const message: CardMessage = {

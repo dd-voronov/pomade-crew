@@ -43,6 +43,7 @@ import { ownersFiles } from "./ownersFiles.ts";
 import { crewRunbooks } from "./runbooks.ts";
 import { crewScreens } from "./screens.ts";
 import { sessionReports } from "./sessionReports.ts";
+import { sessionFiles } from "./sessionFiles.ts";
 import { sessionView } from "./sessionView.ts";
 import { runsOf } from "./sessions.ts";
 import { leftWords, terminalsCrew } from "./terminalsCrew.ts";
@@ -135,7 +136,9 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     const states = engines.states();
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
-  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended(groupId, at) {
+  /** On their way to a session, or with what the Owner sends from a card. */
+  const sentFiles = sessionFiles();
+  const sessions = sessionView({ workspace, files: sentFiles, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended(groupId, at) {
     const engine = engines.engineOf(groupId)?.engine;
     if (engine) mates.fresh(groupId, engine.sessions, at);
   }, say });
@@ -151,7 +154,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     if (channel === STARTED_NEWS) works.started(groupId);
     if (closedTaskNews(engines.running(), groupId, channel, payload)) workChanged();
   }, say });
-  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
+  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, files: sentFiles, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));

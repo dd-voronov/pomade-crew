@@ -28,6 +28,7 @@ export const cardWaitSchema = z.discriminatedUnion("for", [
   z.object({ for: z.literal("merge") }),
   z.object({ for: z.literal("close-out"), writer: cardWriterSchema }),
   z.object({ for: z.literal("answer") }),
+  z.object({ for: z.literal("lead") }),
 ]);
 export type CardWait = z.infer<typeof cardWaitSchema>;
 
@@ -99,6 +100,8 @@ function waitWords(wait: CardWait, key: (taskId: string) => string): string {
   switch (wait.for) {
     case "merge":
       return "its task's merge has a result, as a story note of a task that merges on its own";
+    case "lead":
+      return "it is no longer for the team lead alone, who decides this merge";
     case "answer":
       return "its author answers the captain's reply";
     case "close-out":

@@ -15,6 +15,7 @@ import type { DirectionApproval, TaskRecord } from "../storage/taskRecords";
 import { failedStartOf } from "../tasks/roomRetry";
 import type { SettleRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
+import { leadOf } from "./chain";
 import { type MergeGuard, mergedNote, mergedReceipt, type PrOutcome } from "./changeMerge";
 import { afterMergeWords } from "./deliveryWakes";
 import type { KeptApproval } from "./keptApproval";
@@ -166,7 +167,11 @@ export class SettleService {
       const gate = closeGateRefusal(this.host, taskId, mode, proceedWithOpen);
       looked.gate = gate;
       if (gate) return gate.text;
-      if (questionHead && head !== questionHead) return englishOf(said("mergeDirectionStale"));
+      if (questionHead && head !== questionHead)
+        // i18n-exempt: served to a team lead's model
+        return actor === "lead"
+          ? "it has commits its merge card doesn't show yet"
+          : englishOf(said("mergeDirectionStale"));
       if (direction && head !== direction.head) return englishOf(said("mergeDirectionStale"));
       const autonomy = this.mergeRefusal(
         record,
@@ -286,7 +291,7 @@ export class SettleService {
         undefined,
         record.pendingSettle.proceedWithOpen,
         record.pendingSettle.continues ? "continue" : undefined,
-        record.pendingSettle.actor === "app" ? "app" : "captain",
+        record.pendingSettle.actor === "firstmate" ? "captain" : record.pendingSettle.actor,
         record.pendingSettle.direction,
         record.pendingSettle.questionHead,
       );
@@ -396,10 +401,12 @@ export class SettleService {
         if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
         return continued;
       }
+      const lead = actor === "lead" ? leadOf(this.host.tasks, taskId) : undefined;
       await this.closing.closeTask(taskId, {
         status: "done",
         reason: "landed",
         actor: closeActor(actor),
+        ...(lead ? { data: { lead: lead.id } } : {}),
         ...(byChoice ? { byHostsChoice: true as const } : {}),
         delivery: {
           landedMode: mode,
@@ -1096,6 +1103,31 @@ export class SettleService {
   }
 
   /**
+   * A team lead merges work of its crew into its own branch: the version
+   * `head` its merge card shows, with what that card declared follows. The
+   * lead reads the outcome as its tool's answer.
+   */
+  async mergeForLead(
+    taskId: string,
+    after: "close" | "continue",
+    head: string | undefined,
+  ): Promise<SettleOutcome> {
+    const result = await this.settleTaskGuarded(
+      taskId,
+      "land",
+      undefined,
+      "lead",
+      false,
+      undefined,
+      after,
+      undefined,
+      head,
+    );
+    this.reports.recordRefusal(taskId, "land", result);
+    return result;
+  }
+
+  /**
    * The settle a tool runs (WI-12): its prose for the tool result's content,
    * and the structured refusal, when there is one, for its `details` - so
    * the Firstmate can carry the ways out as effect buttons on one card.
@@ -1229,8 +1261,8 @@ export class SettleService {
           ...(after === "continue" ? { continues: true as const } : {}),
           ...(story ? { story } : {}),
         };
-        if (mode === "land" && this.host.workspace.landsByHost)
-          lease.keep(intent, Boolean(existing) || actor !== "firstmate");
+        if (mode === "land" && (this.host.workspace.landsByHost || actor === "lead"))
+          lease.keep(intent, Boolean(existing) || (actor !== "firstmate" && actor !== "lead"));
         const waited = await lease.waitForTurnEnd(intent);
         if (!waited.ended)
           return {
@@ -1480,7 +1512,7 @@ export class SettleService {
     confirm?: boolean,
     proceedWithOpen?: boolean,
     after?: "close" | "continue",
-    actor: "captain" | "app" = "captain",
+    actor: "captain" | "app" | "lead" = "captain",
     direction?: DirectionApproval,
     questionHead?: string,
   ): Promise<SettleOutcome> {
@@ -1514,7 +1546,13 @@ export class SettleService {
         ...result,
         issuer:
           authorization?.issuer ??
-          (direction ? "direction" : actor === "app" ? "autonomy" : "captain"),
+          (direction
+            ? "direction"
+            : actor === "app"
+              ? "autonomy"
+              : actor === "lead"
+                ? undefined
+                : "captain"),
       },
       kept?.wait,
       clicked,

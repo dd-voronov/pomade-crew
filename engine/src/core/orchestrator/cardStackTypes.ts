@@ -77,6 +77,10 @@ export type CardServiceHost = {
    * has not merged. Read from typed facts, never the card's words.
    */
   holdsUntilMerge?(card: Card): boolean;
+  /** Whether this is the merge card of a team lead's crewmate, which the lead answers with a merge or with words. */
+  leadDecides?(card: Card): boolean;
+  /** Such a card is ready: its lead hears of it, once for each version shown, and again when it has `asked` for the merge too early. */
+  tellLead?(card: Card, asked: boolean): void;
   /**
    * What keeps a reworked merge card in its close-out wait (INF-6241,
    * `reworkHold`), or undefined when it returns as every card does. Read

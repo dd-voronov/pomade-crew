@@ -514,6 +514,25 @@ export class TaskPlacement {
     run();
   }
 
+  /** Work of a team lead's crew goes into `branch`, on this Mac and by the lead's word (`stampCrewBranch`). */
+  setCrewBranch(id: string, branch: string): void {
+    const run = this.writer.write(() => {
+      const shape = this.writer.mustGet(id).shape ?? { kind: "unclear" as const };
+      const { delivery: _delivery, autonomy: _autonomy, ...policies } = shape.policies ?? { revision: 0 };
+      this.writer.patch(id, {
+        shape: {
+          ...shape,
+          into: branch,
+          delivery_ask: "local-only",
+          autonomy_ask: false,
+          ...(shape.policies ? { policies } : {}),
+        },
+        updatedAt: this.writer.now(),
+      });
+    });
+    run();
+  }
+
   /**
    * The latest Automatic wait, on the record rather than in process memory,
    * so a restart keeps the words and does not say the line again. Not the

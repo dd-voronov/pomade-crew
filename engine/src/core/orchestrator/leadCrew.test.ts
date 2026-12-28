@@ -114,13 +114,22 @@ it("writes to a crewmate, stops it and closes it, its words never the captain's"
   expect(await h.tools.write({ task: task.key, text: "More" })).toContain("has closed");
 });
 
-it("starts only what answers, and only with its documents named", async () => {
+it("starts what answers read-only, a change only where it has a way to go, and none without its documents named", async () => {
   nameHostDocuments({ check: (named) => ({ documents: [...named], notYet: [] }), brief: () => "" });
   try {
     const h = await led();
-    expect(await h.tools.start({ title: "Change the fees", intent: "x", documents: [], kind: "implement" })).toContain("changes nothing yet");
+    expect(await h.tools.start({ title: "Read the fees", intent: "x", documents: [], kind: "research", changes: true })).toContain("answers and changes no files");
+    vi.mocked(h.workspace.hasUncommitted).mockResolvedValueOnce(true);
+    expect(await h.tools.start({ title: "Change the fees", intent: "x", documents: [], changes: true })).toContain("Commit them first");
     expect(await h.tools.start({ title: "Read the fees", intent: "x" })).toContain("Name in documents");
     expect(h.tasks.graph.children(h.leadId)).toEqual([]);
+    const reads = await h.start("Read the fees", { kind: "research" });
+    expect(reads.task.intent?.constraints).toEqual([{ kind: "read-only" }]);
+    const changes = await h.start("Change the fees", { kind: "implement" });
+    expect(changes.task).toMatchObject({ intent: { constraints: [] }, shape: { deliverable: "change", into: h.tasks.get(h.leadId)?.branch } });
+    // A lead whose own task answers has a branch that goes nowhere.
+    h.tasks.placement.recordShape(h.leadId, { deliverable: "answer" }, h.tasks.get(h.leadId)?.difficulty ?? null);
+    expect(await h.tools.start({ title: "Change the taxes", intent: "x", documents: [], changes: true })).toContain("your branch goes nowhere");
   } finally {
     nameHostDocuments(undefined);
   }

@@ -8,7 +8,8 @@ import { callWithSignal, crewmateTool, stringEnum } from "../session/tools";
  * A team lead's own tools (`src/core/orchestrator/leadCrew.ts` answers them).
  * They are bound only for a task whose record says it leads, so no other
  * crewmate is served one. What a lead may not decide has no field here: the
- * project, the branch, the merge, the model, another lead.
+ * project, the branch its crew starts from and merges into, the model,
+ * another lead.
  */
 
 const TASK = Type.String({ description: "The task of your crew, by its key." });
@@ -17,7 +18,7 @@ export const START_CREWMATE_TOOL = crewmateTool({
   name: LEAD_TOOLS.start,
   label: "Start crewmate",
   description:
-    "Start a crewmate of your own on one piece of your task, in your project. It finds something out and reports it, and changes nothing. It knows only what you write here and the documents you name. It starts when a place is free; end your turn, and you are woken when it reports.",
+    "Start a crewmate of your own on one piece of your task, in your project. It finds something out and reports it, or with changes it changes files in a working copy of its own, made from your branch as it stands when the crewmate starts. It knows only what you write here and the documents you name. It starts when a place is free; end your turn, and you are woken when it reports.",
   parameters: Type.Object({
     title: Type.String({ description: "Sentence-case title saying what it does (max 64 chars)." }),
     intent: Type.String({
@@ -28,6 +29,12 @@ export const START_CREWMATE_TOOL = crewmateTool({
       stringEnum(["low", "medium", "high"], { description: "How hard the thinking is; it picks the model." }),
     ),
     kind: Type.Optional(stringEnum([...CLASSIFIABLE_KINDS])),
+    changes: Type.Optional(
+      Type.Boolean({
+        description:
+          "It changes files. Commit what it should start from first; you read its change and merge it into your branch. Left out, it only finds out and reports.",
+      }),
+    ),
     after: Type.Optional(
       Type.Array(Type.String(), { description: "Tasks of your crew that must close first, by key." }),
     ),
@@ -45,6 +52,7 @@ export const START_CREWMATE_TOOL = crewmateTool({
             ...(params.difficulty ? { difficulty: params.difficulty } : {}),
             ...(params.kind ? { kind: params.kind } : {}),
             ...(params.after ? { after: params.after } : {}),
+            ...(params.changes ? { changes: true } : {}),
           },
         ],
         signal,
@@ -106,10 +114,23 @@ export const CLOSE_CREWMATE_TOOL = crewmateTool({
     })),
 });
 
+export const MERGE_CREWMATE_TOOL = crewmateTool({
+  name: LEAD_TOOLS.merge,
+  label: "Merge crewmate",
+  description:
+    "Merge a crewmate's change into your branch, as its merge card shows it. Read the diff first. It lands in your working copy as a merge commit, so commit your own changes before. Its task closes with it, unless its card says the task goes on. On a conflict nothing changes. Nothing reaches the captain's main branch by it.",
+  parameters: Type.Object({ task: TASK }),
+  bind: ({ lead }) =>
+    lead &&
+    (async (params, signal) => ({
+      text: await callWithSignal(lead.merge, [{ task: params.task }], signal),
+    })),
+});
+
 export const MY_CREW_TOOL = crewmateTool({
   name: LEAD_TOOLS.crew,
   label: "My crew",
-  description: "Your crew as it stands now: each task's key, title, state, what it waits for and its last report.",
+  description: "Your crew as it stands now: each task's key, title, state, what it waits for, its merge card and its last report.",
   parameters: Type.Object({}),
   bind: ({ lead }) =>
     lead && (async (_params, signal) => ({ text: await callWithSignal(lead.crew, [], signal) })),

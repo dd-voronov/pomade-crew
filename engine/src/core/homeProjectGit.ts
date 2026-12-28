@@ -5,6 +5,7 @@ import { homeCopyKeeper } from "./computers/computers";
 import { type GitRouteHandle, isRepository, openGitRoute } from "./forge/gitEndpoint/openGitRoute";
 import type { ForgeSignIns } from "./forge/signIns";
 import type { HostAppInfo } from "./host";
+import { leadBranches } from "./orchestrator/chain";
 import type { AppPaths } from "./paths";
 import type { TaskService } from "./tasks/taskService";
 import type { ClearVersion } from "./workspace/hostClearing";
@@ -33,6 +34,7 @@ export function homeProjectWorkspace(
     landing,
     clearing,
     pushes,
+    leadBranches(tasks),
   );
 }
 

@@ -21,6 +21,8 @@ export type StageHold = {
   answering?: true;
   /** A story note held for its task's merge, not its author (INF-2533). */
   forMerge?: true;
+  /** The merge card of a team lead's crewmate: the lead decides it, so it never reaches the captain; `asked` once the lead tried to merge while its crewmate was at work. */
+  forLead?: true | "asked";
   /**
    * A reworked merge card held until its new version's checks end
    * (INF-6241): the fact that held it last. Derived again from the record

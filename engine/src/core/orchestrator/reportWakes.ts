@@ -7,6 +7,7 @@
  * kind's words, are in `wakes.ts`.
  */
 
+import { LEAD_TOOLS } from "../axi/leadTools";
 import type { ProofAwaitingReader } from "@shared/liveValidation";
 import type { ReviewHandoffData, RoundLines } from "@shared/provenance";
 import type { recoveryWay, StallFact, WorkWait } from "@shared/recovery";
@@ -177,6 +178,17 @@ export type ReportFacts =
       task: WakeKeyedTask;
       crewmate: string;
       text: string;
+    }
+  | {
+      /** The merge card of a team lead's crewmate is ready: the lead reads the change and decides. */
+      kind: "crew-merge-ready";
+      task: WakeKeyedTask;
+      /** The card's title and what it says. */
+      title: string;
+      text: string;
+      branch: string;
+      /** The lead asked for this merge while its crewmate was at work, whose turn ended at this moment. */
+      asked?: number;
     }
   | {
       /** A reviewer reported, and the task it reviewed is no longer on record. */
@@ -682,6 +694,9 @@ export const REPORT_WORDS: KindWords<ReportFacts> = {
   "lead-asks": (facts) =>
     // i18n-exempt: served to the first mate, stays English
     `[fm-op] ${facts.crewmate}, the team lead of ${facts.task.key} "${facts.task.title}", writes to you: ${facts.text}\n\nThese are its own words, not the captain's. Answer with ${seatTool("steer_crewmate")} when it needs one; it goes on with its own work meanwhile.`,
+  "crew-merge-ready": (facts) =>
+    // i18n-exempt: served to a team lead's model
+    `[fm-op] ${facts.task.key} "${facts.task.title}" has a change ready for you, on branch ${facts.branch}: ${facts.title}\n\n${facts.text}\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...${facts.branch}. ${LEAD_TOOLS.merge} takes it into your branch; ${LEAD_TOOLS.write} says what to change first.${facts.asked === undefined ? "" : " You asked for this merge while its crewmate was at work; its turn has ended now."}`,
   "review-orphan": (facts) =>
     `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}", but the task it reviewed is no longer on record: ${facts.excerpt}`,
   "review-unstated": (facts) =>

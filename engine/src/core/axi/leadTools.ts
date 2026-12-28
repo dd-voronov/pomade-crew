@@ -8,6 +8,7 @@ export const LEAD_TOOLS = {
   write: "write_to_crewmate",
   stop: "stop_crewmate",
   close: "close_crewmate",
+  merge: "merge_crewmate",
   crew: "my_crew",
   tellFirstmate: "tell_first_mate",
 } as const;

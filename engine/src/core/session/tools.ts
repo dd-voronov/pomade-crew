@@ -334,6 +334,8 @@ export type LeadCrewmateInput = {
   kind?: (typeof CLASSIFIABLE_KINDS)[number];
   /** Tasks of the same crew that must close first. */
   after?: string[];
+  /** It changes files, in a working copy of its own that starts from the lead's branch. */
+  changes?: boolean;
 };
 
 /** A team lead's own tools as the host answers them; each returns the tool text. */
@@ -345,6 +347,7 @@ export type LeadTools = {
     input: { task: string; reason: string; confirm?: boolean },
     signal?: AbortSignal,
   ) => Awaitable<string>;
+  merge: (input: { task: string }, signal?: AbortSignal) => Awaitable<string>;
   crew: (signal?: AbortSignal) => Awaitable<string>;
   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
 };

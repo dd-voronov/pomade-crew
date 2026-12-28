@@ -1,0 +1,2222 @@
+diff --git a/src/core/axi/leadTools.ts b/src/core/axi/leadTools.ts
+index 106bb19bce88c87ee14ac6046ede0b412aab519e..cac507a722a3716a796ba44203671ea280487f6a 100644
+--- a/src/core/axi/leadTools.ts
++++ b/src/core/axi/leadTools.ts
+@@ -8,6 +8,7 @@ export const LEAD_TOOLS = {
+   write: "write_to_crewmate",
+   stop: "stop_crewmate",
+   close: "close_crewmate",
++  merge: "merge_crewmate",
+   crew: "my_crew",
+   tellFirstmate: "tell_first_mate",
+ } as const;
+diff --git a/src/core/computers/computers.ts b/src/core/computers/computers.ts
+index 8b0f9eceb923d1fc7918bac5fc92d6a1e37ff224..7a461ad7308679c35e840d921a71d8328358391b 100644
+--- a/src/core/computers/computers.ts
++++ b/src/core/computers/computers.ts
+@@ -32,6 +32,7 @@ import { TaskService } from "../tasks/taskService";
+ import { copyKeeper } from "../workspace/copyKeeper";
+ import type { ClearVersion } from "../workspace/hostClearing";
+ import type { HostLanding } from "../workspace/hostLanding";
++import type { LeadBranches } from "../workspace/leadCopyLand";
+ import { REMOTE_TIMEOUT_MS } from "../workspace/git";
+ import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
+ import type { ComputerCopiesSide } from "./copies";
+@@ -284,6 +285,7 @@ export function homeCopyKeeper(
+   landing?: HostLanding,
+   clearing?: ClearVersion,
+   pushes?: true,
++  leads?: LeadBranches,
+ ): WorkspaceService {
+   return copyKeeper(paths, {
+     knownHosts,
+@@ -293,6 +295,7 @@ export function homeCopyKeeper(
+     ...(landing ? { landing } : {}),
+     ...(clearing ? { clearing } : {}),
+     ...(pushes ? { pushes } : {}),
++    ...(leads ? { leads } : {}),
+   });
+ }
+ 
+diff --git a/src/core/homeProjectGit.ts b/src/core/homeProjectGit.ts
+index 58a92d0c652b32028bb02781440e5d9d945ce25e..d9c87587827d41016c1f6320621dedd264bac6f4 100644
+--- a/src/core/homeProjectGit.ts
++++ b/src/core/homeProjectGit.ts
+@@ -5,6 +5,7 @@ import { homeCopyKeeper } from "./computers/computers";
+ import { type GitRouteHandle, isRepository, openGitRoute } from "./forge/gitEndpoint/openGitRoute";
+ import type { ForgeSignIns } from "./forge/signIns";
+ import type { HostAppInfo } from "./host";
++import { leadBranches } from "./orchestrator/chain";
+ import type { AppPaths } from "./paths";
+ import type { TaskService } from "./tasks/taskService";
+ import type { ClearVersion } from "./workspace/hostClearing";
+@@ -33,6 +34,7 @@ export function homeProjectWorkspace(
+     landing,
+     clearing,
+     pushes,
++    leadBranches(tasks),
+   );
+ }
+ 
+diff --git a/src/core/orchestrator/cardActions.ts b/src/core/orchestrator/cardActions.ts
+index 7c55f9b89c3534b339bcff43cb2b91774f4f616f..d025c6c2f56dac27e2002ebfe08448f155e2b206 100644
+--- a/src/core/orchestrator/cardActions.ts
++++ b/src/core/orchestrator/cardActions.ts
+@@ -78,7 +78,7 @@ import {
+ } from "./cardSubmissionValue";
+ import { CardWriteAsks, type TakenCard } from "./cardWriteAsks";
+ import { recordMergeClick } from "./carefulRepair";
+-import { superiorOf } from "./chain";
++import { leadOf, superiorOf } from "./chain";
+ import type { CrewCore } from "./crewCore";
+ import { SUPERVISOR_STEER } from "./crewRuntime";
+ import { currentHandoff } from "./draftHandoff";
+@@ -699,6 +699,9 @@ export class CardActions {
+     const effect = chosen.effect;
+     // The one merge effect (INF-2744), whichever pull request it names.
+     const merge = mergeEffectOf(chosen);
++    // The card of a merge into a team lead's branch is the lead's to answer.
++    if (merge && card.taskId && leadOf(this.core.options.tasks, card.taskId))
++      throw new CardChoiceUnavailableError("not-ready");
+     if (chosen.sendDraft) {
+       const gesture = submission === undefined ? undefined : gestureSchema.safeParse(submission);
+       if (
+diff --git a/src/core/orchestrator/cardPlace.ts b/src/core/orchestrator/cardPlace.ts
+index e71ea70b02cb47299cba4eeb4c58e59aeab4e404..d50a329eed29a440dc07875119a512d60e1a9353 100644
+--- a/src/core/orchestrator/cardPlace.ts
++++ b/src/core/orchestrator/cardPlace.ts
+@@ -12,6 +12,7 @@ export function ownPlace(card: Card, hold: StageHold): OwnCardPlace {
+     // A story note's merge wait is a close-out wait the author's close-out
+     // does not end (`CardRelease.release`), so it is read first.
+     if (hold.forMerge) return { place: "waiting", wait: { for: "merge" } };
++    if (hold.forLead) return { place: "waiting", wait: { for: "lead" } };
+     if (card.awaiting === "answer") return { place: "waiting", wait: { for: "answer" } };
+     return { place: "waiting", wait: { for: "close-out", writer: writerOf(card, hold) } };
+   }
+diff --git a/src/core/orchestrator/cardRelease.ts b/src/core/orchestrator/cardRelease.ts
+index 91e4f8e1d40512f8e0eb4cb6a8c460f4ca604416..a5241282234475b4d7e8671109f0ee99b471d2ae 100644
+--- a/src/core/orchestrator/cardRelease.ts
++++ b/src/core/orchestrator/cardRelease.ts
+@@ -189,6 +189,18 @@ export class CardRelease {
+       this.stage.hold(card, { forMerge: true });
+       return false;
+     }
++    // The merge card of a team lead's crewmate is the lead's to decide. A
++    // report comes in the middle of a turn, when nothing merges yet, so the
++    // lead hears of the card as the turn ends.
++    if (card.awaiting === "close-out" && this.host.leadDecides?.(card)) {
++      if (reason === "report") this.stage.hold(card, { forLead: this.stage.of(card).forLead ?? true });
++      else {
++        const asked = this.stage.of(card).forLead === "asked";
++        this.stage.hold(card, { forLead: true });
++        this.host.tellLead?.(card, asked);
++      }
++      return false;
++    }
+     // A reworked merge card waits for its new version's checks, not its
+     // author (INF-6241): `recheckHeld` returns it once nothing holds it.
+     const verdict = card.awaiting === "close-out" ? this.host.reworkHold?.(card) : undefined;
+@@ -197,7 +209,7 @@ export class CardRelease {
+       return false;
+     }
+     const before = this.stage.of(card).forChecks;
+-    this.stage.release(card, "forMerge", "forChecks");
++    this.stage.release(card, "forMerge", "forLead", "forChecks");
+     const { awaiting: _awaiting, sentBackAt: _sentBackAt, minimized: _aside, ...shown } = card;
+     this.host.cardStore.transaction(() => {
+       this.host.cardStore.upsert(shown);
+diff --git a/src/core/orchestrator/cardService.ts b/src/core/orchestrator/cardService.ts
+index 8cfa6e728bd6f449d02bc82c4490816786e85d0b..ead3e19cd05a9a43a4bf5576591652fb7c10fe3f 100644
+--- a/src/core/orchestrator/cardService.ts
++++ b/src/core/orchestrator/cardService.ts
+@@ -1491,6 +1491,12 @@ export class CardService {
+     return openMergeActionIn(this.cards.values(), taskId, scope);
+   }
+ 
++  /** A team lead asked for the merge on this card while its crewmate was at work: it hears of the card again as that turn ends. */
++  leadAsked(cardId: string): void {
++    const card = this.cards.get(cardId);
++    if (card && this.stage.of(card).forLead) this.stage.hold(card, { forLead: "asked" });
++  }
++
+   /**
+    * A settled task's open cards resolve out of the stack; the rows stay. A
+    * close that delivered (`keepNotes`) keeps a crewmate's notes and the
+diff --git a/src/core/orchestrator/cardStackTypes.ts b/src/core/orchestrator/cardStackTypes.ts
+index f79267685a19c1b7af2042193f0bf898543babf3..127f52fc55cdd28595665e7463845fc55bfd8fdc 100644
+--- a/src/core/orchestrator/cardStackTypes.ts
++++ b/src/core/orchestrator/cardStackTypes.ts
+@@ -77,6 +77,10 @@ export type CardServiceHost = {
+    * has not merged. Read from typed facts, never the card's words.
+    */
+   holdsUntilMerge?(card: Card): boolean;
++  /** Whether this is the merge card of a team lead's crewmate, which the lead answers with a merge or with words. */
++  leadDecides?(card: Card): boolean;
++  /** Such a card is ready: its lead hears of it, once for each version shown, and again when it has `asked` for the merge too early. */
++  tellLead?(card: Card, asked: boolean): void;
+   /**
+    * What keeps a reworked merge card in its close-out wait (INF-6241,
+    * `reworkHold`), or undefined when it returns as every card does. Read
+diff --git a/src/core/orchestrator/cardStage.ts b/src/core/orchestrator/cardStage.ts
+index c2cfe2b5916e077afd8c513e39fad8a35d5aaba0..f4f3aaf4fa178699ea6b1cf3e58fa26d253521c3 100644
+--- a/src/core/orchestrator/cardStage.ts
++++ b/src/core/orchestrator/cardStage.ts
+@@ -21,6 +21,8 @@ export type StageHold = {
+   answering?: true;
+   /** A story note held for its task's merge, not its author (INF-2533). */
+   forMerge?: true;
++  /** The merge card of a team lead's crewmate: the lead decides it, so it never reaches the captain; `asked` once the lead tried to merge while its crewmate was at work. */
++  forLead?: true | "asked";
+   /**
+    * A reworked merge card held until its new version's checks end
+    * (INF-6241): the fact that held it last. Derived again from the record
+diff --git a/src/core/orchestrator/chain.ts b/src/core/orchestrator/chain.ts
+index 34088974e19ae5d8692fbfe93754b8a84b853cb8..d9eea2b974ec34d539f7f326d6c6887e2ab5ae98 100644
+--- a/src/core/orchestrator/chain.ts
++++ b/src/core/orchestrator/chain.ts
+@@ -1,6 +1,9 @@
++import type { Card } from "@shared/cards";
++import { mergeActionsOf } from "@shared/mergeHeld";
+ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
++import type { LeadBranches, LeadCopy } from "../workspace/leadCopyLand";
+ 
+ /**
+  * Who leads whom. A task that stands under a team lead (`WorkShape.role`),
+@@ -63,3 +66,57 @@ export function crewOf(tasks: TaskService, leadId: string): TaskRecord[] {
+     (record) => !(TaskService.isDeliveryChild(record) && record.parentId === leadId),
+   );
+ }
++
++/**
++ * The branch of a team lead that a task of its crew starts from and goes
++ * into: the lead's own, checked out in the lead's working copy on this Mac,
++ * which the task's `into` names. Undefined for any other work, and for work
++ * of the crew that no longer names it: that goes nowhere.
++ */
++export function leadCopyFor(tasks: TaskService, record: TaskRecord): LeadCopy | undefined {
++  const into = record.shape?.into?.trim();
++  if (!into || record.deviceId) return undefined;
++  const lead = leadOf(tasks, record.id);
++  if (!lead?.worktreeDir || lead.deviceId || lead.branch !== into || lead.repoId !== record.repoId)
++    return undefined;
++  return { branch: into, dir: lead.worktreeDir };
++}
++
++/** What the workspace asks of team leads' branches (`WorkspaceServiceOptions.leads`). */
++export function leadBranches(tasks: () => TaskService): LeadBranches {
++  return {
++    goesInto: (taskId) => {
++      const record = tasks().get(taskId);
++      return record && leadCopyFor(tasks(), record);
++    },
++    hasCrewOn: (taskId) => {
++      const lead = tasks().get(taskId);
++      return (
++        lead !== undefined &&
++        isLead(lead) &&
++        crewOf(tasks(), taskId).some(
++          (member) =>
++            !TaskService.isClosed(member) && member.branch && member.shape?.into === lead.branch,
++        )
++      );
++    },
++  };
++}
++
++/** The crewmate whose work is on its way into this lead's branch: asked for and not at its end, a quit between among it. */
++export function halfMergedInto(tasks: TaskService, lead: TaskRecord): TaskRecord | undefined {
++  if (!isLead(lead)) return undefined;
++  return crewOf(tasks, lead.id).find(
++    (member) => !TaskService.isClosed(member) && member.pendingSettle?.actor === "lead",
++  );
++}
++
++/** Whether this is the merge card of a crewmate of a team lead: a decision of the lead's, never the captain's. */
++export function leadDecides(tasks: TaskService, card: Card): boolean {
++  return (
++    card.author === "crewmate" &&
++    card.taskId !== undefined &&
++    mergeActionsOf(card).length > 0 &&
++    leadOf(tasks, card.taskId) !== undefined
++  );
++}
+diff --git a/src/core/orchestrator/crewBrief.ts b/src/core/orchestrator/crewBrief.ts
+index 8afc0b9d64430a9dc5ba9893bf829f55e7833dc5..196d24944b3194c9d1b8ff678a3c165d65bb5b4a 100644
+--- a/src/core/orchestrator/crewBrief.ts
++++ b/src/core/orchestrator/crewBrief.ts
+@@ -455,9 +455,17 @@ export class CrewBrief {
+         !task.shape?.program_part &&
+         !TaskService.isDeliveryChild(task),
+     );
++    const own = this.options.tasks.get(taskId);
++    const goesIntoLeads =
++      own?.shape?.into === lead.branch && deliverableOf(own) === "change";
+     // i18n-exempt: served to a crewmate's model, never shown to a person
+     return [
+       `You work for a team lead, the crewmate of ${nameOf(lead)}. Your reports and what you need go to it, wherever these words name the first mate, and its messages guide you as the first mate's would. What it writes is its own word, never the captain's.`,
++      ...(goesIntoLeads
++        ? [
++            `Your branch started from its branch, ${lead.branch}, and goes back into it. Show your merge card when your change is ready: your lead reads it, not the captain, and merges it or writes what to change. When the lead's branch moved on under you, or a conflict comes back, merge ${lead.branch} into your branch and show the card again.`,
++          ]
++        : []),
+       ...(others.length > 0
+         ? [
+             `Others at work for it now:\n${others.map((task) => `- ${nameOf(task)}`).join("\n")}\nYou may read their tasks and branches; change nothing of theirs. To say something to one, tell your lead.`,
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 49246d812aec751e68840abcda1450d4ac7fd05b..795d03cd747e1329dec6ac9e0d65c2b03c8947b6 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -1,5 +1,5 @@
+ import { join } from "node:path";
+-import { type CardMutation, isRoutineMergeCard, mergeEffectOf } from "@shared/cards";
++import { type Card, type CardMutation, isRoutineMergeCard, mergeEffectOf } from "@shared/cards";
+ import { readyPresentation } from "@shared/changePresentation";
+ import { waitingForMaintainers } from "@shared/contributions";
+ import type { CrewSpeed } from "@shared/crewSpeed";
+@@ -34,11 +34,13 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { type AskEnding, askEndingOf } from "./askEnding";
+ import { BuildRows } from "./buildRows";
++import { plainWords } from "../axi/captainCommands";
+ import { CaptainHalts } from "./captainHalts";
+ import { CaptainOverrides } from "./captainOverrides";
+ import { CardActions } from "./cardActions";
+ import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
+ import { CardService } from "./cardService";
++import { leadDecides } from "./chain";
+ import { CostLimits } from "./costLimits";
+ import { routedToLeads } from "./crewRouting";
+ import { CrewBrief } from "./crewBrief";
+@@ -471,6 +473,8 @@ export class CrewSupervisor {
+       mergeBehind: (card) => this.cardActions.merges.mergeBehind(card),
+       mergeFellBehind: (cardId, behind) => this.mergeFellBehind(cardId, behind),
+       holdsUntilMerge: (card) => this.storyNotes.holdsUntilMerge(card),
++      leadDecides: (card) => leadDecides(options.tasks, card),
++      tellLead: (card, asked) => this.tellLeadOfMerge(card, asked),
+       reworkHold: (card) =>
+         reworkHold(card, {
+           now: this.now,
+@@ -1017,6 +1021,33 @@ export class CrewSupervisor {
+     return row;
+   }
+ 
++  /** Merge cards of a lead's crew that a start found ready before anyone could be told. */
++  private untold: Card[] | undefined = [];
++
++  /** A crewmate's change is ready to merge: its team lead hears of it, once for each version the card shows. */
++  private tellLeadOfMerge(card: Card, asked = false): void {
++    if (this.untold) return void this.untold.push(card);
++    const record = card.taskId ? this.options.tasks.get(card.taskId) : undefined;
++    if (!record) return;
++    const at = this.now();
++    this.hooks.notifyOp(
++      {
++        facts: {
++          kind: "crew-merge-ready",
++          task: { id: record.id, key: record.key || record.id, title: record.title },
++          title: card.title,
++          // The story as its crewmate wrote it, without the facts the host adds for the captain.
++          text: plainWords(card.body.split('<div class="inf-facts"')[0] ?? ""),
++          branch: record.branch ?? "",
++          ...(asked ? { asked: at } : {}),
++        },
++        once: `crew-merge:${card.id}:${card.offerId ?? ""}${asked ? `:${at}` : ""}`,
++      },
++      "agent",
++      record.id,
++    );
++  }
++
+   private deliverToLead(leadId: string): void {
+     if (this.disposed) return;
+     this.watch.sweepTaskLane(leadId, this.now()).catch((caught: unknown) => {
+@@ -1051,6 +1082,9 @@ export class CrewSupervisor {
+       for (const record of this.options.tasks.listLive())
+         this.integrationAsks.showWaiting(record.id, true);
+       this.crewsEnd.atStart();
++      const ready = this.untold ?? [];
++      this.untold = undefined;
++      for (const card of ready) this.tellLeadOfMerge(card);
+       this.settling.settle.resumePendingSettles();
+       this.settling.kept.resumeMergeAuthorizations();
+       // A direction revised or retired while the app was closed ends the
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index 88309607e2439483dd8b105f04d8c9bd2f43b1ca..469eef761e62dba1cc204d4ab05ab081bab8f820 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -22,6 +22,7 @@ import { cancelWhyRefusal, clickedMergeCards, writeCancelledLines } from "./canc
+ import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
+ import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
+ import { cardMutationText } from "./cardMutationText";
++import { crewEditRefusal } from "./leadFiling";
+ import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
+ import {
+   addWaits,
+@@ -394,6 +395,13 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+             record.kind === "work" &&
+             record.status === "active" &&
+             input.startPolicy === "on-request";
++          const crewRefused = crewEditRefusal(tasks, record, {
++            into: input.into,
++            delivery: input.policies?.delivery,
++            project: input.project ?? input.repository,
++            parent: input.parent,
++          });
++          if (crewRefused) throw new TaskGraphRefusal(crewRefused);
+           // A typed hand-off is checked as a new task's is (INF-799); empty clears it.
+           const handOff = (() => {
+             if (
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 1bba41c1985150929439a2a21f5e5219e614fb58..4772c7651242eadcae0120e26de2cfc31afb3f09 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -57,7 +57,7 @@ import { addWaits, outsideWaitWords, splitWaits } from "./outsideWaits";
+ import type { Reviews } from "./reviews";
+ import type { SettleOwners } from "./settleOwners";
+ import { describeStatus } from "./settleService";
+-import { leadFilingRefusal } from "./leadFiling";
++import { filedUnderLead, leadFilingRefusal } from "./leadFiling";
+ import { INTO_PERSONAL_REFUSAL } from "./taskInto";
+ import type { TaskPlacement } from "./taskPlacement";
+ import { unknownRepoRefusal } from "./unknownRepoRefusal";
+@@ -324,6 +324,7 @@ export class TaskIntake {
+         input.shape.review_of.trim(),
+       );
+     }
++    input = filedUnderLead(this.options.tasks, input);
+     // The title is the first mate's words: past its room it is refused
+     // before anything exists, never cut (docs/task-record.md, "A task's title").
+     const titleRefused = taskTitleRefusal(input.title);
+@@ -598,6 +599,7 @@ export class TaskIntake {
+      */
+     quiet?: boolean,
+   ): TaskRecord {
++    input = filedUnderLead(this.options.tasks, input);
+     // The title is its author's words - the first mate's create_task, a
+     // crewmate's start_program: past its room it is refused, never cut.
+     const titleRefused = taskTitleRefusal(input.title);
+diff --git a/src/core/orchestrator/keptMerge.ts b/src/core/orchestrator/keptMerge.ts
+index 61f3fa822a3c1f02e7e0ba605fd6b815fe768762..8bf6f5f45213cfce505df72f3c380436bdbed293 100644
+--- a/src/core/orchestrator/keptMerge.ts
++++ b/src/core/orchestrator/keptMerge.ts
+@@ -5,6 +5,7 @@ import type { ForgePull } from "../forge";
+ import type { MergeAuthorization, MergeWait } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
+ import { adoptCarefulHistory, detachedRepairAssessment } from "./carefulRepair";
++import { leadOf } from "./chain";
+ import { mergedReceipt, otherMergedFacts } from "./changeMerge";
+ import type { KeptApproval } from "./keptApproval";
+ import {
+@@ -80,6 +81,13 @@ export class KeptMerge {
+         text: `Cannot merge: task ${taskId} is already ${describeStatus(record)}.`,
+       });
+     }
++    const lead = leadOf(this.host.tasks, taskId);
++    if (lead)
++      return refuse({
++        ok: false,
++        // i18n-exempt: served to an agent
++        text: `Cannot merge: work of the crew of ${lead.key || lead.id} "${lead.title}" goes into that team lead's branch and merges no pull request.`,
++      });
+     if (!this.host.mergeReview) {
+       return refuse({
+         ok: false,
+diff --git a/src/core/orchestrator/leadCrew.branches.git.test.ts b/src/core/orchestrator/leadCrew.branches.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..588668a32a2a752adc4ee36cbe99deaf8d1b21ab
+--- /dev/null
++++ b/src/core/orchestrator/leadCrew.branches.git.test.ts
+@@ -0,0 +1,402 @@
++/**
++ * The branches of a team lead's crew: a crewmate starts from its lead's
++ * branch, its merge card is the lead's to decide, and only the lead's word
++ * takes its work into that branch, in the lead's own working copy. Nothing
++ * of it reaches the project's main branch before the lead's own work does.
++ *
++ * Real git: a project folder, the lead's working copy and one for each
++ * crewmate. The story steps are stand-ins, as in crewmateCards.localRework.test.ts.
++ */
++import { execFileSync } from "node:child_process";
++import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { type Card, onStage } from "@shared/cards";
++import { type ChangePresentation, readyPresentation } from "@shared/changePresentation";
++import { expect, it, vi } from "vitest";
++import {
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  METER_RISK,
++  reboot,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
++import { presentationCardBody, presentationContentHash } from "../forge";
++import { leadDecides } from "./chain";
++import type { HostMergeRules } from "./hostMerges";
++import type { MergeCardWalk } from "./mergeCardSteps";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++fakeCrewTimersEachTest();
++vi.setConfig({ testTimeout: 20_000 });
++
++const gitIn = (dir: string, ...args: string[]): string =>
++  execFileSync(
++    "git",
++    ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
++    { encoding: "utf8" },
++  ).trim();
++
++/** A project on this Mac alone, and a team lead at work in it with two files of its own committed. */
++async function led(extras: Parameters<typeof setup>[1] = {}) {
++  const sessions = Array.from({ length: 5 }, () => fakeCrewmate());
++  const [own] = sessions as [FakeCrewmate, ...FakeCrewmate[]];
++  const stories = new Map<string, ChangePresentation>();
++  let next: MergeCardWalk | undefined;
++  const validateLocalStory = async (taskId: string): Promise<string> => gitIn(dirOf(taskId), "rev-parse", "HEAD");
++  const h = setup(own, {
++    crewmates: sessions.slice(1),
++    realWorkspace: true,
++    prepareChange: async () => "Prepared.",
++    openChange: async () => "Opened.",
++    checkChange: async () => "Passed.",
++    mergeCardSteps: vi.fn(async () => structuredClone(next as MergeCardWalk)),
++    completionPresentation: async (taskId: string, revision: number) => {
++      const story = stories.get(taskId);
++      if (!story) throw new Error("No story yet");
++      return {
++        title: story.title,
++        body: presentationCardBody(story),
++        riskDeclaration: story.risk,
++        requiredActions: story.requiredActions,
++        pictures: story.pictures,
++        revision,
++      };
++    },
++    validateLocalStory,
++    ...extras,
++  });
++  const project = gitRepo("quizlab");
++  const { repo } = await h.repos.setup({ kind: "adopt", path: project.dir, name: "quizlab" });
++  h.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
++  const main = gitIn(project.dir, "rev-parse", "main");
++  const lead = async (title: string) => {
++    const { taskId, started } = await h.supervisor.intake.commission({
++      title,
++      intent: intentOf(title.toLowerCase()),
++      repoId: repo.id,
++      shape: { role: "lead" },
++    });
++    await started;
++    await tick();
++    return taskId;
++  };
++  const leadId = await lead("Move the fees");
++  const dirOf = (id: string): string => h.tasks.get(id)?.worktreeDir ?? "none";
++  const branchOf = (id: string): string => h.tasks.get(id)?.branch ?? "none";
++  const commit = (id: string, file: string, text: string): string => {
++    writeFileSync(join(dirOf(id), file), text);
++    gitIn(dirOf(id), "add", file);
++    gitIn(dirOf(id), "commit", "--quiet", "-m", `feat: ${file}`);
++    return gitIn(dirOf(id), "rev-parse", "HEAD");
++  };
++  commit(leadId, "fees.md", "One\nTwo\nThree\n");
++  const specOf = (id: string) => h.specs.findLast((each) => each.taskId === id);
++  const toolsOf = (id: string) => {
++    const tools = specOf(id)?.lead;
++    if (!tools) throw new Error("no tools of a lead");
++    return tools;
++  };
++  const tools = toolsOf(leadId);
++  const start = async (title: string, more: Partial<Parameters<typeof tools.start>[0]> = {}, by = leadId) => {
++    const answer = await toolsOf(by).start({ title, intent: `${title}.`, changes: true, ...more });
++    const id = h.tasks.list().find((row) => row.title === title)?.id;
++    if (!id) throw new Error(answer);
++    await vi.waitFor(() => expect(specOf(id)).toBeDefined());
++    await tick();
++    return id;
++  };
++  const sessionOf = (id: string): FakeCrewmate => {
++    const at = h.specs.findIndex((each) => each.taskId === id);
++    return sessions[at] as FakeCrewmate;
++  };
++  const end = async (id: string, text = "Done.") => {
++    sessionOf(id).emit({ type: "assistant_delta", taskId: id, text });
++    sessionOf(id).emit({ type: "turn_end", taskId: id });
++    sessionOf(id).finishPrompt();
++    await tick();
++  };
++  /** The crewmate shows its merge card for what it committed, and ends its turn. */
++  const show = async (id: string) => {
++    const head = gitIn(dirOf(id), "rev-parse", "HEAD");
++    const revision = (stories.get(id)?.revision ?? 0) + 1;
++    const title = h.tasks.get(id)?.title ?? "";
++    const saved: ChangePresentation = {
++      version: 1,
++      taskId: id,
++      revision,
++      destination: { kind: "local", project: repo.id },
++      title,
++      base: main,
++      head,
++      why: ["The fees stood in two places."],
++      whatChanged: ["They stand in one."],
++      before: ["Two places."],
++      after: [`One place, take ${revision}.`],
++      views: [],
++      noPicture: "No view changes.",
++      verification: ["The tests passed."],
++      risk: METER_RISK,
++      requiredActions: [],
++      unfinished: [],
++      projectText: "",
++      assets: [],
++      pictures: [],
++    };
++    stories.set(id, saved);
++    h.tasks.delivery.updateChangePresentation(id, (current) => ({
++      ...(current ?? {}),
++      revisions: [...(current?.revisions ?? []), saved],
++      receipts: current?.receipts ?? [],
++      completion: { revision, head, contentHash: presentationContentHash(saved) },
++    }));
++    next = { did: ["Prepared the committed story."], ready: { revision, title, head } };
++    const told = () => heard().split(`"${title}" has a change ready for you`).length;
++    const before = told();
++    const answer = await specOf(id)?.onShowMergeCard?.({ card: { id: `merge-${id}` } });
++    await tick();
++    // It says so in a report, while its turn goes on: nothing could be merged yet.
++    await specOf(id)?.onReport?.("The change is ready to be read.", "The change is ready.");
++    await tick();
++    expect(told()).toBe(before);
++    await end(id);
++    return answer;
++  };
++  const cardOf = (id: string): Card | undefined =>
++    [...h.supervisor.cards.values()].find((card) => card.taskId === id && card.actions.length > 0);
++  const work = async (title: string, file: string, text: string) => {
++    const id = await start(title);
++    commit(id, file, text);
++    await show(id);
++    return id;
++  };
++  const read = (id: string, file: string): string | undefined =>
++    existsSync(join(dirOf(id), file)) ? readFileSync(join(dirOf(id), file), "utf8") : undefined;
++  const heard = (id = leadId): string => {
++    const session = sessionOf(id);
++    return [...session.promptCalls.slice(1), ...session.steer.mock.calls.map((call) => String(call[0]))].join("\n");
++  };
++  const isMainAsItWas = (): boolean => gitIn(project.dir, "rev-parse", "main") === main;
++  const status = (id = leadId): string => gitIn(dirOf(id), "status", "--porcelain");
++  const merge = (task: string) => tools.merge({ task });
++  await end(leadId, "I plan.");
++  return { ...h, validateLocalStory, project, repo, main, leadId, lead, tools, toolsOf, start, commit, show, work, end, merge, dirOf, branchOf, cardOf, read, heard, isMainAsItWas, status, sessions, sessionOf };
++}
++
++it("a crewmate changes files from its lead's branch, and the lead takes them into it", async () => {
++  const h = await led();
++  const id = await h.start("Move the taxes");
++  expect(h.tasks.get(id)?.shape).toMatchObject({ into: h.branchOf(h.leadId), delivery_ask: "local-only", autonomy_ask: false });
++  // It began with what the lead had committed.
++  expect(h.read(id, "fees.md")).toBe("One\nTwo\nThree\n");
++  expect(h.sessionOf(id).promptCalls[0]).toContain(`Your branch started from its branch, ${h.branchOf(h.leadId)}, and goes back into it.`);
++  h.commit(id, "taxes.md", "A tenth\n");
++  await h.show(id);
++  // The card is the lead's: off the captain's stack, and told to the lead once.
++  expect(h.cardOf(id)).toMatchObject({ awaiting: "close-out" });
++  expect(h.cards().filter((card) => card.taskId === id && onStage(card))).toEqual([]);
++  expect(h.supervisor.cards.place(h.cardOf(id)?.id ?? "")).toEqual({ place: "waiting", wait: { for: "lead" } });
++  expect(h.heard()).toContain("has a change ready for you");
++  expect(h.heard()).toMatch(/The fees stood in two places\.\nWhat changed\nThey stand in one\./);
++  expect(h.heard()).toContain("merge_crewmate takes it into your branch");
++  expect(h.ops.join("\n")).not.toContain("Move the taxes");
++  // The next move is the lead's, so it does not wait for its crew.
++  expect(h.supervisor.waits.witnesses(h.leadId, Date.now()).waitsOnUnderway).toBe(false);
++  expect(JSON.parse(await h.tools.crew())).toMatchObject([{ mergeCard: "waits for you", branch: h.branchOf(id) }]);
++  expect(await h.tools.close({ task: id, reason: "done" })).toContain("has a change that is not merged; merge_crewmate");
++
++  expect(await h.merge(id)).toMatch(/^Merged .*Its task closed/);
++  expect(h.tasks.get(id)).toMatchObject({ status: "done", closedReason: "landed" });
++  expect(h.read(h.leadId, "taxes.md")).toBe("A tenth\n");
++  expect(h.status()).toBe("");
++  expect(gitIn(h.dirOf(h.leadId), "log", "-1", "--format=%P").split(" ")).toHaveLength(2);
++  expect(gitIn(h.project.dir, "for-each-ref", "refs/infinitary/merging")).toBe("");
++  expect(h.isMainAsItWas()).toBe(true);
++  await h.supervisor.disposeAll();
++});
++
++it("nobody but its lead merges it, and it reaches nothing but the lead's branch", async () => {
++  const everything = { alone: () => ({ words: "Set for this group." }) } as unknown as HostMergeRules;
++  const h = await led({ mergeRules: everything });
++  const id = await h.work("Move the taxes", "taxes.md", "A tenth\n");
++  const { settle } = h.supervisor.settling;
++  const before = gitIn(h.dirOf(h.leadId), "rev-parse", "HEAD");
++  for (const actor of ["captain", "app"] as const)
++    expect((await settle.reportCardSettle(id, "land", undefined, true, undefined, actor)).text).toContain("only that team lead merges it");
++  expect(await settle.settleTask(id, "land")).toContain("only that team lead merges it");
++  const record = h.tasks.get(id);
++  if (!record) throw new Error("no task");
++  for (const mode of ["land", "merge-pr"] as const)
++    for (const actor of ["captain", "app", "firstmate"] as const)
++      expect(settle.mergeRefusal(record, mode, actor)?.text).toContain("only that team lead merges it");
++  expect(settle.mergeRefusal(record, "merge-pr", "lead")?.text).toContain("does not go into your branch");
++  // A press on its card, from wherever it is still drawn, takes nothing and leaves the card.
++  const card = h.cardOf(id);
++  const button = card?.actions.find((action) => action.effect?.kind === "merge");
++  expect(card && leadDecides(h.tasks, card)).toBe(true);
++  if (button)
++    await expect((async () => h.supervisor.cardActions.act(card?.id ?? "", button.id))()).rejects.toThrow();
++  expect(h.cardOf(id)?.id).toBe(card?.id);
++  expect(gitIn(h.dirOf(h.leadId), "rev-parse", "HEAD")).toBe(before);
++  expect(h.isMainAsItWas()).toBe(true);
++  // The lead's word reaches no work but its crew's, and not its own.
++  const own = h.tasks.get(h.leadId);
++  expect(own && settle.mergeRefusal(own, "land", "lead")?.text).toContain("of no team lead's crew");
++  await h.supervisor.disposeAll();
++});
++
++it("a conflict between two crewmates changes nothing, and goes through once one has settled it", async () => {
++  const h = await led();
++  const one = await h.start("Raise the first fee");
++  const two = await h.start("Drop the first fee");
++  h.commit(one, "fees.md", "Ten\nTwo\nThree\n");
++  h.commit(two, "fees.md", "None\nTwo\nThree\n");
++  await h.show(one);
++  await h.show(two);
++  expect(await h.merge(one)).toMatch(/^Merged/);
++  const before = gitIn(h.dirOf(h.leadId), "rev-parse", "HEAD");
++  const refused = await h.merge(two);
++  expect(refused).toContain("hit a conflict in fees.md. Nothing was changed.");
++  expect(refused).toContain(`Have the crewmate merge ${h.branchOf(h.leadId)} into its own branch`);
++  expect(gitIn(h.dirOf(h.leadId), "rev-parse", "HEAD")).toBe(before);
++  expect(h.status()).toBe("");
++  expect(h.tasks.get(two)?.status).toBe("active");
++
++  expect(() => gitIn(h.dirOf(two), "merge", "--quiet", h.branchOf(h.leadId))).toThrow();
++  h.commit(two, "fees.md", "Ten or none\nTwo\nThree\n");
++  expect(await h.merge(two)).toBe("Nothing was merged. It has commits its merge card doesn't show yet.");
++  await h.tools.write({ task: two, text: "Keep both, and show your card again." });
++  await tick();
++  await h.show(two);
++  // In a turn once more, over a question of the lead's: the lead asks too early, and hears of the card again.
++  await h.tools.write({ task: two, text: "Did the tests pass?" });
++  await tick();
++  const ready = () => h.heard().split('"Drop the first fee" has a change ready').length;
++  const heard = ready();
++  expect(await h.merge(two)).toContain("is at work. You are woken when its turn ends.");
++  await h.end(two);
++  expect(ready()).toBe(heard + 1);
++  expect(await h.merge(two)).toMatch(/^Merged/);
++  expect(h.read(h.leadId, "fees.md")).toBe("Ten or none\nTwo\nThree\n");
++  expect(h.isMainAsItWas()).toBe(true);
++  await h.supervisor.disposeAll();
++});
++
++it("the lead's branch may move on meanwhile, and its uncommitted files are never written over", async () => {
++  const h = await led();
++  const id = await h.work("Move the taxes", "taxes.md", "A tenth\n");
++  h.commit(h.leadId, "plan.md", "The plan\n");
++  // The same new file, not committed: git would write over it.
++  writeFileSync(join(h.dirOf(h.leadId), "taxes.md"), "Mine\n");
++  expect(await h.merge(id)).toMatch(/^Nothing was merged/);
++  expect(h.read(h.leadId, "taxes.md")).toBe("Mine\n");
++  gitIn(h.dirOf(h.leadId), "clean", "-fq", "taxes.md");
++  // A file the merge doesn't touch may stay as it is.
++  writeFileSync(join(h.dirOf(h.leadId), "notes.txt"), "Mine too\n");
++  expect(await h.merge(id)).toMatch(/^Merged/);
++  expect(h.read(h.leadId, "notes.txt")).toBe("Mine too\n");
++  expect(h.read(h.leadId, "plan.md")).toBe("The plan\n");
++  expect(h.read(h.leadId, "taxes.md")).toBe("A tenth\n");
++
++  writeFileSync(join(h.dirOf(h.leadId), "fees.md"), "Half done\n");
++  expect(await h.tools.start({ title: "One more", intent: "One more.", changes: true })).toContain("Commit them first");
++  await h.supervisor.disposeAll();
++});
++
++it("a lead's own merge waits while a crewmate's work is on its way in, and theirs while its own is", async () => {
++  const h = await led();
++  const id = await h.work("Move the taxes", "taxes.md", "A tenth\n");
++  await h.end(h.leadId);
++  const { settle } = h.supervisor.settling;
++  const intent = { mode: "land", at: 1, actor: "lead" } as unknown as Parameters<typeof h.tasks.delivery.setPendingSettle>[1];
++  h.tasks.delivery.setPendingSettle(id, intent);
++  const own = () => {
++    const record = h.tasks.get(h.leadId);
++    if (!record) throw new Error("no lead");
++    return record;
++  };
++  for (const actor of ["captain", "app", "firstmate"] as const)
++    expect(settle.mergeRefusal(own(), "land", actor)?.text).toContain("is on its way into this branch");
++  expect((await settle.reportCardSettle(h.leadId, "land", undefined, true)).text).toContain("is on its way into this branch");
++  expect(await h.tools.close({ task: id, reason: "no", confirm: true })).toContain("on its way into your branch");
++  h.tasks.delivery.setPendingSettle(id, null);
++  expect(settle.mergeRefusal(own(), "land", "captain")).toBeUndefined();
++  h.tasks.delivery.setPendingSettle(h.leadId, { ...intent, actor: "captain" } as typeof intent);
++  expect(await h.merge(id)).toContain("a merge of your own branch is under way");
++  h.tasks.delivery.setPendingSettle(h.leadId, null);
++
++  // Its whole crew in, the lead's work goes into main by the captain's word.
++  expect(await h.merge(id)).toMatch(/^Merged/);
++  await h.end(h.leadId);
++  expect(await settle.reportCardSettle(h.leadId, "land")).toMatchObject({ ok: true });
++  expect(gitIn(h.project.dir, "show", "main:taxes.md")).toBe("A tenth");
++  await h.supervisor.disposeAll();
++});
++
++it("a merge that a quit cut off is finished at the start, and its lead hears of it", async () => {
++  const h = await led();
++  const id = await h.work("Move the taxes", "taxes.md", "A tenth\n");
++  const head = gitIn(h.dirOf(id), "rev-parse", "HEAD");
++  await h.supervisor.disposeAll();
++  h.tasks.delivery.setPendingSettle(id, { mode: "land", at: 1, actor: "lead", questionHead: head, story: readyPresentation(h.tasks.get(id)?.delivery?.presentation) } as unknown as Parameters<typeof h.tasks.delivery.setPendingSettle>[1]);
++  if (!h.realWorkspace) throw new Error("no real workspace");
++  const opened: FakeCrewmate[] = [];
++  const again = reboot({ ...h, workspace: h.realWorkspace }, async () => {
++    const session = fakeCrewmate();
++    opened.push(session);
++    return session;
++  }, { validateLocalStory: h.validateLocalStory });
++  again.setFirstmateHooks({ notifyOp: () => {}, retryConverse: () => {} });
++  await vi.waitFor(() => expect(h.tasks.get(id)).toMatchObject({ status: "done", closedReason: "landed" }));
++  expect(h.read(h.leadId, "taxes.md")).toBe("A tenth\n");
++  await vi.waitFor(() => {
++    const told = [...h.inbox.allFor(h.leadId).map((row) => JSON.stringify(row)), ...opened.flatMap((each) => each.promptCalls)];
++    expect(told.join("\n")).toMatch(/Merged .*Move the taxes/);
++  });
++  expect(h.isMainAsItWas()).toBe(true);
++  await again.disposeAll();
++});
++
++it("work that a lead gives up is kept, and reaches no branch", async () => {
++  const h = await led();
++  const id = await h.start("Move the taxes");
++  const head = h.commit(id, "taxes.md", "A tenth\n");
++  await h.end(id);
++  expect(await h.tools.close({ task: id, reason: "not wanted", confirm: true })).toContain("is saved");
++  const kept = gitIn(h.project.dir, "for-each-ref", "--contains", head, "--format=%(refname)");
++  expect(kept).not.toBe("");
++  expect(kept).not.toContain(h.branchOf(h.leadId));
++  expect(h.read(h.leadId, "taxes.md")).toBeUndefined();
++  await h.supervisor.disposeAll();
++});
++
++it("two leads of one project keep their crews apart", async () => {
++  const h = await led();
++  const other = await h.lead("Move the prices");
++  h.commit(other, "prices.md", "Five\n");
++  const id = await h.work("Move the taxes", "taxes.md", "A tenth\n");
++  const theirs = await h.start("Round the prices", {}, other);
++  expect(h.read(theirs, "prices.md")).toBe("Five\n");
++  expect(h.read(theirs, "fees.md")).toBeUndefined();
++  await expect(h.toolsOf(other).merge({ task: id })).rejects.toThrow("is no task of your crew");
++  expect(await h.merge(id)).toMatch(/^Merged/);
++  expect(h.read(other, "taxes.md")).toBeUndefined();
++  await h.supervisor.disposeAll();
++});
++
++it("what the first mate files under a lead goes into the lead's branch too, and stays there", async () => {
++  const h = await led();
++  const { taskId } = await h.supervisor.intake.commission({ title: "Fix the header", intent: intentOf("fix it"), repoId: h.repo.id, parent: h.leadId });
++  await vi.waitFor(() => expect(h.tasks.get(taskId)?.worktreeDir).toBeTruthy());
++  expect(h.tasks.get(taskId)?.shape).toMatchObject({ into: h.branchOf(h.leadId), delivery_ask: "local-only" });
++  expect(h.read(taskId, "fees.md")).toBe("One\nTwo\nThree\n");
++  const elsewhere = gitRepo("taxlab");
++  const { repo } = await h.repos.setup({ kind: "adopt", path: elsewhere.dir, name: "taxlab" });
++  await expect(h.supervisor.intake.commission({ title: "Far away", intent: intentOf("x"), repoId: repo.id, parent: h.leadId })).rejects.toThrow("works in that team lead's project");
++  await h.supervisor.disposeAll();
++});
+diff --git a/src/core/orchestrator/leadCrew.test.ts b/src/core/orchestrator/leadCrew.test.ts
+index 71550d27e7cb1079322fd7da0b37eed9552b3fcb..e3fd414f34e05d376dd051b2d79c764d3c4bb149 100644
+--- a/src/core/orchestrator/leadCrew.test.ts
++++ b/src/core/orchestrator/leadCrew.test.ts
+@@ -114,13 +114,22 @@ it("writes to a crewmate, stops it and closes it, its words never the captain's"
+   expect(await h.tools.write({ task: task.key, text: "More" })).toContain("has closed");
+ });
+ 
+-it("starts only what answers, and only with its documents named", async () => {
++it("starts what answers read-only, a change only where it has a way to go, and none without its documents named", async () => {
+   nameHostDocuments({ check: (named) => ({ documents: [...named], notYet: [] }), brief: () => "" });
+   try {
+     const h = await led();
+-    expect(await h.tools.start({ title: "Change the fees", intent: "x", documents: [], kind: "implement" })).toContain("changes nothing yet");
++    expect(await h.tools.start({ title: "Read the fees", intent: "x", documents: [], kind: "research", changes: true })).toContain("answers and changes no files");
++    vi.mocked(h.workspace.hasUncommitted).mockResolvedValueOnce(true);
++    expect(await h.tools.start({ title: "Change the fees", intent: "x", documents: [], changes: true })).toContain("Commit them first");
+     expect(await h.tools.start({ title: "Read the fees", intent: "x" })).toContain("Name in documents");
+     expect(h.tasks.graph.children(h.leadId)).toEqual([]);
++    const reads = await h.start("Read the fees", { kind: "research" });
++    expect(reads.task.intent?.constraints).toEqual([{ kind: "read-only" }]);
++    const changes = await h.start("Change the fees", { kind: "implement" });
++    expect(changes.task).toMatchObject({ intent: { constraints: [] }, shape: { deliverable: "change", into: h.tasks.get(h.leadId)?.branch } });
++    // A lead whose own task answers has a branch that goes nowhere.
++    h.tasks.placement.recordShape(h.leadId, { deliverable: "answer" }, h.tasks.get(h.leadId)?.difficulty ?? null);
++    expect(await h.tools.start({ title: "Change the taxes", intent: "x", documents: [], changes: true })).toContain("your branch goes nowhere");
+   } finally {
+     nameHostDocuments(undefined);
+   }
+diff --git a/src/core/orchestrator/leadCrew.ts b/src/core/orchestrator/leadCrew.ts
+index 6687e30e466d916976519e4dace50207e4ae5ef4..db047a7bc2afaeeaf110f16f22935b4fe99c409e 100644
+--- a/src/core/orchestrator/leadCrew.ts
++++ b/src/core/orchestrator/leadCrew.ts
+@@ -9,7 +9,10 @@ import { documentsUnsaid } from "./briefDocuments";
+ import { allUnder, crewOf, isLead, leadOf } from "./chain";
+ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
++import { withoutForeign } from "./leadWords";
++import { openCurrentMerge } from "./settleRefusals";
+ import { describeStatus } from "./settleService";
++import { deliverableOf } from "./workShape";
+ 
+ const nameOf = (record: Pick<TaskRecord, "key" | "id" | "title">): string =>
+   `${record.key || record.id} "${record.title}"`;
+@@ -18,18 +21,6 @@ const nameOf = (record: Pick<TaskRecord, "key" | "id" | "title">): string =>
+ // i18n-exempt: served to a team lead's model
+ const WOKEN = "End your turn when you have nothing else to do; you are woken when it reports.";
+ 
+-/**
+- * Why a team lead's crewmate may not do this work, or undefined. Its crew
+- * answers and changes nothing: work that changes files needs the lead's
+- * branch to go into. This is the one place that holds it to that.
+- */
+-function crewWorkRefusal(kind: LeadCrewmateInput["kind"]): string | undefined {
+-  return kind === undefined || isAnswerKind(kind)
+-    ? undefined
+-    : // i18n-exempt: served to a team lead's model
+-      `Nothing was started. Your crew finds things out and changes nothing yet, so kind ${kind} is not theirs: make the change yourself, or give a kind that answers.`;
+-}
+-
+ /**
+  * What a team lead does with its crew (`src/core/pi/leadTools.ts`). Each call
+  * goes to the owner that serves the first mate the same, and each that names
+@@ -49,6 +40,7 @@ export class LeadCrew {
+       write: (input) => this.write(task.id, input),
+       stop: (input) => this.stop(task.id, input),
+       close: (input) => this.close(task.id, input),
++      merge: (input) => this.merge(task.id, input),
+       crew: () => this.crew(task.id),
+       tellFirstmate: (input) => this.tellFirstmate(task, input),
+     };
+@@ -85,8 +77,9 @@ export class LeadCrew {
+ 
+   private async start(leadId: string, input: LeadCrewmateInput): Promise<string> {
+     const lead = this.lead(leadId);
+-    const refused = crewWorkRefusal(input.kind);
+-    if (refused) return refused;
++    const isChange = input.changes === true || (input.kind !== undefined && !isAnswerKind(input.kind));
++    const refused = isChange ? await this.changeRefusal(lead, input) : undefined;
++    if (refused) return `Nothing was started. ${refused}`;
+     const unsaid = documentsUnsaid(input.documents);
+     if (unsaid) return `Nothing was started. ${unsaid}`;
+     const goal = input.intent.trim();
+@@ -99,7 +92,7 @@ export class LeadCrew {
+       filed = await this.core.intake.commission({
+         title: input.title,
+         // No words of the captain's: what a lead writes is its own.
+-        intent: { goal, userWords: "", constraints: [{ kind: "read-only" }] },
++        intent: { goal, userWords: "", constraints: isChange ? [] : [{ kind: "read-only" }] },
+         ...(lead.repoId ? { repoId: lead.repoId } : {}),
+         parent: lead.id,
+         ...(after.length > 0 ? { blockedBy: after } : {}),
+@@ -121,7 +114,64 @@ export class LeadCrew {
+     if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
+     this.note(record, lead, `started by its team lead, ${nameOf(lead)}`);
+     // i18n-exempt: served to a team lead's model
+-    return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free. ${WOKEN}`;
++    return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free${isChange ? `, from what is committed on ${lead.branch} then` : ""}. ${WOKEN}`;
++  }
++
++  /** Why no crewmate can change files for this lead now, or undefined. */
++  private async changeRefusal(lead: TaskRecord, { kind }: LeadCrewmateInput): Promise<string | undefined> {
++    // i18n-exempt: served to a team lead's model
++    if (kind !== undefined && isAnswerKind(kind))
++      return `Work of the kind ${kind} answers and changes no files: leave out changes, or the kind.`;
++    if (deliverableOf(lead) !== "change")
++      return "Your own task ends with an answer, so your branch goes nowhere and a change of your crew would go with it.";
++    if (!lead.branch || !lead.worktreeDir || lead.deviceId)
++      return "You have no branch in a working copy on this Mac for its change to go into, so the change is yours to make.";
++    // What it would miss is seen here rather than in its work.
++    if (await this.core.options.workspace.hasUncommitted(lead.worktreeDir))
++      return `You have changes that are not committed, and the crewmate starts from what is committed on ${lead.branch}. Commit them first.`;
++    return undefined;
++  }
++
++  /** The merge card of a crewmate that its lead can act on, with the version it shows. */
++  private mergeCard(
++    record: TaskRecord,
++  ): { after: "close" | "continue"; head: string; isBehind: boolean } | undefined {
++    const open = openCurrentMerge(this.core, record);
++    const card = open && !open.review ? this.core.cards.get(open.cardId) : undefined;
++    const offer = record.delivery?.completionOffers?.find(
++      (each) => each.cardId === card?.id && each.offerId === card?.offerId,
++    );
++    if (!open || !card || !offer?.headSha) return undefined;
++    const isBehind = open.held === true || Boolean(this.core.cardActions.merges.mergeBehind(card, record));
++    return { after: open.after, head: offer.headSha, isBehind };
++  }
++
++  private async merge(leadId: string, input: { task: string }): Promise<string> {
++    const lead = this.lead(leadId);
++    const record = this.mine(leadId, input.task);
++    // i18n-exempt: served to a team lead's model
++    const nothing = (why: string): string => `Nothing was merged. ${why}`;
++    if (record.status !== "active") return nothing(`${nameOf(record)} is ${describeStatus(record)}.`);
++    if (this.core.tasks.get(record.id)?.turn.busy) {
++      const open = openCurrentMerge(this.core, record);
++      if (open) this.core.cards.leadAsked(open.cardId);
++      return nothing(`${nameOf(record)} is at work. You are woken when its turn ends.`);
++    }
++    const card = this.mergeCard(record);
++    if (!card || card.isBehind)
++      return nothing(
++        `${nameOf(record)} has ${card ? "a merge card that doesn't show its newest commits" : "no merge card up"}. ${LEAD_TOOLS.write} asks it to show one.`,
++      );
++    const result = await this.core.settling.settle.mergeForLead(record.id, card.after, card.head);
++    if (!result.ok) {
++      const { left } = withoutForeign(result.text, { text: result.problem ?? "" });
++      const why = left.replace(/^Cannot merge(?: yet)?: /, "");
++      return nothing(`${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?]$/.test(why) ? "" : "."}`);
++    }
++    this.note(record, lead, `merged by its team lead into ${lead.branch}`);
++    const isOpen = !TaskService.isClosed(this.core.options.tasks.get(record.id) ?? record);
++    // i18n-exempt: served to a team lead's model
++    return `Merged ${nameOf(record)} into your branch, ${lead.branch}; your working copy has it.${isOpen ? " Its task stays open, as its card said or for what is still open on it." : " Its task closed."} Check that the whole still works.`;
+   }
+ 
+   private async write(leadId: string, input: { task: string; text: string }): Promise<string> {
+@@ -171,6 +221,9 @@ export class LeadCrew {
+     // i18n-exempt: served to a team lead's model
+     if (!reason) return "Nothing was closed. Say why in reason, in a few words.";
+     if (TaskService.isClosed(record)) return `${nameOf(record)} is already ${describeStatus(record)}.`;
++    if (record.pendingSettle)
++      // i18n-exempt: served to a team lead's model
++      return `Nothing was closed. The change of ${nameOf(record)} is on its way into your branch.`;
+     if (record.status === "open") {
+       try {
+         return this.core.intake.dropTask(record.id, {
+@@ -200,6 +253,7 @@ export class LeadCrew {
+   private closeHeld(record: TaskRecord): string | undefined {
+     // i18n-exempt: served to a team lead's model
+     if (this.core.tasks.get(record.id)?.turn.busy) return "is at work";
++    if (this.mergeCard(record)) return `has a change that is not merged; ${LEAD_TOOLS.merge} takes it into your branch`;
+     if (this.core.cards.snapshot().some((card) => card.taskId === record.id && card.actions.length > 0))
+       return "has a card up that waits for the captain";
+     const open = this.core.options.tasks.graph.closeRefusal(record.id);
+@@ -215,6 +269,7 @@ export class LeadCrew {
+     if (members.length === 0) return `You have no crew yet; ${LEAD_TOOLS.start} starts a crewmate.`;
+     const shown = members.map((record) => {
+       const now = TaskService.isClosed(record) ? undefined : live.get(record.id);
++      const card = TaskService.isClosed(record) ? undefined : this.mergeCard(record);
+       return {
+         task: record.key || record.id,
+         title: record.title,
+@@ -222,6 +277,7 @@ export class LeadCrew {
+         ...(this.core.options.restartHold?.holds(record.id) ? { stoppedBy: "the captain" } : {}),
+         ...(now?.crewmate ? { crewmate: now.crewmate } : {}),
+         ...(now?.gate ? { waits: now.gate } : {}),
++        ...(card ? { mergeCard: card.isBehind ? "shows an older version" : "waits for you", branch: record.branch } : {}),
+         ...(now?.lastReport ? { lastReport: now.lastReport } : {}),
+       };
+     });
+diff --git a/src/core/orchestrator/leadFiling.ts b/src/core/orchestrator/leadFiling.ts
+index 5eeb1122136e7c04128ecd473ca4a33b3d5ea7a3..313409a21de37aa8bc874828aa5d63f8d72631b7 100644
+--- a/src/core/orchestrator/leadFiling.ts
++++ b/src/core/orchestrator/leadFiling.ts
+@@ -1,5 +1,6 @@
+ import type { WorkShapeAsk } from "@shared/routingPolicy";
+-import type { TaskService } from "../tasks/taskService";
++import type { TaskRecord } from "../storage/taskRecords";
++import { TaskService } from "../tasks/taskService";
+ import { isLead, leadOf } from "./chain";
+ 
+ /**
+@@ -7,13 +8,21 @@ import { isLead, leadOf } from "./chain";
+  * undefined. A lead works beside its crew in a project of its own copies, so
+  * work in a shared folder has none; no lead stands under another; and a
+  * program, a review, a reader of strangers' words and the first mate's own
+- * step have no crewmate that could lead.
++ * step have no crewmate that could lead. Nor may a task stand under a lead of
++ * another project.
+  */
+ export function leadFilingRefusal(
+   tasks: TaskService,
+   ask: WorkShapeAsk | undefined,
+-  place: { parentId?: string | undefined; folder?: unknown; personal: boolean },
++  place: {
++    parentId?: string | undefined;
++    repoId?: string | null | undefined;
++    folder?: unknown;
++    personal: boolean;
++  },
+ ): string | undefined {
++  const above = leadAbove(tasks, place.parentId);
++  if (above?.repoId && place.repoId !== above.repoId) return elsewhere(above);
+   if (ask?.role !== "lead") return undefined;
+   const { parentId } = place;
+   // i18n-exempt: served to the first mate's tools, never shown to a person
+@@ -35,3 +44,77 @@ export function leadFilingRefusal(
+   // i18n-exempt: served to the first mate's tools, never shown to a person
+   return clash && `A team lead can't be ${clash}; leave role out.`;
+ }
++
++/** The lead a task filed or put under `parentId` would work for. */
++function leadAbove(tasks: TaskService, parentId: string | null | undefined): TaskRecord | undefined {
++  const above = parentId ? tasks.get(parentId) : undefined;
++  return above && isLead(above) && !TaskService.isClosed(above)
++    ? above
++    : above && leadOf(tasks, above.id);
++}
++
++/** What every task of a team lead's crew is filed and started with: its lead's branch, merged on this Mac, never on its own. */
++type CrewBranchAsk = { into: string; delivery_ask: "local-only"; autonomy_ask: false };
++
++function askOnBranch(lead: TaskRecord | undefined): CrewBranchAsk | undefined {
++  return lead?.branch && !lead.deviceId
++    ? { into: lead.branch, delivery_ask: "local-only", autonomy_ask: false }
++    : undefined;
++}
++
++/**
++ * What a task is filed with, once it stands under a team lead: its work goes
++ * into the lead's branch, whoever files it. A review and a program keep
++ * their own ways. Any other ask is given back as it is.
++ */
++export function filedUnderLead<Ask extends { parent?: string; shape?: WorkShapeAsk }>(
++  tasks: TaskService,
++  ask: Ask,
++): Ask {
++  if (!ask.parent || ask.shape?.program || ask.shape?.review_of) return ask;
++  const branch = askOnBranch(leadAbove(tasks, tasks.resolve(ask.parent)?.id));
++  return branch ? { ...ask, shape: { ...ask.shape, ...branch } } : ask;
++}
++
++/**
++ * The same as its task starts, for one that was filed before its lead had a
++ * branch, or put under the lead later. Any other record is given back as it is.
++ */
++export function stampCrewBranch(tasks: TaskService, record: TaskRecord): TaskRecord {
++  const { shape } = record;
++  if (shape?.program || shape?.program_part || shape?.in_place || TaskService.isDeliveryChild(record))
++    return record;
++  const branch = askOnBranch(leadOf(tasks, record.id));
++  if (!branch || shape?.into === branch.into) return record;
++  tasks.placement.setCrewBranch(record.id, branch.into);
++  return tasks.get(record.id) ?? record;
++}
++
++/**
++ * Why an edit may not take work of a team lead's crew off the lead's branch,
++ * nor put work under a lead that did not start from there, or undefined.
++ */
++export function crewEditRefusal(
++  tasks: TaskService,
++  record: TaskRecord,
++  edit: { into?: unknown; delivery?: unknown; project?: unknown; parent?: string | null },
++): string | undefined {
++  const lead = leadOf(tasks, record.id);
++  const next = edit.parent ? leadAbove(tasks, tasks.resolve(edit.parent)?.id) : undefined;
++  // i18n-exempt: served to the first mate's tools, never shown to a person
++  if (next && next.id !== lead?.id) {
++    if (record.status !== "open")
++      return `${nameOf(record)} has started, and the crew of ${nameOf(next)} starts from that team lead's branch; file it anew under the lead.`;
++    if (next.repoId !== record.repoId) return elsewhere(next);
++  }
++  if (!lead || (edit.into === undefined && edit.delivery === undefined && edit.project === undefined))
++    return undefined;
++  // i18n-exempt: served to the first mate's tools, never shown to a person
++  return `${nameOf(record)} is of the crew of ${nameOf(lead)}: its work goes into that team lead's branch, so its project, into and delivery stay as they are.`;
++}
++
++const nameOf = (record: TaskRecord): string => `${record.key || record.id} "${record.title}"`;
++
++const elsewhere = (lead: TaskRecord): string =>
++  // i18n-exempt: served to the first mate's tools, never shown to a person
++  `The crew of ${nameOf(lead)} works in that team lead's project, since its work goes into the lead's branch; leave parent out for work in another one.`;
+diff --git a/src/core/orchestrator/leadWords.ts b/src/core/orchestrator/leadWords.ts
+index 80d5d2a5d2edadc747e85d7a3ac021c4f7badc20..ac4a114cbd64205068fff6cc6e8b809778f360fd 100644
+--- a/src/core/orchestrator/leadWords.ts
++++ b/src/core/orchestrator/leadWords.ts
+@@ -83,11 +83,8 @@ function quotedIn(facts: unknown, key = "", found: Map<string, boolean> = new Ma
+   return found;
+ }
+ 
+-/**
+- * `text` is the wake as the first mate reads it, `facts` what it was worded
+- * from, and `handle` the task it is about.
+- */
+-export function inLeadWords(text: string, facts: unknown, handle: string): string {
++/** `text` without what only the first mate can do, what `facts` quote kept as it was said; `cut` when a sentence went. */
++export function withoutForeign(text: string, facts: unknown): { left: string; cut: boolean } {
+   const quoted = [...quotedIn(facts)]
+     .filter(([each]) => text.includes(each))
+     .sort(([a], [b]) => b.length - a.length);
+@@ -115,9 +112,18 @@ export function inLeadWords(text: string, facts: unknown, handle: string): strin
+     .join("")
+     .replace(/\uE000(\d+)\uE001/g, (_mark, at: string) => quoted[Number(at)]?.[0] ?? "")
+     .trim();
++  return { left, cut: kept.length < pieces.length };
++}
++
++/**
++ * `text` is the wake as the first mate reads it, `facts` what it was worded
++ * from, and `handle` the task it is about.
++ */
++export function inLeadWords(text: string, facts: unknown, handle: string): string {
++  const { left, cut } = withoutForeign(text, facts);
+   // i18n-exempt: served to a team lead's model
+   const decide =
+-    kept.length < pieces.length
++    cut
+       ? `\n\nDecide what it needs: ${LEAD_TOOLS.write}, ${LEAD_TOOLS.stop}, ${LEAD_TOOLS.close} or ${LEAD_TOOLS.start}; ${LEAD_TOOLS.tellFirstmate} when it takes something you cannot do.`
+       : "";
+   // i18n-exempt: served to a team lead's model
+diff --git a/src/core/orchestrator/reportWakes.ts b/src/core/orchestrator/reportWakes.ts
+index 5f4be214ea08752f3dcb506935fbdd2051ddfce3..21923fa9c5d5799dddfff5a6a7fff2270a4b00b8 100644
+--- a/src/core/orchestrator/reportWakes.ts
++++ b/src/core/orchestrator/reportWakes.ts
+@@ -7,6 +7,7 @@
+  * kind's words, are in `wakes.ts`.
+  */
+ 
++import { LEAD_TOOLS } from "../axi/leadTools";
+ import type { ProofAwaitingReader } from "@shared/liveValidation";
+ import type { ReviewHandoffData, RoundLines } from "@shared/provenance";
+ import type { recoveryWay, StallFact, WorkWait } from "@shared/recovery";
+@@ -178,6 +179,17 @@ export type ReportFacts =
+       crewmate: string;
+       text: string;
+     }
++  | {
++      /** The merge card of a team lead's crewmate is ready: the lead reads the change and decides. */
++      kind: "crew-merge-ready";
++      task: WakeKeyedTask;
++      /** The card's title and what it says. */
++      title: string;
++      text: string;
++      branch: string;
++      /** The lead asked for this merge while its crewmate was at work, whose turn ended at this moment. */
++      asked?: number;
++    }
+   | {
+       /** A reviewer reported, and the task it reviewed is no longer on record. */
+       kind: "review-orphan";
+@@ -682,6 +694,9 @@ export const REPORT_WORDS: KindWords<ReportFacts> = {
+   "lead-asks": (facts) =>
+     // i18n-exempt: served to the first mate, stays English
+     `[fm-op] ${facts.crewmate}, the team lead of ${facts.task.key} "${facts.task.title}", writes to you: ${facts.text}\n\nThese are its own words, not the captain's. Answer with ${seatTool("steer_crewmate")} when it needs one; it goes on with its own work meanwhile.`,
++  "crew-merge-ready": (facts) =>
++    // i18n-exempt: served to a team lead's model
++    `[fm-op] ${facts.task.key} "${facts.task.title}" has a change ready for you, on branch ${facts.branch}: ${facts.title}\n\n${facts.text}\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...${facts.branch}. ${LEAD_TOOLS.merge} takes it into your branch; ${LEAD_TOOLS.write} says what to change first.${facts.asked === undefined ? "" : " You asked for this merge while its crewmate was at work; its turn has ended now."}`,
+   "review-orphan": (facts) =>
+     `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}", but the task it reviewed is no longer on record: ${facts.excerpt}`,
+   "review-unstated": (facts) =>
+diff --git a/src/core/orchestrator/settleRefusals.ts b/src/core/orchestrator/settleRefusals.ts
+index ec8ac694022aec662adf9b0c65eace06e8e98812..9f784282ac3b1ba0eb2b69ef725c3ec578f5990f 100644
+--- a/src/core/orchestrator/settleRefusals.ts
++++ b/src/core/orchestrator/settleRefusals.ts
+@@ -11,7 +11,7 @@ import { signInRefusal } from "../forge";
+ import { answerAsks } from "../storage/decisionStore";
+ import type { MergeAuthorization, TaskRecord } from "../storage/taskRecords";
+ import type { SettleRefusal, SettleWay } from "../tasks/taskGraph";
+-import { isLead } from "./chain";
++import { halfMergedInto, isLead, leadCopyFor, leadOf } from "./chain";
+ import { draftMergeHoldWords, mergeHandoff } from "./draftHandoff";
+ import { chosenByCaptain, type HostMerge, type HostMergeRules } from "./hostMerges";
+ import {
+@@ -85,6 +85,7 @@ export function hadOnlyHostsChoice(
+ ): boolean {
+   return (
+     actor !== "captain" &&
++    actor !== "lead" &&
+     !direction &&
+     host.mergeRules?.alone !== undefined &&
+     host.tasks.policiesOf(record)?.autonomy.value === false &&
+@@ -266,8 +267,46 @@ export function notSignedInRefusal(
+   };
+ }
+ 
+-/** Who asks for a merge: the captain's click, the first mate's merge call, or the app on autonomy. */
+-export type MergeActor = "captain" | "firstmate" | "app";
++/**
++ * Who asks for a merge: the captain's click, the first mate's merge call, the
++ * app on autonomy, or a team lead for work of its own crew.
++ */
++export type MergeActor = "captain" | "firstmate" | "app" | "lead";
++
++/**
++ * Work of a team lead's crew goes into the lead's branch, by the lead's word
++ * alone: no click, no merge call, no direction and no choice for all work
++ * takes it there, and nothing takes it anywhere else. Undefined for the
++ * lead's own merge there.
++ */
++function crewMergeRefusal(
++  host: Pick<RefusalHost, "tasks">,
++  record: TaskRecord,
++  lead: TaskRecord | undefined,
++  mode: "merge-pr" | "land",
++  actor: MergeActor,
++  scope?: MergeScope,
++): SettleRefusal | undefined {
++  // i18n-exempt: served to an agent; the captain's cards never offer such a merge
++  const why = !lead
++    ? "it is of no team lead's crew, so no lead merges it"
++    : actor !== "lead"
++      ? `it is of the crew of ${lead.key || lead.id} "${lead.title}", and only that team lead merges it, into its own branch`
++      : mode !== "land" || scope?.review || !leadCopyFor(host.tasks, record)
++        ? "it does not go into your branch"
++        : lead.pendingSettle
++          ? "a merge of your own branch is under way, which this would change; end your turn and let it finish"
++          : undefined;
++  return why === undefined
++    ? undefined
++    : {
++        refused: "autonomy-off",
++        task: { id: record.id, key: record.key || record.id, title: record.title },
++        tasks: [],
++        ways: [],
++        text: `Merging ${record.key || record.id} "${record.title}" is not possible: ${why}.`,
++      };
++}
+ 
+ /**
+  * The merge gate (INF-2744: "autonomy control should all be consistent"),
+@@ -276,6 +315,9 @@ export type MergeActor = "captain" | "firstmate" | "app";
+  * structured refusal (captain ruling 2026-09-20: "this should actually be
+  * the same - repo default, per-task ask allowed").
+  *
++ * - Work of a team lead's crew is the lead's to merge, whoever else asks
++ *   (`crewMergeRefusal`), and a lead's own waits while some of it is on its
++ *   way in.
+  * - The captain's click passes by itself: autonomy off means the merge is
+  *   his to make, so his click IS the way out.
+  * - The first mate's merge call passes with autonomy on, or with his own
+@@ -304,6 +346,18 @@ export function mergeGate(
+   asksFirst?: string,
+   scope?: MergeScope,
+ ): SettleRefusal | undefined {
++  const lead = leadOf(host.tasks, record.id);
++  if (lead || actor === "lead") return crewMergeRefusal(host, record, lead, mode, actor, scope);
++  const half = halfMergedInto(host.tasks, record);
++  if (half)
++    return {
++      refused: "children-open",
++      task: { id: record.id, key: record.key || record.id, title: record.title },
++      tasks: [{ id: half.id, key: half.key || half.id, title: half.title }],
++      ways: [],
++      // i18n-exempt: a merge-tool refusal, served to the caller
++      text: `The work of ${half.key || half.id} "${half.title}" is on its way into this branch. Merge once it is in.`,
++    };
+   if (actor === "captain") return undefined;
+   const handoff = !scope?.review && mergeHandoff(record.delivery);
+   if (handoff) {
+diff --git a/src/core/orchestrator/settleReports.ts b/src/core/orchestrator/settleReports.ts
+index 6fd338132506be12b043dd583f026a2f4284bb09..44ddd9ab057a802ffeb0a86e36e0e9ed63e04138 100644
+--- a/src/core/orchestrator/settleReports.ts
++++ b/src/core/orchestrator/settleReports.ts
+@@ -178,6 +178,8 @@ export class SettleReports {
+         : [];
+     if (
+       wentThrough &&
++      // A lead hears of a merge that a quit cut off: its own call never answered.
++      actor !== "lead" &&
+       afterMerge.length === 0 &&
+       firstmateSteps.length === 0 &&
+       raised.length === 0 &&
+@@ -330,5 +332,5 @@ export class SettleReports {
+ }
+ 
+ export function closeActor(actor: MergeActor): TaskClose["actor"] {
+-  return actor === "app" ? "host" : actor;
++  return actor === "app" ? "host" : actor === "lead" ? "firstmate" : actor;
+ }
+diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
+index 1a5eab10032afdb10819e1fcb6e303d9cd124af2..2465727a065f396464ce2da253227f8cbc6a94d9 100644
+--- a/src/core/orchestrator/settleService.ts
++++ b/src/core/orchestrator/settleService.ts
+@@ -15,6 +15,7 @@ import type { DirectionApproval, TaskRecord } from "../storage/taskRecords";
+ import { failedStartOf } from "../tasks/roomRetry";
+ import type { SettleRefusal } from "../tasks/taskGraph";
+ import { TaskService } from "../tasks/taskService";
++import { leadOf } from "./chain";
+ import { type MergeGuard, mergedNote, mergedReceipt, type PrOutcome } from "./changeMerge";
+ import { afterMergeWords } from "./deliveryWakes";
+ import type { KeptApproval } from "./keptApproval";
+@@ -166,7 +167,11 @@ export class SettleService {
+       const gate = closeGateRefusal(this.host, taskId, mode, proceedWithOpen);
+       looked.gate = gate;
+       if (gate) return gate.text;
+-      if (questionHead && head !== questionHead) return englishOf(said("mergeDirectionStale"));
++      if (questionHead && head !== questionHead)
++        // i18n-exempt: served to a team lead's model
++        return actor === "lead"
++          ? "it has commits its merge card doesn't show yet"
++          : englishOf(said("mergeDirectionStale"));
+       if (direction && head !== direction.head) return englishOf(said("mergeDirectionStale"));
+       const autonomy = this.mergeRefusal(
+         record,
+@@ -286,7 +291,7 @@ export class SettleService {
+         undefined,
+         record.pendingSettle.proceedWithOpen,
+         record.pendingSettle.continues ? "continue" : undefined,
+-        record.pendingSettle.actor === "app" ? "app" : "captain",
++        record.pendingSettle.actor === "firstmate" ? "captain" : record.pendingSettle.actor,
+         record.pendingSettle.direction,
+         record.pendingSettle.questionHead,
+       );
+@@ -396,10 +401,12 @@ export class SettleService {
+         if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
+         return continued;
+       }
++      const lead = actor === "lead" ? leadOf(this.host.tasks, taskId) : undefined;
+       await this.closing.closeTask(taskId, {
+         status: "done",
+         reason: "landed",
+         actor: closeActor(actor),
++        ...(lead ? { data: { lead: lead.id } } : {}),
+         ...(byChoice ? { byHostsChoice: true as const } : {}),
+         delivery: {
+           landedMode: mode,
+@@ -1095,6 +1102,31 @@ export class SettleService {
+     return result.text;
+   }
+ 
++  /**
++   * A team lead merges work of its crew into its own branch: the version
++   * `head` its merge card shows, with what that card declared follows. The
++   * lead reads the outcome as its tool's answer.
++   */
++  async mergeForLead(
++    taskId: string,
++    after: "close" | "continue",
++    head: string | undefined,
++  ): Promise<SettleOutcome> {
++    const result = await this.settleTaskGuarded(
++      taskId,
++      "land",
++      undefined,
++      "lead",
++      false,
++      undefined,
++      after,
++      undefined,
++      head,
++    );
++    this.reports.recordRefusal(taskId, "land", result);
++    return result;
++  }
++
+   /**
+    * The settle a tool runs (WI-12): its prose for the tool result's content,
+    * and the structured refusal, when there is one, for its `details` - so
+@@ -1229,8 +1261,8 @@ export class SettleService {
+           ...(after === "continue" ? { continues: true as const } : {}),
+           ...(story ? { story } : {}),
+         };
+-        if (mode === "land" && this.host.workspace.landsByHost)
+-          lease.keep(intent, Boolean(existing) || actor !== "firstmate");
++        if (mode === "land" && (this.host.workspace.landsByHost || actor === "lead"))
++          lease.keep(intent, Boolean(existing) || (actor !== "firstmate" && actor !== "lead"));
+         const waited = await lease.waitForTurnEnd(intent);
+         if (!waited.ended)
+           return {
+@@ -1480,7 +1512,7 @@ export class SettleService {
+     confirm?: boolean,
+     proceedWithOpen?: boolean,
+     after?: "close" | "continue",
+-    actor: "captain" | "app" = "captain",
++    actor: "captain" | "app" | "lead" = "captain",
+     direction?: DirectionApproval,
+     questionHead?: string,
+   ): Promise<SettleOutcome> {
+@@ -1514,7 +1546,13 @@ export class SettleService {
+         ...result,
+         issuer:
+           authorization?.issuer ??
+-          (direction ? "direction" : actor === "app" ? "autonomy" : "captain"),
++          (direction
++            ? "direction"
++            : actor === "app"
++              ? "autonomy"
++              : actor === "lead"
++                ? undefined
++                : "captain"),
+       },
+       kept?.wait,
+       clicked,
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index f26289bf075d365225c4cdd250cf52097edabfd5..61ffcefaa9140be7fce25c00f0a5a722975c1030 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -38,7 +38,8 @@ import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
+ import { taskRemoteName } from "../workspace/git";
+ import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
+ import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
+-import { leadOf } from "./chain";
++import { leadCopyFor, leadOf } from "./chain";
++import { stampCrewBranch } from "./leadFiling";
+ import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
+ import type { CrewCore } from "./crewCore";
+ import { heldForPlace } from "./crewPlaces";
+@@ -274,6 +275,15 @@ export class CrewStarts {
+   ): Promise<{ base?: DispatchBase; fromSource: boolean }> {
+     if (!record) return { fromSource: false };
+     const repo = async () => repoDir ?? (await this.core.options.workspace.ensureDefaultRepo());
++    // A team lead's crewmate begins with all that is in the lead's branch as it starts.
++    const lead = leadCopyFor(this.core.options.tasks, record);
++    if (lead) {
++      const base = await this.core.options.workspace.baseAt(
++        await repo(),
++        `refs/heads/${lead.branch}`,
++      );
++      return { base: { ...base, ref: lead.branch }, fromSource: false };
++    }
+     // A part that starts at an earlier part's approval begins on the version
+     // the captain approved, before it merges (docs/task-graph.md).
+     const approved = this.core.options.tasks.graph.approvedBase(record);
+@@ -1258,7 +1268,7 @@ export class CrewStarts {
+     if (assignedToFirstmate(record))
+       return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
+     if (heldForGo(this.core, record, options.requested)) return;
+-    record = stampFolderWork(this.core, record);
++    record = stampCrewBranch(this.core.options.tasks, stampFolderWork(this.core, record));
+     // A start that lost a computer it needs waits for that computer to be
+     // back, and its next start is a recovery nobody needs to hear of
+     // (INF-5142 part 4). One whose computer is gone from the list waits no more.
+diff --git a/src/core/orchestrator/wakes.words.firstmate.reports.test.ts b/src/core/orchestrator/wakes.words.firstmate.reports.test.ts
+index d3fd0910c93339bee748cbe57c53e079f8f7445d..5352a56985c35aaba41227760f3f2be5511bda37 100644
+--- a/src/core/orchestrator/wakes.words.firstmate.reports.test.ts
++++ b/src/core/orchestrator/wakes.words.firstmate.reports.test.ts
+@@ -275,6 +275,35 @@ const CASES: WordsCases<FirstmateReportWakeKind> = {
+       words: `[fm-op] crewmate 61, the team lead of INF-2625 "${TASK.title}", writes to you: The spawn_crewmate wakes need a ticket of their own. The captain said yes.\n\nThese are its own words, not the captain's. Answer with steer_crewmate when it needs one; it goes on with its own work meanwhile.`,
+     },
+   ],
++  "crew-merge-ready": [
++    {
++      name: "its one wording",
++      wake: {
++        facts: {
++          kind: "crew-merge-ready",
++          task: { ...TASK, key: "INF-2625" },
++          title: "Move the fees",
++          text: "Every fee stands in one file.",
++          branch: "fm/move-the-fees",
++        },
++      },
++      words: `[fm-op] INF-2625 "${TASK.title}" has a change ready for you, on branch fm/move-the-fees: Move the fees\n\nEvery fee stands in one file.\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...fm/move-the-fees. merge_crewmate takes it into your branch; write_to_crewmate says what to change first.`,
++    },
++    {
++      name: "asked for too early",
++      wake: {
++        facts: {
++          kind: "crew-merge-ready",
++          task: { ...TASK, key: "INF-2625" },
++          title: "Move the fees",
++          text: "Every fee stands in one file.",
++          branch: "fm/move-the-fees",
++          asked: 1,
++        },
++      },
++      words: `[fm-op] INF-2625 "${TASK.title}" has a change ready for you, on branch fm/move-the-fees: Move the fees\n\nEvery fee stands in one file.\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...fm/move-the-fees. merge_crewmate takes it into your branch; write_to_crewmate says what to change first. You asked for this merge while its crewmate was at work; its turn has ended now.`,
++    },
++  ],
+   "review-orphan": [
+     {
+       name: "its one wording",
+diff --git a/src/core/pi/crewmateTaskTools.test.ts b/src/core/pi/crewmateTaskTools.test.ts
+index d13a06212ba09a7da0b914170b877ee9f2794fa3..d900f57097783c0fafad4357acea82fc2b05e805 100644
+--- a/src/core/pi/crewmateTaskTools.test.ts
++++ b/src/core/pi/crewmateTaskTools.test.ts
+@@ -124,6 +124,7 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string
+       difficulty: "low",
+       kind: "research",
+       after: ["INF-2"],
++      changes: true,
+     },
+     callback: "lead.start",
+   },
+@@ -133,6 +134,7 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string
+     params: { task: "INF-2", reason: "its answer is used", confirm: true },
+     callback: "lead.close",
+   },
++  merge_crewmate: { params: { task: "INF-2" }, callback: "lead.merge" },
+   my_crew: { params: {}, callback: "lead.crew" },
+   tell_first_mate: { params: { text: "The tax is another task's" }, callback: "lead.tellFirstmate" },
+   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },
+diff --git a/src/core/pi/crewmateTaskTools.ts b/src/core/pi/crewmateTaskTools.ts
+index 9c86850bfc405fabdf0d90c3e74bce57da808161..7592f912b8122cb749454bca3f850ee758e18c23 100644
+--- a/src/core/pi/crewmateTaskTools.ts
++++ b/src/core/pi/crewmateTaskTools.ts
+@@ -37,6 +37,7 @@ import { GENERATE_IMAGE_TOOL } from "./generateImageTool";
+ import { READER_USE_INTEGRATION_TOOL, readerIntegrationsToolFor } from "./integrationTools";
+ import {
+   CLOSE_CREWMATE_TOOL,
++  MERGE_CREWMATE_TOOL,
+   MY_CREW_TOOL,
+   START_CREWMATE_TOOL,
+   STOP_CREWMATE_TOOL,
+@@ -752,6 +753,7 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
+     WRITE_TO_CREWMATE_TOOL,
+     STOP_CREWMATE_TOOL,
+     CLOSE_CREWMATE_TOOL,
++    MERGE_CREWMATE_TOOL,
+     MY_CREW_TOOL,
+     TELL_FIRST_MATE_TOOL,
+   ] as const satisfies readonly CrewmateTool[];
+@@ -782,6 +784,7 @@ export const HOME_ONLY_TOOLS = {
+   write_to_crewmate: LEADS_AT_HOME,
+   stop_crewmate: LEADS_AT_HOME,
+   close_crewmate: LEADS_AT_HOME,
++  merge_crewmate: LEADS_AT_HOME,
+   my_crew: LEADS_AT_HOME,
+   tell_first_mate: LEADS_AT_HOME,
+ } as const satisfies Partial<Record<CrewmateToolName, string>>;
+diff --git a/src/core/pi/leadTools.ts b/src/core/pi/leadTools.ts
+index a15ea77d588383a3f5f7783228dc35eea3b5f1c0..6e0c63ffa8209297dc56c429073f5bb7f173f611 100644
+--- a/src/core/pi/leadTools.ts
++++ b/src/core/pi/leadTools.ts
+@@ -8,7 +8,8 @@ import { callWithSignal, crewmateTool, stringEnum } from "../session/tools";
+  * A team lead's own tools (`src/core/orchestrator/leadCrew.ts` answers them).
+  * They are bound only for a task whose record says it leads, so no other
+  * crewmate is served one. What a lead may not decide has no field here: the
+- * project, the branch, the merge, the model, another lead.
++ * project, the branch its crew starts from and merges into, the model,
++ * another lead.
+  */
+ 
+ const TASK = Type.String({ description: "The task of your crew, by its key." });
+@@ -17,7 +18,7 @@ export const START_CREWMATE_TOOL = crewmateTool({
+   name: LEAD_TOOLS.start,
+   label: "Start crewmate",
+   description:
+-    "Start a crewmate of your own on one piece of your task, in your project. It finds something out and reports it, and changes nothing. It knows only what you write here and the documents you name. It starts when a place is free; end your turn, and you are woken when it reports.",
++    "Start a crewmate of your own on one piece of your task, in your project. It finds something out and reports it, or with changes it changes files in a working copy of its own, made from your branch as it stands when the crewmate starts. It knows only what you write here and the documents you name. It starts when a place is free; end your turn, and you are woken when it reports.",
+   parameters: Type.Object({
+     title: Type.String({ description: "Sentence-case title saying what it does (max 64 chars)." }),
+     intent: Type.String({
+@@ -28,6 +29,12 @@ export const START_CREWMATE_TOOL = crewmateTool({
+       stringEnum(["low", "medium", "high"], { description: "How hard the thinking is; it picks the model." }),
+     ),
+     kind: Type.Optional(stringEnum([...CLASSIFIABLE_KINDS])),
++    changes: Type.Optional(
++      Type.Boolean({
++        description:
++          "It changes files. Commit what it should start from first; you read its change and merge it into your branch. Left out, it only finds out and reports.",
++      }),
++    ),
+     after: Type.Optional(
+       Type.Array(Type.String(), { description: "Tasks of your crew that must close first, by key." }),
+     ),
+@@ -45,6 +52,7 @@ export const START_CREWMATE_TOOL = crewmateTool({
+             ...(params.difficulty ? { difficulty: params.difficulty } : {}),
+             ...(params.kind ? { kind: params.kind } : {}),
+             ...(params.after ? { after: params.after } : {}),
++            ...(params.changes ? { changes: true } : {}),
+           },
+         ],
+         signal,
+@@ -106,10 +114,23 @@ export const CLOSE_CREWMATE_TOOL = crewmateTool({
+     })),
+ });
+ 
++export const MERGE_CREWMATE_TOOL = crewmateTool({
++  name: LEAD_TOOLS.merge,
++  label: "Merge crewmate",
++  description:
++    "Merge a crewmate's change into your branch, as its merge card shows it. Read the diff first. It lands in your working copy as a merge commit, so commit your own changes before. Its task closes with it, unless its card says the task goes on. On a conflict nothing changes. Nothing reaches the captain's main branch by it.",
++  parameters: Type.Object({ task: TASK }),
++  bind: ({ lead }) =>
++    lead &&
++    (async (params, signal) => ({
++      text: await callWithSignal(lead.merge, [{ task: params.task }], signal),
++    })),
++});
++
+ export const MY_CREW_TOOL = crewmateTool({
+   name: LEAD_TOOLS.crew,
+   label: "My crew",
+-  description: "Your crew as it stands now: each task's key, title, state, what it waits for and its last report.",
++  description: "Your crew as it stands now: each task's key, title, state, what it waits for, its merge card and its last report.",
+   parameters: Type.Object({}),
+   bind: ({ lead }) =>
+     lead && (async (_params, signal) => ({ text: await callWithSignal(lead.crew, [], signal) })),
+diff --git a/src/core/prompts/leadInstructions.ts b/src/core/prompts/leadInstructions.ts
+index d9b186366fa2e66a572038ae26501177c6b33375..a6b2700cd72913c665804d86ceb1357cbeb7526c 100644
+--- a/src/core/prompts/leadInstructions.ts
++++ b/src/core/prompts/leadInstructions.ts
+@@ -11,11 +11,18 @@ This task is yours from the first question to its end. You may do all of it your
+ 
+ **Before you start.** Read what the task needs, then ask the captain what only they can decide, on a card, all of it at once. Then make your plan and keep it in note_progress. Don't start a crewmate on a question the captain hasn't settled.
+ 
+-**Your crew.** A crewmate you start finds something out and reports it; it changes no files. The changes are yours to make. Start one for a piece that stands on its own: a question to research, an area to check, an option to compare. A small thing is quicker done by yourself. Two or three at a time are plenty, and none is fine.
++**Your crew.** A crewmate you start finds something out and reports it, or, with changes, changes files in a working copy of its own. Start one for a piece that stands on its own: a question to research, an area to check, an option to compare, a part to build that touches other files than the rest. A small thing is quicker done by yourself. Two or three at a time are plenty, and none is fine.
+ - ${LEAD_TOOLS.start} needs all the crewmate must know. It has not read this conversation.
+ - It doesn't wait: a crewmate starts when a place is free, and you hold a place while your turn runs. When you have nothing to do until a report comes, end your turn. You are woken by each report. Don't poll with ${LEAD_TOOLS.crew}, and don't sleep.
+ - ${LEAD_TOOLS.write} answers or corrects a crewmate, ${LEAD_TOOLS.stop} stops it, and ${LEAD_TOOLS.close} ends its task. Close each as soon as you have what you asked for; your own task can't close while one is open.
+-- A crewmate's card still goes to the captain, and so does a card of yours.
++- A crewmate's merge card comes to you. Any other card of it still goes to the captain, and so does a card of yours.
++
++**Changes of your crew.** Your branch is where the whole task comes together, and the captain merges it as one change.
++- A crewmate starts from what is committed on your branch, so commit what it needs first. One that needs another's change comes after it.
++- When its change is ready you are woken. Read the diff yourself, against what you asked for. ${LEAD_TOOLS.write} says what to change; ${LEAD_TOOLS.merge} takes it into your branch, where your own changes must be committed.
++- On a conflict nothing changes: have the crewmate merge your branch into its own, settle it, and show its merge card again.
++- Never merge a crewmate's branch by hand, and don't rewrite commits your branch already has: others stand on them.
++- After the last merge, check the whole, close what is left of your crew, and only then show your own merge card.
+ 
+ **What a crewmate says is a claim.** Check the part your work rests on before you build on it.
+ 
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index b2213dce9693d99cb2b4cda548d927a0d4af5d8e..9c63ec5078635ed22946eb280fac4bc1aa95e47a 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -334,6 +334,8 @@ export type LeadCrewmateInput = {
+   kind?: (typeof CLASSIFIABLE_KINDS)[number];
+   /** Tasks of the same crew that must close first. */
+   after?: string[];
++  /** It changes files, in a working copy of its own that starts from the lead's branch. */
++  changes?: boolean;
+ };
+ 
+ /** A team lead's own tools as the host answers them; each returns the tool text. */
+@@ -345,6 +347,7 @@ export type LeadTools = {
+     input: { task: string; reason: string; confirm?: boolean },
+     signal?: AbortSignal,
+   ) => Awaitable<string>;
++  merge: (input: { task: string }, signal?: AbortSignal) => Awaitable<string>;
+   crew: (signal?: AbortSignal) => Awaitable<string>;
+   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
+ };
+diff --git a/src/core/storage/taskRecordTypes.ts b/src/core/storage/taskRecordTypes.ts
+index 3933dc05da5128809c4dffb76e98930cdd2f345c..73d1345c2c277fcdf8538f5732619f93639cd978 100644
+--- a/src/core/storage/taskRecordTypes.ts
++++ b/src/core/storage/taskRecordTypes.ts
+@@ -97,7 +97,8 @@ export type PendingSettleIntent = {
+   questionHead?: string;
+   direction?: DirectionApproval;
+   mode: "merge-pr" | "land";
+-  actor: "captain" | "firstmate" | "app";
++  /** `lead`: a team lead merges work of its crew into its own branch. */
++  actor: "captain" | "firstmate" | "app" | "lead";
+   /** The merge card declared the task continues after this merge (INF-2744). */
+   continues?: true;
+   requestedAt: number;
+diff --git a/src/core/tasks/ownToolLines.ts b/src/core/tasks/ownToolLines.ts
+index 2943a82f1125e64e767d01c48830c100577d3397..2882ca3df91a3c6475060fc14589fa66ec7786c2 100644
+--- a/src/core/tasks/ownToolLines.ts
++++ b/src/core/tasks/ownToolLines.ts
+@@ -35,6 +35,7 @@ export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
+   write_to_crewmate: "Wrote to one of its crew",
+   stop_crewmate: "Stopped one of its crew",
+   close_crewmate: "Closed a task of its crew",
++  merge_crewmate: "Merged work of its crew into its branch",
+   my_crew: "Looked at how its crew stands",
+   tell_first_mate: "Wrote to the first mate",
+   prepare_change: "Wrote what its change is about",
+diff --git a/src/core/tasks/taskPlacement.ts b/src/core/tasks/taskPlacement.ts
+index 3800ec7f4bca3f416bbbca6ca6d7af42bb433d4c..4cdc4e4d8bf06837ae35b7332476df288140eaab 100644
+--- a/src/core/tasks/taskPlacement.ts
++++ b/src/core/tasks/taskPlacement.ts
+@@ -514,6 +514,25 @@ export class TaskPlacement {
+     run();
+   }
+ 
++  /** Work of a team lead's crew goes into `branch`, on this Mac and by the lead's word (`stampCrewBranch`). */
++  setCrewBranch(id: string, branch: string): void {
++    const run = this.writer.write(() => {
++      const shape = this.writer.mustGet(id).shape ?? { kind: "unclear" as const };
++      const { delivery: _delivery, autonomy: _autonomy, ...policies } = shape.policies ?? { revision: 0 };
++      this.writer.patch(id, {
++        shape: {
++          ...shape,
++          into: branch,
++          delivery_ask: "local-only",
++          autonomy_ask: false,
++          ...(shape.policies ? { policies } : {}),
++        },
++        updatedAt: this.writer.now(),
++      });
++    });
++    run();
++  }
++
+   /**
+    * The latest Automatic wait, on the record rather than in process memory,
+    * so a restart keeps the words and does not say the line again. Not the
+diff --git a/src/core/workspace/hostClearing.ts b/src/core/workspace/hostClearing.ts
+index 52a8e8094c9d01c7bdee107550348e6bb0ccf23e..fe42c50830b61368e7f62994d3920a3ff1c870a0 100644
+--- a/src/core/workspace/hostClearing.ts
++++ b/src/core/workspace/hostClearing.ts
+@@ -7,6 +7,10 @@ export type HostClearing = {
+   branch: string;
+   /** Whether its commits are to be sent where the project lives, each of them. */
+   published: boolean;
++  /** The branch of a team lead it goes into, for work of its crew; absent, it goes where the project's work goes. */
++  into?: string;
++  /** Open work of a crew stands on this branch, so its history has to stay as it is. */
++  hasCrew?: true;
+ };
+ 
+ /**
+diff --git a/src/core/workspace/leadCopyLand.git.test.ts b/src/core/workspace/leadCopyLand.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..44d77bcc1f50d5822db5b4dbf6bbdd67ea56f30c
+--- /dev/null
++++ b/src/core/workspace/leadCopyLand.git.test.ts
+@@ -0,0 +1,132 @@
++/** The merge into a team lead's working copy, and what a quit in the middle of it leaves (`leadCopyLand.ts`), over real git. */
++import { execFileSync } from "node:child_process";
++import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { expect, it, vi } from "vitest";
++import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
++import { landInLeadCopy } from "./leadCopyLand";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++const MARK = "refs/infinitary/merging/task-1";
++
++/** The lead's copy on its branch, and a crewmate's branch that changes one file, adds one and removes one. */
++function world() {
++  const { dir } = gitRepo("quizlab");
++  const git = (...args: string[]): string =>
++    execFileSync("git", ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args], { encoding: "utf8" }).trim();
++  git("config", "user.name", "Test");
++  git("config", "user.email", "test@localhost");
++  const write = (file: string, text: string): void => writeFileSync(join(dir, file), text);
++  const read = (file: string): string | undefined => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8") : undefined);
++  const commit = (message: string): string => {
++    git("add", "-A");
++    git("commit", "-qm", message);
++    return git("rev-parse", "HEAD");
++  };
++  git("checkout", "-qb", "fm/lead");
++  write("fees.md", "One\n");
++  write("old.md", "Old\n");
++  write("mine.md", "Mine\n");
++  const from = commit("feat: fees");
++  git("checkout", "-qb", "fm/crew");
++  write("fees.md", "Two\n");
++  write("new.md", "New\n");
++  rmSync(join(dir, "old.md"));
++  const head = commit("feat: move");
++  git("checkout", "-q", "fm/lead");
++  const check = vi.fn();
++  const land = () => landInLeadCopy({ taskId: "task-1", copy: { branch: "fm/lead", dir }, branch: "fm/crew", head, message: "feat: move the fees", check });
++  /** What a quit leaves once the merge is made and marked, and nothing or some of it is written. */
++  const cutOff = (): string => {
++    const made = git("commit-tree", `${head}^{tree}`, "-p", from, "-p", head, "-m", "feat: move the fees");
++    git("update-ref", MARK, made);
++    return made;
++  };
++  const marks = (): string => git("for-each-ref", "refs/infinitary/merging");
++  return { dir, git, write, read, commit, from, head, land, check, cutOff, marks };
++}
++
++it("is one merge commit with the crewmate's behind it, once however often it is asked", async () => {
++  const { land, git, from, head, read, marks, check } = world();
++  const { mode, landed } = await land();
++  expect(mode).toBe("merge");
++  expect(landed).toEqual({ sha: git("rev-parse", "fm/lead"), from });
++  expect(git("log", "-1", "--format=%P%n%s")).toBe(`${from} ${head}\nfeat: move the fees`);
++  expect([read("fees.md"), read("new.md"), read("old.md")]).toEqual(["Two\n", "New\n", undefined]);
++  expect(marks()).toBe("");
++  expect(check).toHaveBeenCalledOnce();
++  expect(await land()).toEqual({ mode: "fast-forward" });
++  expect(git("rev-parse", "fm/lead")).toBe(landed?.sha);
++});
++
++it("a last look that says no leaves everything as it was", async () => {
++  const { land, git, from, check, marks } = world();
++  check.mockImplementation(() => {
++    throw new Error("the card changed");
++  });
++  await expect(land()).rejects.toThrow("the card changed");
++  expect(git("rev-parse", "fm/lead")).toBe(from);
++  expect(git("status", "--porcelain")).toBe("");
++  expect(marks()).toBe("");
++});
++
++it.each([
++  ["no file", () => {}],
++  ["the changed one", ({ write }: ReturnType<typeof world>) => write("fees.md", "Two\n")],
++  ["the new and the removed one", ({ write, dir }: ReturnType<typeof world>) => {
++    write("new.md", "New\n");
++    rmSync(join(dir, "old.md"));
++  }],
++])("goes on after a quit that had written %s", async (_what, written) => {
++  const at = world();
++  at.cutOff();
++  written(at);
++  await at.land();
++  expect(at.git("log", "-1", "--format=%P")).toBe(`${at.from} ${at.head}`);
++  expect([at.read("fees.md"), at.read("new.md"), at.read("old.md")]).toEqual(["Two\n", "New\n", undefined]);
++  expect(at.git("status", "--porcelain")).toBe("");
++  expect(at.marks()).toBe("");
++});
++
++it("leaves the lead's own edits beside a cut-off merge, and names them", async () => {
++  const { land, cutOff, write, read, git, from } = world();
++  cutOff();
++  write("fees.md", "Two\n");
++  write("mine.md", "Edited\n");
++  await expect(land()).rejects.toThrow(/cut off, and mine\.md in your working copy is neither/);
++  expect(read("mine.md")).toBe("Edited\n");
++  expect(git("rev-parse", "fm/lead")).toBe(from);
++});
++
++it("a mark of a merge that was done, or never began on this branch, changes nothing", async () => {
++  const { land, cutOff, git, commit, write, read, marks } = world();
++  const made = cutOff();
++  write("plan.md", "Plan\n");
++  commit("docs: plan");
++  await land();
++  expect(git("merge-base", "--is-ancestor", "fm/crew", "fm/lead")).toBe("");
++  expect(read("plan.md")).toBe("Plan\n");
++  expect(marks()).toBe("");
++  git("update-ref", MARK, made);
++  await land();
++  expect(read("fees.md")).toBe("Two\n");
++});
++
++it("waits for a merge of the lead's own, another branch and what is not committed", async () => {
++  const { land, git, write, commit, from } = world();
++  write("fees.md", "Mine\n");
++  await expect(land()).rejects.toThrow(/Your working copy has uncommitted changes/);
++  git("checkout", "-q", "fees.md");
++  git("checkout", "-qb", "fm/side", from);
++  await expect(land()).rejects.toThrow("not on fm/lead");
++  write("mine.md", "Side\n");
++  commit("feat: side");
++  git("checkout", "-q", "fm/lead");
++  write("mine.md", "Lead\n");
++  commit("feat: lead");
++  expect(() => git("merge", "-q", "fm/side")).toThrow();
++  await expect(land()).rejects.toThrow("in the middle of a merge of your own");
++});
+diff --git a/src/core/workspace/leadCopyLand.ts b/src/core/workspace/leadCopyLand.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f38d162b0a809b6bde376559f0ed6b63a963507b
+--- /dev/null
++++ b/src/core/workspace/leadCopyLand.ts
+@@ -0,0 +1,149 @@
++import { existsSync } from "node:fs";
++import { join } from "node:path";
++import { resolveCommit } from "./changeReading";
++import { git } from "./git";
++import { type LocalLanding, requireFolderTakesMerge } from "./localLand";
++
++/** Where a crewmate of a team lead takes its work: the lead's branch, checked out in the lead's own working copy. */
++export type LeadCopy = { branch: string; dir: string };
++
++/** What the merges and the host's look at a branch need to know of team leads (`leadBranches`, `orchestrator/chain.ts`). */
++export type LeadBranches = {
++  /** The lead's branch this task's work goes into; undefined for work that goes anywhere else. */
++  goesInto(taskId: string): LeadCopy | undefined;
++  /** Whether open work of this lead's crew stands on its branch. */
++  hasCrewOn(taskId: string): boolean;
++};
++
++/**
++ * The merge a lead's working copy is being moved to, by the task it brings.
++ * It is written before the first file changes and removed after the last, so
++ * what a quit cut off is told apart from the lead's own edits.
++ */
++const MERGING_REFS = "refs/infinitary/merging/";
++
++/**
++ * Merges `head` into the branch a team lead has checked out, and moves the
++ * lead's working copy along. The merge is made in the repository first
++ * (`merge-tree`, `commit-tree`), so a conflict is found with no file touched;
++ * then the copy goes forward to it, which git refuses over anything of the
++ * lead's it would write over. It is always a merge commit with the
++ * crewmate's commits behind it: what of the crew's is in the lead's branch is
++ * told by git's own history. Asked again after a quit, it finishes the move
++ * that was cut off, and never merges twice.
++ */
++export async function landInLeadCopy(input: {
++  taskId: string;
++  copy: LeadCopy;
++  branch: string;
++  head: string;
++  message: string;
++  check: () => void;
++}): Promise<{ mode: "fast-forward" | "merge"; landed?: LocalLanding }> {
++  const { copy, branch, head } = input;
++  const { dir, branch: into } = copy;
++  if (!existsSync(dir)) throw new Error(`Your working copy at ${dir} is gone.`);
++  if ((await git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"]).catch(() => "")) !== into)
++    throw new Error(`Your working copy is not on ${into}. Check it out first.`);
++  await finishMove(dir);
++  for (const [ref, what] of Object.entries(UNFINISHED))
++    if (await resolveCommit(dir, ref))
++      throw new Error(`Your working copy is in the middle of ${what} of your own. Finish or abort it first.`);
++  const target = await git(dir, ["rev-parse", "HEAD"]);
++  if (await isIn(dir, head, target)) {
++    input.check();
++    return { mode: "fast-forward" };
++  }
++  await requireFolderTakesMerge(dir, await git(dir, ["merge-base", target, head]), head).catch(
++    (caught: Error) => {
++      throw new Error(caught.message.replace(/^The repository/, "Your working copy"));
++    },
++  );
++  const tree = await together(dir, target, head, branch, into);
++  const commit = await git(dir, ["commit-tree", tree, "-p", target, "-p", head, "-m", input.message]);
++  input.check();
++  const mark = `${MERGING_REFS}${input.taskId}`;
++  await git(dir, ["update-ref", mark, commit]);
++  try {
++    await git(dir, ["merge", "--quiet", "--ff-only", "--no-autostash", commit]);
++  } catch (caught) {
++    // Git looks before it writes: a refusal of its own changed nothing. One that was stopped may have.
++    if (typeof (caught as { code?: unknown }).code === "number") await git(dir, ["update-ref", "-d", mark]);
++    const said = String((caught as { stderr?: unknown }).stderr ?? "").trim().split("\n")[0];
++    throw new Error(
++      `Your branch or your files changed while ${branch} was merged, so nothing was merged. Commit what you have and merge again.${said ? ` Git says: ${said}` : ""}`,
++    );
++  }
++  await git(dir, ["update-ref", "-d", mark]);
++  return { mode: "merge", landed: { sha: commit, from: target } };
++}
++
++/** What git keeps while an operation of the lead's own stands half done. */
++const UNFINISHED = { MERGE_HEAD: "a merge", CHERRY_PICK_HEAD: "a cherry-pick", REVERT_HEAD: "a revert" };
++
++/** The tree the two give together; a conflict throws, naming the files. */
++async function together(dir: string, target: string, head: string, branch: string, into: string): Promise<string> {
++  try {
++    const said = await git(dir, ["merge-tree", "--write-tree", "--name-only", "--no-messages", target, head]);
++    return said.split("\n")[0] ?? "";
++  } catch (caught) {
++    const failure = caught as { code?: unknown; stdout?: unknown };
++    if (failure.code !== 1) throw caught;
++    const files = new Set(String(failure.stdout ?? "").split("\n").slice(1).filter(Boolean));
++    throw new Error(
++      `Merging ${branch} into ${into} hit a conflict in ${[...files].join(", ")}. Nothing was changed. Have the crewmate merge ${into} into its own branch, settle the conflict there, and show its merge card again.`,
++    );
++  }
++}
++
++/**
++ * Finishes a move of this copy that a quit cut off. Every file that differs
++ * from the branch must be as the merge has it: then nothing is lost by going
++ * all the way. One that is neither is the lead's edit, or was half written,
++ * and nobody can tell which, so it is left and named.
++ */
++async function finishMove(dir: string): Promise<void> {
++  const target = await git(dir, ["rev-parse", "HEAD"]);
++  const marks = await git(dir, ["for-each-ref", "--format=%(refname) %(objectname)", MERGING_REFS]);
++  for (const line of marks.split("\n").filter(Boolean)) {
++    const [mark = "", commit = ""] = line.split(" ");
++    const parent = await git(dir, ["rev-parse", `${commit}^1`]);
++    if (await isIn(dir, commit, target)) await git(dir, ["update-ref", "-d", mark]);
++    // Another lead's merge of this project has a parent that is not on this branch.
++    if (parent !== target) continue;
++    const moved = new Set(await names(dir, ["diff", "--name-only", "--no-renames", "-z", target, commit]));
++    const tracked = await names(dir, ["diff", "--name-only", "--no-renames", "-z", target]);
++    const untracked = await names(dir, ["ls-files", "--others", "--exclude-standard", "-z"]);
++    // An untracked file the merge doesn't have stays where it is.
++    const changed = [...new Set([...tracked, ...untracked.filter((path) => moved.has(path))])];
++    if (changed.some((path) => moved.has(path))) {
++      const unclear: string[] = [];
++      for (const path of changed)
++        if (!moved.has(path) || !(await isAsIn(dir, commit, path))) unclear.push(path);
++      if (unclear.length > 0)
++        throw new Error(
++          `An earlier merge into your branch was cut off, and ${unclear.join(", ")} in your working copy ${unclear.length === 1 ? "is" : "are"} neither as before it nor as after it. Commit what is yours of it, put the rest back with git restore, and merge again.`,
++        );
++      await git(dir, ["reset", "--quiet", "--hard", commit]);
++    }
++    await git(dir, ["update-ref", "-d", mark]);
++  }
++}
++
++/** Whether the file in the working copy is as `commit` has it, or is in neither. */
++async function isAsIn(dir: string, commit: string, path: string): Promise<boolean> {
++  const there = await git(dir, ["rev-parse", "--verify", "--quiet", `${commit}:${path}`]).catch(() => "");
++  const here = existsSync(join(dir, path)) ? await git(dir, ["hash-object", "--", path]).catch(() => "?") : "";
++  return here === there;
++}
++
++async function names(dir: string, args: string[]): Promise<string[]> {
++  return (await git(dir, args, { trim: false })).split("\0").filter(Boolean);
++}
++
++function isIn(dir: string, commit: string, ref: string): Promise<boolean> {
++  return git(dir, ["merge-base", "--is-ancestor", commit, ref]).then(
++    () => true,
++    () => false,
++  );
++}
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index d90f9db6c8a1f7868339235a2a53df84b7b247fd..9888c4192c0876427f322a60e5463d6562e87491 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -41,6 +41,7 @@ import {
+   taskRemoteName,
+ } from "./git";
+ import type { ClearVersion } from "./hostClearing";
++import { landInLeadCopy, type LeadBranches, type LeadCopy } from "./leadCopyLand";
+ import type { HostLanding } from "./hostLanding";
+ import { countChangeLines, type LineTotals } from "./lineCount";
+ import {
+@@ -187,6 +188,8 @@ export type WorkspaceServiceOptions = {
+   landing?: HostLanding;
+   /** The host looks through a branch before a version of it is fixed (`hostClearing.ts`). */
+   clearing?: ClearVersion;
++  /** Whose work goes into a team lead's branch, in the lead's working copy (`leadCopyLand.ts`). */
++  leads?: LeadBranches;
+   /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). */
+   pushes?: true;
+ };
+@@ -1183,6 +1186,9 @@ export class WorkspaceService {
+     };
+     if (authored && authored.head !== head)
+       throw new Error("The local branch changed after its story was checked.");
++    const lead = this.options.leads?.goesInto(workspace.taskId);
++    if (lead?.branch === into)
++      return { into, ...(await this.landWithLead(workspace, lead, head, check)) };
+     // A branch already in, merged by hand (#1074), lands with nothing to
+     // write: a merge commit beside the folder would add an empty one. It
+     // names nothing landed, since this land brought no commit in.
+@@ -1247,6 +1253,38 @@ export class WorkspaceService {
+     return { mode, into, landed };
+   }
+ 
++  /** One merge at a time into each team lead's working copy, in the order they were asked for. */
++  private readonly leadCopies = new Map<string, Promise<unknown>>();
++
++  private landWithLead(
++    { taskId, branch, title, authored }: Parameters<WorkspaceService["landTaskWork"]>[0],
++    copy: LeadCopy,
++    head: string,
++    check: () => void,
++  ): ReturnType<typeof landInLeadCopy> {
++    const message = authored
++      ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
++      : (title ?? branch);
++    const before = this.leadCopies.get(copy.dir) ?? Promise.resolve();
++    const landed = before.then(() =>
++      landInLeadCopy({ taskId, copy, branch, head, message, check }),
++    );
++    const settled = landed.catch(() => undefined);
++    this.leadCopies.set(copy.dir, settled);
++    void settled.then(() => {
++      if (this.leadCopies.get(copy.dir) === settled) this.leadCopies.delete(copy.dir);
++    });
++    return landed;
++  }
++
++  /** Whether a working copy has changes to files git keeps that are in no commit; false without one. */
++  async hasUncommitted(dir: string): Promise<boolean> {
++    return (
++      existsSync(dir) &&
++      (await git(dir, ["status", "--porcelain", "--untracked-files=no"])) !== ""
++    );
++  }
++
+   /**
+    * The head of a task's branch once it is in the branch its local merge
+    * lands in (`landTaskWork`), merged there by hand (#1074); undefined while
+@@ -1312,7 +1350,16 @@ export class WorkspaceService {
+     const { cwd, repoDir, branch, taskId } = workspace;
+     if (!this.options.clearing || !branch || !cwd || cwd === repoDir || !existsSync(cwd))
+       return undefined;
+-    return this.options.clearing({ taskId, repoDir, worktreeDir: cwd, branch, published });
++    const into = this.options.leads?.goesInto(taskId)?.branch;
++    return this.options.clearing({
++      taskId,
++      repoDir,
++      worktreeDir: cwd,
++      branch,
++      published,
++      ...(into ? { into } : {}),
++      ...(this.options.leads?.hasCrewOn(taskId) ? { hasCrew: true as const } : {}),
++    });
+   }
+ 
+   /**
+diff --git a/src/shared/cardPlace.ts b/src/shared/cardPlace.ts
+index edce600aa3f32209fd6e57831db665a0c215c707..8907811f34d60fde09b4439e8afa4c3e9e0790a2 100644
+--- a/src/shared/cardPlace.ts
++++ b/src/shared/cardPlace.ts
+@@ -28,6 +28,7 @@ export const cardWaitSchema = z.discriminatedUnion("for", [
+   z.object({ for: z.literal("merge") }),
+   z.object({ for: z.literal("close-out"), writer: cardWriterSchema }),
+   z.object({ for: z.literal("answer") }),
++  z.object({ for: z.literal("lead") }),
+ ]);
+ export type CardWait = z.infer<typeof cardWaitSchema>;
+ 
+@@ -99,6 +100,8 @@ function waitWords(wait: CardWait, key: (taskId: string) => string): string {
+   switch (wait.for) {
+     case "merge":
+       return "its task's merge has a result, as a story note of a task that merges on its own";
++    case "lead":
++      return "it is no longer for the team lead alone, who decides this merge";
+     case "answer":
+       return "its author answers the captain's reply";
+     case "close-out":
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index a943e4b1d1af9ff6e3f9b196e1352256b20e6218..2cf99f9130cddae44cd866fe4d49b203da023d83 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -65,6 +65,7 @@ import type { WorkShape } from "@shared/routingPolicy";
+ import type { ServedWakeOrigin } from "@shared/servedFrame";
+ import { signInPlace } from "@shared/signIns";
+ import { branchWorkGoesInto } from "@shared/workingBranch";
++import { leadBranches } from "@core/orchestrator/chain";
+ import { afterEach, beforeEach, type Mock, vi } from "vitest";
+ import { completionCardBody } from "./completionCard";
+ import { freshDatabase as openInMemoryDatabase } from "./database";
+@@ -560,6 +561,12 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     listWorktreeDirs: vi.fn(() => [] as string[]),
+     workspaceAt: vi.fn(async () => null),
+     removeEmptyWorktreeDir: vi.fn(async () => false),
++    baseAt: vi.fn(async (_repo: string, ref: string) => ({
++      sha: "0".repeat(40),
++      ref,
++      fetch: "none" as const,
++    })),
++    hasUncommitted: vi.fn(async () => false),
+     landTaskWork: vi.fn(async () => ({ mode: "fast-forward" as const, into: "main" })),
+     taskWorkStatus: vi.fn(async () => ({ dirty: false, unlandedCommits: 0 })),
+     ensureDefaultRepo: vi.fn(async () => paths.defaultWorkspaceDir),
+@@ -586,6 +593,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+             taskId ? tasks.get(taskId) : undefined,
+             repos.list().find((repo) => resolve(repo.path) === resolve(repoDir)),
+           ),
++        leads: leadBranches(() => tasks),
+       })
+     : undefined;
+   const specs: CrewmateSpec[] = [];
+diff --git a/tests/helpers/crewmateToolDelegate.ts b/tests/helpers/crewmateToolDelegate.ts
+index b5c9e123eb3f1e1fdd19c173f078332078834d5b..9c89f380793397cc36fc7fb486cbc5df429f7f2a 100644
+--- a/tests/helpers/crewmateToolDelegate.ts
++++ b/tests/helpers/crewmateToolDelegate.ts
+@@ -69,6 +69,7 @@ export function crewmateToolDelegate(): Required<
+       write: answer("lead.write", "written"),
+       stop: answer("lead.stop", "stopped"),
+       close: answer("lead.close", "closed"),
++      merge: answer("lead.merge", "merged"),
+       crew: () => answer("lead.crew", "no crew")(),
+       tellFirstmate: answer("lead.tellFirstmate", "told"),
+     },
+diff --git a/tests/helpers/wakeWords.ts b/tests/helpers/wakeWords.ts
+index 18701f337752211b83713557008caff68f579aff..eab909a4e63f8e13f6752ebc52906f9171ce2968 100644
+--- a/tests/helpers/wakeWords.ts
++++ b/tests/helpers/wakeWords.ts
+@@ -75,6 +75,7 @@ export type FirstmateWakeKind =
+   | "build-row-filed"
+   | "report"
+   | "lead-asks"
++  | "crew-merge-ready"
+   | "review-orphan"
+   | "review-unstated"
+   | "review-verdict"

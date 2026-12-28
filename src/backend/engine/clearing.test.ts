@@ -263,3 +263,34 @@ test("the screen reads what is out, and the Owner's word goes to the crewmate on
   expect(changed).toEqual(["g-quiz", "g-quiz"]);
   await expect(call("work.putBack", { groupId: "g-quiz", task: TASK, files: [] })).rejects.toThrow("Give the `files`");
 });
+
+test("work of a team lead's crew is compared with the lead's branch, and brings it no earlier commit with a copy", async () => {
+  const { start, commit, work, run, worktree, repo, head } = await world();
+  // The lead's branch is ahead of main by what it was let have.
+  run(["branch", "fm/lead", "main"]);
+  const lead = join(worktree, "..", "lead");
+  run(["worktree", "add", "-q", lead, "fm/lead"]);
+  writeFileSync(join(lead, "plan.md"), note("the plan"));
+  run(["add", "-A"], lead);
+  run(["commit", "-qm", "docs: plan"], lead);
+  run(["merge", "-q", "--no-edit", "fm/lead"], worktree);
+  writeFileSync(join(repo, "private/fees.md"), note("the fees"));
+  commit({ "docs/fees.md": note("the fees"), "sound.md": "Tock\n" });
+  const clearing = start();
+  const words = await clearing.clear({ ...work, into: "fm/lead" });
+  expect(words).toContain("docs/fees.md");
+  expect(words).not.toContain("plan.md");
+  expect(run(["log", "--format=%H", `fm/lead..${head()}`, "--", "docs/fees.md"])).toBe("");
+  expect(run(["merge-base", "fm/lead", head()])).toBe(run(["rev-parse", "fm/lead"]));
+  expect(run(["ls-tree", "-r", "--name-only", head()]).split("\n")).toEqual(["plan.md", "quiz.md", "sound.md", "timer.md"]);
+});
+
+test("a branch that a crew stands on keeps its commits, and says so before it is sent", async () => {
+  const { start, commit, work, head } = await world();
+  commit({ "docs/plan.md": note("the plan") });
+  await expect(start().clear({ ...work, published: true, hasCrew: true })).rejects.toThrow("Merge or close your crew's open work first");
+  const cleared = head();
+  // With its crew closed it goes as any other.
+  await start().clear({ ...work, published: true });
+  expect(head()).not.toBe(cleared);
+});

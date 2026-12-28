@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type CardMutation, isRoutineMergeCard, mergeEffectOf } from "@shared/cards";
+import { type Card, type CardMutation, isRoutineMergeCard, mergeEffectOf } from "@shared/cards";
 import { readyPresentation } from "@shared/changePresentation";
 import { waitingForMaintainers } from "@shared/contributions";
 import type { CrewSpeed } from "@shared/crewSpeed";
@@ -34,11 +34,13 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { type AskEnding, askEndingOf } from "./askEnding";
 import { BuildRows } from "./buildRows";
+import { plainWords } from "../axi/captainCommands";
 import { CaptainHalts } from "./captainHalts";
 import { CaptainOverrides } from "./captainOverrides";
 import { CardActions } from "./cardActions";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
 import { CardService } from "./cardService";
+import { leadDecides } from "./chain";
 import { CostLimits } from "./costLimits";
 import { routedToLeads } from "./crewRouting";
 import { CrewBrief } from "./crewBrief";
@@ -471,6 +473,8 @@ export class CrewSupervisor {
       mergeBehind: (card) => this.cardActions.merges.mergeBehind(card),
       mergeFellBehind: (cardId, behind) => this.mergeFellBehind(cardId, behind),
       holdsUntilMerge: (card) => this.storyNotes.holdsUntilMerge(card),
+      leadDecides: (card) => leadDecides(options.tasks, card),
+      tellLead: (card, asked) => this.tellLeadOfMerge(card, asked),
       reworkHold: (card) =>
         reworkHold(card, {
           now: this.now,
@@ -1017,6 +1021,33 @@ export class CrewSupervisor {
     return row;
   }
 
+  /** Merge cards of a lead's crew that a start found ready before anyone could be told. */
+  private untold: Card[] | undefined = [];
+
+  /** A crewmate's change is ready to merge: its team lead hears of it, once for each version the card shows. */
+  private tellLeadOfMerge(card: Card, asked = false): void {
+    if (this.untold) return void this.untold.push(card);
+    const record = card.taskId ? this.options.tasks.get(card.taskId) : undefined;
+    if (!record) return;
+    const at = this.now();
+    this.hooks.notifyOp(
+      {
+        facts: {
+          kind: "crew-merge-ready",
+          task: { id: record.id, key: record.key || record.id, title: record.title },
+          title: card.title,
+          // The story as its crewmate wrote it, without the facts the host adds for the captain.
+          text: plainWords(card.body.split('<div class="inf-facts"')[0] ?? ""),
+          branch: record.branch ?? "",
+          ...(asked ? { asked: at } : {}),
+        },
+        once: `crew-merge:${card.id}:${card.offerId ?? ""}${asked ? `:${at}` : ""}`,
+      },
+      "agent",
+      record.id,
+    );
+  }
+
   private deliverToLead(leadId: string): void {
     if (this.disposed) return;
     this.watch.sweepTaskLane(leadId, this.now()).catch((caught: unknown) => {
@@ -1051,6 +1082,9 @@ export class CrewSupervisor {
       for (const record of this.options.tasks.listLive())
         this.integrationAsks.showWaiting(record.id, true);
       this.crewsEnd.atStart();
+      const ready = this.untold ?? [];
+      this.untold = undefined;
+      for (const card of ready) this.tellLeadOfMerge(card);
       this.settling.settle.resumePendingSettles();
       this.settling.kept.resumeMergeAuthorizations();
       // A direction revised or retired while the app was closed ends the

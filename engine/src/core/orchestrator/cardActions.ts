@@ -78,7 +78,7 @@ import {
 } from "./cardSubmissionValue";
 import { CardWriteAsks, type TakenCard } from "./cardWriteAsks";
 import { recordMergeClick } from "./carefulRepair";
-import { superiorOf } from "./chain";
+import { leadOf, superiorOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import { SUPERVISOR_STEER } from "./crewRuntime";
 import { currentHandoff } from "./draftHandoff";
@@ -699,6 +699,9 @@ export class CardActions {
     const effect = chosen.effect;
     // The one merge effect (INF-2744), whichever pull request it names.
     const merge = mergeEffectOf(chosen);
+    // The card of a merge into a team lead's branch is the lead's to answer.
+    if (merge && card.taskId && leadOf(this.core.options.tasks, card.taskId))
+      throw new CardChoiceUnavailableError("not-ready");
     if (chosen.sendDraft) {
       const gesture = submission === undefined ? undefined : gestureSchema.safeParse(submission);
       if (

@@ -275,6 +275,35 @@ const CASES: WordsCases<FirstmateReportWakeKind> = {
       words: `[fm-op] crewmate 61, the team lead of INF-2625 "${TASK.title}", writes to you: The spawn_crewmate wakes need a ticket of their own. The captain said yes.\n\nThese are its own words, not the captain's. Answer with steer_crewmate when it needs one; it goes on with its own work meanwhile.`,
     },
   ],
+  "crew-merge-ready": [
+    {
+      name: "its one wording",
+      wake: {
+        facts: {
+          kind: "crew-merge-ready",
+          task: { ...TASK, key: "INF-2625" },
+          title: "Move the fees",
+          text: "Every fee stands in one file.",
+          branch: "fm/move-the-fees",
+        },
+      },
+      words: `[fm-op] INF-2625 "${TASK.title}" has a change ready for you, on branch fm/move-the-fees: Move the fees\n\nEvery fee stands in one file.\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...fm/move-the-fees. merge_crewmate takes it into your branch; write_to_crewmate says what to change first.`,
+    },
+    {
+      name: "asked for too early",
+      wake: {
+        facts: {
+          kind: "crew-merge-ready",
+          task: { ...TASK, key: "INF-2625" },
+          title: "Move the fees",
+          text: "Every fee stands in one file.",
+          branch: "fm/move-the-fees",
+          asked: 1,
+        },
+      },
+      words: `[fm-op] INF-2625 "${TASK.title}" has a change ready for you, on branch fm/move-the-fees: Move the fees\n\nEvery fee stands in one file.\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...fm/move-the-fees. merge_crewmate takes it into your branch; write_to_crewmate says what to change first. You asked for this merge while its crewmate was at work; its turn has ended now.`,
+    },
+  ],
   "review-orphan": [
     {
       name: "its one wording",

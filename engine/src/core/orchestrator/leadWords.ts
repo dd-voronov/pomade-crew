@@ -83,11 +83,8 @@ function quotedIn(facts: unknown, key = "", found: Map<string, boolean> = new Ma
   return found;
 }
 
-/**
- * `text` is the wake as the first mate reads it, `facts` what it was worded
- * from, and `handle` the task it is about.
- */
-export function inLeadWords(text: string, facts: unknown, handle: string): string {
+/** `text` without what only the first mate can do, what `facts` quote kept as it was said; `cut` when a sentence went. */
+export function withoutForeign(text: string, facts: unknown): { left: string; cut: boolean } {
   const quoted = [...quotedIn(facts)]
     .filter(([each]) => text.includes(each))
     .sort(([a], [b]) => b.length - a.length);
@@ -115,9 +112,18 @@ export function inLeadWords(text: string, facts: unknown, handle: string): strin
     .join("")
     .replace(/\uE000(\d+)\uE001/g, (_mark, at: string) => quoted[Number(at)]?.[0] ?? "")
     .trim();
+  return { left, cut: kept.length < pieces.length };
+}
+
+/**
+ * `text` is the wake as the first mate reads it, `facts` what it was worded
+ * from, and `handle` the task it is about.
+ */
+export function inLeadWords(text: string, facts: unknown, handle: string): string {
+  const { left, cut } = withoutForeign(text, facts);
   // i18n-exempt: served to a team lead's model
   const decide =
-    kept.length < pieces.length
+    cut
       ? `\n\nDecide what it needs: ${LEAD_TOOLS.write}, ${LEAD_TOOLS.stop}, ${LEAD_TOOLS.close} or ${LEAD_TOOLS.start}; ${LEAD_TOOLS.tellFirstmate} when it takes something you cannot do.`
       : "";
   // i18n-exempt: served to a team lead's model

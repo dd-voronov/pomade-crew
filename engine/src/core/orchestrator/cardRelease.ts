@@ -189,6 +189,18 @@ export class CardRelease {
       this.stage.hold(card, { forMerge: true });
       return false;
     }
+    // The merge card of a team lead's crewmate is the lead's to decide. A
+    // report comes in the middle of a turn, when nothing merges yet, so the
+    // lead hears of the card as the turn ends.
+    if (card.awaiting === "close-out" && this.host.leadDecides?.(card)) {
+      if (reason === "report") this.stage.hold(card, { forLead: this.stage.of(card).forLead ?? true });
+      else {
+        const asked = this.stage.of(card).forLead === "asked";
+        this.stage.hold(card, { forLead: true });
+        this.host.tellLead?.(card, asked);
+      }
+      return false;
+    }
     // A reworked merge card waits for its new version's checks, not its
     // author (INF-6241): `recheckHeld` returns it once nothing holds it.
     const verdict = card.awaiting === "close-out" ? this.host.reworkHold?.(card) : undefined;
@@ -197,7 +209,7 @@ export class CardRelease {
       return false;
     }
     const before = this.stage.of(card).forChecks;
-    this.stage.release(card, "forMerge", "forChecks");
+    this.stage.release(card, "forMerge", "forLead", "forChecks");
     const { awaiting: _awaiting, sentBackAt: _sentBackAt, minimized: _aside, ...shown } = card;
     this.host.cardStore.transaction(() => {
       this.host.cardStore.upsert(shown);

@@ -1491,6 +1491,12 @@ export class CardService {
     return openMergeActionIn(this.cards.values(), taskId, scope);
   }
 
+  /** A team lead asked for the merge on this card while its crewmate was at work: it hears of the card again as that turn ends. */
+  leadAsked(cardId: string): void {
+    const card = this.cards.get(cardId);
+    if (card && this.stage.of(card).forLead) this.stage.hold(card, { forLead: "asked" });
+  }
+
   /**
    * A settled task's open cards resolve out of the stack; the rows stay. A
    * close that delivered (`keepNotes`) keeps a crewmate's notes and the

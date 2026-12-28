@@ -11,7 +11,7 @@ import { signInRefusal } from "../forge";
 import { answerAsks } from "../storage/decisionStore";
 import type { MergeAuthorization, TaskRecord } from "../storage/taskRecords";
 import type { SettleRefusal, SettleWay } from "../tasks/taskGraph";
-import { isLead } from "./chain";
+import { halfMergedInto, isLead, leadCopyFor, leadOf } from "./chain";
 import { draftMergeHoldWords, mergeHandoff } from "./draftHandoff";
 import { chosenByCaptain, type HostMerge, type HostMergeRules } from "./hostMerges";
 import {
@@ -85,6 +85,7 @@ export function hadOnlyHostsChoice(
 ): boolean {
   return (
     actor !== "captain" &&
+    actor !== "lead" &&
     !direction &&
     host.mergeRules?.alone !== undefined &&
     host.tasks.policiesOf(record)?.autonomy.value === false &&
@@ -266,8 +267,46 @@ export function notSignedInRefusal(
   };
 }
 
-/** Who asks for a merge: the captain's click, the first mate's merge call, or the app on autonomy. */
-export type MergeActor = "captain" | "firstmate" | "app";
+/**
+ * Who asks for a merge: the captain's click, the first mate's merge call, the
+ * app on autonomy, or a team lead for work of its own crew.
+ */
+export type MergeActor = "captain" | "firstmate" | "app" | "lead";
+
+/**
+ * Work of a team lead's crew goes into the lead's branch, by the lead's word
+ * alone: no click, no merge call, no direction and no choice for all work
+ * takes it there, and nothing takes it anywhere else. Undefined for the
+ * lead's own merge there.
+ */
+function crewMergeRefusal(
+  host: Pick<RefusalHost, "tasks">,
+  record: TaskRecord,
+  lead: TaskRecord | undefined,
+  mode: "merge-pr" | "land",
+  actor: MergeActor,
+  scope?: MergeScope,
+): SettleRefusal | undefined {
+  // i18n-exempt: served to an agent; the captain's cards never offer such a merge
+  const why = !lead
+    ? "it is of no team lead's crew, so no lead merges it"
+    : actor !== "lead"
+      ? `it is of the crew of ${lead.key || lead.id} "${lead.title}", and only that team lead merges it, into its own branch`
+      : mode !== "land" || scope?.review || !leadCopyFor(host.tasks, record)
+        ? "it does not go into your branch"
+        : lead.pendingSettle
+          ? "a merge of your own branch is under way, which this would change; end your turn and let it finish"
+          : undefined;
+  return why === undefined
+    ? undefined
+    : {
+        refused: "autonomy-off",
+        task: { id: record.id, key: record.key || record.id, title: record.title },
+        tasks: [],
+        ways: [],
+        text: `Merging ${record.key || record.id} "${record.title}" is not possible: ${why}.`,
+      };
+}
 
 /**
  * The merge gate (INF-2744: "autonomy control should all be consistent"),
@@ -276,6 +315,9 @@ export type MergeActor = "captain" | "firstmate" | "app";
  * structured refusal (captain ruling 2026-09-20: "this should actually be
  * the same - repo default, per-task ask allowed").
  *
+ * - Work of a team lead's crew is the lead's to merge, whoever else asks
+ *   (`crewMergeRefusal`), and a lead's own waits while some of it is on its
+ *   way in.
  * - The captain's click passes by itself: autonomy off means the merge is
  *   his to make, so his click IS the way out.
  * - The first mate's merge call passes with autonomy on, or with his own
@@ -304,6 +346,18 @@ export function mergeGate(
   asksFirst?: string,
   scope?: MergeScope,
 ): SettleRefusal | undefined {
+  const lead = leadOf(host.tasks, record.id);
+  if (lead || actor === "lead") return crewMergeRefusal(host, record, lead, mode, actor, scope);
+  const half = halfMergedInto(host.tasks, record);
+  if (half)
+    return {
+      refused: "children-open",
+      task: { id: record.id, key: record.key || record.id, title: record.title },
+      tasks: [{ id: half.id, key: half.key || half.id, title: half.title }],
+      ways: [],
+      // i18n-exempt: a merge-tool refusal, served to the caller
+      text: `The work of ${half.key || half.id} "${half.title}" is on its way into this branch. Merge once it is in.`,
+    };
   if (actor === "captain") return undefined;
   const handoff = !scope?.review && mergeHandoff(record.delivery);
   if (handoff) {

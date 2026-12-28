@@ -57,7 +57,7 @@ import { addWaits, outsideWaitWords, splitWaits } from "./outsideWaits";
 import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
-import { leadFilingRefusal } from "./leadFiling";
+import { filedUnderLead, leadFilingRefusal } from "./leadFiling";
 import { INTO_PERSONAL_REFUSAL } from "./taskInto";
 import type { TaskPlacement } from "./taskPlacement";
 import { unknownRepoRefusal } from "./unknownRepoRefusal";
@@ -324,6 +324,7 @@ export class TaskIntake {
         input.shape.review_of.trim(),
       );
     }
+    input = filedUnderLead(this.options.tasks, input);
     // The title is the first mate's words: past its room it is refused
     // before anything exists, never cut (docs/task-record.md, "A task's title").
     const titleRefused = taskTitleRefusal(input.title);
@@ -598,6 +599,7 @@ export class TaskIntake {
      */
     quiet?: boolean,
   ): TaskRecord {
+    input = filedUnderLead(this.options.tasks, input);
     // The title is its author's words - the first mate's create_task, a
     // crewmate's start_program: past its room it is refused, never cut.
     const titleRefused = taskTitleRefusal(input.title);

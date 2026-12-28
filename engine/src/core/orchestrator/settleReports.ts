@@ -178,6 +178,8 @@ export class SettleReports {
         : [];
     if (
       wentThrough &&
+      // A lead hears of a merge that a quit cut off: its own call never answered.
+      actor !== "lead" &&
       afterMerge.length === 0 &&
       firstmateSteps.length === 0 &&
       raised.length === 0 &&
@@ -330,5 +332,5 @@ export class SettleReports {
 }
 
 export function closeActor(actor: MergeActor): TaskClose["actor"] {
-  return actor === "app" ? "host" : actor;
+  return actor === "app" ? "host" : actor === "lead" ? "firstmate" : actor;
 }

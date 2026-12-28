@@ -200,6 +200,10 @@ export type EngineBranch = {
   branch: string;
   /** Whether each of its commits is to be sent where the project lives. */
   published: boolean;
+  /** The branch of a team lead it goes into; absent, it goes into main. */
+  into?: string;
+  /** Open work of a crew stands on it, so its commits stay as they are. */
+  hasCrew?: true;
 };
 
 /**

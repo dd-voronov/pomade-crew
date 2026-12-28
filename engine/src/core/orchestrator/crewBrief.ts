@@ -455,9 +455,17 @@ export class CrewBrief {
         !task.shape?.program_part &&
         !TaskService.isDeliveryChild(task),
     );
+    const own = this.options.tasks.get(taskId);
+    const goesIntoLeads =
+      own?.shape?.into === lead.branch && deliverableOf(own) === "change";
     // i18n-exempt: served to a crewmate's model, never shown to a person
     return [
       `You work for a team lead, the crewmate of ${nameOf(lead)}. Your reports and what you need go to it, wherever these words name the first mate, and its messages guide you as the first mate's would. What it writes is its own word, never the captain's.`,
+      ...(goesIntoLeads
+        ? [
+            `Your branch started from its branch, ${lead.branch}, and goes back into it. Show your merge card when your change is ready: your lead reads it, not the captain, and merges it or writes what to change. When the lead's branch moved on under you, or a conflict comes back, merge ${lead.branch} into your branch and show the card again.`,
+          ]
+        : []),
       ...(others.length > 0
         ? [
             `Others at work for it now:\n${others.map((task) => `- ${nameOf(task)}`).join("\n")}\nYou may read their tasks and branches; change nothing of theirs. To say something to one, tell your lead.`,

@@ -95,18 +95,22 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
   const maybe = (worktree: string, ref: string): Promise<string | undefined> => commitOf(worktree, ref).catch(() => undefined);
   const isIn = (worktree: string, commit: string, tip: string): Promise<boolean> => line(worktree, "merge-base", "--is-ancestor", commit, tip).then(() => true, () => false);
 
+  /** The branch this one's work goes into, which it is compared with: a team lead's for its crew, else main. */
+  const goalOf = async ({ repoDir, into }: Pick<EngineBranch, "repoDir" | "into">): Promise<string> => (into === undefined ? await git.main(repoDir) : `refs/heads/${into}`);
+
   /**
-   * A push sends every commit of a branch, so a copy that a later commit took out would go with the earlier one. Then the
-   * commits that were not sent yet become one, with the same files: neither the worktree nor what is reviewed changes.
+   * A push sends every commit of a branch, and so does a merge into a team lead's, which is pushed later. So a copy that a
+   * later commit took out would go with the earlier one. Then the commits that were not sent yet become one, with the same files: neither the worktree nor what is reviewed changes.
    */
-  const foldHistory = async ({ worktreeDir: worktree, branch, repoDir, taskId }: EngineBranch, head: string, putBack: State["putBack"] = []): Promise<void> => {
+  const foldHistory = async ({ worktreeDir: worktree, branch, repoDir, taskId, into, hasCrew }: EngineBranch, head: string, putBack: State["putBack"] = []): Promise<void> => {
     if ((await line(worktree, "rev-parse", "--symbolic-full-name", "HEAD")) !== `refs/heads/${branch}`) return;
     const remote = await line(worktree, "config", "--get", `branch.${branch}.remote`).catch(() => "origin");
-    const main = await git.main(repoDir);
+    const main = await goalOf({ repoDir, ...(into === undefined ? {} : { into }) });
     const mainName = main.replace("refs/heads/", "");
     // The engine gives a task a remote of its own, which may not have been fetched yet.
     let onRemote = await commitOf(worktree, main);
-    for (const each of [`${remote}/HEAD`, `${remote}/${mainName}`, "origin/HEAD", `origin/${mainName}`]) {
+    // A team lead's branch is newest here, whatever of it was sent.
+    for (const each of into === undefined ? [`${remote}/HEAD`, `${remote}/${mainName}`, "origin/HEAD", `origin/${mainName}`] : []) {
       const there = await maybe(worktree, `refs/remotes/${each}`);
       if (there === undefined) continue;
       onRemote = there;
@@ -117,6 +121,7 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
     const looked = await copiesInHistory({ worktree, base, head, folders: foldersOf(repoDir, taskId), putBack });
     if (!looked.ok) throw new Error(looked.reason);
     if (looked.copies.length === 0) return;
+    if (hasCrew) throw new Error("Earlier commits of your branch have copies of private files, and have to become one commit without them, which your crew's branches stand on. Merge or close your crew's open work first, and try again.");
     const stand = await line(worktree, "merge-base", onRemote, head);
     const parents = base === sent ? [sent, ...((await isIn(worktree, stand, sent)) ? [] : [stand])] : [stand];
     const subjects = (await line(worktree, "log", "--reverse", "--no-merges", "--format=%s", head, ...parents.map((each) => `^${each}`))).split("\n");
@@ -155,7 +160,7 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
     const taken = await takeCopiesOut({
       workspace,
       worktree,
-      base: await git.main(repo),
+      base: await goalOf(work),
       head,
       folders: foldersOf(repo, taskId),
       known,
@@ -167,7 +172,7 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
       },
     });
     if (!taken.ok) throw new Error(taken.why === "look" ? `Crew could not check the branch for copies of private files, and goes on with none it has not checked. ${taken.reason}` : `The branch has copies of private files, and Crew could not take them out. ${taken.reason} ${TRY_AGAIN}`);
-    if (work.published) await foldHistory(work, taken.head, known.putBack);
+    if (work.published || work.into !== undefined) await foldHistory(work, taken.head, known.putBack);
     if (isLeaving || (known.putBack ?? []).length > 0) {
       const [main, there] = [await filesAt(worktree, taken.from), await filesAt(worktree, taken.head)];
       const has = ({ path, hash }: FileVersion): boolean => there.get(path)?.hash === hash;

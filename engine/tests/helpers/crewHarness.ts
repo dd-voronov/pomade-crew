@@ -65,6 +65,7 @@ import type { WorkShape } from "@shared/routingPolicy";
 import type { ServedWakeOrigin } from "@shared/servedFrame";
 import { signInPlace } from "@shared/signIns";
 import { branchWorkGoesInto } from "@shared/workingBranch";
+import { leadBranches } from "@core/orchestrator/chain";
 import { afterEach, beforeEach, type Mock, vi } from "vitest";
 import { completionCardBody } from "./completionCard";
 import { freshDatabase as openInMemoryDatabase } from "./database";
@@ -560,6 +561,12 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     listWorktreeDirs: vi.fn(() => [] as string[]),
     workspaceAt: vi.fn(async () => null),
     removeEmptyWorktreeDir: vi.fn(async () => false),
+    baseAt: vi.fn(async (_repo: string, ref: string) => ({
+      sha: "0".repeat(40),
+      ref,
+      fetch: "none" as const,
+    })),
+    hasUncommitted: vi.fn(async () => false),
     landTaskWork: vi.fn(async () => ({ mode: "fast-forward" as const, into: "main" })),
     taskWorkStatus: vi.fn(async () => ({ dirty: false, unlandedCommits: 0 })),
     ensureDefaultRepo: vi.fn(async () => paths.defaultWorkspaceDir),
@@ -586,6 +593,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
             taskId ? tasks.get(taskId) : undefined,
             repos.list().find((repo) => resolve(repo.path) === resolve(repoDir)),
           ),
+        leads: leadBranches(() => tasks),
       })
     : undefined;
   const specs: CrewmateSpec[] = [];

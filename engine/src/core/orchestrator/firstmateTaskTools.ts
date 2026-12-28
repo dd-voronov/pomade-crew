@@ -22,6 +22,7 @@ import { cancelWhyRefusal, clickedMergeCards, writeCancelledLines } from "./canc
 import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
 import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
 import { cardMutationText } from "./cardMutationText";
+import { crewEditRefusal } from "./leadFiling";
 import type { FirstmateAgentOptions, FirstmateTurn } from "./firstmateAgent";
 import {
   addWaits,
@@ -394,6 +395,13 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             record.kind === "work" &&
             record.status === "active" &&
             input.startPolicy === "on-request";
+          const crewRefused = crewEditRefusal(tasks, record, {
+            into: input.into,
+            delivery: input.policies?.delivery,
+            project: input.project ?? input.repository,
+            parent: input.parent,
+          });
+          if (crewRefused) throw new TaskGraphRefusal(crewRefused);
           // A typed hand-off is checked as a new task's is (INF-799); empty clears it.
           const handOff = (() => {
             if (

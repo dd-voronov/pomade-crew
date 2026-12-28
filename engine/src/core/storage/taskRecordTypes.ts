@@ -97,7 +97,8 @@ export type PendingSettleIntent = {
   questionHead?: string;
   direction?: DirectionApproval;
   mode: "merge-pr" | "land";
-  actor: "captain" | "firstmate" | "app";
+  /** `lead`: a team lead merges work of its crew into its own branch. */
+  actor: "captain" | "firstmate" | "app" | "lead";
   /** The merge card declared the task continues after this merge (INF-2744). */
   continues?: true;
   requestedAt: number;

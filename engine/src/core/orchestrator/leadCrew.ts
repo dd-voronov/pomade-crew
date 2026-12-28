@@ -9,7 +9,10 @@ import { documentsUnsaid } from "./briefDocuments";
 import { allUnder, crewOf, isLead, leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
+import { withoutForeign } from "./leadWords";
+import { openCurrentMerge } from "./settleRefusals";
 import { describeStatus } from "./settleService";
+import { deliverableOf } from "./workShape";
 
 const nameOf = (record: Pick<TaskRecord, "key" | "id" | "title">): string =>
   `${record.key || record.id} "${record.title}"`;
@@ -17,18 +20,6 @@ const nameOf = (record: Pick<TaskRecord, "key" | "id" | "title">): string =>
 /** What every answer about a crewmate that works ends with: no tool of a lead's waits for one. */
 // i18n-exempt: served to a team lead's model
 const WOKEN = "End your turn when you have nothing else to do; you are woken when it reports.";
-
-/**
- * Why a team lead's crewmate may not do this work, or undefined. Its crew
- * answers and changes nothing: work that changes files needs the lead's
- * branch to go into. This is the one place that holds it to that.
- */
-function crewWorkRefusal(kind: LeadCrewmateInput["kind"]): string | undefined {
-  return kind === undefined || isAnswerKind(kind)
-    ? undefined
-    : // i18n-exempt: served to a team lead's model
-      `Nothing was started. Your crew finds things out and changes nothing yet, so kind ${kind} is not theirs: make the change yourself, or give a kind that answers.`;
-}
 
 /**
  * What a team lead does with its crew (`src/core/pi/leadTools.ts`). Each call
@@ -49,6 +40,7 @@ export class LeadCrew {
       write: (input) => this.write(task.id, input),
       stop: (input) => this.stop(task.id, input),
       close: (input) => this.close(task.id, input),
+      merge: (input) => this.merge(task.id, input),
       crew: () => this.crew(task.id),
       tellFirstmate: (input) => this.tellFirstmate(task, input),
     };
@@ -85,8 +77,9 @@ export class LeadCrew {
 
   private async start(leadId: string, input: LeadCrewmateInput): Promise<string> {
     const lead = this.lead(leadId);
-    const refused = crewWorkRefusal(input.kind);
-    if (refused) return refused;
+    const isChange = input.changes === true || (input.kind !== undefined && !isAnswerKind(input.kind));
+    const refused = isChange ? await this.changeRefusal(lead, input) : undefined;
+    if (refused) return `Nothing was started. ${refused}`;
     const unsaid = documentsUnsaid(input.documents);
     if (unsaid) return `Nothing was started. ${unsaid}`;
     const goal = input.intent.trim();
@@ -99,7 +92,7 @@ export class LeadCrew {
       filed = await this.core.intake.commission({
         title: input.title,
         // No words of the captain's: what a lead writes is its own.
-        intent: { goal, userWords: "", constraints: [{ kind: "read-only" }] },
+        intent: { goal, userWords: "", constraints: isChange ? [] : [{ kind: "read-only" }] },
         ...(lead.repoId ? { repoId: lead.repoId } : {}),
         parent: lead.id,
         ...(after.length > 0 ? { blockedBy: after } : {}),
@@ -121,7 +114,64 @@ export class LeadCrew {
     if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
     this.note(record, lead, `started by its team lead, ${nameOf(lead)}`);
     // i18n-exempt: served to a team lead's model
-    return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free. ${WOKEN}`;
+    return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free${isChange ? `, from what is committed on ${lead.branch} then` : ""}. ${WOKEN}`;
+  }
+
+  /** Why no crewmate can change files for this lead now, or undefined. */
+  private async changeRefusal(lead: TaskRecord, { kind }: LeadCrewmateInput): Promise<string | undefined> {
+    // i18n-exempt: served to a team lead's model
+    if (kind !== undefined && isAnswerKind(kind))
+      return `Work of the kind ${kind} answers and changes no files: leave out changes, or the kind.`;
+    if (deliverableOf(lead) !== "change")
+      return "Your own task ends with an answer, so your branch goes nowhere and a change of your crew would go with it.";
+    if (!lead.branch || !lead.worktreeDir || lead.deviceId)
+      return "You have no branch in a working copy on this Mac for its change to go into, so the change is yours to make.";
+    // What it would miss is seen here rather than in its work.
+    if (await this.core.options.workspace.hasUncommitted(lead.worktreeDir))
+      return `You have changes that are not committed, and the crewmate starts from what is committed on ${lead.branch}. Commit them first.`;
+    return undefined;
+  }
+
+  /** The merge card of a crewmate that its lead can act on, with the version it shows. */
+  private mergeCard(
+    record: TaskRecord,
+  ): { after: "close" | "continue"; head: string; isBehind: boolean } | undefined {
+    const open = openCurrentMerge(this.core, record);
+    const card = open && !open.review ? this.core.cards.get(open.cardId) : undefined;
+    const offer = record.delivery?.completionOffers?.find(
+      (each) => each.cardId === card?.id && each.offerId === card?.offerId,
+    );
+    if (!open || !card || !offer?.headSha) return undefined;
+    const isBehind = open.held === true || Boolean(this.core.cardActions.merges.mergeBehind(card, record));
+    return { after: open.after, head: offer.headSha, isBehind };
+  }
+
+  private async merge(leadId: string, input: { task: string }): Promise<string> {
+    const lead = this.lead(leadId);
+    const record = this.mine(leadId, input.task);
+    // i18n-exempt: served to a team lead's model
+    const nothing = (why: string): string => `Nothing was merged. ${why}`;
+    if (record.status !== "active") return nothing(`${nameOf(record)} is ${describeStatus(record)}.`);
+    if (this.core.tasks.get(record.id)?.turn.busy) {
+      const open = openCurrentMerge(this.core, record);
+      if (open) this.core.cards.leadAsked(open.cardId);
+      return nothing(`${nameOf(record)} is at work. You are woken when its turn ends.`);
+    }
+    const card = this.mergeCard(record);
+    if (!card || card.isBehind)
+      return nothing(
+        `${nameOf(record)} has ${card ? "a merge card that doesn't show its newest commits" : "no merge card up"}. ${LEAD_TOOLS.write} asks it to show one.`,
+      );
+    const result = await this.core.settling.settle.mergeForLead(record.id, card.after, card.head);
+    if (!result.ok) {
+      const { left } = withoutForeign(result.text, { text: result.problem ?? "" });
+      const why = left.replace(/^Cannot merge(?: yet)?: /, "");
+      return nothing(`${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?]$/.test(why) ? "" : "."}`);
+    }
+    this.note(record, lead, `merged by its team lead into ${lead.branch}`);
+    const isOpen = !TaskService.isClosed(this.core.options.tasks.get(record.id) ?? record);
+    // i18n-exempt: served to a team lead's model
+    return `Merged ${nameOf(record)} into your branch, ${lead.branch}; your working copy has it.${isOpen ? " Its task stays open, as its card said or for what is still open on it." : " Its task closed."} Check that the whole still works.`;
   }
 
   private async write(leadId: string, input: { task: string; text: string }): Promise<string> {
@@ -171,6 +221,9 @@ export class LeadCrew {
     // i18n-exempt: served to a team lead's model
     if (!reason) return "Nothing was closed. Say why in reason, in a few words.";
     if (TaskService.isClosed(record)) return `${nameOf(record)} is already ${describeStatus(record)}.`;
+    if (record.pendingSettle)
+      // i18n-exempt: served to a team lead's model
+      return `Nothing was closed. The change of ${nameOf(record)} is on its way into your branch.`;
     if (record.status === "open") {
       try {
         return this.core.intake.dropTask(record.id, {
@@ -200,6 +253,7 @@ export class LeadCrew {
   private closeHeld(record: TaskRecord): string | undefined {
     // i18n-exempt: served to a team lead's model
     if (this.core.tasks.get(record.id)?.turn.busy) return "is at work";
+    if (this.mergeCard(record)) return `has a change that is not merged; ${LEAD_TOOLS.merge} takes it into your branch`;
     if (this.core.cards.snapshot().some((card) => card.taskId === record.id && card.actions.length > 0))
       return "has a card up that waits for the captain";
     const open = this.core.options.tasks.graph.closeRefusal(record.id);
@@ -215,6 +269,7 @@ export class LeadCrew {
     if (members.length === 0) return `You have no crew yet; ${LEAD_TOOLS.start} starts a crewmate.`;
     const shown = members.map((record) => {
       const now = TaskService.isClosed(record) ? undefined : live.get(record.id);
+      const card = TaskService.isClosed(record) ? undefined : this.mergeCard(record);
       return {
         task: record.key || record.id,
         title: record.title,
@@ -222,6 +277,7 @@ export class LeadCrew {
         ...(this.core.options.restartHold?.holds(record.id) ? { stoppedBy: "the captain" } : {}),
         ...(now?.crewmate ? { crewmate: now.crewmate } : {}),
         ...(now?.gate ? { waits: now.gate } : {}),
+        ...(card ? { mergeCard: card.isBehind ? "shows an older version" : "waits for you", branch: record.branch } : {}),
         ...(now?.lastReport ? { lastReport: now.lastReport } : {}),
       };
     });

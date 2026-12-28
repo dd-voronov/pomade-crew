@@ -41,6 +41,7 @@ import {
   taskRemoteName,
 } from "./git";
 import type { ClearVersion } from "./hostClearing";
+import { landInLeadCopy, type LeadBranches, type LeadCopy } from "./leadCopyLand";
 import type { HostLanding } from "./hostLanding";
 import { countChangeLines, type LineTotals } from "./lineCount";
 import {
@@ -187,6 +188,8 @@ export type WorkspaceServiceOptions = {
   landing?: HostLanding;
   /** The host looks through a branch before a version of it is fixed (`hostClearing.ts`). */
   clearing?: ClearVersion;
+  /** Whose work goes into a team lead's branch, in the lead's working copy (`leadCopyLand.ts`). */
+  leads?: LeadBranches;
   /** The app sends a task's branch where its project lives, and no crewmate pushes (`pushVersion.ts`). */
   pushes?: true;
 };
@@ -1183,6 +1186,9 @@ export class WorkspaceService {
     };
     if (authored && authored.head !== head)
       throw new Error("The local branch changed after its story was checked.");
+    const lead = this.options.leads?.goesInto(workspace.taskId);
+    if (lead?.branch === into)
+      return { into, ...(await this.landWithLead(workspace, lead, head, check)) };
     // A branch already in, merged by hand (#1074), lands with nothing to
     // write: a merge commit beside the folder would add an empty one. It
     // names nothing landed, since this land brought no commit in.
@@ -1245,6 +1251,38 @@ export class WorkspaceService {
       check,
     });
     return { mode, into, landed };
+  }
+
+  /** One merge at a time into each team lead's working copy, in the order they were asked for. */
+  private readonly leadCopies = new Map<string, Promise<unknown>>();
+
+  private landWithLead(
+    { taskId, branch, title, authored }: Parameters<WorkspaceService["landTaskWork"]>[0],
+    copy: LeadCopy,
+    head: string,
+    check: () => void,
+  ): ReturnType<typeof landInLeadCopy> {
+    const message = authored
+      ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
+      : (title ?? branch);
+    const before = this.leadCopies.get(copy.dir) ?? Promise.resolve();
+    const landed = before.then(() =>
+      landInLeadCopy({ taskId, copy, branch, head, message, check }),
+    );
+    const settled = landed.catch(() => undefined);
+    this.leadCopies.set(copy.dir, settled);
+    void settled.then(() => {
+      if (this.leadCopies.get(copy.dir) === settled) this.leadCopies.delete(copy.dir);
+    });
+    return landed;
+  }
+
+  /** Whether a working copy has changes to files git keeps that are in no commit; false without one. */
+  async hasUncommitted(dir: string): Promise<boolean> {
+    return (
+      existsSync(dir) &&
+      (await git(dir, ["status", "--porcelain", "--untracked-files=no"])) !== ""
+    );
   }
 
   /**
@@ -1312,7 +1350,16 @@ export class WorkspaceService {
     const { cwd, repoDir, branch, taskId } = workspace;
     if (!this.options.clearing || !branch || !cwd || cwd === repoDir || !existsSync(cwd))
       return undefined;
-    return this.options.clearing({ taskId, repoDir, worktreeDir: cwd, branch, published });
+    const into = this.options.leads?.goesInto(taskId)?.branch;
+    return this.options.clearing({
+      taskId,
+      repoDir,
+      worktreeDir: cwd,
+      branch,
+      published,
+      ...(into ? { into } : {}),
+      ...(this.options.leads?.hasCrewOn(taskId) ? { hasCrew: true as const } : {}),
+    });
   }
 
   /**

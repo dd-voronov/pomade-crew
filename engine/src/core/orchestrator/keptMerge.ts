@@ -5,6 +5,7 @@ import type { ForgePull } from "../forge";
 import type { MergeAuthorization, MergeWait } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { adoptCarefulHistory, detachedRepairAssessment } from "./carefulRepair";
+import { leadOf } from "./chain";
 import { mergedReceipt, otherMergedFacts } from "./changeMerge";
 import type { KeptApproval } from "./keptApproval";
 import {
@@ -80,6 +81,13 @@ export class KeptMerge {
         text: `Cannot merge: task ${taskId} is already ${describeStatus(record)}.`,
       });
     }
+    const lead = leadOf(this.host.tasks, taskId);
+    if (lead)
+      return refuse({
+        ok: false,
+        // i18n-exempt: served to an agent
+        text: `Cannot merge: work of the crew of ${lead.key || lead.id} "${lead.title}" goes into that team lead's branch and merges no pull request.`,
+      });
     if (!this.host.mergeReview) {
       return refuse({
         ok: false,

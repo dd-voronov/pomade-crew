@@ -75,6 +75,7 @@ export type FirstmateWakeKind =
   | "build-row-filed"
   | "report"
   | "lead-asks"
+  | "crew-merge-ready"
   | "review-orphan"
   | "review-unstated"
   | "review-verdict"

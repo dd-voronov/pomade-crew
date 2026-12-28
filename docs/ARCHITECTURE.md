@@ -645,16 +645,24 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
   page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it, without the moment at which a first mate reads its part.
   While no engine runs, `runbooks.list` answers null.
-- **Team leads** (`leadCrew.ts`, `chain.ts`, `crewRouting.ts`; patch `H121`): a task filed with the role `lead`, which the first
+- **Team leads** (`leadCrew.ts`, `chain.ts`, `crewRouting.ts`; patches `H121` and `H122`): a task filed with the role `lead`, which the first
   mate sets only when the Owner asks for a team lead, has a crew of its own. The role is fixed at filing.
   - Who stands above a task is asked in one place, `STANDS_UNDER` in `storage/taskChain.ts`: its parent, or the task that started its
     program. The cost limit, Pause, Stop, Continue and the routing of news all read it, so holding a lead holds its crew, their
     programs and the parts. There is one level: a lead has no lead under it.
-  - Its six tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
+  - Its seven tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
     place, and a report wakes it.
   - Every wake about a task of its crew goes to the lead, in words that name only the lead's tools (`leadWords.ts`), and to the
-    first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate. Cards of the crew go to the Owner.
-  - Its crew answers and changes nothing; `crewWorkRefusal` in `leadCrew.ts` holds it to that. What a lead writes is never the Owner's word.
+    first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate. Cards of the crew go to the Owner, but for merge cards.
+  - Its crew works from the lead's branch: each task starts from what is committed there, and `into` names it (`leadFiling.ts`), whoever
+    filed the task. A crewmate that the lead starts with `changes` changes files; any other only answers. The crew's project is the lead's.
+  - A crewmate's merge card is held off the Owner's desk (`forLead` in `cardStage.ts`) and wakes the lead as the crewmate's turn ends, once for each version. Only the lead's
+    `merge_crewmate` takes it into the branch: `mergeGate` (`settleRefusals.ts`) refuses everyone else, the Owner's own press among them, and any
+    other goal. The lead's own merge follows the rules of any task, and waits while a crewmate's is under way.
+  - The merge is made in the lead's working copy (`workspace/leadCopyLand.ts`): first in the repository, so a conflict touches no file, then the
+    copy goes forward to it. The lead's uncommitted changes stop it. The ref `refs/infinitary/merging/<task>` marks one that is being written, by which
+    the next start finishes what a quit cut off, or names the files that somebody changed since.
+  - What a lead writes is never the Owner's word.
   - The crew closes with its lead, however that closes, and what it worked on is saved; what a quit left open closes at the next start.
 - **Programs** (`programRules.ts`; patch `H100`): a crewmate splits its work into many parts alike, by a script the engine runs, each
   part a task with a crewmate of its own. Only a crewmate of a project with git can start one, and only while the runbook Programs is on.
@@ -713,7 +721,8 @@ the engine as `landing`; patch `H29`).
 - **Copies of private files** (`src/backend/engine/clearing.ts`, on the rules of `privateFiles.ts` and `privateCopies/`): before a
   review, the story and the merge card Crew takes them out of the branch in a commit of its own and tells the crewmate. A
   branch that is pushed has none in an earlier commit either: its unsent commits become one. What cannot be looked through goes
-  nowhere. The landing looks once more and refuses. The state is in `left-out/` of the engine's data, a file for each branch.
+  nowhere. The landing looks once more and refuses. A branch of a team lead's crew is compared with the lead's and brings it no such
+  commit; the lead's own can't become one commit while open work of its crew stands on it, and the lead is told so. The state is in `left-out/` of the engine's data, a file for each branch.
 - **The Owner's choice about them:** the merge card lists the copies under "LEFT OUT". `work.putBack` is the word that one lands,
   `work.leaveOut` takes it back. Either is written down at once and holds from the branch's next version on: Crew asks the crewmate,
   in the Owner's name, for the card anew. Until then the file `waits`, and that version's Merge is off: on the screen, and in
@@ -797,7 +806,8 @@ card, by way of a wait for a used-up model, and in one to a merge, has Pomade ma
 which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `lead` has a team lead start two crewmates at a limit of one agent, quits in the middle, and looks that
-both reports reach the lead and none the first mate. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
+both reports reach the lead and none the first mate; then a lead merges the changes of two crewmates, one after a conflict, and the
+Owner's Merge brings both to main. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
 restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
 `claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs

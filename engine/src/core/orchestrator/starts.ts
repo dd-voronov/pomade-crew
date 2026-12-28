@@ -38,7 +38,8 @@ import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
 import { taskRemoteName } from "../workspace/git";
 import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
 import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
-import { leadOf } from "./chain";
+import { leadCopyFor, leadOf } from "./chain";
+import { stampCrewBranch } from "./leadFiling";
 import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
 import { heldForPlace } from "./crewPlaces";
@@ -274,6 +275,15 @@ export class CrewStarts {
   ): Promise<{ base?: DispatchBase; fromSource: boolean }> {
     if (!record) return { fromSource: false };
     const repo = async () => repoDir ?? (await this.core.options.workspace.ensureDefaultRepo());
+    // A team lead's crewmate begins with all that is in the lead's branch as it starts.
+    const lead = leadCopyFor(this.core.options.tasks, record);
+    if (lead) {
+      const base = await this.core.options.workspace.baseAt(
+        await repo(),
+        `refs/heads/${lead.branch}`,
+      );
+      return { base: { ...base, ref: lead.branch }, fromSource: false };
+    }
     // A part that starts at an earlier part's approval begins on the version
     // the captain approved, before it merges (docs/task-graph.md).
     const approved = this.core.options.tasks.graph.approvedBase(record);
@@ -1258,7 +1268,7 @@ export class CrewStarts {
     if (assignedToFirstmate(record))
       return void handToFirstmate(this.core, record, options.requested ?? { by: "host" });
     if (heldForGo(this.core, record, options.requested)) return;
-    record = stampFolderWork(this.core, record);
+    record = stampCrewBranch(this.core.options.tasks, stampFolderWork(this.core, record));
     // A start that lost a computer it needs waits for that computer to be
     // back, and its next start is a recovery nobody needs to hear of
     // (INF-5142 part 4). One whose computer is gone from the list waits no more.

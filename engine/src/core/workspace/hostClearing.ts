@@ -7,6 +7,10 @@ export type HostClearing = {
   branch: string;
   /** Whether its commits are to be sent where the project lives, each of them. */
   published: boolean;
+  /** The branch of a team lead it goes into, for work of its crew; absent, it goes where the project's work goes. */
+  into?: string;
+  /** Open work of a crew stands on this branch, so its history has to stay as it is. */
+  hasCrew?: true;
 };
 
 /**

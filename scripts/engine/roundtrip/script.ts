@@ -45,11 +45,11 @@ export const STORY = {
   unfinished: [],
 };
 
-/** A crewmate's change: `write` in its working copy, the commit, the merge card `id`, then `after`, and its report. */
-export const changes = (id: string, write: string, after: Step[] = []): Step[] => [
+/** A crewmate's change: `write` in its working copy, the commit, the merge card `id`, then `after`, and its report. `onto` is the branch its work goes into. */
+export const changes = (id: string, write: string, after: Step[] = [], onto = "main"): Step[] => [
   shell(`${write} && git add -A && git commit -q -m '${STORY.title}' && git log --oneline -2`),
   // The commits are known in the worktree alone, so the shell puts them into the story.
-  shell(`sed "s/BASE/$(git rev-parse main)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
+  shell(`sed "s/BASE/$(git merge-base ${onto} HEAD)/; s/HEAD/$(git rev-parse HEAD)/" > story.json <<'STORY'\n${JSON.stringify(STORY)}\nSTORY`),
   shell(`pomade-crew-change merge-card --id ${id} --story @story.json`),
   shell("rm -f story.json; git status --short"),
   ...after,

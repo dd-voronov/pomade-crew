@@ -32,6 +32,7 @@ import { TaskService } from "../tasks/taskService";
 import { copyKeeper } from "../workspace/copyKeeper";
 import type { ClearVersion } from "../workspace/hostClearing";
 import type { HostLanding } from "../workspace/hostLanding";
+import type { LeadBranches } from "../workspace/leadCopyLand";
 import { REMOTE_TIMEOUT_MS } from "../workspace/git";
 import type { WorkspacePaths, WorkspaceService } from "../workspace/workspaceService";
 import type { ComputerCopiesSide } from "./copies";
@@ -284,6 +285,7 @@ export function homeCopyKeeper(
   landing?: HostLanding,
   clearing?: ClearVersion,
   pushes?: true,
+  leads?: LeadBranches,
 ): WorkspaceService {
   return copyKeeper(paths, {
     knownHosts,
@@ -293,6 +295,7 @@ export function homeCopyKeeper(
     ...(landing ? { landing } : {}),
     ...(clearing ? { clearing } : {}),
     ...(pushes ? { pushes } : {}),
+    ...(leads ? { leads } : {}),
   });
 }
 

@@ -12,6 +12,7 @@ export function ownPlace(card: Card, hold: StageHold): OwnCardPlace {
     // A story note's merge wait is a close-out wait the author's close-out
     // does not end (`CardRelease.release`), so it is read first.
     if (hold.forMerge) return { place: "waiting", wait: { for: "merge" } };
+    if (hold.forLead) return { place: "waiting", wait: { for: "lead" } };
     if (card.awaiting === "answer") return { place: "waiting", wait: { for: "answer" } };
     return { place: "waiting", wait: { for: "close-out", writer: writerOf(card, hold) } };
   }

@@ -467,7 +467,7 @@ export function startHomeCrew({
     },
     costLimits: {
       store: costLimitStore,
-      appLimit: () => settings.getTaskCostLimit(),
+      appLimit: (owner) => settings.getTaskCostLimit(owner),
     },
     recordUsage,
     latestUsage: (taskId) => usageStore.latestForTask(taskId),

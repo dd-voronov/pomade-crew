@@ -666,7 +666,7 @@ export async function createServices(
   });
   const { usageRoutes, usageStore, costLimitStore, appCostLimitView, recordUsage, ...usage } =
     org.usage(db, crewmateTranscript, eventSeam, {
-      appLimit: () => settings.getTaskCostLimit(),
+      appLimit: (owner) => settings.getTaskCostLimit(owner),
       projectLimit: (repoId) => repos.get(repoId)?.costLimit,
       records: recordReader,
     });

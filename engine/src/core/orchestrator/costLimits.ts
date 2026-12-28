@@ -1,17 +1,18 @@
 import { type Card, cardWord } from "@shared/cards";
 import {
   type CostLimit,
-  type CostLimitSource,
   costHoldTitle,
-  effectiveCostLimit,
   formatUsd,
   limitUsd,
   raisedLimit,
 } from "@shared/costLimit";
 import { overridePasses } from "@shared/holds";
-import type { CostHold, CostLimitStore } from "../storage/costLimitStore";
+import type { CostHold, CostLimitStore, FollowedLimit } from "../storage/costLimitStore";
+import type { CostOwner } from "../storage/taskChain";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
+import { isLead, leadOf } from "./chain";
+import { type CostCardWords, crewCostWords, leadCostNote, leadCostWords } from "./costWords";
 import type { InterruptSource, TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { HOST_CARD_PRIORITY } from "./hostCards";
@@ -22,8 +23,8 @@ export function costCardId(taskId: string): string {
 
 export type CostLimitFacts = {
   store: CostLimitStore;
-  /** The app's own limit, from Settings → Intelligence. */
-  appLimit(): CostLimit;
+  /** The app's own limit, from Settings → Intelligence; a team lead's for `lead`. */
+  appLimit(owner?: CostOwner): CostLimit;
 };
 
 /** The captain's answer on a hold's card. */
@@ -54,7 +55,9 @@ export type CostLimitsHost = {
  * its limit is held (the `cost-limit` soft hold). Its crewmates stop at a
  * safe point, nothing new starts on its family's lanes, and one host card
  * asks the captain: Allow more, No limit for this task, or Stop here. The
- * captain's words, declared as an override, pass it too.
+ * captain's words, declared as an override, pass it too. A team lead has an
+ * amount for itself and its whole crew, and each of its crewmates its own
+ * beneath that one (`costLine`).
  */
 export class CostLimits {
   constructor(
@@ -64,14 +67,21 @@ export class CostLimits {
     private readonly host: CostLimitsHost,
   ) {}
 
-  limitFor(record: TaskRecord): { limit: CostLimit; source: CostLimitSource } | undefined {
+  limitFor(record: TaskRecord): Omit<FollowedLimit, "owner"> | undefined {
+    const followed = this.followed(record);
+    return followed && { limit: followed.limit, source: followed.source };
+  }
+
+  private followed(record: TaskRecord, own = true): FollowedLimit | undefined {
     const facts = this.options.costLimits;
-    if (!facts) return undefined;
-    return effectiveCostLimit({
-      task: facts.store.taskLimit(record.id)?.limit,
-      project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
-      app: facts.appLimit(),
-    });
+    return facts?.store.followed(
+      record.id,
+      {
+        project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
+        app: (owner) => facts.appLimit(owner),
+      },
+      own,
+    );
   }
 
   /**
@@ -124,7 +134,9 @@ export class CostLimits {
     store.placeHold({ taskId: record.id, limitUsd: limit, spentUsd: spent, at: now });
     this.options.tasks.note(
       record.id,
-      `passed its ${formatUsd(limit)} cost limit at about ${formatUsd(spent)}: its crew stopped at a safe point and waits for your answer`,
+      isLead(record)
+        ? leadCostNote(limit, spent)
+        : `passed its ${formatUsd(limit)} cost limit at about ${formatUsd(spent)}: its crew stopped at a safe point and waits for your answer`,
       { news: true, feed: true, data: { costHold: { limitUsd: limit, spentUsd: spent } } },
     );
     this.stopFamily(record.id);
@@ -140,15 +152,8 @@ export class CostLimits {
 
   /** The step Allow more raises a limit by: the limit the task would follow without its own. */
   private step(record: TaskRecord, limit: number): number {
-    const facts = this.options.costLimits;
-    if (!facts) return limit;
-    const above = facts.store.above(record.id);
-    const inherited = effectiveCostLimit({
-      task: above ? facts.store.taskLimit(above)?.limit : null,
-      project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
-      app: facts.appLimit(),
-    }).limit;
-    return limitUsd(inherited) ?? limit;
+    const inherited = this.followed(record, false);
+    return (inherited && limitUsd(inherited.limit)) ?? limit;
   }
 
   private card(
@@ -185,16 +190,37 @@ export class CostLimits {
     const stopped = record.assignee
       ? "Its crewmate stopped at a safe point: the step it was running finished, and nothing new starts until you answer."
       : "Work under this task stops at a safe point, and nothing new starts until you answer.";
+    const plain: CostCardWords = {
+      title: costHoldTitle(record.title, limit),
+      spent: `${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}`,
+      choices: `Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.`,
+    };
+    const lead = leadOf(this.options.tasks, record.id);
+    const words = isLead(record)
+      ? leadCostWords({
+          title: record.title,
+          limit,
+          spent,
+          step,
+          next,
+          source,
+          hasPrograms: this.family(record.id).some(
+            (each) => each.shape?.program && !TaskService.isClosed(each),
+          ),
+        })
+      : lead
+        ? crewCostWords(plain, lead.title)
+        : plain;
     return {
       id: costCardId(record.id),
       taskId: record.id,
       author: "host",
       priority: HOST_CARD_PRIORITY,
-      title: costHoldTitle(record.title, limit),
+      title: words.title,
       meta: "",
       body: [
-        `<p>${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}</p>`,
-        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.</p>`,
+        `<p>${words.spent}</p>`,
+        `<p>${words.choices}</p>`,
         `<p class="inf-muted">The amount is an estimate at the models' listed prices, not your bill. Some models report their cost only when a turn ends, so a task can pass its limit by up to one turn.${unpriced > 0 ? ` ${unpriced === 1 ? "One response" : `${unpriced} responses`} could not be priced and ${unpriced === 1 ? "adds" : "add"} nothing here.` : ""}</p>`,
       ].join(""),
       // A reply goes to the first mate, which can set another amount or
@@ -267,6 +293,9 @@ export class CostLimits {
         decision: null,
       });
       if (!moved.ok) console.warn("[crew] a task at its cost limit stayed:", moved.text);
+      // A crewmate that waited at its own amount was stopped with its lead: that question is over.
+      if (isLead(record) && member.id !== taskId && facts.store.clearHold(member.id))
+        this.host.takeDown(costCardId(member.id), "obsolete");
     }
     void this.host.sweepGates(now);
   }

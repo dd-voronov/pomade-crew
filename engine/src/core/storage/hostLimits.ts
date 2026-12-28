@@ -2,8 +2,11 @@ import { AsyncResource } from "node:async_hooks";
 import type { CostLimit } from "@shared/costLimit";
 import type { SummaryPoint } from "@shared/summaryPoint";
 
-/** The app's own cost limit of a task, and where long conversations summarize. */
-export type AppLimits = { taskCost: CostLimit; summaryPoint: SummaryPoint };
+/**
+ * The app's own cost limit of a task, that of a team lead with its whole crew,
+ * and where long conversations summarize.
+ */
+export type AppLimits = { taskCost: CostLimit; leadCost: CostLimit; summaryPoint: SummaryPoint };
 
 /**
  * A host that keeps the app's limits itself, once for all the cores it runs

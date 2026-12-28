@@ -1,6 +1,6 @@
 // The Owner's limits in the workspace's `Apps/pomade-crew/settings.json`: read whenever they are asked for, so a change by a
 // page, a first mate or by hand holds from the next use, in every group's engine alike. The most crewmates at work is
-// given out in `crewPlaces.ts`; the engines read the other two themselves.
+// given out in `crewPlaces.ts`; the engines read the others themselves.
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
@@ -12,6 +12,7 @@ import { APP_SETTINGS, readAppSettings, writeAppSetting } from "./sessions.ts";
 const RULES: { readonly [K in keyof CrewLimits]: { is: (value: unknown) => boolean; what: string; meaning: string } } = {
   crewmates: { is: isCrewmates, what: "a whole number above 0", meaning: `at most ${LIMIT_DEFAULTS.crewmates} crewmates work at a time` },
   taskCostLimit: { is: isCostLimit, what: `an amount above 0 in whole cents, or "none"`, meaning: `a task asks at $${LIMIT_DEFAULTS.taskCostLimit}` },
+  leadCostLimit: { is: isCostLimit, what: `an amount above 0 in whole cents, or "none"`, meaning: `a team lead with its crew asks at $${LIMIT_DEFAULTS.leadCostLimit}` },
   summaryPoint: { is: isSummaryPoint, what: "one of the points the settings offer", meaning: "long conversations are summed up at Crew's own point" },
 };
 const KEYS = Object.keys(RULES) as (keyof CrewLimits)[];
@@ -42,18 +43,23 @@ export function limitSetting<K extends keyof CrewLimits>(workspace: string, key:
   };
 }
 
-const ofEngine = ({ taskCost, summaryPoint }: Partial<EngineAppLimitChoices>): Partial<CrewLimits> => ({
-  // The engine takes any amount; Crew keeps whole cents.
-  ...(taskCost ? { taskCostLimit: "none" in taskCost ? "none" : Math.max(0.01, Math.round(taskCost.usd * 100) / 100) } : {}),
+type Cost = EngineAppLimitChoices["taskCost"];
+const forEngines = (cost: number | "none"): Cost => (cost === "none" ? { none: true } : { usd: cost });
+/** The engine takes any amount; Crew keeps whole cents. */
+const kept = (cost: Cost): number | "none" => ("none" in cost ? "none" : Math.max(0.01, Math.round(cost.usd * 100) / 100));
+const ofEngine = ({ taskCost, leadCost, summaryPoint }: Partial<EngineAppLimitChoices>): Partial<CrewLimits> => ({
+  ...(taskCost ? { taskCostLimit: kept(taskCost) } : {}),
+  ...(leadCost ? { leadCostLimit: kept(leadCost) } : {}),
   ...(summaryPoint === undefined ? {} : { summaryPoint }),
 });
 
 export function limitSettings({ workspace, changed, say }: LimitSettingsOptions): LimitSettings {
   const crewmates = limitSetting(workspace, "crewmates", say);
   const taskCostLimit = limitSetting(workspace, "taskCostLimit", say);
+  const leadCostLimit = limitSetting(workspace, "leadCostLimit", say);
   const summaryPoint = limitSetting(workspace, "summaryPoint", say);
   const hearers = new Set<() => void>();
-  const read = (): CrewLimits => ({ crewmates: crewmates(), taskCostLimit: taskCostLimit(), summaryPoint: summaryPoint() });
+  const read = (): CrewLimits => ({ crewmates: crewmates(), taskCostLimit: taskCostLimit(), leadCostLimit: leadCostLimit(), summaryPoint: summaryPoint() });
   const save = (limits: Partial<CrewLimits>): void => {
     for (const key of KEYS) {
       const value = limits[key];
@@ -88,10 +94,7 @@ export function limitSettings({ workspace, changed, say }: LimitSettingsOptions)
     forEngine: (name) => {
       let end = (): void => {};
       return {
-        now() {
-          const cost = taskCostLimit();
-          return { taskCost: cost === "none" ? { none: true } : { usd: cost }, summaryPoint: summaryPoint() };
-        },
+        now: () => ({ taskCost: forEngines(taskCostLimit()), leadCost: forEngines(leadCostLimit()), summaryPoint: summaryPoint() }),
         save: (choices) => save(ofEngine(choices)),
         had(choices) {
           const file = readAppSettings(workspace);

@@ -1,7 +1,6 @@
 import {
   type AppCostLimitView,
   type CostLimit,
-  effectiveCostLimit,
   limitUsd,
   RECENT_COST_DAYS,
   type TaskCostView,
@@ -18,6 +17,7 @@ import { type UsageReportDestination, UsageReporter } from "../usageReport/usage
 import type { OtlpSignal } from "../usageReport/usageReportFormats";
 import { CostLimitStore } from "./costLimitStore";
 import type { AppDatabase } from "./db";
+import type { CostOwner } from "./taskChain";
 import type { TaskRecord } from "./taskRecords";
 import {
   FIRSTMATE_USAGE_TASK_ID,
@@ -29,8 +29,8 @@ import {
 import { nameUsageWrapped, usageWrapped } from "./usageWrapped";
 
 export type HomeUsageFacts = {
-  /** The app's own limit, from Settings → Intelligence. */
-  appLimit(): CostLimit;
+  /** The app's own limit, from Settings → Intelligence; a team lead's for `lead`. */
+  appLimit(owner?: CostOwner): CostLimit;
   /** A project's own limit, or null when it follows the app's. */
   projectLimit(repoId: string): CostLimit | null | undefined;
   isTask(taskId: string): boolean;
@@ -105,14 +105,13 @@ export function homeUsage(db: AppDatabase, facts: HomeUsageFacts): HomeUsage {
     usageReporter,
     usageStore,
     costLimitStore,
-    taskCostOf: (record) => ({
-      ...costLimitStore.familySpend(record.id),
-      ...effectiveCostLimit({
-        task: costLimitStore.taskLimit(record.id)?.limit,
+    taskCostOf: (record) => {
+      const { limit, source } = costLimitStore.followed(record.id, {
         project: record.repoId ? facts.projectLimit(record.repoId) : null,
-        app: facts.appLimit(),
-      }),
-    }),
+        app: (owner) => facts.appLimit(owner),
+      });
+      return { ...costLimitStore.familySpend(record.id), limit, source };
+    },
     appCostLimitView: async () => {
       const limit = facts.appLimit();
       const input = {

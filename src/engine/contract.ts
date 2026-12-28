@@ -112,7 +112,8 @@ export type EngineCrewPlaces = {
 export type EngineCostLimit = { usd: number } | { none: true };
 /** Where a long conversation is summed up, in tokens; `automatic` is the engine's own rule, `model` each model's own limit. */
 export type EngineSummaryPoint = "automatic" | "model" | 150_000 | 200_000 | 300_000 | 400_000 | 500_000;
-export type EngineAppLimitChoices = { taskCost: EngineCostLimit; summaryPoint: EngineSummaryPoint };
+/** `taskCost` is that of a crewmate's task, `leadCost` that of a team lead with everything under it. */
+export type EngineAppLimitChoices = { taskCost: EngineCostLimit; leadCost: EngineCostLimit; summaryPoint: EngineSummaryPoint };
 
 /** The Owner's limits, one choice for all groups. */
 export type EngineAppLimits = {

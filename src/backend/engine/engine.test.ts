@@ -109,10 +109,10 @@ describe("the engines of the groups", () => {
     const now = () => starts.map(({ limits }) => limits?.now());
     await engines.follow([QUIZ]);
     hear(0, "Quiz");
-    await limits.handlers[LIMIT_METHODS.set]?.({ taskCostLimit: 75, summaryPoint: 400_000 });
+    await limits.handlers[LIMIT_METHODS.set]?.({ taskCostLimit: 75, leadCostLimit: 300, summaryPoint: 400_000 });
     await engines.follow([QUIZ, SHOP]);
     hear(1, "Shop");
-    expect(now()).toEqual([QUIZ, SHOP].map(() => ({ taskCost: { usd: 75 }, summaryPoint: 400_000 })));
+    expect(now()).toEqual([QUIZ, SHOP].map(() => ({ taskCost: { usd: 75 }, leadCost: { usd: 300 }, summaryPoint: 400_000 })));
     starts[1]?.limits?.save({ taskCost: { none: true } });
     expect(now().map((each) => each?.taskCost)).toEqual([{ none: true }, { none: true }]);
     await engines.follow([SHOP]);

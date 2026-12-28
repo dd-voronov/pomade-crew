@@ -11,14 +11,16 @@ export const LIMITS_CHANGED = "limits.changed";
 export type CrewLimits = {
   /** The most crewmates at work at a time. */
   crewmates: number;
-  /** What a task may cost before it asks, in dollars. */
+  /** What a crewmate's task may cost before it asks, in dollars. */
   taskCostLimit: number | "none";
+  /** The same for a team lead, with everything under it. */
+  leadCostLimit: number | "none";
   /** Where a long conversation is summed up. */
   summaryPoint: EngineSummaryPoint;
 };
 export type LimitsAnswer = CrewLimits;
 
-export const LIMIT_DEFAULTS: CrewLimits = { crewmates: 4, taskCostLimit: 50, summaryPoint: "automatic" };
+export const LIMIT_DEFAULTS: CrewLimits = { crewmates: 4, taskCostLimit: 50, leadCostLimit: 50, summaryPoint: "automatic" };
 
 export const SUMMARY_POINTS: readonly EngineSummaryPoint[] = ["automatic", 150_000, 200_000, 300_000, 400_000, 500_000, "model"];
 

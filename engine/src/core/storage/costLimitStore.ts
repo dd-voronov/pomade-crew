@@ -1,7 +1,12 @@
-import { type CostLimit, costLimitSchema } from "@shared/costLimit";
+import {
+  type CostLimit,
+  type CostLimitSource,
+  costLimitSchema,
+  effectiveCostLimit,
+} from "@shared/costLimit";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
-import { STANDS_UNDER, taskAbove, tasksBelow } from "./taskChain";
+import { type CostOwner, costLine, STANDS_UNDER, taskAbove, tasksBelow } from "./taskChain";
 import { PRICED_RECORD } from "./usageDays";
 
 /** Where a limit below the app's own is set: on one task, or on one project. */
@@ -21,6 +26,25 @@ export type FamilySpend = {
   /** Records the ledger could not price: they add nothing, and the card says so. */
   unpriced: number;
 };
+
+/** What a task follows where neither it nor a task above it was answered for. */
+export type CostDefaults = {
+  project: CostLimit | null | undefined;
+  /** The app's own limit: of a team lead with its crew, or of any other task. */
+  app(owner: CostOwner): CostLimit;
+};
+
+/** The limit a task is held to, where it was set, and whose amount it is. */
+export type FollowedLimit = { limit: CostLimit; source: CostLimitSource; owner: CostOwner };
+
+/** The limit of a task whose line (`costLine`) ends with this owner and has this answer, if any. */
+export function followedLimit(
+  owner: CostOwner,
+  task: CostLimit | undefined,
+  { project, app }: CostDefaults,
+): FollowedLimit {
+  return { ...effectiveCostLimit({ task, project, app: app(owner) }), owner };
+}
 
 /** Of the task families that spent anything since a moment, how many reached a limit. */
 export type RecentFamilies = { asked: number; tasks: number };
@@ -49,15 +73,25 @@ export class CostLimitStore {
     }
   }
 
-  /** The nearest explicit answer on this task or above it, before project/app defaults. */
+  /**
+   * The nearest explicit answer on this task or above it, before project/app
+   * defaults; an answer for a team lead is no crewmate's of its (`costLine`).
+   */
   taskLimit(taskId: string): { limit: CostLimit; taskId: string } | undefined {
-    const seen = new Set<string>();
-    let id: string | null = taskId;
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      const limit = this.limitOf("task", id);
-      if (limit) return { limit, taskId: id };
-      id = this.above(id) ?? null;
+    return this.answerOf(costLine(this.db, taskId).ids);
+  }
+
+  /** The limit a task is held to; with `own` false, the one it would follow without its own answer. */
+  followed(taskId: string, defaults: CostDefaults, own = true): FollowedLimit {
+    const { ids, owner } = costLine(this.db, taskId);
+    const answer = this.answerOf(own ? ids : ids.slice(1))?.limit;
+    return followedLimit(owner, answer, defaults);
+  }
+
+  private answerOf(ids: readonly string[]): { limit: CostLimit; taskId: string } | undefined {
+    for (const taskId of ids) {
+      const limit = this.limitOf("task", taskId);
+      if (limit) return { limit, taskId };
     }
     return undefined;
   }

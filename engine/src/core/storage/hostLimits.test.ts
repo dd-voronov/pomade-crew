@@ -17,7 +17,9 @@ import { UsageStore } from "./usageStore";
 
 fakeCrewTimersEachTest();
 
-function keeping(start: AppLimits = { taskCost: { usd: 20 }, summaryPoint: 400_000 }) {
+function keeping(
+  start: AppLimits = { taskCost: { usd: 20 }, leadCost: { usd: 200 }, summaryPoint: 400_000 },
+) {
   let now = start;
   let hear = () => {};
   const had = vi.fn();
@@ -42,11 +44,17 @@ it("the settings read and save the limits at the host, and nothing here", () => 
   const settings = new SettingsStore(db, undefined, limits);
   expect(had).toHaveBeenCalledWith({});
   expect([settings.getTaskCostLimit(), settings.getSummaryPoint()]).toEqual([{ usd: 20 }, 400_000]);
+  expect(settings.getTaskCostLimit("lead")).toEqual({ usd: 200 });
   settings.setTaskCostLimit({ usd: 12.5 });
   settings.setSummaryPoint("model");
-  expect(limits.now()).toEqual({ taskCost: { usd: 12.5 }, summaryPoint: "model" });
+  expect(limits.now()).toEqual({
+    taskCost: { usd: 12.5 },
+    leadCost: { usd: 200 },
+    summaryPoint: "model",
+  });
   expect(() => settings.setTaskCostLimit({ none: true })).toThrow("Not here.");
   const own = new SettingsStore(db);
+  expect(own.getTaskCostLimit("lead")).toEqual(DEFAULT_COST_LIMIT);
   expect([own.getTaskCostLimit(), own.getSummaryPoint()]).toEqual([
     DEFAULT_COST_LIMIT,
     "automatic",
@@ -65,7 +73,11 @@ it("the host hears at the start what was kept here before", () => {
 
 async function waiting(limit: CostLimit) {
   const crewmate = fakeCrewmate({ model: { provider: "anthropic", id: "claude-opus-5-5" } });
-  const { limits } = keeping({ taskCost: limit, summaryPoint: "automatic" });
+  const { limits } = keeping({
+    taskCost: limit,
+    leadCost: { usd: 200 },
+    summaryPoint: "automatic",
+  });
   let usage: UsageStore | undefined;
   const h = setup(crewmate, {
     costLimits: (db) => {

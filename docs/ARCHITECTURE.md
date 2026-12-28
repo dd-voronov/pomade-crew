@@ -158,7 +158,7 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | no value, no file | decides once, before it writes anything in the workspace, and writes the value down: `"own"` where Crew was never used, which is when `Apps/pomade-crew/` is missing or empty, else `"terminals"`. An `"own"` that cannot be written down is not begun |
 | anything else: another value, a damaged file, a folder that cannot be read | as `"terminals"`, leaves the file as it is, and says why in its log |
 
-Three more keys are the Owner's limits ("The Owner's limits" below): `crewmates`, `taskCostLimit` and `summaryPoint`.
+Four more keys are the Owner's limits ("The Owner's limits" below): `crewmates`, `taskCostLimit`, `leadCostLimit` and `summaryPoint`.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
 without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
 `programsWithoutAsking` says whether programs of any size start by themselves ("Programs" below): `false` without it, and with a value or a file that
@@ -672,7 +672,13 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   |---|---|---|
   | `crewmates` | a whole number above 0; 4 | the next start. With a higher one, work that waits for a place starts at once |
   | `taskCostLimit` | dollars above 0 in whole cents, or `"none"`; 50 | the next answer of a model, so for tasks under way too. A task that already waits at its limit goes on, and its card goes, once the new limit is above what it has spent. A limit set for one task or project comes first |
+  | `leadCostLimit` | the same for a team lead, with everything under it; 50. The settings page has no row for it yet | as `taskCostLimit` |
   | `summaryPoint` | `"automatic"`, `150000`, `200000`, `300000`, `400000` (patch `H43`), `500000` or `"model"`; `"automatic"`, the engine's own rule of 300,000 tokens | the next time a session's `claude` starts; one that runs keeps the point it started with |
+
+  Under a team lead both amounts hold (patch `H124`). The lead's is for the lead and all the work under it: its crewmates, their reviews, and
+  programs with their parts. Past it all of them stop, on one card, which stands on the lead. Each crewmate has its own beneath, for its
+  task, its reviews and its programs; past that it stops alone, and its card says so. What the lead starts for its own work, a program or
+  a review, has no amount apart from the lead's. An answer on the lead's card changes the lead's limit and no crewmate's.
 
   A value that makes no sense, or a file that can't be read, counts as none, which the log says once. The settings (`limits.read`,
   `limits.set`) and a first mate's `app_change` write the same keys, and `limits.changed` tells the screens. What a group's engine

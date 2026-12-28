@@ -1,0 +1,741 @@
+diff --git a/src/core/orchestrator/costLimits.ts b/src/core/orchestrator/costLimits.ts
+index 80abe2824056af23a56c259290e3564a1024bafd..3f09fb65ea1aad8707128e296f81d35be8ccab2d 100644
+--- a/src/core/orchestrator/costLimits.ts
++++ b/src/core/orchestrator/costLimits.ts
+@@ -1,17 +1,18 @@
+ import { type Card, cardWord } from "@shared/cards";
+ import {
+   type CostLimit,
+-  type CostLimitSource,
+   costHoldTitle,
+-  effectiveCostLimit,
+   formatUsd,
+   limitUsd,
+   raisedLimit,
+ } from "@shared/costLimit";
+ import { overridePasses } from "@shared/holds";
+-import type { CostHold, CostLimitStore } from "../storage/costLimitStore";
++import type { CostHold, CostLimitStore, FollowedLimit } from "../storage/costLimitStore";
++import type { CostOwner } from "../storage/taskChain";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
++import { isLead, leadOf } from "./chain";
++import { type CostCardWords, crewCostWords, leadCostNote, leadCostWords } from "./costWords";
+ import type { InterruptSource, TaskRuntime } from "./crewRuntime";
+ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+ import { HOST_CARD_PRIORITY } from "./hostCards";
+@@ -22,8 +23,8 @@ export function costCardId(taskId: string): string {
+ 
+ export type CostLimitFacts = {
+   store: CostLimitStore;
+-  /** The app's own limit, from Settings → Intelligence. */
+-  appLimit(): CostLimit;
++  /** The app's own limit, from Settings → Intelligence; a team lead's for `lead`. */
++  appLimit(owner?: CostOwner): CostLimit;
+ };
+ 
+ /** The captain's answer on a hold's card. */
+@@ -54,7 +55,9 @@ export type CostLimitsHost = {
+  * its limit is held (the `cost-limit` soft hold). Its crewmates stop at a
+  * safe point, nothing new starts on its family's lanes, and one host card
+  * asks the captain: Allow more, No limit for this task, or Stop here. The
+- * captain's words, declared as an override, pass it too.
++ * captain's words, declared as an override, pass it too. A team lead has an
++ * amount for itself and its whole crew, and each of its crewmates its own
++ * beneath that one (`costLine`).
+  */
+ export class CostLimits {
+   constructor(
+@@ -64,14 +67,21 @@ export class CostLimits {
+     private readonly host: CostLimitsHost,
+   ) {}
+ 
+-  limitFor(record: TaskRecord): { limit: CostLimit; source: CostLimitSource } | undefined {
++  limitFor(record: TaskRecord): Omit<FollowedLimit, "owner"> | undefined {
++    const followed = this.followed(record);
++    return followed && { limit: followed.limit, source: followed.source };
++  }
++
++  private followed(record: TaskRecord, own = true): FollowedLimit | undefined {
+     const facts = this.options.costLimits;
+-    if (!facts) return undefined;
+-    return effectiveCostLimit({
+-      task: facts.store.taskLimit(record.id)?.limit,
+-      project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
+-      app: facts.appLimit(),
+-    });
++    return facts?.store.followed(
++      record.id,
++      {
++        project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
++        app: (owner) => facts.appLimit(owner),
++      },
++      own,
++    );
+   }
+ 
+   /**
+@@ -124,7 +134,9 @@ export class CostLimits {
+     store.placeHold({ taskId: record.id, limitUsd: limit, spentUsd: spent, at: now });
+     this.options.tasks.note(
+       record.id,
+-      `passed its ${formatUsd(limit)} cost limit at about ${formatUsd(spent)}: its crew stopped at a safe point and waits for your answer`,
++      isLead(record)
++        ? leadCostNote(limit, spent)
++        : `passed its ${formatUsd(limit)} cost limit at about ${formatUsd(spent)}: its crew stopped at a safe point and waits for your answer`,
+       { news: true, feed: true, data: { costHold: { limitUsd: limit, spentUsd: spent } } },
+     );
+     this.stopFamily(record.id);
+@@ -140,15 +152,8 @@ export class CostLimits {
+ 
+   /** The step Allow more raises a limit by: the limit the task would follow without its own. */
+   private step(record: TaskRecord, limit: number): number {
+-    const facts = this.options.costLimits;
+-    if (!facts) return limit;
+-    const above = facts.store.above(record.id);
+-    const inherited = effectiveCostLimit({
+-      task: above ? facts.store.taskLimit(above)?.limit : null,
+-      project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
+-      app: facts.appLimit(),
+-    }).limit;
+-    return limitUsd(inherited) ?? limit;
++    const inherited = this.followed(record, false);
++    return (inherited && limitUsd(inherited.limit)) ?? limit;
+   }
+ 
+   private card(
+@@ -185,16 +190,37 @@ export class CostLimits {
+     const stopped = record.assignee
+       ? "Its crewmate stopped at a safe point: the step it was running finished, and nothing new starts until you answer."
+       : "Work under this task stops at a safe point, and nothing new starts until you answer.";
++    const plain: CostCardWords = {
++      title: costHoldTitle(record.title, limit),
++      spent: `${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}`,
++      choices: `Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.`,
++    };
++    const lead = leadOf(this.options.tasks, record.id);
++    const words = isLead(record)
++      ? leadCostWords({
++          title: record.title,
++          limit,
++          spent,
++          step,
++          next,
++          source,
++          hasPrograms: this.family(record.id).some(
++            (each) => each.shape?.program && !TaskService.isClosed(each),
++          ),
++        })
++      : lead
++        ? crewCostWords(plain, lead.title)
++        : plain;
+     return {
+       id: costCardId(record.id),
+       taskId: record.id,
+       author: "host",
+       priority: HOST_CARD_PRIORITY,
+-      title: costHoldTitle(record.title, limit),
++      title: words.title,
+       meta: "",
+       body: [
+-        `<p>${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}</p>`,
+-        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.</p>`,
++        `<p>${words.spent}</p>`,
++        `<p>${words.choices}</p>`,
+         `<p class="inf-muted">The amount is an estimate at the models' listed prices, not your bill. Some models report their cost only when a turn ends, so a task can pass its limit by up to one turn.${unpriced > 0 ? ` ${unpriced === 1 ? "One response" : `${unpriced} responses`} could not be priced and ${unpriced === 1 ? "adds" : "add"} nothing here.` : ""}</p>`,
+       ].join(""),
+       // A reply goes to the first mate, which can set another amount or
+@@ -267,6 +293,9 @@ export class CostLimits {
+         decision: null,
+       });
+       if (!moved.ok) console.warn("[crew] a task at its cost limit stayed:", moved.text);
++      // A crewmate that waited at its own amount was stopped with its lead: that question is over.
++      if (isLead(record) && member.id !== taskId && facts.store.clearHold(member.id))
++        this.host.takeDown(costCardId(member.id), "obsolete");
+     }
+     void this.host.sweepGates(now);
+   }
+diff --git a/src/core/orchestrator/costWords.ts b/src/core/orchestrator/costWords.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bba425715322774e3823b68a86ab61125a99c75
+--- /dev/null
++++ b/src/core/orchestrator/costWords.ts
+@@ -0,0 +1,45 @@
++import { escapeHtml } from "@shared/cardBodyMarkup";
++import { type CostLimitSource, formatUsd } from "@shared/costLimit";
++
++/** What a cost limit's card says of whose limit was passed, and what each answer does. */
++export type CostCardWords = { title: string; spent: string; choices: string };
++
++type Passed = {
++  title: string;
++  limit: number;
++  spent: number;
++  /** What Allow more adds, and where the limit stands then. */
++  step: number;
++  next: number;
++  source: CostLimitSource;
++  /** Whether programs of its own or its crew's are still open. */
++  hasPrograms: boolean;
++};
++
++const SET_AT: Readonly<Record<CostLimitSource, string>> = {
++  task: "the limit set for it",
++  project: "the limit set for its project",
++  app: "the app's own limit for a team lead",
++};
++
++/** A team lead's limit, which is its whole crew's. */
++export function leadCostWords({ title, limit, spent, step, next, source, hasPrograms }: Passed): CostCardWords {
++  return {
++    title: `${title}: the team lead and its crew passed their ${formatUsd(limit)} limit`,
++    spent: `This team lead and its crew have spent about ${formatUsd(spent)} together, past ${SET_AT[source]}, ${formatUsd(limit)}. The limit covers the lead and all the work under it: its crewmates, their reviews, and programs with their parts. All of them stopped at a safe point: the steps they were running finished, and nothing new starts until you answer.`,
++    choices: `Allow ${formatUsd(step)} more lets them all go on until ${formatUsd(next)}. No limit for this task lifts the limit they share; each crewmate still asks at a limit of its own. Stop here moves the lead and its crew to the backlog with their work kept${hasPrograms ? " and ends their programs, whose parts' work is kept too" : ""}. To set another amount, reply here.`,
++  };
++}
++
++/** The limit of one crewmate of a team lead: `plain`, and that it is this one's alone. */
++export function crewCostWords(plain: CostCardWords, lead: string): CostCardWords {
++  return {
++    ...plain,
++    spent: `${plain.spent} The limit is this crewmate's own: it covers this task and the work under it. Its team lead, "${escapeHtml(lead)}", and the rest of the crew go on.`,
++    choices: `${plain.choices} What it spends counts to its team lead's limit too, which can stop it again.`,
++  };
++}
++
++/** What a team lead's history says of it. */
++export const leadCostNote = (limit: number, spent: number): string =>
++  `passed the ${formatUsd(limit)} cost limit of the team lead with its crew at about ${formatUsd(spent)}: all of them stopped at a safe point and wait for your answer`;
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index bf8c73bdd5d2e4b0790ffb9e342de1ba5110cec1..1ef83dc2c0bd8cc6db1ad926235066306468cdb4 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -467,7 +467,7 @@ export function startHomeCrew({
+     },
+     costLimits: {
+       store: costLimitStore,
+-      appLimit: () => settings.getTaskCostLimit(),
++      appLimit: (owner) => settings.getTaskCostLimit(owner),
+     },
+     recordUsage,
+     latestUsage: (taskId) => usageStore.latestForTask(taskId),
+diff --git a/src/core/orchestrator/leadCosts.test.ts b/src/core/orchestrator/leadCosts.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8587d6a6343b3b7c6a87f8120169fe35b5cad2a0
+--- /dev/null
++++ b/src/core/orchestrator/leadCosts.test.ts
+@@ -0,0 +1,207 @@
++/**
++ * The two amounts of the cost limit (`costLine`): a team lead's, for itself
++ * and everything under it, and beneath it each crewmate's own. Each case
++ * drives a real CrewSupervisor over a real usage ledger.
++ */
++import { type CostLimit, DEFAULT_COST_LIMIT } from "@shared/costLimit";
++import { expect, it } from "vitest";
++import {
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { CostLimitStore } from "../storage/costLimitStore";
++import { UsageStore } from "../storage/usageStore";
++import { seedTask } from "../tasks/seedTask";
++import { costCardId } from "./costLimits";
++
++fakeCrewTimersEachTest();
++
++const PRICED = { model: { provider: "anthropic", id: "claude-opus-5-5" } } as const;
++
++/** A lead with two crewmates at work, and an ordinary crewmate's task beside them. */
++async function crewed(task: CostLimit = DEFAULT_COST_LIMIT, lead: CostLimit = DEFAULT_COST_LIMIT) {
++  const amounts = { task, lead };
++  const sessions = [1, 2, 3, 4].map(() => fakeCrewmate(PRICED)) as [
++    FakeCrewmate,
++    FakeCrewmate,
++    FakeCrewmate,
++    FakeCrewmate,
++  ];
++  let usage: UsageStore | undefined;
++  let store: CostLimitStore | undefined;
++  const h = setup(sessions[0], {
++    crewmates: sessions.slice(1),
++    costLimits: (db) => {
++      usage = new UsageStore(db);
++      store = new CostLimitStore(db);
++      return { store, appLimit: (owner = "task") => amounts[owner] };
++    },
++    recordUsage: (input) => usage?.record({ ...input, at: Date.now() }),
++  });
++  const file = async (title: string, more: object = {}): Promise<string> => {
++    const { taskId } = await h.supervisor.intake.commission({ title, intent: intentOf(title), ...more });
++    await tick();
++    return taskId;
++  };
++  const leadId = await file("Move the fees", { shape: { role: "lead" } });
++  const fees = await file("Read the fees", { parent: leadId, shape: { kind: "research" } });
++  const taxes = await file("Read the taxes", { parent: leadId, shape: { kind: "research" } });
++  const alone = await file("Fix the header");
++  const ids = [leadId, fees, taxes, alone];
++  const spend = async (id: string, cost: number): Promise<void> => {
++    sessions[ids.indexOf(id)]?.emit({
++      type: "tool_end",
++      taskId: id,
++      callId: `call-${id}-${cost}`,
++      toolName: "bash",
++      usage: { input: 9_000, output: 300, cost },
++    } as Parameters<FakeCrewmate["emit"]>[0]);
++    await tick();
++  };
++  const endTurn = async (id: string): Promise<void> => {
++    const session = sessions[ids.indexOf(id)];
++    session?.emit({ type: "turn_end", taskId: id });
++    session?.finishPrompt();
++    await tick();
++  };
++  const { costLimits } = h.supervisor;
++  return {
++    ...h,
++    store: store as CostLimitStore,
++    amounts,
++    leadId,
++    fees,
++    taxes,
++    alone,
++    spend,
++    endTurn,
++    held: (id: string) => costLimits.heldBy(id)?.taskId,
++    card: (id: string) => h.supervisor.cards.snapshot().find((each) => each.id === costCardId(id)),
++    press: async (id: string, action: string) => {
++      h.supervisor.cardActions.act(costCardId(id), action);
++      await tick();
++    },
++    limit: (id: string) => {
++      const record = h.tasks.get(id);
++      return record && costLimits.limitFor(record);
++    },
++  };
++}
++
++it("a lead and its crew share the lead's amount: past it all of them stop, on one card that says so", async () => {
++  const h = await crewed();
++  await h.spend(h.leadId, 20);
++  await h.spend(h.fees, 20);
++  expect(h.held(h.fees)).toBeUndefined();
++  await h.spend(h.taxes, 15);
++  for (const id of [h.leadId, h.fees, h.taxes]) expect(h.held(id)).toBe(h.leadId);
++  expect(h.held(h.alone)).toBeUndefined();
++  expect([h.card(h.fees), h.card(h.taxes)]).toEqual([undefined, undefined]);
++  const card = h.card(h.leadId);
++  expect(card?.title).toBe("Move the fees: the team lead and its crew passed their $50 limit");
++  expect(card?.body).toContain("This team lead and its crew have spent about $55 together, past the app's own limit for a team lead, $50.");
++  expect(card?.body).toContain("covers the lead and all the work under it: its crewmates, their reviews, and programs with their parts");
++  expect(card?.body).toContain("Allow $50 more lets them all go on until $100.");
++  expect(card?.body).not.toContain("ends their programs");
++  await h.press(h.leadId, "allow-more");
++  expect(h.limit(h.leadId)).toMatchObject({ limit: { usd: 100 }, source: "task" });
++  for (const id of [h.leadId, h.fees, h.taxes]) expect(h.held(id)).toBeUndefined();
++  await h.supervisor.disposeAll();
++});
++
++it("a crewmate over its own amount stops alone, and no answer for the lead is one for it", async () => {
++  const h = await crewed({ usd: 10 }, { usd: 100 });
++  h.supervisor.costLimits.setTaskLimit(h.leadId, { none: true });
++  expect(h.limit(h.fees)).toEqual({ limit: { usd: 10 }, source: "app" });
++  await h.spend(h.leadId, 30);
++  await h.spend(h.fees, 11);
++  expect([h.leadId, h.fees, h.taxes].map(h.held)).toEqual([undefined, h.fees, undefined]);
++  const card = h.card(h.fees);
++  expect(card?.title).toBe("Read the fees passed its $10 limit");
++  expect(card?.body).toContain("This task has spent about $11, past the app's own limit, $10.");
++  expect(card?.body).toContain('this crewmate\'s own: it covers this task and the work under it. Its team lead, "Move the fees", and the rest of the crew go on.');
++  await h.press(h.fees, "allow-more");
++  expect(h.limit(h.fees)).toMatchObject({ limit: { usd: 20 }, source: "task" });
++  expect(h.held(h.fees)).toBeUndefined();
++  await h.supervisor.disposeAll();
++});
++
++it("a crewmate held at its own amount waits for the captain, so its lead is not nudged about it", async () => {
++  const underway = (h: Awaited<ReturnType<typeof crewed>>) =>
++    h.supervisor.waits.witnesses(h.leadId, Date.now()).waitsOnUnderway;
++  const idle = await crewed();
++  await idle.endTurn(idle.taxes);
++  await idle.endTurn(idle.fees);
++  expect(underway(idle)).toBe(false);
++  await idle.supervisor.disposeAll();
++  const h = await crewed({ usd: 10 }, { usd: 100 });
++  await h.endTurn(h.taxes);
++  await h.spend(h.fees, 11);
++  await h.endTurn(h.fees);
++  expect(h.tasks.get(h.fees)?.activity).toBe("idle");
++  expect(h.held(h.fees)).toBe(h.fees);
++  expect(underway(h)).toBe(true);
++  await h.supervisor.disposeAll();
++});
++
++it("Stop here on the lead's card stops its crew too, and takes a crewmate's own question down", async () => {
++  const h = await crewed({ usd: 10 }, { usd: 20 });
++  await h.spend(h.fees, 11);
++  expect(h.card(h.fees)).toBeDefined();
++  await h.spend(h.taxes, 9);
++  expect(h.held(h.leadId)).toBe(h.leadId);
++  await h.press(h.leadId, "stop-here");
++  for (const id of [h.leadId, h.fees, h.taxes]) {
++    expect(h.tasks.get(id)?.backlogSince).toBeTypeOf("number");
++    expect(h.held(id)).toBeUndefined();
++    expect(h.card(id)).toBeUndefined();
++  }
++  expect(h.tasks.get(h.alone)?.backlogSince).toBeNull();
++  await h.supervisor.disposeAll();
++});
++
++it("another amount counts at once for the work under way, each for those it is for", async () => {
++  const h = await crewed({ usd: 40 }, { usd: 60 });
++  await h.spend(h.fees, 30);
++  await h.spend(h.taxes, 31);
++  expect(h.held(h.taxes)).toBe(h.leadId);
++  h.amounts.task = { usd: 200 };
++  h.supervisor.costLimits.appLimitChanged();
++  expect(h.held(h.taxes)).toBe(h.leadId);
++  h.amounts.lead = { usd: 100 };
++  h.supervisor.costLimits.appLimitChanged();
++  expect(h.held(h.taxes)).toBeUndefined();
++  expect(h.card(h.leadId)).toBeUndefined();
++  h.amounts.lead = { usd: 62 };
++  await h.spend(h.alone, 70);
++  expect(h.held(h.alone)).toBeUndefined();
++  await h.spend(h.fees, 1);
++  expect(h.held(h.fees)).toBe(h.leadId);
++  await h.supervisor.disposeAll();
++});
++
++it("what a lead starts for its own work has the lead's amount, and what its crewmate starts the crewmate's", async () => {
++  const h = await crewed({ usd: 10 }, { usd: 100 });
++  const program = (id: string, starter: string): void => {
++    seedTask(h.tasks, { id, title: id, status: "queued", shape: { kind: "research", kind_source: "none", program: { script: "return 1;", bound: 2 } } });
++    h.tasks.graph.link(id, starter, "discovered-from", "crewmate");
++    seedTask(h.tasks, { id: `${id}-part`, title: id, status: "queued", parentId: id, shape: { kind: "research", kind_source: "none", program_part: { call: 0, hash: "h", label: "one" } } });
++  };
++  program("of-lead", h.leadId);
++  program("of-crewmate", h.fees);
++  seedTask(h.tasks, { id: "review", title: "review", status: "queued", parentId: h.leadId, shape: { kind: "review", kind_source: "host:review" } });
++  for (const id of [h.leadId, "of-lead", "of-lead-part", "review"])
++    expect(h.limit(id)).toEqual({ limit: { usd: 100 }, source: "app" });
++  for (const id of [h.fees, "of-crewmate", "of-crewmate-part", h.alone])
++    expect(h.limit(id)).toEqual({ limit: { usd: 10 }, source: "app" });
++  h.store.setLimit("task", h.leadId, { usd: 300 }, 1);
++  expect(h.limit("of-lead-part")).toMatchObject({ limit: { usd: 300 }, source: "task" });
++  expect(h.limit("of-crewmate-part")).toMatchObject({ limit: { usd: 10 }, source: "app" });
++  h.store.setLimit("task", h.fees, { usd: 25 }, 1);
++  expect(h.limit("of-crewmate-part")).toMatchObject({ limit: { usd: 25 }, source: "task" });
++  await h.supervisor.disposeAll();
++});
+diff --git a/src/core/services.ts b/src/core/services.ts
+index dfcb79921d835332af4a01af78c77a51a056da96..126a7245005a109f9e7cbf595b7428b7db5ccd73 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -666,7 +666,7 @@ export async function createServices(
+   });
+   const { usageRoutes, usageStore, costLimitStore, appCostLimitView, recordUsage, ...usage } =
+     org.usage(db, crewmateTranscript, eventSeam, {
+-      appLimit: () => settings.getTaskCostLimit(),
++      appLimit: (owner) => settings.getTaskCostLimit(owner),
+       projectLimit: (repoId) => repos.get(repoId)?.costLimit,
+       records: recordReader,
+     });
+diff --git a/src/core/storage/costLimitStore.ts b/src/core/storage/costLimitStore.ts
+index fa1d3898f9d7e44679b971f04214d17f1364fc8c..516e3b8dc50700e22e09f918a08e630c44ae65fd 100644
+--- a/src/core/storage/costLimitStore.ts
++++ b/src/core/storage/costLimitStore.ts
+@@ -1,7 +1,12 @@
+-import { type CostLimit, costLimitSchema } from "@shared/costLimit";
++import {
++  type CostLimit,
++  type CostLimitSource,
++  costLimitSchema,
++  effectiveCostLimit,
++} from "@shared/costLimit";
+ import type { AppDatabase } from "./db";
+ import { prepared } from "./statements";
+-import { STANDS_UNDER, taskAbove, tasksBelow } from "./taskChain";
++import { type CostOwner, costLine, STANDS_UNDER, taskAbove, tasksBelow } from "./taskChain";
+ import { PRICED_RECORD } from "./usageDays";
+ 
+ /** Where a limit below the app's own is set: on one task, or on one project. */
+@@ -22,6 +27,25 @@ export type FamilySpend = {
+   unpriced: number;
+ };
+ 
++/** What a task follows where neither it nor a task above it was answered for. */
++export type CostDefaults = {
++  project: CostLimit | null | undefined;
++  /** The app's own limit: of a team lead with its crew, or of any other task. */
++  app(owner: CostOwner): CostLimit;
++};
++
++/** The limit a task is held to, where it was set, and whose amount it is. */
++export type FollowedLimit = { limit: CostLimit; source: CostLimitSource; owner: CostOwner };
++
++/** The limit of a task whose line (`costLine`) ends with this owner and has this answer, if any. */
++export function followedLimit(
++  owner: CostOwner,
++  task: CostLimit | undefined,
++  { project, app }: CostDefaults,
++): FollowedLimit {
++  return { ...effectiveCostLimit({ task, project, app: app(owner) }), owner };
++}
++
+ /** Of the task families that spent anything since a moment, how many reached a limit. */
+ export type RecentFamilies = { asked: number; tasks: number };
+ 
+@@ -49,15 +73,25 @@ export class CostLimitStore {
+     }
+   }
+ 
+-  /** The nearest explicit answer on this task or above it, before project/app defaults. */
++  /**
++   * The nearest explicit answer on this task or above it, before project/app
++   * defaults; an answer for a team lead is no crewmate's of its (`costLine`).
++   */
+   taskLimit(taskId: string): { limit: CostLimit; taskId: string } | undefined {
+-    const seen = new Set<string>();
+-    let id: string | null = taskId;
+-    while (id && !seen.has(id)) {
+-      seen.add(id);
+-      const limit = this.limitOf("task", id);
+-      if (limit) return { limit, taskId: id };
+-      id = this.above(id) ?? null;
++    return this.answerOf(costLine(this.db, taskId).ids);
++  }
++
++  /** The limit a task is held to; with `own` false, the one it would follow without its own answer. */
++  followed(taskId: string, defaults: CostDefaults, own = true): FollowedLimit {
++    const { ids, owner } = costLine(this.db, taskId);
++    const answer = this.answerOf(own ? ids : ids.slice(1))?.limit;
++    return followedLimit(owner, answer, defaults);
++  }
++
++  private answerOf(ids: readonly string[]): { limit: CostLimit; taskId: string } | undefined {
++    for (const taskId of ids) {
++      const limit = this.limitOf("task", taskId);
++      if (limit) return { limit, taskId };
+     }
+     return undefined;
+   }
+diff --git a/src/core/storage/homeUsage.ts b/src/core/storage/homeUsage.ts
+index 18a03cc7a7d951e002973aeeb3ce2a01d4631884..ddef9797f9f5624bf8d070a8f124c083fb004393 100644
+--- a/src/core/storage/homeUsage.ts
++++ b/src/core/storage/homeUsage.ts
+@@ -1,7 +1,6 @@
+ import {
+   type AppCostLimitView,
+   type CostLimit,
+-  effectiveCostLimit,
+   limitUsd,
+   RECENT_COST_DAYS,
+   type TaskCostView,
+@@ -18,6 +17,7 @@ import { type UsageReportDestination, UsageReporter } from "../usageReport/usage
+ import type { OtlpSignal } from "../usageReport/usageReportFormats";
+ import { CostLimitStore } from "./costLimitStore";
+ import type { AppDatabase } from "./db";
++import type { CostOwner } from "./taskChain";
+ import type { TaskRecord } from "./taskRecords";
+ import {
+   FIRSTMATE_USAGE_TASK_ID,
+@@ -29,8 +29,8 @@ import {
+ import { nameUsageWrapped, usageWrapped } from "./usageWrapped";
+ 
+ export type HomeUsageFacts = {
+-  /** The app's own limit, from Settings → Intelligence. */
+-  appLimit(): CostLimit;
++  /** The app's own limit, from Settings → Intelligence; a team lead's for `lead`. */
++  appLimit(owner?: CostOwner): CostLimit;
+   /** A project's own limit, or null when it follows the app's. */
+   projectLimit(repoId: string): CostLimit | null | undefined;
+   isTask(taskId: string): boolean;
+@@ -105,14 +105,13 @@ export function homeUsage(db: AppDatabase, facts: HomeUsageFacts): HomeUsage {
+     usageReporter,
+     usageStore,
+     costLimitStore,
+-    taskCostOf: (record) => ({
+-      ...costLimitStore.familySpend(record.id),
+-      ...effectiveCostLimit({
+-        task: costLimitStore.taskLimit(record.id)?.limit,
++    taskCostOf: (record) => {
++      const { limit, source } = costLimitStore.followed(record.id, {
+         project: record.repoId ? facts.projectLimit(record.repoId) : null,
+-        app: facts.appLimit(),
+-      }),
+-    }),
++        app: (owner) => facts.appLimit(owner),
++      });
++      return { ...costLimitStore.familySpend(record.id), limit, source };
++    },
+     appCostLimitView: async () => {
+       const limit = facts.appLimit();
+       const input = {
+diff --git a/src/core/storage/hostLimits.test.ts b/src/core/storage/hostLimits.test.ts
+index 78a6ae1c3a817200d8c5e9c8b0673646bbde9356..de709a2d7adaf190f39a2a1c74b163b19ff9c18e 100644
+--- a/src/core/storage/hostLimits.test.ts
++++ b/src/core/storage/hostLimits.test.ts
+@@ -17,7 +17,9 @@ import { UsageStore } from "./usageStore";
+ 
+ fakeCrewTimersEachTest();
+ 
+-function keeping(start: AppLimits = { taskCost: { usd: 20 }, summaryPoint: 400_000 }) {
++function keeping(
++  start: AppLimits = { taskCost: { usd: 20 }, leadCost: { usd: 200 }, summaryPoint: 400_000 },
++) {
+   let now = start;
+   let hear = () => {};
+   const had = vi.fn();
+@@ -42,11 +44,17 @@ it("the settings read and save the limits at the host, and nothing here", () =>
+   const settings = new SettingsStore(db, undefined, limits);
+   expect(had).toHaveBeenCalledWith({});
+   expect([settings.getTaskCostLimit(), settings.getSummaryPoint()]).toEqual([{ usd: 20 }, 400_000]);
++  expect(settings.getTaskCostLimit("lead")).toEqual({ usd: 200 });
+   settings.setTaskCostLimit({ usd: 12.5 });
+   settings.setSummaryPoint("model");
+-  expect(limits.now()).toEqual({ taskCost: { usd: 12.5 }, summaryPoint: "model" });
++  expect(limits.now()).toEqual({
++    taskCost: { usd: 12.5 },
++    leadCost: { usd: 200 },
++    summaryPoint: "model",
++  });
+   expect(() => settings.setTaskCostLimit({ none: true })).toThrow("Not here.");
+   const own = new SettingsStore(db);
++  expect(own.getTaskCostLimit("lead")).toEqual(DEFAULT_COST_LIMIT);
+   expect([own.getTaskCostLimit(), own.getSummaryPoint()]).toEqual([
+     DEFAULT_COST_LIMIT,
+     "automatic",
+@@ -65,7 +73,11 @@ it("the host hears at the start what was kept here before", () => {
+ 
+ async function waiting(limit: CostLimit) {
+   const crewmate = fakeCrewmate({ model: { provider: "anthropic", id: "claude-opus-5-5" } });
+-  const { limits } = keeping({ taskCost: limit, summaryPoint: "automatic" });
++  const { limits } = keeping({
++    taskCost: limit,
++    leadCost: { usd: 200 },
++    summaryPoint: "automatic",
++  });
+   let usage: UsageStore | undefined;
+   const h = setup(crewmate, {
+     costLimits: (db) => {
+diff --git a/src/core/storage/hostLimits.ts b/src/core/storage/hostLimits.ts
+index 9250fab87c22f30aeabbd8bc1478bf916cc8a211..efdc7056b7f18922d96bd96794647edabbd39c1c 100644
+--- a/src/core/storage/hostLimits.ts
++++ b/src/core/storage/hostLimits.ts
+@@ -2,8 +2,11 @@ import { AsyncResource } from "node:async_hooks";
+ import type { CostLimit } from "@shared/costLimit";
+ import type { SummaryPoint } from "@shared/summaryPoint";
+ 
+-/** The app's own cost limit of a task, and where long conversations summarize. */
+-export type AppLimits = { taskCost: CostLimit; summaryPoint: SummaryPoint };
++/**
++ * The app's own cost limit of a task, that of a team lead with its whole crew,
++ * and where long conversations summarize.
++ */
++export type AppLimits = { taskCost: CostLimit; leadCost: CostLimit; summaryPoint: SummaryPoint };
+ 
+ /**
+  * A host that keeps the app's limits itself, once for all the cores it runs
+diff --git a/src/core/storage/settingsStore.ts b/src/core/storage/settingsStore.ts
+index 301bbef1b15a626ae22571e5521921c3cd4ed3a7..e43b1468e3d4b15409be202e599b892ec59b738e 100644
+--- a/src/core/storage/settingsStore.ts
++++ b/src/core/storage/settingsStore.ts
+@@ -116,6 +116,7 @@ import { type AnswerLine, answerLineSchema } from "../orchestrator/answerLine";
+ import { type SeatDigestEntry, seatDigestEntrySchema } from "../orchestrator/seatDigest";
+ import type { AppDatabase } from "./db";
+ import { prepared } from "./statements";
++import type { CostOwner } from "./taskChain";
+ 
+ const personalSeenSchema = z.object({ version: z.string(), since: z.number() });
+ 
+@@ -1331,10 +1332,11 @@ export class SettingsStore {
+   /**
+    * The app's own cost limit (docs/usage.md, "The cost limit"): the limit a
+    * task follows when neither it nor its project sets one, $50 until the
+-   * captain changes it.
++   * captain changes it. A team lead with its crew has one of its own where
++   * the host keeps the limits.
+    */
+-  getTaskCostLimit(): CostLimit {
+-    if (this.limits) return this.limits.now().taskCost;
++  getTaskCostLimit(owner: CostOwner = "task"): CostLimit {
++    if (this.limits) return this.limits.now()[owner === "lead" ? "leadCost" : "taskCost"];
+     const parsed = costLimitSchema.safeParse(this.get("task-cost-limit"));
+     return parsed.success ? parsed.data : DEFAULT_COST_LIMIT;
+   }
+diff --git a/src/core/storage/taskChain.ts b/src/core/storage/taskChain.ts
+index dcdc26224e84938a78fc152c435049134f494b4e..95de3e962c28b8fbacf7f5910840eefece14be7d 100644
+--- a/src/core/storage/taskChain.ts
++++ b/src/core/storage/taskChain.ts
+@@ -23,6 +23,66 @@ export function taskAbove(db: AppDatabase, taskId: string): string | undefined {
+   return row?.above ?? undefined;
+ }
+ 
++/** Whose amount a task's cost is held to: a team lead's, for it and its whole crew, or one crewmate's task. */
++export type CostOwner = "lead" | "task";
++
++/** The tasks whose cost answers one follows, nearest first, and whose amount it has without any. */
++export type CostLine = { ids: string[]; owner: CostOwner };
++
++/** What a cost's owner is read from: the task above, whether this one leads a crew, and what else it is. */
++export type CostStanding = {
++  above: string | null;
++  lead: number;
++  /** For its superior's own work alone: a program, a part of one, or a review by the host. */
++  helps: "program" | "part" | "review" | null;
++};
++
++/** `CostStanding`, as columns of a query that reads the task as `t`. */
++// i18n-exempt: SQL, never shown to a person
++export const COST_STANDING = `${STANDS_UNDER} AS above,
++  EXISTS (SELECT 1 FROM task_contracts WHERE task_id = t.id
++    AND json_extract(value_json, '$.role') = 'lead') AS lead,
++  COALESCE(
++    (SELECT CASE 'object' WHEN json_type(value_json, '$.program') THEN 'program'
++       WHEN json_type(value_json, '$.program_part') THEN 'part' END
++     FROM task_programs WHERE task_id = t.id),
++    (SELECT 'review' FROM task_routing_requests WHERE task_id = t.id
++       AND json_extract(value_json, '$.kind_source') LIKE 'host:%')) AS helps`;
++
++/**
++ * A team lead's amount is that of its crew as a whole, so the line of a
++ * crewmate's task ends below its lead. What a lead starts for its own work,
++ * a program with its parts or a review, has no amount apart from the lead's.
++ */
++export function costLineBy(
++  standing: (id: string) => CostStanding | undefined,
++  taskId: string,
++): CostLine {
++  const ids: string[] = [];
++  let owner: CostOwner = "task";
++  let isOwnWork = true;
++  for (let id: string | null = taskId; id && !ids.includes(id); ) {
++    const at = standing(id);
++    if (at?.lead && !isOwnWork) break;
++    if (at?.lead) owner = "lead";
++    ids.push(id);
++    if (!at?.helps && owner === "task") isOwnWork = false;
++    id = at?.above ?? null;
++  }
++  return { ids, owner };
++}
++
++/** The line of one task, read from its record. */
++export function costLine(db: AppDatabase, taskId: string): CostLine {
++  return costLineBy(
++    (id) =>
++      prepared(db, `SELECT ${COST_STANDING} FROM tasks t WHERE t.id = ?`).get(id) as
++        | CostStanding
++        | undefined,
++    taskId,
++  );
++}
++
+ /** The tasks that stand under this one directly: its parts and the programs it started. */
+ export function tasksBelow(db: AppDatabase, taskId: string): string[] {
+   const rows = prepared(

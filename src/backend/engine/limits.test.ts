@@ -28,17 +28,18 @@ const made = () => {
 describe("the limits in the settings file", () => {
   it("are Crew's own without one, and are read anew each time", async () => {
     const { read, call } = made();
-    expect(read()).toEqual({ crewmates: 4, taskCostLimit: 50, summaryPoint: "automatic" });
-    write('{"sessions":"own","crewmates":2,"taskCostLimit":12.5,"summaryPoint":150000}');
-    expect(await call(LIMIT_METHODS.read)).toEqual({ crewmates: 2, taskCostLimit: 12.5, summaryPoint: 150_000 });
-    write('{"taskCostLimit":"none","summaryPoint":"model"}');
-    expect(read()).toEqual({ crewmates: 4, taskCostLimit: "none", summaryPoint: "model" });
+    expect(read()).toEqual({ crewmates: 4, taskCostLimit: 50, leadCostLimit: 50, summaryPoint: "automatic" });
+    write('{"sessions":"own","crewmates":2,"taskCostLimit":12.5,"leadCostLimit":200,"summaryPoint":150000}');
+    expect(await call(LIMIT_METHODS.read)).toEqual({ crewmates: 2, taskCostLimit: 12.5, leadCostLimit: 200, summaryPoint: 150_000 });
+    write('{"taskCostLimit":"none","leadCostLimit":"none","summaryPoint":"model"}');
+    expect(read()).toEqual({ crewmates: 4, taskCostLimit: "none", leadCostLimit: "none", summaryPoint: "model" });
     expect(said).toEqual([]);
   });
 
   it.each([
     ["crewmates", [0, 1.5, "6", true]],
     ["taskCostLimit", [0, -5, 1.005, "50", "off", false]],
+    ["leadCostLimit", [0, -5, 1.005, "50", "off", false]],
     ["summaryPoint", [250_000, "300000", "never", 0]],
   ] as [keyof CrewLimits, JsonValue[]][])("%s is Crew's own where it makes no sense, which is said once, and is refused from a page", async (key, wrong) => {
     const { read, call } = made();
@@ -61,16 +62,17 @@ describe("the limits in the settings file", () => {
     let heard = 0;
     const end = onChange(() => void (heard += 1));
     write('{ "crewmates": 4,\n   "sessions": "own" }\n');
-    expect(await call(LIMIT_METHODS.set, { crewmates: 6 })).toEqual({ crewmates: 6, taskCostLimit: 50, summaryPoint: "automatic" });
+    expect(await call(LIMIT_METHODS.set, { crewmates: 6 })).toEqual({ crewmates: 6, taskCostLimit: 50, leadCostLimit: 50, summaryPoint: "automatic" });
     expect(text()).toBe('{ "crewmates": 6,\n   "sessions": "own" }\n');
     await call(LIMIT_METHODS.set, { taskCostLimit: 12.5 });
     await call(LIMIT_METHODS.set, { taskCostLimit: "none" });
     await call(LIMIT_METHODS.set, { summaryPoint: 400_000 });
-    expect(text()).toBe('{ "crewmates": 6,\n   "sessions": "own",\n  "taskCostLimit": "none",\n  "summaryPoint": 400000 }\n');
+    await call(LIMIT_METHODS.set, { leadCostLimit: 200 });
+    expect(text()).toBe('{ "crewmates": 6,\n   "sessions": "own",\n  "taskCostLimit": "none",\n  "summaryPoint": 400000,\n  "leadCostLimit": 200 }\n');
     end();
     await call(LIMIT_METHODS.set, { taskCostLimit: 75 });
     expect(JSON.parse(text())).toMatchObject({ taskCostLimit: 75 });
-    expect([told, heard]).toEqual([5, 4]);
+    expect([told, heard]).toEqual([6, 5]);
   });
 
   it("stay as they are when the file can't be read, or something else is asked", async () => {
@@ -89,10 +91,10 @@ describe("the limits as the engines have them", () => {
     const heard: string[] = [];
     apps.onChange(() => void heard.push("Apps"));
     shops.onChange(() => void heard.push("Shops"));
-    expect(apps.now()).toEqual({ taskCost: { usd: 50 }, summaryPoint: "automatic" });
+    expect(apps.now()).toEqual({ taskCost: { usd: 50 }, leadCost: { usd: 50 }, summaryPoint: "automatic" });
     apps.save({ taskCost: { usd: 19.999 } });
-    shops.save({ summaryPoint: 400_000 });
-    expect(shops.now()).toEqual({ taskCost: { usd: 20 }, summaryPoint: 400_000 });
+    shops.save({ leadCost: { usd: 200 }, summaryPoint: 400_000 });
+    expect(shops.now()).toEqual({ taskCost: { usd: 20 }, leadCost: { usd: 200 }, summaryPoint: 400_000 });
     expect(apps.now()).toEqual(shops.now());
     shops.save({ taskCost: { none: true } });
     expect(apps.now().taskCost).toEqual({ none: true });

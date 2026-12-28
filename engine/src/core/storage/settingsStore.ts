@@ -116,6 +116,7 @@ import { type AnswerLine, answerLineSchema } from "../orchestrator/answerLine";
 import { type SeatDigestEntry, seatDigestEntrySchema } from "../orchestrator/seatDigest";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
+import type { CostOwner } from "./taskChain";
 
 const personalSeenSchema = z.object({ version: z.string(), since: z.number() });
 
@@ -1331,10 +1332,11 @@ export class SettingsStore {
   /**
    * The app's own cost limit (docs/usage.md, "The cost limit"): the limit a
    * task follows when neither it nor its project sets one, $50 until the
-   * captain changes it.
+   * captain changes it. A team lead with its crew has one of its own where
+   * the host keeps the limits.
    */
-  getTaskCostLimit(): CostLimit {
-    if (this.limits) return this.limits.now().taskCost;
+  getTaskCostLimit(owner: CostOwner = "task"): CostLimit {
+    if (this.limits) return this.limits.now()[owner === "lead" ? "leadCost" : "taskCost"];
     const parsed = costLimitSchema.safeParse(this.get("task-cost-limit"));
     return parsed.success ? parsed.data : DEFAULT_COST_LIMIT;
   }

@@ -35,6 +35,14 @@ import {
 } from "./forgeTools";
 import { GENERATE_IMAGE_TOOL } from "./generateImageTool";
 import { READER_USE_INTEGRATION_TOOL, readerIntegrationsToolFor } from "./integrationTools";
+import {
+  CLOSE_CREWMATE_TOOL,
+  MY_CREW_TOOL,
+  START_CREWMATE_TOOL,
+  STOP_CREWMATE_TOOL,
+  TELL_FIRST_MATE_TOOL,
+  WRITE_TO_CREWMATE_TOOL,
+} from "./leadTools";
 import { capturePanelToolFor, LINT_PANEL_TOOL, placePanelToolFor } from "./panelTools";
 import { SHORT_TITLE_DESCRIPTION, TASKS_QUERY_TOOL } from "./taskTools";
 import { keepValidationEvidence } from "./validationEvidence";
@@ -703,7 +711,8 @@ export function reviseRequiredActionToolFor(mode?: AppToolWordsMode) {
  * it, on this Mac or a computer that runs work), the
  * live-build checks (only a crewmate on the personal workspace has them),
  * the pair where the project lives, and the integrations pair (only an
- * unsafe data reader has it, having no shell). A task's own browser is no tool:
+ * unsafe data reader has it, having no shell), and a team lead's own
+ * (`leadTools.ts`; only a lead has them). A task's own browser is no tool:
  * its crewmate runs `pomade-crew-browser` in its shell (docs/axi-commands.md).
  * This list is
  * the one spec (primitives P7): the Pi placement, the Claude tool server
@@ -739,6 +748,12 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
     WEB_READ_TOOL,
     WEB_SEARCH_TOOL,
     GENERATE_IMAGE_TOOL,
+    START_CREWMATE_TOOL,
+    WRITE_TO_CREWMATE_TOOL,
+    STOP_CREWMATE_TOOL,
+    CLOSE_CREWMATE_TOOL,
+    MY_CREW_TOOL,
+    TELL_FIRST_MATE_TOOL,
   ] as const satisfies readonly CrewmateTool[];
 }
 
@@ -751,6 +766,8 @@ export function crewmateToolsFor(mode: AppToolWordsMode = appToolWordsMode()) {
 
 type CrewmateToolName = (typeof CREWMATE_TOOLS)[number]["name"];
 
+const LEADS_AT_HOME = "a team lead's crew is the home's own to start and to end";
+
 /**
  * The crewmate tools a computer that runs work never serves, each with why;
  * every other tool is either declared in `WORK_TOOL_REQUESTS`
@@ -761,6 +778,12 @@ export const HOME_ONLY_TOOLS = {
   lint_panel: "the personal workspace and its live panel are the home's own",
   place_panel: "the personal workspace and its live panel are the home's own",
   capture_panel: "the personal workspace and its live panel are the home's own",
+  start_crewmate: LEADS_AT_HOME,
+  write_to_crewmate: LEADS_AT_HOME,
+  stop_crewmate: LEADS_AT_HOME,
+  close_crewmate: LEADS_AT_HOME,
+  my_crew: LEADS_AT_HOME,
+  tell_first_mate: LEADS_AT_HOME,
 } as const satisfies Partial<Record<CrewmateToolName, string>>;
 
 /**

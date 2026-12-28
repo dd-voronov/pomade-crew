@@ -47,6 +47,7 @@ import type { TerminalStepRefusal, TerminalSteps } from "../terminalStep/termina
 import { askedAgain } from "./answerDelivery";
 import { CardChoiceUnavailableError } from "./cardActions";
 import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
+import { leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
@@ -1117,6 +1118,8 @@ export class HostOps {
   askFirstmateFirst(record: TaskRecord, from?: typeof TASK_CARD_VIA, panel?: string): boolean {
     const hooks = this.core.hooks();
     if (!hooks.firstmateCannotAnswer) return false;
+    // A team lead's crew starts on the captain's word at once: its brief is the lead's already.
+    if (leadOf(this.core.options.tasks, record.id)) return false;
     this.restoreSavedStarts();
     if (this.pendingStarts.has(record.id)) return true;
     const cannot = hooks.firstmateCannotAnswer();

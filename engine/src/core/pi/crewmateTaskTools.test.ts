@@ -116,6 +116,25 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string 
     },
     callback: "onStartProgram",
   },
+  start_crewmate: {
+    params: {
+      title: "Read the fees",
+      intent: "Every fee, with where it is set.",
+      documents: ["docs/fees.md"],
+      difficulty: "low",
+      kind: "research",
+      after: ["INF-2"],
+    },
+    callback: "lead.start",
+  },
+  write_to_crewmate: { params: { task: "INF-2", text: "Leave the tax out" }, callback: "lead.write" },
+  stop_crewmate: { params: { task: "INF-2" }, callback: "lead.stop" },
+  close_crewmate: {
+    params: { task: "INF-2", reason: "its answer is used", confirm: true },
+    callback: "lead.close",
+  },
+  my_crew: { params: {}, callback: "lead.crew" },
+  tell_first_mate: { params: { text: "The tax is another task's" }, callback: "lead.tellFirstmate" },
   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },
   report: {
     params: { text: "Done and verified", summary: "The search reads keys." },

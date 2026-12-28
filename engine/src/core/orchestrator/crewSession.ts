@@ -28,6 +28,8 @@ import {
   toolsFingerprint,
 } from "../pi/piResources";
 import { captainCompletionHeadings, captainLanguageFact } from "../prompts/captainLanguage";
+import { LEAD_INSTRUCTIONS } from "../prompts/leadInstructions";
+import { LEAD_SUMMARY_INSTRUCTIONS } from "../prompts/leadSummary";
 import type { SelfSourceFacts } from "../selfSource/resolve";
 import { sourceContext, sourceIdentity } from "../selfSource/resolve";
 import { serveAnswerFiles } from "../session/answerFiles";
@@ -592,6 +594,7 @@ function servedCrewmateSpec(
       spec.fenced ? undefined : spec.approvalMode,
       held ? toolName : undefined,
     );
+  if (spec.lead) pieces.push({ from: { kind: "role" }, text: `\n\n${LEAD_INSTRUCTIONS}` });
   const instructions =
     givenText(pieces) +
     (commandsNote ? `\n\n${commandsNote}` : "") +
@@ -621,6 +624,9 @@ function servedCrewmateSpec(
       ...(spec.quick ? { quick: true } : {}),
     },
     instructions: { base: instructions, pieces },
+    ...(spec.lead
+      ? { role: "team-lead" as const, summaryInstructions: LEAD_SUMMARY_INSTRUCTIONS }
+      : {}),
     builtins: "coding",
     ...(spec.fenced ? { fenced: true as const } : {}),
     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),

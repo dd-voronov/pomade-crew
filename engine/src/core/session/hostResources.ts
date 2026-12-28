@@ -1,5 +1,8 @@
 import type { ProjectInstructions } from "./projectResources";
 
+/** Who reads a project's instructions, by the name of the role's file. */
+export type SessionRole = "crewmate" | "team-lead";
+
 /**
  * What the host gives every coding session in place of what it would read of
  * its working copy by itself. One for the process, as the Claude Code folder
@@ -7,7 +10,7 @@ import type { ProjectInstructions } from "./projectResources";
  */
 export type HostResources = {
   /** What a session in `cwd` reads as its project's instructions; asked at each attach. */
-  instructions: (cwd: string) => ProjectInstructions | undefined;
+  instructions: (cwd: string, role: SessionRole) => ProjectInstructions | undefined;
   /** Folders of skills every session has, ahead of the working copy's own. */
   skillRoots: readonly string[];
 };

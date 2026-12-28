@@ -38,6 +38,7 @@ import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
 import { taskRemoteName } from "../workspace/git";
 import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
 import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
+import { leadOf } from "./chain";
 import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
 import { heldForPlace } from "./crewPlaces";
@@ -1230,6 +1231,10 @@ export class CrewStarts {
     // Work a restart holds starts on the captain's word alone (`RestartHold`).
     if (options.requested?.by === "captain") this.core.facts.captainActed(taskId);
     if (this.core.options.restartHold?.holds(taskId)) return;
+    // What a held lead's crew files waits with the lead.
+    const lead = leadOf(this.core.options.tasks, taskId);
+    if (lead && options.requested?.by !== "captain" && this.core.options.restartHold?.holds(lead.id))
+      return;
     // A part its program filed while the captain held it waits with the program.
     const filer = this.core.options.tasks.get(taskId);
     if (filer?.shape?.program_part && filer.parentId && this.core.options.restartHold?.holds(filer.parentId))

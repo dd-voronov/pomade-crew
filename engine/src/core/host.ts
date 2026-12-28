@@ -12,6 +12,7 @@ import type { FreshAuthentication } from "./secrets/approvals";
 import type { SecretCustody } from "./secrets/custody";
 import type { MacUpdateDriver } from "./update/macUpdates";
 import type { Given } from "./session/given";
+import type { SessionRole } from "./session/hostResources";
 import type { FolderRules } from "./workspace/folderProjects";
 /**
  * The host seam (daemon study D0, data/fm3000-daemon-process-study-s1
@@ -1058,11 +1059,12 @@ export type HostAgentTexts = {
   crewmate?: () => Given | undefined;
 };
 
-/** Where the documents of a task may lie: its project's folder, the copy read before it, and the group's projects. */
+/** Where the documents of a task may lie: its project's folder, the copy read before it, and the group's projects; and who reads them, when it is not a crewmate. */
 export type HostDocumentPlaces = {
   project: string | null;
   copy?: string;
   projects: readonly string[];
+  role?: SessionRole;
 };
 
 /** The documents a brief names (`WorkShape.documents`). Neither may throw. */

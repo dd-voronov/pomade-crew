@@ -86,7 +86,7 @@ export function briefDocuments({ instructions }: { instructions: Instructions["f
     brief(documents, places, nameOnly = false) {
       if (documents.length === 0) return [{ from: { kind: "frame" }, text: NONE }];
       const folder = places.copy ?? places.project;
-      const given = new Set(folder === null || nameOnly ? [] : givenPaths(instructions(folder, "crewmate")).map(realOf));
+      const given = new Set(folder === null || nameOnly ? [] : givenPaths(instructions(folder, places.role ?? "crewmate")).map(realOf));
       const pieces: EngineGivenPiece[] = [];
       const aside: string[] = [];
       const seen = new Set<string>();

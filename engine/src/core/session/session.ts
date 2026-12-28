@@ -10,6 +10,7 @@ import type { RunbookSkillFiles, ServedRunbook } from "../../shared/runbooks";
 import type { ServedInstructions, ServedState } from "../orchestrator/seat";
 import type { ModelRuntime } from "../pi/types";
 import type { GivenPiece } from "./given";
+import type { SessionRole } from "./hostResources";
 import type { SessionGiven } from "./givenRecord";
 import type { BoundTool, CrewmateToolDelegate } from "./tools";
 
@@ -359,6 +360,8 @@ export type SessionSpec = {
    * fold keeps its own prompt.
    */
   summaryInstructions?: string;
+  /** The role its project's instructions are read for; absent, a crewmate's. */
+  role?: SessionRole;
   /**
    * How much a crewmate does without a person's yes, read at each client
    * start (docs/managed-policy.md, "Approval modes"): the person's Crew

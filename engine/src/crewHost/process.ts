@@ -12,8 +12,8 @@ export function readyProcess(
   nameHostClaudeFolder(claudeFolder);
   if (instructions)
     nameHostResources({
-      instructions: (cwd) => {
-        const content = instructions(cwd, "crewmate");
+      instructions: (cwd, role) => {
+        const content = instructions(cwd, role);
         if (content === undefined) return undefined;
         return typeof content === "string"
           ? { path: cwd, content }

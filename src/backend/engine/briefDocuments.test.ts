@@ -117,6 +117,13 @@ describe("the documents a brief names", () => {
     expect(text).not.toContain("the project");
   });
 
+  it("are carried already only when who reads them has read them", () => {
+    const rules = file("quizlab/rules.md", "ask first");
+    const byRole = briefDocuments({ instructions: (_, role) => (role === "crewmate" ? [{ from: { kind: "file", path: rules }, text: "" }] : []) });
+    expect(givenText(byRole.brief(["rules.md"], places))).toContain("it is among your instructions already.");
+    expect(givenText(byRole.brief(["rules.md"], { ...places, role: "team-lead" }))).toContain("ask first");
+  });
+
   it("are only named, for a part of a program", () => {
     const path = file("quizlab/plan.md", "the plan");
     const pieces = brief(["plan.md"], true);

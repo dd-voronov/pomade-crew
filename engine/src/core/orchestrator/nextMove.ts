@@ -9,6 +9,7 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { keyOrId } from "../tasks/taskWriter";
 import { escapeCardText } from "./cardText";
+import { isLead, leadOf, superiorOf } from "./chain";
 import { HOST_CARD_PRIORITY } from "./hostCards";
 import type { IdleLadderHost } from "./idleLadder";
 import type { NextMoveBegun } from "./idleWakes";
@@ -152,9 +153,9 @@ export class NextMove {
     if (this.ownerHolds(record, now)) return undefined;
     // A parent whose parts do the work is read through its parts. A task that
     // delivers an answer is read itself: the walk ends there, so its parts,
-    // ideas for later, are never read in its place.
+    // ideas for later, are never read in its place; a lead's are its crew.
     if (
-      record.shape?.deliverable !== "answer" &&
+      (record.shape?.deliverable !== "answer" || isLead(record)) &&
       tasks.graph.openChildren(record.id).some((child) => !TaskService.isDeliveryChild(child))
     ) {
       return undefined;
@@ -241,6 +242,8 @@ export class NextMove {
     const tasks = this.host.tasks;
     const origin = tasks.crewFilingOrigin(record.id);
     if (!origin) return undefined;
+    // The lead of the crew that filed it judges it while it leads.
+    if (isLead(origin) ? !TaskService.isClosed(origin) : leadOf(tasks, origin.id)) return undefined;
     const closed = TaskService.isClosed(origin);
     if (!closed && this.host.inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, origin.id)) return undefined;
     const ended = tasks.turns.firstTurnEndAtSince(origin.id, record.createdAt);
@@ -496,7 +499,7 @@ export class NextMove {
     const { record, since } = found;
     const inbox = this.host.inbox;
     if (now - found.settledFrom < this.settleMs) return;
-    if (inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, record.id)) return;
+    if (inbox.holdsUnhandled(superiorOf(this.host.tasks, record.id), record.id)) return;
     const once = nextMoveOnce(since);
     if (!inbox.woken(record.id, once)) {
       const cleared = found.stands === "backlog" ? this.clearedWait(record.id, since) : undefined;

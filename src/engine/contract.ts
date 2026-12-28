@@ -384,7 +384,7 @@ export type EngineStart = {
 };
 
 /** Who works in a project, by the name of the role's file. */
-export type EngineRole = "crewmate";
+export type EngineRole = "crewmate" | "team-lead";
 
 /** Where the documents of a task may lie. */
 export type EngineDocumentPlaces = {
@@ -394,6 +394,8 @@ export type EngineDocumentPlaces = {
   copy?: string;
   /** The folders of all the group's projects. */
   projects: readonly string[];
+  /** Who reads them, when it is not a crewmate: what that role has read already is not handed over again. */
+  role?: EngineRole;
 };
 
 /** The documents a brief names. */

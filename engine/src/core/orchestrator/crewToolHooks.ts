@@ -62,6 +62,7 @@ import {
 import type { WebReadInput } from "../web/publicPage";
 import { withCommitName } from "../workspace/commitName";
 import { cardMutationText } from "./cardMutationText";
+import { isLead } from "./chain";
 import { declareRunCheck } from "./checkRepair";
 import type { CrewCore } from "./crewCore";
 import { heardDirections } from "./crewDirections";
@@ -70,6 +71,7 @@ import type { TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
 import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
 import { folderProjectOf, withoutOuterGit } from "./folderProjectWork";
+import { LeadCrew } from "./leadCrew";
 import { readerReport, readerReportRefusal } from "./readerData";
 import { servedNewestBody, servedNewestWords, servedResolutionForTask } from "./readerResolution";
 import { deliverableOf } from "./workShape";
@@ -157,11 +159,13 @@ const MODEL_OUTPUT: ReadonlySet<FmEvent["type"]> = new Set([
  */
 export class CrewToolHooks {
   private readonly programs: CrewmatePrograms;
+  private readonly leads: LeadCrew;
   /** The home's limit on each request a crewmate's own tool asks (INF-7527 part B). */
   readonly requests: RequestLimit;
 
   constructor(private readonly core: CrewCore) {
     this.programs = new CrewmatePrograms(core);
+    this.leads = new LeadCrew(core);
     this.requests = new RequestLimit({
       now: () => core.now(),
       onLimit: (limited) => this.requestLimited(limited),
@@ -311,6 +315,7 @@ export class CrewToolHooks {
       ...(!reader && this.programs.servedTo(task.id)
         ? { onStartProgram: (input) => this.programs.start(task, input) }
         : {}),
+      ...(isLead(record) && !reader ? { lead: this.leads.toolsFor(task) } : {}),
       onProgress: (text, plan) => this.core.reportIntake.noteProgress(task, text, plan),
       onReport: (text, summary, declared) => {
         if (!reader) return this.core.turns.recordReportFromSession(task, text, summary, declared);

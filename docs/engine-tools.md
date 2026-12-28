@@ -36,6 +36,12 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `file_followup` | crewmate | files what it found on the side |
 | `revise_required_action` | crewmate | changes a step it asked the Owner for |
 | `start_program` | crewmate of a project, not a reader | starts a script that hands out work; not while the runbook Programs is off, nor in a project without git |
+| `start_crewmate` | team lead | starts a crewmate of its own that finds something out |
+| `write_to_crewmate` | team lead | writes to one of its crew |
+| `stop_crewmate` | team lead | stops one of its crew in its turn |
+| `close_crewmate` | team lead | closes a task of its crew |
+| `my_crew` | team lead | reads how its crew stands |
+| `tell_first_mate` | team lead | writes to the first mate in the middle of its work |
 | `prepare_change` | crewmate with a change | writes what its change is about |
 | `show_merge_card` | crewmate with a change | pushes its branch where the project has a pull request, and puts up its merge card |
 | `open_change` | crewmate with a pull request | pushes its branch and opens the pull request |

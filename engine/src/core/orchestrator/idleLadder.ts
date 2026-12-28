@@ -20,6 +20,7 @@ import {
   refusedReviewStart,
   type UnstartedReview,
 } from "./carefulReview";
+import { crewOf, isLead, superiorOf } from "./chain";
 import type { TaskRuntime } from "./crewRuntime";
 import type { HeldMergeFact } from "./heldMergeWake";
 import { crewHoldWays, idleStallWays } from "./holds";
@@ -509,9 +510,32 @@ export class IdleLadder {
       unstarted.every((task) => this.host.tasks.starts.startIsCaptains(task));
     return {
       waitsOnUnstarted: unstarted.length > 0 && !stopped,
-      waitsOnUnderway: unstarted.length === 0 && waits.length > 0,
+      waitsOnUnderway:
+        (unstarted.length === 0 && waits.length > 0) || this.crewUnderway(record),
       ...(stopped ? { waitsOnStopped: true } : {}),
     };
+  }
+
+  /**
+   * Whether a team lead's crew has work that goes on without the lead: a
+   * crewmate at work or due to start by itself, or one that waits for the
+   * captain. One that waits for the lead - it asked, finished, stopped, or
+   * sits in the backlog - is the lead's own move, so the two never wait for
+   * each other.
+   */
+  private crewUnderway(lead: TaskRecord): boolean {
+    if (!isLead(lead)) return false;
+    const now = this.host.now();
+    return crewOf(this.host.tasks, lead.id).some((member) => {
+      if (TaskService.isClosed(member)) return false;
+      if (member.status === "open") return this.chainOf(member, new Set([lead.id])).unstarted.length === 0;
+      if (this.host.waitsForCaptain?.(member.id) || this.host.runtime(member.id)?.turn.busy) return true;
+      const facts = this.witnesses(member.id, now);
+      const turn = idleTurn(facts);
+      return (
+        turn === "moving" || (turn === "captain" && !facts.inBacklog && !facts.finishedNoCard)
+      );
+    });
   }
 
   /**
@@ -1188,7 +1212,7 @@ export class IdleLadder {
     // its lane is backing off - is not ignored: the clock runs from the
     // delivery, kept at the last tick the wake still waited. So a paused
     // seat's one card speaks for the pause, never a stall card per crewmate.
-    if (this.host.inbox.holdsUndelivered(FIRSTMATE_RECIPIENT, record.id)) {
+    if (this.host.inbox.holdsUndelivered(superiorOf(this.host.tasks, record.id), record.id)) {
       this.host.tasks.turns.recordRecovery(record.id, { rung, count, at: now });
       return;
     }
@@ -1227,7 +1251,7 @@ export class IdleLadder {
     const count = ours ? (record.recoveryCount ?? 1) : 1;
     if (count >= ASKED_WAKES) return;
     const since = ours ? (record.recoveryAt ?? ask.at) : ask.at;
-    if (this.host.inbox.holdsUndelivered(FIRSTMATE_RECIPIENT, record.id)) {
+    if (this.host.inbox.holdsUndelivered(superiorOf(this.host.tasks, record.id), record.id)) {
       this.host.tasks.turns.recordRecovery(record.id, { rung: 2, count, at: now });
       return;
     }

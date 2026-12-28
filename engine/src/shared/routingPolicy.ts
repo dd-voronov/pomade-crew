@@ -446,6 +446,13 @@ export const workShapeSchema = z.object({
    * of the group. Empty says it needs none; absent, nobody was asked.
    */
   documents: z.array(z.string()).optional(),
+  /**
+   * `lead`: this task's agent leads a crew of its own, the tasks that stand
+   * under it (`src/core/orchestrator/chain.ts`), and hears what they report.
+   * Named as the task is filed and never after, since the tools and
+   * instructions of an open conversation would not follow.
+   */
+  role: z.literal("lead").optional(),
   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
   skipped_plan_because: z.string().optional(),
   /**
@@ -608,6 +615,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
   "doer",
   "unsafe_data_reader",
   "documents",
+  "role",
   "skipped_plan_because",
   "result_schema",
   "branch_from",
@@ -707,6 +715,7 @@ export const workShapeAskSchema = workShapeSchema
     doer: true,
     unsafe_data_reader: true,
     documents: true,
+    role: true,
     skipped_plan_because: true,
     result_schema: true,
     branch_from: true,

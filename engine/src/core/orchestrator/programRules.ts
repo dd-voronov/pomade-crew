@@ -1,5 +1,6 @@
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
+import { allUnder, isLead } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -142,12 +143,20 @@ export function endWithStarters(
   );
 }
 
-/** The lanes that stand still with one the captain holds: the programs its task started, and all their open parts. */
+/**
+ * The lanes that stand still with one the captain holds: the programs its
+ * task started, and all their open parts; under a team lead its whole crew,
+ * with their programs and parts.
+ */
 export function lanesUnder(tasks: TaskService, lane: string): string[] {
   const own = tasks.get(lane);
-  const programs = own?.shape?.program ? [own] : programsOf(tasks, lane);
-  return programs
-    .flatMap((program) => [program, ...tasks.graph.descendants(program.id)])
+  const under = isLead(own)
+    ? allUnder(tasks, lane)
+    : (own?.shape?.program ? [own] : programsOf(tasks, lane)).flatMap((program) => [
+        program,
+        ...tasks.graph.descendants(program.id),
+      ]);
+  return under
     .filter((record) => record.id !== lane && !TaskService.isClosed(record))
     .map((record) => record.id);
 }

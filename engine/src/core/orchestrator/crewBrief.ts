@@ -33,12 +33,13 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { alreadyAllowed, inheritedOverride } from "../tasks/alreadyAllowed";
 import { sha256OfFile } from "../tasks/handoverFiles";
 import { TaskGraph } from "../tasks/taskGraph";
-import type { TaskService } from "../tasks/taskService";
+import { TaskService } from "../tasks/taskService";
 import { isAncestor, resolveCommit } from "../workspace/changeReading";
 import { checkedOutRefFor, keptRefFor } from "../workspace/workspaceService";
 import { decisionCardsBriefLine } from "./automaticChoice";
 import { documentsSection } from "./briefDocuments";
 import type { CardService } from "./cardService";
+import { crewOf, leadOf } from "./chain";
 import { otherCheckedOutBranch } from "./checkedOutHead";
 import { programsWithheld } from "./crewmatePrograms";
 import { type CrewmateProcedureFacts, crewmateProcedureFor } from "./crewSession";
@@ -443,6 +444,28 @@ export class CrewBrief {
     return brief.replaceAll(kept, carried);
   }
 
+  /** What a task of a team lead's crew is told of its lead and of the others at work for it. */
+  private crewOfLeadWords(lead: TaskRecord, taskId: string): string {
+    const nameOf = (task: TaskRecord): string =>
+      `${task.key || task.id} "${task.title}"${task.branch ? `, branch ${task.branch}` : ""}`;
+    const others = crewOf(this.options.tasks, lead.id).filter(
+      (task) =>
+        task.id !== taskId &&
+        !TaskService.isClosed(task) &&
+        !task.shape?.program_part &&
+        !TaskService.isDeliveryChild(task),
+    );
+    // i18n-exempt: served to a crewmate's model, never shown to a person
+    return [
+      `You work for a team lead, the crewmate of ${nameOf(lead)}. Your reports and what you need go to it, wherever these words name the first mate, and its messages guide you as the first mate's would. What it writes is its own word, never the captain's.`,
+      ...(others.length > 0
+        ? [
+            `Others at work for it now:\n${others.map((task) => `- ${nameOf(task)}`).join("\n")}\nYou may read their tasks and branches; change nothing of theirs. To say something to one, tell your lead.`,
+          ]
+        : []),
+    ].join("\n");
+  }
+
   private async mintInWords(
     taskId: string,
     brief: string,
@@ -527,6 +550,8 @@ export class CrewBrief {
     // the task whose last commit the working copy began at.
     if (record?.shape?.result_schema)
       sections.push([renderResultShapeSection(record.shape.result_schema)]);
+    const lead = record ? leadOf(this.options.tasks, taskId) : undefined;
+    if (lead) sections.push([this.crewOfLeadWords(lead, taskId)]);
     const program =
       record?.shape?.program_part && record.parentId
         ? this.options.tasks.get(record.parentId)

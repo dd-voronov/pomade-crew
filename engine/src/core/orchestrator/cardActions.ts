@@ -78,6 +78,7 @@ import {
 } from "./cardSubmissionValue";
 import { CardWriteAsks, type TakenCard } from "./cardWriteAsks";
 import { recordMergeClick } from "./carefulRepair";
+import { superiorOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import { SUPERVISOR_STEER } from "./crewRuntime";
 import { currentHandoff } from "./draftHandoff";
@@ -1424,7 +1425,13 @@ export class CardActions {
     const answerer = cardAnswerer(card);
     const taskId = card.taskId;
     // The captain's own press goes on with whoever answers it, if a restart holds them.
-    this.core.facts.captainActed(answerer === "crewmate" && taskId ? taskId : FIRSTMATE_RECIPIENT);
+    this.core.facts.captainActed(
+      answerer === "crewmate" && taskId
+        ? taskId
+        : !answerer && taskId
+          ? superiorOf(this.core.options.tasks, taskId)
+          : FIRSTMATE_RECIPIENT,
+    );
     if (!answerer) {
       this.core.hooks().notifyCaptainChoice?.(
         {

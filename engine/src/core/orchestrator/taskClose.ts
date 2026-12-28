@@ -18,6 +18,7 @@ import { answersByShape, type ClosingPlace } from "./askEnding";
 import { clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
 import type { AnswerTaskClosedPayload } from "./captainWakes";
 import { escapeCardText } from "./cardText";
+import { leadOf, superiorOf } from "./chain";
 import type { PrOutcome } from "./changeMerge";
 import type { KeptApproval } from "./keptApproval";
 import { endedAuthorization, standingAuthorization } from "./mergeAuthorization";
@@ -39,6 +40,7 @@ import {
   withCloseLine,
   withMergeLine,
 } from "./settleWords";
+import type { TypedWake } from "./wakes";
 
 export function workspaceOf(record: TaskRecord): TaskWorkspace {
   return {
@@ -472,7 +474,7 @@ export class TaskClosing {
     let clicked: string[] = [];
     step("close-record", () => {
       if (!record || record.status === "done" || record.status === "dropped") {
-        this.host.inbox.purgeTask(taskId);
+        this.host.inbox.purgeTask(taskId, superiorOf(this.host.tasks, taskId));
         return;
       }
       const open = record;
@@ -502,20 +504,19 @@ export class TaskClosing {
             ...(data ? { data } : {}),
           });
           if (close.answerHandoff) {
-            answerHandoffQueued =
-              this.host.inbox.enqueueWake(
-                FIRSTMATE_RECIPIENT,
-                {
-                  facts: {
-                    kind: "answer-closed",
-                    handoff: close.answerHandoff,
-                    ...(close.answerCarried ? { carried: close.answerCarried } : {}),
-                    ...(close.answerReader ? { readerCard: true as const } : {}),
-                  },
-                },
-                "agent",
-                taskId,
-              ) !== null;
+            const wake: TypedWake = {
+              facts: {
+                kind: "answer-closed",
+                handoff: close.answerHandoff,
+                ...(close.answerCarried ? { carried: close.answerCarried } : {}),
+                ...(close.answerReader ? { readerCard: true as const } : {}),
+              },
+            };
+            // A team lead hears what came of its crew's question; its lane is read after this commit.
+            if (leadOf(this.host.tasks, taskId)) this.host.notifyOp(wake, "agent", taskId);
+            else
+              answerHandoffQueued =
+                this.host.inbox.enqueueWake(FIRSTMATE_RECIPIENT, wake, "agent", taskId) !== null;
           }
         },
         stopping,
@@ -842,7 +843,8 @@ export class TaskClosing {
     for (const id of taskIds)
       this.host.cards.hostCards.withdrawHostCard(mergePendingCardId(id), "task-closed");
     const closed = this.host.inbox.transaction(() => {
-      for (const id of taskIds) this.host.inbox.purgeTask(id);
+      for (const id of taskIds)
+        this.host.inbox.purgeTask(id, superiorOf(this.host.tasks, id));
       return close();
     });
     // What each closed task left running stops once its crewmate has: begun

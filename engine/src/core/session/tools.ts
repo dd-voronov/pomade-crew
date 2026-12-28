@@ -11,6 +11,7 @@ import type { PlanPart } from "@shared/planParts";
 import type { PutOffUntil } from "@shared/putOff";
 import type { RequiredAction, RequiredActionRevisionInput } from "@shared/requiredActions";
 import type { Rigor } from "@shared/rigor";
+import type { CLASSIFIABLE_KINDS } from "@shared/routingPolicy";
 import type { RiskAssessment, RiskDeclaration } from "@shared/risk";
 import type {
   SearchService,
@@ -323,6 +324,31 @@ export type FollowupInput = {
   startAs?: "reproduce" | "plan";
 };
 
+/** A crewmate a team lead starts (`src/core/pi/leadTools.ts`). */
+export type LeadCrewmateInput = {
+  title: string;
+  /** What done looks like, and all the crewmate must know. */
+  intent: string;
+  documents?: string[];
+  difficulty?: "low" | "medium" | "high";
+  kind?: (typeof CLASSIFIABLE_KINDS)[number];
+  /** Tasks of the same crew that must close first. */
+  after?: string[];
+};
+
+/** A team lead's own tools as the host answers them; each returns the tool text. */
+export type LeadTools = {
+  start: (input: LeadCrewmateInput, signal?: AbortSignal) => Awaitable<string>;
+  write: (input: { task: string; text: string }, signal?: AbortSignal) => Awaitable<string>;
+  stop: (input: { task: string }, signal?: AbortSignal) => Awaitable<string>;
+  close: (
+    input: { task: string; reason: string; confirm?: boolean },
+    signal?: AbortSignal,
+  ) => Awaitable<string>;
+  crew: (signal?: AbortSignal) => Awaitable<string>;
+  tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
+};
+
 /**
  * A crewmate's program call (docs/programs.md, "Starting a program"): a new
  * program found on its task, or, with `program`, a new bound for or a stop
@@ -483,6 +509,8 @@ export type CrewmateToolDelegate = {
    * served. Returns the tool text.
    */
   onStartProgram?: (input: StartProgramInput, signal?: AbortSignal) => Awaitable<string>;
+  /** What a team lead does with its own crew; absent for every other crewmate, which is served none of it. */
+  lead?: LeadTools;
   /**
    * One progress line onto this crewmate's own timeline (P2), with the
    * whole plan when the note carries one (FI3-734). Returns the tool text.

@@ -1334,16 +1334,16 @@ export class InboxStore {
    * every wake still queued ABOUT it on the supervision and firstmate lanes
    * (`ref` names the task) - in-flight rows included, whose later ack or
    * release then touches nothing. Nothing from a dead task is triaged or
-   * reaches the Firstmate. Callers run it inside the close's transaction.
-   * Returns how many rows went.
+   * reaches the Firstmate, or the team lead whose lane `above` names.
+   * Callers run it inside the close's transaction. Returns how many rows went.
    */
-  purgeTask(taskId: string): number {
+  purgeTask(taskId: string, above: string = FIRSTMATE_RECIPIENT): number {
     this.changed();
     this.db.prepare("DELETE FROM inbox_acks WHERE recipient = ? OR ref = ?").run(taskId, taskId);
     this.db.prepare("DELETE FROM inbox_once WHERE ref = ?").run(taskId);
     return this.db
-      .prepare("DELETE FROM inbox WHERE recipient = ? OR (ref = ? AND recipient IN (?, ?))")
-      .run(taskId, taskId, SUPERVISION_RECIPIENT, FIRSTMATE_RECIPIENT).changes;
+      .prepare("DELETE FROM inbox WHERE recipient = ? OR (ref = ? AND recipient IN (?, ?, ?))")
+      .run(taskId, taskId, SUPERVISION_RECIPIENT, FIRSTMATE_RECIPIENT, above).changes;
   }
 
   /**

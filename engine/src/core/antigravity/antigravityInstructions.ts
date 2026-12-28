@@ -44,7 +44,7 @@ export function antigravityInstructionsText(c: InstructionsContext): string | un
   if ((c.platform ?? hostPlatform()) === "win32") {
     parts.push(ANTIGRAVITY_WINDOWS_SHELL);
   }
-  const project = projectInstructions(c.spec.cwd);
+  const project = projectInstructions(c.spec.cwd, c.spec.role);
   if (project) {
     parts.push(
       // i18n-exempt: served to the crewmate's model, never shown

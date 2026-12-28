@@ -48,6 +48,7 @@ import {
   TASK_REFERENCE_KINDS,
   type TaskReferenceKind,
 } from "../storage/taskReferenceStore";
+import { taskAbove, tasksBelow } from "../storage/taskChain";
 import { TaskRepetitionStore } from "../storage/taskRepetitionStore";
 import {
   type ClosedTaskSearch,
@@ -1156,6 +1157,14 @@ export class TaskService {
       if (parentId === id) throw new TaskGraphRefusal("A task cannot be its own parent.");
       const parent = this.writer.mustGet(parentId);
       if (record.parentId === parentId) return;
+      const leads = (task: TaskRecord): boolean => task.shape?.role === "lead";
+      if (
+        [parent, ...this.graph.ancestors(parentId)].some(leads) &&
+        [record, ...this.graph.descendants(id)].some(leads)
+      )
+        throw new TaskGraphRefusal(
+          `Refused: a team lead's crew has no lead of its own, so ${keyOrId(record)} cannot stand under ${keyOrId(parent)}.`,
+        );
       if (this.graph.ancestors(parentId).some((ancestor) => ancestor.id === id)) {
         throw new TaskGraphRefusal(
           `Refused: ${keyOrId(parent)} is already under ${keyOrId(record)}; making it the parent would close a cycle.`,
@@ -1312,6 +1321,17 @@ export class TaskService {
   /** The origin a crewmate filed this row from (`crewFilings.ts`). */
   crewFilingOrigin(id: string): TaskRecord | undefined {
     return this.filings.crewFilingOrigin(id);
+  }
+
+  /** The task this one stands under: what started it for a program, else its parent (`taskChain.ts`). */
+  above(id: string): TaskRecord | undefined {
+    const above = taskAbove(this.writer.db, id);
+    return above === undefined ? undefined : this.get(above);
+  }
+
+  /** The tasks that stand under this one directly (`taskChain.ts`). */
+  below(id: string): TaskRecord[] {
+    return tasksBelow(this.writer.db, id).flatMap((each) => this.get(each) ?? []);
   }
 
   /** The captain opened the record (`crewFilings.ts`). */

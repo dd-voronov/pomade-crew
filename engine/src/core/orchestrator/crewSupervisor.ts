@@ -40,6 +40,7 @@ import { CardActions } from "./cardActions";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
 import { CardService } from "./cardService";
 import { CostLimits } from "./costLimits";
+import { routedToLeads } from "./crewRouting";
 import { CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
 import { CrewFacts, serveabilityOf } from "./crewFacts";
@@ -65,6 +66,7 @@ import { InPlaceWork } from "./inPlaceWork";
 import { TaskIntake } from "./intake";
 import { IntegrationAsks } from "./integrationAsks";
 import { oldestBoundJob } from "./jobWakes";
+import { endWithLeads } from "./leadCrew";
 import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
 import { NamedMerges } from "./namedMerges";
@@ -232,6 +234,8 @@ export class CrewSupervisor {
     }
   };
   private readonly unfollowStarters: () => void;
+  /** Closes a team lead's crew once the lead's task closed. */
+  private readonly crewsEnd: ReturnType<typeof endWithLeads>;
   /** The crew's side of a running program: its parts, its asks, its bound and its end. */
   private readonly crewPrograms: CrewPrograms;
   private readonly reviewReads: ReviewReads;
@@ -879,6 +883,14 @@ export class CrewSupervisor {
       bounded: (program, calls) => this.crewPrograms.programBounded(program, calls),
     });
     this.unfollowStarters = endWithStarters(options, this.dropProgram);
+    this.crewsEnd = endWithLeads(options.tasks, (taskId) =>
+      this.settling.closing.closeTask(taskId, {
+        status: "dropped",
+        reason: "superseded",
+        actor: "host",
+        text: "superseded - its team lead's task closed",
+      }),
+    );
     const serveability = serveabilityOf(options);
     this.holdRules = new HoldRules({
       tasks: options.tasks,
@@ -978,8 +990,44 @@ export class CrewSupervisor {
     );
   }
 
+  /** An [fm-op] of an owner outside the crew, heard by whoever is above the task it is about. */
+  notifyOp(wake: TypedWake, origin: ServedWakeOrigin, taskId?: string): void {
+    this.hooks.notifyOp(wake, origin, taskId);
+  }
+
+  /**
+   * A wake about a task of a team lead's crew, on the lead's own lane: kept
+   * there through a quit, read into its running turn, or the turn it goes on
+   * with. The row names the crew's task, as a row of the first mate's does.
+   */
+  private toLead(leadId: string, wake: TypedWake, taskId: string): number | null {
+    const about = this.options.tasks.get(taskId);
+    const task = { id: taskId, key: about?.key || taskId, title: about?.title ?? taskId };
+    const row = this.options.inbox.enqueueWake(
+      leadId,
+      {
+        facts: { kind: "crew-news", task, news: wake.facts },
+        ...(wake.once !== undefined ? { once: wake.once } : {}),
+      },
+      "agent",
+      taskId,
+    );
+    // After the write this may stand in has committed.
+    if (row !== null) queueMicrotask(() => this.deliverToLead(leadId));
+    return row;
+  }
+
+  private deliverToLead(leadId: string): void {
+    if (this.disposed) return;
+    this.watch.sweepTaskLane(leadId, this.now()).catch((caught: unknown) => {
+      console.warn("[crew] a team lead's lane is read at the next sweep:", caught);
+    });
+  }
+
   setFirstmateHooks(hooks: FirstmateHooks): void {
-    this.hooks = hooks;
+    this.hooks = routedToLeads(hooks, this.options.tasks, (lead, wake, ref) =>
+      this.toLead(lead.id, wake, ref),
+    );
     if (this.recoveredPendingSettles) return;
     this.recoveredPendingSettles = true;
     // TaskService has already marked a turn left running by a dead process
@@ -1002,6 +1050,7 @@ export class CrewSupervisor {
       // up leaves that card down: it comes up now, and a card up is redrawn.
       for (const record of this.options.tasks.listLive())
         this.integrationAsks.showWaiting(record.id, true);
+      this.crewsEnd.atStart();
       this.settling.settle.resumePendingSettles();
       this.settling.kept.resumeMergeAuthorizations();
       // A direction revised or retired while the app was closed ends the
@@ -1686,6 +1735,7 @@ export class CrewSupervisor {
     this.forgeSignInWaits.dispose();
     // Each program runs again from its record at the next start.
     this.unfollowStarters();
+    this.crewsEnd.stop();
     this.programs.dispose();
     this.watch.stopWatchdog();
     for (const task of this.tasks.values()) {

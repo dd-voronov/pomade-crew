@@ -613,8 +613,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   the earlier text stays in the conversation until a fold or Start fresh. `instructions.read` and `instructions.set` serve the
   switch, and `instructions.changed` tells the screens and carries nothing. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
   those of `Agents/Crew-agent/settings.json` (patch `H05`).
-- **A project's file for a role:** `.crew/roles/<role>.md` is read in place of the project's `CLAUDE.md` by that role; `crewmate` is
-  the only role an engine asks for (`EngineRole`). It is read from the project's own folder alone, since git doesn't keep `.crew/`
+- **A project's file for a role:** `.crew/roles/<role>.md` is read in place of the project's `CLAUDE.md` by that role; an engine asks
+  for `crewmate` and `team-lead` (`EngineRole`). It is read from the project's own folder alone, since git doesn't keep `.crew/`
   and a branch must not change what a role reads. Its imports go by paths from itself and from the project's folder, and take
   the working copy's version where there is one, so `@CLAUDE.md` is the branch's and `@private/rules.md` the project folder's. When it is
   empty or can't be read, the project's own `CLAUDE.md` is given, whole, and the log says so once.
@@ -643,6 +643,17 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
   page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it, without the moment at which a first mate reads its part.
   While no engine runs, `runbooks.list` answers null.
+- **Team leads** (`leadCrew.ts`, `chain.ts`, `crewRouting.ts`; patch `H121`): a task filed with the role `lead`, which the first
+  mate sets only when the Owner asks for a team lead, has a crew of its own. The role is fixed at filing.
+  - Who stands above a task is asked in one place, `STANDS_UNDER` in `storage/taskChain.ts`: its parent, or the task that started its
+    program. The cost limit, Pause, Stop, Continue and the routing of news all read it, so holding a lead holds its crew, their
+    programs and the parts. There is one level: a lead has no lead under it.
+  - Its six tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
+    place, and a report wakes it.
+  - Every wake about a task of its crew goes to the lead, in words that name only the lead's tools (`leadWords.ts`), and to the
+    first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate. Cards of the crew go to the Owner.
+  - Its crew answers and changes nothing; `crewWorkRefusal` in `leadCrew.ts` holds it to that. What a lead writes is never the Owner's word.
+  - The crew closes with its lead, however that closes, and what it worked on is saved; what a quit left open closes at the next start.
 - **Programs** (`programRules.ts`; patch `H100`): a crewmate splits its work into many parts alike, by a script the engine runs, each
   part a task with a crewmate of its own. Only a crewmate of a project with git can start one, and only while the runbook Programs is on.
   - Up to 8 parts, over all programs of one task, start with no question. For more, and for a raise past 8, nothing is filed until the
@@ -777,7 +788,8 @@ when a connection beyond the Mac was tried. `trip` starts three groups, takes a 
 card, by way of a wait for a used-up model, and in one to a merge, has Pomade make a new project, and looks at
 which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
-which Crew's card then names. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
+which Crew's card then names. `lead` has a team lead start two crewmates at a limit of one agent, quits in the middle, and looks that
+both reports reach the lead and none the first mate. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
 restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
 `claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs

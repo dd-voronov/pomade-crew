@@ -13,7 +13,7 @@ describe("the limit of crewmates over all groups", () => {
     const [apps, shops] = [places.of("apps"), places.of("shops")];
     places.heard("apps", working("firstmate", "a-1"));
     expect(shops.take("s-1", false)).toBeUndefined();
-    expect(apps.take("a-2", false)).toBe("It waits for a place: at most 2 crewmates work at a time, over all groups.");
+    expect(apps.take("a-2", false)).toBe("It waits for a place: at most 2 agents work at a time, over all groups.");
     expect(shops.take("s-1", false)).toBeUndefined();
     places.heard("shops", working("s-1"));
     expect(apps.take("a-2", false)).toBeDefined();
@@ -26,7 +26,7 @@ describe("the limit of crewmates over all groups", () => {
     expect(places.of("apps").take("a-1", false)).toBeUndefined();
     expect(places.of("apps").take("a-2", true)).toBeUndefined();
     places.heard("apps", working("a-2"));
-    expect(places.of("apps").take("a-3", false)).toContain("at most 1 crewmate works");
+    expect(places.of("apps").take("a-3", false)).toContain("at most 1 agent works");
   });
 
   it("tells the groups that were refused when a place is free, once each", () => {

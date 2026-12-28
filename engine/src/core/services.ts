@@ -1541,7 +1541,7 @@ export async function createServices(
   });
   followOutside(host, {
     tasks,
-    notify: (wake, origin, taskId) => firstmate.notifyOp(wake, origin, taskId),
+    notify: (wake, origin, taskId) => supervisor.notifyOp(wake, origin, taskId),
     sweep: () => void supervisor.watch.sweepGates(ticker.now()),
   });
   followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));

@@ -123,7 +123,11 @@ export const PLACED_SPEC_FIELDS = {
   compaction: { carries: ["compaction"] },
   summaryInstructions: {
     stays: "one-record",
-    why: "only the first mate's seat sets it, which the home alone holds; a crewmate's conversation keeps the client's default summary",
+    why: "only the first mate's seat and a team lead set it, which the home alone holds; any other crewmate's conversation keeps the client's default summary",
+  },
+  role: {
+    stays: "one-record",
+    why: "only a team lead sets it, and a lead runs on the home, which holds its crew",
   },
   approval: { carries: ["approval"] },
   actionGate: {

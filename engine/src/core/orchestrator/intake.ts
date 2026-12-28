@@ -18,7 +18,6 @@ import { NOTHING_SPAWNED, type ReviewAssigned } from "../pi/crewTools";
 import { programShape } from "../program/programRunner";
 import { tierFor } from "../routing/policy";
 import type { RouteResult } from "../routing/router";
-import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskLinkType } from "../storage/taskLinkStore";
 import type { TaskGate, TaskRecord, TaskStartPolicy } from "../storage/taskRecords";
 import { eventStartWait } from "../tasks/queueWait";
@@ -41,6 +40,7 @@ import type { SavedOrigin } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
 import { checkDocuments } from "./briefDocuments";
 import type { CardService } from "./cardService";
+import { superiorOf } from "./chain";
 import type { InterruptSource, TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { IntakeReviews } from "./intakeReviews";
@@ -57,6 +57,7 @@ import { addWaits, outsideWaitWords, splitWaits } from "./outsideWaits";
 import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
+import { leadFilingRefusal } from "./leadFiling";
 import { INTO_PERSONAL_REFUSAL } from "./taskInto";
 import type { TaskPlacement } from "./taskPlacement";
 import { unknownRepoRefusal } from "./unknownRepoRefusal";
@@ -380,6 +381,8 @@ export class TaskIntake {
           : input,
     );
     const boundRepoId = placement.repoId;
+    const leadRefused = leadFilingRefusal(this.options.tasks, input.shape, placement);
+    if (leadRefused) throw new Error(`${NOTHING_SPAWNED} ${leadRefused}`);
     // The fixed template is host-rendered from the intent (contract v1):
     // no model authors the crewmate's first message. An escalation adds
     // one host-written section about the attempt it replaces.
@@ -608,6 +611,8 @@ export class TaskIntake {
       this.options.tasks,
     );
     const placement = this.resolveGraphPlacement(outside.length ? { ...input, blockedBy: own } : input);
+    const leadRefused = leadFilingRefusal(this.options.tasks, input.shape, placement);
+    if (leadRefused) throw new TaskGraphRefusal(`Nothing was filed. ${leadRefused}`);
     const brief = renderIntentBrief(
       input.intent,
       placement.folder ? undefined : placement.delivery,
@@ -1017,7 +1022,7 @@ export class TaskIntake {
       );
       await this.host.settling.closing.closeOpenPullRequest(taskId);
     } else {
-      this.options.inbox.purgeTask(taskId);
+      this.options.inbox.purgeTask(taskId, superiorOf(this.options.tasks, taskId));
     }
     this.host.cards.retireTaskCards(taskId, "superseded");
     this.host.cards.scheduleBroadcast();
@@ -1140,7 +1145,7 @@ export class TaskIntake {
   closeUnhandled(taskId: string): boolean {
     return (
       this.turnClosed?.ids.has(taskId) === true ||
-      this.options.inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, taskId)
+      this.options.inbox.holdsUnhandled(superiorOf(this.options.tasks, taskId), taskId)
     );
   }
 
@@ -1227,7 +1232,9 @@ export class TaskIntake {
       const turnClosed = this.turnClosed?.ids;
       if (turnClosed && children.some((child) => turnClosed.has(child.id))) continue;
       if (
-        children.some((child) => this.options.inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, child.id))
+        children.some((child) =>
+          this.options.inbox.holdsUnhandled(superiorOf(this.options.tasks, child.id), child.id),
+        )
       )
         continue;
       const done = children.some((child) => child.status === "done");

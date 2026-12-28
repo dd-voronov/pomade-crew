@@ -468,6 +468,7 @@ const SHAPE_FIELD_RULES = {
     "Task whose committed work an independent reviewer checks read-only; its fields: the delivery guide. On a planning task it critiques the ready plan card instead.",
   repairs_batch:
     "True only on the one task you start to repair a project's held batch, as its wake says.",
+  role: "lead only when the user asks for a team lead: a crewmate that may start crewmates of its own and hears their reports itself. Set at filing alone; omit it for every other task.",
 } as const satisfies Record<keyof typeof SHAPE_FIELDS, string>;
 
 /** What each wait in spawn_crewmate's `start_after` group means, on the group (v4.13). */
@@ -510,6 +511,7 @@ const SHAPE_FIELDS = {
   skipped_plan_because: "string",
   review_of: "string",
   repairs_batch: "boolean",
+  role: "string",
 } as const;
 
 const START_AFTER_FIELDS = {
@@ -758,6 +760,7 @@ export function createCrewTools(delegate: CrewDelegate) {
             skipped_plan_because: Type.Optional(Type.String()),
             review_of: Type.Optional(Type.String()),
             repairs_batch: Type.Optional(Type.Boolean()),
+            role: Type.Optional(stringEnum(["lead"])),
           },
           { description: SHAPE_GROUP_DESCRIPTION },
         ),
@@ -1244,6 +1247,7 @@ function shapeAskFrom(params: {
   merge_from?: string[];
   branch?: string;
   into?: string;
+  role?: "lead";
 }): WorkShapeAsk | undefined {
   const basis = params.basis?.trim();
   const override = params.override_model_id?.trim();
@@ -1285,6 +1289,7 @@ function shapeAskFrom(params: {
     ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
     ...(params.branch === undefined ? {} : { branch: params.branch }),
     ...(params.into?.trim() ? { into: params.into.trim() } : {}),
+    ...(params.role ? { role: params.role } : {}),
   };
   return Object.keys(ask).length > 0 ? ask : undefined;
 }

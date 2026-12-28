@@ -17,6 +17,7 @@ import {
   projectSkillRoots,
   type SkillPlace,
 } from "../session/projectResources";
+import type { SessionRole } from "../session/hostResources";
 import { buildCrewmateSystemPrompt } from "./piResources";
 
 /**
@@ -41,6 +42,7 @@ export function createCrewmateResourceLoader(
   systemPrompt: string = buildCrewmateSystemPrompt(),
   appended: () => string | undefined = () => undefined,
   project?: SkillPlace & {
+    role?: SessionRole;
     personal?: PersonalResources;
     runbookSkills?: { name: string; dir: string }[];
   },
@@ -83,7 +85,7 @@ export function createCrewmateResourceLoader(
     extendResources: () => {},
     reload: async () => {
       if (!project) return;
-      const instructions = projectInstructions(project.cwd);
+      const instructions = projectInstructions(project.cwd, project.role);
       agentsFiles = instructions ? [instructions] : [];
       skills = projectSkills(project);
       const names = new Set(skills.skills.map((skill) => skill.name));

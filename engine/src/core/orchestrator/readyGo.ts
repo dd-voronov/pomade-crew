@@ -1,18 +1,21 @@
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { REQUESTED_GO_LINES } from "../tasks/taskStarts";
+import { leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 
 /**
  * Whether this start is a task's first and needs a go (docs/task-graph.md,
  * "A queued task's go"): not a review or a repair assessment, which follow
- * their builder, nor a program's part, which follows its program's, and
+ * their builder, nor a program's part, which follows its program's, nor a
+ * task of a team lead's crew, which the lead filed to start, and
  * with no go, no earlier start and no wait for room on record (a wait saved
  * before goes were recorded had its go).
  */
 export function awaitsGo(core: CrewCore, record: TaskRecord): boolean {
   return (
     firstStartTakesGo(record) &&
+    leadOf(core.options.tasks, record.id) === undefined &&
     record.shape?.placement_wait === undefined &&
     !core.options.tasks.starts.hadGo(record.id)
   );

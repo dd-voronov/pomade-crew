@@ -1,4 +1,4 @@
-// The one limit of crewmates over all groups: `crewmates` in the workspace's `Apps/pomade-crew/settings.json`, four when
+// The one limit of agents at work over all groups, team leads, crewmates and the parts of their programs alike: `crewmates` in the workspace's `Apps/pomade-crew/settings.json`, four when
 // it says nothing. It holds a start only: a crewmate that has started goes on, a review starts whatever it says, and so
 // does what the Owner starts themself, and each of them counts. Read at every start, so a change holds from the next one.
 
@@ -46,7 +46,7 @@ export function crewPlaces(limit: () => number): CrewPlaces {
         const most = limit();
         if (!byOwner && taken() >= most) {
           waiting.add(groupId);
-          return `It waits for a place: at most ${most} crewmate${most === 1 ? " works" : "s work"} at a time, over all groups.`;
+          return `It waits for a place: at most ${most} agent${most === 1 ? " works" : "s work"} at a time, over all groups.`;
         }
         const ends = setTimeout(() => {
           given.delete(key);

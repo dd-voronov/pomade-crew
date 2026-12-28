@@ -11,6 +11,7 @@ import { signInRefusal } from "../forge";
 import { answerAsks } from "../storage/decisionStore";
 import type { MergeAuthorization, TaskRecord } from "../storage/taskRecords";
 import type { SettleRefusal, SettleWay } from "../tasks/taskGraph";
+import { isLead } from "./chain";
 import { draftMergeHoldWords, mergeHandoff } from "./draftHandoff";
 import { chosenByCaptain, type HostMerge, type HostMergeRules } from "./hostMerges";
 import {
@@ -151,7 +152,8 @@ export function closeGateRefusal(
       const refusal = withProceedWay(children, taskId, mode, inOwnBatch(host, taskId));
       return {
         ...refusal,
-        text: `${refusal.text} ${seatWords(softHoldWords("parts", "firstmate"))}`,
+        // i18n-exempt: served to the first mate, never shown to a person
+        text: `${refusal.text} ${isLead(host.tasks.get(taskId)) ? "It is a team lead's task: nothing under it stays planned. Its crew closes with it, what they did saved. " : ""}${seatWords(softHoldWords("parts", "firstmate"))}`,
       };
     }
   }

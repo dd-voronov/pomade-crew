@@ -219,6 +219,7 @@ export async function claudeProjectResources(
   spec: Pick<
     SessionSpec,
     | "cwd"
+    | "role"
     | "personalResources"
     | "personalRoot"
     | "runbookSkills"
@@ -231,7 +232,7 @@ export async function claudeProjectResources(
 ): Promise<{ project: ClaudeProjectResources; personalDigests?: PersonalResourceDigests }> {
   let project: ClaudeProjectResources;
   try {
-    const instructions = projectInstructions(spec.cwd);
+    const instructions = projectInstructions(spec.cwd, spec.role);
     const skillsPlugin = await stageClaudeProjectSkills(
       spec,
       join(staged, CLAUDE_PROJECT_SKILLS_DIR),
@@ -242,7 +243,7 @@ export async function claudeProjectResources(
     };
   } catch (error) {
     note(`the working copy's skills were not staged: ${String(error)}`);
-    const instructions = projectInstructions(spec.cwd);
+    const instructions = projectInstructions(spec.cwd, spec.role);
     project = instructions ? { instructions } : {};
   }
   const names = new Set(projectSkillFolders(spec).map((skill) => skill.name));

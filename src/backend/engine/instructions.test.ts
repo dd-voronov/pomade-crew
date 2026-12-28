@@ -183,6 +183,11 @@ describe("a project's file for a role", () => {
   it("is not for another role", () => {
     file("ws/quizlab/.crew/roles/team-lead.md", "lead the team");
     expect(filesOf(read("ws/quizlab"))).toEqual(["ws/CLAUDE.md", "ws/quizlab/CLAUDE.md"]);
+    const lead = () => filesOf(givenText(parts(true).forFolder(join(root, "ws/quizlab"), "team-lead")));
+    expect(lead()).toEqual(["ws/CLAUDE.md", "ws/quizlab/.crew/roles/team-lead.md"]);
+    rmSync(join(root, "ws/quizlab/.crew/roles/team-lead.md"));
+    file(ROLE, "run npm test");
+    expect(lead()).toEqual(["ws/CLAUDE.md", "ws/quizlab/CLAUDE.md"]);
   });
 
   it("is in nothing the first mate reads, and neither is the project's own", () => {

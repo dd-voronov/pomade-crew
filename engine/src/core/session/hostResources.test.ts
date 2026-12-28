@@ -28,6 +28,13 @@ describe("what the host gives a coding session to read", () => {
     expect(projectInstructions(cwd)).toBeUndefined();
   });
 
+  it("is asked for by the role that reads it", () => {
+    const cwd = scratchDir("crew-host-resources-");
+    nameHostResources({ instructions: (path, role) => ({ path, content: role }), skillRoots: [] });
+    expect(projectInstructions(cwd)?.content).toBe("crewmate");
+    expect(projectInstructions(cwd, "team-lead")?.content).toBe("team-lead");
+  });
+
   it("brings the host's skills to a Claude session, ahead of the working copy's", async () => {
     const cwd = scratchDir("crew-host-resources-");
     const own = join(scratchDir("crew-host-skills-"), "skills");

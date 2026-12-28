@@ -129,7 +129,7 @@ describe("the engines of the groups", () => {
     places?.onFree(free);
     await limits.handlers[LIMIT_METHODS.set]?.({ crewmates: 1 });
     expect(places?.take("q-1", false)).toBeUndefined();
-    expect(places?.take("q-2", false)).toContain("at most 1 crewmate works");
+    expect(places?.take("q-2", false)).toContain("at most 1 agent works");
     expect(free).not.toHaveBeenCalled();
     await limits.handlers[LIMIT_METHODS.set]?.({ crewmates: 2 });
     expect(free).toHaveBeenCalledOnce();

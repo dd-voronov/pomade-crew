@@ -39,6 +39,7 @@ import { INBOX_ATTEMPT_MAX, type InboxRow } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { provisionTaskTemp } from "../tasks/taskTemp";
+import { superiorOf } from "./chain";
 import { openInWords } from "./crewAppCommands";
 import type { CrewCore } from "./crewCore";
 import { foldRecoveryText, foldTold, heardFold } from "./crewFolds";
@@ -1436,7 +1437,10 @@ export class CrewSessions {
       const typed = task.session?.controlProfile.failureSignals === "typed" ? {} : undefined;
       this.core.settling.closing.closeRecord(task.id, status, error, "host", typed);
     } else {
-      this.core.options.inbox.purgeTask(task.id);
+      this.core.options.inbox.purgeTask(
+        task.id,
+        superiorOf(this.core.options.tasks, task.id),
+      );
     }
     if (status === "failed") {
       // After the purge and straight to the Firstmate: the task is closed,

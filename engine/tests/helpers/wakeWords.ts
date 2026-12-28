@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import type { CaptainFacts } from "../../src/core/orchestrator/captainWakes";
 import type { HoldWay } from "../../src/core/orchestrator/holds";
 import type { IdleFacts } from "../../src/core/orchestrator/idleWakes";
+import { foreignToLead } from "../../src/core/orchestrator/leadWords";
 import type { NoticeFacts } from "../../src/core/orchestrator/noticeWakes";
 import type { OutageFacts } from "../../src/core/orchestrator/outageWakes";
 import type { ReportFacts } from "../../src/core/orchestrator/reportWakes";
@@ -73,6 +74,7 @@ export type FirstmateWakeKind =
   | "program-ended"
   | "build-row-filed"
   | "report"
+  | "lead-asks"
   | "review-orphan"
   | "review-unstated"
   | "review-verdict"
@@ -242,6 +244,18 @@ export type WordsCases<Kinds extends WakeKind> = {
 /** What `renderWake` serves for facts it cannot word: never one of these cases' words. */
 const UNKNOWN_WAKE = "a wake this version cannot word";
 
+/**
+ * What is never about a task of a team lead's crew, so no lead reads it: the
+ * first mate's own seat and messages, what a lead itself writes, and a crew's
+ * news, which is another wake in a lead's words already.
+ */
+const NEVER_OF_A_CREW: ReadonlySet<string> = new Set([
+  "crew-news",
+  "lead-asks",
+  "seat-moved",
+  "taken-back",
+]);
+
 /** One test per case: its words are the pinned bytes, and never the unknown wake. */
 export function pinWakeWords<Kinds extends WakeKind>(
   title: string,
@@ -255,6 +269,17 @@ export function pinWakeWords<Kinds extends WakeKind>(
           const words = timeZone ? renderWake(one.wake, { timeZone }) : renderWake(one.wake);
           expect(words).not.toContain(UNKNOWN_WAKE);
           expect(words).toBe(one.words);
+        });
+        // Handed on in a team lead's words, except what already is news of a crew.
+        if (NEVER_OF_A_CREW.has(kind)) continue;
+        it(`${kind}: ${one.name}: a team lead reads of no tool it doesn't have`, () => {
+          const task = { ...WAKE_TASK, key: "INF-2625" };
+          const read = renderWake({ facts: { kind: "crew-news", task, news: one.wake.facts } });
+          expect(read).not.toContain(UNKNOWN_WAKE);
+          expect(foreignToLead(read)).toEqual([]);
+          const spoken = "excerpt" in one.wake.facts ? one.wake.facts.excerpt : undefined;
+          if (typeof spoken === "string" && one.words.includes(spoken))
+            expect(read).toContain(spoken);
         });
       }
     }

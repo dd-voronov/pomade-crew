@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { GivenPiece } from "./given";
-import { hostResources } from "./hostResources";
+import { hostResources, type SessionRole } from "./hostResources";
 
 /**
  * A working copy's own instructions and skills, which every crewmate's
@@ -31,9 +31,12 @@ export type ProjectInstructions = {
   pieces?: readonly GivenPiece[];
 };
 
-export function projectInstructions(cwd: string): ProjectInstructions | undefined {
+export function projectInstructions(
+  cwd: string,
+  role: SessionRole = "crewmate",
+): ProjectInstructions | undefined {
   const host = hostResources();
-  if (host) return host.instructions(cwd);
+  if (host) return host.instructions(cwd, role);
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const path = join(cwd, name);
     try {

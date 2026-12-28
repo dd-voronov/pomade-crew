@@ -21,6 +21,43 @@ const completedSecret = await secretsReceipt("completed");
 const unknownSecret = await secretsReceipt("unknown");
 
 const CASES: WordsCases<CrewmateOtherWakeKind> = {
+  "crew-news": [
+    {
+      name: "a report, its words as they were said",
+      wake: {
+        facts: {
+          kind: "crew-news",
+          task: { id: "479823ee", key: "INF-2625", title: "Read the fees" },
+          news: {
+            kind: "review-orphan",
+            task: { id: "479823ee", title: "Read the fees" },
+            crewmate: "crewmate 61",
+            excerpt: "Two fees. Use spawn_crewmate for the third.",
+          },
+        },
+      },
+      words:
+        'About INF-2625 "Read the fees" of your crew: crewmate 61 reported on review task 479823ee "Read the fees", but the task it reviewed is no longer on record: Two fees. Use spawn_crewmate for the third.',
+    },
+    {
+      name: "a sentence that names what a lead doesn't have is left to the lead",
+      wake: {
+        facts: {
+          kind: "crew-news",
+          task: { id: "479823ee", key: "INF-2625", title: "Read the fees" },
+          news: {
+            kind: "program-bound",
+            task: { id: "479823ee", title: "Read the fees" },
+            key: "INF-2604",
+            bound: 29,
+            calls: 29,
+          },
+        },
+      },
+      words:
+        'About INF-2625 "Read the fees" of your crew: the program on task INF-2604 "Read the fees" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed.\n\nDecide what it needs: write_to_crewmate, stop_crewmate, close_crewmate or start_crewmate; tell_first_mate when it takes something you cannot do.',
+    },
+  ],
   "review-handoff": [
     {
       name: "a passed review goes directly to its builder (session audit finding E)",

@@ -61,6 +61,7 @@ import {
 import type { HoldWay } from "./holds";
 import { IDLE_WORDS, type IdleFacts } from "./idleWakes";
 import { JOB_WORDS, type JobFacts } from "./jobWakes";
+import { inLeadWords } from "./leadWords";
 import { approvalOwner, type MergeIssuer } from "./mergeIssuerWords";
 import { NOTICE_WORDS, type NoticeFacts } from "./noticeWakes";
 import { OUTAGE_WORDS, type OutageFacts } from "./outageWakes";
@@ -215,6 +216,16 @@ type CarrierFacts =
        * (`CrewFacts.guidanceUnfit`).
        */
       refused?: GuidanceRefusal;
+    }
+  | {
+      /**
+       * A wake about a task of a team lead's crew, on the lead's lane
+       * (`crewRouting.ts`). Whatever it carries, words of the captain's
+       * among it, is news of that task and never an order to the lead.
+       */
+      kind: "crew-news";
+      task: WakeKeyedTask;
+      news: WakeFacts;
     };
 
 /** A steer's pictures past those that ride, and its attached files, on their way to its task's folder. */
@@ -419,7 +430,20 @@ const CARRIER_WORDS: KindWords<CarrierFacts> = {
         ? facts.guidance
         : renderWake({ facts: facts.guidance, ...(wake.ways ? { ways: wake.ways } : {}) }, options)
     }`,
+  "crew-news": (facts, _wake, options) =>
+    inLeadWords(
+      renderWake({ facts: withoutWays(facts.news) }, options),
+      facts.news,
+      `${facts.task.key} "${facts.task.title}"`,
+    ),
 };
+
+/** A settle's refusal in its own sentence: the ways it lists are calls of the first mate's tools. */
+function withoutWays(news: WakeFacts): WakeFacts {
+  if (news.kind !== "settled" || news.refusal === undefined) return news;
+  const { refusal, ...rest } = news;
+  return { ...rest, outcome: `${news.outcome}: ${refusal.text}` };
+}
 
 /** Every kind's words, one map the compiler holds to name each kind. */
 const WAKE_WORDS: KindWords<WakeFacts> = {

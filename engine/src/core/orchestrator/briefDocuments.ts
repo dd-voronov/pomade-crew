@@ -6,6 +6,7 @@ import { OwnCoreValue } from "../ownCore";
 import type { Given } from "../session/given";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
+import { isLead } from "./chain";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 
 /**
@@ -121,7 +122,10 @@ export function documentsSection(
   if (!shape?.documents || (nameOnly && !shape.documents.length)) return undefined;
   return documents.brief(
     shape.documents,
-    placesOf(options, record.repoId, record.worktreeDir || undefined),
+    {
+      ...placesOf(options, record.repoId, record.worktreeDir || undefined),
+      ...(isLead(record) ? { role: "team-lead" as const } : {}),
+    },
     nameOnly,
   );
 }

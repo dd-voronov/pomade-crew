@@ -25,7 +25,9 @@ export type OwnMates = {
   started: (groupId: string, sessions: Sessions) => Promise<void>;
   /** The first mate of the group may be on another conversation. */
   look: (groupId: string, sessions: Sessions) => void;
-  /** When its last conversation ended, 0 while that is not known. */
+  /** The Owner started it fresh then: what was said before is of the old conversation, also when no session of that one was known. */
+  fresh: (groupId: string, sessions: Sessions, at: number) => void;
+  /** When its last conversation ended, 0 while there was none. */
   endedAt: (groupId: string) => number;
 };
 
@@ -67,6 +69,10 @@ export function ownMates({ state, shelf, say, now = Date.now }: OwnMatesOptions)
       look(groupId, sessions);
     },
     look,
+    fresh(groupId, sessions, at) {
+      look(groupId, sessions);
+      mates.put(groupId, { ...mates.read()[groupId], endedAt: at });
+    },
     endedAt: (groupId) => mates.read()[groupId]?.endedAt ?? 0,
   };
 }

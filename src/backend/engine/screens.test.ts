@@ -16,7 +16,7 @@ import { crewScreens } from "./screens.ts";
 import { mateStates } from "../mates/mateState.ts";
 import { terminalsCrew } from "./terminalsCrew.ts";
 
-async function crew(before: (engine: FakeEngine) => void = () => {}) {
+async function crew(before: (engine: FakeEngine) => void = () => {}, endedAt = () => 0) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "crew-screens-")));
   const { host } = await testPomade();
   const engine = fakeEngine();
@@ -28,7 +28,7 @@ async function crew(before: (engine: FakeEngine) => void = () => {}) {
   const state = join(tmp, "app-state", APP_ID);
   mkdirSync(state, { recursive: true });
   const { id } = engine.running.group;
-  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, mates: mateStates(state, () => {}) }), endedAt: () => 0, account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, git: gitOf(), host: () => host, running: () => [engine.running], terminals: terminalsCrew({ workspace: tmp, mates: mateStates(state, () => {}) }), endedAt, account: { read: () => Promise.resolve(engine.account), tryAgain }, say: () => {} });
   onTestFinished(() => {
     screens.stop();
     host.close();
@@ -104,6 +104,27 @@ it("tells what the first mate does and the last exchange, and sends it the Owner
     throw new Error("No room.");
   };
   expect(await ask("mates.send", { groupId: "g-shop", text: "Again" })).toEqual({ status: "refused", reason: "No room." });
+});
+
+it("shows the Owner's answer on a card and what the first mate said to it, in the order they came", async () => {
+  let endedAt = 0;
+  const { engine, ask } = await crew(undefined, () => endedAt);
+  const { sessions } = engine.running.engine;
+  const shown = async (answered: object | undefined, turn: object): Promise<string[]> => {
+    engine.answers["inf:conversation:last-turn"] = () => ({ ...turn, previous: null });
+    Object.assign(engine.running.engine, { sessions: { ...sessions, mate: { ...sessions.mate, answered: () => answered } } });
+    return (await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).exchange.map(({ who, text }) => `${who}: ${text}`);
+  };
+  const SAVED = { at: AT, you: "Save all three", text: "Saved all three." };
+  const HELLO = { you: "What is saved?", reply: { text: "None yet." }, sentAt: AT - 1 };
+  const LATER = { you: "And now?", reply: null, sentAt: AT + 1 };
+  expect(await shown(undefined, HELLO)).toEqual(["you: What is saved?", "mate: None yet."]);
+  expect(await shown(SAVED, HELLO)).toEqual(["you: What is saved?", "mate: None yet.", "you: Save all three", "mate: Saved all three."]);
+  expect(await shown(SAVED, LATER)).toEqual(["you: Save all three", "mate: Saved all three.", "you: And now?"]);
+  // A message sent before the answer's words came had its reply first: the engine keeps an answer only while nothing later was said.
+  expect(await shown(SAVED, { ...LATER, reply: { text: "On it." } })).toEqual(["you: And now?", "mate: On it.", "you: Save all three", "mate: Saved all three."]);
+  endedAt = AT + 1;
+  expect(await shown(SAVED, HELLO)).toEqual([]);
 });
 
 it("shows each message that waits once, after what was said", async () => {

@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -71,6 +72,11 @@ seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", ac
 
 export type Answer = { role: string; say?: string; call?: { name: string; args: unknown } };
 
+/** In each of the names nameOfTheMac.cjs gives this Mac. */
+const NAME_OF_THE_MAC = /marzipan/i;
+/** Who sent Claude the Mac's name, with the words around it. */
+const named = new Set<string>();
+
 /** Answers every request to Anthropic's API by the script; an answer that is still to come keeps its turn at work. */
 export function answerBy(script: (request: StubRequest) => Answer | Promise<Answer>): void {
   api.answer(async (request, res) => {
@@ -81,6 +87,8 @@ export function answerBy(script: (request: StubRequest) => Answer | Promise<Answ
       return;
     }
     const answer = await script(request);
+    const at = request.raw.search(NAME_OF_THE_MAC);
+    if (at >= 0) named.add(`${answer.role}: ${request.raw.slice(Math.max(0, at - 60), at + 60)}`);
     appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
     if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
     beginAnthropicStream(res, 42, request.n);
@@ -197,6 +205,7 @@ export function connectionsTried(): Tried[] {
 }
 
 export async function finish(): Promise<never> {
+  expect(`nothing sent to Claude has the Mac's name${[...named].map((each) => `\n   ${each}`).join("")}`, NAME_OF_THE_MAC.test(hostname()) && named.size === 0);
   await api.close();
   say(`the box: ${home}`);
   process.exit(failures.length === 0 ? 0 : 1);

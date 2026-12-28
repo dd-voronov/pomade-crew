@@ -258,7 +258,11 @@ export async function startCore(given: HostCapabilities, options: CoreOptions = 
   // Said once, on the first start after a move put the first mate here.
   const moved = paused ? null : movedToTell(host.app.userDataDir);
   if (moved) {
-    const computer = await ownComputerName({ packaged: host.app.packaged, env: process.env });
+    const computer = await ownComputerName({
+      packaged: host.app.packaged,
+      env: process.env,
+      given: host.app.computerName,
+    });
     services.broadcastEvent({ type: "firstmate_note", ...saidLine(moved(computer)) });
     forgetMoved(host.app.userDataDir);
   }

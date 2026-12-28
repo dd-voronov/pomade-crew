@@ -29,6 +29,7 @@ import { type AskRecord, askReceipt, FEEDBACK_FROM_APP_VIA } from "../storage/as
 import { FIRSTMATE_RECIPIENT, INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
 import type { DeliveryNote } from "./answerDelivery";
 import { AnswerDeliveryCheck, cardLookups } from "./answerDeliveryCheck";
+import { answerLine } from "./answerLine";
 import { AskCapture } from "./askCapture";
 import { DecisionCapture, type ServedInput } from "./decisionCapture";
 import {
@@ -1719,6 +1720,7 @@ export class FirstmateAgent {
       }
     }
     this.turn.aboutCardId = undefined;
+    this.turn.answer = undefined;
     // The turn's end is the Firstmate's close-out: a card of its own it
     // answered since the captain's reply reaches the stage now.
     this.options.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
@@ -1744,18 +1746,22 @@ export class FirstmateAgent {
    * and facts choose (./replyLine). It is kept beside the message for the next launch and
    * sent to the window. A turn that did not read the newest message, or
    * that closed with no words where nothing took effect, leaves the line as
-   * it is.
+   * it is. In a turn that the captain's answer on a card began, the words are
+   * that answer's (./answerLine), until a newer message has its line.
    */
   private replyToLastMessage(read: readonly string[], problem: string | undefined): void {
     const text = problem ?? replyLine(this.turn.replyFacts);
     const words = problem ? undefined : replyWords(this.turn.replyFacts);
-    if (text)
-      this.keepReplyLine(
-        read,
-        problem
-          ? { text, problem: true }
-          : { text, eligibility: "completed", ...(words ? { words } : {}) },
-      );
+    if (!text) return;
+    const reply: LastTurnReply = problem
+      ? { text, problem: true }
+      : { text, eligibility: "completed", ...(words ? { words } : {}) };
+    const { settings } = this.options;
+    if (this.takeBacks.replyTargets(read).length > 0) {
+      if (settings.getFirstmateAnswerLine()) settings.setFirstmateAnswerLine(null);
+    } else if (this.turn.answer && !problem)
+      settings.setFirstmateAnswerLine(answerLine(this.turn.answer, reply));
+    this.keepReplyLine(read, reply);
   }
 
   private keepReplyLine(read: readonly string[], reply: LastTurnReply): void {

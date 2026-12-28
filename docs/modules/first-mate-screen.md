@@ -166,7 +166,11 @@ message and the days it began and ended. A press opens the conversation beside t
 Over the message box stand the Owner's last message and the first mate's last words, in the order they came. A message is
 there at once, the answer when its turn ends. Each message that has not been delivered stands there with the reason, and
 goes by itself when it can. In Crew's own sessions a message the first mate has not heard is marked `queued`, with **Cancel**
-beside it (`sessions.cancel`); of several the last two stand there, and a line says how many more wait.
+beside it (`sessions.cancel`); of several the last two stand there, and a line says how many more wait. In own sessions an answer on a
+card that begins a turn of the first mate's stands there as a message does, by its button's words, once that turn has ended with the first
+mate's words. Until then, and when the answer begins no turn, as one to a crewmate's card, the lines stay. A reply to a later message takes
+their place (`mateMethods.ts`, patch `H99-what-came-of-an-answer`). Start fresh clears the old conversation's words at once, in every window that shows the first mate; in
+own sessions Crew keeps when it was pressed (`ownMates.ts`) and shows nothing from before.
 
 Under its name stands what the first mate does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
 crew waits for the Owner's next message. After Start fresh it is "starts with your first message".

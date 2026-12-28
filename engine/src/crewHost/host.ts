@@ -64,6 +64,8 @@ export function crewHost({
       platform: process.platform,
       // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
       packaged: true,
+      // All that is said of this computer goes to Claude, so its own name stays here.
+      computerName: "This Mac",
       userDataDir: dataDir,
       ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
       appDir: built,

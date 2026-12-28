@@ -498,6 +498,9 @@ export type EngineInside = {
 /** `text`: the Owner's own words, without the files handed over with them. `cancels`: false for one written under a card, which stays there. */
 export type EngineWaitingMessage = { id: string; at: number; text: string; cancels: boolean };
 
+/** `at`: when the Owner answered; `you`: the button's words, with what was written beside it. */
+export type EngineAnswered = { at: number; you: string; text: string };
+
 export type EngineSessions = {
   /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
   all: () => { id: string; lane: string; past?: true }[];
@@ -519,6 +522,8 @@ export type EngineSessions = {
     read: (past: string | undefined, held: string | undefined) => unknown;
     /** The Owner's messages the first mate has not heard, in the order they were sent. */
     waiting: () => EngineWaitingMessage[];
+    /** The Owner's last answer on a card that began a turn of the first mate's, and its words at the end of that turn; undefined once it has replied to a later message. */
+    answered: () => EngineAnswered | undefined;
     /** Cancels such a message, by its id: it never reaches the first mate, and nothing of it stays. `read`: it has it, and nothing changed. */
     cancel: (id: string) => Promise<"cancelled" | "read">;
     live: () => { busy: boolean; text: string; since: number | null };

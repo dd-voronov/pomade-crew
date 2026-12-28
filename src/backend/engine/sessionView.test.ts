@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
 import type { EngineInside, EngineSessions } from "../../engine/contract.ts";
-import type { PastConversation } from "../../mates/api.ts";
+import { MATES_CHANGED, type PastConversation } from "../../mates/api.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 import { sessionView } from "./sessionView.ts";
 
@@ -25,13 +25,13 @@ function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIO
   };
   const said: string[] = [];
   const cards = { closed: () => [], whole: () => undefined, taskOf: () => ({ key: "QUIZ-1", title: "Theme toggle", project: "r-1", closed: false, works: true }) };
-  const ended: string[] = [];
+  const ended: [string, number][] = [];
   const inFiles = new Map<string, PastConversation>();
   const ask = (request: string, args: readonly unknown[]): Promise<unknown> => {
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (groupId) => void ended.push(groupId), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (...one) => void ended.push(one), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
   return { view, asked, said, ended, inFiles, call, read };
@@ -165,9 +165,15 @@ describe("a first mate's session", () => {
   });
 
   it("starts a new conversation, and not in the middle of a turn", async () => {
-    const { call, ended } = stand(undefined, sessions);
+    const { call, ended, view } = stand(undefined, sessions);
+    const publish = vi.fn(() => Promise.resolve());
+    view.connected({ events: { publish } } as never);
+    const pressed = Date.now();
     expect(await call("mates.fresh", { groupId: "g-quiz" })).toEqual({ status: "done" });
-    expect(ended).toEqual(["g-quiz"]);
+    expect(ended).toEqual([["g-quiz", expect.any(Number)]]);
+    expect(ended[0]?.[1]).toBeGreaterThanOrEqual(pressed);
+    // Every window that shows this first mate reads it again.
+    expect(publish).toHaveBeenCalledWith(MATES_CHANGED, {});
     const busy = { ...sessions, mate: { ...sessions.mate, fresh: () => Promise.resolve(false) } };
     expect(await stand(undefined, busy).call("mates.fresh", { groupId: "g-quiz" })).toMatchObject({ status: "refused" });
   });

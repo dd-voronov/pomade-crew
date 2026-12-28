@@ -1,5 +1,5 @@
 // The first mates for the screens while the crew works in its own sessions: what each does, the last exchange with it,
-// and the Owner's message.
+// which an answer on a card is as well once the first mate said something to it, and the Owner's message.
 
 import type { ApiHandler } from "pomade-kit/sdk";
 
@@ -53,7 +53,15 @@ export function mateMethods({ running, hindrance, endedAt }: MateMethodsOptions)
     const crewmates = ((await engine.ask("inf:tasks:board", [])) as { tasks: { status: string; activity: string | null }[] }).tasks.filter(({ status, activity }) => status === "active" && (activity === "running" || activity === "starting")).length;
     const queued = engine.sessions.mate.waiting();
     const isQueued = ({ askId }: EngineRound): boolean => queued.some(({ id }) => id === askId);
-    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter(({ takenBack, sentAt = Number.POSITIVE_INFINITY }) => !takenBack && sentAt >= endedAt(groupId)).filter((round) => !isQueued(round)) : [];
+    const isPresent = (at = Number.POSITIVE_INFINITY): boolean => at >= endedAt(groupId);
+    const rounds = turn ? [...(turn.previous ? [turn.previous] : []), turn].filter((round) => !round.takenBack && isPresent(round.sentAt) && !isQueued(round)) : [];
+    const answered = engine.sessions.mate.answered();
+    if (answered && isPresent(answered.at)) {
+      // The engine has it only while the first mate said nothing later to a message: before it stands all that has a reply.
+      const isLater = ({ reply, sentAt = Number.POSITIVE_INFINITY }: EngineRound): boolean => reply === null && sentAt > answered.at;
+      const at = rounds.findIndex(isLater);
+      rounds.splice(at < 0 ? rounds.length : at, 0, { you: answered.you, reply: { text: answered.text }, sentAt: answered.at });
+    }
     return {
       doing: doingOf(waits ?? {}, state.busy, crewmates, turn === null || isNew),
       ...(waits && waits.held === undefined ? { cutOff: true } : {}),

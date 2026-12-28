@@ -130,6 +130,7 @@ await until("the first mate handed a text puts up its card", 60, async () => {
 });
 expect("it was given the text to its last line", of("g-one first mate", before).some((body) => body.includes("- Lead every report with its conclusion.\\n") && body.includes("the whole file stands above")));
 expect("and told to propose before it saves", of("g-one first mate", before).some((body) => body.includes("asks for directions from it, save none yet")));
+expect("no answer on a card has words yet", one.sessions.mate.answered() === undefined);
 isPressed = true;
 await one.ask("inf:cards:act", [card, "save", "chrome"]);
 const list = join(workspace, "Apps/pomade-crew/DIRECTIONS.md");
@@ -142,11 +143,16 @@ const listed = (): string => {
 };
 await until("the direction the Owner chose is in the list for every group", 60, () => listed().includes(DIRECTION));
 expect(`as approved: ${JSON.stringify(listed().split("\n").filter((line) => line.includes(DIRECTION)))}`, !/\bnew\b/i.test(listed().split("\n").find((line) => line.includes(DIRECTION)) ?? "new"));
+await until("the Owner's answer has the first mate's last words in the turn it began", 60, () => {
+  const { you, text } = one.sessions.mate.answered() ?? {};
+  return you === "Save it" && text === "Noted.";
+});
 
 await turn(true);
 before = sent.length;
 await one.ask("inf:converse", ["Good morning."]);
 await until("on again: the first mate that runs is given the workspace's file and its import with its next turn", 60, () => holds(of("g-one first mate", before), COMMON).length === COMMON.length);
+await until("and once it replied to a message, the answer is not its last word any more", 60, () => one.sessions.mate.answered() === undefined);
 await two.ask("inf:converse", [asked("Bakery")]);
 await until("and a new crewmate all of them", 120, () => holds(of("g-two crewmate"), [...OUT, ...OWN, ...PROJECTS_OWN]).length === OUT.length + OWN.length + PROJECTS_OWN.length);
 expect("the crewmate of the other group has the direction made from the text", of("g-two crewmate").some((body) => body.includes(DIRECTION)));

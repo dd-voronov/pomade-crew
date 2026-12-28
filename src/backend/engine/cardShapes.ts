@@ -194,6 +194,12 @@ function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: numb
   return { state: "withdrawn", withdrawn: { at, ...(reason === undefined ? {} : { reason }) } };
 }
 
+/** What the engine names the button by which its own cards about an account, or about where projects live, ask for a sign-in. */
+const SIGN_IN: readonly string[] = ["sign-in", "sign-in-waiting"];
+/** It asked the Owner to sign in, in a crewmate's page or for the crew itself, and was taken back: nothing of it was theirs to answer. */
+export const isTakenBackSignIn = ({ attachment, actions }: EngineCard, { pageReturned }: EngineClosedCard, { saved }: OwnShown): boolean =>
+  saved.state === "withdrawn" && !pageReturned && ((attachment?.kind === "browser" && attachment.handoff === true) || actions.some(({ id }) => SIGN_IN.includes(id)));
+
 /** The page it has a button for. A request that ended hands nothing over any more. */
 function pageOf(groupId: string, { attachment, ended }: EngineCard): CardWebPage | undefined {
   if (!attachment) return undefined;

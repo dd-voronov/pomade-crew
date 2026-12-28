@@ -34,12 +34,15 @@ export async function computerName(platform: string = hostPlatform()): Promise<s
  * This Mac's own name for what it tells others: `computerName`, or for a
  * development run the one `INFINITARY_DEVICE_NAME` stands in (under either of
  * its names, `@shared/envSettings`), so two copies on one Mac read as two
- * Macs. An installed app never reads the variable.
+ * Macs. An installed app never reads the variable. `given` is the host's word
+ * for this computer (`HostAppInfo.computerName`), which goes before both.
  */
 export async function ownComputerName(options: {
   packaged: boolean;
   env: NodeJS.ProcessEnv;
+  given?: string | undefined;
 }): Promise<string> {
+  if (options.given !== undefined) return options.given;
   const standIn = options.packaged
     ? null
     : asDeviceName(settingFrom(options.env, "DEVICE_NAME") ?? "");

@@ -27,7 +27,7 @@ import { startHomeQuestions } from "./decisions/homeQuestions";
 import { startCorrections } from "./decisions/startCorrections";
 import { startTaskTagger } from "./decisions/taskTagger";
 import { CaptainPlaces } from "./devices/captainPlaces";
-import { ownComputerName } from "./devices/computerName";
+import { computerName, ownComputerName } from "./devices/computerName";
 import { startHomeDevices } from "./devices/homeDevices";
 import { homeSourceOf, starterBuild } from "./devices/sourceArchive";
 import { createEventSeam } from "./eventSeam";
@@ -561,7 +561,14 @@ export async function createServices(
   const starterDir = host.app.packaged ? undefined : settingFrom(process.env, DEV_STARTER_SETTING);
   const starter = starterDir ? readStarterSession(starterDir.trim()) : null;
   startTimings.mark("stores-quota");
-  const sourceComputer = await ownComputerName({ packaged: host.app.packaged, env: process.env });
+  const sourceComputer = await ownComputerName({
+    packaged: host.app.packaged,
+    env: process.env,
+    given: host.app.computerName,
+  });
+  // A name the host keeps to itself is still looked for in what is about to leave this computer.
+  const privateName =
+    host.app.computerName === undefined ? sourceComputer : await computerName();
   // The home's devices, each named where they are taken apart below (docs/devices.md).
   const homeDevices = await startHomeDevices({
     ownName: sourceComputer,
@@ -887,7 +894,7 @@ export async function createServices(
   // What a /feedback report's command reads and keeps (docs/feedback.md).
   const feedbackHost = startHomeFeedback({
     host,
-    computerName: sourceComputer,
+    computerName: privateName,
     chosenName: () => devices.names.own(),
     computers: () => computers,
     vault,
@@ -1366,6 +1373,7 @@ export async function createServices(
     computerNames: () => [
       homeName(),
       sourceComputer,
+      privateName,
       ...devices.list().map((device) => device.name),
     ],
     version: host.app.version,

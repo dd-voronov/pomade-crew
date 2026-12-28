@@ -3,6 +3,7 @@ import { type CutOff, isAuthFailureMessage } from "@shared/authFailure";
 import type { TurnFailureReason } from "@shared/diagnostics";
 import { isRunawayProviderError } from "@shared/plainProblem";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
+import type { TurnAnswer } from "./answerLine";
 import type { TurnOrigin } from "./askCapture";
 import type { ReplyFacts } from "./replyLine";
 import type { TagSuggestionFacts } from "./tagSuggestionNote";
@@ -51,6 +52,8 @@ export type FirstmateTurn = {
    * an idle runTurn so closing prose can land in that card's thread.
    */
   aboutCardId?: string;
+  /** The captain's answer on a card that began this turn (`./answerLine`). */
+  answer?: TurnAnswer | undefined;
   /** The tools the running turn called, for the digest. */
   tools: string[];
   cutOff?: CutOff;

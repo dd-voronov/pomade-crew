@@ -9,6 +9,9 @@ import type { AgentTabInfo } from "pomade-kit/protocol";
 import { ownMates } from "../../../src/backend/engine/ownMates.ts";
 import { conversations } from "../../../src/backend/mates/conversations.ts";
 import { shelf, type ShelfHost } from "../../../src/backend/mates/shelf.ts";
+import { APP_ID } from "../../../src/app.ts";
+import { mateMethods } from "../../../src/backend/engine/mateMethods.ts";
+import type { MateAnswer } from "../../../src/mates/api.ts";
 import { answerBy, cardsOf, expect, finish, projectFolder, projects, running, say, startEngines, until, workspace } from "./place.ts";
 
 const GROUP = "g-one";
@@ -39,6 +42,10 @@ const mates = ownMates({ state, shelf: kept, say });
 await mates.started(GROUP, engine.sessions);
 kept.ready();
 
+const { "mates.read": readMate } = mateMethods({ running: engines.running, hindrance: () => undefined, endedAt: mates.endedAt });
+/** The lines above the message box, as the page of the first mate has them. */
+const shown = async (): Promise<string[]> => ((await readMate?.({ groupId: GROUP }, { from: APP_ID } as never)) as unknown as MateAnswer).exchange.map(({ who, text }) => `${who}: ${text}`);
+
 const turnOver = (words: RegExp) => until(`the first mate answered ${String(words)}`, 60, async () => words.test(JSON.stringify(await engine.ask("inf:conversation:last-turn", []))) && !engine.holding().firstmate);
 await engine.ask("inf:converse", [SAID]);
 await turnOver(/Marmalade it is/);
@@ -56,11 +63,18 @@ await until("one card asks about both messages", 60, async () => {
 for (const { id } of await cardsOf(engine)) await engine.ask("inf:cards:act", [id, "leave-it", "chrome"]);
 await until("the Owner left none open", 20, async () => (await cardsOf(engine)).every(({ status }) => status !== "ready"));
 
+expect("the page shows the last exchange", (await shown()).includes("you: And again."));
+const pressed = Date.now();
 expect("the engine ends it between turns", await mate.fresh());
-mates.look(GROUP, engine.sessions);
+mates.fresh(GROUP, engine.sessions, pressed);
 expect("no conversation goes on then", mate.present() === undefined);
+expect("the page shows nothing of the old one", (await shown()).length === 0);
 await until("the old one is written down with the Owner's words, the first mate's and its summary", 20, () => text().includes(SAID) && text().includes("Marmalade it is.") && text().includes("The summary of the shelf."));
 expect("and without what Crew told the first mate at each turn", !/FIRSTMATE_OP|project_scopes/.test(text()));
+
+// Its asks stay in the engine, over a restart too.
+expect("the engine still has the old exchange", JSON.stringify(await engine.ask("inf:conversation:last-turn", [])).includes("And again."));
+expect("a backend that starts again shows nothing of it either", ownMates({ state, shelf: kept, say }).endedAt(GROUP) === pressed);
 
 /** The small check of an old line, asked just before the end: the engine gives it up and drops what it says. */
 const isOldCheck = (body: string): boolean => body.includes("latest_captain_reply: And again.");

@@ -76,6 +76,11 @@ describe("Crew as the core's host", () => {
     expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
   });
 
+  it("gives the core a word for this Mac in place of its name", () => {
+    const { app } = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
+    expect(app.computerName).toBe("This Mac");
+  });
+
   it("names the core the folder of its working copies, when Crew gives one", () => {
     const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
     expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");

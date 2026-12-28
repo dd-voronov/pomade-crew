@@ -236,6 +236,25 @@ describe("the first mates of Crew's own sessions", () => {
     expect([at.fresh.mock.calls.length, at.put.length]).toEqual([1, 1]);
   });
 
+  it("end when the Owner starts fresh, also one that no session was known of, and stay ended after a restart", async () => {
+    const at = stand();
+    at.on(undefined);
+    const mates = ownMates(at.options);
+    await mates.started("g-1", at.sessions);
+    mates.fresh("g-1", at.sessions, 6);
+    expect(mates.endedAt("g-1")).toBe(6);
+    expect(at.put).toEqual([]);
+    const next = ownMates({ ...at.options, now: () => 9 });
+    await next.started("g-1", at.sessions);
+    expect(next.endedAt("g-1")).toBe(6);
+    // With a session it goes on the shelf, as always.
+    at.on("a");
+    next.look("g-1", at.sessions);
+    at.on(undefined);
+    next.fresh("g-1", at.sessions, 8);
+    expect([next.endedAt("g-1"), at.put.length]).toEqual([8, 1]);
+  });
+
   it("of another workspace go on when this one's end", async () => {
     const at = stand();
     at.on("a");

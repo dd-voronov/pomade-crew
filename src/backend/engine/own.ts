@@ -129,7 +129,10 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     const states = engines.states();
     return { running: states.filter(({ status }) => status === "running").map(({ groupId }) => groupId), starting: !followed || states.some(({ status }) => status === "starting") };
   };
-  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended: lookAtMate, say });
+  const sessions = sessionView({ workspace, engineOf: (groupId) => engines.engineOf(groupId), engines: enginesNow, written: conversations(workspace), ended(groupId, at) {
+    const engine = engines.engineOf(groupId)?.engine;
+    if (engine) mates.fresh(groupId, engine.sessions, at);
+  }, say });
   const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, runbooks: runbooks.forEngine, account: agent.account, browsers, atWork: (group, now) => {
     working.heard(group, now);
     reports.look();

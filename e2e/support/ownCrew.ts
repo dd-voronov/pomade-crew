@@ -19,10 +19,12 @@ import type * as Engines from "../../src/backend/engine/engines";
 import type * as ClosedTaskNews from "../../src/backend/engine/closedTaskNews";
 import type * as KeptWorks from "../../src/backend/engine/keptWork";
 import type * as LeftOutWork from "../../src/backend/engine/leftOutWork";
+import type * as OwnMates from "../../src/backend/engine/ownMates";
 import type * as OwnersFiles from "../../src/backend/engine/ownersFiles";
 import type * as ProjectChoices from "../../src/backend/engine/projectChoices";
 import type * as ReadOnlyFolders from "../../src/backend/engine/readOnlyFolders";
 import type * as Screens from "../../src/backend/engine/screens";
+import type * as SessionView from "../../src/backend/engine/sessionView";
 import type * as Terminals from "../../src/backend/engine/terminalsCrew";
 import { gitOf } from "../../src/backend/git";
 import { groupDocuments } from "../../src/backend/groupDocuments";
@@ -30,7 +32,6 @@ import { CLOCK_CHANGED, type HourCycle } from "../../src/clock";
 import { ENGINE_METHODS } from "../../src/engine/api";
 import { browserKey } from "../../src/engine/browserKeys";
 import { WORK_CHANGED } from "../../src/engine/workApi";
-import { MATE_METHODS } from "../../src/mates/api";
 import { stageClock } from "./clock";
 import { gitEnv } from "./keptRepos";
 import { APP_PORT } from "./ports";
@@ -91,7 +92,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
-  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }, { keptWorks }, { projectChoices }, { closedTaskNews }] = await Promise.all([
+  const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }, { keptWorks }, { projectChoices }, { closedTaskNews }, { ownMates }, { sessionView }] = await Promise.all([
     load<typeof Screens>("src/backend/engine/screens.ts"),
     load<typeof OwnersFiles>("src/backend/engine/ownersFiles.ts"),
     load<typeof Engines>("src/backend/engine/engines.ts"),
@@ -101,9 +102,12 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     load<typeof KeptWorks>("src/backend/engine/keptWork.ts"),
     load<typeof ProjectChoices>("src/backend/engine/projectChoices.ts"),
     load<typeof ClosedTaskNews>("src/backend/engine/closedTaskNews.ts"),
+    load<typeof OwnMates>("src/backend/engine/ownMates.ts"),
+    load<typeof SessionView>("src/backend/engine/sessionView.ts"),
   ]);
   const state = join(tmp, "app-state", manifest.id);
-  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: () => 0, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const mates = ownMates({ state, shelf: { put: () => {}, go: () => {} }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: mates.endedAt, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
   const lock = readOnlyLock({ workspace: tmp, engineFolder: join(tmp, engine.running.data), state: join(state, "read-only"), projects: () => projects, git: gitOf(), say: () => {} });
   await lock.refresh();
   /** The choice as `clearing.ts` keeps it, for a branch that has none of these files yet. */
@@ -147,7 +151,16 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     return Promise.resolve(null);
   };
   const clock = stageClock();
-  await host.api.serve({ ...clock.handlers, ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, [MATE_METHODS.past]: () => Promise.resolve({ conversations: [] }), [MATE_METHODS.fresh]: () => Promise.resolve({ status: "done" }) });
+  const sessions = sessionView({
+    workspace: tmp,
+    engineOf: (groupId) => (groupId === GROUP ? engine.running : undefined),
+    engines: () => ({ running: [GROUP], starting: false }),
+    written: { list: () => [], sessions: () => [] },
+    ended: (groupId, at) => mates.fresh(groupId, engine.running.engine.sessions, at),
+    say: () => {},
+  });
+  sessions.connected(host);
+  await host.api.serve({ ...clock.handlers, ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();

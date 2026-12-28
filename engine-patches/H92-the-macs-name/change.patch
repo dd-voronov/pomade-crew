@@ -1,0 +1,144 @@
+diff --git a/src/core/devices/computerName.test.ts b/src/core/devices/computerName.test.ts
+index 063ce9b3590cd8ba8b7b3a107d729dcfd3776f1f..81d91174d2997e2d1d9168d290f970a76f495c3a 100644
+--- a/src/core/devices/computerName.test.ts
++++ b/src/core/devices/computerName.test.ts
+@@ -16,4 +16,9 @@ describe("this computer's own name", () => {
+       }),
+     ).toBe("Newer Mac");
+   });
++
++  it("is the host's word for it, when there is one", async () => {
++    const env = { INFINITARY_DEVICE_NAME: "Newer Mac" };
++    expect(await ownComputerName({ packaged: false, env, given: "This Mac" })).toBe("This Mac");
++  });
+ });
+diff --git a/src/core/devices/computerName.ts b/src/core/devices/computerName.ts
+index 13884aa7634ac13619ad7e6474b9bd5609535e55..784af158855ef0bf25b8fad60e9efecab3a62118 100644
+--- a/src/core/devices/computerName.ts
++++ b/src/core/devices/computerName.ts
+@@ -34,12 +34,15 @@ export async function computerName(platform: string = hostPlatform()): Promise<s
+  * This Mac's own name for what it tells others: `computerName`, or for a
+  * development run the one `INFINITARY_DEVICE_NAME` stands in (under either of
+  * its names, `@shared/envSettings`), so two copies on one Mac read as two
+- * Macs. An installed app never reads the variable.
++ * Macs. An installed app never reads the variable. `given` is the host's word
++ * for this computer (`HostAppInfo.computerName`), which goes before both.
+  */
+ export async function ownComputerName(options: {
+   packaged: boolean;
+   env: NodeJS.ProcessEnv;
++  given?: string | undefined;
+ }): Promise<string> {
++  if (options.given !== undefined) return options.given;
+   const standIn = options.packaged
+     ? null
+     : asDeviceName(settingFrom(options.env, "DEVICE_NAME") ?? "");
+diff --git a/src/core/host.ts b/src/core/host.ts
+index afeee01a55e686b5bdd0fb0131cb4ed095305f3b..2b44c4bfe2f6107dc2c42f9bbe9b84f062b31e51 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -48,6 +48,12 @@ export type HostAppInfo = {
+    * are folders of `userDataDir`.
+    */
+   readonly workingCopiesDir?: string;
++  /**
++   * What this computer is called to its agents and in what the core says,
++   * for a host that keeps the computer's own name to itself. Absent, it is
++   * the name its person gave it.
++   */
++  readonly computerName?: string;
+   /** The app bundle root, for resolving the packaged self-source tree. */
+   readonly appDir: string;
+   /** The packaged resources root the self-source bundle sits under. */
+diff --git a/src/core/index.ts b/src/core/index.ts
+index 319212a394f0adc52bbea4cef692f5db482dbe0b..bce2fc645e096d6f76d220881d367d1f6be375f7 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -258,7 +258,11 @@ export async function startCore(given: HostCapabilities, options: CoreOptions =
+   // Said once, on the first start after a move put the first mate here.
+   const moved = paused ? null : movedToTell(host.app.userDataDir);
+   if (moved) {
+-    const computer = await ownComputerName({ packaged: host.app.packaged, env: process.env });
++    const computer = await ownComputerName({
++      packaged: host.app.packaged,
++      env: process.env,
++      given: host.app.computerName,
++    });
+     services.broadcastEvent({ type: "firstmate_note", ...saidLine(moved(computer)) });
+     forgetMoved(host.app.userDataDir);
+   }
+diff --git a/src/core/services.ts b/src/core/services.ts
+index c8eb22e1489c89ec45ac10b21d41f9de5e0f598f..f2b3f0494e1196ea4202dc7e62aa7ddddce9b7c6 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -27,7 +27,7 @@ import { startHomeQuestions } from "./decisions/homeQuestions";
+ import { startCorrections } from "./decisions/startCorrections";
+ import { startTaskTagger } from "./decisions/taskTagger";
+ import { CaptainPlaces } from "./devices/captainPlaces";
+-import { ownComputerName } from "./devices/computerName";
++import { computerName, ownComputerName } from "./devices/computerName";
+ import { startHomeDevices } from "./devices/homeDevices";
+ import { homeSourceOf, starterBuild } from "./devices/sourceArchive";
+ import { createEventSeam } from "./eventSeam";
+@@ -561,7 +561,14 @@ export async function createServices(
+   const starterDir = host.app.packaged ? undefined : settingFrom(process.env, DEV_STARTER_SETTING);
+   const starter = starterDir ? readStarterSession(starterDir.trim()) : null;
+   startTimings.mark("stores-quota");
+-  const sourceComputer = await ownComputerName({ packaged: host.app.packaged, env: process.env });
++  const sourceComputer = await ownComputerName({
++    packaged: host.app.packaged,
++    env: process.env,
++    given: host.app.computerName,
++  });
++  // A name the host keeps to itself is still looked for in what is about to leave this computer.
++  const privateName =
++    host.app.computerName === undefined ? sourceComputer : await computerName();
+   // The home's devices, each named where they are taken apart below (docs/devices.md).
+   const homeDevices = await startHomeDevices({
+     ownName: sourceComputer,
+@@ -887,7 +894,7 @@ export async function createServices(
+   // What a /feedback report's command reads and keeps (docs/feedback.md).
+   const feedbackHost = startHomeFeedback({
+     host,
+-    computerName: sourceComputer,
++    computerName: privateName,
+     chosenName: () => devices.names.own(),
+     computers: () => computers,
+     vault,
+@@ -1366,6 +1373,7 @@ export async function createServices(
+     computerNames: () => [
+       homeName(),
+       sourceComputer,
++      privateName,
+       ...devices.list().map((device) => device.name),
+     ],
+     version: host.app.version,
+diff --git a/src/crewHost/crewHost.test.ts b/src/crewHost/crewHost.test.ts
+index e17cb4c0e5eb58ebfab2f24f2b9cef692c668ab1..9d9994d5ec259c555c2df1870a19970cc722258f 100644
+--- a/src/crewHost/crewHost.test.ts
++++ b/src/crewHost/crewHost.test.ts
+@@ -76,6 +76,11 @@ describe("Crew as the core's host", () => {
+     expect(await host.keychain.readGenericPassword({ service: "any" })).toEqual({ kind: "absent" });
+   });
+ 
++  it("gives the core a word for this Mac in place of its name", () => {
++    const { app } = crewHost({ dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} });
++    expect(app.computerName).toBe("This Mac");
++  });
++
+   it("names the core the folder of its working copies, when Crew gives one", () => {
+     const given = { dataDir: "/data", version: "1.0.0", built: "/built", say: () => {} };
+     expect(crewHost({ ...given, copiesDir: "/copies" }).app.workingCopiesDir).toBe("/copies");
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index 147bc18cd7a2d2d9e256512ab5031033305183a3..78d89a12e7ea53e74b6b47adcc5a40767c173542 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -64,6 +64,8 @@ export function crewHost({
+       platform: process.platform,
+       // Reads no stand-in a shell may have left in the environment, and finds its files in `resourcesDir`.
+       packaged: true,
++      // All that is said of this computer goes to Claude, so its own name stays here.
++      computerName: "This Mac",
+       userDataDir: dataDir,
+       ...(copiesDir ? { workingCopiesDir: copiesDir } : {}),
+       appDir: built,

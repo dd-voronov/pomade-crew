@@ -3,7 +3,9 @@
 
 import { expect, test } from "@playwright/test";
 
-import { type FakeEngine, SHIPPING, SIGNED_IN } from "../src/backend/engine/engineCards.fixture";
+import type { EngineCard } from "../src/backend/engine/cardShapes";
+import { AT, type FakeEngine, PLAN, SHIPPING, SIGNED_IN } from "../src/backend/engine/engineCards.fixture";
+import type { EngineAnswered } from "../src/engine/contract";
 import { type OwnCrew, withOwnCrew } from "./support/ownCrew";
 
 const CREW = [
@@ -45,16 +47,79 @@ test("after a restart the crew goes on one by one, or all at once", async ({ pag
   );
 });
 
-test("Start fresh says when the new conversation begins", async ({ page }) => {
+test("Start fresh says when the new conversation begins, and the old one is gone from above the message box", async ({ page }, info) => {
   await withOwnCrew(
     page,
     async (crew) => {
       const screen = await crew.screen();
+      await expect(screen.getByText("On it.")).toBeVisible();
       await screen.getByRole("button", { name: "First mate actions" }).click();
       await screen.getByRole("menuitem", { name: /^Start fresh/ }).click();
       await expect(screen.getByText("Your next message begins a new conversation.")).toBeVisible();
+      const isGone = async (): Promise<void> => {
+        await expect(screen.getByText("starts with your first message")).toBeVisible();
+        await expect(screen.getByText("Codes first.")).toHaveCount(0);
+        await expect(screen.getByText("On it.")).toHaveCount(0);
+      };
+      await isGone();
+      await page.screenshot({ path: info.outputPath("fresh.png") });
+      await screen.locator("body").evaluate(() => location.reload());
+      await expect(screen.getByText("Your next message begins a new conversation.")).toHaveCount(0);
+      await isGone();
+      await page.screenshot({ path: info.outputPath("fresh-reloaded.png") });
     },
-    threeAtWork,
+    (engine) => {
+      threeAtWork(engine);
+      engine.answers["inf:conversation:last-turn"] = () => ({ you: "Codes first.", reply: { text: "On it." }, sentAt: AT });
+      const { sessions } = engine.running.engine;
+      let present: string | undefined = "own-1";
+      const mate = { ...sessions.mate, present: () => present, fresh: () => Promise.resolve(((present = undefined), true)) };
+      Object.assign(engine.running.engine, { sessions: { ...sessions, mate } });
+    },
+  );
+});
+
+test("the line over the message box says what came of an answer on a card", async ({ page }, info) => {
+  let answered: EngineAnswered | undefined;
+  await withOwnCrew(
+    page,
+    async ({ engine, news, screen: show }) => {
+      const screen = await show();
+      const lines = screen.getByRole("paragraph").filter({ hasText: /^(you|first mate)/ });
+      await expect(lines).toHaveText(["youWhat is saved?", "first mateNone saved yet."]);
+      await page.screenshot({ path: info.outputPath("before.png") });
+      await screen.getByRole("listitem").filter({ hasText: "Save three directions?" }).click();
+      await screen.getByRole("button", { name: "Save all three" }).click();
+      await expect.poll(() => engine.asked.filter(([request]) => request === "inf:cards:act").length).toBe(1);
+      // The turn it began has not ended, so nothing came of it yet.
+      await expect(lines).toHaveText(["youWhat is saved?", "first mateNone saved yet."]);
+      answered = { at: AT + 1, you: "Save all three", text: "All three are saved." };
+      news("inf:event", { type: "firstmate_state", busy: false });
+      await expect(lines).toHaveText(["youSave all three", "first mateAll three are saved."]);
+      await page.screenshot({ path: info.outputPath("answered.png") });
+      await screen.locator("body").evaluate(() => location.reload());
+      await expect(lines).toHaveText(["youSave all three", "first mateAll three are saved."]);
+      // A message after it stands under it, and takes its place with the reply.
+      const later = { you: "And the rest?", sentAt: AT + 2, previous: null };
+      engine.answers["inf:conversation:last-turn"] = () => ({ ...later, reply: null });
+      news("inf:event", { type: "firstmate_state", busy: true });
+      await expect(lines).toHaveText(["first mateAll three are saved.", "youAnd the rest?"]);
+      engine.answers["inf:conversation:last-turn"] = () => ({ ...later, reply: { text: "There is no more." } });
+      answered = undefined;
+      news("inf:event", { type: "firstmate_state", busy: false });
+      await expect(lines).toHaveText(["youAnd the rest?", "first mateThere is no more."]);
+    },
+    (engine) => {
+      const { noteDone: _, ...plan } = PLAN as EngineCard & { noteDone?: unknown };
+      engine.open = [{ ...plan, title: "Save three directions?", actions: [{ id: "save", label: "Save all three", default: true }, { id: "leave", label: "Leave them" }] } as EngineCard];
+      engine.answers["inf:conversation:last-turn"] = () => ({ you: "What is saved?", reply: { text: "None saved yet." }, sentAt: AT, previous: null });
+      engine.answers["inf:cards:act"] = () => {
+        engine.open = [];
+        return { effect: "answered" };
+      };
+      const { sessions } = engine.running.engine;
+      Object.assign(engine.running.engine, { sessions: { ...sessions, mate: { ...sessions.mate, answered: () => answered } } });
+    },
   );
 });
 

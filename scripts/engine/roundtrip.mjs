@@ -17,8 +17,8 @@
 //           directions made from a text handed over; runs only when named (roundtrip/general.ts)
 //   work    in a workspace that a development Pomade has open, a crewmate of each of three groups writes files for five
 //           minutes, while somebody looks at what Pomade makes of them (roundtrip/work.ts)
-// Anthropic's API is a stand-in on this Mac, the sign-in and the projects are made up, and each script fails when a
-// connection was tried. `npm run build` goes first. --keep leaves the boxes to look at.
+// Anthropic's API is a stand-in on this Mac; the sign-in, the projects and the Mac's name are made up. Each script fails
+// when a connection was tried or the Mac's name was sent to Claude. `npm run build` goes first. --keep leaves the boxes to look at.
 
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -42,7 +42,8 @@ if (named.includes("work") !== (workspace !== undefined)) throw new Error("`work
 for (const path of workspace ? ["Agents/Crew-agent", "Apps/pomade-crew", "Projects/QuizLab", "Projects/Bakery", "Projects/Garden"] : [])
   if (existsSync(join(workspace, path))) throw new Error(`${path} is in that workspace already; give one made for this`);
 const at = (name) => fileURLToPath(new URL(`./roundtrip/${name}`, import.meta.url));
-const watch = at("watchNetwork.cjs");
+/** In the engine's process and in every Node program it starts. */
+const EVERYWHERE = ["watchNetwork.cjs", "nameOfTheMac.cjs"];
 
 async function runInBox({ file, preload }) {
   const box = openBox({ writable: workspace ? [workspace] : [] });
@@ -53,7 +54,7 @@ async function runInBox({ file, preload }) {
     // The scripts stand on helpers of the engine's own tests, so they are bundled as they are.
     await bundle({ [file]: at(`${file}.ts`) }, join(box.dir, "script"), ["better-sqlite3", "koffi", "typescript", "@grpc/grpc-js"]);
     const client = join(ENGINE, `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`);
-    return await box.run(resolve(electron), [...["watchNetwork.cjs", ...preload].flatMap((each) => ["--require", at(each)]), join(box.dir, `script/${file}.mjs`), copy, client], {
+    return await box.run(resolve(electron), [...[...EVERYWHERE, ...preload].flatMap((each) => ["--require", at(each)]), join(box.dir, `script/${file}.mjs`), copy, client], {
       cwd: box.dir,
       env: {
         ELECTRON_RUN_AS_NODE: "1",
@@ -62,7 +63,7 @@ async function runInBox({ file, preload }) {
         ...(workspace ? { CREW_TRIP_WORKSPACE: workspace, HOME: workspace } : {}),
         CREW_TRIP_POMADE_GIT: process.env.CREW_E2E_POMADE_GIT ?? join(root, "e2e/support/pomade-git.mjs"),
         CREW_TRIP_NETWORK: join(box.dir, "network.jsonl"),
-        NODE_OPTIONS: `--require ${watch}`,
+        NODE_OPTIONS: EVERYWHERE.map((each) => `--require ${at(each)}`).join(" "),
       },
     });
   } finally {

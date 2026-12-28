@@ -1,0 +1,311 @@
+diff --git a/src/core/orchestrator/answerLine.ts b/src/core/orchestrator/answerLine.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a299022b67d354d67c3f76f43fd7d72ea2c67007
+--- /dev/null
++++ b/src/core/orchestrator/answerLine.ts
+@@ -0,0 +1,39 @@
++import type { LastTurnReply } from "@shared/lastTurn";
++import { z } from "zod";
++import type { InboxRow } from "../storage/inboxStore";
++import { turnOriginOf } from "./turnOrigins";
++
++/** The captain's answer on a card that began the running turn: when it came, and its button's words with what they wrote. */
++export type TurnAnswer = { at: number; you: string };
++
++/**
++ * What the first mate said to the captain's answer on a card, which no
++ * message of theirs has beside it (`LastTurnReply` is a message's). One is
++ * kept, the last, and only while nothing was said to a newer message, so
++ * whoever shows it shows the last word there is.
++ */
++export const answerLineSchema = z.object({
++  at: z.number(),
++  you: z.string(),
++  text: z.string(),
++  words: z.string().optional(),
++});
++export type AnswerLine = z.infer<typeof answerLineSchema>;
++
++/** The captain's own choice among the rows one turn serves; the app's under Decision cards is none. */
++export function answerIn(rows: readonly InboxRow[]): TurnAnswer | undefined {
++  return rows
++    .flatMap((row): TurnAnswer[] => {
++      const { facts } = row;
++      if (facts?.kind === "answer-closed" && facts.handoff.automatic) return [];
++      const origin = turnOriginOf(row, () => undefined)?.origin;
++      if (origin?.kind !== "chose") return [];
++      const { choice, written } = origin;
++      return [{ at: row.createdAt, you: written ? `${choice}: ${written}` : choice }];
++    })
++    .at(-1);
++}
++
++export function answerLine({ at, you }: TurnAnswer, { text, words }: LastTurnReply): AnswerLine {
++  return { at, you, text, ...(words === undefined ? {} : { words }) };
++}
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index d15dfda26dc68707b27c5e0f492a88e43c319dd2..4fbf6e5d9349f067e5187c92689daa1a2e192699 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -29,6 +29,7 @@ import { type AskRecord, askReceipt, FEEDBACK_FROM_APP_VIA } from "../storage/as
+ import { FIRSTMATE_RECIPIENT, INBOX_ATTEMPT_MAX } from "../storage/inboxStore";
+ import type { DeliveryNote } from "./answerDelivery";
+ import { AnswerDeliveryCheck, cardLookups } from "./answerDeliveryCheck";
++import { answerLine } from "./answerLine";
+ import { AskCapture } from "./askCapture";
+ import { DecisionCapture, type ServedInput } from "./decisionCapture";
+ import {
+@@ -1719,6 +1720,7 @@ export class FirstmateAgent {
+       }
+     }
+     this.turn.aboutCardId = undefined;
++    this.turn.answer = undefined;
+     // The turn's end is the Firstmate's close-out: a card of its own it
+     // answered since the captain's reply reaches the stage now.
+     this.options.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
+@@ -1744,18 +1746,22 @@ export class FirstmateAgent {
+    * and facts choose (./replyLine). It is kept beside the message for the next launch and
+    * sent to the window. A turn that did not read the newest message, or
+    * that closed with no words where nothing took effect, leaves the line as
+-   * it is.
++   * it is. In a turn that the captain's answer on a card began, the words are
++   * that answer's (./answerLine), until a newer message has its line.
+    */
+   private replyToLastMessage(read: readonly string[], problem: string | undefined): void {
+     const text = problem ?? replyLine(this.turn.replyFacts);
+     const words = problem ? undefined : replyWords(this.turn.replyFacts);
+-    if (text)
+-      this.keepReplyLine(
+-        read,
+-        problem
+-          ? { text, problem: true }
+-          : { text, eligibility: "completed", ...(words ? { words } : {}) },
+-      );
++    if (!text) return;
++    const reply: LastTurnReply = problem
++      ? { text, problem: true }
++      : { text, eligibility: "completed", ...(words ? { words } : {}) };
++    const { settings } = this.options;
++    if (this.takeBacks.replyTargets(read).length > 0) {
++      if (settings.getFirstmateAnswerLine()) settings.setFirstmateAnswerLine(null);
++    } else if (this.turn.answer && !problem)
++      settings.setFirstmateAnswerLine(answerLine(this.turn.answer, reply));
++    this.keepReplyLine(read, reply);
+   }
+ 
+   private keepReplyLine(read: readonly string[], reply: LastTurnReply): void {
+diff --git a/src/core/orchestrator/firstmateLane.ts b/src/core/orchestrator/firstmateLane.ts
+index 8562cad81a9d44dc29a9e6d5cd3b5862562a2359..66c9f2460a4fd6e6a8cc04dc6630c9db306893b5 100644
+--- a/src/core/orchestrator/firstmateLane.ts
++++ b/src/core/orchestrator/firstmateLane.ts
+@@ -6,6 +6,7 @@ import type { SelfSourceFacts } from "../selfSource/resolve";
+ import type { ModelSession } from "../session/session";
+ import { FIRSTMATE_RECIPIENT, type InboxRow, WAKE_COALESCE_MS } from "../storage/inboxStore";
+ import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
++import { answerIn } from "./answerLine";
+ import type { ServedInput } from "./decisionCapture";
+ import type { FirstmateAgentOptions } from "./firstmateAgentOptions";
+ import type { FirstmateContext } from "./firstmateContext";
+@@ -273,6 +274,7 @@ export class FirstmateLane {
+     this.host.delivery.adopt(batch);
+     this.host.takeBacks.serving(batch);
+     this.host.turn.aboutCardId = aboutCardId;
++    this.host.turn.answer = answerIn(batch);
+     void this.host.runTurn(
+       admitted,
+       input,
+diff --git a/src/core/orchestrator/firstmateTurn.ts b/src/core/orchestrator/firstmateTurn.ts
+index 6bf1ee6838daa2a811c8366874a5d74e09b5fb06..e856ae2852f05ac51eec6689e10b80097e4929e8 100644
+--- a/src/core/orchestrator/firstmateTurn.ts
++++ b/src/core/orchestrator/firstmateTurn.ts
+@@ -3,6 +3,7 @@ import { type CutOff, isAuthFailureMessage } from "@shared/authFailure";
+ import type { TurnFailureReason } from "@shared/diagnostics";
+ import { isRunawayProviderError } from "@shared/plainProblem";
+ import type { CaptainInputPlace } from "../devices/captainPlaces";
++import type { TurnAnswer } from "./answerLine";
+ import type { TurnOrigin } from "./askCapture";
+ import type { ReplyFacts } from "./replyLine";
+ import type { TagSuggestionFacts } from "./tagSuggestionNote";
+@@ -51,6 +52,8 @@ export type FirstmateTurn = {
+    * an idle runTurn so closing prose can land in that card's thread.
+    */
+   aboutCardId?: string;
++  /** The captain's answer on a card that began this turn (`./answerLine`). */
++  answer?: TurnAnswer | undefined;
+   /** The tools the running turn called, for the digest. */
+   tools: string[];
+   cutOff?: CutOff;
+diff --git a/src/core/storage/settingsStore.ts b/src/core/storage/settingsStore.ts
+index 48b949f83e14e82138546280a6ee3cb9275ec8a0..aaa63e01b106de7a3ad23034562ed380515c49e8 100644
+--- a/src/core/storage/settingsStore.ts
++++ b/src/core/storage/settingsStore.ts
+@@ -112,6 +112,7 @@ import { placedTaskIdSchema } from "@shared/workIdentity";
+ import { usageWrappedSavedSchema } from "@shared/wrappedPicture";
+ import { z } from "zod";
+ import { runbookStateSchema } from "../../shared/runbooks";
++import { type AnswerLine, answerLineSchema } from "../orchestrator/answerLine";
+ import { type SeatDigestEntry, seatDigestEntrySchema } from "../orchestrator/seatDigest";
+ import type { AppDatabase } from "./db";
+ import { prepared } from "./statements";
+@@ -1531,6 +1532,16 @@ export class SettingsStore {
+     this.set("firstmate-seat-digest", entries);
+   }
+ 
++  /** What the first mate said to the captain's last answer on a card (`answerLine.ts`); null when a message has its last words. */
++  getFirstmateAnswerLine(): AnswerLine | null {
++    const parsed = answerLineSchema.safeParse(this.get("firstmate-answer-line"));
++    return parsed.success ? parsed.data : null;
++  }
++
++  setFirstmateAnswerLine(line: AnswerLine | null): void {
++    this.set("firstmate-answer-line", line);
++  }
++
+   /**
+    * When the Firstmate was last told to begin a new conversation: what was
+    * said before it belongs to an ended one. 0 when it never was.
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index c2830991ee551d7c8deb6567df1625136d91bfd2..4968a422976b12f2306378adf3b4d0c2a2b3ac3a 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -245,6 +245,10 @@ export function agentSessions({
+           return waits ? [{ id: ask.id, at: ask.at, text, cancels }] : [];
+         });
+       },
++      answered() {
++        const line = settings.getFirstmateAnswerLine();
++        return line ? { at: line.at, you: line.you, text: line.words ?? line.text } : undefined;
++      },
+       cancel: (id) => firstmate.cancelMessage(id),
+       live() {
+         const busy = firstmate.isBusy();
+diff --git a/src/crewHost/answerLine.test.ts b/src/crewHost/answerLine.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6c6a98a70193dc76fb07de54da2c094079624fb
+--- /dev/null
++++ b/src/crewHost/answerLine.test.ts
+@@ -0,0 +1,112 @@
++/**
++ * What the first mate says in the turn a card's answer began, which no
++ * message of the captain's has beside it: kept until it says something to a
++ * newer message.
++ */
++
++import type { Card } from "@shared/cards";
++import { describe, expect, it } from "vitest";
++import {
++  crewCard,
++  fakeClockEachTest,
++  firstmateCard,
++  setup,
++  tick,
++} from "../../tests/helpers/firstmateHarness";
++
++fakeClockEachTest();
++
++const ACTIONS: Card["actions"] = [
++  { id: "save", label: "Save all three", default: true },
++  { id: "leave", label: "Leave them" },
++];
++
++function crew() {
++  const at = setup({
++    seedTasks: [{ id: "timer", title: "Add a timer", status: "idle" }],
++    seedCards: [
++      ...["one", "two"].map((id) => ({
++        ...firstmateCard(`card-fm-${id}`, "timer", "Save these directions?", ACTIONS),
++        taskId: undefined,
++      })),
++      { ...crewCard("card-timer-1", "timer", "Which sound?", "<p>Pick.</p>"), actions: ACTIONS },
++    ] as Card[],
++  });
++  /** The running turn ends with these words. */
++  const says = async (words: string) => {
++    at.session.emitTurnEnd(words);
++    at.session.resolveNextPrompt();
++    await tick();
++  };
++  const press = async (card: string, action = "save") => {
++    at.supervisor.cardActions.act(card, action, "chrome");
++    await tick();
++  };
++  const line = () => at.settings.getFirstmateAnswerLine();
++  return { ...at, says, press, line };
++}
++
++describe("the line of an answer on a card", () => {
++  it("has the button pressed and the words that closed its turn, once they are there", async () => {
++    const { says, press, line, agent, tasks } = crew();
++    void agent.converse("what is saved?");
++    await tick();
++    await says("None saved yet.");
++    await press("card-fm-one");
++    expect(line()).toBeNull();
++    await says("Saved\nall three.");
++    expect(line()).toEqual({
++      at: expect.any(Number),
++      you: "Save all three",
++      text: "Saved all three.",
++      words: "Saved\nall three.",
++    });
++    // The message before it keeps its own.
++    expect(tasks.capture.lastTurn()?.reply?.text).toBe("None saved yet.");
++  });
++
++  it("is the last one's of two answers, each in a turn of its own", async () => {
++    const { says, press, line } = crew();
++    await press("card-fm-one");
++    await press("card-fm-two", "leave");
++    await says("Saved.");
++    expect(line()).toMatchObject({ you: "Save all three", text: "Saved." });
++    await says("Left as they are.");
++    expect(line()).toMatchObject({ you: "Leave them", text: "Left as they are." });
++  });
++
++  it("goes once a newer message has its reply, and not before", async () => {
++    const { says, press, line, agent } = crew();
++    await press("card-fm-one");
++    await says("Saved.");
++    void agent.converse("and now?");
++    await tick();
++    expect(line()).toMatchObject({ text: "Saved." });
++    await says("All done.");
++    expect(line()).toBeNull();
++  });
++
++  it("is not written when a message is read in the turn too, whose reply the words are", async () => {
++    const { says, press, line, agent, tasks } = crew();
++    await press("card-fm-one");
++    void agent.converse("and be quick");
++    await tick();
++    await says("Saved, quickly.");
++    expect(line()).toBeNull();
++    expect(tasks.capture.lastTurn()?.reply?.text).toBe("Saved, quickly.");
++  });
++
++  it("stays as it was when the answer starts no turn of the first mate's, or the turn fails", async () => {
++    const { says, press, line, session } = crew();
++    await press("card-fm-one");
++    await says("Saved.");
++    await press("card-timer-1");
++    expect(session.prompts).toHaveLength(1);
++    expect(line()).toMatchObject({ text: "Saved." });
++    await press("card-fm-two", "leave");
++    session.emitTurnFailed("529 overloaded");
++    session.resolveNextPrompt();
++    await tick();
++    expect(line()).toMatchObject({ text: "Saved." });
++  });
++});
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 86e4b08c8ae9640d980a4279dc982da35002696e..d9662defe29275d345db63371fc22a53230a5cf3 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -139,6 +139,7 @@ export const startEngine: StartEngine = async ({
+         past: () => own.run(() => sessions.mate.past()),
+         read: (past, held) => own.run(() => sessions.mate.read(past, held)),
+         waiting: () => own.run(() => sessions.mate.waiting()),
++        answered: () => own.run(() => sessions.mate.answered()),
+         cancel: (id) => own.run(() => sessions.mate.cancel(id)),
+         live: () => own.run(() => sessions.mate.live()),
+         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),

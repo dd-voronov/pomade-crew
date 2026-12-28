@@ -19,7 +19,8 @@ The side panel lists the open cards: the newest first while your crew works in P
 
 - A blue dot marks a card you have not opened, or one the agent has changed since.
 - The number beside the heading, and the red one on Crew's icon, count what waits in this project.
-- **Answered** at the bottom unfolds the cards you answered, and any withdrawn ones.
+- **Answered** at the bottom unfolds the cards you answered, and any withdrawn ones. In Crew's own sessions
+  a request to sign in that was taken back is not there.
 - Switch the project, and the list follows.
 - With nothing open, the panel says **No cards are waiting on you.**
 

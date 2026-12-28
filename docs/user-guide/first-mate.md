@@ -24,6 +24,7 @@ Your message stands over the box at once, and its answer beside it when its turn
 yet says why and goes by itself later. In Pomade's terminals the usual reason is text you left unsent in its terminal.
 In Crew's own sessions a message is marked **queued** until the first mate has heard it, and **Cancel** beside it takes it back
 ([more](own-sessions.md#read-a-session-and-write-to-it)).
+When you answer one of the first mate's cards there, your answer and what the first mate says to it take the place of these lines.
 
 The wheel in the middle opens the whole conversation, and you can write there too. In Pomade's terminals that is the first mate's terminal, and
 only what you write in the box can be cited later as your word, such as for a standing direction. In Crew's own sessions it is
@@ -116,8 +117,8 @@ You talk with the first mate in one conversation that goes on for as long as you
 it to a summary by itself. What should hold for good belongs in the group's document or in a standing direction.
 
 To begin anew, press **⋯** beside the first mate's name and choose **Start fresh**. The next message you write begins a new, clean conversation:
-the first mate knows the group's document, your standing directions and the open work, and nothing of what you said before. Your crewmates
-keep working. While the first mate is in the middle of a turn, wait until it is done.
+the first mate knows the group's document, your standing directions and the open work, and nothing of what you said before. The old
+words over the message box go at once. Your crewmates keep working. While the first mate is in the middle of a turn, wait until it is done.
 
 **To read an old conversation,** press **⋯**, then **Past conversations**, and click one. They are listed by your first message and their
 dates. A short summary, of ten lines at most, is added at the end of each a few minutes after it ended. Each is a text file in your workspace, in `Apps/pomade-crew/groups`, so it goes wherever you sync or commit the workspace.

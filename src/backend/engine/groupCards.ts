@@ -5,10 +5,10 @@ import type { CardOwner } from "pomade-kit/cards";
 
 import type { CardRow, CardsChanged } from "../../cards/api.ts";
 import type { EngineCardTask, EngineClosedCard, WaitingLane } from "../../engine/contract.ts";
-import { closedShown, type EngineCard, type EnginePast, isOnStage, openShown, type OwnShown } from "./cardShapes.ts";
+import { closedShown, type EngineCard, type EnginePast, isOnStage, isTakenBackSignIn, openShown, type OwnShown } from "./cardShapes.ts";
 import { HOLDS_NEWS, type RunningGroup } from "./engines.ts";
 
-/** How many answered cards of a group are listed; an older one is still read by its id. */
+/** How many closed cards of a group are listed; an older one is still read by its id. */
 const CLOSED_LISTED = 200;
 /** An engine tells of one step in several parts. */
 const SETTLES_MS = 80;
@@ -19,7 +19,7 @@ const THREAD_NEWS = "inf:cards:thread";
 const FIRST_MATE_WAITS = "card-fm-no-headroom";
 
 export type GroupCards = {
-  /** Every group's, each group's open ones in the engine's order and then its closed ones, the newest first. */
+  /** Every group's, each group's open ones in the engine's order and then its closed ones, the newest first, without a request to sign in that was taken back. */
   all: () => Promise<OwnShown[]>;
   /** One card as it is now, also a closed one that is not listed any more. */
   one: (cardId: string) => Promise<{ group: RunningGroup; shown: OwnShown } | undefined>;
@@ -80,7 +80,9 @@ export function groupCards({ running, changed, say, accountSpeaks = () => false,
       ...open.map((card) => openShown(given, card)),
       ...closed.flatMap((card) => {
         const whole = wholeOf(each, card);
-        return whole ? [closedShown(given, card, whole)] : [];
+        if (!whole) return [];
+        const closedOne = closedShown(given, card, whole);
+        return isTakenBackSignIn(whole.card, card, closedOne) ? [] : [closedOne];
       }),
     ];
   };

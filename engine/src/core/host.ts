@@ -48,6 +48,12 @@ export type HostAppInfo = {
    * are folders of `userDataDir`.
    */
   readonly workingCopiesDir?: string;
+  /**
+   * What this computer is called to its agents and in what the core says,
+   * for a host that keeps the computer's own name to itself. Absent, it is
+   * the name its person gave it.
+   */
+  readonly computerName?: string;
   /** The app bundle root, for resolving the packaged self-source tree. */
   readonly appDir: string;
   /** The packaged resources root the self-source bundle sits under. */

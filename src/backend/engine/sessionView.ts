@@ -34,8 +34,8 @@ export type SessionViewOptions = {
   engines: () => { running: string[]; starting: boolean };
   /** The conversations with first mates that are written down, of both ways of working. */
   written: Pick<Conversations, "list" | "sessions">;
-  /** The Owner started the first mate of the group fresh. */
-  ended: (groupId: string) => void;
+  /** The Owner started the first mate of the group fresh, and pressed for it then. */
+  ended: (groupId: string, at: number) => void;
   say: (words: string) => void;
 };
 export type SessionView = {
@@ -186,6 +186,8 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     seen.telling.unref();
   };
 
+  const matesChanged = (): void => void pomade?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`a first mate's change was not told: ${String(error)}`));
+
   const find = async (session: string): Promise<SessionFound> => {
     const { running: groups, starting } = engines();
     for (const groupId of groups) {
@@ -248,7 +250,7 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
     const text = mate.waiting().find((message) => message.id === id)?.text ?? "";
     if ((await mate.cancel(id)) === "read") return { status: "heard" };
     tell(nameOf(key.groupId, key.lane), key);
-    pomade?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`a cancelled message was not told of: ${String(error)}`));
+    matesChanged();
     return { status: "cancelled", text };
   };
 
@@ -263,10 +265,13 @@ export function sessionView({ workspace, engineOf, engines, written, ended, say 
       [MATE_METHODS.past]: (params) => Promise.resolve(past(textIn(params, "groupId")) as unknown as JsonValue),
       [MATE_METHODS.fresh]: async (params) => {
         const key = { groupId: textIn(params, "groupId"), lane: MATE_LANE };
+        // A message sent while the old session closes is of the new conversation.
+        const at = Date.now();
         const done: MateSend = (await running(key).engine.sessions.mate.fresh()) ? { status: "done" } : { status: "refused", reason: MATE_REFUSALS.onTurn };
         if (done.status === "done") {
-          ended(key.groupId);
+          ended(key.groupId, at);
           tell(nameOf(key.groupId, key.lane), key);
+          matesChanged();
         }
         return done as unknown as JsonValue;
       },

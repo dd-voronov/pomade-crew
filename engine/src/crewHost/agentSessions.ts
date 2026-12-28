@@ -245,6 +245,10 @@ export function agentSessions({
           return waits ? [{ id: ask.id, at: ask.at, text, cancels }] : [];
         });
       },
+      answered() {
+        const line = settings.getFirstmateAnswerLine();
+        return line ? { at: line.at, you: line.you, text: line.words ?? line.text } : undefined;
+      },
       cancel: (id) => firstmate.cancelMessage(id),
       live() {
         const busy = firstmate.isBusy();

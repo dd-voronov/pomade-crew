@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer } from "../../cards/api.ts";
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
-import { revisionOf } from "./cardShapes.ts";
+import { type EngineCard, revisionOf } from "./cardShapes.ts";
 import type { EngineTaskRecord } from "../../engine/contract.ts";
 import { answerFee, AT, basketCard, ENDED, type FakeEngine, fakeEngine, FEE, FEE_CHANGED, GAME, MERGE, NOT_YET, PLAN, SAID, signInCard, STUCK } from "./engineCards.fixture.ts";
 import { HOLDS_NEWS } from "./engines.ts";
@@ -272,6 +272,19 @@ describe("a card with a web page", () => {
     const past = { title: card.title, body: card.body, ending: { how: "host-withdrawal" as const, at: AT, by: "host" }, answers: [], messages: [] };
     shop.closed = [{ id: card.id, at: AT, unheard: false, pageReturned: true, card, past }];
     expect(await read(card.id)).toMatchObject({ saved });
+    expect(idsOf(await list())).toEqual([card.id]);
+  });
+
+  it("is not among the answered once it asked to sign in and was taken back, and is still read by its id", async () => {
+    const account = { ...FEE, id: "card-fm-auth", author: "host", actions: [{ id: "sign-in", label: "Sign in" }] } as unknown as EngineCard;
+    const closed = (card: EngineCard, ending: object, at = AT) => ({ id: card.id, at, unheard: false, card, past: { title: card.title, body: card.body, answers: [], messages: [], ending: { at, ...ending } as never } });
+    const TAKEN_BACK = { how: "author-withdrawal", by: "crewmate" };
+    shop.closed = [closed(HELP, TAKEN_BACK), closed(account, { how: "host-withdrawal", by: "host" }), closed(FEE, TAKEN_BACK)];
+    // Any other card that was taken back is listed.
+    expect(idsOf(await list())).toEqual([FEE.id]);
+    expect(await read(HELP.id)).toMatchObject({ saved: { state: "withdrawn" } });
+    shop.closed = [closed(HELP, { how: "chose", actionId: "leave", by: "captain" }, AT + 1)];
+    expect(idsOf(await list())).toEqual([HELP.id]);
   });
 
   it("leads to the project's file as Pomade names it, and answers nothing on the card", async () => {

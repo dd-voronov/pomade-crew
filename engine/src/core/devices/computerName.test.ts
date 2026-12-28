@@ -16,4 +16,9 @@ describe("this computer's own name", () => {
       }),
     ).toBe("Newer Mac");
   });
+
+  it("is the host's word for it, when there is one", async () => {
+    const env = { INFINITARY_DEVICE_NAME: "Newer Mac" };
+    expect(await ownComputerName({ packaged: false, env, given: "This Mac" })).toBe("This Mac");
+  });
 });

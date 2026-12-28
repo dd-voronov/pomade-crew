@@ -112,6 +112,7 @@ import { placedTaskIdSchema } from "@shared/workIdentity";
 import { usageWrappedSavedSchema } from "@shared/wrappedPicture";
 import { z } from "zod";
 import { runbookStateSchema } from "../../shared/runbooks";
+import { type AnswerLine, answerLineSchema } from "../orchestrator/answerLine";
 import { type SeatDigestEntry, seatDigestEntrySchema } from "../orchestrator/seatDigest";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
@@ -1529,6 +1530,16 @@ export class SettingsStore {
 
   setFirstmateSeatDigest(entries: readonly SeatDigestEntry[]): void {
     this.set("firstmate-seat-digest", entries);
+  }
+
+  /** What the first mate said to the captain's last answer on a card (`answerLine.ts`); null when a message has its last words. */
+  getFirstmateAnswerLine(): AnswerLine | null {
+    const parsed = answerLineSchema.safeParse(this.get("firstmate-answer-line"));
+    return parsed.success ? parsed.data : null;
+  }
+
+  setFirstmateAnswerLine(line: AnswerLine | null): void {
+    this.set("firstmate-answer-line", line);
   }
 
   /**

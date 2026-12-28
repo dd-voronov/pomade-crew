@@ -6,6 +6,7 @@ import type { SelfSourceFacts } from "../selfSource/resolve";
 import type { ModelSession } from "../session/session";
 import { FIRSTMATE_RECIPIENT, type InboxRow, WAKE_COALESCE_MS } from "../storage/inboxStore";
 import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
+import { answerIn } from "./answerLine";
 import type { ServedInput } from "./decisionCapture";
 import type { FirstmateAgentOptions } from "./firstmateAgentOptions";
 import type { FirstmateContext } from "./firstmateContext";
@@ -273,6 +274,7 @@ export class FirstmateLane {
     this.host.delivery.adopt(batch);
     this.host.takeBacks.serving(batch);
     this.host.turn.aboutCardId = aboutCardId;
+    this.host.turn.answer = answerIn(batch);
     void this.host.runTurn(
       admitted,
       input,

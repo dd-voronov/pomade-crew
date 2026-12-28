@@ -255,9 +255,9 @@ answers them in the same types. The page learns the way from the answers (`own` 
 
 | Methods | Answered by | From |
 |---|---|---|
-| `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), its closed ones (patch `H60`), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
+| `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), its closed ones (patch `H60`; a request to sign in that was taken back is not listed, and is read by its id), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
 | `tasks.list`, `read`, `pause`, `stop`, `continue`, `continueAll` | `taskMethods.ts` | the engine's board and task, and what waits (`restartHolds.ts`) |
-| `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange, and the messages that wait |
+| `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange, of the present conversation alone (`ownMates.ts` has when the one before ended), the Owner's last answer on a card with the first mate's words to it (patch `H99-what-came-of-an-answer`), and the messages that wait |
 | `mates.past`, `fresh` | `sessionView.ts` | the engine's conversations; those written down with `terminals` are not among them |
 | `groups.*`, `directions.list`, `keep`, `dismiss`, `delete`, `edit`, `move` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
 | `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's first mate has tools of its own for the last three |
@@ -513,6 +513,8 @@ goes. Change the words or the taken files only with every edit saved in a patch.
 leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infinitary's host seam:
 
 - What `engine/src/crewHost/host.ts` does not give is off: windows, voice, screen capture, updates.
+- No agent is told the Mac's name: `host.ts` calls the computer "This Mac" (patch `H92`). In the round trip the Mac has a made-up name, and
+  a script fails when a request to Claude holds it (`roundtrip/nameOfTheMac.cjs`).
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage
   connection, diagnostics, personal resources.
 - What is left out holds nothing and asks nobody: `npm run engine:roundtrip -- alone` puts an engine's clocks eight days forward,

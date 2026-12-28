@@ -56,11 +56,17 @@ export type CrewScreensOptions = {
   files: CardMethodsOptions["files"];
   /** The one account of every group. */
   account: Pick<AccountCardsOptions, "read" | "tryAgain">;
+  /** The cards, the tasks, a first mate or what waits is another than it was. */
+  changed?: () => void;
   say: (words: string) => void;
 };
 
 export type CrewScreens = {
   handlers: Record<string, ApiHandler>;
+  /** The groups' cards as they were read last, without those about the account. */
+  cards: () => readonly OwnShown[];
+  /** What keeps every session from its work, in a few words. */
+  hindrance: () => string | undefined;
   /** What an engine told (`EnginesOptions.news`). */
   heard: (groupId: string, channel: string, payload: unknown) => void;
   /** The account is another one than it was, or its limits are. */
@@ -73,13 +79,14 @@ export type CrewScreens = {
   stop: () => void;
 };
 
-export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, files, account, say }: CrewScreensOptions): CrewScreens {
+export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, files, account, changed = () => {}, say }: CrewScreensOptions): CrewScreens {
   const publish = (event: string, payload: object): void => void host()?.events.publish(event, payload as CardsChanged).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   let isKnown = false;
   const cardsChanged = (change: CardsChanged): void => {
     publish(CARDS_CHANGED, change);
     notices.follow();
     void rowCounts.follow();
+    changed();
   };
   const ordinary = ordinaryCards({ workspace, state, git, host, crew: terminals, changed: (change) => cardsChanged(change), say });
   const cards = groupCards({ running, changed: cardsChanged, accountSpeaks: () => ofAccount.hindrance() !== undefined, say });
@@ -112,6 +119,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
   };
   let settling: NodeJS.Timeout | undefined;
   const crewChanged = (): void => {
+    changed();
     settling ??= setTimeout(() => {
       settling = undefined;
       publish(SCREEN_EVENT, { tasks: [] });
@@ -126,6 +134,8 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
   const cardsAndTasks = terminalsCalls(tellingOffWay({ ...cardMethods({ ordinary: ordinary.handlers, cards, presses, files, account: ofAccount, workspace }), ...taskMethods({ running }) }, off), { crew: terminals, tabs });
 
   return {
+    cards: cards.rows,
+    hindrance: ofAccount.hindrance,
     handlers: {
       ...closedToOthers(cardsAndTasks, [...READS, ...TASK_READS]),
       ...mateMethods({ running, hindrance: ofAccount.hindrance, endedAt }),

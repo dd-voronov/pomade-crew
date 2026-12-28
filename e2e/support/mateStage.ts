@@ -471,6 +471,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
       asked.push({ method: "cards.review", params });
       return { status: "kept" };
     },
+    "firstMate.looked": () => null,
     ...given,
   };
   const fake = createFakeHost({

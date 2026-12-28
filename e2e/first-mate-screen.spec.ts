@@ -685,7 +685,12 @@ test.describe(() => {
 test.describe("messages that wait", () => {
   let exchange: MateAnswer["exchange"] = [];
   let heard = false;
+  let looked: unknown[] = [];
   const api: NonNullable<StageOptions["api"]> = {
+    "firstMate.looked": (params) => {
+      looked.push(params);
+      return Promise.resolve(null);
+    },
     "mates.read": () => Promise.resolve({ own: true, doing: "working", exchange }),
     "sessions.cancel": (params) => {
       const { id } = params as { id: string };
@@ -702,11 +707,24 @@ test.describe("messages that wait", () => {
   test.use({ options: { api } });
 
   test.beforeEach(() => {
+    looked = [];
     heard = false;
     exchange = [{ who: "you", text: "Look at the build logs" }, ...["Delete the old ones", "Tell me how large they were, and which of the projects wrote the most of them this week", "Then stop"].map((text) => ({ who: "you" as const, text, queued: true as const, cancel: `ask-${text}` }))];
   });
 
   const row = (screen: FrameLocator, text: string) => screen.locator("form").locator("..").locator("div").filter({ hasText: text }).last();
+
+  test("the screen says that the Owner looks at the group, when it opens, and when the keyboard leaves it and comes back", async ({ stage: { screen, page } }) => {
+    await expect(screen.getByText("1 more queued")).toBeVisible();
+    await expect.poll(() => looked).toContainEqual({ groupId: "g-pomade" });
+    // The keyboard goes to Pomade's own part of the window, and comes back.
+    const opened = looked.length;
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(() => looked.length).toBeGreaterThan(opened);
+    const left = looked.length;
+    await screen.getByRole("textbox", { name: "Message the first mate" }).click();
+    await expect.poll(() => looked.length).toBeGreaterThan(left);
+  });
 
   test("stand at the box as queued, two and a count, and are cancelled there", async ({ stage: { screen, page } }, info) => {
     const box = screen.getByRole("textbox", { name: "Message the first mate" });

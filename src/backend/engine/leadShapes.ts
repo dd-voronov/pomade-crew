@@ -35,6 +35,29 @@ const inCrewOf = ({ lead, helps, plan, programs, cost: { ownUsd, totalUsd, limit
   cost: { ownUsd, totalUsd, limitUsd },
 });
 
+export type GoingOn = { id: string; key: string; title: string; now?: string; lead?: true };
+
+/** What goes on in the group without the Owner, in the order it started: crewmates at work or waiting for something, and a team lead for its whole crew. What only helps another task is left out. */
+export function goingOn({ facts, board, waiting, now }: Group): GoingOn[] {
+  const rows = new Map(board.map((row) => [row.id, row]));
+  const held = new Set(waiting.map(({ lane }) => lane));
+  const stateIn = (id: string): CrewUnitState | undefined => {
+    const each = facts.get(id);
+    return each && stateOf({ facts: each, row: rows.get(id), isHeld: held.has(id) });
+  };
+  return [...facts.values()]
+    .filter(({ status, lead, helps }) => status === "active" && lead === undefined && helps === undefined)
+    .sort((a, b) => (a.startedAt ?? a.createdAt) - (b.startedAt ?? b.createdAt))
+    .flatMap(({ id, key, title, crew, plan, said }): GoingOn[] => {
+      const [row, state] = [rows.get(id), stateIn(id)];
+      // As `crewShown` tells a lead that waits for its crew.
+      const isForCrew = (state === "idle" || state === "waits") && (crew ?? []).some((member) => GOES_ON.includes(stateIn(member) ?? "idle"));
+      if (!row || row.kind !== "work" || !(state === "working" || state === "waits" || isForCrew)) return [];
+      const line = isForCrew ? plan?.now : doingWords(row, plan?.now, said, now);
+      return [{ id, key, title, ...(line === undefined ? {} : { now: line }), ...(crew ? { lead: true as const } : {}) }];
+    });
+}
+
 /** The task as the screens show it in its group; `group` is asked only for a team lead. */
 export async function crewShown(facts: EngineCrewFacts | undefined, group: () => Promise<Group>): Promise<CrewShown> {
   if (!facts) return {};

@@ -111,7 +111,7 @@ export type EnginesOptions = {
   browsers?: Pick<CrewBrowsers, "ofGroup" | "stopped" | "gone">;
   /** Hears who works in a group, and `undefined` once its engine ended. */
   atWork?: (group: () => Group, now: EngineAtWork | undefined) => void;
-  /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS`, `ENDED_NEWS` and `PROGRAMS_NEWS` of Crew's own. */
+  /** Hears what a group's engine tells its views, and `HOLDS_NEWS`, `STARTED_NEWS`, `FAILED_NEWS`, `ENDED_NEWS` and `PROGRAMS_NEWS` of Crew's own. */
   news?: (groupId: string, channel: string, payload: unknown) => void;
   /** How long a group's start waits for a project that is new to its engine. */
   listedMs?: number;
@@ -131,6 +131,8 @@ export async function endLeftPrograms(workspace: string, say: (words: string) =>
 
 export const STARTED_NEWS = "crew:started";
 export const ENDED_NEWS = "crew:ended";
+/** The group's engine could not be started. */
+export const FAILED_NEWS = "crew:failed";
 /** A `claude` of the group began or ended. */
 export const PROGRAMS_NEWS = "crew:programs";
 
@@ -307,6 +309,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       each.limits?.end();
       await each.programs?.end(0);
       each.directions.close();
+      news?.(id, FAILED_NEWS, undefined);
       say(`${name}: the engine did not start: ${each.failed}`);
     }
   };

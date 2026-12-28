@@ -5,6 +5,7 @@ import { HostError, type HostClient, type JsonValue } from "pomade-kit/sdk";
 
 import { APP_ID } from "../../app";
 import { CARD_METHODS, type CardList, type ListRequest } from "../../cards/api";
+import { FIRST_MATE_METHODS, type LookedRequest } from "../../firstMate/api";
 import { type Access, type DocumentAnswer, type DocumentRequest, GROUP_METHODS, type GroupAccessAnswer, type GroupAccessRequest, type GroupList, type SetAccessRequest, type WriteDocumentRequest } from "../../groups/api";
 import type { StaysWhy } from "../../tasks/stays";
 import { MATE_METHODS, type MateAnswer, type MateRequest, type MateSend, type MateSendRequest, type PastConversations } from "../../mates/api";
@@ -41,6 +42,9 @@ export const readTask = (host: HostClient, request: ScreenTaskRequest): Promise<
 export const listGroupCards = (host: HostClient, groupId: string): Promise<CardList> => ask<Required<Pick<ListRequest, "groupId">>, CardList>(host, CARD_METHODS.list, { groupId });
 
 export const readMate = (host: HostClient, groupId: string): Promise<MateAnswer> => ask<MateRequest, MateAnswer>(host, MATE_METHODS.read, { groupId });
+
+/** The group's screen is in front of the Owner. */
+export const tellLooked = (host: HostClient, groupId: string): Promise<null> => ask<LookedRequest, null>(host, FIRST_MATE_METHODS.looked, { groupId });
 
 /** Does something; `not` says in a few words what did not happen when it fails. */
 export async function act(not: string, work: () => Promise<string | undefined>): Promise<string | undefined> {

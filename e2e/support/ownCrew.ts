@@ -164,7 +164,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     say: () => {},
   });
   sessions.connected(host);
-  await host.api.serve({ ...clock.handlers, ...screens.handlers, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
+  await host.api.serve({ ...clock.handlers, ...screens.handlers, "firstMate.looked": () => null, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();

@@ -37,6 +37,7 @@ import { Stage } from "./Stage";
 import { TaskCard } from "./TaskCard";
 import { type Crew, type Crewmate, type MateCard, projectIn, useCrew } from "./useCrew";
 import { usePopups } from "./usePopups";
+import { useTellLooked } from "./useTellLooked";
 import { tabOfTask, useTaskThatLeft } from "./useTaskThatLeft";
 import { WaitingButton, WaitingPlace } from "./Waiting";
 import { noTerminal } from "./words";
@@ -98,6 +99,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
   const { crewmates, everywhere } = crew;
   /** The crew works in sessions of Crew's own. */
   const isOwn = crew.mate.own === true;
+  useTellLooked(host, groupId, isOwn);
 
   // An answered card waits no more, also before the list is read again.
   const [answeredNow, setAnsweredNow] = useState<ReadonlySet<string>>(new Set());

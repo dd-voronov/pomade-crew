@@ -1,0 +1,86 @@
+// The API of the workspace's First Mate (`src/firstMate/api.ts`), and the one event that says any of it may have changed.
+
+import type { ApiHandler, HostClient } from "pomade-kit/sdk";
+
+import { ABOUT_MAX, type AboutAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer } from "../../firstMate/api.ts";
+import { groupList } from "../../groups/tree.ts";
+import { closedToOthers } from "../closedToOthers.ts";
+import { asJson, invalid, neededText, paramsOf, type Params, textOf } from "../params.ts";
+import type { Abouts } from "./knows.ts";
+import type { Looked } from "./looked.ts";
+
+/** Much changes in several steps at once. */
+const SETTLES_MS = 150;
+
+export type FirstMateMethodsOptions = {
+  host: () => HostClient | undefined;
+  list: () => ReturnType<HostClient["project"]["list"]>;
+  read: () => Promise<FirstMateAnswer>;
+  abouts: Abouts;
+  looked: Looked;
+  say: (words: string) => void;
+  settlesMs?: number;
+};
+
+export type FirstMateMethods = {
+  handlers: Record<string, ApiHandler>;
+  /** Anything that `firstMate.read` tells may be another. */
+  changed: () => void;
+  stop: () => void;
+};
+
+export function firstMateMethods({ host, list, read, abouts, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
+  let settling: NodeJS.Timeout | undefined;
+  let stopped = false;
+  const changed = (): void => {
+    if (stopped) return;
+    settling ??= setTimeout(() => {
+      settling = undefined;
+      host()?.events.publish(FIRST_MATE_CHANGED, {}).catch((error: unknown) => say(`${FIRST_MATE_CHANGED} was not published: ${String(error)}`));
+    }, settlesMs);
+  };
+
+  /** The one it is about, when Pomade has it. */
+  const named = async (params: Params): Promise<{ kind: "groups" | "projects"; id: string } | undefined> => {
+    const [groupId, projectId] = [textOf(params, "groupId"), textOf(params, "projectId")];
+    if ((groupId === undefined) === (projectId === undefined)) return invalid("Give a groupId or a projectId.");
+    const { groups } = groupList(await list());
+    if (groupId !== undefined) return groups.some(({ id }) => id === groupId) ? { kind: "groups", id: groupId } : undefined;
+    return projectId !== undefined && groups.some(({ projects }) => projects.some(({ id }) => id === projectId)) ? { kind: "projects", id: projectId } : undefined;
+  };
+  const aboutOf = ({ kind, id }: { kind: "groups" | "projects"; id: string }): AboutAnswer => ({ status: "ok", about: kind === "groups" ? abouts.group(id) : abouts.project(id) });
+
+  return {
+    handlers: closedToOthers(
+      {
+        [FIRST_MATE_METHODS.read]: async () => asJson(await read()),
+        [FIRST_MATE_METHODS.about]: async (raw) => {
+          const what = await named(paramsOf(raw));
+          return asJson(what ? aboutOf(what) : ({ status: "missing" } satisfies AboutAnswer));
+        },
+        [FIRST_MATE_METHODS.setAbout]: async (raw) => {
+          const params = paramsOf(raw);
+          const text = neededText(params, "text").replace(/\s+/g, " ").trim();
+          const what = await named(params);
+          if (!what) return asJson({ status: "missing" } satisfies AboutAnswer);
+          if (text.length > ABOUT_MAX) return asJson({ status: "refused", reason: `The sentence is over ${ABOUT_MAX} characters.` } satisfies AboutAnswer);
+          const reason = abouts.set(what.kind, what.id, text);
+          if (reason !== undefined) return asJson({ status: "refused", reason } satisfies AboutAnswer);
+          changed();
+          return asJson(aboutOf(what));
+        },
+        [FIRST_MATE_METHODS.looked]: (raw) => {
+          looked.note(neededText(paramsOf(raw), "groupId"));
+          changed();
+          return Promise.resolve(null);
+        },
+      },
+      [],
+    ),
+    changed,
+    stop() {
+      stopped = true;
+      clearTimeout(settling);
+    },
+  };
+}

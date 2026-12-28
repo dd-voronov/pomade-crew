@@ -14,7 +14,7 @@ import { MATE_LANE, SESSION_OF_ROUTE_START, SESSION_ROUTE_START } from "../src/e
 import { FEE, PLAN, SHIPPING } from "../src/backend/engine/engineCards.fixture";
 import { taskRecord } from "../src/tasks/record.fixture";
 import { taskFileText, taskFolderOf } from "../src/tasks/record";
-import { AGENT } from "./support/crew";
+import { AGENT, AS_CREW } from "./support/crew";
 import { GROUP, withOwnCrew } from "./support/ownCrew";
 import { type CrewWindow, NOTE, withCrewWindow } from "./support/window";
 
@@ -95,6 +95,8 @@ test("a workspace in which Crew was never used starts on Crew's own sessions, an
       for (const _start of [1, 2]) {
         await expect(settings.getByRole("radio", { name: /^Crew’s own sessions/ })).toBeChecked();
         expect(readFileSync(settingsOf(crew), "utf8")).toBe('{\n  "sessions": "own"\n}\n');
+        // The First Mate above the groups tells how they stand, and takes no messages. No engine's code is there to start.
+        await expect.poll(() => crew.fake.callApi("firstMate.read", null, AS_CREW)).toMatchObject({ on: false, number: 0, messages: [], groups: [{ id: "g-side", engine: "failed", cards: [], working: [], finished: [] }] });
         await crew.stopBackend();
         await crew.startBackend();
         await crew.page.reload();
@@ -102,7 +104,7 @@ test("a workspace in which Crew was never used starts on Crew's own sessions, an
     },
     // Nobody signs in here.
     (crew) => rm(join(crew.tmp, "app/engine"), { recursive: true, force: true }),
-    { unused: true },
+    { unused: true, group: { id: "g-side", name: "Side projects" } },
   );
 });
 

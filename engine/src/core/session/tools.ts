@@ -1,3 +1,4 @@
+import type { StartSpecialistInput } from "../orchestrator/specialistStart";
 import type { AfterMergeShown } from "@shared/afterMerge";
 import type { CardFile } from "@shared/cardFiles";
 import type { CardEffect, CardMutation, CardPicture, LiveAttachment } from "@shared/cards";
@@ -357,6 +358,16 @@ export type LeadTools = {
   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
 };
 
+/** A specialist's own tools as the host answers them (`src/core/pi/specialistTools.ts`). */
+export type SpecialistTools = {
+  showResult: (
+    input: { title: string; body: string; note?: string },
+    signal?: AbortSignal,
+  ) => Awaitable<string>;
+  /** Runs one command outside the lock, on the captain's yes for exactly that. */
+  runOutside: (command: string, signal?: AbortSignal) => Promise<string>;
+};
+
 /**
  * A crewmate's program call (docs/programs.md, "Starting a program"): a new
  * program found on its task, or, with `program`, a new bound for or a stop
@@ -519,6 +530,13 @@ export type CrewmateToolDelegate = {
   onStartProgram?: (input: StartProgramInput, signal?: AbortSignal) => Awaitable<string>;
   /** What a team lead does with its own crew; absent for every other crewmate, which is served none of it. */
   lead?: LeadTools;
+  /** Starts a specialist of a team lead's crew; absent for everyone else, and while the host lists none. */
+  onStartSpecialist?: (
+    input: StartSpecialistInput & { after?: string[] },
+    signal?: AbortSignal,
+  ) => Awaitable<string>;
+  /** What only a specialist has. */
+  specialist?: SpecialistTools;
   /**
    * One progress line onto this crewmate's own timeline (P2), with the
    * whole plan when the note carries one (FI3-734). Returns the tool text.

@@ -292,8 +292,9 @@ export function workShape(
     ...(ask?.doer ? { doer: ask.doer } : {}),
     ...(ask?.unsafe_data_reader ? { unsafe_data_reader: true } : {}),
     ...(ask?.role ? { role: ask.role } : {}),
+    ...(ask?.specialist ? { specialist: ask.specialist } : {}),
     ...(ask?.documents ? { documents: ask.documents } : {}),
-    ...(ask?.in_folder ? { in_place: { folder: true as const } } : {}),
+    ...(ask?.in_folder ? { in_place: { folder: ask.folder_inside ?? (true as const) } } : {}),
     ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
   };
 }

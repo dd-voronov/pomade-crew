@@ -13,6 +13,7 @@ import { AGENT_FOLDER, agentFolder } from "./agentFolder.ts";
 import { briefDocuments } from "./briefDocuments.ts";
 import { crewInstructions } from "./instructions.ts";
 import { crewModels } from "./models.ts";
+import { type Specialists, specialists } from "./specialists.ts";
 
 /** Beside the engines' folders, none of which has a name with a dot in front. */
 const LOGIN_FOLDER = "Apps/pomade-crew/engine/.login";
@@ -38,6 +39,8 @@ export type CrewAgentOptions = {
 export type CrewAgent = {
   /** What each engine is started with. */
   start: Required<Pick<EngineStart, "instructions" | "models" | "documents">>;
+  /** The Owner's specialists. */
+  specialists: Specialists;
   account: Pick<CrewAccount, "heard" | "standing" | "state" | "tryAgain">;
   handlers: CrewAccount["handlers"];
   /** A group's texts with the instructions the first mate reads. */
@@ -67,6 +70,7 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates
   const look = (): void => void models.look().catch((error: unknown) => say(`the table of models was not read: ${String(error)}`));
   return {
     start: { instructions: instructions.forFolder, models, documents: briefDocuments({ instructions: instructions.forFolder }) },
+    specialists: specialists({ workspace, instructions, say }),
     account,
     handlers: account.handlers,
     withInstructions: ({ firstmate, crewmate }) => ({

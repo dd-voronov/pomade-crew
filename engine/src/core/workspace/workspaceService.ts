@@ -1277,11 +1277,11 @@ export class WorkspaceService {
     return landed;
   }
 
-  /** Whether a working copy has changes to files git keeps that are in no commit; false without one. */
-  async hasUncommitted(dir: string): Promise<boolean> {
+  /** Whether a working copy has changes to files git keeps that are in no commit, and with `new` files git does not keep yet; false without one. */
+  async hasUncommitted(dir: string, files: "kept" | "new" = "kept"): Promise<boolean> {
     return (
       existsSync(dir) &&
-      (await git(dir, ["status", "--porcelain", "--untracked-files=no"])) !== ""
+      (await git(dir, ["status", "--porcelain", `--untracked-files=${files === "new" ? "normal" : "no"}`])) !== ""
     );
   }
 

@@ -453,6 +453,13 @@ export const workShapeSchema = z.object({
    * instructions of an open conversation would not follow.
    */
   role: z.literal("lead").optional(),
+  /**
+   * The specialist this task's agent is, by the name of its folder
+   * (`src/core/orchestrator/specialists.ts`): it reads its own instructions
+   * and skills, and acts outside its task only on the captain's yes. Named
+   * as the task is filed and never after, as `role` is.
+   */
+  specialist: z.string().min(1).optional(),
   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
   skipped_plan_because: z.string().optional(),
   /**
@@ -616,6 +623,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
   "unsafe_data_reader",
   "documents",
   "role",
+  "specialist",
   "skipped_plan_because",
   "result_schema",
   "branch_from",
@@ -716,6 +724,7 @@ export const workShapeAskSchema = workShapeSchema
     unsafe_data_reader: true,
     documents: true,
     role: true,
+    specialist: true,
     skipped_plan_because: true,
     result_schema: true,
     branch_from: true,
@@ -744,6 +753,8 @@ export const workShapeAskSchema = workShapeSchema
      * `in_place: { folder: true }` from it.
      */
     in_folder: z.boolean().optional(),
+    /** With `in_folder`: the folder inside the project the task works in, in place of the project's own. */
+    folder_inside: folderInsideSchema.optional(),
   });
 export type WorkShapeAsk = z.infer<typeof workShapeAskSchema>;
 

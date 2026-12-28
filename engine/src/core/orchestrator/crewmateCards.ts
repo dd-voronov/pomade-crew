@@ -913,6 +913,7 @@ export class CrewmateCards {
         presentationChecked !== undefined &&
         ownPresentation?.revisions.find((story) => story.revision === presentationChecked.revision)
           ?.version === 2,
+      isPaper: record?.shape?.specialist !== undefined,
     });
     if (refusal) throw new CardRefusedError(`Card refused: ${refusal}`, "shape", refusal);
     // The crewmate says the saved sign-in its browser was given did not
@@ -1664,7 +1665,9 @@ export class CrewmateCards {
       : this.options.tasks.get(taskId)?.delivery?.checkTarget;
     const merge: EmittedAction = {
       id: "merge",
-      label: review?.skips
+      label: this.options.tasks.get(taskId)?.shape?.specialist
+        ? "Accept"
+        : review?.skips
         ? review.skips.rules.length
           ? SKIP_RULES_MERGE_WORDS
           : failedChecksMergeWords()

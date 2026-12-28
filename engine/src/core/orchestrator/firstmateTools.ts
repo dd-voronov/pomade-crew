@@ -59,6 +59,9 @@ import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
 import { type HeldSources, withAskAttribution } from "./askAttribution";
 import type { AskCapture } from "./askCapture";
 import { documentsNotYet } from "./briefDocuments";
+import { hasSpecialists } from "./specialists";
+import { specialistFiling } from "./specialistStart";
+import { createStartSpecialistTool } from "../pi/specialistTools";
 import {
   cancelWhyRefusal,
   clickedMergeCards,
@@ -792,6 +795,8 @@ export function buildFirstmateTools(
       return result;
     }),
     ...createCrewTools(delegate),
+    // Nobody is told of specialists while the host lists none (docs/SPECIALISTS.md).
+    ...(hasSpecialists() ? [startSpecialistTool(host, delegate)] : []),
     // The graph (task-system P2): file on request by default or start when ready,
     // edit or drop a record, link records, and query the record.
     ...createTaskTools(firstmateTaskTools(host)),
@@ -1209,6 +1214,28 @@ export function buildFirstmateTools(
  * a filing line carrying the tasks this emit named (`cardRelated`), so a
  * revision replaces the card's list while the record's links only grow.
  */
+/** The first mate's start of a specialist: a spawn in every way but whose instructions it runs on. */
+function startSpecialistTool(
+  host: FirstmateToolHost,
+  delegate: Pick<Parameters<typeof createCrewTools>[0], "commission">,
+) {
+  return createStartSpecialistTool(async ({ repoId, after, parent, ...input }) => {
+    const { repos } = host.options;
+    // i18n-exempt: served to the first mate
+    if (repoId && !repos.get(repoId))
+      return `Nothing was started. There is no project "${repoId}" in this group.`;
+    const filing = specialistFiling(input, repoId ? repos.get(repoId) : undefined);
+    if ("refused" in filing) return `Nothing was started. ${filing.refused}`;
+    const { taskId, crewmate, key, title, documentsNote } = await delegate.commission({
+      ...filing,
+      ...(after?.length ? { blockedBy: after } : {}),
+      ...(parent ? { parent } : {}),
+    });
+    // i18n-exempt: served to the first mate
+    return `Recorded task ${taskId}${key ? `, key ${key}` : ""}${title ? `, titled "${title}"` : ""}, for the specialist "${input.specialist.trim()}"; it ${crewmate === "queued" ? "starts when its wait ends" : "is starting now"}. Its task closes when the captain accepts the result on its card.${documentsNote ?? ""}`;
+  });
+}
+
 function recordCardFiling(host: FirstmateToolHost, card: EmittedCard, cardId: string): void {
   const refs = card.relatedTaskIds ?? [];
   const named = [

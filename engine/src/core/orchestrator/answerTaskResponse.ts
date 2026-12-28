@@ -1,7 +1,8 @@
 import { type CardResolved, withdrawsAsk } from "@shared/cardLeave";
 import type { Card } from "@shared/cards";
 import type { TaskRecord } from "../storage/taskRecords";
-import { cardEmitter } from "./cardEmit";
+import { ACCEPT_RESULT, isResultCard } from "../axi/specialistTools";
+import { cardEmitter, crewmateCardId } from "./cardEmit";
 
 /** A terminal response to the task's own result, never an intermediate consent. */
 export function taskResultResponse(
@@ -28,6 +29,14 @@ export function taskResultResponse(
   if (cardEmitter(card.id, card.taskId) !== "crewmate") return false;
   if (card.continues || card.awaiting === "answer") return false;
   if (card.actions.some((entry) => entry.effect?.kind === "request_write")) return false;
+  // A specialist's task ends on the captain's own Accept of its result, whatever else it asked them.
+  if (record.shape?.specialist)
+    return (
+      by === "captain" &&
+      how === "chose" &&
+      action === ACCEPT_RESULT &&
+      isResultCard(card.id.slice(crewmateCardId(record.id, "").length))
+    );
   if (card.attachment?.kind === "browser" && card.attachment.handoff) return false;
   if (signedOff) return card.answering === true && record.shape?.deliverable === "answer";
   if (settled) return true;
@@ -51,7 +60,7 @@ export function answerTaskChoice(
   return (
     action !== undefined &&
     card.actions.some((entry) => entry.id === action) &&
-    record?.shape?.deliverable === "answer" &&
+    (record?.shape?.deliverable === "answer" || record?.shape?.specialist !== undefined) &&
     taskResultResponse(card, record, { how: "chose", action }, "captain", lead)
   );
 }

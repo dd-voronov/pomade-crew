@@ -922,6 +922,7 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
                   clientMode: () => permission.reported ?? permission.requested,
                   ...(policy.managedRulesOnly ? { managedRulesOnly: true as const } : {}),
                   ...(this.spec.edits ? { edits: this.spec.edits } : {}),
+                  ...(this.spec.limits ? { limits: this.spec.limits } : {}),
                   ...(this.spec.hooks
                     ? {
                         hooks: {

@@ -182,7 +182,8 @@ export async function closeOnReport(
 ): Promise<void> {
   if (declared?.finished !== true || declared.needsFirstmate) return;
   const record = core.options.tasks.get(task.id);
-  if (!record || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
+  // A specialist's closes when the captain accepts its result.
+  if (!record || record.shape?.specialist || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
   try {
     const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
     if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);

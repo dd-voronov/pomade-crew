@@ -3,7 +3,7 @@
 
 import { join } from "node:path";
 
-import type { EngineGivenPiece, EngineTexts } from "../../engine/contract.ts";
+import type { EngineGivenPiece, EngineSpecialist, EngineSpecialists, EngineTexts } from "../../engine/contract.ts";
 import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 
@@ -16,6 +16,9 @@ const withProjects = ({ name, projects }: OtherGroup): string => (projects.lengt
 const otherGroups = (groups: readonly OtherGroup[]): string =>
   `The captain's other groups, each with a first mate of its own: ${groups.map(withProjects).join("; ")}. Asked for work in a project of theirs, say that it belongs to that group and that the first mate of that group does it: the captain asks there. Do not look for its folder, and offer no sign-in. Their tasks, cards and directions are not yours, and you do not see them. A task of yours can wait for one of theirs: name it by its key and its group, such as "KEY-12 of ${groups[0]?.name ?? ""}", in blocked_by, or in link_tasks from with type blocks. It starts once theirs is done, and you hear when it is done or never will be. No task of theirs is yours to change.`;
 const FOR_CREWMATE = "GROUP.md, the document of the group your project is in: what the group is for, how its projects depend on each other, what is agreed for all of them. It holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.";
+
+const listedSpecialists = (all: readonly EngineSpecialist[]): string =>
+  `The captain's specialists, whom you start with start_specialist when a task is of their field: ${all.map(({ name, for: line }) => `${name}: ${line}`).join("; ")}. A crewmate does what none of them is for. This list replaces every earlier copy.`;
 
 export const count = (chars: number): string => chars.toLocaleString("en-US");
 
@@ -43,10 +46,12 @@ export type GroupTextsOptions = {
   documents: Pick<GroupDocuments, "read">;
   groupId: string;
   others: () => readonly OtherGroup[];
+  /** Those the first mate may start; absent, none. */
+  specialists?: Pick<EngineSpecialists, "list">;
   say: (words: string) => void;
 };
 
-export function groupTexts({ workspace, documents, groupId, others, say }: GroupTextsOptions): EngineTexts {
+export function groupTexts({ workspace, documents, groupId, others, specialists, say }: GroupTextsOptions): EngineTexts {
   let unread = "";
   const document = (): EngineGivenPiece[] | undefined => {
     try {
@@ -69,5 +74,9 @@ export function groupTexts({ workspace, documents, groupId, others, say }: Group
     const groups = others();
     return groups.length > 0 ? [{ from: { kind: "groups" }, text: otherGroups(groups) }] : undefined;
   };
-  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE), other_groups: elsewhere() }), crewmate: () => under(FOR_CREWMATE) };
+  const roles = (): EngineGivenPiece[] | undefined => {
+    const all = specialists?.list() ?? [];
+    return all.length > 0 ? [{ from: { kind: "frame" }, text: listedSpecialists(all) }] : undefined;
+  };
+  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE), other_groups: elsewhere(), specialists: roles() }), crewmate: () => under(FOR_CREWMATE) };
 }

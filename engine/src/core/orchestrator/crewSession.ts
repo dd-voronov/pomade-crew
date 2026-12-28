@@ -30,12 +30,13 @@ import {
 import { captainCompletionHeadings, captainLanguageFact } from "../prompts/captainLanguage";
 import { LEAD_INSTRUCTIONS } from "../prompts/leadInstructions";
 import { LEAD_SUMMARY_INSTRUCTIONS } from "../prompts/leadSummary";
+import { specialistInstructions } from "../prompts/specialistInstructions";
 import type { SelfSourceFacts } from "../selfSource/resolve";
 import { sourceContext, sourceIdentity } from "../selfSource/resolve";
 import { serveAnswerFiles } from "../session/answerFiles";
 import { automaticCompaction } from "../session/compaction";
 import { CREWMATE_RETRIES } from "../session/conversationRules";
-import { givenText } from "../session/given";
+import { frame, givenText } from "../session/given";
 import type { OpenReads } from "../session/openReads";
 import {
   ANTIGRAVITY_TOKEN,
@@ -180,6 +181,13 @@ export type CrewmateSpec = CrewmateToolDelegate & {
    * prompt, which is the unknown-case fallback.
    */
   procedure?: CrewmateProcedureFacts;
+  /** It works under a specialist's rules, as the specialist or as a part of a program it started; asked as its session opens. */
+  asSpecialist?: (at: Pick<CrewmateSpec, "cwd" | "evidenceDir" | "cardBodiesDir" | "picturesDir" | "tempDir" | "handoverDir">) => import("./specialistWork").SpecialistSession;
+  /** For a team lead: the specialists it may start, in words. */
+  startable?: string;
+  /** What a specialist's own session reads. */
+  specialistServed?: import("./specialistWork").SpecialistServed;
+  limits?: SessionSpec["limits"];
 };
 
 /** The effort a crewmate asks for when routing named none. */
@@ -595,13 +603,19 @@ function servedCrewmateSpec(
       held ? toolName : undefined,
     );
   if (spec.lead) pieces.push({ from: { kind: "role" }, text: `\n\n${LEAD_INSTRUCTIONS}` });
-  const instructions =
-    givenText(pieces) +
+  const role = spec.specialistServed;
+  if (role)
+    pieces.push({ from: { kind: "role" }, text: `\n\n${specialistInstructions(role.facts)}` });
+  const crewWords = givenText(pieces);
+  if (spec.startable) pieces.push({ from: { kind: "role" }, text: `\n\n${spec.startable}` });
+  if (role?.own.length) pieces.push(frame("\n\n"), ...role.own);
+  const afterPieces =
     (commandsNote ? `\n\n${commandsNote}` : "") +
     (spec.images && spec.onGenerateImage ? `\n\n${CREWMATE_PICTURES_LINE}` : "") +
     (spec.machineId === LOCAL_MACHINE_ID
       ? `\n${sourceContext(spec.source, spec.source && sourceIdentity(spec.source))}`
       : "\nThe executing computer supplies its own Crew source facts separately. If absent, its source is unknown; never reuse a path from another computer.");
+  const instructions = givenText(pieces) + afterPieces;
   return {
     ...(spec.source ? { homeSource: sourceIdentity(spec.source) } : {}),
     machine: spec.machineId,
@@ -627,6 +641,8 @@ function servedCrewmateSpec(
     ...(spec.lead
       ? { role: "team-lead" as const, summaryInstructions: LEAD_SUMMARY_INSTRUCTIONS }
       : {}),
+    ...(role ? { role: "specialist" as const } : {}),
+    ...(spec.limits ? { limits: spec.limits } : {}),
     builtins: "coding",
     ...(spec.fenced ? { fenced: true as const } : {}),
     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),
@@ -649,8 +665,10 @@ function servedCrewmateSpec(
         ...(resume ? { resume } : {}),
         ...(spec.reattach ? { reattach: true } : {}),
         ...(spec.fresh ? { fresh: true } : {}),
+        // What the captain writes for a specialist, and whom a lead could start, change while a
+        // conversation waits: it goes on, as it does when its project's instructions change.
         stamp: crewmateContractStamp(
-          instructions,
+          crewWords + afterPieces,
           tools,
           spec.machineId === LOCAL_MACHINE_ID && spec.source
             ? crewmateBuild(sourceIdentity(spec.source))

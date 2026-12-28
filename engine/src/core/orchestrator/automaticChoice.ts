@@ -23,6 +23,8 @@ export type AutomaticChoiceFacts = {
         repoKind: string | undefined;
         /** It reads words from strangers (`shape.unsafe_data_reader`). */
         unsafeDataReader: boolean;
+        /** A specialist's task (`shape.specialist`), whose cards wait for the captain's own yes. */
+        specialist?: boolean;
       }
     | undefined;
   /** A yes the card's crewmate marked with `allows` names this card. */
@@ -108,6 +110,7 @@ function proposals(
   const task = facts.task;
   if (!task || task.status !== "active" || task.kind !== "work") return undefined;
   if (!task.repoKind || task.repoKind === "personal" || task.unsafeDataReader) return undefined;
+  if (task.specialist) return undefined;
   // Consents the card carries, each kept somewhere other than its actions.
   if (facts.allowance || facts.validationDecision) return undefined;
   if (card.requiredActions !== undefined || card.designOnly) return undefined;

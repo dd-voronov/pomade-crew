@@ -142,6 +142,12 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string 
   raise_card: { params: { card: "card-1", note: "I would keep both" }, callback: "lead.raiseCard" },
   my_crew: { params: {}, callback: "lead.crew" },
   tell_first_mate: { params: { text: "The tax is another task's" }, callback: "lead.tellFirstmate" },
+  start_specialist: {
+    params: { specialist: "tax-advisor", title: "Look up the VAT", goal: "The rate in Spain.", documents: [] },
+    callback: "onStartSpecialist",
+  },
+  show_result: { params: { title: "21%", body: "<p>21%, by the law.</p>" }, callback: "specialist.showResult" },
+  run_outside: { params: { command: "true", why: "To try it." }, callback: "specialist.runOutside" },
   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },
   report: {
     params: { text: "Done and verified", summary: "The search reads keys." },

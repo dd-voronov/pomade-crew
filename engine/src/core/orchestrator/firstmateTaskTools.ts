@@ -5,6 +5,7 @@ import { effectiveTaskPolicies } from "@shared/taskPolicies";
 import type { BacklogStart } from "@shared/taskQueue";
 import { cutText } from "@shared/textCut";
 import { seatTool, seatWords } from "../axi/appToolWords";
+import { SPECIALIST_TOOLS } from "../axi/specialistTools";
 import type { TaskToolsDelegate } from "../pi/taskTools";
 import { START_DIRECTION_REFUSED, START_DIRECTION_STARTED } from "../prompts/startDirection";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -402,6 +403,16 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             parent: input.parent,
           });
           if (crewRefused) throw new TaskGraphRefusal(crewRefused);
+          if (
+            record.shape?.specialist &&
+            (input.project !== undefined ||
+              input.repository !== undefined ||
+              input.policies?.delivery !== undefined)
+          )
+            throw new TaskGraphRefusal(
+              // i18n-exempt: served to the first mate's model
+              `Nothing changed: where a specialist works and how its work goes in are fixed as it starts. Close this one and start another with ${SPECIALIST_TOOLS.start}.`,
+            );
           // A typed hand-off is checked as a new task's is (INF-799); empty clears it.
           const handOff = (() => {
             if (

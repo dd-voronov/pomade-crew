@@ -40,6 +40,8 @@ export type Instructions = {
   common: (general?: boolean) => EngineGivenPiece[] | undefined;
   /** For who works in `cwd`, a project's folder or a working copy of it, as `role`. */
   forFolder: (cwd: string, role: EngineRole) => EngineGivenPiece[] | undefined;
+  /** The instructions that lie in a specialist's own folder. */
+  ofFolder: (folder: string) => EngineGivenPiece[] | undefined;
 };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -112,6 +114,8 @@ type Place = {
   may?: (real: string) => boolean;
   /** The file a role reads here in place of the folder's own. */
   role?: string;
+  /** The folder's own is for others: without a file for the role nothing is read here. */
+  roleOnly?: boolean;
 };
 type Found = EngineInstructionsFile & { real: string; text: string };
 
@@ -175,8 +179,8 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
       if (!seen.has(real)) take(role, text, 0, place);
       return true;
     };
-    for (const { folder, stand = folder, may = () => true, role } of places) {
-      if (takeRole({ folder, stand, may, ...(role === undefined ? {} : { role }) })) continue;
+    for (const { folder, stand = folder, may = () => true, role, roleOnly = false } of places) {
+      if (takeRole({ folder, stand, may, ...(role === undefined ? {} : { role }) }) || roleOnly) continue;
       for (const name of NAMES) {
         const path = join(folder, name);
         const text = textAt(path);
@@ -212,12 +216,14 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
 
   const crew: Place = { folder: agentFolder };
   return {
+    ofFolder: (folder) => piecesOf(gather([{ folder }], miss), []),
     common: (isOn = general()) => given([crew, { folder: workspace }], isOn, [crew]),
     forFolder(cwd, role) {
       const project = projectOf(cwd);
       const [copy, main] = [realOf(cwd), realOf(project)];
-      const own: Place = { folder: cwd, stand: project, role: join(project, ROLES_FOLDER, `${role}.md`) };
-      const onTheWay = between(realOf(workspace), main).map((folder) => ({ folder }));
+      const own: Place = { folder: cwd, stand: project, role: join(project, ROLES_FOLDER, `${role}.md`), roleOnly: role === "specialist" };
+      // What stands on the way is written for those who build there, as the project's own is.
+      const onTheWay = role === "specialist" ? [] : between(realOf(workspace), main).map((folder) => ({ folder }));
       return given([crew, { folder: workspace }, ...onTheWay, own], general(), [crew, { ...own, may: (real) => [copy, main].some((folder) => wayInto(folder, real) !== undefined) }], ({ real }, reals) => {
         // Where the workspace is the project, its file is there again in the working copy.
         const way = wayInto(main, real);

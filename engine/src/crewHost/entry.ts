@@ -58,6 +58,7 @@ export const startEngine: StartEngine = async ({
   account,
   atWork,
   quietLooks,
+  specialists,
   hourCycle,
   programs,
   leftOut,
@@ -113,7 +114,7 @@ export const startEngine: StartEngine = async ({
       ...(programRules ? { programRules } : {}),
     });
     return startCore(
-      { ...host, agentTexts: texts, ...(documents ? { documents } : {}) },
+      { ...host, agentTexts: texts, ...(documents ? { documents } : {}), ...(specialists ? { specialists } : {}) },
       { policy: await crewPolicy(dataDir), startedByCommand: true },
     );
   });

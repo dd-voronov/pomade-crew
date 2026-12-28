@@ -57,6 +57,7 @@ export class CardDecisionActions {
         kind: record.kind,
         repoKind: record.repoId ? this.core.options.repos.get(record.repoId)?.kind : undefined,
         unsafeDataReader: record.shape?.unsafe_data_reader === true,
+        specialist: record.shape?.specialist !== undefined,
       },
       ...cardConsents(record.delivery, card.id),
     };

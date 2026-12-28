@@ -13,9 +13,11 @@ export function forkChildProcess(
   env?: () => NodeJS.ProcessEnv,
 ): HostChildSpawner {
   return {
-    spawn: (): HostChildProcess => {
+    spawn: (lock): HostChildProcess => {
       const child = fork(entryPath, [], {
-        execArgv: [],
+        ...(lock === undefined
+          ? { execArgv: [] }
+          : { execPath: "/usr/bin/sandbox-exec", execArgv: ["-f", lock, process.execPath] }),
         ...(env ? { env: env() } : {}),
         stdio: ["ignore", "inherit", "inherit", "ipc"],
       });

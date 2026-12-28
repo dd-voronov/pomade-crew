@@ -732,6 +732,20 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
     place, so with a limit of 1 they run one by one.
   - A quit ends the parts' `claude` with the others. After the start the script runs again from its beginning and takes the answers of
     the parts that are done; only the others run. A program ends when the task that started it closes or goes back to the backlog.
+- **Specialists** (`src/backend/engine/specialists.ts` and `specialistLock.ts`; patch `H130`): a crewmate with a role of its own, made by the
+  Owner as a folder in `Agents/Crew-specialists/` ([SPECIALISTS.md](SPECIALISTS.md)). Crew ships none, and while there is none no agent is told or offered
+  anything of them. Only the engine's own sessions have them.
+  - The first mate or a team lead files its task with `start_specialist` (`shape.specialist`). It counts in the limit `crewmates` as any crewmate, and starts none.
+  - Its session has the role `specialist`: its folder's `CLAUDE.md`, notes and skills in place of the project's. `KEPT` in
+    `specialistWork.ts` lists what it keeps of a crewmate's tools; one added later stays away until it is named there.
+  - **The gate** has two halves. `specialistHold` (`policy/specialistGate.ts`) judges each tool call before it runs, a helper agent's too, and holds
+    all it does not know, whatever the approval mode. Shell commands run in a macOS sandbox whose profile `specialistLock.ts` writes:
+    writes in its place alone, no network, no other program of the Mac. Where no profile can be made, no command runs.
+  - A held call runs once after the Owner's own press on a card that names it. For what the sandbox stops there is `run_outside`
+    (`specialistOutside.ts`): the yes holds for that command, in that folder, with the files it names as they were.
+  - A program it starts runs its script under a sandbox too, and the parts only read.
+  - `show_result` puts up the one card that ends its task. From a working copy that card is a merge, which `mergeGate` leaves to the
+    Owner's press alone, whatever merges by itself elsewhere. `keepAcceptedNote` then adds the note the card showed to the folder's `notes.md`.
 - **The Owner's limits** (`src/backend/engine/limits.ts`; patch `H73`), one choice for all groups in `settings.json`, read at each use:
 
   | Key | Value; without one | Holds from |

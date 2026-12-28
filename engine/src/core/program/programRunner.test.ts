@@ -99,6 +99,22 @@ function harness(script: string, bound: number, partsAtOnce = 4) {
 }
 
 describe("the program runner", () => {
+  it("runs a program under the lock its host names, and not at all when that can't be set", async () => {
+    const h = harness("return 'x';", 1);
+    const locks: (string | undefined)[] = [];
+    const { spawner } = h.host;
+    h.host.spawner = { spawn: (lock) => (locks.push(lock), spawner?.spawn() as never) };
+    h.host.lockOf = () => {
+      throw new Error("No lock can be set.");
+    };
+    expect(new ProgramRunner(h.host).run(h.program.id)).toBe("No lock can be set.");
+    expect(locks).toEqual([]);
+    h.host.lockOf = () => "/w/program.sb";
+    h.start();
+    await h.end;
+    expect(locks).toEqual(["/w/program.sb"]);
+  });
+
   // INF-974: scripts choose intelligence per part, and the journal must distinguish choices.
   it("carries each level, includes it in replay identity, and preserves old calls", async () => {
     const h = harness(

@@ -369,6 +369,8 @@ export type EngineStart = {
   instructions?: (cwd: string, role: EngineRole) => EngineGiven | undefined;
   /** With them a brief names the documents its crewmate needs, or says that there are none; without them nobody asks. */
   documents?: EngineDocuments;
+  /** Without them, or while they list nobody, no agent is told of specialists. */
+  specialists?: EngineSpecialists;
   /** Without it the engine keeps a table of its own. */
   models?: EngineModels;
   /** Without it the engine shows the account's state in cards of its own. */
@@ -391,7 +393,56 @@ export type EngineStart = {
 };
 
 /** Who works in a project, by the name of the role's file. */
-export type EngineRole = "crewmate" | "team-lead";
+export type EngineRole = "crewmate" | "team-lead" | "specialist";
+
+/** Someone of the crew with a role of its own, as whoever starts it is told of it. */
+export type EngineSpecialist = {
+  name: string;
+  /** One line that says what it is for. */
+  for: string;
+  /** What it may use beside its files, each only to look. */
+  tools: ("web" | "browser" | "github")[];
+  model?: "low" | "medium" | "high";
+  /** Where it works when nobody says it: a working copy, the project's folder, or nowhere, only answering. */
+  where?: "worktree" | "folder" | "none";
+  /** With `folder`: the folder inside the project. */
+  folder?: string;
+  /** What the Owner wants on its result card. */
+  card?: string;
+};
+
+/** Where the session of a specialist works, or that of a part of its program. */
+export type EngineSpecialistPlace = {
+  task: string;
+  /** The folder it works in, a whole path. */
+  cwd: string;
+  where: "worktree" | "folder" | "none";
+  /** The folders the engine gave the task for its cards, pictures and temporary files. */
+  own: string[];
+};
+
+/** A skill as its files, each in base64 by its path in the skill's folder. */
+export type EngineSkill = { name: string; files: Record<string, string> };
+
+/** A group's specialists, read anew each time. */
+export type EngineSpecialists = {
+  /** Those that may be started; with `project`, a folder's path, those for work there. Never throws. */
+  list: (project?: string) => EngineSpecialist[];
+  /** What is wrong with the folder of this name; undefined when nothing is, or there is none. */
+  fault: (name: string) => string | undefined;
+  /** What a session of it reads. Throws, in words for a person, when it can't be served. */
+  brief: (name: string) => { instructions: EngineGivenPiece[]; skills: EngineSkill[] };
+  /** Why no specialist works in this folder of a project, a whole path; undefined when one may. */
+  closedTo: (folder: string) => string | undefined;
+  /** The file with the sandbox profile for the commands of a session, written at each question; undefined where none can be held. */
+  shellLock: (place: EngineSpecialistPlace) => string | undefined;
+  /** The same for the process that runs its program's script. */
+  programLock: () => string | undefined;
+  /** Why it may not write a file without the Owner's yes. */
+  writeRefusal: (place: EngineSpecialistPlace, path: string) => string | undefined;
+  /** The Owner accepted its result with this note. */
+  saveNote: (name: string, note: { task: string; title: string; text: string }) => void;
+};
 
 /** Where the documents of a task may lie. */
 export type EngineDocumentPlaces = {

@@ -72,6 +72,8 @@ export function filedUnderLead<Ask extends { parent?: string; shape?: WorkShapeA
   ask: Ask,
 ): Ask {
   if (!ask.parent || ask.shape?.program || ask.shape?.review_of) return ask;
+  // A specialist that writes in the project's folder has no branch to bring into the lead's.
+  if (ask.shape?.specialist && ask.shape.in_folder) return ask;
   const branch = askOnBranch(leadAbove(tasks, tasks.resolve(ask.parent)?.id));
   return branch ? { ...ask, shape: { ...ask.shape, ...branch } } : ask;
 }

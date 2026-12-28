@@ -246,6 +246,18 @@ export type TaskShell = { env: Readonly<Record<string, string>>; path: readonly 
  */
 export type SessionCompaction = { maxContextTokens?: number; belowPriceStep?: true };
 
+/** The rules of a session whose calls wait for the captain's yes whatever the approval mode. */
+export type SessionLimits = {
+  /** Why a call waits, or undefined when it runs. A throw holds the call. */
+  holds: (tool: string, input: unknown) => string | undefined;
+  /** The call as the captain is shown it and as their yes names it; absent, as it was made. */
+  asked?: (tool: string, input: unknown) => unknown;
+  /** The captain's yes was spent on this call, which runs now. */
+  allowed?: (tool: string, input: unknown) => void;
+  /** The file with the sandbox profile its shell commands run under, in place of the crew's. */
+  shellLock?: string;
+};
+
 export type SessionSpec = {
   homeSource?: SourceIdentity;
   /**
@@ -375,6 +387,11 @@ export type SessionSpec = {
    * under a mode other than Full access. Absent, such a call does not run.
    */
   actionGate?: import("../policy/gateCall").ActionGateAsk;
+  /**
+   * What a specialist's session may do by itself (`policy/specialistGate.ts`).
+   * Only this computer's Claude factory reads it.
+   */
+  limits?: SessionLimits;
   /**
    * The person's turned-on hooks for this task (docs/hooks.md), which every
    * runtime runs at its gate before and after each call; absent while Hooks

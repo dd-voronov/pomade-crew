@@ -1071,7 +1071,7 @@ export function untaggedNewMarkRefusal(element: string): string {
  */
 export function lintCrewmateCard(
   card: ShapedCard,
-  options: { rigor?: Rigor; tieredStory?: boolean } = {},
+  options: { rigor?: Rigor; tieredStory?: boolean; isPaper?: boolean } = {},
 ): string | undefined {
   const shapeRefusal = lintCardShape(card);
   if (shapeRefusal) return shapeRefusal;
@@ -1088,6 +1088,8 @@ export function lintCrewmateCard(
   ) {
     return undefined;
   }
+  // A specialist's papers are no change of code, and its card says what its own instructions ask.
+  if (options.isPaper) return undefined;
   const headings = bodyHeadings(card.body).map((heading) => heading.toLowerCase());
   let cursor = 0;
   const outline = options.tieredStory ? TIERED_STORY_HEADINGS : COMPLETION_CARD_HEADINGS;

@@ -14,9 +14,16 @@ export const SHELL_LOCK_ENV = "INFINITARY_SHELL_LOCK";
  * through that, the ones that need it for nothing else and a person's own
  * prefix included.
  */
-export function withShellLock(env: NodeJS.ProcessEnv, cwd: string): NodeJS.ProcessEnv {
+export function withShellLock(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  /** The session's own lock, which holds all that the read-only folders' does and more (`SessionLimits.shellLock`). */
+  own?: string,
+): NodeJS.ProcessEnv {
   const folders = readOnlyFolders();
-  const file = folders?.shellLock(cwd);
+  if (own !== undefined && !folders)
+    throw new Error("the crew's shell program is not known, so this session's commands cannot be locked");
+  const file = own ?? folders?.shellLock(cwd);
   if (!folders || file === undefined) return env;
   const { CLAUDE_CODE_SHELL_PREFIX: prefix, ...rest } = env;
   const locked =
@@ -25,7 +32,7 @@ export function withShellLock(env: NodeJS.ProcessEnv, cwd: string): NodeJS.Proce
       : withCrewShell(rest, { path: [folders.shellPrograms] });
   if (locked.CLAUDE_CODE_SHELL_PREFIX) return { ...locked, [SHELL_LOCK_ENV]: file };
   // Nothing may run unlocked where something is to be locked.
-  if (!existsSync(file) || statSync(file).size > 0)
+  if (own !== undefined || !existsSync(file) || statSync(file).size > 0)
     throw new Error(
       `the crew's shell program cannot run from ${folders.shellPrograms}, so the read-only projects cannot be locked for this session`,
     );

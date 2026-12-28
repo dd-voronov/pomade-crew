@@ -75,6 +75,11 @@ export function crewmateToolDelegate(): Required<
       crew: () => answer("lead.crew", "no crew")(),
       tellFirstmate: answer("lead.tellFirstmate", "told"),
     },
+    onStartSpecialist: answer("onStartSpecialist", "specialist started"),
+    specialist: {
+      showResult: answer("specialist.showResult", "result shown"),
+      runOutside: async (command) => answer("specialist.runOutside", "ran")(command),
+    },
     onProgress: answer("onProgress", "noted"),
     onReport: answer("onReport", "reported"),
     onReply: answer("onReply", "replied"),

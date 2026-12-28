@@ -1031,6 +1031,8 @@ export type HostCapabilities = {
   readonly agentTexts?: HostAgentTexts;
   /** The documents a brief names, checked and read by the host; absent, no brief is asked for any. */
   readonly documents?: HostDocuments;
+  /** The specialists the crew may start (docs/SPECIALISTS.md); absent, there are none. */
+  readonly specialists?: import("./orchestrator/specialists").HostSpecialists;
   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
   readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
@@ -1099,5 +1101,6 @@ export type HostChildProcess = {
 };
 
 export type HostChildSpawner = {
-  spawn: () => HostChildProcess;
+  /** `lock`: the file with a macOS sandbox profile the process has to run under; it throws where it cannot. */
+  spawn: (lock?: string) => HostChildProcess;
 };

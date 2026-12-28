@@ -35,7 +35,7 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `note_progress` | crewmate | says where it is, against its plan |
 | `file_followup` | crewmate | files what it found on the side |
 | `revise_required_action` | crewmate | changes a step it asked the Owner for |
-| `start_program` | crewmate of a project, not a reader | starts a script that hands out work; not while the runbook Programs is off, nor in a project without git |
+| `start_program` | crewmate of a project, not a reader; specialist of one | starts a script that hands out work; not while the runbook Programs is off, nor in a project without git |
 | `start_crewmate` | team lead | starts a crewmate of its own, which finds something out or changes files |
 | `write_to_crewmate` | team lead | writes to one of its crew |
 | `stop_crewmate` | team lead | stops one of its crew in its turn |
@@ -45,6 +45,9 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `raise_card` | team lead | puts the card of one of its crew before the Owner, with a note of its own |
 | `my_crew` | team lead | reads how its crew stands |
 | `tell_first_mate` | team lead | writes to the first mate in the middle of its work |
+| `start_specialist` | first mate, team lead | starts one of the Owner's specialists on a task; only while there is one |
+| `show_result` | specialist | puts up the card that ends its task when the Owner accepts the result |
+| `run_outside` | specialist | runs one command outside its place, once, after the Owner's yes to exactly that |
 | `prepare_change` | crewmate with a change | writes what its change is about |
 | `show_merge_card` | crewmate with a change | pushes its branch where the project has a pull request, and puts up its merge card |
 | `open_change` | crewmate with a pull request | pushes its branch and opens the pull request |

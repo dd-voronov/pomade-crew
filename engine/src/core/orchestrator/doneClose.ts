@@ -190,6 +190,10 @@ export class DoneClose {
     const words =
       input.captainWords?.trim() || (input.fromRecord ? CLOSE_AS_DONE_PRESS : undefined);
     const why = input.why;
+    if (record.shape?.specialist && !words)
+      return refuse(
+        `it is the specialist "${record.shape.specialist}"'s, whose task closes when the captain accepts the result on its card. If they said so in words, pass captain_words; work nobody wants any more is dropped with ${seatTool("update_task")}.`,
+      );
     if (!why && !words)
       return refuse(
         "name why it is done with why, or pass the captain's words that ask this close.",

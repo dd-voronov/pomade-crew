@@ -44,6 +44,8 @@ import { openInWords } from "./crewAppCommands";
 import type { CrewCore } from "./crewCore";
 import { foldRecoveryText, foldTold, heardFold } from "./crewFolds";
 import { CrewHandover } from "./crewHandover";
+import { withCommitName } from "../workspace/commitName";
+import { crewWebSearch } from "./crewWebSearch";
 import { crewHostedTools } from "./crewHostedTools";
 import type { InterruptSource, MoveTarget, TaskRuntime } from "./crewRuntime";
 import {
@@ -216,8 +218,21 @@ export class CrewSessions {
       this.core.options.machines?.listsChange?.(crewmate.machineId, CODEX_WEB_SEARCH)
         ? {}
         : { noAppSearch: true as const }),
-      ...crewHostedTools(this.core.options, task.id, crewmate, binding),
+      ...(crewmate.asSpecialist
+        ? crewWebSearch(this.core.options, task.id, crewmate, binding)
+        : crewHostedTools(this.core.options, task.id, crewmate, binding)),
     };
+    if (crewmate.asSpecialist && (binding.backend !== "claude" || crewmate.machineId !== LOCAL_MACHINE_ID))
+      // Only this Mac's Claude client asks before each call and runs its commands under the lock.
+      throw new Error("A specialist works only on a Claude model on this Mac.");
+    const asSpecialist = crewmate.asSpecialist?.(crewmate);
+    const ofSpecialist = asSpecialist?.served;
+    if (asSpecialist)
+      Object.assign(briefed, {
+        limits: asSpecialist.limits,
+        ...(asSpecialist.tools ? { specialist: asSpecialist.tools } : {}),
+        ...(ofSpecialist ? { specialistServed: ofSpecialist } : {}),
+      });
     const ownPolicy = () => this.core.options.policyOf?.(task.id) ?? NO_POLICY;
     const policy = ownPolicy();
     if (policy.disableRepositorySkills && !this.core.facts.isPersonalTask(task.id))
@@ -279,7 +294,7 @@ export class CrewSessions {
     // A fenced session's reads stop at its working copy, so skills staged
     // outside it would be offered and then refused.
     const optedIn = this.core.options.personalResourcesEnabled?.() === true;
-    spec.personalResources = !spec.fenced && !policy.disablePersonalResources && optedIn;
+    spec.personalResources = !spec.fenced && !crewmate.asSpecialist && !policy.disablePersonalResources && optedIn;
     if (policy.disableClaudePluginSkills) spec.noClaudePluginSkills = true;
     const summaryPoint = this.core.options.summaryPoint;
     if (summaryPoint) {
@@ -292,11 +307,24 @@ export class CrewSessions {
       spec.approval = () =>
         sessionPolicy({ approval: crewApproval(crewmate.machineId) }, ownPolicy()).approval;
     if (runbookSkills && !spec.fenced) spec.runbookSkills = runbookSkills;
+    // Its own come first: of two with one name the first is staged.
+    if (ofSpecialist?.skills.length)
+      spec.runbookSkills = [
+        ...ofSpecialist.skills,
+        ...(spec.runbookSkills ?? []).filter(
+          ({ name }) => !ofSpecialist.skills.some((own) => own.name === name),
+        ),
+      ];
     if (servedRunbooks) spec.runbooks = servedRunbooks;
     // A computer that runs work resolves its own (`SessionHost`); a fenced
     // session has no shell to commit from.
     const commitName = this.core.options.commitName;
-    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
+    if (asSpecialist) {
+      // No command of the app's and no key to a code host: its shell reaches neither.
+      const shell = { env: asSpecialist.env, path: [] };
+      spec.shell = commitName ? withCommitName(shell, await commitName(spec.cwd, task.id)) : shell;
+    }
+    else if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
       spec.shell = await this.core.toolHooks.homeShell(task.id, spec, commitName);
     if (this.core.disposed()) throw new Error("This computer is stopping.");
     beforeOpen?.(spec.model);

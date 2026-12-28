@@ -55,6 +55,20 @@ it("has every session's commands go through the program that sets the lock, a pe
   expect(withShellLock(env, "/elsewhere")).toBe(env);
 });
 
+it("sets a session's own lock, wherever it works, and starts none that cannot have it", () => {
+  const env = { PATH: "/bin" };
+  expect(() => withShellLock(env, "/elsewhere", "/data/own.sb")).toThrow("cannot be locked");
+  lock();
+  for (const cwd of ["/work/copy", "/elsewhere"])
+    expect(withShellLock(env, cwd, "/data/own.sb")).toMatchObject({
+      CLAUDE_CODE_SHELL_PREFIX: join(PROGRAMS, "pomade-crew-shell"),
+      INFINITARY_SHELL_LOCK: "/data/own.sb",
+    });
+  const empty = scratchDir("crew-shell-own-lock-");
+  lock(empty);
+  expect(() => withShellLock(env, "/elsewhere", "/data/own.sb")).toThrow("cannot be locked");
+});
+
 it("starts no session whose commands would run unlocked, unless nothing is locked", () => {
   const root = scratchDir("crew-shell-lock-");
   const [none, some] = [join(root, "none.sb"), join(root, "some.sb")];

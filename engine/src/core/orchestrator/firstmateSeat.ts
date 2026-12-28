@@ -32,6 +32,7 @@ import {
   preflightModel,
   resolveModel,
 } from "./firstmateModelPick";
+import { hasSpecialists } from "./specialists";
 import type { buildFirstmateTools } from "./firstmateTools";
 import {
   creditsOfferSentence,
@@ -148,6 +149,8 @@ export class FirstmateSeat {
    */
   private localSeat: LocalOrchestratorSeat | undefined;
   private seatChanged = false;
+  /** Whether the attached session was given the tool that starts a specialist. */
+  private servedSpecialists = false;
   /** A Settings model change waiting for the current turn's idle boundary. */
   private modelChanged = false;
 
@@ -398,6 +401,7 @@ export class FirstmateSeat {
     const commands = this.options.appToolCommands?.(binding.backend) ?? false;
     // Set before the tools and instructions are built, whose words follow it.
     this.commands = commands;
+    this.servedSpecialists = hasSpecialists();
     const typed = this.host.tools(
       commands ? undefined : answerWhole,
       () => writer?.writingModel?.(),
@@ -725,6 +729,8 @@ export class FirstmateSeat {
     let session = initial;
     // The dev-only local seat (roadmap 1.7) changed while a turn ran: this
     // idle boundary is where the rolling session moves onto it, or off it.
+    // The first specialist of the group, or its last one gone, gives or takes the tool that starts them.
+    if (this.servedSpecialists !== hasSpecialists()) this.seatChanged = true;
     while (this.seatChanged) {
       this.seatChanged = false;
       this.detach();

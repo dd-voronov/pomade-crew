@@ -13,6 +13,7 @@ import { currentReceipt, mergingClose } from "../storage/changeProjection";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
+import { keepAcceptedNote } from "./specialists";
 import type { TaskWorkspace } from "../workspace/workspaceService";
 import { answersByShape, type ClosingPlace } from "./askEnding";
 import { clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
@@ -522,6 +523,8 @@ export class TaskClosing {
         stopping,
       );
     });
+    if (record?.shape?.specialist && record.status !== "done" && record.status !== "dropped")
+      step("close-note", () => keepAcceptedNote(this.host.tasks, record, close));
     // External observation closes at the synchronous idle boundary, before
     // stopping can yield: new guidance must see a closed record, not be purged
     // later after it was accepted on a task that still appeared open.

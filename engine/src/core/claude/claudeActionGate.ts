@@ -10,7 +10,9 @@ import {
   hookAction,
 } from "../hooks/hookStep";
 import { claudePass, editedPaths, gateAction } from "../policy/actionKinds";
+import type { SessionLimits } from "../session/session";
 import { type ActionGateAsk, gateCall } from "../policy/gateCall";
+import { specialistHeldText } from "../policy/specialistGate";
 import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
 
 /**
@@ -49,6 +51,8 @@ export type ClaudeActionGateInput = {
   clientMode: () => string;
   /** The person's turned-on hooks for this task; none while Hooks is off. */
   hooks?: CrewHooks;
+  /** The session's own rules (`SessionSpec.limits`). */
+  limits?: SessionLimits;
   /** Told each file a write or edit the hook lets run writes (`SessionSpec.edits`). */
   edits?: (path: string) => void;
   /**
@@ -75,8 +79,10 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
       if (oldest !== undefined) ran.delete(oldest);
     }
   };
+  const asked = (tool: string, toolInput: unknown): unknown =>
+    input.limits?.asked ? input.limits.asked(tool, toolInput) : toolInput;
   const action = (tool: string, toolInput: unknown, held: boolean): GateAction =>
-    gateAction("claude", tool, toolInput, claudePass(input.cwd, tool, toolInput), {
+    gateAction("claude", tool, asked(tool, toolInput), claudePass(input.cwd, tool, toolInput), {
       ...(held ? { held: true as const } : {}),
       // The client's own reviewer decides each call in auto mode, so Crew's is not asked as
       // well, except for the app's own tools while the app's allow rule lets them run unreviewed:
@@ -86,8 +92,27 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
         ? { runtimeReviews: true as const }
         : {}),
     });
-  const decide = (tool: string, toolInput: unknown, held: boolean, signal?: AbortSignal) =>
-    gateCall(input.approval(), input.ask, action(tool, toolInput, held), signal);
+  /** Rules that cannot be read hold the call. */
+  const ruled = (tool: string, toolInput: unknown): string | undefined => {
+    try {
+      return input.limits?.holds(tool, toolInput);
+    } catch (caught) {
+      return `Its rules can't be read now: ${caught instanceof Error ? caught.message : String(caught)}`;
+    }
+  };
+  const decide = async (tool: string, toolInput: unknown, held: boolean, signal?: AbortSignal) => {
+    const why = ruled(tool, toolInput);
+    const verdict = await gateCall(
+      input.approval(),
+      input.ask,
+      action(tool, toolInput, held || why !== undefined),
+      signal,
+    );
+    if (why !== undefined && verdict.run) input.limits?.allowed?.(tool, toolInput);
+    return why !== undefined && !verdict.run && verdict.step === "held"
+      ? { ...verdict, text: specialistHeldText(why, verdict.key) }
+      : verdict;
+  };
   const hook: HookCallback = async (hookInput, toolUseId, options) => {
     if (hookInput.hook_event_name !== "PreToolUse") return {};
     const hooks = await beforeCall(
@@ -103,7 +128,11 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
           input.approval(),
           input.ask,
           {
-            ...action(hookInput.tool_name, hookInput.tool_input, false),
+            ...action(
+              hookInput.tool_name,
+              hookInput.tool_input,
+              ruled(hookInput.tool_name, hookInput.tool_input) !== undefined,
+            ),
             hook: hookAction(hooks.stop.answer, hooks.stop),
           },
           options.signal,

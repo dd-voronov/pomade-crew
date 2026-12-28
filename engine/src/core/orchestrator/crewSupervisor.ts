@@ -81,6 +81,7 @@ import {
   remindUnfiledPlans,
   startApprovedPlan,
 } from "./planStarts";
+import { specialistProgramLock } from "./specialists";
 import { endWithStarters } from "./programRules";
 import { publicationRepo } from "./publicationRepo";
 import { removePurgedFolders } from "./purgedFolders";
@@ -885,6 +886,7 @@ export class CrewSupervisor {
     this.programs = new ProgramRunner({
       tasks: options.tasks,
       spawner: options.programProcess,
+      lockOf: (program) => specialistProgramLock(options.tasks, program),
       filePart: (program, part) => this.crewPrograms.fileProgramPart(program, part),
       closePart: (partId) => this.crewPrograms.closeProgramPart(partId),
       ask: (program, prompt, schema) => this.crewPrograms.programAsk(program, prompt, schema),

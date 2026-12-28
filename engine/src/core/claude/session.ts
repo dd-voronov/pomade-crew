@@ -253,6 +253,7 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
       const env = withShellLock(
         withCrewShell(withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell), spec.shell),
         spec.cwd,
+        spec.limits?.shellLock,
       );
       // The machine's own client (F14): a session whose client is gone or too
       // old fails its open with the client's sentence, as any attach does.

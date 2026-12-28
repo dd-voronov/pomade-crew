@@ -180,6 +180,7 @@ export function refusalOf(entries: readonly DeliveryEntry[]): DeliveryEntry | un
  */
 export const ANSWER_ONLY_REFUSED_TOOLS: ReadonlySet<string> = new Set([
   "spawn_crewmate",
+  "start_specialist",
   "steer_crewmate",
   "interrupt_crewmate",
   "settle_task",

@@ -138,6 +138,10 @@ export const PLACED_SPEC_FIELDS = {
     stays: "owns",
     why: "only the personal workspace's live panel builds hear it, and the personal workspace, which no other computer could clone, runs only on the home (`runsHereOnly`, docs/personal-panels.md)",
   },
+  limits: {
+    stays: "one-record",
+    why: "only a specialist's session, and those of a program it started, set it, and they run on the home alone",
+  },
   hooks: { carries: ["hooks"] },
   needs: { home: "the home admits a role to a factory with it before anything opens (`admits`)" },
   shell: {

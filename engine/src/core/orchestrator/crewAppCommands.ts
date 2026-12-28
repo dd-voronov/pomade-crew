@@ -31,7 +31,8 @@ export function servesAppCommands(
   backend: string,
   crewmate: CrewmateSpec,
 ): AppCommandsCarrier | undefined {
-  if (reach.appToolCommands?.(backend) !== true) return undefined;
+  // A specialist's shell reaches no channel, so it keeps its tools.
+  if (crewmate.asSpecialist || reach.appToolCommands?.(backend) !== true) return undefined;
   if (crewmate.machineId === LOCAL_MACHINE_ID)
     return !crewmate.fenced && reach.taskCommands?.grantAppTools !== undefined ? "shell" : "tool";
   const machines = reach.machines;

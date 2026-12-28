@@ -58,6 +58,7 @@ import type { Reviews } from "./reviews";
 import type { SettleOwners } from "./settleOwners";
 import { describeStatus } from "./settleService";
 import { filedUnderLead, leadFilingRefusal } from "./leadFiling";
+import { specialistFilingRefusal } from "./specialistStart";
 import { INTO_PERSONAL_REFUSAL } from "./taskInto";
 import type { TaskPlacement } from "./taskPlacement";
 import { unknownRepoRefusal } from "./unknownRepoRefusal";
@@ -382,7 +383,9 @@ export class TaskIntake {
           : input,
     );
     const boundRepoId = placement.repoId;
-    const leadRefused = leadFilingRefusal(this.options.tasks, input.shape, placement);
+    const leadRefused =
+      leadFilingRefusal(this.options.tasks, input.shape, placement) ??
+      specialistFilingRefusal(input.shape, escalation?.previous.shape);
     if (leadRefused) throw new Error(`${NOTHING_SPAWNED} ${leadRefused}`);
     // The fixed template is host-rendered from the intent (contract v1):
     // no model authors the crewmate's first message. An escalation adds
@@ -475,6 +478,8 @@ export class TaskIntake {
         ...workShape(this.options.tasks, input.shape, escalation),
         ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
         ...crewStarted,
+        // Its result is the captain's to take, whatever the project's work may do by itself.
+        ...(input.shape?.specialist ? { autonomy_ask: false } : {}),
         ...handOff,
         ...documents,
         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
@@ -541,7 +546,7 @@ export class TaskIntake {
     ask: WorkShapeAsk | undefined,
     origin: SavedOrigin | undefined,
   ): { internal_step?: true } {
-    if (ask?.internal_step !== undefined || !origin) return {};
+    if (ask?.internal_step !== undefined || ask?.specialist || !origin) return {};
     return this.options.tasks.capture.automationLeadOf(origin) ? { internal_step: true } : {};
   }
 

@@ -72,6 +72,8 @@ import type { CrewmateSpec } from "./crewSession";
 import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
 import { folderProjectOf, withoutOuterGit } from "./folderProjectWork";
 import { LeadCrew } from "./leadCrew";
+import { specialistOf } from "./specialists";
+import { SpecialistWork } from "./specialistWork";
 import { readerReport, readerReportRefusal } from "./readerData";
 import { servedNewestBody, servedNewestWords, servedResolutionForTask } from "./readerResolution";
 import { deliverableOf } from "./workShape";
@@ -160,12 +162,14 @@ const MODEL_OUTPUT: ReadonlySet<FmEvent["type"]> = new Set([
 export class CrewToolHooks {
   private readonly programs: CrewmatePrograms;
   private readonly leads: LeadCrew;
+  private readonly specialists: SpecialistWork;
   /** The home's limit on each request a crewmate's own tool asks (INF-7527 part B). */
   readonly requests: RequestLimit;
 
   constructor(private readonly core: CrewCore) {
     this.programs = new CrewmatePrograms(core);
     this.leads = new LeadCrew(core);
+    this.specialists = new SpecialistWork(core);
     this.requests = new RequestLimit({
       now: () => core.now(),
       onLimit: (limited) => this.requestLimited(limited),
@@ -177,7 +181,10 @@ export class CrewToolHooks {
     task: TaskRuntime,
     personal: PersonalLiveDelegate | undefined,
   ): Omit<CrewmateSpec, "taskId" | "machineId" | "cwd"> {
-    return this.limited(task.id, this.unlimitedHooks(task, personal));
+    return this.limited(
+      task.id,
+      this.specialists.hooksFor(task, this.unlimitedHooks(task, personal)),
+    );
   }
 
   /**
@@ -340,7 +347,11 @@ export class CrewToolHooks {
             ...this.panelToolHooks(task, personal),
           }),
       ...this.forgeToolHooks(task),
-      ...(reader ? this.readerIntegrationHooks(task) : this.taskCommandHooks(task, machine)),
+      ...(reader
+        ? this.readerIntegrationHooks(task)
+        : specialistOf(this.core.options.tasks, record) !== undefined
+          ? {}
+          : this.taskCommandHooks(task, machine)),
     };
   }
 

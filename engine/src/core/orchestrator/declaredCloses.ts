@@ -60,7 +60,7 @@ export class DeclaredCloses {
     // Change tasks still wait for an explicit answered settle and a clean-work check.
     if (choice && !choice.effect)
       this.host.tasks.capture.recordResultHandoff(record.id, { cardId: card.id, action });
-    if (this.host.deliverableOf(record) !== "answer") return false;
+    if (this.host.deliverableOf(record) !== "answer" && !record.shape?.specialist) return false;
     const settled = how === "settled" ? this.settledWords(card) : undefined;
     const text = signedOff
       ? "signed off under the answer"

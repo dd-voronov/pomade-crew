@@ -1,7 +1,7 @@
 import type { ProjectInstructions } from "./projectResources";
 
 /** Who reads a project's instructions, by the name of the role's file. */
-export type SessionRole = "crewmate" | "team-lead";
+export type SessionRole = "crewmate" | "team-lead" | "specialist";
 
 /**
  * What the host gives every coding session in place of what it would read of

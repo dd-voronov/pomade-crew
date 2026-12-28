@@ -7,6 +7,7 @@ import { type HeldRead, unnamedAuthority } from "./turnSources";
 // These actions reach AskCapture.attach, including operation/card filing.
 export const ATTRIBUTING_TOOLS: ReadonlySet<string> = new Set([
   "spawn_crewmate",
+  "start_specialist",
   "steer_crewmate",
   "interrupt_crewmate",
   "settle_task",
@@ -66,7 +67,7 @@ const WORK_ASK_IDS_AS_SPAWN = Type.Optional(
 const UNREAD = "ask_id must name a message this turn has read.";
 
 // These file or start work, which keeps the wake it answers as its origin (INF-2326).
-const FILING_TOOLS = new Set(["spawn_crewmate", "create_task"]);
+const FILING_TOOLS = new Set(["spawn_crewmate", "create_task", "start_specialist"]);
 
 // The tools whose ask_id may list every message the work answers.
 const WORK_TOOLS = new Set([...FILING_TOOLS, "steer_crewmate"]);

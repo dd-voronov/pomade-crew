@@ -47,6 +47,7 @@ import {
   WRITE_TO_CREWMATE_TOOL,
 } from "./leadTools";
 import { capturePanelToolFor, LINT_PANEL_TOOL, placePanelToolFor } from "./panelTools";
+import { RUN_OUTSIDE_TOOL, SHOW_RESULT_TOOL, START_SPECIALIST_TOOL } from "./specialistTools";
 import { SHORT_TITLE_DESCRIPTION, TASKS_QUERY_TOOL } from "./taskTools";
 import { keepValidationEvidence } from "./validationEvidence";
 import { WEB_READ_TOOL } from "./webReadTool";
@@ -760,6 +761,9 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
     RAISE_CARD_TOOL,
     MY_CREW_TOOL,
     TELL_FIRST_MATE_TOOL,
+    START_SPECIALIST_TOOL,
+    SHOW_RESULT_TOOL,
+    RUN_OUTSIDE_TOOL,
   ] as const satisfies readonly CrewmateTool[];
 }
 
@@ -773,6 +777,7 @@ export function crewmateToolsFor(mode: AppToolWordsMode = appToolWordsMode()) {
 type CrewmateToolName = (typeof CREWMATE_TOOLS)[number]["name"];
 
 const LEADS_AT_HOME = "a team lead's crew is the home's own to start and to end";
+const SPECIALISTS_AT_HOME = "a specialist works on the home's own computer alone";
 
 /**
  * The crewmate tools a computer that runs work never serves, each with why;
@@ -793,6 +798,9 @@ export const HOME_ONLY_TOOLS = {
   raise_card: LEADS_AT_HOME,
   my_crew: LEADS_AT_HOME,
   tell_first_mate: LEADS_AT_HOME,
+  start_specialist: LEADS_AT_HOME,
+  show_result: SPECIALISTS_AT_HOME,
+  run_outside: SPECIALISTS_AT_HOME,
 } as const satisfies Partial<Record<CrewmateToolName, string>>;
 
 /**

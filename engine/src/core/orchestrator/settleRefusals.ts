@@ -359,6 +359,15 @@ export function mergeGate(
       text: `The work of ${half.key || half.id} "${half.title}" is on its way into this branch. Merge once it is in.`,
     };
   if (actor === "captain") return undefined;
+  if (record.shape?.specialist)
+    return {
+      refused: "autonomy-off",
+      task: { id: record.id, key: record.key || record.id, title: record.title },
+      tasks: [],
+      ways: [],
+      // i18n-exempt: a merge-tool refusal, served to the caller
+      text: `It is the specialist "${record.shape.specialist}"'s: its work goes in when the captain accepts it on its card, and by nobody else's hand.`,
+    };
   const handoff = !scope?.review && mergeHandoff(record.delivery);
   if (handoff) {
     const open = !handoff.draft && host.cards.openMergeAction(record.id, { review: undefined });

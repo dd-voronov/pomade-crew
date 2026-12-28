@@ -1,0 +1,2842 @@
+diff --git a/src/core/axi/specialistTools.ts b/src/core/axi/specialistTools.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1f728806ad056c97f2da3c3140044c1f7424622
+--- /dev/null
++++ b/src/core/axi/specialistTools.ts
+@@ -0,0 +1,15 @@
++/** The tools that start a specialist, and those only a specialist has, by name. */
++export const SPECIALIST_TOOLS = {
++  start: "start_specialist",
++  result: "show_result",
++  outside: "run_outside",
++} as const;
++
++/** The only choices on a specialist's result: the captain takes it, or wants it done otherwise. */
++export const ACCEPT_RESULT = "accept";
++export const REWORK_RESULT = "rework";
++
++/** The result card of a specialist's task. Shown again it is revised, and once the captain chose on it, a new one follows. */
++export const RESULT_CARD = "result";
++/** Whether a card's own id on its task is that of a result card. */
++export const isResultCard = (id: string): boolean => /^result(?:-\d+)?$/.test(id);
+diff --git a/src/core/claude/claudeActionGate.ts b/src/core/claude/claudeActionGate.ts
+index e395a38f8af50349cc3d65ec1fb18b4e83090f02..071a7e6c8ae05ffc0a8a1bd338f7baee0916e260 100644
+--- a/src/core/claude/claudeActionGate.ts
++++ b/src/core/claude/claudeActionGate.ts
+@@ -10,7 +10,9 @@ import {
+   hookAction,
+ } from "../hooks/hookStep";
+ import { claudePass, editedPaths, gateAction } from "../policy/actionKinds";
++import type { SessionLimits } from "../session/session";
+ import { type ActionGateAsk, gateCall } from "../policy/gateCall";
++import { specialistHeldText } from "../policy/specialistGate";
+ import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
+ 
+ /**
+@@ -49,6 +51,8 @@ export type ClaudeActionGateInput = {
+   clientMode: () => string;
+   /** The person's turned-on hooks for this task; none while Hooks is off. */
+   hooks?: CrewHooks;
++  /** The session's own rules (`SessionSpec.limits`). */
++  limits?: SessionLimits;
+   /** Told each file a write or edit the hook lets run writes (`SessionSpec.edits`). */
+   edits?: (path: string) => void;
+   /**
+@@ -75,8 +79,10 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
+       if (oldest !== undefined) ran.delete(oldest);
+     }
+   };
++  const asked = (tool: string, toolInput: unknown): unknown =>
++    input.limits?.asked ? input.limits.asked(tool, toolInput) : toolInput;
+   const action = (tool: string, toolInput: unknown, held: boolean): GateAction =>
+-    gateAction("claude", tool, toolInput, claudePass(input.cwd, tool, toolInput), {
++    gateAction("claude", tool, asked(tool, toolInput), claudePass(input.cwd, tool, toolInput), {
+       ...(held ? { held: true as const } : {}),
+       // The client's own reviewer decides each call in auto mode, so Crew's is not asked as
+       // well, except for the app's own tools while the app's allow rule lets them run unreviewed:
+@@ -86,8 +92,27 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
+         ? { runtimeReviews: true as const }
+         : {}),
+     });
+-  const decide = (tool: string, toolInput: unknown, held: boolean, signal?: AbortSignal) =>
+-    gateCall(input.approval(), input.ask, action(tool, toolInput, held), signal);
++  /** Rules that cannot be read hold the call. */
++  const ruled = (tool: string, toolInput: unknown): string | undefined => {
++    try {
++      return input.limits?.holds(tool, toolInput);
++    } catch (caught) {
++      return `Its rules can't be read now: ${caught instanceof Error ? caught.message : String(caught)}`;
++    }
++  };
++  const decide = async (tool: string, toolInput: unknown, held: boolean, signal?: AbortSignal) => {
++    const why = ruled(tool, toolInput);
++    const verdict = await gateCall(
++      input.approval(),
++      input.ask,
++      action(tool, toolInput, held || why !== undefined),
++      signal,
++    );
++    if (why !== undefined && verdict.run) input.limits?.allowed?.(tool, toolInput);
++    return why !== undefined && !verdict.run && verdict.step === "held"
++      ? { ...verdict, text: specialistHeldText(why, verdict.key) }
++      : verdict;
++  };
+   const hook: HookCallback = async (hookInput, toolUseId, options) => {
+     if (hookInput.hook_event_name !== "PreToolUse") return {};
+     const hooks = await beforeCall(
+@@ -103,7 +128,11 @@ export function claudeActionGate(input: ClaudeActionGateInput): {
+           input.approval(),
+           input.ask,
+           {
+-            ...action(hookInput.tool_name, hookInput.tool_input, false),
++            ...action(
++              hookInput.tool_name,
++              hookInput.tool_input,
++              ruled(hookInput.tool_name, hookInput.tool_input) !== undefined,
++            ),
+             hook: hookAction(hooks.stop.answer, hooks.stop),
+           },
+           options.signal,
+diff --git a/src/core/claude/claudeReadOnly.test.ts b/src/core/claude/claudeReadOnly.test.ts
+index 8c4c41ca6c449dee5101d69b7dea82c1d73e53b5..22a9822b19a726dda7e1b7850976045e5bcec6e7 100644
+--- a/src/core/claude/claudeReadOnly.test.ts
++++ b/src/core/claude/claudeReadOnly.test.ts
+@@ -55,6 +55,20 @@ it("has every session's commands go through the program that sets the lock, a pe
+   expect(withShellLock(env, "/elsewhere")).toBe(env);
+ });
+ 
++it("sets a session's own lock, wherever it works, and starts none that cannot have it", () => {
++  const env = { PATH: "/bin" };
++  expect(() => withShellLock(env, "/elsewhere", "/data/own.sb")).toThrow("cannot be locked");
++  lock();
++  for (const cwd of ["/work/copy", "/elsewhere"])
++    expect(withShellLock(env, cwd, "/data/own.sb")).toMatchObject({
++      CLAUDE_CODE_SHELL_PREFIX: join(PROGRAMS, "pomade-crew-shell"),
++      INFINITARY_SHELL_LOCK: "/data/own.sb",
++    });
++  const empty = scratchDir("crew-shell-own-lock-");
++  lock(empty);
++  expect(() => withShellLock(env, "/elsewhere", "/data/own.sb")).toThrow("cannot be locked");
++});
++
+ it("starts no session whose commands would run unlocked, unless nothing is locked", () => {
+   const root = scratchDir("crew-shell-lock-");
+   const [none, some] = [join(root, "none.sb"), join(root, "some.sb")];
+diff --git a/src/core/claude/claudeReadOnly.ts b/src/core/claude/claudeReadOnly.ts
+index 8dc0aa7923e56a573dfe1cd6f6e17fb87580b153..b35e3f59f321b9e523624f9669c5798d08c8cbea 100644
+--- a/src/core/claude/claudeReadOnly.ts
++++ b/src/core/claude/claudeReadOnly.ts
+@@ -14,9 +14,16 @@ export const SHELL_LOCK_ENV = "INFINITARY_SHELL_LOCK";
+  * through that, the ones that need it for nothing else and a person's own
+  * prefix included.
+  */
+-export function withShellLock(env: NodeJS.ProcessEnv, cwd: string): NodeJS.ProcessEnv {
++export function withShellLock(
++  env: NodeJS.ProcessEnv,
++  cwd: string,
++  /** The session's own lock, which holds all that the read-only folders' does and more (`SessionLimits.shellLock`). */
++  own?: string,
++): NodeJS.ProcessEnv {
+   const folders = readOnlyFolders();
+-  const file = folders?.shellLock(cwd);
++  if (own !== undefined && !folders)
++    throw new Error("the crew's shell program is not known, so this session's commands cannot be locked");
++  const file = own ?? folders?.shellLock(cwd);
+   if (!folders || file === undefined) return env;
+   const { CLAUDE_CODE_SHELL_PREFIX: prefix, ...rest } = env;
+   const locked =
+@@ -25,7 +32,7 @@ export function withShellLock(env: NodeJS.ProcessEnv, cwd: string): NodeJS.Proce
+       : withCrewShell(rest, { path: [folders.shellPrograms] });
+   if (locked.CLAUDE_CODE_SHELL_PREFIX) return { ...locked, [SHELL_LOCK_ENV]: file };
+   // Nothing may run unlocked where something is to be locked.
+-  if (!existsSync(file) || statSync(file).size > 0)
++  if (own !== undefined || !existsSync(file) || statSync(file).size > 0)
+     throw new Error(
+       `the crew's shell program cannot run from ${folders.shellPrograms}, so the read-only projects cannot be locked for this session`,
+     );
+diff --git a/src/core/claude/claudeRollingSession.ts b/src/core/claude/claudeRollingSession.ts
+index 828892bc211bd9a8da4b68f3ba4d336da5411729..d9d6c51233c2cbc882f70af2ac80c36e1613242f 100644
+--- a/src/core/claude/claudeRollingSession.ts
++++ b/src/core/claude/claudeRollingSession.ts
+@@ -922,6 +922,7 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+                   clientMode: () => permission.reported ?? permission.requested,
+                   ...(policy.managedRulesOnly ? { managedRulesOnly: true as const } : {}),
+                   ...(this.spec.edits ? { edits: this.spec.edits } : {}),
++                  ...(this.spec.limits ? { limits: this.spec.limits } : {}),
+                   ...(this.spec.hooks
+                     ? {
+                         hooks: {
+diff --git a/src/core/claude/session.ts b/src/core/claude/session.ts
+index ef7ff96bfdd0fb776bdb930d91c7e6d3b774c5c0..8a4e5407e79311e8a056db9323063a789875afb0 100644
+--- a/src/core/claude/session.ts
++++ b/src/core/claude/session.ts
+@@ -253,6 +253,7 @@ export function createClaudeSessionFactory(deps: ClaudeSessionDeps): SessionFact
+       const env = withShellLock(
+         withCrewShell(withTaskShell((deps.env ?? (() => hostEnv()))(), spec.shell), spec.shell),
+         spec.cwd,
++        spec.limits?.shellLock,
+       );
+       // The machine's own client (F14): a session whose client is gone or too
+       // old fails its open with the client's sentence, as any attach does.
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 185ed7bc53d92307b0c9f61daf927bee8ebe5833..2035afc78da46550a22fe7614ffe5d28b0a02820 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -1031,6 +1031,8 @@ export type HostCapabilities = {
+   readonly agentTexts?: HostAgentTexts;
+   /** The documents a brief names, checked and read by the host; absent, no brief is asked for any. */
+   readonly documents?: HostDocuments;
++  /** The specialists the crew may start (docs/SPECIALISTS.md); absent, there are none. */
++  readonly specialists?: import("./orchestrator/specialists").HostSpecialists;
+   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+   readonly directions?: import("./knowledge/hostDirections").HostDirections;
+   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
+@@ -1099,5 +1101,6 @@ export type HostChildProcess = {
+ };
+ 
+ export type HostChildSpawner = {
+-  spawn: () => HostChildProcess;
++  /** `lock`: the file with a macOS sandbox profile the process has to run under; it throws where it cannot. */
++  spawn: (lock?: string) => HostChildProcess;
+ };
+diff --git a/src/core/index.ts b/src/core/index.ts
+index d88d791d9a34349be2c99df49c1307d5fb825499..9e61150011c4bf9a4ec389a41562f91ab9e7176b 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -21,6 +21,7 @@ import { askSignInsAgainAt, homeMoveStaging, outgoingHomeMove } from "./homeMove
+ import type { HostCapabilities, HostSecretsRecovery } from "./host";
+ import { nameLeftOut } from "./leftOut";
+ import { nameHostDocuments } from "./orchestrator/briefDocuments";
++import { nameHostSpecialists } from "./orchestrator/specialists";
+ import { OwnWindow } from "./ownWindow";
+ import type { AppPaths } from "./paths";
+ import { appPanelGatesOf, appPanelsFor, watchAppPanels } from "./personal/appPanelsServed";
+@@ -122,6 +123,7 @@ function besideRecovery(
+ export async function startCore(given: HostCapabilities, options: CoreOptions = {}): Promise<Core> {
+   nameLeftOut(given.leftOut);
+   nameHostDocuments(given.documents);
++  nameHostSpecialists(given.specialists);
+   const events = new CoreEventBus();
+   const signInReturns = new SignInReturns();
+   const elsewhere = () => options.startedByCommand === true || askedFromAView();
+diff --git a/src/core/orchestrator/answerDelivery.ts b/src/core/orchestrator/answerDelivery.ts
+index 831105fd1b47cd75282fbd76298b91d37ce06cba..eabeec1193719e62d28df836f7b8be0b1cc4d4c8 100644
+--- a/src/core/orchestrator/answerDelivery.ts
++++ b/src/core/orchestrator/answerDelivery.ts
+@@ -180,6 +180,7 @@ export function refusalOf(entries: readonly DeliveryEntry[]): DeliveryEntry | un
+  */
+ export const ANSWER_ONLY_REFUSED_TOOLS: ReadonlySet<string> = new Set([
+   "spawn_crewmate",
++  "start_specialist",
+   "steer_crewmate",
+   "interrupt_crewmate",
+   "settle_task",
+diff --git a/src/core/orchestrator/answerTaskResponse.ts b/src/core/orchestrator/answerTaskResponse.ts
+index aefe6df0e2ae4dc1f2cd406ac5b311feb9fc7d71..9b556d450138ecae603f1786b49bcfbde239f887 100644
+--- a/src/core/orchestrator/answerTaskResponse.ts
++++ b/src/core/orchestrator/answerTaskResponse.ts
+@@ -1,7 +1,8 @@
+ import { type CardResolved, withdrawsAsk } from "@shared/cardLeave";
+ import type { Card } from "@shared/cards";
+ import type { TaskRecord } from "../storage/taskRecords";
+-import { cardEmitter } from "./cardEmit";
++import { ACCEPT_RESULT, isResultCard } from "../axi/specialistTools";
++import { cardEmitter, crewmateCardId } from "./cardEmit";
+ 
+ /** A terminal response to the task's own result, never an intermediate consent. */
+ export function taskResultResponse(
+@@ -28,6 +29,14 @@ export function taskResultResponse(
+   if (cardEmitter(card.id, card.taskId) !== "crewmate") return false;
+   if (card.continues || card.awaiting === "answer") return false;
+   if (card.actions.some((entry) => entry.effect?.kind === "request_write")) return false;
++  // A specialist's task ends on the captain's own Accept of its result, whatever else it asked them.
++  if (record.shape?.specialist)
++    return (
++      by === "captain" &&
++      how === "chose" &&
++      action === ACCEPT_RESULT &&
++      isResultCard(card.id.slice(crewmateCardId(record.id, "").length))
++    );
+   if (card.attachment?.kind === "browser" && card.attachment.handoff) return false;
+   if (signedOff) return card.answering === true && record.shape?.deliverable === "answer";
+   if (settled) return true;
+@@ -51,7 +60,7 @@ export function answerTaskChoice(
+   return (
+     action !== undefined &&
+     card.actions.some((entry) => entry.id === action) &&
+-    record?.shape?.deliverable === "answer" &&
++    (record?.shape?.deliverable === "answer" || record?.shape?.specialist !== undefined) &&
+     taskResultResponse(card, record, { how: "chose", action }, "captain", lead)
+   );
+ }
+diff --git a/src/core/orchestrator/askAttribution.ts b/src/core/orchestrator/askAttribution.ts
+index f2a6d9ece2efe04f2c34158c2a722f4d5bf19bb9..5daaca965373ea7f071b1a0ceb8a0f2754789677 100644
+--- a/src/core/orchestrator/askAttribution.ts
++++ b/src/core/orchestrator/askAttribution.ts
+@@ -7,6 +7,7 @@ import { type HeldRead, unnamedAuthority } from "./turnSources";
+ // These actions reach AskCapture.attach, including operation/card filing.
+ export const ATTRIBUTING_TOOLS: ReadonlySet<string> = new Set([
+   "spawn_crewmate",
++  "start_specialist",
+   "steer_crewmate",
+   "interrupt_crewmate",
+   "settle_task",
+@@ -66,7 +67,7 @@ const WORK_ASK_IDS_AS_SPAWN = Type.Optional(
+ const UNREAD = "ask_id must name a message this turn has read.";
+ 
+ // These file or start work, which keeps the wake it answers as its origin (INF-2326).
+-const FILING_TOOLS = new Set(["spawn_crewmate", "create_task"]);
++const FILING_TOOLS = new Set(["spawn_crewmate", "create_task", "start_specialist"]);
+ 
+ // The tools whose ask_id may list every message the work answers.
+ const WORK_TOOLS = new Set([...FILING_TOOLS, "steer_crewmate"]);
+diff --git a/src/core/orchestrator/automaticChoice.ts b/src/core/orchestrator/automaticChoice.ts
+index b22e375a90b7c52e1a04c77e4e5fd60e154205e7..fb5c1f379d5cb6155ff7201d04e3434f414835ae 100644
+--- a/src/core/orchestrator/automaticChoice.ts
++++ b/src/core/orchestrator/automaticChoice.ts
+@@ -23,6 +23,8 @@ export type AutomaticChoiceFacts = {
+         repoKind: string | undefined;
+         /** It reads words from strangers (`shape.unsafe_data_reader`). */
+         unsafeDataReader: boolean;
++        /** A specialist's task (`shape.specialist`), whose cards wait for the captain's own yes. */
++        specialist?: boolean;
+       }
+     | undefined;
+   /** A yes the card's crewmate marked with `allows` names this card. */
+@@ -108,6 +110,7 @@ function proposals(
+   const task = facts.task;
+   if (!task || task.status !== "active" || task.kind !== "work") return undefined;
+   if (!task.repoKind || task.repoKind === "personal" || task.unsafeDataReader) return undefined;
++  if (task.specialist) return undefined;
+   // Consents the card carries, each kept somewhere other than its actions.
+   if (facts.allowance || facts.validationDecision) return undefined;
+   if (card.requiredActions !== undefined || card.designOnly) return undefined;
+diff --git a/src/core/orchestrator/cardDecisionActions.ts b/src/core/orchestrator/cardDecisionActions.ts
+index bad60e5a24aee845bd9bb0e99e11570fb557b441..837f31f58b253ed66e6edfcd6938d0ace773eb7d 100644
+--- a/src/core/orchestrator/cardDecisionActions.ts
++++ b/src/core/orchestrator/cardDecisionActions.ts
+@@ -57,6 +57,7 @@ export class CardDecisionActions {
+         kind: record.kind,
+         repoKind: record.repoId ? this.core.options.repos.get(record.repoId)?.kind : undefined,
+         unsafeDataReader: record.shape?.unsafe_data_reader === true,
++        specialist: record.shape?.specialist !== undefined,
+       },
+       ...cardConsents(record.delivery, card.id),
+     };
+diff --git a/src/core/orchestrator/crewAppCommands.ts b/src/core/orchestrator/crewAppCommands.ts
+index 22653cbd506f82d12686d8767adf190227aa9db0..2404fb8b07e4bbb91225abcf7f8fa57ad36c8288 100644
+--- a/src/core/orchestrator/crewAppCommands.ts
++++ b/src/core/orchestrator/crewAppCommands.ts
+@@ -31,7 +31,8 @@ export function servesAppCommands(
+   backend: string,
+   crewmate: CrewmateSpec,
+ ): AppCommandsCarrier | undefined {
+-  if (reach.appToolCommands?.(backend) !== true) return undefined;
++  // A specialist's shell reaches no channel, so it keeps its tools.
++  if (crewmate.asSpecialist || reach.appToolCommands?.(backend) !== true) return undefined;
+   if (crewmate.machineId === LOCAL_MACHINE_ID)
+     return !crewmate.fenced && reach.taskCommands?.grantAppTools !== undefined ? "shell" : "tool";
+   const machines = reach.machines;
+diff --git a/src/core/orchestrator/crewSession.ts b/src/core/orchestrator/crewSession.ts
+index add4d929a8bb1ded9a8534c35a0ebf0def5cb43c..7782d6b4c2f034160e0c947d7d1bb6c9620bd284 100644
+--- a/src/core/orchestrator/crewSession.ts
++++ b/src/core/orchestrator/crewSession.ts
+@@ -30,12 +30,13 @@ import {
+ import { captainCompletionHeadings, captainLanguageFact } from "../prompts/captainLanguage";
+ import { LEAD_INSTRUCTIONS } from "../prompts/leadInstructions";
+ import { LEAD_SUMMARY_INSTRUCTIONS } from "../prompts/leadSummary";
++import { specialistInstructions } from "../prompts/specialistInstructions";
+ import type { SelfSourceFacts } from "../selfSource/resolve";
+ import { sourceContext, sourceIdentity } from "../selfSource/resolve";
+ import { serveAnswerFiles } from "../session/answerFiles";
+ import { automaticCompaction } from "../session/compaction";
+ import { CREWMATE_RETRIES } from "../session/conversationRules";
+-import { givenText } from "../session/given";
++import { frame, givenText } from "../session/given";
+ import type { OpenReads } from "../session/openReads";
+ import {
+   ANTIGRAVITY_TOKEN,
+@@ -180,6 +181,13 @@ export type CrewmateSpec = CrewmateToolDelegate & {
+    * prompt, which is the unknown-case fallback.
+    */
+   procedure?: CrewmateProcedureFacts;
++  /** It works under a specialist's rules, as the specialist or as a part of a program it started; asked as its session opens. */
++  asSpecialist?: (at: Pick<CrewmateSpec, "cwd" | "evidenceDir" | "cardBodiesDir" | "picturesDir" | "tempDir" | "handoverDir">) => import("./specialistWork").SpecialistSession;
++  /** For a team lead: the specialists it may start, in words. */
++  startable?: string;
++  /** What a specialist's own session reads. */
++  specialistServed?: import("./specialistWork").SpecialistServed;
++  limits?: SessionSpec["limits"];
+ };
+ 
+ /** The effort a crewmate asks for when routing named none. */
+@@ -595,13 +603,19 @@ function servedCrewmateSpec(
+       held ? toolName : undefined,
+     );
+   if (spec.lead) pieces.push({ from: { kind: "role" }, text: `\n\n${LEAD_INSTRUCTIONS}` });
+-  const instructions =
+-    givenText(pieces) +
++  const role = spec.specialistServed;
++  if (role)
++    pieces.push({ from: { kind: "role" }, text: `\n\n${specialistInstructions(role.facts)}` });
++  const crewWords = givenText(pieces);
++  if (spec.startable) pieces.push({ from: { kind: "role" }, text: `\n\n${spec.startable}` });
++  if (role?.own.length) pieces.push(frame("\n\n"), ...role.own);
++  const afterPieces =
+     (commandsNote ? `\n\n${commandsNote}` : "") +
+     (spec.images && spec.onGenerateImage ? `\n\n${CREWMATE_PICTURES_LINE}` : "") +
+     (spec.machineId === LOCAL_MACHINE_ID
+       ? `\n${sourceContext(spec.source, spec.source && sourceIdentity(spec.source))}`
+       : "\nThe executing computer supplies its own Crew source facts separately. If absent, its source is unknown; never reuse a path from another computer.");
++  const instructions = givenText(pieces) + afterPieces;
+   return {
+     ...(spec.source ? { homeSource: sourceIdentity(spec.source) } : {}),
+     machine: spec.machineId,
+@@ -627,6 +641,8 @@ function servedCrewmateSpec(
+     ...(spec.lead
+       ? { role: "team-lead" as const, summaryInstructions: LEAD_SUMMARY_INSTRUCTIONS }
+       : {}),
++    ...(role ? { role: "specialist" as const } : {}),
++    ...(spec.limits ? { limits: spec.limits } : {}),
+     builtins: "coding",
+     ...(spec.fenced ? { fenced: true as const } : {}),
+     ...(spec.providerSearch !== undefined ? { providerSearch: spec.providerSearch } : {}),
+@@ -649,8 +665,10 @@ function servedCrewmateSpec(
+         ...(resume ? { resume } : {}),
+         ...(spec.reattach ? { reattach: true } : {}),
+         ...(spec.fresh ? { fresh: true } : {}),
++        // What the captain writes for a specialist, and whom a lead could start, change while a
++        // conversation waits: it goes on, as it does when its project's instructions change.
+         stamp: crewmateContractStamp(
+-          instructions,
++          crewWords + afterPieces,
+           tools,
+           spec.machineId === LOCAL_MACHINE_ID && spec.source
+             ? crewmateBuild(sourceIdentity(spec.source))
+diff --git a/src/core/orchestrator/crewSessions.ts b/src/core/orchestrator/crewSessions.ts
+index 44f1cdb493efe3bffe6526d6788ae3d663654143..5792a5c37ce7577871df2358f111d717669923b8 100644
+--- a/src/core/orchestrator/crewSessions.ts
++++ b/src/core/orchestrator/crewSessions.ts
+@@ -44,6 +44,8 @@ import { openInWords } from "./crewAppCommands";
+ import type { CrewCore } from "./crewCore";
+ import { foldRecoveryText, foldTold, heardFold } from "./crewFolds";
+ import { CrewHandover } from "./crewHandover";
++import { withCommitName } from "../workspace/commitName";
++import { crewWebSearch } from "./crewWebSearch";
+ import { crewHostedTools } from "./crewHostedTools";
+ import type { InterruptSource, MoveTarget, TaskRuntime } from "./crewRuntime";
+ import {
+@@ -216,8 +218,21 @@ export class CrewSessions {
+       this.core.options.machines?.listsChange?.(crewmate.machineId, CODEX_WEB_SEARCH)
+         ? {}
+         : { noAppSearch: true as const }),
+-      ...crewHostedTools(this.core.options, task.id, crewmate, binding),
++      ...(crewmate.asSpecialist
++        ? crewWebSearch(this.core.options, task.id, crewmate, binding)
++        : crewHostedTools(this.core.options, task.id, crewmate, binding)),
+     };
++    if (crewmate.asSpecialist && (binding.backend !== "claude" || crewmate.machineId !== LOCAL_MACHINE_ID))
++      // Only this Mac's Claude client asks before each call and runs its commands under the lock.
++      throw new Error("A specialist works only on a Claude model on this Mac.");
++    const asSpecialist = crewmate.asSpecialist?.(crewmate);
++    const ofSpecialist = asSpecialist?.served;
++    if (asSpecialist)
++      Object.assign(briefed, {
++        limits: asSpecialist.limits,
++        ...(asSpecialist.tools ? { specialist: asSpecialist.tools } : {}),
++        ...(ofSpecialist ? { specialistServed: ofSpecialist } : {}),
++      });
+     const ownPolicy = () => this.core.options.policyOf?.(task.id) ?? NO_POLICY;
+     const policy = ownPolicy();
+     if (policy.disableRepositorySkills && !this.core.facts.isPersonalTask(task.id))
+@@ -279,7 +294,7 @@ export class CrewSessions {
+     // A fenced session's reads stop at its working copy, so skills staged
+     // outside it would be offered and then refused.
+     const optedIn = this.core.options.personalResourcesEnabled?.() === true;
+-    spec.personalResources = !spec.fenced && !policy.disablePersonalResources && optedIn;
++    spec.personalResources = !spec.fenced && !crewmate.asSpecialist && !policy.disablePersonalResources && optedIn;
+     if (policy.disableClaudePluginSkills) spec.noClaudePluginSkills = true;
+     const summaryPoint = this.core.options.summaryPoint;
+     if (summaryPoint) {
+@@ -292,11 +307,24 @@ export class CrewSessions {
+       spec.approval = () =>
+         sessionPolicy({ approval: crewApproval(crewmate.machineId) }, ownPolicy()).approval;
+     if (runbookSkills && !spec.fenced) spec.runbookSkills = runbookSkills;
++    // Its own come first: of two with one name the first is staged.
++    if (ofSpecialist?.skills.length)
++      spec.runbookSkills = [
++        ...ofSpecialist.skills,
++        ...(spec.runbookSkills ?? []).filter(
++          ({ name }) => !ofSpecialist.skills.some((own) => own.name === name),
++        ),
++      ];
+     if (servedRunbooks) spec.runbooks = servedRunbooks;
+     // A computer that runs work resolves its own (`SessionHost`); a fenced
+     // session has no shell to commit from.
+     const commitName = this.core.options.commitName;
+-    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
++    if (asSpecialist) {
++      // No command of the app's and no key to a code host: its shell reaches neither.
++      const shell = { env: asSpecialist.env, path: [] };
++      spec.shell = commitName ? withCommitName(shell, await commitName(spec.cwd, task.id)) : shell;
++    }
++    else if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
+       spec.shell = await this.core.toolHooks.homeShell(task.id, spec, commitName);
+     if (this.core.disposed()) throw new Error("This computer is stopping.");
+     beforeOpen?.(spec.model);
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 0e41340e71adc06762836514a4f743d907b15b48..4913941ff1d15032b9ece2029314289db0bd09ab 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -81,6 +81,7 @@ import {
+   remindUnfiledPlans,
+   startApprovedPlan,
+ } from "./planStarts";
++import { specialistProgramLock } from "./specialists";
+ import { endWithStarters } from "./programRules";
+ import { publicationRepo } from "./publicationRepo";
+ import { removePurgedFolders } from "./purgedFolders";
+@@ -885,6 +886,7 @@ export class CrewSupervisor {
+     this.programs = new ProgramRunner({
+       tasks: options.tasks,
+       spawner: options.programProcess,
++      lockOf: (program) => specialistProgramLock(options.tasks, program),
+       filePart: (program, part) => this.crewPrograms.fileProgramPart(program, part),
+       closePart: (partId) => this.crewPrograms.closeProgramPart(partId),
+       ask: (program, prompt, schema) => this.crewPrograms.programAsk(program, prompt, schema),
+diff --git a/src/core/orchestrator/crewToolHooks.ts b/src/core/orchestrator/crewToolHooks.ts
+index cdcc63f7c7383ecc610933440c7791609cd735ee..2d836797e9817dd14e714247012a117c7432e11a 100644
+--- a/src/core/orchestrator/crewToolHooks.ts
++++ b/src/core/orchestrator/crewToolHooks.ts
+@@ -72,6 +72,8 @@ import type { CrewmateSpec } from "./crewSession";
+ import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
+ import { folderProjectOf, withoutOuterGit } from "./folderProjectWork";
+ import { LeadCrew } from "./leadCrew";
++import { specialistOf } from "./specialists";
++import { SpecialistWork } from "./specialistWork";
+ import { readerReport, readerReportRefusal } from "./readerData";
+ import { servedNewestBody, servedNewestWords, servedResolutionForTask } from "./readerResolution";
+ import { deliverableOf } from "./workShape";
+@@ -160,12 +162,14 @@ const MODEL_OUTPUT: ReadonlySet<FmEvent["type"]> = new Set([
+ export class CrewToolHooks {
+   private readonly programs: CrewmatePrograms;
+   private readonly leads: LeadCrew;
++  private readonly specialists: SpecialistWork;
+   /** The home's limit on each request a crewmate's own tool asks (INF-7527 part B). */
+   readonly requests: RequestLimit;
+ 
+   constructor(private readonly core: CrewCore) {
+     this.programs = new CrewmatePrograms(core);
+     this.leads = new LeadCrew(core);
++    this.specialists = new SpecialistWork(core);
+     this.requests = new RequestLimit({
+       now: () => core.now(),
+       onLimit: (limited) => this.requestLimited(limited),
+@@ -177,7 +181,10 @@ export class CrewToolHooks {
+     task: TaskRuntime,
+     personal: PersonalLiveDelegate | undefined,
+   ): Omit<CrewmateSpec, "taskId" | "machineId" | "cwd"> {
+-    return this.limited(task.id, this.unlimitedHooks(task, personal));
++    return this.limited(
++      task.id,
++      this.specialists.hooksFor(task, this.unlimitedHooks(task, personal)),
++    );
+   }
+ 
+   /**
+@@ -340,7 +347,11 @@ export class CrewToolHooks {
+             ...this.panelToolHooks(task, personal),
+           }),
+       ...this.forgeToolHooks(task),
+-      ...(reader ? this.readerIntegrationHooks(task) : this.taskCommandHooks(task, machine)),
++      ...(reader
++        ? this.readerIntegrationHooks(task)
++        : specialistOf(this.core.options.tasks, record) !== undefined
++          ? {}
++          : this.taskCommandHooks(task, machine)),
+     };
+   }
+ 
+diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
+index 2cd0409d3910c864033053e888e65a4641d10593..42008b64276e28ae94ef50ae49a28442af46f962 100644
+--- a/src/core/orchestrator/crewmateCards.ts
++++ b/src/core/orchestrator/crewmateCards.ts
+@@ -913,6 +913,7 @@ export class CrewmateCards {
+         presentationChecked !== undefined &&
+         ownPresentation?.revisions.find((story) => story.revision === presentationChecked.revision)
+           ?.version === 2,
++      isPaper: record?.shape?.specialist !== undefined,
+     });
+     if (refusal) throw new CardRefusedError(`Card refused: ${refusal}`, "shape", refusal);
+     // The crewmate says the saved sign-in its browser was given did not
+@@ -1664,7 +1665,9 @@ export class CrewmateCards {
+       : this.options.tasks.get(taskId)?.delivery?.checkTarget;
+     const merge: EmittedAction = {
+       id: "merge",
+-      label: review?.skips
++      label: this.options.tasks.get(taskId)?.shape?.specialist
++        ? "Accept"
++        : review?.skips
+         ? review.skips.rules.length
+           ? SKIP_RULES_MERGE_WORDS
+           : failedChecksMergeWords()
+diff --git a/src/core/orchestrator/declaredCloses.ts b/src/core/orchestrator/declaredCloses.ts
+index 4d8e3ed10e56b7b2723010a8ca9668349c9c6887..ee26b9e5c5f559e5577de482d1c75770824cec2d 100644
+--- a/src/core/orchestrator/declaredCloses.ts
++++ b/src/core/orchestrator/declaredCloses.ts
+@@ -60,7 +60,7 @@ export class DeclaredCloses {
+     // Change tasks still wait for an explicit answered settle and a clean-work check.
+     if (choice && !choice.effect)
+       this.host.tasks.capture.recordResultHandoff(record.id, { cardId: card.id, action });
+-    if (this.host.deliverableOf(record) !== "answer") return false;
++    if (this.host.deliverableOf(record) !== "answer" && !record.shape?.specialist) return false;
+     const settled = how === "settled" ? this.settledWords(card) : undefined;
+     const text = signedOff
+       ? "signed off under the answer"
+diff --git a/src/core/orchestrator/doneClose.ts b/src/core/orchestrator/doneClose.ts
+index 911a09546afdc60406a727ee31f5cec48a48c332..08ac4cb1e49631cba7319e9c7fb5780eba910a5a 100644
+--- a/src/core/orchestrator/doneClose.ts
++++ b/src/core/orchestrator/doneClose.ts
+@@ -190,6 +190,10 @@ export class DoneClose {
+     const words =
+       input.captainWords?.trim() || (input.fromRecord ? CLOSE_AS_DONE_PRESS : undefined);
+     const why = input.why;
++    if (record.shape?.specialist && !words)
++      return refuse(
++        `it is the specialist "${record.shape.specialist}"'s, whose task closes when the captain accepts the result on its card. If they said so in words, pass captain_words; work nobody wants any more is dropped with ${seatTool("update_task")}.`,
++      );
+     if (!why && !words)
+       return refuse(
+         "name why it is done with why, or pass the captain's words that ask this close.",
+diff --git a/src/core/orchestrator/firstmateSeat.ts b/src/core/orchestrator/firstmateSeat.ts
+index ca49a5cd2ff332398bbc7f9c93855082a9c42623..255fffe86c2920a57880f324a35ff969813d1748 100644
+--- a/src/core/orchestrator/firstmateSeat.ts
++++ b/src/core/orchestrator/firstmateSeat.ts
+@@ -32,6 +32,7 @@ import {
+   preflightModel,
+   resolveModel,
+ } from "./firstmateModelPick";
++import { hasSpecialists } from "./specialists";
+ import type { buildFirstmateTools } from "./firstmateTools";
+ import {
+   creditsOfferSentence,
+@@ -148,6 +149,8 @@ export class FirstmateSeat {
+    */
+   private localSeat: LocalOrchestratorSeat | undefined;
+   private seatChanged = false;
++  /** Whether the attached session was given the tool that starts a specialist. */
++  private servedSpecialists = false;
+   /** A Settings model change waiting for the current turn's idle boundary. */
+   private modelChanged = false;
+ 
+@@ -398,6 +401,7 @@ export class FirstmateSeat {
+     const commands = this.options.appToolCommands?.(binding.backend) ?? false;
+     // Set before the tools and instructions are built, whose words follow it.
+     this.commands = commands;
++    this.servedSpecialists = hasSpecialists();
+     const typed = this.host.tools(
+       commands ? undefined : answerWhole,
+       () => writer?.writingModel?.(),
+@@ -725,6 +729,8 @@ export class FirstmateSeat {
+     let session = initial;
+     // The dev-only local seat (roadmap 1.7) changed while a turn ran: this
+     // idle boundary is where the rolling session moves onto it, or off it.
++    // The first specialist of the group, or its last one gone, gives or takes the tool that starts them.
++    if (this.servedSpecialists !== hasSpecialists()) this.seatChanged = true;
+     while (this.seatChanged) {
+       this.seatChanged = false;
+       this.detach();
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index 469eef761e62dba1cc204d4ab05ab081bab8f820..97382861790218b1cd30b52e66aaeacc0f9888c2 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -5,6 +5,7 @@ import { effectiveTaskPolicies } from "@shared/taskPolicies";
+ import type { BacklogStart } from "@shared/taskQueue";
+ import { cutText } from "@shared/textCut";
+ import { seatTool, seatWords } from "../axi/appToolWords";
++import { SPECIALIST_TOOLS } from "../axi/specialistTools";
+ import type { TaskToolsDelegate } from "../pi/taskTools";
+ import { START_DIRECTION_REFUSED, START_DIRECTION_STARTED } from "../prompts/startDirection";
+ import type { TaskRecord } from "../storage/taskRecords";
+@@ -402,6 +403,16 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+             parent: input.parent,
+           });
+           if (crewRefused) throw new TaskGraphRefusal(crewRefused);
++          if (
++            record.shape?.specialist &&
++            (input.project !== undefined ||
++              input.repository !== undefined ||
++              input.policies?.delivery !== undefined)
++          )
++            throw new TaskGraphRefusal(
++              // i18n-exempt: served to the first mate's model
++              `Nothing changed: where a specialist works and how its work goes in are fixed as it starts. Close this one and start another with ${SPECIALIST_TOOLS.start}.`,
++            );
+           // A typed hand-off is checked as a new task's is (INF-799); empty clears it.
+           const handOff = (() => {
+             if (
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 33f7f7a7c02cf5fd94612ea2a664e0f12fd67681..a5f8c1a437a2fb0a33290254d5b77ba7060a8b1b 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -59,6 +59,9 @@ import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
+ import { type HeldSources, withAskAttribution } from "./askAttribution";
+ import type { AskCapture } from "./askCapture";
+ import { documentsNotYet } from "./briefDocuments";
++import { hasSpecialists } from "./specialists";
++import { specialistFiling } from "./specialistStart";
++import { createStartSpecialistTool } from "../pi/specialistTools";
+ import {
+   cancelWhyRefusal,
+   clickedMergeCards,
+@@ -792,6 +795,8 @@ export function buildFirstmateTools(
+       return result;
+     }),
+     ...createCrewTools(delegate),
++    // Nobody is told of specialists while the host lists none (docs/SPECIALISTS.md).
++    ...(hasSpecialists() ? [startSpecialistTool(host, delegate)] : []),
+     // The graph (task-system P2): file on request by default or start when ready,
+     // edit or drop a record, link records, and query the record.
+     ...createTaskTools(firstmateTaskTools(host)),
+@@ -1209,6 +1214,28 @@ export function buildFirstmateTools(
+  * a filing line carrying the tasks this emit named (`cardRelated`), so a
+  * revision replaces the card's list while the record's links only grow.
+  */
++/** The first mate's start of a specialist: a spawn in every way but whose instructions it runs on. */
++function startSpecialistTool(
++  host: FirstmateToolHost,
++  delegate: Pick<Parameters<typeof createCrewTools>[0], "commission">,
++) {
++  return createStartSpecialistTool(async ({ repoId, after, parent, ...input }) => {
++    const { repos } = host.options;
++    // i18n-exempt: served to the first mate
++    if (repoId && !repos.get(repoId))
++      return `Nothing was started. There is no project "${repoId}" in this group.`;
++    const filing = specialistFiling(input, repoId ? repos.get(repoId) : undefined);
++    if ("refused" in filing) return `Nothing was started. ${filing.refused}`;
++    const { taskId, crewmate, key, title, documentsNote } = await delegate.commission({
++      ...filing,
++      ...(after?.length ? { blockedBy: after } : {}),
++      ...(parent ? { parent } : {}),
++    });
++    // i18n-exempt: served to the first mate
++    return `Recorded task ${taskId}${key ? `, key ${key}` : ""}${title ? `, titled "${title}"` : ""}, for the specialist "${input.specialist.trim()}"; it ${crewmate === "queued" ? "starts when its wait ends" : "is starting now"}. Its task closes when the captain accepts the result on its card.${documentsNote ?? ""}`;
++  });
++}
++
+ function recordCardFiling(host: FirstmateToolHost, card: EmittedCard, cardId: string): void {
+   const refs = card.relatedTaskIds ?? [];
+   const named = [
+diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
+index d79ff578f6b574ad861f61e48aea289e76a668e0..fab7136028ea158491b0ae5e6e5c427668691acd 100644
+--- a/src/core/orchestrator/folderProjectWork.ts
++++ b/src/core/orchestrator/folderProjectWork.ts
+@@ -182,7 +182,8 @@ export async function closeOnReport(
+ ): Promise<void> {
+   if (declared?.finished !== true || declared.needsFirstmate) return;
+   const record = core.options.tasks.get(task.id);
+-  if (!record || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
++  // A specialist's closes when the captain accepts its result.
++  if (!record || record.shape?.specialist || !folderProjectOf(core, task.id) || deliverableOf(record) !== "operation") return;
+   try {
+     const closed = await core.settling.done.close(task.id, { why: "finished", evidence: report });
+     if (!closed.ok) console.warn(`[crew] ${record.key || record.id} stays open: ${closed.text}`);
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 4772c7651242eadcae0120e26de2cfc31afb3f09..1392c9e423b41a8de7be9c10de0fb821b9fc213c 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -58,6 +58,7 @@ import type { Reviews } from "./reviews";
+ import type { SettleOwners } from "./settleOwners";
+ import { describeStatus } from "./settleService";
+ import { filedUnderLead, leadFilingRefusal } from "./leadFiling";
++import { specialistFilingRefusal } from "./specialistStart";
+ import { INTO_PERSONAL_REFUSAL } from "./taskInto";
+ import type { TaskPlacement } from "./taskPlacement";
+ import { unknownRepoRefusal } from "./unknownRepoRefusal";
+@@ -382,7 +383,9 @@ export class TaskIntake {
+           : input,
+     );
+     const boundRepoId = placement.repoId;
+-    const leadRefused = leadFilingRefusal(this.options.tasks, input.shape, placement);
++    const leadRefused =
++      leadFilingRefusal(this.options.tasks, input.shape, placement) ??
++      specialistFilingRefusal(input.shape, escalation?.previous.shape);
+     if (leadRefused) throw new Error(`${NOTHING_SPAWNED} ${leadRefused}`);
+     // The fixed template is host-rendered from the intent (contract v1):
+     // no model authors the crewmate's first message. An escalation adds
+@@ -475,6 +478,8 @@ export class TaskIntake {
+         ...workShape(this.options.tasks, input.shape, escalation),
+         ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
+         ...crewStarted,
++        // Its result is the captain's to take, whatever the project's work may do by itself.
++        ...(input.shape?.specialist ? { autonomy_ask: false } : {}),
+         ...handOff,
+         ...documents,
+         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
+@@ -541,7 +546,7 @@ export class TaskIntake {
+     ask: WorkShapeAsk | undefined,
+     origin: SavedOrigin | undefined,
+   ): { internal_step?: true } {
+-    if (ask?.internal_step !== undefined || !origin) return {};
++    if (ask?.internal_step !== undefined || ask?.specialist || !origin) return {};
+     return this.options.tasks.capture.automationLeadOf(origin) ? { internal_step: true } : {};
+   }
+ 
+diff --git a/src/core/orchestrator/leadFiling.ts b/src/core/orchestrator/leadFiling.ts
+index 313409a21de37aa8bc874828aa5d63f8d72631b7..fd2298bf0db233374c84d1ec9a64b7a28283c641 100644
+--- a/src/core/orchestrator/leadFiling.ts
++++ b/src/core/orchestrator/leadFiling.ts
+@@ -72,6 +72,8 @@ export function filedUnderLead<Ask extends { parent?: string; shape?: WorkShapeA
+   ask: Ask,
+ ): Ask {
+   if (!ask.parent || ask.shape?.program || ask.shape?.review_of) return ask;
++  // A specialist that writes in the project's folder has no branch to bring into the lead's.
++  if (ask.shape?.specialist && ask.shape.in_folder) return ask;
+   const branch = askOnBranch(leadAbove(tasks, tasks.resolve(ask.parent)?.id));
+   return branch ? { ...ask, shape: { ...ask.shape, ...branch } } : ask;
+ }
+diff --git a/src/core/orchestrator/settleRefusals.ts b/src/core/orchestrator/settleRefusals.ts
+index 9f784282ac3b1ba0eb2b69ef725c3ec578f5990f..5c1c918af6a9feacc042c0cb890f33e5cf3caebf 100644
+--- a/src/core/orchestrator/settleRefusals.ts
++++ b/src/core/orchestrator/settleRefusals.ts
+@@ -359,6 +359,15 @@ export function mergeGate(
+       text: `The work of ${half.key || half.id} "${half.title}" is on its way into this branch. Merge once it is in.`,
+     };
+   if (actor === "captain") return undefined;
++  if (record.shape?.specialist)
++    return {
++      refused: "autonomy-off",
++      task: { id: record.id, key: record.key || record.id, title: record.title },
++      tasks: [],
++      ways: [],
++      // i18n-exempt: a merge-tool refusal, served to the caller
++      text: `It is the specialist "${record.shape.specialist}"'s: its work goes in when the captain accepts it on its card, and by nobody else's hand.`,
++    };
+   const handoff = !scope?.review && mergeHandoff(record.delivery);
+   if (handoff) {
+     const open = !handoff.draft && host.cards.openMergeAction(record.id, { review: undefined });
+diff --git a/src/core/orchestrator/specialistOutside.ts b/src/core/orchestrator/specialistOutside.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4549b13e0863fb448ffd6e67e664a3a306a5ed53
+--- /dev/null
++++ b/src/core/orchestrator/specialistOutside.ts
+@@ -0,0 +1,125 @@
++import { type ChildProcess, spawn } from "node:child_process";
++import { createHash } from "node:crypto";
++import { readFileSync, statSync } from "node:fs";
++import { resolve } from "node:path";
++import { hostEnv } from "../hostEnv";
++
++/**
++ * The one door out of a specialist's place: a command the captain allowed,
++ * run once, outside the lock and with their own sign-ins. The gate spends
++ * the yes and tells `allow`; a call it did not tell of runs nothing, so no
++ * other way to the tool opens the door.
++ */
++
++const TIME_MAX_MS = 4 * 60_000;
++const OUTPUT_MAX = 30_000;
++const DIGEST_MAX = 50_000_000;
++
++/** The files a command names, each by what is in it now, so the captain's yes holds for these and no others. */
++export function filesNamed(cwd: string, command: string): Record<string, string> {
++  const files: Record<string, string> = {};
++  for (const word of command.split(/[\s"'`;|&<>()=,]+/)) {
++    const path = resolve(cwd, word.replace(/^@/, "").replace(/\\/g, ""));
++    if (!word || files[path]) continue;
++    try {
++      const there = statSync(path);
++      if (!there.isFile()) continue;
++      files[path] =
++        there.size > DIGEST_MAX
++          ? `${there.size} bytes, last changed ${there.mtimeMs}`
++          : `sha256 ${createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 16)}`;
++    } catch {
++      // A word that names no file.
++    }
++  }
++  return files;
++}
++
++export class OutsideDoor {
++  private readonly allowed = new Map<string, number>();
++
++  constructor(private readonly cwd: string) {}
++
++  /** The call as the captain sees it and as their yes names it; why it is asked for may be worded anew. */
++  asked(input: unknown): unknown {
++    const command = commandOf(input);
++    return { command, folder: this.cwd, files: filesNamed(this.cwd, command) };
++  }
++
++  allow(input: unknown): void {
++    const command = commandOf(input);
++    this.allowed.set(command, (this.allowed.get(command) ?? 0) + 1);
++  }
++
++  async run(command: string, signal?: AbortSignal): Promise<string> {
++    const left = this.allowed.get(command) ?? 0;
++    // i18n-exempt: served to a specialist's model
++    if (left === 0) return "Nothing ran: the captain has not allowed this command.";
++    this.allowed.set(command, left - 1);
++    const { code, text, stopped } = await execute(command, this.cwd, signal);
++    const end = stopped ? `It was stopped: ${stopped}.` : `It ended with exit code ${code ?? "none"}.`;
++    return `${end} The captain's yes is used up.${text ? `\n\n${text}` : ""}`;
++  }
++}
++
++const commandOf = (input: unknown): string => {
++  const { command } = (input ?? {}) as { command?: unknown };
++  return typeof command === "string" ? command : "";
++};
++
++/** The captain's own environment, without the app's keys and names. */
++function outsideEnv(): NodeJS.ProcessEnv {
++  return Object.fromEntries(
++    Object.entries(hostEnv()).filter(([name]) => !/^(?:INFINITARY|CLAUDE|ANTHROPIC|ELECTRON)_/.test(name)),
++  );
++}
++
++function execute(
++  command: string,
++  cwd: string,
++  signal: AbortSignal | undefined,
++): Promise<{ code: number | null; text: string; stopped?: string }> {
++  return new Promise((done) => {
++    const child = spawn("/bin/sh", ["-c", command], {
++      cwd,
++      env: outsideEnv(),
++      detached: true,
++      stdio: ["ignore", "pipe", "pipe"],
++    });
++    let text = "";
++    let stopped: string | undefined;
++    const hear = (piece: Buffer): void => {
++      if (text.length <= OUTPUT_MAX) text += piece.toString("utf8");
++    };
++    child.stdout.on("data", hear);
++    child.stderr.on("data", hear);
++    const stop = (why: string) => (): void => {
++      stopped ??= why;
++      endGroup(child);
++    };
++    const timer = setTimeout(stop("it took longer than four minutes"), TIME_MAX_MS);
++    const cut = stop("the turn was stopped");
++    signal?.addEventListener("abort", cut, { once: true });
++    if (signal?.aborted) cut();
++    const end = (code: number | null): void => {
++      clearTimeout(timer);
++      signal?.removeEventListener("abort", cut);
++      const shown = text.length > OUTPUT_MAX ? `${text.slice(0, OUTPUT_MAX)}\n[cut here]` : text;
++      done({ code, text: shown.trimEnd(), ...(stopped ? { stopped } : {}) });
++    };
++    child.once("error", (error) => {
++      text += error.message;
++      end(null);
++    });
++    child.once("exit", (code) => setImmediate(() => end(code)));
++  });
++}
++
++function endGroup({ pid }: ChildProcess): void {
++  if (pid === undefined) return;
++  try {
++    process.kill(-pid, "SIGKILL");
++  } catch {
++    // It ended by itself.
++  }
++}
+diff --git a/src/core/orchestrator/specialistStart.ts b/src/core/orchestrator/specialistStart.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..06da1b5f06eb75c42a39053b0ce4c7e2794be1a7
+--- /dev/null
++++ b/src/core/orchestrator/specialistStart.ts
+@@ -0,0 +1,112 @@
++import { join } from "node:path";
++import type { WorkShapeAsk } from "@shared/routingPolicy";
++import type { SpawnIntent } from "./intentBrief";
++import {
++  type HostSpecialist,
++  hostSpecialists,
++  type SpecialistPlace,
++  unknownSpecialist,
++} from "./specialists";
++
++export type StartSpecialistInput = {
++  specialist: string;
++  title: string;
++  goal: string;
++  userWords?: string;
++  where?: SpecialistPlace;
++  documents?: string[];
++};
++
++/** The project it is started in, as the caller found it. */
++type Place = { id: string; path: string; kind: string } | undefined;
++
++export type SpecialistFiling = {
++  title: string;
++  intent: SpawnIntent;
++  repoId?: string;
++  shape: WorkShapeAsk;
++};
++
++const byDefault = (project: Place): SpecialistPlace =>
++  !project ? "none" : project.kind === "folder" ? "folder" : "worktree";
++
++/** What `where` asks of the task: what it delivers, and into what. */
++function placeShape(where: SpecialistPlace, folder: string | undefined): WorkShapeAsk {
++  if (where === "folder")
++    return { in_folder: true, ...(folder === undefined ? {} : { folder_inside: folder }) };
++  // Its result goes in when the captain accepts it, and never by itself.
++  return where === "worktree" ? { kind: "chore", delivery_ask: "local-only", rigor_ask: "quick" } : { kind: "research" };
++}
++
++/**
++ * The commission of a specialist's task, for the first mate and a team lead
++ * alike, or one sentence saying why there is none.
++ */
++export function specialistFiling(
++  input: StartSpecialistInput,
++  project: Place,
++): SpecialistFiling | { refused: string } {
++  const name = input.specialist.trim();
++  const found: HostSpecialist | undefined = hostSpecialists()
++    ?.list(project?.path)
++    .find((each) => each.name === name);
++  if (!found) return { refused: unknownSpecialist(name, project?.path) };
++  const where = input.where ?? found.where ?? byDefault(project);
++  // i18n-exempt: served to the model that starts one, never shown to a person
++  if (where !== "none" && !project)
++    return { refused: `where ${where} needs a project. Without one it can only answer, with where none.` };
++  if (where === "worktree" && project?.kind === "folder")
++    return { refused: "This project has no git, so there is no working copy to make: use where folder or none." };
++  const closed =
++    where === "folder" && project
++      ? hostSpecialists()?.closedTo(found.folder ? join(project.path, found.folder) : project.path)
++      : undefined;
++  if (closed) return { refused: closed };
++  if (!input.title.trim() || !input.goal.trim())
++    return { refused: "Give the task a title and a goal, saying what done looks like." };
++  return {
++    title: input.title,
++    intent: {
++      goal: input.goal.trim(),
++      userWords: input.userWords?.trim() ?? "",
++      constraints: where === "none" ? [{ kind: "read-only" }] : [],
++    },
++    ...(project ? { repoId: project.id } : {}),
++    shape: {
++      specialist: name,
++      ...placeShape(where, found.folder),
++      ...(found.model ? { intelligence: found.model } : {}),
++      ...(input.documents ? { documents: input.documents } : {}),
++    },
++  };
++}
++
++/**
++ * Why a task may not be filed as a specialist's, or undefined. Who starts one
++ * comes by `specialistFiling`; this holds for every other door.
++ */
++export function specialistFilingRefusal(
++  ask: WorkShapeAsk | undefined,
++  replaces: { specialist?: string } | null | undefined,
++): string | undefined {
++  // i18n-exempt: served to the first mate's tools, never shown to a person
++  if (replaces?.specialist)
++    return `That task is the specialist "${replaces.specialist}"'s: start another of it for the work done again.`;
++  if (!ask?.specialist) return undefined;
++  const clash = ask.role
++    ? "a team lead"
++    : ask.program
++      ? "a program"
++      : ask.review_of?.trim()
++        ? "a review"
++        : ask.unsafe_data_reader
++          ? "an unsafe data reader"
++          : ask.doer || ask.internal_step
++            ? "your own step"
++            : ask.side_effect
++              ? "a side-effect task"
++              : ask.runs_on_ask?.trim()
++                ? "work on another computer"
++                : undefined;
++  return clash && `A specialist's task can't be ${clash}.`;
++}
+diff --git a/src/core/orchestrator/specialistWork.git.test.ts b/src/core/orchestrator/specialistWork.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be865447d9ffd3
+--- /dev/null
++++ b/src/core/orchestrator/specialistWork.git.test.ts
+@@ -0,0 +1,166 @@
++/**
++ * Where a specialist's papers go, over real git: from a working copy of its
++ * own into the project by the captain's press alone, and in the project's own
++ * folder until they accept.
++ */
++import { execFileSync } from "node:child_process";
++import { existsSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { fileURLToPath } from "node:url";
++import { afterEach, expect, it, vi } from "vitest";
++import {
++  bundledRunbooks,
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
++import { hostWith } from "../../../tests/helpers/specialists";
++import { createTaskTools } from "../pi/taskTools";
++import { piToolsOf } from "../pi/toolSpec";
++import { type FirstmateTaskToolsHost, firstmateTaskTools } from "./firstmateTaskTools";
++import type { HostMergeRules } from "./hostMerges";
++import { forkChildProcess } from "../sql/forkChildProcess";
++import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
++import { nameHostSpecialists } from "./specialists";
++import { specialistFiling } from "./specialistStart";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++fakeCrewTimersEachTest();
++vi.setConfig({ testTimeout: 20_000 });
++afterEach(() => nameHostSpecialists(undefined));
++
++const gitIn = (dir: string, ...args: string[]): string =>
++  execFileSync("git", ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args], { encoding: "utf8" }).trim();
++
++/** A project where the captain lets everything merge by itself, and a specialist at work in it. */
++async function working(where: "worktree" | "folder", more: object = {}) {
++  const sessions = [fakeCrewmate(), fakeCrewmate()];
++  const [own] = sessions as [FakeCrewmate, ...FakeCrewmate[]];
++  const h = setup(own, {
++    crewmates: sessions.slice(1),
++    realWorkspace: true,
++    mergeRules: { alone: () => ({ words: "Set for this group." }) } as unknown as HostMergeRules,
++    alsoServes: ["claude"],
++    bind: async (accountId: string | undefined) => ({ backend: "claude" as const, accountId: accountId ?? "acct" }),
++    ...more,
++  } as Parameters<typeof setup>[1]);
++  const project = gitRepo("quizlab");
++  const { repo } = await h.repos.setup({ kind: "adopt", path: project.dir, name: "quizlab" });
++  h.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
++  const filing = specialistFiling({ specialist: "tax-advisor", title: "Write the tax letter", goal: "A letter to the office.", where }, { id: repo.id, path: repo.path, kind: repo.kind });
++  if ("refused" in filing) throw new Error(filing.refused);
++  const { taskId, started } = await h.supervisor.intake.commission(filing);
++  await started;
++  await tick();
++  const [spec] = h.specs;
++  const [session] = h.sessionSpecs;
++  if (!spec || !session) throw new Error("no session");
++  return {
++    ...h,
++    taskId,
++    project,
++    session,
++    show: async () => {
++      // The tool as its session has it.
++      const { text = "" } = (await session.tools.find(({ name }) => name === "show_result")?.run({ title: "The tax letter", body: "<p>It is written.</p>", note: "The office is in Alicante." })) ?? {};
++      // Its turn goes on when nothing was shown.
++      if (text.startsWith("Nothing")) return text;
++      own.emit({ type: "assistant_delta", taskId, text: "It is on its card." });
++      own.emit({ type: "turn_end", taskId });
++      own.finishPrompt();
++      await tick();
++      return text;
++    },
++    card: () => h.supervisor.cards.snapshot().find((each) => each.taskId === taskId),
++  };
++}
++
++it("a paper in a working copy goes into the project when the captain accepts, and by nobody else", async () => {
++  const { kept } = hostWith();
++  const h = await working("worktree");
++  const copy = h.tasks.get(h.taskId)?.worktreeDir ?? "";
++  expect(h.session.cwd).toBe(copy);
++  writeFileSync(join(copy, "letter.md"), "Dear office\n");
++  expect(await h.show()).toContain("not committed");
++  gitIn(copy, "add", "letter.md");
++  gitIn(copy, "commit", "--quiet", "-m", "The letter");
++  expect(await h.show()).toContain("on its card");
++  const card = h.card();
++  expect(card?.actions.map(({ label }) => label)).toContain("Accept");
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++  const record = h.tasks.get(h.taskId);
++  for (const actor of ["app", "firstmate"] as const)
++    expect(record && h.supervisor.settling.settle.mergeRefusal(record, "land", actor)?.text).toContain("when the captain accepts");
++  expect(existsSync(join(h.project.dir, "letter.md"))).toBe(false);
++  // Nor does the first mate send it another way than it was started for.
++  const mate = firstmateTaskTools({
++    options: { supervisor: h.supervisor, tasks: h.tasks, repos: h.repos },
++    turn: { replyFacts: {}, origin: "captain-turn" },
++    asks: { attach: () => {} },
++    noteDelivery: () => {},
++  } as unknown as FirstmateTaskToolsHost);
++  const update = piToolsOf(createTaskTools(mate)).find(({ name }) => name === "update_task") as unknown as {
++    execute(id: string, params: unknown): Promise<{ content: { text: string }[] }>;
++  };
++  expect((await update.execute("move", { task: h.taskId, delivery: "direct-pr" })).content[0]?.text).toContain("fixed as it starts");
++  const accept = card?.actions.find(({ label }) => label === "Accept");
++  h.supervisor.cardActions.act(card?.id ?? "", accept?.id ?? "");
++  vi.useRealTimers();
++  await vi.waitFor(() => expect(h.tasks.get(h.taskId)?.status).toBe("done"), 10_000);
++  expect(existsSync(join(h.project.dir, "letter.md"))).toBe(true);
++  expect(kept).toMatchObject([{ name: "tax-advisor", text: "The office is in Alicante." }]);
++  await h.supervisor.disposeAll();
++});
++
++it("in the project's own folder it writes there, and its report does not close it", async () => {
++  const { kept } = hostWith();
++  const h = await working("folder");
++  expect(h.session.cwd).toBe(h.project.dir);
++  writeFileSync(join(h.project.dir, "letter.md"), "Dear office\n");
++  await h.specs[0]?.onReport?.("The letter to the tax office is written.", undefined, { finished: true } as never);
++  await h.show();
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++  h.supervisor.cardActions.act(h.card()?.id ?? "", "accept");
++  await tick();
++  await tick();
++  expect(h.tasks.get(h.taskId)).toMatchObject({ status: "done", closedReason: "answered" });
++  expect(existsSync(join(h.project.dir, "letter.md"))).toBe(true);
++  expect(kept).toHaveLength(1);
++  await h.supervisor.disposeAll();
++});
++
++it("a program it starts runs under the lock, and a part of it reaches no further than reading", async () => {
++  const { places } = hostWith();
++  const locks: (string | undefined)[] = [];
++  const process = forkChildProcess(fileURLToPath(new URL("../program/programProcess.ts", import.meta.url)));
++  const h = await working("worktree", {
++    runbooks: bundledRunbooks(),
++    programProcess: { spawn: (lock?: string) => (locks.push(lock), process.spawn()) },
++  });
++  vi.useRealTimers();
++  const said = await h.specs[0]?.onStartProgram?.({
++    script: 'return await task("Look up the rate of 2020.");',
++    title: "Look up the rates",
++    goal: "Say the rate of each year.",
++    bound: 1,
++  });
++  await vi.waitFor(() => expect(h.sessionSpecs.length, String(said)).toBeGreaterThan(1), 10_000);
++  expect(locks).toEqual(["/w/program.sb"]);
++  const part = h.sessionSpecs[1];
++  const holds = (tool: string, input: unknown) => part?.limits?.holds(tool, input);
++  expect(part?.limits?.shellLock).toBe("/w/lock.sb");
++  expect(holds("WebFetch", { url: "https://example.com" })).toBeUndefined();
++  expect(holds("Write", { file_path: "/etc/hosts" })).toBeDefined();
++  expect(holds(`${CLAUDE_SEAT_TOOL_PREFIX}run_outside`, { command: "true" })).toBeDefined();
++  const tools = part?.tools.map(({ name }) => name) ?? [];
++  expect(tools).toContain("report");
++  for (const name of ["run_outside", "show_result", "start_crewmate", "start_program", "show_merge_card"]) expect(tools).not.toContain(name);
++  // It answers, so no folder of a project is its to write in.
++  expect(places.at(-1)).toMatchObject({ where: "none" });
++  await h.supervisor.disposeAll();
++});
+diff --git a/src/core/orchestrator/specialistWork.test.ts b/src/core/orchestrator/specialistWork.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b5061257240dd0
+--- /dev/null
++++ b/src/core/orchestrator/specialistWork.test.ts
+@@ -0,0 +1,282 @@
++/**
++ * A specialist (`specialistWork.ts`): who is told of one, how the first mate
++ * and a team lead start it, what its session is opened with, and that its
++ * task ends on the captain's Accept alone. Each case drives a real
++ * CrewSupervisor through the crew harness.
++ */
++import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { afterEach, expect, it, vi } from "vitest";
++import {
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { hostWith } from "../../../tests/helpers/specialists";
++import { SPECIALIST_TOOLS } from "../axi/specialistTools";
++import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
++import { ActionGate } from "../policy/actionGateService";
++import { claudeActionGate } from "../claude/claudeActionGate";
++import { crewmateCardId } from "./cardEmit";
++import { nameHostSpecialists } from "./specialists";
++import { specialistFiling } from "./specialistStart";
++
++fakeCrewTimersEachTest();
++afterEach(() => nameHostSpecialists(undefined));
++
++const ON_CLAUDE = {
++  alsoServes: ["claude"] as const,
++  bind: async (accountId?: string) => ({ backend: "claude" as const, accountId: accountId ?? "acct" }),
++} as unknown as Parameters<typeof setup>[1];
++
++function crew() {
++  const sessions = [fakeCrewmate(), fakeCrewmate(), fakeCrewmate()];
++  const [first] = sessions as [FakeCrewmate, ...FakeCrewmate[]];
++  return { ...setup(first, { crewmates: sessions.slice(1), ...ON_CLAUDE }), sessions };
++}
++
++const ASK = { specialist: "tax-advisor", title: "Look up the VAT", goal: "The rate for a quiz site in Spain." };
++
++async function started() {
++  const h = crew();
++  const filing = specialistFiling(ASK, undefined);
++  if ("refused" in filing) throw new Error(filing.refused);
++  const { taskId } = await h.supervisor.intake.commission(filing);
++  await tick();
++  const [spec] = h.specs;
++  const [session] = h.sessionSpecs;
++  if (!spec || !session || !("instructions" in session)) throw new Error("no session");
++  /** A card goes up as its author's turn ends. */
++  const endTurn = async (text: string) => {
++    h.sessions[0]?.emit({ type: "assistant_delta", taskId, text });
++    h.sessions[0]?.emit({ type: "turn_end", taskId });
++    h.sessions[0]?.finishPrompt();
++    await tick();
++  };
++  return {
++    ...h,
++    endTurn,
++    taskId,
++    spec,
++    session,
++    show: async (note?: string) => {
++      await spec.specialist?.showResult({ title: "21%", body: "<p>21%, by the law.</p>", ...(note ? { note } : {}) });
++      await endTurn("It is on its card.");
++    },
++    press: async (action: string) => {
++      h.supervisor.cardActions.act(crewmateCardId(taskId, "result"), action);
++      await tick();
++      await tick();
++    },
++  };
++}
++
++it("nobody is told or offered anything while there is none", async () => {
++  const served = async () => {
++    const h = crew();
++    const work = { title: "Move the fees", intent: intentOf("move the fees") };
++    const { taskId: plain } = await h.supervisor.intake.commission(work);
++    await tick();
++    const { taskId: lead } = await h.supervisor.intake.commission({ ...work, shape: { role: "lead" } });
++    await tick();
++    const plainly = (text: string, at: number) =>
++      text.replaceAll([plain, lead][at] ?? "", "ID").replace(/crew-crew-\w+/g, "HOME");
++    return h.sessionSpecs.map((spec, at) => ({
++      ...("instructions" in spec ? { base: plainly(spec.instructions.base, at) } : {}),
++      tools: spec.tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
++      brief: plainly(String(h.sessions[at]?.promptCalls[0]), at),
++    }));
++  };
++  const without = JSON.stringify(await served());
++  hostWith().list.length = 0;
++  expect(JSON.stringify(await served())).toBe(without);
++  expect(without).not.toMatch(/specialist/i);
++  hostWith();
++  const [ordinary, lead] = await served();
++  const [ordinaryBefore, leadBefore] = JSON.parse(without) as Awaited<ReturnType<typeof served>>;
++  expect(JSON.stringify(ordinary)).toBe(JSON.stringify(ordinaryBefore));
++  expect(lead?.base).toContain("tax-advisor: questions about QuizLab's taxes");
++  expect(lead?.tools.map(({ name }) => name).filter((name) => !leadBefore?.tools.some((had) => had.name === name))).toEqual([SPECIALIST_TOOLS.start]);
++});
++
++it("works on its own instructions, skills and few tools", async () => {
++  hostWith();
++  const { session, taskId, tasks } = await started();
++  expect(tasks.get(taskId)?.shape).toMatchObject({ specialist: "tax-advisor", deliverable: "answer", autonomy_ask: false });
++  expect(session).toMatchObject({ role: "specialist", personalResources: false });
++  expect("instructions" in session && session.instructions.base).toMatch(/You are the specialist "tax-advisor"[^]*Cite the law you rest on\./);
++  expect(session.runbookSkills?.[0]).toEqual({ name: "vat", files: { "SKILL.md": "# VAT" } });
++  expect(session.tools.map(({ name }) => name).toSorted()).toEqual(
++    ["close_card", "emit_card", "file_followup", "note_progress", "reply", "report", "revise_required_action", "run_outside", "show_result", "tasks"],
++  );
++  expect(session.appCommandTool).toBeUndefined();
++  // What only reads is free, and so is the web it was given; the rest waits for the captain.
++  const isHeld = (tool: string, input: unknown = {}) => session.limits?.holds(tool, input) !== undefined;
++  expect(["Read", "Grep", "WebFetch", "WebSearch", "Agent", `${CLAUDE_SEAT_TOOL_PREFIX}emit_card`].filter((tool) => isHeld(tool))).toEqual([]);
++  expect(["Write", "Edit", "NotebookEdit", "Monitor", "SomethingNew", `${CLAUDE_SEAT_TOOL_PREFIX}run_outside`, "mcp__mail__send", `${CLAUDE_SEAT_TOOL_PREFIX}github_write`].filter((tool) => !isHeld(tool))).toEqual([]);
++  expect(isHeld("Agent", { prompt: "x", isolation: "worktree" })).toBe(true);
++  // Its shell runs under the lock, and is held where there is none.
++  expect([isHeld("Bash", { command: "ls" }), isHeld("Bash", { command: "ls", dangerouslyDisableSandbox: true })]).toEqual([false, true]);
++  expect(session.limits?.shellLock).toBe("/w/lock.sb");
++  expect(session.shell?.env).toMatchObject({ GIT_CONFIG_KEY_0: "gc.auto" });
++  expect(Object.keys(session.shell?.env ?? {}).filter((name) => name.startsWith("INFINITARY"))).toEqual([]);
++  expect([isHeld("Write", { file_path: join(session.cwd, "a.md") }), isHeld("Write", { file_path: "/etc/hosts" })]).toEqual([false, true]);
++});
++
++it("without the web among its tools it asks before a page", async () => {
++  hostWith({ tools: [] });
++  const { session } = await started();
++  expect(session.limits?.holds("WebFetch", { url: "https://example.com" })).toContain("web");
++});
++
++it("its task ends when the captain accepts, and the note the card showed is kept once", async () => {
++  const { kept } = hostWith();
++  const h = await started();
++  await h.show("The rate for software is 21% <since 2012>.");
++  const card = h.supervisor.cards.snapshot().find(({ id }) => id === crewmateCardId(h.taskId, "result"));
++  expect(card?.body).toContain("21% &lt;since 2012&gt;");
++  expect(card?.actions.map(({ label }) => label)).toEqual(["Ask for changes", "Accept", "Decline"]);
++  await h.spec.onReport?.("It is 21%.", undefined, { finished: true } as never);
++  await tick();
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++  await h.press("accept");
++  expect(h.tasks.get(h.taskId)).toMatchObject({ status: "done", closedReason: "answered" });
++  expect(kept).toEqual([{ name: "tax-advisor", task: h.tasks.get(h.taskId)?.key, title: "Look up the VAT", text: "The rate for software is 21% <since 2012>." }]);
++});
++
++it("asked for changes it goes on, and what it shows next is what is accepted", async () => {
++  const { kept } = hostWith();
++  const h = await started();
++  await h.show("The first note.");
++  await h.press("rework");
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++  await h.show();
++  const [card] = h.supervisor.cards.snapshot().filter(({ taskId }) => taskId === h.taskId);
++  expect(card?.title).toBe("21%");
++  await h.supervisor.cardActions.act(card?.id ?? "", "accept");
++  await tick();
++  await tick();
++  expect(h.tasks.get(h.taskId)?.status).toBe("done");
++  expect(kept).toEqual([]);
++});
++
++it("another card's choice and the first mate's own word end nothing", async () => {
++  hostWith();
++  const h = await started();
++  await h.spec.onCard?.({ id: "which", title: "Which year?", body: "<p>Which?</p>", actions: [{ id: "accept", label: "This one", default: true }, { id: "last", label: "Last one" }] } as never);
++  await h.endTurn("I ask which year.");
++  h.supervisor.cardActions.act(crewmateCardId(h.taskId, "which"), "accept");
++  await tick();
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++  await expect((async () => h.spec.onCard?.({ id: "result", title: "Mine", body: "<p>x</p>", actions: [] } as never))()).rejects.toThrow("show_result");
++  await h.show();
++  const byMate = await h.supervisor.settling.done.close(h.taskId, { why: "finished", evidence: "It is 21%." });
++  expect(byMate).toMatchObject({ ok: false });
++  expect(byMate.text).toContain("closes when the captain accepts");
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++});
++
++it("a team lead starts one of its crew, and is told why when it can't", async () => {
++  hostWith();
++  const h = crew();
++  const { taskId: lead } = await h.supervisor.intake.commission({ title: "Open the shop", intent: intentOf("open it"), shape: { role: "lead" } });
++  await tick();
++  const start = h.specs[0]?.onStartSpecialist;
++  if (!start) throw new Error("the lead can start none");
++  expect(await start({ ...ASK, specialist: "half", where: "none" })).toBe(
++    `Nothing was started. The specialist "half" can't be started: CLAUDE.md is missing or empty. You can start: tax-advisor.`,
++  );
++  expect(await start({ ...ASK, where: "none" })).toMatch(/of your crew now/);
++  await tick();
++  const [task] = h.tasks.graph.children(lead);
++  expect(task).toMatchObject({ status: "active", shape: { specialist: "tax-advisor", deliverable: "answer" } });
++  expect(h.specs[1]?.specialist).toBeDefined();
++  expect(h.specs[1]?.lead).toBeUndefined();
++  expect(h.specs[1]?.onStartSpecialist).toBeUndefined();
++});
++
++it("can't be anything else beside, nor be escalated", async () => {
++  hostWith();
++  const h = await started();
++  await expect(h.supervisor.intake.commission({ title: "x", intent: intentOf("x"), shape: { specialist: "tax-advisor", role: "lead" } })).rejects.toThrow("can't be a team lead");
++  await expect(h.supervisor.intake.commission({ title: "x", intent: intentOf("x"), shape: { escalate_from: h.taskId } as never })).rejects.toThrow('the specialist "tax-advisor"');
++});
++
++it("what goes outside runs once on the captain's yes to exactly that, and not a second time", async () => {
++  hostWith();
++  const h = await started();
++  const ledger = new ActionGate({
++    task: (id) => h.tasks.get(id),
++    // What waits here waits in Full access too.
++    approval: () => ({ mode: "full" }),
++    grant: (id, key) => h.tasks.gateAllowances.find(id, key),
++    spendGrant: (id, card, key) => h.tasks.gateAllowances.spend(id, card, key),
++    transcript: () => [],
++    trusted: async () => [],
++    models: { allowsUse: () => false, decide: async () => ({}) },
++    record: (id, record, text) => h.tasks.noteActionVerdict(id, record, text),
++  } as ConstructorParameters<typeof ActionGate>[0]);
++  const { session } = h;
++  mkdirSync(session.cwd, { recursive: true });
++  const gate = claudeActionGate({
++    cwd: session.cwd,
++    approval: () => undefined,
++    ask: (action) => ledger.decide(h.taskId, "local", action),
++    clientMode: () => "bypassPermissions",
++    ...(session.limits ? { limits: session.limits } : {}),
++  });
++  const TOOL = `${CLAUDE_SEAT_TOOL_PREFIX}run_outside`;
++  let calls = 0;
++  /** The client's own order: the hook, and the tool only when that lets it. */
++  const call = async (command: string, why = "To send it."): Promise<string> => {
++    const id = `u${++calls}`;
++    const input = { command, why };
++    const said = await gate.hook(
++      { hook_event_name: "PreToolUse", tool_name: TOOL, tool_input: input, tool_use_id: id, session_id: "s", transcript_path: "/t", cwd: session.cwd } as never,
++      id,
++      { signal: new AbortController().signal },
++    );
++    const output = (said as { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }).hookSpecificOutput;
++    if (output?.permissionDecision === "deny") return output.permissionDecisionReason ?? "";
++    return (await session.tools.find(({ name }) => name === "run_outside")?.run(input))?.text ?? "";
++  };
++  writeFileSync(join(session.cwd, "letter.md"), "Dear Nora");
++  const command = "cat letter.md >> sent.txt && echo sent";
++  const stopped = await call(command);
++  expect(stopped).toMatch(/needs the captain's yes[^]*did not run/);
++  const key = /act-[0-9a-f]{12}/.exec(stopped)?.[0] ?? "";
++  // The tool by itself opens nothing.
++  expect(await session.tools.find(({ name }) => name === "run_outside")?.run({ command, why: "x" })).toEqual({ text: "Nothing ran: the captain has not allowed this command." });
++  await h.spec.onCard?.({
++    id: "send",
++    title: "Send the letter?",
++    body: "<p>It goes to Nora.</p>",
++    allows: { action: "yes", covers: "sending the letter once", gate: key },
++    actions: [{ id: "yes", label: "Send it", default: true }, { id: "no", label: "Leave it" }],
++  } as never);
++  await h.endTurn("I ask to send it.");
++  expect(await call(command)).toContain("did not run");
++  h.supervisor.cardActions.act(crewmateCardId(h.taskId, "send"), "yes");
++  await tick();
++  // Another command, and the same one with the file changed, are other calls.
++  expect(await call(`${command} `)).toContain("did not run");
++  writeFileSync(join(session.cwd, "letter.md"), "Dear Eve");
++  expect(await call(command)).toContain("did not run");
++  writeFileSync(join(session.cwd, "letter.md"), "Dear Nora");
++  vi.useRealTimers();
++  expect(await call(command, "Worded anew.")).toMatch(/exit code 0[^]*used up[^]*sent/);
++  expect(await call(command)).toContain("did not run");
++  expect(readFileSync(join(session.cwd, "sent.txt"), "utf8")).toBe("Dear Nora");
++  expect(h.tasks.get(h.taskId)?.status).toBe("active");
++});
++
++it("says why it can't work somewhere", () => {
++  hostWith({ where: "folder", folder: "private" });
++  const quiz = { id: "r", path: "/w/quiz", kind: "repo" };
++  expect(specialistFiling(ASK, quiz)).toMatchObject({ shape: { in_folder: true, folder_inside: "private" } });
++  expect(specialistFiling(ASK, undefined)).toMatchObject({ refused: expect.stringContaining("needs a project") });
++  expect(specialistFiling({ ...ASK, where: "worktree" }, { ...quiz, kind: "folder" })).toMatchObject({ refused: expect.stringContaining("no git") });
++});
+diff --git a/src/core/orchestrator/specialistWork.ts b/src/core/orchestrator/specialistWork.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba321ddd38
+--- /dev/null
++++ b/src/core/orchestrator/specialistWork.ts
+@@ -0,0 +1,347 @@
++import { mkdirSync } from "node:fs";
++import type { RunbookSkillFiles } from "@shared/runbooks";
++import type { GivenPiece } from "../session/given";
++import type { SessionLimits } from "../session/session";
++import type { CrewmateToolDelegate, SpecialistTools } from "../session/tools";
++import type { TaskRecord } from "../storage/taskRecords";
++import { TaskService } from "../tasks/taskService";
++import { emittedAction } from "../pi/cardTool";
++import { NOTHING_SPAWNED } from "../pi/crewTools";
++import { ACCEPT_RESULT, isResultCard, RESULT_CARD, REWORK_RESULT, SPECIALIST_TOOLS } from "../axi/specialistTools";
++import { type SpecialistFacts, specialistInstructions } from "../prompts/specialistInstructions";
++import { SPECIALIST_OUTSIDE, specialistHold } from "../policy/specialistGate";
++import { crewmateCardId } from "./cardEmit";
++import { crewOf, isLead } from "./chain";
++import type { CrewCore } from "./crewCore";
++import type { TaskRuntime } from "./crewRuntime";
++import type { CrewmateSpec } from "./crewSession";
++import { OutsideDoor } from "./specialistOutside";
++import { type HostSpecialist, type HostSpecialistPlace, hostSpecialists, specialistOf, type SpecialistPlace } from "./specialists";
++import { specialistFiling, type StartSpecialistInput } from "./specialistStart";
++import { deliverableOf } from "./workShape";
++
++/** Git tidies nothing up beside a commit, for the lock leaves it no place to, and signs nothing: its key's keeper is out of reach. */
++const QUIET_GIT = {
++  GIT_CONFIG_COUNT: "3",
++  GIT_CONFIG_KEY_0: "gc.auto",
++  GIT_CONFIG_VALUE_0: "0",
++  GIT_CONFIG_KEY_1: "maintenance.auto",
++  GIT_CONFIG_VALUE_1: "false",
++  GIT_CONFIG_KEY_2: "commit.gpgsign",
++  GIT_CONFIG_VALUE_2: "false",
++};
++
++type Hooks = Omit<CrewmateSpec, "taskId" | "machineId" | "cwd">;
++
++/** The rules one session is opened under, and what it is served. */
++export type SpecialistSession = {
++  limits: SessionLimits;
++  env: Record<string, string>;
++  /** Of the specialist itself; a part of its program has neither. */
++  tools?: SpecialistTools;
++  served?: SpecialistServed;
++};
++
++/** What a specialist's session is opened with beside a crewmate's. */
++export type SpecialistServed = {
++  facts: SpecialistFacts;
++  /** Its own instructions and notes, as its folder has them now. */
++  own: readonly GivenPiece[];
++  skills: RunbookSkillFiles[];
++};
++
++/**
++ * The callbacks of a crewmate that a specialist, and a part of a program it
++ * started, keep: cards, reports, its record, and reading. Everything a
++ * crewmate gains stays away from it until it is named here.
++ */
++const KEPT = [
++  "onSpeed",
++  "actionGate",
++  "hooks",
++  "requestedSpeed",
++  "workBranch",
++  "ownBranch",
++  "picturesDir",
++  "cardBodiesDir",
++  "evidenceDir",
++  "tempDir",
++  "handoverDir",
++  "protectedPlaces",
++  "mediaProbe",
++  "typefaceProbe",
++  "contributionNotes",
++  "onCard",
++  "onCardRefused",
++  "onCloseCard",
++  "onFollowup",
++  "onStartProgram",
++  "onProgress",
++  "onReport",
++  "onReply",
++  "onReviseRequiredAction",
++  "onReadCard",
++  "onQueryTasks",
++] as const satisfies readonly (keyof Hooks)[];
++
++/** Those of the tools it was given for reading GitHub. */
++const GITHUB = ["onGithubRead", "onReadWorkflow"] as const satisfies readonly (keyof Hooks)[];
++
++const placeOf = (record: TaskRecord): SpecialistPlace =>
++  deliverableOf(record) === "answer" ? "none" : record.shape?.in_place ? "folder" : "worktree";
++
++const nameOf = (record: Pick<TaskRecord, "key" | "id" | "title">): string =>
++  `${record.key || record.id} "${record.title}"`;
++
++// i18n-exempt: served to a team lead's model
++const startableWords = (all: readonly HostSpecialist[]): string =>
++  `**The captain's specialists**, whom you start with ${SPECIALIST_TOOLS.start} for work of their field: ${all.map((each) => `${each.name}: ${each.for}`).join("; ")}.`;
++
++/** What a specialist's task has beside, and in place of, a crewmate's (`docs/SPECIALISTS.md`). */
++export class SpecialistWork {
++  constructor(private readonly core: CrewCore) {}
++
++  /** The hooks of a task as a specialist's rules leave them; any other's are given back as they are. */
++  hooksFor(task: TaskRuntime, hooks: Hooks): Hooks {
++    const record = this.core.options.tasks.get(task.id);
++    const startable =
++      isLead(record) && hooks.lead ? hostSpecialists()?.list(this.projectOf(record)?.path) : undefined;
++    if (startable?.length)
++      return {
++        ...hooks,
++        startable: startableWords(startable),
++        onStartSpecialist: (input) => this.startForLead(task.id, input),
++      };
++    const name = record && specialistOf(this.core.options.tasks, record);
++    if (!record || name === undefined) return hooks;
++    const listed = this.listed(name);
++    const kept: Partial<Record<keyof Hooks, unknown>> = {};
++    for (const member of [...KEPT, ...(listed.tools.includes("github") ? GITHUB : [])])
++      if (hooks[member] !== undefined) kept[member] = hooks[member];
++    if (hostSpecialists()?.programLock() === undefined) delete kept.onStartProgram;
++    return {
++      ...(kept as Hooks),
++      noRepositorySkills: true,
++      asSpecialist: (at) => this.session(record, name, at),
++      ...(record.shape?.specialist
++        ? {
++            specialist: {
++              showResult: (input) => this.showResult(task, input),
++              // Its session names the door as it opens.
++              runOutside: async () => "Nothing ran: this session has no way out.",
++            },
++            onCard: (card, signal) => {
++              if (card.id && isResultCard(card.id.slice(card.id.startsWith("card-") ? crewmateCardId(task.id, "").length : 0)))
++                // i18n-exempt: served to a specialist's model
++                throw new Error("Card refused: your result goes up with show_result, not with emit_card.");
++              if (card.actions?.some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle"))
++                // i18n-exempt: served to a specialist's model
++                throw new Error("Card refused: what ends your task goes up with show_result, not with emit_card.");
++              return hooks.onCard?.(card, signal);
++            },
++          }
++        : {}),
++    };
++  }
++
++  /** The specialist as the host has it now; a session without one cannot be opened. */
++  private listed(name: string): HostSpecialist {
++    const found = hostSpecialists()?.list().find((each) => each.name === name);
++    if (found) return found;
++    const fault = hostSpecialists()?.fault(name);
++    throw new Error(
++      `The specialist "${name}" can't work now: ${fault ?? "its folder is gone."}`,
++    );
++  }
++
++  /** Read as the session opens: a folder changed since holds from here on. */
++  private session(
++    record: TaskRecord,
++    name: string,
++    at: Parameters<NonNullable<CrewmateSpec["asSpecialist"]>>[0],
++  ): SpecialistSession {
++    const listed = this.listed(name);
++    const isItself = record.shape?.specialist !== undefined;
++    const host = hostSpecialists();
++    const place: HostSpecialistPlace = {
++      task: record.id,
++      cwd: at.cwd,
++      // A part looks things up for the one that asked, who writes the paper.
++      where: isItself ? placeOf(record) : "none",
++      own: [at.evidenceDir, at.cardBodiesDir, at.picturesDir, at.tempDir, at.handoverDir].filter(
++        (folder) => folder !== undefined,
++      ),
++    };
++    for (const folder of place.own) mkdirSync(folder, { recursive: true });
++    const shellLock = host?.shellLock(place);
++    const door = new OutsideDoor(at.cwd);
++    const isOutside = (tool: string): boolean => tool === SPECIALIST_OUTSIDE;
++    const task = this.core.tasks.get(record.id);
++    return {
++      env: {
++        ...QUIET_GIT,
++        ...(at.tempDir === undefined ? {} : { TMPDIR: at.tempDir }),
++      },
++      limits: {
++        holds: (tool, input) =>
++          specialistHold(
++            {
++              tools: listed.tools,
++              // Written anew for each command: what is closed may have changed, or the branch.
++              isShellHeld: () => shellLock !== undefined && host?.shellLock(place) === shellLock,
++              writeRefusal: (path) =>
++                host ? host.writeRefusal(place, path) : "Nobody can say whether it is yours.",
++            },
++            tool,
++            input,
++          ),
++        asked: (tool, input) => (isOutside(tool) ? door.asked(input) : input),
++        allowed: (tool, input) => {
++          if (isOutside(tool)) door.allow(input);
++        },
++        ...(shellLock === undefined ? {} : { shellLock }),
++      },
++      ...(isItself && task
++        ? {
++            served: this.served(record, listed),
++            tools: {
++              showResult: (input) => this.showResult(task, input),
++              runOutside: (command, signal) => door.run(command, signal),
++            },
++          }
++        : {}),
++    };
++  }
++
++  private served(record: TaskRecord, listed: HostSpecialist): SpecialistServed {
++    const brief = hostSpecialists()?.brief(listed.name);
++    if (!brief) throw new Error(`The specialist "${listed.name}" can't work now: its folder is gone.`);
++    return {
++      facts: {
++        name: listed.name,
++        where: placeOf(record),
++        tools: listed.tools,
++        ...(listed.card ? { card: listed.card } : {}),
++      },
++      own: brief.instructions,
++      skills: brief.skills,
++    };
++  }
++
++  private projectOf(record: TaskRecord | undefined) {
++    return record?.repoId ? this.core.options.repos.get(record.repoId) : undefined;
++  }
++
++  private async startForLead(
++    leadId: string,
++    input: StartSpecialistInput & { after?: string[] },
++  ): Promise<string> {
++    const { tasks } = this.core.options;
++    const lead = tasks.get(leadId);
++    // i18n-exempt: served to a team lead's model
++    const nothing = (why: string): string => `Nothing was started. ${why}`;
++    if (!lead || !isLead(lead) || TaskService.isClosed(lead))
++      return nothing("Your task has closed, and its crew with it.");
++    const crew = new Set(crewOf(tasks, leadId).map(({ id }) => id));
++    const after: string[] = [];
++    for (const ref of input.after ?? []) {
++      const found = tasks.resolve(ref.trim());
++      if (!found || !crew.has(found.id)) return nothing(`"${ref}" is no task of your crew.`);
++      after.push(found.id);
++    }
++    const filing = specialistFiling(input, this.projectOf(lead));
++    if ("refused" in filing) return nothing(filing.refused);
++    try {
++      const filed = await this.core.intake.commission({
++        ...filing,
++        parent: lead.id,
++        ...(after.length > 0 ? { blockedBy: after } : {}),
++      });
++      filed.started?.catch((caught: unknown) =>
++        console.warn("[crew] a team lead's specialist did not start:", caught),
++      );
++      const record = tasks.get(filed.taskId);
++      if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
++      tasks.note(record.id, `started by its team lead, ${nameOf(lead)}`, {
++        news: true,
++        actor: "firstmate",
++        feed: false,
++        data: { lead: lead.id },
++        about: [lead.id],
++      });
++      // i18n-exempt: served to a team lead's model
++      return `${nameOf(record)}, the specialist "${filing.shape.specialist}", is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free. End your turn when you have nothing else to do; you are woken when it reports.`;
++    } catch (caught) {
++      const why = caught instanceof Error ? caught.message : String(caught);
++      return nothing(why.replace(NOTHING_SPAWNED, "").trim());
++    }
++  }
++
++  /**
++   * The id the result goes up under: the open card's, or a new one once the
++   * captain chose on the last and that choice reached the specialist. A
++   * choice still on its way keeps the id, whose refusal carries it.
++   */
++  private resultCard(taskId: string): string {
++    for (let next = 1; ; next++) {
++      const id = next === 1 ? RESULT_CARD : `${RESULT_CARD}-${next}`;
++      const full = crewmateCardId(taskId, id);
++      const past = this.core.cards.past(full);
++      const isAnswered =
++        past?.ending.how === "chose" &&
++        (past.ending.by ?? "captain") === "captain" &&
++        !this.core.options.inbox.holdsUndeliveredChoice(taskId, full);
++      if (!isAnswered) return id;
++    }
++  }
++
++  /** The one card that ends the task: the captain takes the result, or says what to change. */
++  private async showResult(
++    task: TaskRuntime,
++    input: Parameters<SpecialistTools["showResult"]>[0],
++  ): Promise<string> {
++    const { tasks } = this.core.options;
++    const note = input.note?.trim();
++    const record = tasks.get(task.id);
++    const isChange = record !== undefined && placeOf(record) === "worktree";
++    // What is not committed would not go in, and the card would not say so.
++    if (isChange && record.worktreeDir && (await this.core.options.workspace.hasUncommitted(record.worktreeDir, "new")))
++      return "Nothing was shown: you have changes that are not committed. Commit them first.";
++    const shown = await this.core.crewmateCards.crewmateCardWrite(task, {
++      id: this.resultCard(task.id),
++      title: input.title,
++      ...(isChange ? { requiredActions: [] } : {}),
++      body: `${input.body}${note ? noteOnCard(note) : ""}`,
++      // i18n-exempt: the buttons of the captain's own card, as the rest of the crew's cards are worded
++      actions: isChange
++        ? [
++            emittedAction({ id: "merge", default: true, effect: { kind: "merge", after: "close" } }),
++            { id: REWORK_RESULT, label: "Ask for changes" },
++          ]
++        : [
++            { id: ACCEPT_RESULT, label: "Accept", default: true },
++            { id: REWORK_RESULT, label: "Ask for changes" },
++          ],
++    } as Parameters<NonNullable<CrewmateToolDelegate["onCard"]>>[0]);
++    // What the card shows is what an Accept keeps, so a result shown again without a note takes it back.
++    tasks.note(task.id, note ? "proposed a note for its later tasks" : "showed its result", {
++      news: false,
++      actor: "crewmate",
++      feed: false,
++      data: { specialistNote: note ?? "" },
++    });
++    const said = typeof shown === "string" ? shown : undefined;
++    // i18n-exempt: served to a specialist's model
++    return `Your result is on its card. Report as finished and end your turn: the task closes when the captain accepts it, and their words bring you back if something is to change.${said ? ` ${said}` : ""}`;
++  }
++}
++
++/** The note as the card shows it, plain text whatever is in it. */
++function noteOnCard(note: string): string {
++  const plain = note.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++  // i18n-exempt: on the captain's card, worded as the crew's cards are
++  return `<h3>For its notes</h3><p>If you accept, this goes into the specialist's notes for its later tasks:</p>${plain
++    .split(/\n+/)
++    .map((line) => `<p>${line}</p>`)
++    .join("")}`;
++}
+diff --git a/src/core/orchestrator/specialists.ts b/src/core/orchestrator/specialists.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab5f56da5bea63b2abdd1858135a9e303c210e95
+--- /dev/null
++++ b/src/core/orchestrator/specialists.ts
+@@ -0,0 +1,141 @@
++import type { RunbookSkillFiles } from "@shared/runbooks";
++import { OwnCoreValue } from "../ownCore";
++import { leadOf } from "./chain";
++import type { GivenPiece } from "../session/given";
++import type { TaskRecord } from "../storage/taskRecords";
++import type { TaskService } from "../tasks/taskService";
++
++/**
++ * Specialists: crewmates with a role of their own, such as a tax advisor,
++ * whom the host lists (`HostCapabilities.specialists`). A task's record
++ * names its specialist (`WorkShape.specialist`); who that is, what it reads
++ * and what it may touch is the host's word, asked for each time.
++ */
++
++/** Where a specialist works: a working copy of its own, the project's folder, or nowhere, only answering. */
++export type SpecialistPlace = "worktree" | "folder" | "none";
++
++/** The place of one session, as the host holds it. */
++export type HostSpecialistPlace = {
++  task: string;
++  cwd: string;
++  where: SpecialistPlace;
++  /** The folders the app gave the task for its cards, pictures and temporary files. */
++  own: string[];
++};
++
++/** What a specialist may use beside its files; each only to look. */
++export type SpecialistReach = "web" | "browser" | "github";
++
++export type HostSpecialist = {
++  name: string;
++  /** One line for whoever picks it. */
++  for: string;
++  tools: readonly SpecialistReach[];
++  model?: "low" | "medium" | "high";
++  where?: SpecialistPlace;
++  /** With the place `folder`: the folder inside the project. */
++  folder?: string;
++  /** What its result card should have. */
++  card?: string;
++};
++
++export type HostSpecialists = {
++  /** Those the crew may start now; with `project`, for work in that folder. Must not throw. */
++  list: (project?: string) => readonly HostSpecialist[];
++  /** Why one of this name is not in the list, or undefined when nothing of it is there. */
++  fault: (name: string) => string | undefined;
++  /** What a session of it reads and can do; throws in plain words when its folder cannot serve one. */
++  brief: (name: string) => { instructions: readonly GivenPiece[]; skills: RunbookSkillFiles[] };
++  /** Why no specialist works in this folder of a project's own, or undefined. */
++  closedTo: (folder: string) => string | undefined;
++  /**
++   * The file with the sandbox profile its shell commands run under, which
++   * leaves them its place to write in and no network. Written as it is asked
++   * for; undefined where commands cannot be held.
++   */
++  shellLock: (place: HostSpecialistPlace) => string | undefined;
++  /** The same for the process that runs its program's script. */
++  programLock: () => string | undefined;
++  /** Why a file is not its to write, or undefined when it is. */
++  writeRefusal: (place: HostSpecialistPlace, path: string) => string | undefined;
++  /** Keeps what the captain accepted into its notes; the same note of a task once. */
++  saveNote: (name: string, note: { task: string; title: string; text: string }) => void;
++};
++
++const host = new OwnCoreValue<HostSpecialists>();
++
++/** Named once as the core starts; absent, there are none and nobody is told of any. */
++export function nameHostSpecialists(specialists: HostSpecialists | undefined): void {
++  host.set(specialists);
++}
++
++export const hostSpecialists = (): HostSpecialists | undefined => host.get();
++
++/** Whether anybody can be told of one now. */
++export const hasSpecialists = (project?: string): boolean =>
++  (host.get()?.list(project).length ?? 0) > 0;
++
++/**
++ * The specialist whose rules a task works under: its own, or, for a program
++ * and each of its parts, that of the task that started the program. A part
++ * reads a crewmate's instructions and reaches no further than who asked.
++ */
++export function specialistOf(tasks: TaskService, record: TaskRecord | undefined): string | undefined {
++  const seen = new Set<string>();
++  for (let at = record; at && !seen.has(at.id); ) {
++    if (at.shape?.specialist) return at.shape.specialist;
++    seen.add(at.id);
++    at = at.shape?.program
++      ? tasks.crewFilingOrigin(at.id)
++      : at.shape?.program_part && at.parentId
++        ? tasks.get(at.parentId)
++        : undefined;
++  }
++  return undefined;
++}
++
++/** The lock of a program's process: a script a specialist wrote runs only where it reaches nothing but its parent. */
++export function specialistProgramLock(tasks: TaskService, program: TaskRecord): string | undefined {
++  if (specialistOf(tasks, program) === undefined) return undefined;
++  const lock = host.get()?.programLock();
++  // i18n-exempt: served to the specialist's model
++  if (lock === undefined) throw new Error("A specialist's program can't be held to its place here, so it does not run.");
++  return lock;
++}
++
++/** Why nobody of this name can be started, for whoever asked. */
++export function unknownSpecialist(name: string, project?: string): string {
++  const listed = host.get()?.list(project) ?? [];
++  const fault = host.get()?.fault(name);
++  // i18n-exempt: served to the model that asks for one, never shown to a person
++  return [
++    fault ? `The specialist "${name}" can't be started: ${fault}.` : `There is no specialist "${name}" for this work.`,
++    listed.length > 0 ? `You can start: ${listed.map((each) => each.name).join(", ")}.` : "There is none to start.",
++  ].join(" ");
++}
++
++/** Keeps the note of a result the captain took: their Accept on its card, or their merge of its change. */
++export function keepAcceptedNote(
++  tasks: TaskService,
++  record: TaskRecord,
++  close: { status: string; reason: string; actor: string; answerHandoff?: unknown },
++): void {
++  const name = record.shape?.specialist;
++  const isTaken =
++    close.status === "done" &&
++    // What a team lead took from its crew the captain has not accepted yet.
++    (((close.reason === "merged" || close.reason === "landed") && !leadOf(tasks, record.id)) ||
++      (close.reason === "answered" && close.actor === "captain" && close.answerHandoff !== undefined));
++  if (!name || !isTaken) return;
++  const text = proposedNote(tasks.timeline(record.id));
++  if (text) hostSpecialists()?.saveNote(name, { task: record.key || record.id, title: record.title, text });
++}
++
++type NoteEvent = { data?: Record<string, unknown> | null | undefined };
++
++/** The note a result card proposed, kept on the task's timeline as the card went up. */
++export function proposedNote(timeline: readonly NoteEvent[]): string | undefined {
++  const kept = timeline.findLast((event) => event.data && "specialistNote" in event.data)?.data?.["specialistNote"];
++  return typeof kept === "string" && kept.trim() ? kept : undefined;
++}
+diff --git a/src/core/orchestrator/taskClose.ts b/src/core/orchestrator/taskClose.ts
+index f4e75d139c00fd539981afea76fc60d54769e713..deb8ee55bfd6cd8b2db40a59cfb248dec1caed8a 100644
+--- a/src/core/orchestrator/taskClose.ts
++++ b/src/core/orchestrator/taskClose.ts
+@@ -13,6 +13,7 @@ import { currentReceipt, mergingClose } from "../storage/changeProjection";
+ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
+ import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
+ import { TaskService } from "../tasks/taskService";
++import { keepAcceptedNote } from "./specialists";
+ import type { TaskWorkspace } from "../workspace/workspaceService";
+ import { answersByShape, type ClosingPlace } from "./askEnding";
+ import { clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
+@@ -522,6 +523,8 @@ export class TaskClosing {
+         stopping,
+       );
+     });
++    if (record?.shape?.specialist && record.status !== "done" && record.status !== "dropped")
++      step("close-note", () => keepAcceptedNote(this.host.tasks, record, close));
+     // External observation closes at the synchronous idle boundary, before
+     // stopping can yield: new guidance must see a closed record, not be purged
+     // later after it was accepted on a task that still appeared open.
+diff --git a/src/core/orchestrator/workShape.ts b/src/core/orchestrator/workShape.ts
+index ee7c69c2ae87eee043a875d33ff2698ce5a4c546..e24c654dbec30325f5b1249f96b9627c63d81c76 100644
+--- a/src/core/orchestrator/workShape.ts
++++ b/src/core/orchestrator/workShape.ts
+@@ -292,8 +292,9 @@ export function workShape(
+     ...(ask?.doer ? { doer: ask.doer } : {}),
+     ...(ask?.unsafe_data_reader ? { unsafe_data_reader: true } : {}),
+     ...(ask?.role ? { role: ask.role } : {}),
++    ...(ask?.specialist ? { specialist: ask.specialist } : {}),
+     ...(ask?.documents ? { documents: ask.documents } : {}),
+-    ...(ask?.in_folder ? { in_place: { folder: true as const } } : {}),
++    ...(ask?.in_folder ? { in_place: { folder: ask.folder_inside ?? (true as const) } } : {}),
+     ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
+   };
+ }
+diff --git a/src/core/pi/cardLint.ts b/src/core/pi/cardLint.ts
+index cf36052069bc90a646a84ed59edf6648612bfba8..fa428817cb0f4088706237521789157604655136 100644
+--- a/src/core/pi/cardLint.ts
++++ b/src/core/pi/cardLint.ts
+@@ -1071,7 +1071,7 @@ export function untaggedNewMarkRefusal(element: string): string {
+  */
+ export function lintCrewmateCard(
+   card: ShapedCard,
+-  options: { rigor?: Rigor; tieredStory?: boolean } = {},
++  options: { rigor?: Rigor; tieredStory?: boolean; isPaper?: boolean } = {},
+ ): string | undefined {
+   const shapeRefusal = lintCardShape(card);
+   if (shapeRefusal) return shapeRefusal;
+@@ -1088,6 +1088,8 @@ export function lintCrewmateCard(
+   ) {
+     return undefined;
+   }
++  // A specialist's papers are no change of code, and its card says what its own instructions ask.
++  if (options.isPaper) return undefined;
+   const headings = bodyHeadings(card.body).map((heading) => heading.toLowerCase());
+   let cursor = 0;
+   const outline = options.tieredStory ? TIERED_STORY_HEADINGS : COMPLETION_CARD_HEADINGS;
+diff --git a/src/core/pi/crewmateTaskTools.test.ts b/src/core/pi/crewmateTaskTools.test.ts
+index 229cc2e0c79d320b1bc88508f8ad74e24fae9bcb..fbf31a53bb7ebfbc214d832ba06877bc758ea108 100644
+--- a/src/core/pi/crewmateTaskTools.test.ts
++++ b/src/core/pi/crewmateTaskTools.test.ts
+@@ -142,6 +142,12 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string
+   raise_card: { params: { card: "card-1", note: "I would keep both" }, callback: "lead.raiseCard" },
+   my_crew: { params: {}, callback: "lead.crew" },
+   tell_first_mate: { params: { text: "The tax is another task's" }, callback: "lead.tellFirstmate" },
++  start_specialist: {
++    params: { specialist: "tax-advisor", title: "Look up the VAT", goal: "The rate in Spain.", documents: [] },
++    callback: "onStartSpecialist",
++  },
++  show_result: { params: { title: "21%", body: "<p>21%, by the law.</p>" }, callback: "specialist.showResult" },
++  run_outside: { params: { command: "true", why: "To try it." }, callback: "specialist.runOutside" },
+   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },
+   report: {
+     params: { text: "Done and verified", summary: "The search reads keys." },
+diff --git a/src/core/pi/crewmateTaskTools.ts b/src/core/pi/crewmateTaskTools.ts
+index e1a8498b0771c68284886ed41a23c3e2b37c3aa1..6430ff8d63642de784d5f5ba59cd58e3e0e623b2 100644
+--- a/src/core/pi/crewmateTaskTools.ts
++++ b/src/core/pi/crewmateTaskTools.ts
+@@ -47,6 +47,7 @@ import {
+   WRITE_TO_CREWMATE_TOOL,
+ } from "./leadTools";
+ import { capturePanelToolFor, LINT_PANEL_TOOL, placePanelToolFor } from "./panelTools";
++import { RUN_OUTSIDE_TOOL, SHOW_RESULT_TOOL, START_SPECIALIST_TOOL } from "./specialistTools";
+ import { SHORT_TITLE_DESCRIPTION, TASKS_QUERY_TOOL } from "./taskTools";
+ import { keepValidationEvidence } from "./validationEvidence";
+ import { WEB_READ_TOOL } from "./webReadTool";
+@@ -760,6 +761,9 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
+     RAISE_CARD_TOOL,
+     MY_CREW_TOOL,
+     TELL_FIRST_MATE_TOOL,
++    START_SPECIALIST_TOOL,
++    SHOW_RESULT_TOOL,
++    RUN_OUTSIDE_TOOL,
+   ] as const satisfies readonly CrewmateTool[];
+ }
+ 
+@@ -773,6 +777,7 @@ export function crewmateToolsFor(mode: AppToolWordsMode = appToolWordsMode()) {
+ type CrewmateToolName = (typeof CREWMATE_TOOLS)[number]["name"];
+ 
+ const LEADS_AT_HOME = "a team lead's crew is the home's own to start and to end";
++const SPECIALISTS_AT_HOME = "a specialist works on the home's own computer alone";
+ 
+ /**
+  * The crewmate tools a computer that runs work never serves, each with why;
+@@ -793,6 +798,9 @@ export const HOME_ONLY_TOOLS = {
+   raise_card: LEADS_AT_HOME,
+   my_crew: LEADS_AT_HOME,
+   tell_first_mate: LEADS_AT_HOME,
++  start_specialist: LEADS_AT_HOME,
++  show_result: SPECIALISTS_AT_HOME,
++  run_outside: SPECIALISTS_AT_HOME,
+ } as const satisfies Partial<Record<CrewmateToolName, string>>;
+ 
+ /**
+diff --git a/src/core/pi/specialistTools.ts b/src/core/pi/specialistTools.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893c8ba7901
+--- /dev/null
++++ b/src/core/pi/specialistTools.ts
+@@ -0,0 +1,163 @@
++import { Type } from "typebox";
++import { SPECIALIST_TOOLS } from "../axi/specialistTools";
++import { DOCUMENTS_DESCRIPTION, documentsUnsaid } from "../orchestrator/briefDocuments";
++import type { StartSpecialistInput } from "../orchestrator/specialistStart";
++import { type BoundTool, boundTool, callWithSignal, crewmateTool, stringEnum } from "../session/tools";
++
++/**
++ * How a specialist is started, by the first mate and by a team lead, and the
++ * tools only a specialist has. Nobody is served the first while the host
++ * lists none (`orchestrator/specialists.ts`).
++ */
++
++const START = {
++  name: SPECIALIST_TOOLS.start,
++  label: "Start specialist",
++  description:
++    "Start one of the captain's specialists on a task: a crewmate with instructions, skills and tools of its own, for work in its field that is no code. The list says who there is and what each is for. It knows only what you write here and the documents you name. Its task closes when the captain accepts the result on its card, never by its report.",
++} as const;
++
++const ASKED = {
++  specialist: Type.String({ description: "Its name, as the list has it." }),
++  title: Type.String({ description: "Sentence-case title saying what it does (max 64 chars)." }),
++  goal: Type.String({ description: "What done looks like, and all it must know." }),
++  where: Type.Optional(
++    stringEnum(["worktree", "folder", "none"], {
++      description:
++        "Where it writes: worktree, a working copy whose files go into the project when the captain accepts; folder, the project's folder itself, one task at a time; none, it only answers. Left out, its own choice, else worktree in a project with git and folder in one without.",
++    }),
++  ),
++  documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
++} as const;
++
++type Asked = {
++  specialist: string;
++  title: string;
++  goal: string;
++  where?: "worktree" | "folder" | "none";
++  documents?: string[];
++};
++
++const asked = (params: Asked): StartSpecialistInput => ({
++  specialist: params.specialist,
++  title: params.title,
++  goal: params.goal,
++  ...(params.where ? { where: params.where } : {}),
++  ...(params.documents ? { documents: params.documents } : {}),
++});
++
++const NOTHING = "Nothing was started.";
++
++export type FirstmateStartSpecialist = StartSpecialistInput & {
++  repoId?: string;
++  after?: string[];
++  parent?: string;
++};
++
++/** The first mate's. `start` answers with what was filed, or why nothing was. */
++export function createStartSpecialistTool(
++  start: (input: FirstmateStartSpecialist) => Promise<string>,
++): BoundTool {
++  return boundTool({
++    ...START,
++    parameters: Type.Object({
++      ...ASKED,
++      user_words: Type.Optional(
++        Type.String({ description: "The captain's verbatim words for this task; else omit." }),
++      ),
++      repo_id: Type.Optional(
++        Type.String({ description: "The project it is for, by its id; left out, it belongs to none and only answers." }),
++      ),
++      blocked_by: Type.Optional(
++        Type.Array(Type.String(), { description: "Tasks that must close first, by key." }),
++      ),
++      parent: Type.Optional(Type.String({ description: "The task it is a part of, by key." })),
++    }),
++    run: async (params) => {
++      const unsaid = documentsUnsaid(params.documents);
++      if (unsaid) return { text: `${NOTHING} ${unsaid}` };
++      return {
++        text: await start({
++          ...asked(params),
++          ...(params.user_words !== undefined ? { userWords: params.user_words } : {}),
++          ...(params.repo_id ? { repoId: params.repo_id } : {}),
++          ...(params.blocked_by?.length ? { after: params.blocked_by } : {}),
++          ...(params.parent ? { parent: params.parent } : {}),
++        }),
++      };
++    },
++  });
++}
++
++/** A team lead's: in the lead's own project, of its crew. */
++export const START_SPECIALIST_TOOL = crewmateTool({
++  ...START,
++  parameters: Type.Object({
++    ...ASKED,
++    after: Type.Optional(
++      Type.Array(Type.String(), { description: "Tasks of your crew that must close first, by key." }),
++    ),
++  }),
++  bind: ({ onStartSpecialist }) =>
++    onStartSpecialist &&
++    (async (params, signal) => {
++      const unsaid = documentsUnsaid(params.documents);
++      if (unsaid) return { text: `${NOTHING} ${unsaid}` };
++      return {
++        text: await callWithSignal(
++          onStartSpecialist,
++          [{ ...asked(params), ...(params.after?.length ? { after: params.after } : {}) }],
++          signal,
++        ),
++      };
++    }),
++});
++
++export const SHOW_RESULT_TOOL = crewmateTool({
++  name: SPECIALIST_TOOLS.result,
++  label: "Show result",
++  description:
++    "Show your finished result to the captain on the one card that ends your task: they accept it, or say what to change. Call it again after a change and the same card is redrawn. Commit your files first when you work in a working copy of your own. Any question on the way goes on a card of its own with emit_card.",
++  parameters: Type.Object({
++    title: Type.String({ description: "The result in one line, sentence case." }),
++    body: Type.String({
++      description: "The card, as HTML as in emit_card: the answer first, then what it rests on, what is not certain, and each document by its path.",
++    }),
++    note: Type.Optional(
++      Type.String({
++        description:
++          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only when the captain accepts.",
++      }),
++    ),
++  }),
++  bind: ({ specialist }) =>
++    specialist &&
++    (async (params, signal) => ({
++      text: await callWithSignal(
++        specialist.showResult,
++        [{ title: params.title, body: params.body, ...(params.note?.trim() ? { note: params.note.trim() } : {}) }],
++        signal,
++      ),
++    })),
++});
++
++/** Past this the captain could not read on the card what they allow. */
++const OUTSIDE_MAX = 4_000;
++
++export const RUN_OUTSIDE_TOOL = crewmateTool({
++  name: SPECIALIST_TOOLS.outside,
++  label: "Run outside",
++  description:
++    "Run one shell command outside your place, with the network and the captain's own sign-ins: to send something, delete, or change a file elsewhere. The first call never runs: it is stopped and gives a key for the consent card that asks the captain. After their yes, call it again with the very same command, and it runs once. Your shell tool does everything else, without asking.",
++  parameters: Type.Object({
++    command: Type.String({ description: `The whole command, at most ${OUTSIDE_MAX} characters, saying itself what it does: files it names may not change between the yes and the run.` }),
++    why: Type.String({ description: "What it is for, in one sentence." }),
++  }),
++  bind: ({ specialist }) =>
++    specialist &&
++    (async (params, signal) => {
++      if (params.command.length > OUTSIDE_MAX)
++        return { text: `Nothing ran. The command is longer than ${OUTSIDE_MAX} characters.` };
++      return { text: await callWithSignal(specialist.runOutside, [params.command], signal) };
++    }),
++});
+diff --git a/src/core/placed/sessionCrossing.ts b/src/core/placed/sessionCrossing.ts
+index 0c022c48dd3f524e2259173863f81f7bc0fe83a1..29ce9592c0d824e2fc374d594f861a3ed3d58c65 100644
+--- a/src/core/placed/sessionCrossing.ts
++++ b/src/core/placed/sessionCrossing.ts
+@@ -138,6 +138,10 @@ export const PLACED_SPEC_FIELDS = {
+     stays: "owns",
+     why: "only the personal workspace's live panel builds hear it, and the personal workspace, which no other computer could clone, runs only on the home (`runsHereOnly`, docs/personal-panels.md)",
+   },
++  limits: {
++    stays: "one-record",
++    why: "only a specialist's session, and those of a program it started, set it, and they run on the home alone",
++  },
+   hooks: { carries: ["hooks"] },
+   needs: { home: "the home admits a role to a factory with it before anything opens (`admits`)" },
+   shell: {
+diff --git a/src/core/policy/specialistGate.ts b/src/core/policy/specialistGate.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f99fe7dc1ef3bc1977882c9a3619acef8a5ebda5
+--- /dev/null
++++ b/src/core/policy/specialistGate.ts
+@@ -0,0 +1,119 @@
++import { SPECIALIST_TOOLS } from "../axi/specialistTools";
++import type { SpecialistReach } from "../orchestrator/specialists";
++import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
++
++/**
++ * What a specialist's session does without a person's yes, and what waits
++ * for one (`SessionSpec.limits`). Everything the client offers is held unless
++ * it is named here, a tool it gains later among it.
++ */
++
++/** They read, or keep the client's own list; nothing leaves this Mac and no file changes. */
++const FREE: ReadonlySet<string> = new Set([
++  "Read",
++  "Grep",
++  "Glob",
++  "LS",
++  "NotebookRead",
++  "TodoRead",
++  "TodoWrite",
++  "TaskOutput",
++  "ToolSearch",
++  "Skill",
++]);
++
++/** The app's own that stay inside the app: cards, reports, its record. */
++const OF_THE_APP: ReadonlySet<string> = new Set([
++  "emit_card",
++  "close_card",
++  "tasks",
++  "report",
++  "reply",
++  "note_progress",
++  "file_followup",
++  "revise_required_action",
++  "show_result",
++  "start_program",
++]);
++
++/** The app's own that look outside, by what the specialist was given. */
++const APP_REACH: Readonly<Record<string, SpecialistReach>> = {
++  web_search: "web",
++  web_read: "web",
++  github_read: "github",
++  read_workflow: "github",
++};
++
++const WEB: ReadonlySet<string> = new Set(["WebSearch", "WebFetch"]);
++
++/** A helper of the session, whose own calls pass the same gate. */
++const HELPERS: ReadonlySet<string> = new Set(["Agent", "Task"]);
++/** What a helper may be asked with. Another folder or computer to work in is not among it. */
++const HELPER_FIELDS: ReadonlySet<string> = new Set([
++  "description",
++  "prompt",
++  "subagent_type",
++  "model",
++  "effort",
++  "run_in_background",
++]);
++
++/** The client's own tools that write a file, by the field that names it. */
++const WRITES: Readonly<Record<string, string>> = {
++  Edit: "file_path",
++  MultiEdit: "file_path",
++  Write: "file_path",
++  NotebookEdit: "notebook_path",
++};
++
++export const SPECIALIST_OUTSIDE = `${CLAUDE_SEAT_TOOL_PREFIX}${SPECIALIST_TOOLS.outside}`;
++
++export type SpecialistLimits = {
++  tools: readonly SpecialistReach[];
++  /** Whether its shell commands run under the lock now. */
++  isShellHeld: () => boolean;
++  writeRefusal: (path: string) => string | undefined;
++};
++
++/**
++ * Why a call of a specialist's needs the captain's yes, or undefined when it
++ * is free. What cannot be judged is held.
++ */
++export function specialistHold(
++  limits: SpecialistLimits,
++  tool: string,
++  input: unknown,
++): string | undefined {
++  if (tool === SPECIALIST_OUTSIDE) return "It runs outside your place.";
++  if (tool === "Bash") {
++    const { dangerouslyDisableSandbox } = (input ?? {}) as { dangerouslyDisableSandbox?: unknown };
++    if (dangerouslyDisableSandbox) return `A shell command never leaves its lock; ${SPECIALIST_TOOLS.outside} asks for one that has to.`;
++    return limits.isShellHeld() ? undefined : "Your shell can't be held to your place here.";
++  }
++  const writes = Object.hasOwn(WRITES, tool) ? WRITES[tool] : undefined;
++  if (writes !== undefined) {
++    const path = ((input ?? {}) as Record<string, unknown>)[writes];
++    return typeof path === "string" ? limits.writeRefusal(path) : "It names no file.";
++  }
++  if (tool.startsWith(CLAUDE_SEAT_TOOL_PREFIX)) {
++    const own = tool.slice(CLAUDE_SEAT_TOOL_PREFIX.length);
++    const reach = Object.hasOwn(APP_REACH, own) ? APP_REACH[own] : undefined;
++    return OF_THE_APP.has(own) || (reach !== undefined && limits.tools.includes(reach))
++      ? undefined
++      : `${own} is not among this specialist's tools.`;
++  }
++  if (FREE.has(tool)) return undefined;
++  if (WEB.has(tool))
++    return limits.tools.includes("web") ? undefined : "The web is not among this specialist's tools.";
++  if (HELPERS.has(tool)) {
++    const odd = Object.keys((input ?? {}) as object).find((field) => !HELPER_FIELDS.has(field));
++    return odd === undefined ? undefined : `A helper with "${odd}" could work outside your place.`;
++  }
++  return `${tool} reaches further than reading.`;
++}
++
++/** What the model reads for a call that waits for the yes. */
++export function specialistHeldText(why: string, key: string): string {
++  // i18n-exempt: served to a specialist's model, never shown
++  return `This needs the captain's yes. ${why} The call did not run. Don't get the same effect another way. If your task needs exactly this call, ask the captain on a consent card of its own: set emit_card's allows.gate to ${key} and say why. The card shows them this exact call, and their yes lets it run once.`;
++}
+diff --git a/src/core/program/programRunner.test.ts b/src/core/program/programRunner.test.ts
+index 59183d0737a00a3e768179b04fba4e65238a54bb..4a56e0dcf71153ac8f10a02c40c15d91bf59bbb2 100644
+--- a/src/core/program/programRunner.test.ts
++++ b/src/core/program/programRunner.test.ts
+@@ -99,6 +99,22 @@ function harness(script: string, bound: number, partsAtOnce = 4) {
+ }
+ 
+ describe("the program runner", () => {
++  it("runs a program under the lock its host names, and not at all when that can't be set", async () => {
++    const h = harness("return 'x';", 1);
++    const locks: (string | undefined)[] = [];
++    const { spawner } = h.host;
++    h.host.spawner = { spawn: (lock) => (locks.push(lock), spawner?.spawn() as never) };
++    h.host.lockOf = () => {
++      throw new Error("No lock can be set.");
++    };
++    expect(new ProgramRunner(h.host).run(h.program.id)).toBe("No lock can be set.");
++    expect(locks).toEqual([]);
++    h.host.lockOf = () => "/w/program.sb";
++    h.start();
++    await h.end;
++    expect(locks).toEqual(["/w/program.sb"]);
++  });
++
+   // INF-974: scripts choose intelligence per part, and the journal must distinguish choices.
+   it("carries each level, includes it in replay identity, and preserves old calls", async () => {
+     const h = harness(
+diff --git a/src/core/program/programRunner.ts b/src/core/program/programRunner.ts
+index b64335fb4c3f9113f01b75c39670bf70410c9b0f..01dc9e0f5d47bd371061d163d7f014efb2251890 100644
+--- a/src/core/program/programRunner.ts
++++ b/src/core/program/programRunner.ts
+@@ -123,6 +123,8 @@ export type ProgramHost = {
+   tasks: TaskService;
+   /** Absent: the host has no program process, and a program cannot run. */
+   spawner: HostChildSpawner | undefined;
++  /** The lock this program's process runs under, or undefined for none; throws, in words, when it cannot be set. */
++  lockOf?(program: TaskRecord): string | undefined;
+   /** Files a part under the program, or says in words why it cannot. */
+   filePart(program: TaskRecord, part: ProgramPartAsk): TaskRecord | { refused: string };
+   /** Closes a part whose result the program has read, done, its work kept. */
+@@ -179,6 +181,7 @@ class RunningProgram {
+     private readonly host: ProgramHost,
+     private readonly programId: string,
+     spawner: HostChildSpawner,
++    lock: string | undefined,
+     private readonly onEnd: () => void,
+   ) {
+     const tasks = host.tasks;
+@@ -203,7 +206,7 @@ class RunningProgram {
+         }),
+       );
+     this.lines = { log: linesOf("log"), phase: linesOf("phase") };
+-    this.child = spawner.spawn();
++    this.child = lock === undefined ? spawner.spawn() : spawner.spawn(lock);
+     this.child.onMessage((message) => this.onMessage(message as ProgramChildMessage));
+     this.child.onExit(() => {
+       if (!this.ended)
+@@ -575,7 +578,13 @@ export class ProgramRunner {
+     if (!spawner) return "this app has no program process, so a program cannot run here.";
+     const program = this.host.tasks.get(programId);
+     if (!program?.shape?.program || program.status !== "open") return undefined;
+-    const running = new RunningProgram(this.host, programId, spawner, () =>
++    let lock: string | undefined;
++    try {
++      lock = this.host.lockOf?.(program);
++    } catch (caught) {
++      return caught instanceof Error ? caught.message : String(caught);
++    }
++    const running = new RunningProgram(this.host, programId, spawner, lock, () =>
+       this.running.delete(programId),
+     );
+     this.running.set(programId, running);
+diff --git a/src/core/prompts/specialistInstructions.ts b/src/core/prompts/specialistInstructions.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..caf313d4a37d1f9374f0bb0677525b2a8916bcb2
+--- /dev/null
++++ b/src/core/prompts/specialistInstructions.ts
+@@ -0,0 +1,40 @@
++import { SPECIALIST_TOOLS } from "../axi/specialistTools";
++
++export type SpecialistFacts = {
++  name: string;
++  where: "worktree" | "folder" | "none";
++  tools: readonly ("web" | "browser" | "github")[];
++  /** What the captain wants on its result card. */
++  card?: string;
++};
++
++const PLACE: Record<SpecialistFacts["where"], string> = {
++  none: "You only answer: nothing you do changes a file, and your result is what the card says.",
++  folder:
++    "You write in the folder you work in, which is the project's own and not a copy: nobody else works there until you are done. Where that folder has a git repository of its own, commit your own files there, by name, and nobody else's.",
++  worktree:
++    "You write in a working copy of your own, on a branch of your own. Commit your files before you show the result; they go into the project when the captain accepts.",
++};
++
++/**
++ * What a specialist is told beside what every crewmate is. It stands after
++ * those words, so where the two differ this is read last; the specialist's
++ * own instructions follow it.
++ */
++// i18n-exempt: served to a specialist's model, never shown
++export function specialistInstructions(facts: SpecialistFacts): string {
++  const without = [
++    ...(facts.tools.includes("web") ? [] : ["the web"]),
++    ...(facts.tools.includes("github") ? [] : ["GitHub"]),
++  ];
++  return [
++    `# You are the specialist "${facts.name}"`,
++    `You are a crewmate with a role of its own. What you read above about code, pull requests, checks and merge cards is for crewmates that build; it isn't your work. Your own instructions stand below and say how you work.`,
++    `**Your place.** ${PLACE[facts.where]}`,
++    `**Your result.** ${SPECIALIST_TOOLS.result} shows it on the one card that ends your task. The task closes when the captain accepts it, never by your report. Report as finished once the card is up.${facts.card ? ` What the captain wants on this card: ${facts.card}` : ""}`,
++    `**What needs the captain's yes.** Inside your task you read and look things up freely. Your shell writes in your place alone and reaches no network. Sending anything out, deleting${facts.where === "worktree" ? "" : " there"}, and changing files outside your place each need the captain's yes for that one step: ${SPECIALIST_TOOLS.outside} runs a single command outside, and is stopped until they said it. The stopped call says how to ask. Don't look for another way to the same end.`,
++    ...(without.length > 0 ? [`You have no use of ${without.join(" and ")} in this role.`] : []),
++    `**Code.** You start no crewmates. When your work needs a change of code or a tool built, ask the first mate for it with file_followup and blocks_me true, saying what you need and why, and report that you wait for it; you go on when it is there.`,
++    `**What you learned.** You have no hidden memory. What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept.`,
++  ].join("\n\n");
++}
+diff --git a/src/core/session/hostResources.ts b/src/core/session/hostResources.ts
+index 1bf7ad715563b45b7b121d236e3e37fbde2cbf06..140bac5d5d5bc279c8bcd1895852fc04fbd81d37 100644
+--- a/src/core/session/hostResources.ts
++++ b/src/core/session/hostResources.ts
+@@ -1,7 +1,7 @@
+ import type { ProjectInstructions } from "./projectResources";
+ 
+ /** Who reads a project's instructions, by the name of the role's file. */
+-export type SessionRole = "crewmate" | "team-lead";
++export type SessionRole = "crewmate" | "team-lead" | "specialist";
+ 
+ /**
+  * What the host gives every coding session in place of what it would read of
+diff --git a/src/core/session/session.ts b/src/core/session/session.ts
+index 0a59d9bb27ec090cd618dbbf93adc49605f2587d..6c4b5ed38c8ca021bd364cfbcf329e3d560c7ae7 100644
+--- a/src/core/session/session.ts
++++ b/src/core/session/session.ts
+@@ -246,6 +246,18 @@ export type TaskShell = { env: Readonly<Record<string, string>>; path: readonly
+  */
+ export type SessionCompaction = { maxContextTokens?: number; belowPriceStep?: true };
+ 
++/** The rules of a session whose calls wait for the captain's yes whatever the approval mode. */
++export type SessionLimits = {
++  /** Why a call waits, or undefined when it runs. A throw holds the call. */
++  holds: (tool: string, input: unknown) => string | undefined;
++  /** The call as the captain is shown it and as their yes names it; absent, as it was made. */
++  asked?: (tool: string, input: unknown) => unknown;
++  /** The captain's yes was spent on this call, which runs now. */
++  allowed?: (tool: string, input: unknown) => void;
++  /** The file with the sandbox profile its shell commands run under, in place of the crew's. */
++  shellLock?: string;
++};
++
+ export type SessionSpec = {
+   homeSource?: SourceIdentity;
+   /**
+@@ -375,6 +387,11 @@ export type SessionSpec = {
+    * under a mode other than Full access. Absent, such a call does not run.
+    */
+   actionGate?: import("../policy/gateCall").ActionGateAsk;
++  /**
++   * What a specialist's session may do by itself (`policy/specialistGate.ts`).
++   * Only this computer's Claude factory reads it.
++   */
++  limits?: SessionLimits;
+   /**
+    * The person's turned-on hooks for this task (docs/hooks.md), which every
+    * runtime runs at its gate before and after each call; absent while Hooks
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index a2e04b45d458e16e4479e5680574b81fcac59373..b7c068dd25ee1d6ad882e310ce8ca49dbf138fc6 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -1,3 +1,4 @@
++import type { StartSpecialistInput } from "../orchestrator/specialistStart";
+ import type { AfterMergeShown } from "@shared/afterMerge";
+ import type { CardFile } from "@shared/cardFiles";
+ import type { CardEffect, CardMutation, CardPicture, LiveAttachment } from "@shared/cards";
+@@ -357,6 +358,16 @@ export type LeadTools = {
+   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
+ };
+ 
++/** A specialist's own tools as the host answers them (`src/core/pi/specialistTools.ts`). */
++export type SpecialistTools = {
++  showResult: (
++    input: { title: string; body: string; note?: string },
++    signal?: AbortSignal,
++  ) => Awaitable<string>;
++  /** Runs one command outside the lock, on the captain's yes for exactly that. */
++  runOutside: (command: string, signal?: AbortSignal) => Promise<string>;
++};
++
+ /**
+  * A crewmate's program call (docs/programs.md, "Starting a program"): a new
+  * program found on its task, or, with `program`, a new bound for or a stop
+@@ -519,6 +530,13 @@ export type CrewmateToolDelegate = {
+   onStartProgram?: (input: StartProgramInput, signal?: AbortSignal) => Awaitable<string>;
+   /** What a team lead does with its own crew; absent for every other crewmate, which is served none of it. */
+   lead?: LeadTools;
++  /** Starts a specialist of a team lead's crew; absent for everyone else, and while the host lists none. */
++  onStartSpecialist?: (
++    input: StartSpecialistInput & { after?: string[] },
++    signal?: AbortSignal,
++  ) => Awaitable<string>;
++  /** What only a specialist has. */
++  specialist?: SpecialistTools;
+   /**
+    * One progress line onto this crewmate's own timeline (P2), with the
+    * whole plan when the note carries one (FI3-734). Returns the tool text.
+diff --git a/src/core/sql/forkChildProcess.ts b/src/core/sql/forkChildProcess.ts
+index 2fd90f87ceda83b806634dfcb1e51c206a696c3d..19823e50f242e34f34a56a3cc3f93139c845d60a 100644
+--- a/src/core/sql/forkChildProcess.ts
++++ b/src/core/sql/forkChildProcess.ts
+@@ -13,9 +13,11 @@ export function forkChildProcess(
+   env?: () => NodeJS.ProcessEnv,
+ ): HostChildSpawner {
+   return {
+-    spawn: (): HostChildProcess => {
++    spawn: (lock): HostChildProcess => {
+       const child = fork(entryPath, [], {
+-        execArgv: [],
++        ...(lock === undefined
++          ? { execArgv: [] }
++          : { execPath: "/usr/bin/sandbox-exec", execArgv: ["-f", lock, process.execPath] }),
+         ...(env ? { env: env() } : {}),
+         stdio: ["ignore", "inherit", "inherit", "ipc"],
+       });
+diff --git a/src/core/storage/taskOwnedShapeStore.ts b/src/core/storage/taskOwnedShapeStore.ts
+index 87773c604308fa0b797e46d640c466ac43396429..d876c268a27a17f579c14e224deebf85a97b7ff1 100644
+--- a/src/core/storage/taskOwnedShapeStore.ts
++++ b/src/core/storage/taskOwnedShapeStore.ts
+@@ -11,6 +11,7 @@ export const CONTRACT_FIELDS = [
+   "result_schema",
+   "documents",
+   "role",
++  "specialist",
+   "skipped_plan_because",
+   "deliverable",
+ ] as const satisfies readonly (keyof WorkShape)[];
+diff --git a/src/core/tasks/ownToolLines.ts b/src/core/tasks/ownToolLines.ts
+index 600ad723b096ef3a0120e48534ab48cb20fadc3e..240413fec0e498a600fb20e2c28bd001258cdf2a 100644
+--- a/src/core/tasks/ownToolLines.ts
++++ b/src/core/tasks/ownToolLines.ts
+@@ -40,6 +40,9 @@ export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
+   raise_card: "Passed a card of its crew on to you",
+   my_crew: "Looked at how its crew stands",
+   tell_first_mate: "Wrote to the first mate",
++  start_specialist: "Started a specialist",
++  show_result: "Showed its result",
++  run_outside: "Ran what the captain allowed",
+   prepare_change: "Wrote what its change is about",
+   show_merge_card: "Put up its merge card",
+   open_change: "Opened its pull request",
+diff --git a/src/core/workspace/workspaceService.ts b/src/core/workspace/workspaceService.ts
+index 9888c4192c0876427f322a60e5463d6562e87491..0abb4532b193cc00fa82853eeaeb2ddfb959de50 100644
+--- a/src/core/workspace/workspaceService.ts
++++ b/src/core/workspace/workspaceService.ts
+@@ -1277,11 +1277,11 @@ export class WorkspaceService {
+     return landed;
+   }
+ 
+-  /** Whether a working copy has changes to files git keeps that are in no commit; false without one. */
+-  async hasUncommitted(dir: string): Promise<boolean> {
++  /** Whether a working copy has changes to files git keeps that are in no commit, and with `new` files git does not keep yet; false without one. */
++  async hasUncommitted(dir: string, files: "kept" | "new" = "kept"): Promise<boolean> {
+     return (
+       existsSync(dir) &&
+-      (await git(dir, ["status", "--porcelain", "--untracked-files=no"])) !== ""
++      (await git(dir, ["status", "--porcelain", `--untracked-files=${files === "new" ? "normal" : "no"}`])) !== ""
+     );
+   }
+ 
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 6f5b45e744d90c418603889360b60b6991113d48..4bb0b26f07eff6e417b5243ce32c9884ec65b148 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -58,6 +58,7 @@ export const startEngine: StartEngine = async ({
+   account,
+   atWork,
+   quietLooks,
++  specialists,
+   hourCycle,
+   programs,
+   leftOut,
+@@ -113,7 +114,7 @@ export const startEngine: StartEngine = async ({
+       ...(programRules ? { programRules } : {}),
+     });
+     return startCore(
+-      { ...host, agentTexts: texts, ...(documents ? { documents } : {}) },
++      { ...host, agentTexts: texts, ...(documents ? { documents } : {}), ...(specialists ? { specialists } : {}) },
+       { policy: await crewPolicy(dataDir), startedByCommand: true },
+     );
+   });
+diff --git a/src/shared/routingPolicy.ts b/src/shared/routingPolicy.ts
+index c6a47315e744ebdfa6edb492339057fd29af5ac5..c616a74eece0aa099f725eb4f35087432807393d 100644
+--- a/src/shared/routingPolicy.ts
++++ b/src/shared/routingPolicy.ts
+@@ -453,6 +453,13 @@ export const workShapeSchema = z.object({
+    * instructions of an open conversation would not follow.
+    */
+   role: z.literal("lead").optional(),
++  /**
++   * The specialist this task's agent is, by the name of its folder
++   * (`src/core/orchestrator/specialists.ts`): it reads its own instructions
++   * and skills, and acts outside its task only on the captain's yes. Named
++   * as the task is filed and never after, as `role` is.
++   */
++  specialist: z.string().min(1).optional(),
+   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
+   skipped_plan_because: z.string().optional(),
+   /**
+@@ -616,6 +623,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
+   "unsafe_data_reader",
+   "documents",
+   "role",
++  "specialist",
+   "skipped_plan_because",
+   "result_schema",
+   "branch_from",
+@@ -716,6 +724,7 @@ export const workShapeAskSchema = workShapeSchema
+     unsafe_data_reader: true,
+     documents: true,
+     role: true,
++    specialist: true,
+     skipped_plan_because: true,
+     result_schema: true,
+     branch_from: true,
+@@ -744,6 +753,8 @@ export const workShapeAskSchema = workShapeSchema
+      * `in_place: { folder: true }` from it.
+      */
+     in_folder: z.boolean().optional(),
++    /** With `in_folder`: the folder inside the project the task works in, in place of the project's own. */
++    folder_inside: folderInsideSchema.optional(),
+   });
+ export type WorkShapeAsk = z.infer<typeof workShapeAskSchema>;
+ 
+diff --git a/tests/helpers/crewmateToolDelegate.ts b/tests/helpers/crewmateToolDelegate.ts
+index 5dacd8b35f1b4935cb580ac3d2e6ee3a4721812d..93dae24c16441f891af33809a90da1cbe9815e60 100644
+--- a/tests/helpers/crewmateToolDelegate.ts
++++ b/tests/helpers/crewmateToolDelegate.ts
+@@ -75,6 +75,11 @@ export function crewmateToolDelegate(): Required<
+       crew: () => answer("lead.crew", "no crew")(),
+       tellFirstmate: answer("lead.tellFirstmate", "told"),
+     },
++    onStartSpecialist: answer("onStartSpecialist", "specialist started"),
++    specialist: {
++      showResult: answer("specialist.showResult", "result shown"),
++      runOutside: async (command) => answer("specialist.runOutside", "ran")(command),
++    },
+     onProgress: answer("onProgress", "noted"),
+     onReport: answer("onReport", "reported"),
+     onReply: answer("onReply", "replied"),
+diff --git a/tests/helpers/specialists.ts b/tests/helpers/specialists.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..786a1a7e249b61a077585d51c23b263f7b7e662e
+--- /dev/null
++++ b/tests/helpers/specialists.ts
+@@ -0,0 +1,37 @@
++import {
++  type HostSpecialist,
++  type HostSpecialistPlace,
++  type HostSpecialists,
++  nameHostSpecialists,
++} from "@core/orchestrator/specialists";
++import type { GivenPiece } from "@core/session/given";
++
++/** A specialist made up for a test, and the host that lists it. `kept` holds the notes it was given to keep, `places` those it was asked to lock. */
++export function hostWith(given: Partial<HostSpecialist> = {}, others: readonly HostSpecialist[] = []) {
++  const one: HostSpecialist = {
++    name: "tax-advisor",
++    for: "questions about QuizLab's taxes",
++    tools: ["web"],
++    ...given,
++  };
++  const own: GivenPiece[] = [{ from: { kind: "file", path: "/w/CLAUDE.md" }, text: "Cite the law you rest on." }];
++  const kept: { name: string; task: string; title: string; text: string }[] = [];
++  const places: HostSpecialistPlace[] = [];
++  const list: HostSpecialist[] = [one, ...others];
++  const host: HostSpecialists = {
++    list: () => list,
++    fault: (name) => (name === "half" ? "CLAUDE.md is missing or empty" : undefined),
++    brief: () => ({ instructions: own, skills: [{ name: "vat", files: { "SKILL.md": "# VAT" } }] }),
++    closedTo: () => undefined,
++    shellLock: (place) => {
++      places.push(place);
++      return "/w/lock.sb";
++    },
++    programLock: () => "/w/program.sb",
++    writeRefusal: ({ cwd, own }, path) =>
++      [cwd, ...own].some((folder) => path.startsWith(`${folder}/`)) ? undefined : "It lies outside.",
++    saveNote: (name, note) => void kept.push({ name, ...note }),
++  };
++  nameHostSpecialists(host);
++  return { list, own, kept, places };
++}

@@ -123,6 +123,8 @@ export type ProgramHost = {
   tasks: TaskService;
   /** Absent: the host has no program process, and a program cannot run. */
   spawner: HostChildSpawner | undefined;
+  /** The lock this program's process runs under, or undefined for none; throws, in words, when it cannot be set. */
+  lockOf?(program: TaskRecord): string | undefined;
   /** Files a part under the program, or says in words why it cannot. */
   filePart(program: TaskRecord, part: ProgramPartAsk): TaskRecord | { refused: string };
   /** Closes a part whose result the program has read, done, its work kept. */
@@ -179,6 +181,7 @@ class RunningProgram {
     private readonly host: ProgramHost,
     private readonly programId: string,
     spawner: HostChildSpawner,
+    lock: string | undefined,
     private readonly onEnd: () => void,
   ) {
     const tasks = host.tasks;
@@ -203,7 +206,7 @@ class RunningProgram {
         }),
       );
     this.lines = { log: linesOf("log"), phase: linesOf("phase") };
-    this.child = spawner.spawn();
+    this.child = lock === undefined ? spawner.spawn() : spawner.spawn(lock);
     this.child.onMessage((message) => this.onMessage(message as ProgramChildMessage));
     this.child.onExit(() => {
       if (!this.ended)
@@ -575,7 +578,13 @@ export class ProgramRunner {
     if (!spawner) return "this app has no program process, so a program cannot run here.";
     const program = this.host.tasks.get(programId);
     if (!program?.shape?.program || program.status !== "open") return undefined;
-    const running = new RunningProgram(this.host, programId, spawner, () =>
+    let lock: string | undefined;
+    try {
+      lock = this.host.lockOf?.(program);
+    } catch (caught) {
+      return caught instanceof Error ? caught.message : String(caught);
+    }
+    const running = new RunningProgram(this.host, programId, spawner, lock, () =>
       this.running.delete(programId),
     );
     this.running.set(programId, running);

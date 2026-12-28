@@ -31,10 +31,10 @@ index 98bf381949f9290aae7bbd4e2a4f541bb1c1b5ae..32d35d4b621365afe1f19a4a0f0a92ec
  
    premiumCanServe(): boolean {
 diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
-index 777b50ee1bc9ea7e4ad0cf12141880693b7da959..92b56b16a1ac5e57775f116ca6e227555a69b884 100644
+index 08253242886ee9f45cdeb5d37f17c3b3222935af..6806379eab4b4ef8611a0f4533ee0090d3cb6dd3 100644
 --- a/src/core/orchestrator/crewSupervisor.ts
 +++ b/src/core/orchestrator/crewSupervisor.ts
-@@ -668,7 +668,7 @@ export class CrewSupervisor {
+@@ -679,7 +679,7 @@ export class CrewSupervisor {
        isPersonalTask: (taskId) => this.facts.isPersonalTask(taskId),
        deliverableOf,
        taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
@@ -43,7 +43,7 @@ index 777b50ee1bc9ea7e4ad0cf12141880693b7da959..92b56b16a1ac5e57775f116ca6e22755
        mergeDecision: (record, review, head) =>
          merges?.current(record, review, head),
        ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
-@@ -771,7 +771,7 @@ export class CrewSupervisor {
+@@ -782,7 +782,7 @@ export class CrewSupervisor {
        settling: this.settling,
        cardPlace: (taskId) => this.placement.cardPlace(taskId),
        taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
@@ -85,6 +85,18 @@ index a51a73deaaac8fe08089e459faff94e3f7e15aa3..2cd0409d3910c864033053e888e65a46
      });
    }
  
+diff --git a/src/core/orchestrator/externalMerge.test.ts b/src/core/orchestrator/externalMerge.test.ts
+index 722ec47d7e048f4bfbec21a79e7d83d51deca7b6..6b8e3cbb33e9fc34c8345a0511af700363b0a4b7 100644
+--- a/src/core/orchestrator/externalMerge.test.ts
++++ b/src/core/orchestrator/externalMerge.test.ts
+@@ -108,6 +108,7 @@ function fixture() {
+     drawsMergedLine: () => false,
+     hostCards: { withdrawHostCard: vi.fn() },
+     values: () => [],
++    get: () => undefined,
+     stored: () => undefined,
+     shownAt: () => 0,
+     scheduleBroadcast: vi.fn(),
 diff --git a/src/core/orchestrator/hostMerges.ts b/src/core/orchestrator/hostMerges.ts
 index 266f48aedf9240ad502e2e50a0386fc1f78ad0be..c3b9d9cad25fb305099878dcbc18b9654f715bd9 100644
 --- a/src/core/orchestrator/hostMerges.ts

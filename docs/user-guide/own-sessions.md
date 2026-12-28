@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/own-sessions.md
 audience: users
-holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, limits, what the crew reads, runbooks, and keeping the Mac awake
+holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, limits, programs, what the crew reads, runbooks, and keeping the Mac awake
 kind: reference
 ---
 
@@ -68,9 +68,21 @@ Three limits in the settings hold for all groups:
 - **Cost of a crewmate's task.** $50 until you change it. When a task has cost that much, its review included, it stops at a safe point and a card asks
   you whether it goes on. Choose an amount from the list, **No limit**, or **Own amount** for one you type in dollars, such as 75 or 12.50. What is no
   amount above 0 is not saved, and the old limit still holds. A new limit counts for tasks under way too, and one that waits goes on when it is under
-  the new limit. Costs are estimates at the models' list prices, not your bill.
+  the new limit. Costs are estimates at the models' list prices, not your bill. The limit holds for crewmates in Pomade's terminals too: there the
+  Agents app tells the cost after each turn, so a task may pass it by a turn.
 - **Sum up a long conversation.** An agent that has gone on for long writes a summary and goes on from it. Sooner costs less, later forgets less. A
   change holds for an agent from the next time its Claude Code starts. A model whose own limit is lower sums up there.
+
+## Programs
+
+A crewmate may start a program: a script that gives the same kind of work to several agents at once, such as checking six pages, and puts the results
+together. You can ask for one, or leave the choice to the crewmate.
+
+- **Up to 8 parts** start by themselves. That counts all programs of one task. For more, a card names the number and what for, and nothing starts before
+  you press its button. To never be asked, write `"programsWithoutAsking": true` into `Apps/pomade-crew/settings.json`.
+- **Cost:** the parts count in the limit of the task that started them.
+- **Pause, Stop and Continue** on the crewmate cover its program. After Pomade was closed, only unfinished parts run again.
+- A project without git runs no programs.
 
 ## Your general instructions
 
@@ -78,10 +90,13 @@ Three limits in the settings hold for all groups:
 
 - **On:** the crew works by the `CLAUDE.md` of your workspace with all it imports, and by any `CLAUDE.md` in a folder above the project.
 - **Off:** those are left out. The crew still reads its own file `Agents/Crew-agent/CLAUDE.md` with its imports, the group's document, your standing
-  directions and its runbooks. A crewmate also reads its project's `CLAUDE.md`.
+  directions and its runbooks. A crewmate also reads its project's `CLAUDE.md`, or the project's file for crewmates.
 
 A change holds for crewmates that start after it. A first mate is told at its next turn, but the old text leaves its conversation only when that is
 summed up, or with [Start fresh](first-mate.md#one-long-conversation-and-starting-fresh).
+
+**A project's file for crewmates:** write `.crew/roles/crewmate.md` in a project, and crewmates there read it in place of the project's `CLAUDE.md`. A
+line such as `@CLAUDE.md` or `@docs/testing.md` brings another file in. While the file is empty, they read `CLAUDE.md`.
 
 To give the crew only some of your rules, turn the switch off, attach the file with them in the first mate's session, and ask it to make standing directions from it.
 

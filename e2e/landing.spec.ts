@@ -66,6 +66,20 @@ test("what the Owner writes with Merge reaches the agent that started the crewma
   expect(text).toMatch(/The captain said with it: Show it to the bakers first\.$/);
 });
 
+test("what the Owner picks in the card's body reaches that agent with Merge alone", async ({ crew, at }) => {
+  await at.commit("form.txt", "words beside the field\n", "Say what is wrong");
+  const question = '<fieldset data-inf-options-only><legend>Who sees it first?</legend><label><input type="radio" name="first" value="bakers" data-inf-recommended required> The bakers</label><label><input type="radio" name="first" value="all" required> Everyone</label></fieldset>';
+  const id = await at.show();
+  await crew.rewrite(id, (saved) => ({ ...saved, card: { ...saved.card, body: `${saved.card.body}${question}` } }));
+  at.rest();
+  const card = await openCard(crew);
+  await crew.tab().frameLocator("iframe").getByRole("radio", { name: "The bakers" }).check();
+  await button(card, "Merge the branch").click();
+  await expectLanded(crew, at, "Say what is wrong");
+  await expect.poll(() => crew.fake.sentAgentTexts.map(({ tabId }) => tabId)).toEqual([AGENT.tabId]);
+  expect(crew.fake.sentAgentTexts[0]?.text).toMatch(/The captain said with it: Their answers to the card's questions:\n- first: "The bakers" \(bakers\), as proposed$/);
+});
+
 test("a commit after the card is not merged: the card says it is behind, and Merge is back once it is shown again", async ({ crew, at }) => {
   await at.commit("form.txt", "words beside the field\n", "Say what is wrong");
   const id = await at.show();

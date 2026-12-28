@@ -118,6 +118,19 @@ export function anythingElseOf(answers: readonly CardAnswer[] | undefined): stri
   return answers?.find((answer) => answer.name === ANYTHING_ELSE_ANSWER)?.written;
 }
 
+/**
+ * Whether the captain answered any question of the body: picked an option,
+ * the proposed one too, or changed what stood there. A question left open or
+ * skipped, and a text left as the card filled it, are no answer.
+ */
+export function answeredAny(answers: readonly CardAnswer[] | undefined): boolean {
+  return (
+    answers?.some(
+      ({ skipped, changed, labels }) => !skipped && (changed || labels?.some(Boolean) === true),
+    ) ?? false
+  );
+}
+
 /** The answers' JSON size, which a footer click may not take past CARD_ANSWERS_MAX_BYTES. */
 export function cardAnswersBytes(answers: readonly CardAnswer[]): number {
   return new TextEncoder().encode(JSON.stringify(answers)).byteLength;

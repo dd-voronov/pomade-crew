@@ -369,8 +369,11 @@ a time, whichever of its cards is pressed.
   crewmate, its first mate: the crewmate is ended. The text (`closedWithWordsText`, `src/tasks/landingTexts.ts`) is
   Infinitary's news of a settled card. It says which button was pressed on which card, what became of it (the commit,
   the pull request by its number, a branch that stays) and that the reader decides whether the words need anything
-  done. With no words a Merge or a Done sends nothing. A Merge after which the task goes on gives them to the
-  crewmate.
+  done. A Merge after which the task goes on gives them to the crewmate. The Owner's answers to the questions in the
+  card's body are words too (`saidWithPress`, `src/cards/commentText.ts`), and go alone when nothing is written: all of
+  them once one is answered, up to 4000 characters, the longest left out first. An answer is an option picked, the
+  recommended one too, or anything changed; a question skipped or left open is none. With no words and no answer a Merge
+  or a Done sends nothing.
 - **Told once:** a text about a press is kept under the card's id and revision (`once` of `KeptTexts.deliver`), so a
   step that is done again after a stop sends no second one.
 - **A task that closes** takes back its other open cards, wakes the crewmates whose tasks wait on it, and raises
@@ -620,7 +623,7 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
   over an Agents app the test scripts, `.crew/` with real git, the
   brief, the session a crewmate is in, each refusal of a crewmate's calls, the sorting of a report,
   a crewmate's turns on a clock the test sets, a landing stopped before and after every step and every call
-  of git and GitHub, the words with a press, a test a method of the API.
+  of git and GitHub, the words and answers with a press, a test a method of the API.
 - Unit: a task's times over made-up histories, lines out of order and clocks set back among them; the states written on a
   clock the test sets, with Crew killed, the Mac asleep and a card open over the gap.
 - Unit: every hold with the parts of the backend over the kit's fake host: what it keeps from the crewmate and from the
@@ -628,7 +631,7 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - Unit, on real git: what a copy is, taking copies out and putting them back, and the two steps around the card.
 - Unit, on real git with the stand-in for `gh`: the GitHub layer and what a card, a press and a drop do with it.
 - `e2e/landing.spec.ts`: a merge card in Crew's real tab, pressed over the same parts, also with the backend
-  killed during a landing; the words with Merge; files left out and put back.
+  killed during a landing; the words with Merge, and the answers alone; files left out and put back.
 - `e2e/pull-requests.spec.ts`: a merge card in a `direct-pr` project over a stand-in for `gh` and a repository on the
   disk as GitHub's (`e2e/support/gh.mjs`): waiting for checks, a check that failed, Discard, the maintainer's note,
   private files, and the backend killed after the merge.

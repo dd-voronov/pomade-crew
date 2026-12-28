@@ -528,6 +528,9 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   agent the page alone and refuses any other place (patch `H97`). A press of a button that leads to one of `opens`, on an older card or
   one of the engine's own, carries nothing out and ends nothing: whoever answers the card reads the button's label as the Owner's
   reply, or the first mate where nobody does, and the card and its task stay open. `cards.answer` says so with `asWords`.
+- What the Owner picked in a card's body reaches the first mate also when the press ends the work and nothing is written: with a
+  Merge at once, with a note's Done as a reply under it, with a Discard in the turn its news wakes (patch
+  `H98-answers-with-a-closing-press`). A press with nothing picked wakes nobody for a Merge or a Done.
 - `browsers` are the crewmates' web pages, which are Pomade's (`host.browsers`). The engine has the command, its rules, the cards and
   the wakes; each step of a crewmate's crosses whole (patch `H48`). `src/backend/engine/browsers.ts` names a page by group and
   task (`src/engine/browserKeys.ts`), keeps a copy of what is open and turns Pomade's words into the engine's. A wake stays with Pomade until

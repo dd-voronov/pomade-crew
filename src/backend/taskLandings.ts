@@ -194,7 +194,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     if (!at) throw new Error(`the task ${task.key} has no branch`);
     return { ...at, task, offer: offerIn(task, landing) };
   };
-  /** What the Owner said with the press. */
+  /** What the Owner said with the press, their answers to the card's questions too. */
   const wordsOf = ({ place }: Landing): string | undefined => {
     if (!place) return undefined;
     const read = store.files.read(place);
@@ -203,7 +203,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
     const answered = read.status === "ok" && read.saved.state === "answered" ? read.saved.answered : last;
     // `cards.answer` writes the notes that came with an answer at the answer's own time.
     const notes = thread.flatMap((entry) => (entry.kind === "message" && entry.message.who === "captain" && entry.message.at === answered?.at ? [entry.message.text] : [])).at(-1);
-    return saidWithPress(place.cardId, answered?.words, notes);
+    return saidWithPress(place.cardId, { words: answered?.words, answers: answered?.answers, notes });
   };
 
   const uncommitted = async ({ worktree, repo, branch }: BranchPlace): Promise<Hindrance | undefined> => {
@@ -250,7 +250,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
 
   /**
    * What the agent that started the crewmate is told of a press that closed the task. As in Infinitary, a merge or a
-   * read answer is nothing it has to act on, so it hears of one only with the Owner's words; of a drop always.
+   * read answer is nothing it has to act on, so it hears of one only with the Owner's words or answers; of a drop always.
    */
   const startersNews = (landing: Landing, task: TaskRecord): string | undefined => {
     const { kind, place, commit = null, open, kept } = landing;

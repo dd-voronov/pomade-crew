@@ -1,10 +1,13 @@
 // The text Crew sends into the session of the agent that wrote a card when the Owner writes under it, and what an
 // answer's text has more when notes on parts of the card came with it. Crew's own words.
 
+import type { CardAnswer } from "pomade-kit/cards";
 import { AGENT_PROMPT_MAX } from "pomade-kit/protocol";
 
 import { CAPTAIN_WORDS_HEAD } from "../process/ported/core/orchestrator/captainWakes.ts";
+import { cardAnswerLines } from "../process/ported/shared/cardAnswerLines.ts";
 import { cutText } from "../process/ported/shared/textCut.ts";
+import { leftOutWords } from "./answerText.ts";
 import { CARD_COMMAND } from "./cardCall.ts";
 import { type CardNote, notesText } from "./notes.ts";
 
@@ -63,12 +66,37 @@ export function withNotes(cardId: string, notes: readonly CardNote[], answer: (m
   return `${text}\n${fitted(cardId, lead, "", notes, AGENT_PROMPT_MAX - text.length - 1)}`;
 }
 
-/** The most of the notes that goes where an answer's words are told on: to the agent that started a crewmate. */
+/** The most of the answers, and of the notes, that goes where a press is told on: to the agent that started a crewmate. */
 const TOLD_ON_MAX = 4000;
 
-/** What the Owner said with a press: the answer's words, and the line of the thread its notes are in. */
-export function saidWithPress(cardId: string, words: string | undefined, notes: string | undefined): string | undefined {
-  if (notes === undefined) return words;
-  const kept = notes.length <= TOLD_ON_MAX ? notes : `${cutText(notes, TOLD_ON_MAX)}…\n${cutWords(cardId)}`;
-  return [...(words === undefined ? [] : [words]), `Their notes on parts of the card. ${QUOTED_LINES}`, kept].join("\n");
+/**
+ * Whether the Owner answered any question of the body: picked an option, the proposed one too, or changed what stood
+ * there. A question left open or skipped, and a text left as the card filled it, are no answer.
+ */
+const isAnswered = (answers: readonly CardAnswer[]): boolean => answers.some(({ skipped, changed, labels }) => skipped !== true && (changed || labels?.some((label) => label !== "") === true));
+
+/** Each answer in a line; past the bound the longest give way first, each whole, and a line says so. */
+function toldAnswers(cardId: string, answers: readonly CardAnswer[]): string[] {
+  const lines = cardAnswerLines(answers);
+  let length = lines.join("\n").length;
+  const leftOut = new Set<string>();
+  for (const line of [...lines].sort((a, b) => b.length - a.length)) {
+    if (length <= TOLD_ON_MAX) break;
+    leftOut.add(line);
+    length -= line.length + 1;
+  }
+  return [...lines.filter((line) => !leftOut.has(line)), ...(leftOut.size > 0 ? [leftOutWords(cardId, { answers: leftOut.size, wordsCut: false })] : [])];
+}
+
+/**
+ * What the Owner said with a press: the answer's words, their answers to the body's questions, and the line of the
+ * thread its notes are in. Undefined when they said nothing: a body gives its questions' defaults as answers too.
+ */
+export function saidWithPress(cardId: string, { words = "", answers = [], notes }: { words?: string | undefined; answers?: readonly CardAnswer[] | undefined; notes?: string | undefined }): string | undefined {
+  if (words === "" && notes === undefined && !isAnswered(answers)) return undefined;
+  return [
+    ...(words === "" ? [] : [words]),
+    ...(answers.length === 0 ? [] : ["Their answers to the card's questions:", ...toldAnswers(cardId, answers)]),
+    ...(notes === undefined ? [] : [`Their notes on parts of the card. ${QUOTED_LINES}`, notes.length <= TOLD_ON_MAX ? notes : `${cutText(notes, TOLD_ON_MAX)}…\n${cutWords(cardId)}`]),
+  ].join("\n");
 }

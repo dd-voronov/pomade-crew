@@ -4,6 +4,7 @@ import { replyWithSettings } from "@shared/cardAnswerLines";
 import { type CardNote, noteTexts } from "@shared/cardNotes";
 import {
   ANYTHING_ELSE_ANSWER,
+  answeredAny,
   anythingElseOf,
   CARD_ANSWERS_MAX_BYTES,
   CARD_ANSWERS_TOO_LONG,
@@ -1147,6 +1148,10 @@ export class CardActions {
         ? card.taskId
         : undefined;
     const written = anythingElseOf(answers) !== undefined;
+    // A merge that went through wakes nobody, and the first mate's next turn
+    // lists the choice only for a few hours: what the captain answered in the
+    // card's body goes to it at once. A discard's own news has it.
+    const said = written || (merge !== undefined && answeredAny(answers));
     const wordsHeardElsewhere =
       (effect?.kind === "open" &&
         effect.target === "browser" &&
@@ -1161,13 +1166,13 @@ export class CardActions {
         captains);
     const tellFirstmate = () => {
       if (closedAnswer) return;
-      if (asker && captains && (kept || written))
+      if (asker && captains && (kept || said))
         this.steerChoice(asker, card, hand, choice, undefined, kept, true);
       else if (wordsHeardElsewhere) {
         if (!kept) return;
         const { answers: _heard, ...carried } = choice;
         this.carriedOut(card, carried, decisionTaskId);
-      } else if (kept || written) this.carriedOut(card, choice, decisionTaskId);
+      } else if (kept || said) this.carriedOut(card, choice, decisionTaskId);
     };
     // Review carefully (INF-562): the captain's care lands on the record
     // first, so its notice waits on the crewmate's lane ahead of the choice
@@ -1780,23 +1785,26 @@ export class CardActions {
    * closed the note, as they ride any other button (INF-924): the first mate
    * takes them when Done closed the note's task. They are read off the
    * press's value as the `anything_else` answer, before the press, so a value
-   * that does not parse refuses the press rather than drop them.
+   * that does not parse refuses the press rather than drop them. The answers
+   * to the body's own questions go with them, and alone once one is answered.
    */
   notePress(value: unknown): NotePress | undefined {
-    const { answers, carried } = chromeValue(value);
-    const words = anythingElseOf(answers);
-    return words !== undefined || carried ? { words: words ?? "", carried } : undefined;
+    const { answers: given, carried } = chromeValue(value);
+    const words = anythingElseOf(given);
+    if (words === undefined && !carried && !answeredAny(given)) return undefined;
+    const answers = given?.filter(({ name }) => name !== ANYTHING_ELSE_ANSWER);
+    return { words: words ?? "", carried, ...(answers?.length ? { answers } : {}) };
   }
 
   /** An ended card's Close: what its field held goes as the reply it already sends. */
   replyWithEndedClose(cardId: string, press: NotePress): void {
-    const { words, carried } = press;
+    const { words, carried, answers } = press;
     this.replyToCard(
       cardId,
       words,
       carried?.images,
       undefined,
-      undefined,
+      answers,
       carried?.files,
       carried?.notes,
       undefined,
@@ -1839,13 +1847,13 @@ export class CardActions {
 
   /** What a note's press carried, sent after that press closed the note. */
   replyWithNotePress(card: Card, press: NotePress, closesTask: boolean): void {
-    const { words, carried } = press;
+    const { words, carried, answers } = press;
     this.replyToCard(
       card.id,
       words,
       carried?.images,
       undefined,
-      undefined,
+      answers,
       carried?.files,
       carried?.notes,
       { card, closesTask },

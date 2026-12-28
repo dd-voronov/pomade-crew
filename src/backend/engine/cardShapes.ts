@@ -261,7 +261,8 @@ export function closedShown(of: Of, closed: EngineClosedCard, { card, past }: { 
   return { ...shown(of, seen, revision, endOf(past, card, revision, closed.pageReturned), closedNews(card, closed, of.group.id, of.waiting)), ...(closed.unheard ? { unheard: true } : {}) };
 }
 
-export const linesOf = (messages: readonly EngineMessage[]): CardLine[] => messages.map(({ id, who, text, at }) => ({ number: id, who, text, at }));
+/** A line with no text is one the Owner's answers to a note's questions went in: nothing was written. */
+export const linesOf = (messages: readonly EngineMessage[]): CardLine[] => messages.flatMap(({ id, who, text, at }) => (text === "" ? [] : [{ number: id, who, text, at }]));
 
 /** The one picture address a body of the engine's has: `<scheme>://images/<task>-<32 hex>.<ending>`. */
 const PICTURE = /^[a-z][a-z\d-]*:\/\/images\/(([\w-]{1,64})-[\da-f]{32}\.(?:png|jpg|webp))$/;

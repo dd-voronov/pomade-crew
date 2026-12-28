@@ -91,8 +91,8 @@ compares that branch with the one on GitHub:
 - A crewmate starts, changes and closes no tasks: it reports on its own and notes what it found for later.
 - Crew tells the agent that started it what that agent has to know, such as that the crewmate
   asks it to act, has stopped or has gone quiet. A card that asks you something is yours to answer.
-- What you write in **Anything to add?** when your press on the card ends the work goes to that agent too: the
-  crewmate is gone by then, so the agent decides whether your words need anything done.
+- What you pick in the card or write in **Anything to add?** when your press on the card ends the work goes to that agent too: the
+  crewmate is gone by then, so the agent decides whether it needs anything done.
 - In Pomade's terminals, a crewmate whose session is opened again runs in its agent's normal mode, so it may ask you for permission in its
   terminal.
 

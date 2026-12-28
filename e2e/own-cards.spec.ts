@@ -69,6 +69,22 @@ test("an answer reaches the engine once and leaves the list", async ({ page }) =
   );
 });
 
+test("what the Owner picks in a note goes to the engine with its button", async ({ page }) => {
+  const note = { ...PLAN, id: FEE.id, taskId: String(FEE.taskId), author: "crewmate" as const, body: '<p>Three tasks.</p><fieldset><legend>Which first?</legend><label><input type="radio" name="first" value="fee"> The fee</label><label><input type="radio" name="first" value="quiz"> The quiz</label></fieldset>' };
+  await withOwnCrew(
+    page,
+    async ({ engine, panel, tab }) => {
+      await panel.getByText(String(PLAN.title)).click();
+      await tab.frameLocator("article iframe").getByRole("radio", { name: "The fee" }).check();
+      await tab.getByRole("button", { name: "Got it" }).click();
+      await expect.poll(() => engine.asked.filter(([request]) => request === "inf:cards:note-done").map(([, id, , value]) => [id, value])).toEqual([[FEE.id, { answers: [{ name: "first", values: ["fee"], labels: ["The fee"], changed: true }] }]]);
+    },
+    (engine) => {
+      engine.open = [note];
+    },
+  );
+});
+
 test("a button that opens nothing in Crew sends its answer, says so, and the card stays", async ({ page }) => {
   await withOwnCrew(
     page,

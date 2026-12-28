@@ -113,6 +113,12 @@ describe("one card", () => {
     expect(await call<PictureAnswer>(CARD_METHODS.picture, { cardId: FEE.id, src: "app-frame://images/other-0123456789abcdef0123456789abcdef.png" })).toEqual({ status: "missing" });
   });
 
+  it("has no empty line in its thread for answers that went with no words", async () => {
+    shop.open = [FEE];
+    shop.threads[FEE.id] = [...SAID, { cardId: FEE.id, id: 43, who: "captain", text: "", at: AT + 40_000 }];
+    expect((await read(FEE.id)).thread.map(({ number }) => number)).toEqual([41, 42]);
+  });
+
   it("names Crew on a card of Crew's own, and the first mate on its", async () => {
     shop.open = [STUCK, PLAN];
     expect(await read(STUCK.id)).toMatchObject({ saved: { card: { meta: "Crew · SHOP-9" } }, own: { byCrew: true, lane: { lane: "9f2c1a7b" } } });

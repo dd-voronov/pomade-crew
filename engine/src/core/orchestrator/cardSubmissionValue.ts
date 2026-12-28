@@ -50,8 +50,8 @@ export function chromeValue(value: unknown): { answers?: CardAnswer[]; carried?:
   };
 }
 
-/** What a note's own press carried: the field's words, and what else waited in it. */
-export type NotePress = { words: string; carried?: ChoiceCarried };
+/** What a note's own press carried: the field's words, what else waited in it, and the body's answers. */
+export type NotePress = { words: string; carried?: ChoiceCarried; answers?: CardAnswer[] };
 
 /**
  * What a choice carried: the record keeps the notes, the files as

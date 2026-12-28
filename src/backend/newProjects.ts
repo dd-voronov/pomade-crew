@@ -174,7 +174,7 @@ export function newProjects({ state, workspace, store, git, who, tabs, groups, h
     const { answered } = read.saved;
     // `cards.answer` writes the notes that came with an answer at the answer's own time.
     const notes = store.files.thread(place).flatMap((entry) => (entry.kind === "message" && entry.message.who === "captain" && entry.message.at === answered.at ? [entry.message.text] : [])).at(-1);
-    return [answerText(read.saved, answered, ANSWER_MAX), ...(notes === undefined ? [] : [saidWithPress(each.cardId, undefined, notes)])].join("\n");
+    return [answerText(read.saved, answered, ANSWER_MAX), ...(notes === undefined ? [] : [saidWithPress(each.cardId, { notes })])].join("\n");
   };
 
   /** The project the press asks for, as it is in the group now. */

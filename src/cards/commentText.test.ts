@@ -45,9 +45,44 @@ describe("notes with an answer", () => {
   });
 
   it("are told on beside the answer's words, bounded", () => {
-    expect(saidWithPress(id, "Yes.", undefined)).toBe("Yes.");
-    expect(saidWithPress(id, undefined, undefined)).toBeUndefined();
-    expect(saidWithPress(id, "Yes.", "> [1] text\nMore.")).toMatch(/^Yes\.\nTheir notes on parts of the card\. .*\n> \[1\] text\nMore\.$/);
-    expect(saidWithPress(id, undefined, "x".repeat(50_000))?.length).toBeLessThan(5000);
+    expect(saidWithPress(id, { words: "Yes." })).toBe("Yes.");
+    expect(saidWithPress(id, {})).toBeUndefined();
+    expect(saidWithPress(id, { words: "Yes.", notes: "> [1] text\nMore." })).toMatch(/^Yes\.\nTheir notes on parts of the card\. .*\n> \[1\] text\nMore\.$/);
+    expect(saidWithPress(id, { notes: "x".repeat(50_000) })?.length).toBeLessThan(5000);
+  });
+});
+
+describe("answers to the body's questions, told on", () => {
+  const loaf = { name: "loaf", values: ["rye"], labels: ["Rye"], changed: false };
+  const skipped = { name: "size", values: ["small"], labels: ["Small"], changed: false, skipped: true as const };
+
+  it("are whole once one is answered, a picked proposal too, between the words and the notes", () => {
+    const lines = 'Their answers to the card\'s questions:\n- loaf: "Rye" (rye), as proposed\n- size: skipped, default "Small" (small), as proposed';
+    expect(saidWithPress(id, { answers: [loaf, skipped] })).toBe(lines);
+    const all = saidWithPress(id, { words: "Yes.", answers: [loaf, skipped], notes: "> [1] text" });
+    expect(all?.startsWith(`Yes.\n${lines}\nTheir notes on parts of the card.`)).toBe(true);
+  });
+
+  it.each([
+    ["a skipped question", skipped],
+    ["an open one", { name: "size", values: [], changed: false }],
+    ["a text as the card filled it", { name: "name", values: ["Shelf"], changed: false }],
+  ])("are none with %s alone", (_what, answer) => {
+    expect(saidWithPress(id, { answers: [answer] })).toBeUndefined();
+  });
+
+  it.each([
+    ["words of the Owner's own", { name: "size", values: [], changed: true, written: "Huge" }],
+    ["ticks taken away", { name: "size", values: [], changed: true }],
+  ])("are some with %s", (_what, answer) => {
+    expect(saidWithPress(id, { answers: [answer] })).toContain("- size: ");
+  });
+
+  it("are bounded: the longest are left out, and the text says so", () => {
+    const long = ["a", "b"].map((name) => ({ name, values: ["x".repeat(3000)], changed: true }));
+    const text = saidWithPress(id, { answers: [...long, loaf] }) ?? "";
+    expect(text.length).toBeLessThan(5000);
+    expect(text).toContain("- loaf: ");
+    expect(text).toContain("1 of the captain's answers to the card's questions is left out");
   });
 });

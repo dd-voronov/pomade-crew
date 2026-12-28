@@ -265,8 +265,8 @@ time.
   words and the answers; `CardPage` sends them with the revision on the screen. While the call runs no button
   takes a press. A refusal gives its `reason` as a line under the head, and the card is read again.
 - **On a crewmate's card** Merge, Discard and a task's Done are Crew's to carry out ([tasks](tasks.md),
-  "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. The words that
-  came with it are on the card and in the task's history. They also go to the agent that started the crewmate, or,
+  "Landing"): the press is not sent to the crewmate, and the card's lines say what became of it. The words and
+  the answers that came with it are on the card and in the task's history. They also go to the agent that started the crewmate, or,
   with a merge that leaves the task open, to the crewmate.
 - **A button with a discard effect,** on any card, asks once more, in the line of a refusal; for a task with a
   pull request the line names it.

@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { EmitCardParams } from "pomade-kit/cards";
+import type { CardAnswer, EmitCardParams } from "pomade-kit/cards";
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,7 +70,7 @@ type Mate = TaskWorld & {
   outcomes: () => TaskEvent[];
   emit: (params?: EmitCardParams, on?: Running) => Promise<EmitAnswer>;
   card: (id: string, on?: Running) => Promise<Extract<ReadAnswer, { status: "ok" }>>;
-  press: (cardId: string, button: string, revision?: number, words?: string) => Promise<JsonValue>;
+  press: (cardId: string, button: string, revision?: number, words?: string, answers?: CardAnswer[]) => Promise<JsonValue>;
   /** The crewmate's turn is over. */
   rest: () => void;
   /** The next start of the backend, over what this one left. */
@@ -79,6 +79,10 @@ type Mate = TaskWorld & {
 
 /** What the Owner writes in "Anything to add?". */
 const WORDS = "Ask Liam to try it.";
+/** What they picked in the card's body, which is what the card recommends, and the question they skipped. */
+const PICKED: CardAnswer = { name: "bell", values: ["loud"], labels: ["The loud bell"], changed: false };
+const SKIPPED: CardAnswer = { name: "colour", values: ["red"], labels: ["Red"], changed: false, skipped: true };
+const ANSWERED = 'Their answers to the card\'s questions:\n- bell: "The loud bell" (loud), as proposed\n- colour: skipped, default "Red" (red), as proposed';
 /** The session of the agent that started the crewmate. */
 const STARTER = "tab-1";
 
@@ -117,7 +121,7 @@ async function mate(over: Partial<CrewPartsOptions> = {}): Promise<Mate> {
       if (read.status !== "ok") throw new Error(JSON.stringify(read));
       return read;
     },
-    press: (cardId, button, revision = 1, words = undefined) => run.call("cards.answer", { projectId: "quizlab", cardId, revision, button, ...(words !== undefined ? { words } : {}), answers: [] }),
+    press: (cardId, button, revision = 1, words = undefined, answers = []) => run.call("cards.answer", { projectId: "quizlab", cardId, revision, button, ...(words !== undefined ? { words } : {}), answers }),
     rest: () => world.fake.updateAgentTab(tabId, { state: "idle" }),
     again: () => {
       run.stop();
@@ -550,9 +554,32 @@ describe("the words with a press that closes the task", () => {
     expect(body.endsWith(` The captain said with it: ${WORDS}`)).toBe(true);
   });
 
+  it.each(CLOSINGS)("$name: the answers to the card's questions go with them, and alone", async (way) => {
+    for (const words of [WORDS, undefined]) {
+      const { made, cardId } = await closing(way);
+      await made.press(cardId, way.button, 1, words, [PICKED, SKIPPED]);
+      await made.run.landings.settled();
+      await made.run.news.settled(made.folder);
+      expect(made.task().status).toBe("done");
+      expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER }]);
+      expect(made.fake.sentAgentTexts[0]?.text.endsWith(` The captain said with it: ${words === undefined ? "" : `${words}\n`}${ANSWERED}`)).toBe(true);
+      expect(made.outcomes()).toMatchObject([{ words: expect.stringContaining(ANSWERED) }]);
+    }
+  });
+
+  it("go with the news of a Discard", async () => {
+    const made = await mate();
+    const cardId = await shown(made);
+    await made.press(cardId, "discard", 1, undefined, [PICKED, SKIPPED]);
+    await made.run.landings.settled();
+    await made.run.news.settled(made.folder);
+    expect(made.task().status).toBe("dropped");
+    expect(made.fake.sentAgentTexts).toMatchObject([{ tabId: STARTER, text: expect.stringContaining(ANSWERED) }]);
+  });
+
   it.each(CLOSINGS)("$name: with none, nothing is sent", async (way) => {
     const { made, cardId } = await closing(way);
-    await made.press(cardId, way.button);
+    await made.press(cardId, way.button, 1, undefined, [SKIPPED]);
     await made.run.landings.settled();
     expect(made.task().status).toBe("done");
     expect(made.run.news.of(made.folder)).toBeNull();
@@ -579,10 +606,11 @@ describe("the words with a press that closes the task", () => {
   it("are not sent to that agent when the work goes on: the crewmate has them", async () => {
     const made = await mate();
     const cardId = await shown(made, GO_ON);
-    await made.press(cardId, "merge", 1, WORDS);
+    await made.press(cardId, "merge", 1, WORDS, [PICKED, SKIPPED]);
     await made.run.landings.settled();
+    await made.run.messages.settled(made.folder);
     expect(made.run.news.of(made.folder)).toBeNull();
-    expect(made.run.messages.of(made.folder)).not.toBeNull();
+    expect(made.fake.sentAgentTexts).toMatchObject([{ text: expect.stringContaining(`${WORDS}\n${ANSWERED}`) }]);
   });
 
   it.each(["before", "after"])("are sent once when the outcome is written again after a stop %s they were sent", async (when) => {

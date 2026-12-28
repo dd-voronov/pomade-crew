@@ -2,6 +2,7 @@
 // words, and looks it up for whoever reads the message: the First Mate's runs and a Group Leader. What it finds is
 // quoted line by line, so that nothing in it can pass for anything but a quotation.
 
+import { quotedFile, saidWith } from "./files.ts";
 import { shortened } from "./knows.ts";
 import type { Requests } from "./record.ts";
 import { type Conversation, questionOf, type Request, stageOf, type Talk } from "./shapes.ts";
@@ -28,12 +29,14 @@ export const sameNumber = (mention: Mention, kind: Mention["kind"], { number }: 
 const cutTo = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, Math.max(0, most - 1)).replace(/[\uD800-\uDBFF]$/, "")}…`);
 export const quoted = (text: string): string => text.replace(/^/gm, "> ");
 
+const attached = (files: Talk["files"] = []): string[] => (files.length === 0 ? [] : [`(The captain attached ${files.map(quotedFile).join(", ")}.)`]);
+
 /** The messages of a conversation as far as they fit once they are quoted, without the oldest, and a word on those. */
 export function talksText(talks: readonly Talk[], most: number, mate = "you"): string {
   const shown: string[] = [];
   let room = most;
-  for (const { text, reply } of [...talks].reverse()) {
-    const lines = [`captain: ${text}`, ...(reply === undefined ? [] : [`${mate}: ${reply}`])].join("\n");
+  for (const { text, files, reply } of [...talks].reverse()) {
+    const lines = [`captain: ${text}`, ...attached(files), ...(reply === undefined ? [] : [`${mate}: ${reply}`])].join("\n");
     const size = quoted(lines).length + 1;
     if (size > room && shown.length > 0) break;
     shown.unshift(cutTo(lines, room));
@@ -48,9 +51,10 @@ const STAGES = { looking: "a group is looked for", asks: "the captain is asked w
 const onDay = (at: number): string => new Date(at).toLocaleDateString("sv-SE");
 
 function requestText(request: Request, most: number): string {
-  const { number, at, legs, asked, words, from, became } = request;
+  const { number, at, legs, asked, words, files, from, became } = request;
   const facts = [
     `R-${number}, a request of ${onDay(at)}: ${STAGES[stageOf(request)]}.${from ? ` It was written in the conversation C-${from.number}.` : ""}${became ? ` It goes on as the conversation C-${became.number}.` : ""}`,
+    ...attached(files),
     ...legs.map(({ groupName, state, reason = "", left = [] }) => `It went to ${groupName}${state === "back" ? `, which sent it back: ${reason}` : state === "called-back" ? `, and the captain took it back.${left.map((each) => ` ${each}`).join("")}` : "."}`),
     ...asked.map(({ why, over }) => `The captain was asked: ${why}${over?.to === undefined ? "" : ` They chose ${over.to}.`}${over?.words === undefined ? "" : ` They wrote: ${over.words}`}`),
     ...legs.flatMap(({ tasks = [] }) => tasks.map(({ key, title, status, outcome = "" }) => `Task ${key} "${title}": ${{ open: "not begun", active: "in work", done: "done", dropped: "closed without a result" }[status]}.${outcome === "" ? "" : ` ${shortened(outcome, 500)}`}`)),
@@ -81,4 +85,4 @@ export function lookedUp({ requests, conversations }: Pick<Requests, "requests" 
 }
 
 /** The requests before this one, as lines that tell which one "the same for …" means. */
-export const latestText = (requests: readonly Request[]): string[] => requests.map((request) => `R-${request.number} "${shortened(request.words, 120)}": ${questionOf(request) ? "no group yet" : (request.legs.at(-1)?.groupName ?? "no group yet")}`);
+export const latestText = (requests: readonly Request[]): string[] => requests.map((request) => `R-${request.number} "${shortened(saidWith(request.words, request.files), 120)}": ${questionOf(request) ? "no group yet" : (request.legs.at(-1)?.groupName ?? "no group yet")}`);

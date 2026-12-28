@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { initAttachmentsDir } from "@core/attachments";
+import { initOverflowDir } from "@core/overflow";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { drained, fakeClockEachTest, setup, tick, toolsOf } from "../../tests/helpers/firstmateHarness";
 import { passedMessages } from "./passed";
 
@@ -66,6 +71,36 @@ describe("the captain's messages that Crew brings", () => {
     expect(passed.request(ID)).toBeDefined();
     await drained(f.session, 1);
     expect(say).not.toHaveBeenCalled();
+  });
+
+  it("bring their files as a message typed to the first mate does", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "passed-files-"));
+    initAttachmentsDir(join(dir, "attachments"));
+    initOverflowDir(join(dir, "overflow"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const { f, passed } = world();
+    const data = Buffer.from("\x89PNG\r\n\x1a\nshop", "latin1").toString("base64");
+    const files = {
+      images: [{ mimeType: "image/png" as const, data, name: "shop.png" }],
+      files: [{ name: "prices.csv", text: "bread,3" }],
+      attachedFiles: [{ name: "old.zip", data: Buffer.from("PK").toString("base64") }],
+    };
+    await passed.take({ id: ID, text: WORDS, ...files });
+    await passed.take({ id: ID, text: WORDS, ...files });
+    await drained(f.session, 1);
+    const [ask, ...others] = f.tasks.capture.listAsks();
+    expect(others).toEqual([]);
+    expect(f.tasks.capture.captainAskText(ID)).toBe(WORDS);
+    expect(ask?.attachments).toMatchObject([{ name: "shop.png", mimeType: "image/png" }]);
+    expect(ask?.messageFiles).toMatchObject([
+      { kind: "text", name: "prices.csv" },
+      { kind: "file", name: "old.zip" },
+    ]);
+    expect(ask?.text).toContain("[attached file: prices.csv]\nbread,3");
+    expect(ask?.text).toContain("[attached file: old.zip, ");
+    // Files are enough without a word.
+    await passed.take({ id: LATER, text: "", images: files.images });
+    expect(passed.request(LATER)).toBeDefined();
   });
 
   const show = async (f: ReturnType<typeof setup>, title: string, params: object = {}): Promise<string> => {

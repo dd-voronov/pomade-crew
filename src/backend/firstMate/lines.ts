@@ -4,10 +4,11 @@
 import { isOfCrew, isWaiting } from "../../cards/ofCrew.ts";
 import type { ConversationLine, ConversationWhole, FindAnswer, FirstMateAnswer, RequestLine, RequestWhole } from "../../firstMate/api.ts";
 import type { OwnShown } from "../engine/cardShapes.ts";
+import { namesOf } from "./files.ts";
 import { shortened } from "./knows.ts";
 import { mentionsIn, sameNumber } from "./mentions.ts";
 import type { Requests } from "./record.ts";
-import { type Conversation, isDone, isOpenTask, isOver, isUnanswered, legWith, questionOf, refOf, type Request, stageOf } from "./shapes.ts";
+import { type Conversation, filesIn, isDone, isOpenTask, isOver, isUnanswered, legWith, questionOf, refOf, type Request, stageOf } from "./shapes.ts";
 
 const WORDS_MAX = 160;
 const TITLE_MAX = 60;
@@ -53,11 +54,11 @@ export function stateOf(request: Request, waiting: ReadonlySet<string>): Request
   }
 }
 
-export const titleOf = ({ title, talks }: Pick<Conversation, "title" | "talks">): string => title ?? shortened(talks[0]?.text ?? "", TITLE_MAX);
+export const titleOf = ({ title, talks }: Pick<Conversation, "title" | "talks">): string => title ?? shortened(talks[0]?.text.trim() || namesOf(talks[0]?.files ?? []), TITLE_MAX);
 
 export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
   const requestLine = (request: Request, cards: ReadonlySet<string>): RequestLine => {
-    const { message, at, words, legs, from, became } = request;
+    const { message, at, words, files, legs, from, became } = request;
     const [state, question, last, holding] = [stateOf(request, cards), questionOf(request), legs.at(-1), legWith(request)];
     // The one it began says more of it than one it only told something.
     const task = last?.tasks?.find(({ began }) => began) ?? last?.tasks?.[0];
@@ -67,6 +68,7 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
       ...(message === undefined ? {} : { message }),
       at,
       words: shortened(words, WORDS_MAX),
+      ...(files ? { files } : {}),
       state,
       ...(holding ? { to: { id: holding.group, name: holding.groupName } } : {}),
       ...(task ? { task: { id: task.id, key: task.key } } : {}),
@@ -79,6 +81,7 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
   };
   const conversationLine = (conversation: Conversation): ConversationLine => {
     const { id, message, talks, draft } = conversation;
+    const files = filesIn(conversation);
     return {
       ...refOf(conversation),
       ...(message === undefined ? {} : { message }),
@@ -87,6 +90,7 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
       ...(talks.some(isUnanswered) ? { answering: true } : {}),
       ...(draft ? { draft: true } : {}),
       requests: record.requests().flatMap(({ from, ...request }) => (from?.id === id ? [refOf(request)] : [])),
+      ...(files.length > 0 ? { files } : {}),
     };
   };
   /** The newest first. */
@@ -130,7 +134,7 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
       return {
         ...line,
         messages: talks.map(({ changes: _, ...talk }) => talk),
-        ...(draft ? { draft: { id: draft.id, text: draft.text, ...(draft.group === undefined ? {} : { groupId: draft.group }) } } : {}),
+        ...(draft ? { draft: { id: draft.id, text: draft.text, ...(draft.group === undefined ? {} : { groupId: draft.group }), ...(line.files ? { files: line.files } : {}) } } : {}),
         ...(wantsDraft ? { drafting: true } : {}),
       };
     },
@@ -146,8 +150,8 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
       };
       const cards = waiting();
       return {
-        requests: record.requests().filter((request) => holds("request", request, [request.words])).slice(-FOUND).reverse().map((request) => requestLine(request, cards)),
-        conversations: record.conversations().filter((each) => holds("conversation", each, [each.title ?? "", ...each.talks.flatMap(({ text, reply = "" }) => [text, reply])])).map(conversationLine).sort(byDate).slice(0, FOUND),
+        requests: record.requests().filter((request) => holds("request", request, [request.words, namesOf(request.files ?? [])])).slice(-FOUND).reverse().map((request) => requestLine(request, cards)),
+        conversations: record.conversations().filter((each) => holds("conversation", each, [each.title ?? "", ...each.talks.flatMap(({ text, files = [], reply = "" }) => [text, namesOf(files), reply])])).map(conversationLine).sort(byDate).slice(0, FOUND),
       };
     },
   };

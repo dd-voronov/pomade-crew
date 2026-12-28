@@ -14,7 +14,7 @@ import { MATE_METHODS, MATES_CHANGED, type MateSend, type PastConversations } fr
 import type { Conversations } from "../mates/conversations.ts";
 import { MATE_REFUSALS } from "../../mates/words.ts";
 import { insideAnswer } from "./inside.ts";
-import { sessionFilesOf, type SessionFiles } from "./sessionFiles.ts";
+import { filePartOf, sessionFilesOf, type SessionFiles } from "./sessionFiles.ts";
 import { earlierThan, type EngineRead, type EngineTranscript, partOf, sentPicture } from "./sessionLines.ts";
 
 /** A session is told of at most this often, and only while someone read it lately; a view that is shown reads at least each ten seconds. */
@@ -289,9 +289,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
       }),
       [SESSION_METHODS.picture]: serve((key, params) => picture(key, textIn(params, "ref"))),
       [SESSION_METHODS.file]: serve((_, params) => {
-        const { at } = fields(params);
-        if (typeof at !== "number") throw invalid();
-        files.part({ id: textIn(params, "id"), at, data: textIn(params, "data") });
+        files.part(filePartOf(params));
         return Promise.resolve(null);
       }),
       [SESSION_METHODS.send]: serve(send),

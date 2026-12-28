@@ -1,7 +1,10 @@
 // The workspace's First Mate as a whole: its record, its desk, and the ways between it and the groups' engines. While it
 // is switched off it takes no message and asks no model, but what it took before goes on to its end.
 
+import { relative } from "node:path";
+
 import type { EnginePassedRequests } from "../../engine/contract.ts";
+import type { FileAnswer } from "../../firstMate/api.ts";
 import type { GroupList } from "../../groups/api.ts";
 import { FAILED_NEWS, HOLDS_NEWS, STARTED_NEWS } from "../engine/engines.ts";
 import { deliveryTo, type DeliveryOptions } from "./delivery.ts";
@@ -34,7 +37,7 @@ export type WorkspaceMateOptions = DeliveryOptions & {
 export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "look" | "groupsAre" | "stop"> & {
   isOn: boolean;
   /** What it keeps, for the screens; undefined while it is off. */
-  kept: (Lines & { problem: () => string | undefined }) | undefined;
+  kept: (Lines & { problem: () => string | undefined; /** A file of the Owner's, with its bytes when it is a picture. */ file: (id: string) => FileAnswer }) | undefined;
   hindrance: () => string | undefined;
   /** For a group's engine as it starts; undefined when no request can come to it. */
   passedOf: (groupId: string) => EnginePassedRequests | undefined;
@@ -63,6 +66,13 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
     return mentions.length === 0 ? "" : `Beside message ${askId}:\n${lookedUp(record, mentions, BESIDE_MAX, "First Mate")}`;
   };
   const openIn = (groupId: string): string[] => legsIn(groupId).filter(isOpen).map(({ askId }) => askId);
+  const file = (id: string): FileAnswer => {
+    const found = record.file(id);
+    if (!found || !record.copies.isThere(found)) return { status: "missing" };
+    const { type } = found;
+    const data = type === undefined ? undefined : record.copies.read(found)?.toString("base64");
+    return { status: "ok", file: found, path: relative(workspace, record.copies.pathOf(found)), ...(type !== undefined && data !== undefined ? { picture: { type, data } } : {}) };
+  };
   const isOff: { status: "refused"; reason: string } = { status: "refused", reason: OFF };
 
   const passed = (groupId: string): EnginePassedRequests => ({
@@ -85,7 +95,7 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
     draft: (...given) => (isOn ? desk.draft(...given) : isOff),
     sendDraft: (...given) => (isOn ? desk.sendDraft(...given) : isOff),
     dropDraft: (...given) => (isOn ? desk.dropDraft(...given) : isOff),
-    kept: isOn ? { ...desk.lines, problem: record.problem } : undefined,
+    kept: isOn ? { ...desk.lines, problem: record.problem, file } : undefined,
     hindrance: () => (isOn ? desk.hindrance() : undefined),
     passedOf: (groupId) => (isOn || legsIn(groupId).some((leg) => isOpen(leg) || leg.state === "calling-back") ? passed(groupId) : undefined),
     openIn,

@@ -4,15 +4,16 @@ import type { EngineState } from "../../engine/api.ts";
 import type { Engine, EngineCalledBackTask, EngineRequest } from "../../engine/contract.ts";
 import { GROUP_LEADER } from "../engine/cardShapes.ts";
 import type { EngineTaskWhole } from "../engine/taskShapes.ts";
+import type { ToHand } from "./files.ts";
 import type { GroupName } from "./shapes.ts";
 
 /**
  * `askId` names the message in that engine for good: handed over again under the same one, it is not a second message.
- * `isLeft`: the Owner wrote it before this start of Crew, and nothing to this group since.
+ * `files` reads them, once they are to go. `isLeft`: the Owner wrote it before this start of Crew, and nothing to this group since.
  */
-export type Handover = { askId: string; group: GroupName; text: string; isLeft: boolean };
-/** `waits`: the engine did not get it yet, a sentence for the Owner. */
-export type HandedOver = "there" | { waits: string };
+export type Handover = { askId: string; group: GroupName; text: string; files: () => ToHand; isLeft: boolean };
+/** `waits`: the engine did not get it yet, a sentence for the Owner. `gone`: it does not get it, for the copies of these files are not there. */
+export type HandedOver = "there" | { waits: string } | Extract<ToHand, { gone: unknown }>;
 
 export type Delivery = {
   handOver: (message: Handover) => Promise<HandedOver>;
@@ -42,7 +43,7 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
   };
   const mateOf = (groupId: string) => engineOf(groupId)?.engine.sessions.mate;
   return {
-    async handOver({ askId, group, text, isLeft }) {
+    async handOver({ askId, group, text, files, isLeft }) {
       const mate = mateOf(group.id);
       if (!mate) {
         const state = states().find(({ groupId }) => groupId === group.id);
@@ -50,7 +51,9 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
       }
       if (mate.request(askId)) return "there";
       if (isLeft && isHeld(group.id)) return { waits: `The Group Leader of ${group.name} waits for your Continue.` };
-      await mate.take({ id: askId, text });
+      const given = files();
+      if ("gone" in given) return given;
+      await mate.take({ id: askId, text, ...given.files });
       return "there";
     },
     became(askId, groupId) {

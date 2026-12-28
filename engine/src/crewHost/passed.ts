@@ -146,11 +146,11 @@ export function passedMessages(
       }
       await Promise.all(stopping);
     },
-    take: ({ id, text }) =>
+    take: ({ id, ...message }) =>
       new Promise<void>((resolve, reject) => {
         if (has(id)) return resolve();
         const turn = prepareComposerTurn(
-          { text },
+          message,
           captainPlaces.sourceComputer(),
           WHOLE_FILE_CHARS,
         );

@@ -88,7 +88,7 @@ await Promise.all(
   Array.from({ length: Math.min(5, Math.max(1, Number(values["at-once"]))) }, async () => {
     for (let sample = waiting.shift(); sample && !stop.signal.aborted; sample = waiting.shift()) {
       const from = Date.now();
-      const end = await router.sort({ message: sample.text, knows, latest: sample.latest ?? [], questions: sample.questions ?? [], mentioned: sample.mentioned ?? "" }, stop.signal);
+      const end = await router.sort({ message: sample.text, files: [], knows, latest: sample.latest ?? [], questions: sample.questions ?? [], mentioned: sample.mentioned ?? "" }, stop.signal);
       results.push(end.ok ? { sample, judged: judge(sample, end.sorted), ms: Date.now() - from, sorted: end.sorted } : { sample, ms: Date.now() - from, why: end.why });
     }
   }),

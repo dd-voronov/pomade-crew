@@ -192,7 +192,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     changed: () => firstMate.changed(),
     say,
   });
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, kept: mate.kept, say }), mate, abouts, documents: mateTexts, choices: settings, looked, say });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, kept: mate.kept, say }), mate, files: sentFiles, abouts, documents: mateTexts, choices: settings, looked, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));

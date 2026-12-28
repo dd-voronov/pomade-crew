@@ -2,11 +2,12 @@
 // of nothing beyond itself but what the Owner mentions in it by number, and the requests it is bound to.
 
 import type { GroupList } from "../../groups/api.ts";
+import { realOf } from "../engine/readOnlyFolders.ts";
 import type { Answerer } from "./answer.ts";
 import type { Knowledge } from "./knows.ts";
 import { lookedUp, type Mention, mentionsIn, sameNumber, talksText } from "./mentions.ts";
 import type { Requests } from "./record.ts";
-import { type Conversation, isUnanswered, type Talk } from "./shapes.ts";
+import { type Conversation, filesIn, isUnanswered, type Talk } from "./shapes.ts";
 
 /** Of the messages before the one that is answered. */
 const BEFORE_MAX = 30_000;
@@ -48,6 +49,9 @@ export function talksOf({ record, answerer, groups, knows }: TalksOptions): Talk
       const end = await answerer.answer(
         {
           words: talk?.text,
+          files: [...before, ...(talk ? [talk] : [])].flatMap((each) =>
+            filesIn({ talks: [each] }).map((file) => ({ name: file.name, kind: file.kind, path: record.copies.isThere(file) ? realOf(record.copies.pathOf(file)) : undefined, isNew: each === talk })),
+          ),
           changes: talk?.changes ?? [],
           knows: known,
           before: talksText(before, BEFORE_MAX),

@@ -11,6 +11,7 @@ import type { AboutAnswer, FirstMateAnswer, MateDocumentAnswer, MateSettings, Re
 import { testPomade } from "../cards.fixture.ts";
 import { AT, FEE, fakeEngine, type FakeEngine, MERGE, PLAN, SHIPPING } from "../engine/engineCards.fixture.ts";
 import { groupCards } from "../engine/groupCards.ts";
+import { type SentFile, sessionFiles } from "../engine/sessionFiles.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { tempFolder } from "../tasks.fixture.ts";
 import { mateDocuments } from "./documents.ts";
@@ -46,8 +47,8 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), say: () => {} });
   const list = () => Promise.resolve(tree);
   const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, kept: lists && { lists: () => lists, problem: () => undefined }, say: () => {}, now: () => at.now });
-  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: undefined };
-  const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
+  const mate = { isOn: true, send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: undefined };
+  const methods = firstMateMethods({ host: () => host, list, read, mate, files: sessionFiles(), abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
   return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards, workspace, choices };
@@ -172,9 +173,9 @@ it("tells a burst of changes once", async () => {
 it("takes a message as it was written, and the group the Owner names, from Crew alone", async () => {
   const { ask, mate } = await world([fakeEngine()]);
   expect(await ask("firstMate.send", { text: " One\n\n  two " })).toEqual({ status: "done", message: "m-1" });
-  expect(mate.send).toHaveBeenCalledWith(" One\n\n  two ", undefined);
+  expect(mate.send).toHaveBeenCalledWith(" One\n\n  two ", undefined, []);
   await ask("firstMate.send", { text: "Two", conversation: "c" });
-  expect(mate.send).toHaveBeenLastCalledWith("Two", "c");
+  expect(mate.send).toHaveBeenLastCalledWith("Two", "c", []);
   expect(await ask("firstMate.send", { text: " " })).toEqual({ status: "refused", reason: "Write something first." });
   await expect(ask("firstMate.send", {})).rejects.toThrow("Give a text.");
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-shop" })).toEqual({ status: "done" });
@@ -200,17 +201,35 @@ it("passes on what the Owner does with conversations and drafts, and says when t
   expect(await ask("firstMate.dropDraft", { conversation: "c" })).toEqual({ status: "done" });
   const sent = { conversation: "c", draft: "d", text: " Fix\n it ", groupId: "g-shop" };
   expect(await ask("firstMate.sendDraft", sent)).toEqual({ status: "done", request: "r-1" });
-  expect(mate.sendDraft).toHaveBeenCalledWith("c", "d", " Fix\n it ", { id: "g-shop", name: "Shop" });
+  expect(mate.sendDraft).toHaveBeenCalledWith("c", "d", " Fix\n it ", { id: "g-shop", name: "Shop" }, undefined);
+  await ask("firstMate.sendDraft", { ...sent, files: ["f"] });
+  expect(mate.sendDraft).toHaveBeenLastCalledWith("c", "d", " Fix\n it ", { id: "g-shop", name: "Shop" }, ["f"]);
+  await expect(ask("firstMate.sendDraft", { ...sent, files: [{ id: "f" }] })).rejects.toMatchObject({ code: "invalid-params" });
   expect(await ask("firstMate.sendDraft", { ...sent, groupId: "g-gone" })).toEqual({ status: "missing" });
   expect([await ask("firstMate.request", { id: "r" }), await ask("firstMate.conversation", { id: "c" }), await ask("firstMate.find", { text: "" })]).toEqual([{ status: "missing" }, { status: "missing" }, { requests: [], conversations: [] }]);
   for (const method of ["request", "conversation", "find", "draft", "sendDraft", "dropDraft", "switch"]) await expect(ask(`firstMate.${method}`, sent, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
 });
 
-it("refuses files in words, and the message with them", async () => {
+it("takes the files of a message as they arrived, the way those of a session do", async () => {
   const { ask, mate } = await world([fakeEngine()]);
-  expect(await ask("firstMate.send", { text: "Look", files: [{ id: "f", name: "a.png" }] })).toMatchObject({ status: "refused", reason: expect.stringContaining("cannot pass files on") as string });
-  expect(mate.send).not.toHaveBeenCalled();
-  expect(await ask("firstMate.send", { text: "Look", files: [] })).toMatchObject({ status: "done" });
+  const files = [{ id: "f", name: "a.txt" }];
+  await expect(ask("firstMate.send", { text: "Look", files })).rejects.toThrow("a.txt did not arrive whole");
+  await expect(ask("firstMate.send", { text: "Look", files: "f" })).rejects.toMatchObject({ code: "invalid-params" });
+  const part = (at: number, text: string) => ask("firstMate.filePart", { id: "f", at, data: Buffer.from(text).toString("base64") });
+  expect(await part(0, "bre")).toBeNull();
+  expect(await part(3, "ad")).toBeNull();
+  await expect(part(9, "x")).rejects.toThrow("in order");
+  expect(await ask("firstMate.send", { text: " ", files })).toMatchObject({ status: "refused" });
+  expect(await ask("firstMate.send", { text: "Look", files })).toMatchObject({ status: "done" });
+  expect(mate.send).toHaveBeenLastCalledWith("Look", undefined, [{ name: "a.txt", bytes: Buffer.from("bread") }]);
+  await expect(ask("firstMate.send", { text: "Look", files })).rejects.toThrow("did not arrive whole");
+  expect(await ask("firstMate.file", { id: "f" })).toEqual({ status: "missing" });
+  for (const method of ["file", "filePart"]) await expect(ask(`firstMate.${method}`, { id: "f", at: 0, data: "eA==" }, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
+  // Switched off, nothing is held and the refusal is the First Mate's own.
+  mate.isOn = false;
+  await part(0, "bread");
+  expect(await ask("firstMate.send", { text: "Look", files })).toMatchObject({ status: "done" });
+  expect(mate.send).toHaveBeenLastCalledWith("Look", undefined, []);
 });
 
 it("reads and writes its two documents, over the version that was read alone", async () => {

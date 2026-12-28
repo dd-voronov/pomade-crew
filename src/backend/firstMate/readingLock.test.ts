@@ -36,7 +36,7 @@ function world() {
     const [flag = "", profile = "", program = ""] = run.args;
     return spawnSync(run.claude.program, [flag, profile, program, "-c", command], { cwd: run.cwd }).status === 0;
   };
-  return { workspace, at, groups, run, can };
+  return { workspace, at, put, groups, run, can };
 }
 
 it("shuts the groups' projects by any way to them, their working copies, and where the crew's and the agents' talks lie", () => {
@@ -53,6 +53,21 @@ it("leaves the rest of the workspace to read, the names of the projects too, and
   expect(can("echo new > Agents/Crew-agent/login.json")).toBe(true);
 });
 
+it("opens single files in a closed folder, and nothing beside them", () => {
+  const { at, groups, put, workspace } = world();
+  const files = "Apps/pomade-crew/engine/.first-mate/.pomade/files";
+  for (const name of ["mine.txt", "other.txt"]) put(`${files}/${name}`);
+  const reading = readingOf(workspace, groups, "darwin");
+  if (!reading) throw new Error("no lock");
+  const { claude, args, cwd } = locked({ program: "/bin/sh", env: { PATH: "/usr/bin:/bin" } }, ["-c"], { ...reading, open: [at(`${files}/mine.txt`)], login: at("Agents/Crew-agent") });
+  const can = (command: string): boolean => spawnSync(claude.program, [...args.slice(0, 3), "-c", command], { cwd }).status === 0;
+  // A refusal of Claude Code's own would hold for the open file too.
+  expect(args.at(-1)).not.toContain("Apps/pomade-crew");
+  expect(can(`cat ${files}/mine.txt`)).toBe(true);
+  expect(can(`realpath ${files}/mine.txt`)).toBe(true);
+  for (const command of [`cat ${files}/other.txt`, `ls ${files}`, "ls Apps/pomade-crew", "cat Apps/pomade-crew/engine/g/talk.jsonl", `echo x > ${files}/mine.txt`]) expect([command, can(command)]).toEqual([command, false]);
+});
+
 it("has nothing written in the workspace", () => {
   const { can } = world();
   for (const command of ["echo x > Recipes/new.md", "echo x >> Recipes/rye.md", "rm Recipes/rye.md", "mkdir New", "mv Recipes Bread", "echo x > Projects/till/new.md"]) expect([command, can(command)]).toEqual([command, false]);
@@ -63,6 +78,7 @@ describe("Claude Code under it", () => {
     const { run, workspace } = world();
     expect(run.cwd).toBe(workspace);
     expect(run.args.slice(run.args.indexOf("--tools"))).toEqual(["--tools", "Read,Glob,Grep", "--settings", expect.any(String)]);
+    expect(run.args.at(-1)).toContain("Apps/pomade-crew/**");
     const { permissions, autoMemoryEnabled } = JSON.parse(run.args.at(-1) ?? "") as { autoMemoryEnabled: boolean; permissions: { defaultMode: string; deny: string[]; allow?: string[] } };
     expect({ mode: permissions.defaultMode, allow: permissions.allow, autoMemoryEnabled }).toEqual({ mode: "dontAsk", allow: undefined, autoMemoryEnabled: false });
     expect(permissions.deny[0]).toMatch(/^Read\(\/\/.*\/ws \\\(mine\\\)\/Agents\/Crew-agent\/\*\*\)$/);

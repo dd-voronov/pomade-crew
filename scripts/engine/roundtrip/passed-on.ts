@@ -3,7 +3,7 @@
 // starts a crewmate for them. A request that a stop left on its way waits for its leader's Continue, and one the engine
 // has already is not sent again. At last the Owner calls back the one with work, which is closed with its change kept, and
 // sends another to a group of their own choice. An idea begins a conversation, a draft from it goes out once the Owner
-// sends it, and that request becomes a conversation. Which group a message is for is made up here; `router.ts` has a model of its own.
+// sends it, and that request becomes a conversation. A text and a picture reach a leader with their message. Which group a message is for is made up here; `router.ts` has a model of its own.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -184,6 +184,17 @@ expect("which the other group did not", !JSON.stringify(heard[QUIZ.id]).includes
 const turned = await mate.switchTo(sent.status === "done" ? sent.request : "", "conversation");
 expect(`a request becomes a conversation: ${JSON.stringify(turned)}`, turned.status === "done" && mate.kept?.conversation(turned.id)?.messages[0]?.text === SENT && drafted()?.state === "called-back");
 await until("its leader heard that it was taken back", 60, () => JSON.stringify(heard[SHOP.id]?.at(-1)?.messages ?? "").includes("took back") && isIdle(SHOP.id)());
+
+const FILES = "Use this list and this picture of the shelf.";
+const LIST = "Rye flour: 12 sacks for the week of the fair.";
+/** One white dot, so nothing on the way makes it smaller. */
+const SHELF = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+expect("a message with files is taken", mate.send(FILES, undefined, [{ name: "../flour list.txt", bytes: Buffer.from(LIST) }, { name: "shelf.png", bytes: Buffer.from(SHELF, "base64") }]).status === "done");
+await until("its group answered it", 60, () => hasEnded(requestNow(FILES)) && isIdle(SHOP.id)());
+expect("the line names both", requestNow(FILES)?.files?.map(({ name, kind }) => `${name} ${kind}`).join() === "flour list.txt text,shelf.png picture");
+const readWith = JSON.stringify(heard[SHOP.id]?.at(-1)?.messages ?? "");
+expect("its leader read the text and saw the picture", readWith.includes(LIST) && readWith.includes("[attached file: flour list.txt]") && readWith.includes('"media_type":"image/png"') && readWith.includes(SHELF));
+expect("which the other group did not", !JSON.stringify(heard[QUIZ.id]).includes(LIST));
 
 await stopAll();
 const tried = connectionsTried();

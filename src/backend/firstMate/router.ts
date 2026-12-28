@@ -4,7 +4,7 @@
 // code: one group named, the request goes there; none or several, the Owner is asked. What the form makes both a request
 // and a talk of goes nowhere: the Owner is asked which of the two it is.
 
-import { MATE_DOCUMENTS } from "../../firstMate/api.ts";
+import { MATE_DOCUMENTS, type MateFile } from "../../firstMate/api.ts";
 import { type Knowledge, shortened } from "./knows.ts";
 import { againText, RULES, RULES_AGAIN, sortText } from "./routerTexts.ts";
 import { type AskModel, type Checked, filled, form, isObject, list, listIn, type Models, type Routed, type Run, text, textsIn, wordIn } from "./runs.ts";
@@ -14,16 +14,17 @@ import type { GroupName, SortedMessage } from "./shapes.ts";
 const REPLY_MAX = 200;
 const WHY_MAX = 200;
 const GAVE_UP = "I could not tell which group this is for.";
+const WHOSE_FILES = "Which group is this for, with its files?";
 const WHICH = "Should a group do this, or do we talk about it first?";
 /** Words that always open a conversation, whatever the model makes of them: with them the Owner thinks aloud. */
 const THINKS_ALOUD = /\b(what do you think|what would you say|maybe (we|i) (should|could)|perhaps (we|i) (should|could))\b|(?<!\p{L})(что (ты |вы )?(об этом |насч[её]т этого )?думае(шь|те)|как (ты |вы )?думае(шь|те)|(может|может быть),? (нам|мне|стоит|лучше|сделаем|сделать))(?!\p{L})/iu;
 
 /** A request the Owner was asked about. `likely`: the ids of groups. */
 export type Question = { id: string; words: string; likely: readonly string[]; why: string };
-/** `latest`: the requests before this message, a line each. `mentioned`: what stands behind the numbers in it, "" without any. */
-export type SortAsk = { message: string; knows: Knowledge; latest: readonly string[]; questions: readonly Question[]; mentioned: string };
+/** `files`: what the Owner attached; the model is told the names and kinds alone. `latest`: the requests before this message, a line each. `mentioned`: what stands behind the numbers in it, "" without any. */
+export type SortAsk = { message: string; files: readonly MateFile[]; knows: Knowledge; latest: readonly string[]; questions: readonly Question[]; mentioned: string };
 /** One request that is for a group. `tried`: those that sent it back, or that the Owner took it from. */
-export type AgainAsk = { words: string; knows: Knowledge; mentioned: string; tried: readonly { group: string; name: string; said: string }[] };
+export type AgainAsk = { words: string; files: readonly MateFile[]; knows: Knowledge; mentioned: string; tried: readonly { group: string; name: string; said: string }[] };
 
 export type AgainAnswer = { to?: GroupName; likely: string[]; why: string; costUsd: number };
 
@@ -158,20 +159,27 @@ export function checkSorted(given: unknown, { message, knows: { groups }, questi
 export function routerOf(runs: { ask: AskModel; models: Models }): Router {
   return {
     async sort(given, signal) {
-      const { message, knows, questions } = given;
+      const { message, files, knows, questions } = given;
       const handles = knows.groups.map((_, at) => handleOf("g", at));
       const toOwner = (why: string, costUsd: number): SortedMessage => ({ requests: [{ words: message.trim(), goes: { asks: { likely: [], why } } }], answers: [], costUsd });
       if (handles.length === 0) return { ok: true, sorted: toOwner("There is no group yet that could take it.", 0) };
+      // Files without a word say nothing of a group.
+      if (message.trim() === "") return { ok: true, sorted: toOwner(WHOSE_FILES, 0) };
       const run: Run = { rules: RULES, text: sortText(given), form: sortForm(cut(message).length, handles, questions.map((_, at) => handleOf("q", at))), signal };
       const end = await filled(runs, run, (form) => checkSorted(form, given));
       if (!end.ok) return end;
-      return { ok: true, sorted: end.value ? { ...end.value, costUsd: end.costUsd } : toOwner(GAVE_UP, end.costUsd) };
+      if (!end.value) return { ok: true, sorted: toOwner(GAVE_UP, end.costUsd) };
+      const { requests, answers, talk, unsure } = end.value;
+      // "Here you are", with a file: a greeting alone would lose it.
+      if (files.length > 0 && requests.length + answers.length === 0 && !talk && !unsure) return { ok: true, sorted: toOwner(WHOSE_FILES, end.costUsd) };
+      return { ok: true, sorted: { ...end.value, costUsd: end.costUsd } };
     },
-    async again({ words, knows, mentioned, tried }, signal) {
+    async again({ words, files, knows, mentioned, tried }, signal) {
       const left = { ...knows, groups: knows.groups.filter(({ id }) => tried.every(({ group }) => group !== id)) };
       if (left.groups.length === 0) return { ok: true, likely: [], why: tried.length === 0 ? "There is no group yet that could take it." : "No other group is left that could take it.", costUsd: 0 };
+      if (words.trim() === "") return { ok: true, likely: [], why: WHOSE_FILES, costUsd: 0 };
       const handles = left.groups.map((_, at) => handleOf("g", at));
-      const run: Run = { rules: RULES_AGAIN, text: againText({ words, knows: left, mentioned, tried }), form: form({ why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the request"), groups: list({ type: "string", enum: handles }) }), signal };
+      const run: Run = { rules: RULES_AGAIN, text: againText({ words, files, knows: left, mentioned, tried }), form: form({ why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the request"), groups: list({ type: "string", enum: handles }) }), signal };
       const end = await filled(runs, run, (given) => {
         const handles = [...new Set(textsIn(isObject(given) ? given.groups : undefined))];
         const groups = handles.flatMap((handle) => left.groups.filter((_, at) => handleOf("g", at) === handle));

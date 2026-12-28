@@ -5,7 +5,7 @@ import type { EngineRequest } from "../../engine/contract.ts";
 import { deliveryTo } from "./delivery.ts";
 
 const SHOP = { id: "g-shop", name: "Shop" };
-const message = { askId: "a-1", group: SHOP, text: "Fix the price", isLeft: false };
+const message = { askId: "a-1", group: SHOP, text: "Fix the price", files: () => ({ files: { files: [{ name: "a.md", text: "3" }] } }), isLeft: false };
 const running = (...lanes: string[]): EngineState => ({ groupId: SHOP.id, name: SHOP.name, status: "running", waiting: lanes.map((lane) => ({ lane, crashed: false })) }) as unknown as EngineState;
 
 function world(state: EngineState | undefined, { isNew = false } = {}) {
@@ -25,7 +25,21 @@ it("hands a message to the group's engine once, whatever holds its leader", asyn
   expect(await delivery.handOver(message)).toBe("there");
   expect(await delivery.handOver(message)).toBe("there");
   expect(await delivery.handOver({ ...message, isLeft: true })).toBe("there");
-  expect(take.mock.calls).toEqual([[{ id: "a-1", text: "Fix the price" }]]);
+  expect(take.mock.calls).toEqual([[{ id: "a-1", text: "Fix the price", files: [{ name: "a.md", text: "3" }] }]]);
+});
+
+it("reads the files of a message only when it is to go, and takes nothing without them", async () => {
+  const { at, delivery, take, had } = world(undefined);
+  const gone = [{ id: "f", name: "a.md", kind: "text" as const, size: 1 }];
+  const files = vi.fn(() => ({ gone }));
+  await delivery.handOver({ ...message, files });
+  expect(files).not.toHaveBeenCalled();
+  at.state = running();
+  expect(await delivery.handOver({ ...message, files })).toEqual({ gone });
+  expect(take).not.toHaveBeenCalled();
+  // The engine has it from before a stop.
+  had.set("a-1", { state: "waiting", cards: [], tasks: [] });
+  expect(await delivery.handOver({ ...message, files })).toBe("there");
 });
 
 it("says why one is not there yet, and what of it is known meanwhile", async () => {

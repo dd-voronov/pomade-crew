@@ -4,9 +4,12 @@
 // it was, and by itself every few minutes.
 
 import type { CallBackAnswer, DoneAnswer, PickAnswer, SendDraftAnswer, SwitchAnswer, SwitchTo } from "../../firstMate/api.ts";
+import { FILE_BYTES } from "../../engine/sessionApi.ts";
 import type { GroupList } from "../../groups/api.ts";
+import type { SentFile } from "../engine/sessionFiles.ts";
 import { type Answerer, TEXT_MAX } from "./answer.ts";
 import type { Delivery } from "./delivery.ts";
+import { fitTogether, saidWith } from "./files.ts";
 import { followingOf } from "./following.ts";
 import { handingOf } from "./handing.ts";
 import type { Knowledge } from "./knows.ts";
@@ -15,7 +18,7 @@ import { type Lines, linesOf } from "./lines.ts";
 import { latestText, lookedUp, mentionsIn } from "./mentions.ts";
 import type { Requests } from "./record.ts";
 import type { Question, Router } from "./router.ts";
-import { type GroupName, isDone, legWith, type Message, questionOf, type Request, sentText, stageOf } from "./shapes.ts";
+import { filesIn, type GroupName, isDone, isNothing, legWith, type Message, questionOf, type Request, sentText, stageOf } from "./shapes.ts";
 import { talksOf } from "./talks.ts";
 import { undoingOf } from "./undoing.ts";
 
@@ -51,8 +54,8 @@ export type DeskOptions = {
 
 type Refused = { status: "refused"; reason: string };
 export type Desk = {
-  /** The Owner's message, new or in a conversation; it is kept once this answers. */
-  send: (text: string, conversation?: string) => { status: "done"; message: string } | Refused;
+  /** The Owner's message, new or in a conversation; it is kept with its files once this answers. */
+  send: (text: string, conversation?: string, files?: readonly SentFile[]) => { status: "done"; message: string } | Refused;
   /** The Owner names the group, for a request or for a whole message that is not sorted yet. One that another group has is called back first. */
   pick: (id: string, group: GroupName, stopWork?: boolean) => Promise<Exclude<PickAnswer, { status: "missing" }>>;
   /** The Owner takes a request back, or a whole message that is not sorted yet. */
@@ -61,8 +64,8 @@ export type Desk = {
   switchTo: (id: string, to: SwitchTo, stopWork?: boolean) => Promise<SwitchAnswer>;
   /** The Owner wants a request written that follows from the conversation. */
   draft: (conversation: string) => DoneAnswer;
-  /** The Owner sends the draft as they left it. */
-  sendDraft: (conversation: string, draft: string, text: string, group: GroupName) => Exclude<SendDraftAnswer, { status: "missing" }>;
+  /** The Owner sends the draft as they left it. `files`: the ids of the conversation's that go along; without it all do. */
+  sendDraft: (conversation: string, draft: string, text: string, group: GroupName, files?: readonly string[]) => Exclude<SendDraftAnswer, { status: "missing" }>;
   dropDraft: (conversation: string) => DoneAnswer;
   /** The leader sent the request back. */
   sentBack: (askId: string, reason: string) => void;
@@ -83,8 +86,8 @@ const refused = (reason: string): Refused => ({ status: "refused", reason });
 const IS_GONE = "This request is not there any more.";
 const NO_TALK = "This conversation is not there any more.";
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-/** Why the Owner's words can't go; undefined when they can. */
-const unfit = (text: string): string | undefined => (text.trim() === "" ? "Write something first." : text.length > TEXT_MAX ? `The message is over ${TEXT_MAX.toLocaleString("en-US")} characters.` : undefined);
+/** Why the Owner's words can't go with these files; undefined when they can. */
+const unfit = (text: string, files: readonly { size: number }[]): string | undefined => (!fitTogether(files) ? `One message takes ${FILE_BYTES / 1024 / 1024} MB of files. Leave some out.` : text.trim() === "" && files.length === 0 ? "Write something first." : text.length > TEXT_MAX ? `The message is over ${TEXT_MAX.toLocaleString("en-US")} characters.` : undefined);
 const goesOnAs = ({ became }: Request): Refused | undefined => (became ? refused(`It goes on as the conversation C-${became.number}.`) : undefined);
 
 type Tried = { group: string; name: string; said: string };
@@ -109,14 +112,14 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
   const questions = (): Question[] =>
     record.requests().flatMap((request) => {
       const asked = questionOf(request);
-      return asked ? [{ id: request.id, words: request.words, likely: asked.likely, why: asked.why }] : [];
+      return asked ? [{ id: request.id, words: saidWith(request.words, request.files), likely: asked.likely, why: asked.why }] : [];
     });
   const mentionedIn = (text: string): string => lookedUp(record, mentionsIn(text), MENTIONED_MAX);
 
   /** Why no run is possible now; undefined once it is sorted. */
-  const sort = async ({ id, text }: Message): Promise<string | undefined> => {
+  const sort = async ({ id, text, files = [] }: Message): Promise<string | undefined> => {
     const knowledge = await knows(await groups());
-    const end = await router.sort({ message: text, knows: knowledge, latest: latestText(record.requests().slice(-LATEST)), questions: questions(), mentioned: mentionedIn(text) }, signal);
+    const end = await router.sort({ message: text, files, knows: knowledge, latest: latestText(record.requests().slice(-LATEST)), questions: questions(), mentioned: mentionedIn(text) }, signal);
     if (!end.ok) return end.why;
     if (!signal.aborted) record.sorted(id, end.sorted);
     return undefined;
@@ -132,7 +135,7 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
       return undefined;
     }
     const words = sentText(request);
-    const end = await router.again({ words, knows: await knows(await groups()), mentioned: mentionedIn(words), tried: [...tried, ...takenFrom(request)] }, signal);
+    const end = await router.again({ words, files: request.files ?? [], knows: await knows(await groups()), mentioned: mentionedIn(words), tried: [...tried, ...takenFrom(request)] }, signal);
     if (!end.ok) return end.why;
     // The Owner may have chosen meanwhile.
     if (!signal.aborted && isLookedFor()) record.goesOn(request.id, end.to ? { to: end.to, by: "first-mate" } : { asks: { likely: end.likely, why: end.why } }, { costUsd: end.costUsd });
@@ -208,11 +211,11 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
   const unsorted = (id: string): Message | undefined => record.messages().find((each) => each.id === id && each.stage !== "replied");
 
   return {
-    send: (text, conversation) =>
+    send: (text, conversation, files = []) =>
       kept(() => {
-        const why = unfit(text);
+        const why = unfit(text, files.map(({ bytes }) => ({ size: bytes.length })));
         if (why !== undefined) return refused(why);
-        const id = conversation === undefined ? record.add(text).id : record.talks(conversation, text);
+        const id = conversation === undefined ? record.add(text, files).id : record.talks(conversation, text, files);
         if (id === undefined) return refused(NO_TALK);
         look();
         return { status: "done", message: id };
@@ -231,6 +234,7 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
         } else {
           const other = goesOnAs(request);
           if (other) return other;
+          if (isNothing(request)) return refused("Nothing is left of this request. Send its files again.");
           record.goesOn(id, { to: group, by: "owner" });
         }
         goesNow();
@@ -278,11 +282,16 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
         look();
         return { status: "done" };
       }),
-    sendDraft: (conversation, draft, text, group) =>
+    sendDraft: (conversation, draft, text, group, chosen) =>
       kept(() => {
-        const why = unfit(text);
+        const own = record.conversation(conversation);
+        // One that was sent already is only named again, whatever is given with it.
+        const all = own?.draft?.id === draft ? filesIn(own) : undefined;
+        if (all && chosen?.some((id) => all.every((file) => file.id !== id))) return refused("A file of this draft is not there any more.");
+        const files = (all ?? []).filter(({ id }) => chosen?.includes(id) ?? true);
+        const why = all && unfit(text, files);
         if (why !== undefined) return refused(why);
-        const request = record.sendsDraft(conversation, draft, text.trim(), group);
+        const request = record.sendsDraft(conversation, draft, text.trim(), group, files);
         if (!request) return refused("This draft is not there any more.");
         goesNow();
         return { status: "done", request: request.id };

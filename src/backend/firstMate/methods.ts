@@ -1,11 +1,13 @@
 // The API of the workspace's First Mate (`src/firstMate/api.ts`), and the one event that says any of it may have changed.
 
+import type { JsonValue } from "pomade-kit/protocol";
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
-import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, type ConversationAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type RequestAnswer, type SendAnswer, type SendDraftAnswer } from "../../firstMate/api.ts";
+import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, type ConversationAnswer, type FileAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type RequestAnswer, type SendAnswer, type SendDraftAnswer } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { pickIn } from "../../tasks/models.ts";
 import { closedToOthers } from "../closedToOthers.ts";
+import { filePartOf, type SessionFiles, sessionFilesOf } from "../engine/sessionFiles.ts";
 import { asJson, invalid, neededText, paramsOf, type Params, textOf } from "../params.ts";
 import type { MateDocuments } from "./documents.ts";
 import type { Abouts } from "./knows.ts";
@@ -20,7 +22,9 @@ export type FirstMateMethodsOptions = {
   host: () => HostClient | undefined;
   list: () => ReturnType<HostClient["project"]["list"]>;
   read: () => Promise<FirstMateAnswer>;
-  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "kept">;
+  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "kept" | "isOn">;
+  /** On their way to it, as those for a session are. */
+  files: Pick<SessionFiles, "part" | "whole" | "drop">;
   abouts: Abouts;
   documents: MateDocuments;
   choices: Pick<MateChoices, "read" | "set">;
@@ -45,10 +49,12 @@ function stopsWork({ stopWork = false }: Params): boolean {
   return typeof stopWork === "boolean" ? stopWork : invalid("stopWork is not true or false.");
 }
 
+const idsIn = (value: unknown): string[] => (Array.isArray(value) && value.every((each) => typeof each === "string") ? value : invalid("files is not a list of ids."));
+
 /** As it was written: spaces and lines too. */
 const writtenIn = ({ text }: Params): string => (typeof text === "string" ? text : invalid("Give a text."));
 
-export function firstMateMethods({ host, list, read, mate, abouts, documents, choices, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
+export function firstMateMethods({ host, list, read, mate, files, abouts, documents, choices, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
   let settling: NodeJS.Timeout | undefined;
   let stopped = false;
   const changed = (): void => {
@@ -81,11 +87,17 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
         [FIRST_MATE_METHODS.read]: async () => asJson(await read()),
         [FIRST_MATE_METHODS.send]: (raw) => {
           const params = paramsOf(raw);
-          const { files = [] } = params;
-          if (!Array.isArray(files)) return invalid("files is not a list.");
-          if (files.length > 0) return Promise.resolve(asJson({ status: "refused", reason: "The First Mate cannot pass files on. Send the message with its files to the group itself." } satisfies SendAnswer));
-          return Promise.resolve(asJson(mate.send(writtenIn(params), textOf(params, "conversation"))));
+          const chosen = sessionFilesOf(params.files as JsonValue);
+          const sent: SendAnswer = mate.send(writtenIn(params), textOf(params, "conversation"), mate.isOn ? files.whole(chosen) : []);
+          if (sent.status === "done") files.drop(chosen);
+          return Promise.resolve(asJson(sent));
         },
+        [FIRST_MATE_METHODS.filePart]: (raw) => {
+          const part = filePartOf(raw);
+          if (mate.isOn) files.part(part);
+          return Promise.resolve(null);
+        },
+        [FIRST_MATE_METHODS.file]: (raw) => Promise.resolve(asJson((mate.kept?.file(neededText(paramsOf(raw), "id")) ?? { status: "missing" }) satisfies FileAnswer)),
         [FIRST_MATE_METHODS.pick]: async (raw) => {
           const params = paramsOf(raw);
           const [request, group] = [neededText(params, "request"), await groupIn(params)];
@@ -109,8 +121,9 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
         [FIRST_MATE_METHODS.sendDraft]: async (raw) => {
           const params = paramsOf(raw);
           const [conversation, draft, text] = [neededText(params, "conversation"), neededText(params, "draft"), writtenIn(params)];
+          const chosen = params.files === undefined ? undefined : idsIn(params.files);
           const group = await groupIn(params);
-          return asJson((group ? mate.sendDraft(conversation, draft, text, group) : { status: "missing" }) satisfies SendDraftAnswer);
+          return asJson((group ? mate.sendDraft(conversation, draft, text, group, chosen) : { status: "missing" }) satisfies SendDraftAnswer);
         },
         [FIRST_MATE_METHODS.switch]: async (raw) => {
           const params = paramsOf(raw);

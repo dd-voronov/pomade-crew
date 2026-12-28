@@ -4,6 +4,7 @@
 
 import type { ProjectIcon } from "pomade-kit/protocol";
 
+import type { SessionFile, SessionFilePartRequest, SessionPicture } from "../engine/sessionApi.ts";
 import type { ModelPick } from "../tasks/models.ts";
 
 export const FIRST_MATE_METHODS = {
@@ -11,6 +12,10 @@ export const FIRST_MATE_METHODS = {
   read: "firstMate.read",
   /** `SendRequest` → `SendAnswer`: the Owner's message, for whichever groups it is meant, or in a conversation. */
   send: "firstMate.send",
+  /** `FilePartRequest` → null: a part of a file that is to go with the Owner's next message. */
+  filePart: "firstMate.filePart",
+  /** `OneRequest` → `FileAnswer`: a file of the Owner's, for showing. */
+  file: "firstMate.file",
   /** `OneRequest` → `RequestAnswer`: a request whole. */
   request: "firstMate.request",
   /** `OneRequest` → `ConversationAnswer`: a conversation whole. */
@@ -101,11 +106,18 @@ export type GroupLine = {
 /** `number` is the one the Owner reads and writes: `R-12` for a request, `C-5` for a conversation. */
 export type Ref = { id: string; number: number };
 
+/**
+ * A file the Owner sent, as it is kept. `kind` goes by its bytes and `type` is a picture's; `size` is in bytes. What came of one message
+ * has the same file under the same id.
+ */
+export type MateFile = { id: string; name: string; kind: "picture" | "text" | "file"; type?: string; size: number };
+
 export type SortingLine = {
   id: string;
   at: number;
   /** With `asks`, only the part that is unclear. */
   text: string;
+  files?: MateFile[];
   /** `waits`: nobody could sort it yet. `asks`: the Owner says by `switch` whether it is a request or a conversation. `replied`: a greeting. */
   stage: "sorting" | "waits" | "asks" | "replied";
   /** Why it waits, or what is unclear. */
@@ -117,8 +129,9 @@ export type RequestLine = Ref & {
   /** The id of the message it was in. */
   message?: string;
   at: number;
-  /** Its first words. */
+  /** Its first words; blank when the Owner sent only files. */
   words: string;
+  files?: MateFile[];
   /** `needs-you`: it asks for its group, or a card of one of its tasks waits. */
   state: "on-its-way" | "in-work" | "needs-you" | "done" | "called-back";
   /** The group it is with; `name` as it was when it went there. */
@@ -158,12 +171,14 @@ export type ConversationLine = Ref & {
   draft?: true;
   /** Those that were written in it. */
   requests: Ref[];
+  /** All that the Owner sent in it. */
+  files?: MateFile[];
 };
 export type ConversationWhole = Omit<ConversationLine, "draft"> & {
   /** The oldest first. `changed`: the documents it changed, as the Owner asked. */
-  messages: { id: string; at: number; text: string; reply?: string; changed?: MateDocument[] }[];
-  /** `text` is empty when the First Mate could not write one; `groupId` is absent when it is not sure of the group. */
-  draft?: { id: string; text: string; groupId?: string };
+  messages: { id: string; at: number; text: string; files?: MateFile[]; reply?: string; changed?: MateDocument[] }[];
+  /** `text` is empty when the First Mate could not write one; `groupId` is absent when it is not sure of the group. `files`: those that go along, all of the conversation. */
+  draft?: { id: string; text: string; groupId?: string; files?: MateFile[] };
   /** A draft the Owner asked for by `draft` is still being written. */
   drafting?: true;
 };
@@ -177,8 +192,8 @@ export type FindAnswer = { requests: RequestLine[]; conversations: ConversationL
 
 export type DoneAnswer = { status: "done" } | { status: "refused"; reason: string };
 export type DraftRequest = { conversation: string };
-/** `draft`: the id of the draft the Owner had in front. */
-export type SendDraftRequest = { conversation: string; draft: string; text: string; groupId: string };
+/** `draft`: the id of the draft the Owner had in front. `files`: the ids of those that go along; without it all do. */
+export type SendDraftRequest = { conversation: string; draft: string; text: string; groupId: string; files?: string[] };
 /** `request`: its id. */
 export type SendDraftAnswer = { status: "done"; request: string } | /** Pomade has no such top-level group. */ { status: "missing" } | { status: "refused"; reason: string };
 
@@ -210,8 +225,12 @@ export type MateSettings = {
 export type SetMateSettingsRequest = { model?: ModelPick | null; instructions?: boolean };
 export type SetMateSettingsAnswer = { status: "ok"; settings: MateSettings } | { status: "refused"; reason: string };
 
-/** `files`: a message with files is refused, for no way leads them to a group's leader. */
-export type SendRequest = { text: string; /** The id of the one it is written in; it is not sorted then. */ conversation?: string; files?: { id: string; name: string }[] };
+/** `files`: handed over before with `firstMate.filePart`; with some, `text` may be blank. */
+export type SendRequest = { text: string; /** The id of the one it is written in; it is not sorted then. */ conversation?: string; files?: SessionFile[] };
+/** As for a session (`sessions.file`), by the same limits. */
+export type FilePartRequest = Pick<SessionFilePartRequest, "id" | "at" | "data">;
+/** `path`: that of the copy, relative to the workspace. `picture`: only of a picture. */
+export type FileAnswer = { status: "ok"; file: MateFile; path: string; picture?: SessionPicture } | { status: "missing" };
 /** `message`: its id in `sorting`, then in the lines of what it became; or among the conversation's messages. */
 export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
 /**

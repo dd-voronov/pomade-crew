@@ -28,7 +28,7 @@ function world(...ends: (object | RunEnd)[]) {
     return Promise.resolve("none" in end || "said" in end ? (end as RunEnd) : { form: end, said: "", costUsd: 0.01 });
   };
   const router = routerOf({ ask, models: () => Promise.resolve(PICKS) });
-  const sort = (more: Partial<SortAsk> = {}) => router.sort({ message: TEXT, knows: KNOWS, latest: [], questions: [], mentioned: "", ...more }, signal);
+  const sort = (more: Partial<SortAsk> = {}) => router.sort({ message: TEXT, files: [], knows: KNOWS, latest: [], questions: [], mentioned: "", ...more }, signal);
   return { runs, router, sort };
 }
 const request = (pieces: number[], groups: string[], why = "It is theirs.") => ({ pieces, groups, why });
@@ -174,6 +174,29 @@ it("takes the next model when the account does not have one, and says why when n
   expect(out.runs).toHaveLength(1);
 });
 
+describe("files", () => {
+  const files = [{ id: "f-1", name: 'till".png', kind: "picture" as const, type: "image/png", size: 5 }];
+  it("are told by name and kind alone, and a message without them reads as before", async () => {
+    const { sort, runs, router } = world({ requests: [request([1, 2, 3], ["g1"])] }, { requests: [request([1, 2, 3], ["g1"])] }, { groups: ["g1"], why: "Theirs." });
+    await sort({ files });
+    await sort();
+    await router.again({ words: TEXT, files, knows: KNOWS, mentioned: "", tried: [] }, signal);
+    for (const at of [0, 2]) expect(runs[at]?.text).toContain('<attached_files>\n"till\\".png" (picture)\n</attached_files>');
+    expect(runs[1]?.text).not.toContain("attached");
+    expect(runs[0]?.rules).toBe(runs[1]?.rules);
+  });
+  it("without words are the Owner's to place, and so are those with a greeting alone", async () => {
+    const { sort, runs, router } = world({ requests: [], forMe: { pieces: [1], question: false, reply: "Thanks." } });
+    const asks = { likely: [], why: "Which group is this for, with its files?" };
+    expect(await sort({ message: " ", files })).toMatchObject({ sorted: { requests: [{ words: "", goes: { asks } }] } });
+    expect(await router.again({ words: "", files, knows: KNOWS, mentioned: "", tried: [] }, signal)).toMatchObject({ ok: true, ...asks });
+    expect(runs).toEqual([]);
+    const { sorted } = (await sort({ message: "Here you are!", files })) as { sorted: object };
+    expect(sorted).toMatchObject({ requests: [{ words: "Here you are!", goes: { asks } }] });
+    expect(sorted).not.toHaveProperty("reply");
+  });
+});
+
 it("makes no run where there is no group", async () => {
   const { sort, runs } = world();
   expect(await sort({ knows: { groups: [], ungrouped: [] } })).toMatchObject({ sorted: { requests: [{ words: TEXT, goes: { asks: { likely: [] } } }] } });
@@ -181,7 +204,7 @@ it("makes no run where there is no group", async () => {
 });
 
 describe("a request that was sent back", () => {
-  const again = (router: ReturnType<typeof world>["router"], groups = ["id-bakery"]) => router.again({ words: TEXT, knows: KNOWS, mentioned: "", tried: groups.map((group) => ({ group, name: "Bakery", said: "We have no quiz." })) }, signal);
+  const again = (router: ReturnType<typeof world>["router"], groups = ["id-bakery"]) => router.again({ words: TEXT, files: [], knows: KNOWS, mentioned: "", tried: groups.map((group) => ({ group, name: "Bakery", said: "We have no quiz." })) }, signal);
   it("goes to another group, or the Owner is asked", async () => {
     const { router, runs } = world({ groups: ["g1"], why: "Theirs." }, { groups: ["g1", "g2"], why: "Either." }, { groups: ["g3"] }, { groups: ["g3"] });
     expect(await again(router)).toMatchObject({ ok: true, to: { id: "id-quiz", name: "QuizLab" } });

@@ -16,8 +16,8 @@ import { whenThere } from "../taskFiles.ts";
 const TOOLS = "Read,Glob,Grep";
 const SANDBOX = "/usr/bin/sandbox-exec";
 
-/** The folder it is in, and those in it that stay shut, all by where they lie. */
-export type Reading = { workspace: string; closed: readonly string[] };
+/** The folder it is in, those in it that stay shut, and single files in those that are open all the same; all by where they lie. */
+export type Reading = { workspace: string; closed: readonly string[]; open?: readonly string[] };
 
 /** The names in a folder; none when it is not there or cannot be looked at. */
 function namesIn(folder: string): string[] {
@@ -53,15 +53,24 @@ export function readingOf(workspace: string, groups: readonly Group[], platform:
   return { workspace: realOf(workspace), closed: [...new Set([...projectFolders(workspace, groups), ...[join(workspace, "Apps/pomade-crew"), ...agents].map(realOf)])] };
 }
 
+/** The folders between a file and the workspace. */
+const foldersOver = (path: string, workspace: string): string[] => {
+  const folder = dirname(path);
+  return isInside(workspace, folder) && folder !== workspace ? [folder, ...foldersOver(folder, workspace)] : [];
+};
+
 const quoted = (path: string): string => `"${path.replace(/[\\"]/g, "\\$&")}"`;
 
 /** The last rule that fits wins. All paths are real ones: the sandbox judges a file by where it lies, whatever link led to it. */
-export function readingProfile({ workspace, closed, login }: Reading & { login: string }): string {
+export function readingProfile({ workspace, closed, open = [], login }: Reading & { login: string }): string {
   return [
     "(version 1)",
     "(allow default)",
     `(deny file-write* (subpath ${quoted(workspace)}))`,
     ...closed.map((path) => `(deny file-read* (subpath ${quoted(path)}))`),
+    // The way to an open file can be looked up, not listed.
+    ...[...new Set(open.flatMap((path) => foldersOver(path, workspace)))].map((path) => `(allow file-read-metadata (literal ${quoted(path)}))`),
+    ...open.map((path) => `(allow file-read* (literal ${quoted(path)}))`),
     // Claude Code needs its login, not the conversations beside it.
     `(allow file-read* file-write* (subpath ${quoted(login)}))`,
     `(deny file-read* (subpath ${quoted(join(login, "projects"))}) (literal ${quoted(join(login, "history.jsonl"))}))`,
@@ -75,8 +84,10 @@ export function readingProfile({ workspace, closed, login }: Reading & { login: 
 const ruled = (path: string): string => `Read(/${path.replace(/[\\*?[\]{}!()]/g, "\\$&")}/**)`;
 
 /** Claude Code with its arguments as it runs under the lock. */
-export function locked({ program, env }: Claude, args: readonly string[], { workspace, closed, login: named }: Reading & { login: string }): { claude: Claude; args: string[]; cwd: string } {
+export function locked({ program, env }: Claude, args: readonly string[], { workspace, closed, open = [], login: named }: Reading & { login: string }): { claude: Claude; args: string[]; cwd: string } {
   const login = realOf(named);
-  const settings = { autoMemoryEnabled: false, permissions: { defaultMode: "dontAsk", deny: [ruled(login), ...closed.filter((path) => !isInside(path, workspace)).map(ruled)] } };
-  return { claude: { program: SANDBOX, env }, args: ["-p", readingProfile({ workspace, closed, login }), program, ...args, "--tools", TOOLS, "--settings", JSON.stringify(settings)], cwd: workspace };
+  // A refusal of Claude Code's beats every yes, so a folder with an open file in it is the sandbox's alone to shut.
+  const refused = closed.filter((path) => [workspace, ...open].every((inside) => !isInside(path, inside)));
+  const settings = { autoMemoryEnabled: false, permissions: { defaultMode: "dontAsk", deny: [ruled(login), ...refused.map(ruled)] } };
+  return { claude: { program: SANDBOX, env }, args: ["-p", readingProfile({ workspace, closed, open, login }), program, ...args, "--tools", TOOLS, "--settings", JSON.stringify(settings)], cwd: workspace };
 }

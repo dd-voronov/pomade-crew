@@ -2,12 +2,14 @@
 // requests, each on its way from group to group, or a conversation with the First Mate itself.
 
 import type { EngineRequest } from "../../engine/contract.ts";
-import type { MateDocument, Ref, SortingLine } from "../../firstMate/api.ts";
+import type { MateDocument, MateFile, Ref, SortingLine } from "../../firstMate/api.ts";
 
 export type Message = {
   id: string;
   at: number;
   text: string;
+  /** Every part of the message has all of them, here and in what comes of it. */
+  files?: MateFile[];
   /** With `asks`, `text` is the part nobody could tell a request from a conversation by. */
   stage: SortingLine["stage"];
   /** Why it waits, or what is unclear. */
@@ -63,7 +65,9 @@ export type Request = {
   at: number;
   /** The message it was in. */
   message?: string;
+  /** Blank when the Owner sent only files. */
   words: string;
+  files?: MateFile[];
   /** The oldest first. */
   legs: Leg[];
   asked: Asked[];
@@ -81,6 +85,7 @@ export type Talk = {
   id: string;
   at: number;
   text: string;
+  files?: MateFile[];
   /** The documents the Owner asks it to change, as the sorting found; without any, the reply may still find that they do. */
   changes?: MateDocument[];
   reply?: string;
@@ -155,7 +160,13 @@ export function isOver(request: Request): boolean {
 export const legWith = (request: Request): Leg | undefined => (questionOf(request) || request.calledBack !== undefined ? undefined : request.legs.slice(-1).find(({ state }) => state !== "back" && state !== "called-back"));
 
 /** What a group is sent: the Owner's words, and under them what they answered. */
-export const sentText = ({ words, asked }: Pick<Request, "words" | "asked">): string => [words, ...asked.flatMap(({ over }) => (over?.words === undefined ? [] : [over.words]))].join("\n\n");
+export const sentText = ({ words, asked }: Pick<Request, "words" | "asked">): string => [words, ...asked.flatMap(({ over }) => over?.words ?? [])].filter((text) => text.trim() !== "").join("\n\n");
+
+/** Files whose copies are gone can have been all there was of a request. */
+export const isNothing = ({ files = [], ...request }: Pick<Request, "words" | "asked" | "files">): boolean => files.length === 0 && sentText(request) === "";
+
+/** All that the Owner sent in a conversation, the oldest first. */
+export const filesIn = ({ talks }: Pick<Conversation, "talks">): MateFile[] => talks.flatMap(({ files = [] }) => files);
 
 export const isUnanswered = ({ reply }: Talk): boolean => reply === undefined;
 export const refOf = ({ id, number }: Ref): Ref => ({ id, number });

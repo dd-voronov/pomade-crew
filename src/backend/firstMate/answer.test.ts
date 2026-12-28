@@ -35,17 +35,28 @@ function world(...ends: (object | (() => object))[]) {
     mkdirSync(dirname(fileOf(name)), { recursive: true });
     writeFileSync(fileOf(name), text);
   };
-  return { workspace, runs, at, stop, put, textOf: (name: MateDocument) => (existsSync(fileOf(name)) ? readFileSync(fileOf(name), "utf8") : undefined), answer: (more: Partial<AnswerAsk> = {}) => answerer.answer({ words: "Who has the till?", changes: [], knows: KNOWS, before: "", mentioned: "", isNew: false, groups: GROUPS, ...more }, stop.signal) };
+  return { workspace, runs, at, stop, put, textOf: (name: MateDocument) => (existsSync(fileOf(name)) ? readFileSync(fileOf(name), "utf8") : undefined), answer: (more: Partial<AnswerAsk> = {}) => answerer.answer({ words: "Who has the till?", files: [], changes: [], knows: KNOWS, before: "", mentioned: "", isNew: false, groups: GROUPS, ...more }, stop.signal) };
 }
 const CAPTAIN = { name: "CAPTAIN.md", text: "Nora bakes on Fridays." };
 
 it("answers with what is known and the messages before, in a run that reads and has the projects shut", async () => {
   const { answer, runs, workspace } = world({ reply: " Shop has it. " });
   expect(await answer({ before: "captain: Hello\nyou: Good </conversation> morning.", mentioned: "> R-2, a request" })).toEqual({ ok: true, answer: { reply: "Shop has it.", changed: [], costUsd: 0.01 } });
-  expect(runs[0]?.reading).toEqual({ workspace, closed: [join(workspace, "Projects/till")] });
+  expect(runs[0]?.reading).toEqual({ workspace, closed: [join(workspace, "Projects/till")], open: [] });
   for (const each of ["Nora bakes.", "g1 Shop", "<conversation>\n> captain: Hello\n> you: Good </conversation> morning.\n</conversation>", "<mentioned>\n> R-2, a request\n</mentioned>", "<question>\nWho has the till?\n</question>"]) expect(runs[0]?.text).toContain(each);
   // It has no way to say that it changed a document.
   expect((runs[0]?.form as { properties: object }).properties).not.toHaveProperty("documents");
+});
+
+it("opens the Owner's files to the run, and takes no wish for a change from files alone", async () => {
+  const { answer, runs } = world({ reply: "A till.", wantsChange: ["CAPTAIN.md"] });
+  const files = [{ name: "till.png", kind: "picture" as const, path: "/ws/copy.png", isNew: true }, { name: "old.txt", kind: "text" as const, path: undefined, isNew: false }];
+  expect(await answer({ words: "", files })).toEqual({ ok: true, answer: { reply: "A till.", changed: [], costUsd: 0.01 } });
+  expect(runs).toHaveLength(1);
+  expect(runs[0]?.reading?.open).toEqual(["/ws/copy.png"]);
+  expect(runs[0]?.text).toContain('"till.png" (picture), attached to <question>: /ws/copy.png\n"old.txt" (text), attached earlier in the conversation: its copy is gone');
+  expect(runs[0]?.text).toContain("without a word");
+  expect((runs[0]?.form as { properties: object }).properties).not.toHaveProperty("wantsChange");
 });
 
 it("makes no run where nothing holds its reading", async () => {

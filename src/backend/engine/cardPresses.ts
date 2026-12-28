@@ -7,10 +7,9 @@ import { dirname } from "node:path";
 
 import type { CardAnswered } from "pomade-kit/cards";
 
-import type { Engine } from "../../engine/contract.ts";
+import type { Engine, EngineFiles } from "../../engine/contract.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 import { type EngineCard, type EngineMessage, FIELD_ANSWER } from "./cardShapes.ts";
-import type { EngineFiles } from "./sessionFiles.ts";
 
 type Answer = NonNullable<CardAnswered["answers"]>[number];
 export type Pressed = { groupId: string; cardId: string; offerId?: string; lifecycleId?: string } & (

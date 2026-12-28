@@ -20,7 +20,7 @@
 //           it has heard is not (roundtrip/queued.ts)
 //   passed-on a request of the workspace's First Mate comes to a group that sends it back, and to the next, which starts a
 //           crewmate for it; one waits for its leader's Continue over a restart, and none comes twice; one with work is
-//           called back, and one is sent elsewhere (roundtrip/passed-on.ts)
+//           called back, one is sent elsewhere, and one brings a text and a picture (roundtrip/passed-on.ts)
 //   files   one group's work to a merge, with the files of its task and cards and its sessions as the Agents app gets
 //           them; runs only when named (roundtrip/files.ts)
 //   general the crew without the Owner's general instructions and with them again, by all that Claude was sent, and

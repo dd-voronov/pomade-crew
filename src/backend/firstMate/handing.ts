@@ -2,8 +2,9 @@
 // waits for a run of the model: what the Owner chose goes at once.
 
 import type { Delivery } from "./delivery.ts";
+import { namesOf, toHand } from "./files.ts";
 import type { Requests } from "./record.ts";
-import { type Request, sentText } from "./shapes.ts";
+import { isNothing, type Request, sentText } from "./shapes.ts";
 
 export type Handing = {
   /** A round: what is `sending`, the oldest first. */
@@ -38,12 +39,18 @@ export function handingOf({ record, delivery, signal, startedAt, changed, say }:
       let why = blocked.get(leg.group);
       if (why === undefined) {
         try {
-          const handing = delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request), isLeft: !writtenTo.has(leg.group) });
+          const handing = delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request), files: () => toHand(record.copies, request.files ?? []), isLeft: !writtenTo.has(leg.group) });
           onItsWay.set(leg.askId, handing);
           const end = await handing.finally(() => onItsWay.delete(leg.askId));
           // It may have moved on by itself meanwhile: the leader can be quicker than this answer.
           if (end === "there" && presentLeg(request.id, leg.askId)?.state === "sending") record.leg(leg.askId, { state: "there" });
-          if (end !== "there") why = end.waits;
+          if (end !== "there" && "waits" in end) why = end.waits;
+          if (end !== "there" && "gone" in end && presentLeg(request.id, leg.askId)?.state === "sending") {
+            // The copies never come back. The Owner says whether it goes without them, and no other request waits for that.
+            const left = (request.files ?? []).filter((file) => !end.gone.includes(file));
+            const words = `Crew’s copy of ${namesOf(end.gone)} is gone, so nothing went to ${leg.groupName}. ${isNothing({ ...request, files: left }) ? "Nothing else was in this request: send the files again." : "Pick a group to send the rest, or write anew with the files."}`;
+            record.goesOn(request.id, { asks: { likely: [leg.group], why: words } }, { ends: words, loses: end.gone });
+          }
         } catch (error) {
           why = `It could not be handed over: ${error instanceof Error ? error.message : String(error)}`;
         }

@@ -8,7 +8,7 @@
 //
 // A draft of a request goes nowhere from here: the Owner sends it (`desk.ts`).
 
-import { MATE_DOCUMENTS, type MateDocument } from "../../firstMate/api.ts";
+import { MATE_DOCUMENTS, type MateDocument, type MateFile } from "../../firstMate/api.ts";
 import type { Group } from "../../groups/api.ts";
 import { ANSWER_RULES, answerText, CHANGE_RULES, changeText } from "./answerTexts.ts";
 import type { MateDocuments } from "./documents.ts";
@@ -29,9 +29,13 @@ const GAVE_UP = "I found no answer to this. Ask again in other words.";
 const NOT_ASKED = "I changed nothing, as I was not sure what to change. Tell me to note it in CAPTAIN.md or in WORKSPACE.md.";
 const NO_LOCK = "I answer questions only on a Mac, where my reading can be locked.";
 
+/** `path`: absolute; undefined when the copy is gone. `isNew`: it came with this message. */
+export type AskedFile = Pick<MateFile, "name" | "kind"> & { path: string | undefined; isNew: boolean };
 export type AnswerAsk = {
-  /** The Owner's message; undefined when they pressed for a draft without one. */
+  /** The Owner's message, blank when it has only files; undefined when they pressed for a draft without one. */
   words: string | undefined;
+  /** What the Owner attached in the conversation: the run may open these copies. */
+  files: readonly AskedFile[];
   /** The documents the Owner asks to have changed, as far as it is decided. */
   changes: readonly MateDocument[];
   knows: Knowledge;
@@ -59,6 +63,8 @@ export type AnswererOptions = {
 
 type Found = Pick<Answered, "reply" | "title" | "draft"> & { texts: { name: MateDocument; text: string }[]; /** Documents the Owner seems to want changed. */ wants: MateDocument[] };
 
+/** Files alone ask for no change of a document, whatever is in them. */
+const hasWords = (words: string | undefined): boolean => words !== undefined && words.trim() !== "";
 const namesIn = (value: unknown): MateDocument[] => MATE_DOCUMENTS.filter((name) => textsIn(value).includes(name));
 
 /** What the form comes to, or in words why it is not taken. */
@@ -85,7 +91,7 @@ function checked(given: unknown, { words, changes, knows: { groups } }: AnswerAs
       ...(title === "" ? {} : { title: shortened(title, TITLE_MAX) }),
       ...(request === "" ? {} : { draft: { text: request, ...(group ? { group: group.id } : {}) } }),
       texts,
-      wants: changes.length === 0 && isObject(given) ? namesIn(given.wantsChange) : [],
+      wants: changes.length === 0 && hasWords(words) && isObject(given) ? namesIn(given.wantsChange) : [],
     },
   };
 }
@@ -100,9 +106,10 @@ export function answererOf({ ask, models, documents, readingOf }: AnswererOption
     filled({ ask, models }, { rules: CHANGE_RULES, text: changeText(words, replyBefore), form: form({ documents: list({ type: "string", enum: MATE_DOCUMENTS }, { description: "The documents the captain asks to have changed, or none" }) }), signal }, (given) => ({ value: namesIn(isObject(given) ? given.documents : undefined) }));
 
   const answer = async (asked: AnswerAsk, signal: AbortSignal): Promise<Routed<{ answer: Answered }>> => {
-    const { words, changes, knows, isNew, groups } = asked;
-    const reading = readingOf(groups);
-    if (!reading) return said(NO_LOCK);
+    const { words, files, changes, knows, isNew, groups } = asked;
+    const lock = readingOf(groups);
+    if (!lock) return said(NO_LOCK);
+    const reading: Reading = { ...lock, open: files.flatMap(({ path }) => (path === undefined ? [] : [path])) };
     const before = new Map<MateDocument, { text: string; version: string | null }>();
     for (const name of MATE_DOCUMENTS.filter((each) => changes.includes(each))) {
       try {
@@ -125,7 +132,7 @@ export function answererOf({ ask, models, documents, readingOf }: AnswererOption
       draft: { ...draft, description: "Only when the captain asks for a request to be written or changed" },
       ...(before.size > 0
         ? { documents: list(form({ name: { type: "string", enum: [...before.keys()] }, text: text("The whole new text of the document") }), { description: "The documents the captain wants changed, each as a whole" }) }
-        : words === undefined
+        : !hasWords(words)
           ? {}
           : { wantsChange: list({ type: "string", enum: MATE_DOCUMENTS }, { description: "Those of your two documents in which the captain, in this very message, wants something noted, remembered or changed; mostly none" }) }),
     };

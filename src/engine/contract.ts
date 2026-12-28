@@ -649,10 +649,14 @@ export type EngineRequest = {
  */
 export type EngineCalledBackTask = { id: string; key: string; title: string; is: "stops" | "over" | "before" | "shared" | "landed" | "merging" | "in-folder" | "finished" };
 
+export type EnginePictureType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+/** The files of a message of the Owner's. `files`: texts whose words stand in the message; `data` is base64. */
+export type EngineFiles = { images?: { mimeType: EnginePictureType; data: string; name: string }[]; files?: { name: string; text: string }[]; attachedFiles?: { name: string; data: string }[] };
+
 /** The Owner's messages that Crew brings the Group Leader, each under an id Crew gives it. To the Group Leader they are the Owner's own. */
 export type EnginePassed = {
   /** Settles once the engine has saved it, before any turn begins with it; one it has already is not taken twice. Rejects when it has it not. */
-  take: (message: { id: string; text: string }) => Promise<void>;
+  take: (message: { id: string; text: string } & EngineFiles) => Promise<void>;
   /** Undefined: the engine has no such message, or the Owner cancelled it. */
   request: (id: string) => EngineRequest | undefined;
   /**

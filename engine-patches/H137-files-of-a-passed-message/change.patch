@@ -1,0 +1,70 @@
+diff --git a/src/crewHost/passed.test.ts b/src/crewHost/passed.test.ts
+index 7f18079cf178ca7e0bc3390928c6f52e1714a8dd..349f7475ea8b64ce90e4f1c1ee6a751ba5278156 100644
+--- a/src/crewHost/passed.test.ts
++++ b/src/crewHost/passed.test.ts
+@@ -1,4 +1,9 @@
+-import { describe, expect, it, vi } from "vitest";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { initAttachmentsDir } from "@core/attachments";
++import { initOverflowDir } from "@core/overflow";
++import { describe, expect, it, onTestFinished, vi } from "vitest";
+ import { drained, fakeClockEachTest, setup, tick, toolsOf } from "../../tests/helpers/firstmateHarness";
+ import { passedMessages } from "./passed";
+ 
+@@ -68,6 +73,36 @@ describe("the captain's messages that Crew brings", () => {
+     expect(say).not.toHaveBeenCalled();
+   });
+ 
++  it("bring their files as a message typed to the first mate does", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "passed-files-"));
++    initAttachmentsDir(join(dir, "attachments"));
++    initOverflowDir(join(dir, "overflow"));
++    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
++    const { f, passed } = world();
++    const data = Buffer.from("\x89PNG\r\n\x1a\nshop", "latin1").toString("base64");
++    const files = {
++      images: [{ mimeType: "image/png" as const, data, name: "shop.png" }],
++      files: [{ name: "prices.csv", text: "bread,3" }],
++      attachedFiles: [{ name: "old.zip", data: Buffer.from("PK").toString("base64") }],
++    };
++    await passed.take({ id: ID, text: WORDS, ...files });
++    await passed.take({ id: ID, text: WORDS, ...files });
++    await drained(f.session, 1);
++    const [ask, ...others] = f.tasks.capture.listAsks();
++    expect(others).toEqual([]);
++    expect(f.tasks.capture.captainAskText(ID)).toBe(WORDS);
++    expect(ask?.attachments).toMatchObject([{ name: "shop.png", mimeType: "image/png" }]);
++    expect(ask?.messageFiles).toMatchObject([
++      { kind: "text", name: "prices.csv" },
++      { kind: "file", name: "old.zip" },
++    ]);
++    expect(ask?.text).toContain("[attached file: prices.csv]\nbread,3");
++    expect(ask?.text).toContain("[attached file: old.zip, ");
++    // Files are enough without a word.
++    await passed.take({ id: LATER, text: "", images: files.images });
++    expect(passed.request(LATER)).toBeDefined();
++  });
++
+   const show = async (f: ReturnType<typeof setup>, title: string, params: object = {}): Promise<string> => {
+     const answer = await toolsOf(f.specs)
+       .get("emit_card")
+diff --git a/src/crewHost/passed.ts b/src/crewHost/passed.ts
+index 6fd79b7f0961932f823488e61ac7e86f5b75d5fe..20098a4c28fa5091e0839a0fcc7242f8eca91a8f 100644
+--- a/src/crewHost/passed.ts
++++ b/src/crewHost/passed.ts
+@@ -146,11 +146,11 @@ export function passedMessages(
+       }
+       await Promise.all(stopping);
+     },
+-    take: ({ id, text }) =>
++    take: ({ id, ...message }) =>
+       new Promise<void>((resolve, reject) => {
+         if (has(id)) return resolve();
+         const turn = prepareComposerTurn(
+-          { text },
++          message,
+           captainPlaces.sourceComputer(),
+           WHOLE_FILE_CHARS,
+         );

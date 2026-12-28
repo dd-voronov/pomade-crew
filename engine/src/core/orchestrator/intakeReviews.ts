@@ -14,6 +14,7 @@ import { expectTaskProject, forgetTaskProject } from "../routing/taskProjects";
 import type { TaskRecord } from "../storage/taskRecords";
 import { effectsAwaitingClearance } from "../tasks/liveValidation";
 import { TaskService } from "../tasks/taskService";
+import { checkDocuments } from "./briefDocuments";
 import { briefCarriesPictures } from "./crewBrief";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import type { TaskIntakeHost } from "./intake";
@@ -112,6 +113,7 @@ export class IntakeReviews {
       title: string;
       intent: SpawnIntent;
       repoId?: string;
+      shape?: { documents?: string[] };
       priority?: number;
       /** The first mate's spawn: answered once the review is recorded (INF-3060). */
       behind?: boolean;
@@ -165,6 +167,8 @@ export class IntakeReviews {
         `review_of ${handle} is on another repository than repo_id "${input.repoId}"; pass the builder's repo_id or omit it.`,
       );
     }
+    const documents = checkDocuments(this.options, input.shape?.documents, builder.repoId, false);
+    if ("refused" in documents) throw new Error(`${NOTHING_SPAWNED} ${documents.refused}`);
     // A review of the same work reads the builder's words when the spawn
     // carries none (INF-1939 friction 5).
     const intent: SpawnIntent = {
@@ -195,6 +199,8 @@ export class IntakeReviews {
       basis: builder.id,
       // The model the captain named is pinned, as for any other start.
       ...(input.named ? { override_model_id: input.named } : {}),
+      // Without documents of its own it reads those of the work it reviews.
+      ...documents,
     });
     // Prefer another provider on the builder's computer, never move the
     // review to another computer just to get a different provider.

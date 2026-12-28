@@ -96,7 +96,7 @@ export type EnginesOptions = {
     follow: () => Promise<void>;
   };
   /** What all engines take from the crew's own agent. */
-  agent?: Pick<EngineStart, "instructions" | "models">;
+  agent?: Pick<EngineStart, "instructions" | "models" | "documents">;
   /** The Owner's limits; without them each engine keeps its own, but for the most crewmates at work. */
   limits?: Pick<LimitSettings, "forEngine" | "onChange">;
   /** The runbooks' switches and the Owner's own runbooks. */

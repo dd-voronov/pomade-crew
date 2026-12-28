@@ -50,6 +50,7 @@ export const startEngine: StartEngine = async ({
   readOnly,
   projects,
   instructions,
+  documents,
   models,
   account,
   atWork,
@@ -109,7 +110,7 @@ export const startEngine: StartEngine = async ({
       ...(programRules ? { programRules } : {}),
     });
     return startCore(
-      { ...host, agentTexts: texts },
+      { ...host, agentTexts: texts, ...(documents ? { documents } : {}) },
       { policy: await crewPolicy(dataDir), startedByCommand: true },
     );
   });

@@ -207,7 +207,7 @@ describe("a crew row's heavy-run line wait", () => {
 describe("INF-1117: scope snapshots follow changes and context lifetime", () => {
   it("serves scopes again after an app restart even when the saved project is unchanged", async () => {
     const before = setup();
-    const { repo } = await before.repos.setup({ kind: "adopt", path: process.cwd() });
+    const { repo } = await before.repos.setup({ kind: "adopt", path: `${process.cwd()}/..` });
     before.repos.configure(repo.id, { scope: "Tools for our astronomy club." });
     await before.agent.converse("What belongs here?");
     before.session.resolveNextPrompt();
@@ -224,7 +224,7 @@ describe("INF-1117: scope snapshots follow changes and context lifetime", () => 
 
   it("serves all project scopes once, then after edits, clearing, membership changes, compaction and reattachment", async () => {
     const { agent, session, repos, events, tasks } = setup();
-    const { repo } = await repos.setup({ kind: "adopt", path: process.cwd() });
+    const { repo } = await repos.setup({ kind: "adopt", path: `${process.cwd()}/..` });
     // The project each repository belongs to, by its key (INF-4220).
     const project = tasks.projects.forRepo(repo.id)?.key;
     const scope = "Tools and dashboards for our astronomy club.";
@@ -478,7 +478,7 @@ describe("INF-1712: a context carries what changed, and a fold reads open work b
     });
     const { agent, repos, tasks, knowledge } = fixture;
     if (!knowledge) throw new Error("No knowledge.");
-    await repos.setup({ kind: "adopt", path: process.cwd() });
+    await repos.setup({ kind: "adopt", path: `${process.cwd()}/..` });
     knowledge.directions.change({
       op: "add",
       id: "squash",
@@ -556,7 +556,7 @@ describe("INF-1712: a context carries what changed, and a fold reads open work b
     const fixture = setup({
       seedTasks: [{ id: "t1", title: "Steady the meter", status: "running" }],
     });
-    await fixture.repos.setup({ kind: "adopt", path: process.cwd() });
+    await fixture.repos.setup({ kind: "adopt", path: `${process.cwd()}/..` });
     await turn(fixture, "hello");
     expect(await turn(fixture, "again")).not.toHaveProperty("recovery");
 

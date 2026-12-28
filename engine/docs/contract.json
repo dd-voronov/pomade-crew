@@ -154418,6 +154418,12 @@
                             ]
                           }
                         },
+                        "documents": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "review": {
                           "type": "string",
                           "minLength": 1,
@@ -154893,6 +154899,12 @@
                   },
                   "why": {
                     "type": "string"
+                  },
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "blocksMe": {
                     "type": "boolean"

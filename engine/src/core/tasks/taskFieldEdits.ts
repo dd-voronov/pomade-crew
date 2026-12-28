@@ -216,6 +216,12 @@ export function updateTaskFields(
         "A result shape, branch_from or branch can only change on open work that has not started.",
       );
     }
+    if (patch.documents !== undefined && !unstarted) {
+      // i18n-exempt: served to the first mate's tool, never shown to a person
+      throw new TaskGraphRefusal(
+        "documents go with the brief, so they can only change on open work that has not started; tell a crewmate at work which file to read.",
+      );
+    }
     if (patch.mergeFrom !== undefined && !unstarted) {
       // i18n-exempt: served to the first mate's tool, never shown to a person
       throw new TaskGraphRefusal("merge_from can only change on open work that has not started.");
@@ -379,6 +385,16 @@ export function updateTaskFields(
         // i18n-exempt: the update's answer served to the first mate, never shown to a person
         changes.push(keys.length ? `combines ${keys.join(", ")}` : "merge_from cleared");
       }
+    }
+    if (patch.documents !== undefined) {
+      // A follow-up filed without a shape is sorted from this one when it starts.
+      update.shape = {
+        ...(update.shape ??
+          record.shape ?? { kind: "unclear" as const, kind_source: "none" as const }),
+        documents: patch.documents,
+      };
+      // i18n-exempt: the update's answer served to the first mate, never shown to a person
+      changes.push(`documents ${patch.documents.length ? patch.documents.join(", ") : "none"}`);
     }
     if (patch.startAtApproval !== undefined) {
       const named = patch.startAtApproval.trim();

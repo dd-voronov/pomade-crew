@@ -70,7 +70,7 @@ export const writes = (word: string, seconds: number): Step[] => [
 const QUOTED = '(?:\\\\*")?';
 
 /** One group's agents. */
-function groupScript(project: string, crewmate: Step[]): (request: StubRequest) => Answer {
+function groupScript(project: string, crewmate: Step[], documents: readonly string[]): (request: StubRequest) => Answer {
   let started = false;
   let isProposed = false;
   let step = 0;
@@ -96,6 +96,7 @@ function groupScript(project: string, crewmate: Step[]): (request: StubRequest) 
         goal: `Add the line '${LINE}' to README.md.`,
         user_words: after === undefined ? asked(project) : askedAfter(project, after),
         repo_id: repo,
+        documents,
         ...(ask ? { ask_id: ask } : {}),
       };
       const plan = tools.find((name) => name.endsWith("create_task"));
@@ -107,9 +108,9 @@ function groupScript(project: string, crewmate: Step[]): (request: StubRequest) 
   };
 }
 
-/** The agents of every group, whose one project each is named. */
-export function crewScript(projectOf: Readonly<Record<string, string>>, crewmate = CREWMATE): (request: StubRequest) => Answer {
-  const scripts = new Map(Object.entries(projectOf).map(([group, project]) => [group, groupScript(project, crewmate)]));
+/** The agents of every group, whose one project each is named; `documents` are those its briefs name. */
+export function crewScript(projectOf: Readonly<Record<string, string>>, crewmate = CREWMATE, documents: Readonly<Record<string, readonly string[]>> = {}): (request: StubRequest) => Answer {
+  const scripts = new Map(Object.entries(projectOf).map(([group, project]) => [group, groupScript(project, crewmate, documents[group] ?? [])]));
   return (request) => {
     const said = JSON.stringify(request.body);
     const group = [...scripts.keys()].find((each) => said.includes(`document of ${each}.`));

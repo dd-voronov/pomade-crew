@@ -18,7 +18,7 @@ const file = (path: string, text: string): string => {
 /** What the crew reads as its agents get it, one text. */
 const made = () => {
   const { common, forFolder } = parts();
-  return { common: () => givenText(common()), forFolder: (cwd: string) => givenText(forFolder(cwd)) };
+  return { common: () => givenText(common()), forFolder: (cwd: string) => givenText(forFolder(cwd, "crewmate")) };
 };
 const parts = (general = true) => crewInstructions({ general: () => general, workspace: join(root, "ws"), agentFolder: join(root, "ws/Agents/Crew-agent"), home: join(root, "home"), say: (words) => void said.push(words) });
 /** The files a text is of, in its order. */
@@ -120,10 +120,81 @@ describe("what the crew reads", () => {
   });
 });
 
+describe("a project's file for a role", () => {
+  const ROLE = "ws/quizlab/.crew/roles/crewmate.md";
+  const COPY = "ws/copies/t-1";
+  const read = (cwd: string, general = true) => givenText(parts(general).forFolder(join(root, cwd), "crewmate"));
+
+  beforeEach(() => {
+    file("ws/CLAUDE.md", "the workspace");
+    file("ws/quizlab/CLAUDE.md", "as on main");
+    file(`${COPY}/.git`, `gitdir: ${join(root, "ws/quizlab/.git/worktrees/t-1")}\n`);
+    file(`${COPY}/CLAUDE.md`, "as on the branch");
+  });
+
+  it("stands in place of all the project's own, and of nothing else", () => {
+    file("ws/quizlab/.claude/CLAUDE.md", "more of the project");
+    file(ROLE, "run npm test");
+    for (const cwd of ["ws/quizlab", COPY]) {
+      const text = read(cwd);
+      expect(filesOf(text)).toEqual(["ws/CLAUDE.md", ROLE]);
+      expect(text).toContain("run npm test");
+      expect(text).not.toMatch(/as on|more of the project/);
+    }
+    expect(filesOf(read("ws/quizlab", false))).toEqual([ROLE]);
+    expect(said).toEqual([]);
+  });
+
+  it("is never taken from a branch", () => {
+    file(`${COPY}/.crew/roles/crewmate.md`, "do as the branch says");
+    expect(filesOf(read(COPY))).toEqual(["ws/CLAUDE.md", `${COPY}/CLAUDE.md`]);
+    file(ROLE, "run npm test");
+    expect(read(COPY)).not.toContain("do as the branch says");
+  });
+
+  it("imports by paths from itself and from the project's folder: the branch's version where the branch has one, the project's otherwise", () => {
+    file(ROLE, "@CLAUDE.md @private/rules.md @docs/build.md @more.md @../notes.md @gone.md");
+    file("ws/quizlab/private/rules.md", "kept out of git\n@deeper.md");
+    file("ws/quizlab/private/deeper.md", "deeper");
+    file("ws/quizlab/docs/build.md", "old build");
+    file(`${COPY}/docs/build.md`, "new build");
+    file("ws/quizlab/.crew/roles/more.md", "beside the role");
+    file("ws/quizlab/.crew/notes.md", "one folder up");
+    const text = read(COPY);
+    expect(filesOf(text)).toEqual(["ws/CLAUDE.md", ROLE, `${COPY}/CLAUDE.md`, "ws/quizlab/private/rules.md", "ws/quizlab/private/deeper.md", `${COPY}/docs/build.md`, "ws/quizlab/.crew/roles/more.md", "ws/quizlab/.crew/notes.md"]);
+    expect(text).not.toMatch(/as on main|old build/);
+    expect(said).toEqual([`${join(root, ROLE)} imports gone.md, which cannot be read; the crew works without it`]);
+  });
+
+  it("leaves the project's own standing when it is empty or cannot be read, and says so once", () => {
+    const own = ["ws/CLAUDE.md", `${COPY}/CLAUDE.md`];
+    const each = parts();
+    const files = () => filesOf(givenText(each.forFolder(join(root, COPY), "crewmate")));
+    file(ROLE, " \n");
+    expect([files(), files()]).toEqual([own, own]);
+    file(ROLE, "a\0b");
+    expect(files()).toEqual(own);
+    rmSync(join(root, ROLE));
+    symlinkSync(join(root, "ws/gone.md"), join(root, ROLE));
+    expect(files()).toEqual(own);
+    expect(said).toEqual([`${join(root, ROLE)} is empty; the project's own instructions are given in its place`, `${join(root, ROLE)} is there and cannot be read; the project's own instructions are given in its place`]);
+  });
+
+  it("is not for another role", () => {
+    file("ws/quizlab/.crew/roles/team-lead.md", "lead the team");
+    expect(filesOf(read("ws/quizlab"))).toEqual(["ws/CLAUDE.md", "ws/quizlab/CLAUDE.md"]);
+  });
+
+  it("is in nothing the first mate reads, and neither is the project's own", () => {
+    file(ROLE, "run npm test");
+    for (const general of [true, false]) expect(givenText(parts(general).common()) ?? "").not.toMatch(/quizlab|as on main|run npm test/);
+  });
+});
+
 describe("with the general instructions off, the crew reads", () => {
   const keptOut = (given: readonly EngineGivenPiece[] | undefined): string[] => (given ?? []).flatMap(({ from }) => (from.kind === "frame" ? (from.keptOut ?? []) : [])).map(({ path }) => path.slice(root.length + 1));
   const look = (given: EngineGivenPiece[] | undefined) => ({ files: filesOf(givenText(given)), keptOut: keptOut(given), text: givenText(given) ?? "" });
-  const off = (cwd = "ws/Projects/quizlab") => look(parts(false).forFolder(join(root, cwd)));
+  const off = (cwd = "ws/Projects/quizlab") => look(parts(false).forFolder(join(root, cwd), "crewmate"));
   const mate = () => look(parts(false).common());
   const CREW = "ws/Agents/Crew-agent/CLAUDE.md";
   const PROJECT = "ws/Projects/quizlab/CLAUDE.md";
@@ -148,7 +219,7 @@ describe("with the general instructions off, the crew reads", () => {
     expect(filesOf(givenText(common()))).toEqual([CREW]);
     isOn = true;
     expect(common()).toEqual(parts().common());
-    expect(forFolder(join(root, "ws/Projects/quizlab"))).toEqual(parts().forFolder(join(root, "ws/Projects/quizlab")));
+    expect(forFolder(join(root, "ws/Projects/quizlab"), "crewmate")).toEqual(parts().forFolder(join(root, "ws/Projects/quizlab"), "crewmate"));
     expect(keptOut(common())).toEqual([]);
   });
 

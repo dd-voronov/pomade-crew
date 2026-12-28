@@ -11,6 +11,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
 import type { CiReadingFact } from "../orchestrator/ciFact";
 import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
 import { crewHoldWays, type HoldRefusal, renderHold } from "../orchestrator/holds";
+import { DOCUMENTS_DESCRIPTION, documentsUnsaid } from "../orchestrator/briefDocuments";
 import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
 import { formatServedLocalTime } from "../prompts/timeZone";
 import { ownerHoldWords } from "../restartHoldWords";
@@ -250,6 +251,8 @@ export type CrewDelegate = {
     /** The record's key and title, which the answer names so the first mate tells the captain the key it was given. */
     key?: string;
     title?: string;
+    /** That a document it names is not there yet. */
+    documentsNote?: string;
   }>;
   /** The record's id for a task id or key; a ref that names no record comes back as given. */
   taskId?(ref: string): string;
@@ -718,6 +721,7 @@ export function createCrewTools(delegate: CrewDelegate) {
         Type.Boolean({ description: "As above; never for a new game or app" }),
       ),
       constraints: CONSTRAINTS_PARAM,
+      documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
       delivery_note: DELIVERY_NOTE_PARAM,
       parent: Type.Optional(
         Type.String({
@@ -837,6 +841,7 @@ export function createCrewTools(delegate: CrewDelegate) {
         ...(params.result_schema
           ? { result_schema: params.result_schema as Record<string, unknown> }
           : {}),
+        ...(params.documents ? { documents: params.documents } : {}),
         ...(params.branch_from ? { branch_from: params.branch_from } : {}),
         ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
         ...(params.branch ? { branch: params.branch } : {}),
@@ -855,7 +860,10 @@ export function createCrewTools(delegate: CrewDelegate) {
         shapeParams.in_folder === true,
       );
       if (contradicts) return { text: `${NOTHING_SPAWNED} ${contradicts}` };
-      const { taskId, crewmate, review, key, title } = await delegate.commission({
+      // A review reads what the work it reviews was given.
+      const unsaid = shape?.review_of ? undefined : documentsUnsaid(params.documents);
+      if (unsaid) return { text: `${NOTHING_SPAWNED} ${unsaid}` };
+      const { taskId, crewmate, review, key, title, documentsNote } = await delegate.commission({
         title: params.title,
         ...(params.short_title !== undefined ? { shortTitle: params.short_title } : {}),
         intent,
@@ -875,7 +883,7 @@ export function createCrewTools(delegate: CrewDelegate) {
       const fromCard = params.from_card?.trim();
       const started = fromCard ? (delegate.startedFrom?.(fromCard, taskId, queued) ?? "") : "";
       const intoNote = into && "note" in into && into.note ? ` ${into.note}` : "";
-      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}`;
+      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}${documentsNote ?? ""}`;
       // A named model routes only when it can serve, so which model took
       // the task is told once it runs, never the named one on its own
       // (FI3-444).
@@ -1231,6 +1239,7 @@ function shapeAskFrom(params: {
   review_of?: string;
   skipped_plan_because?: string;
   result_schema?: Record<string, unknown>;
+  documents?: string[];
   branch_from?: string;
   merge_from?: string[];
   branch?: string;
@@ -1271,6 +1280,7 @@ function shapeAskFrom(params: {
       ? { skipped_plan_because: params.skipped_plan_because.trim() }
       : {}),
     ...(params.result_schema ? { result_schema: params.result_schema } : {}),
+    ...(params.documents ? { documents: params.documents } : {}),
     ...(params.branch_from?.trim() ? { branch_from: params.branch_from.trim() } : {}),
     ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
     ...(params.branch === undefined ? {} : { branch: params.branch }),

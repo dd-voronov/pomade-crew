@@ -28,7 +28,7 @@ answerBy(({ body }): Answer => {
     const quoted = '(?:\\\\*")?';
     const repo = new RegExp(`([0-9a-f]{8})${quoted},QuizLab`).exec(said)?.[1];
     const ask = [...said.matchAll(new RegExp(`([0-9a-f]{8})${quoted},\\\\"20`, "g"))].at(-1)?.[1];
-    return { role: "first mate", call: { name: start, args: { title: `Write ${file}`, short_title: file, goal: `Write ${file}.`, user_words: `Write ${file}.`, repo_id: repo, ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } } } };
+    return { role: "first mate", call: { name: start, args: { title: `Write ${file}`, short_title: file, goal: `Write ${file}.`, user_words: `Write ${file}.`, repo_id: repo, documents: [], ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } } } };
   }
   if (tools.includes("Bash")) return { role: "crewmate", ...(steps.shift() ?? { say: "Done." }) };
   return { role: "other", say: "implement" };

@@ -112,7 +112,7 @@ api.answer((request, res) => {
     if (started) return answerText(request, res, "Noted.");
     started = true;
     const ask = [...said.matchAll(/([0-9a-f]{8}),\\"20/g)].at(-1)?.[1];
-    return call(start, { title: "Look at the quiz page", short_title: "Quiz page", goal: "Open the quiz page and check it.", user_words: "Check the quiz page.", repo_id: /([0-9a-f]{8}),QuizLab/.exec(said)?.[1], ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } });
+    return call(start, { title: "Look at the quiz page", short_title: "Quiz page", goal: "Open the quiz page and check it.", user_words: "Check the quiz page.", documents: [], repo_id: /([0-9a-f]{8}),QuizLab/.exec(said)?.[1], ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } });
   }
   if (!names.includes("Bash")) return answerText(request, res, "implement");
   // The fake host has a disk of its own, which knows of no working copy, and names the pictures it took but writes no file.

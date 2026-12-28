@@ -97,7 +97,7 @@ export function renderPlanCritiqueBrief(facts: PlanCritiqueFacts): string {
     // i18n-exempt: served to the critic crewmate, stays English
     `The planner's task is ${facts.plannerKey}. Its record, read with tasks by that key, names its evidence folder and the computer it is on; read the evidence there.`,
     "",
-    "Your working copy is a fresh copy of the project's default branch, at the commit it was on when this critique started. Read its AGENTS.md first, especially its principles, and docs/principles.md when it exists. You do not have the planner's session: judge the plan, not the planner's reasoning. Run nothing that writes a file or reaches the network.",
+    "Your working copy is a fresh copy of the project's default branch, at the commit it was on when this critique started. Your session carries the project's instructions: judge by them, and open another of its files when the plan rests on it. You do not have the planner's session: judge the plan, not the planner's reasoning. Run nothing that writes a file or reaches the network.",
     "",
     "Ask of the plan as a whole:",
     "1. Does it solve the problem underneath the captain's words, at its cause, and for the whole class of cases, or only the one instance that was reported?",

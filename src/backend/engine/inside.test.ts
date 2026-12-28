@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngineGivenPiece, EngineInside } from "../../engine/contract.ts";
 import { givenText } from "../../engine/givenText.ts";
 import type { InsideAnswer, InsidePart } from "../../engine/insideApi.ts";
+import { briefDocuments } from "./briefDocuments.ts";
 import { DOCUMENT_MAX, documentPieces } from "./groupTexts.ts";
 import { insideAnswer, type InsideOptions } from "./inside.ts";
 import { crewInstructions } from "./instructions.ts";
@@ -41,7 +42,7 @@ describe("what an agent was given", () => {
     put("Knowledge/_rules/more.md", "More.\n");
     put("Projects/QuizLab/CLAUDE.md", "Use tabs.\n");
     const folder = join(workspace, PROJECT.root);
-    const files = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say: () => undefined }).forFolder(folder) ?? [];
+    const files = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say: () => undefined }).forFolder(folder, "crewmate") ?? [];
     const pieces: EngineGivenPiece[] = [{ from: { kind: "role" }, text: "You are a crewmate." }, frame("\n\nInstructions:\n\n"), ...files, frame("\nEnd.", true)];
     const { opening, own } = look({ folder, opening: { at: 5, preset: true, pieces } });
     expect(joined(opening?.parts)).toBe(givenText(pieces));
@@ -67,7 +68,7 @@ describe("what an agent was given", () => {
     put("Projects/shared.md", "Secret four.\n");
     const folder = join(workspace, PROJECT.root);
     const instructions = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), general: () => false, say: () => undefined });
-    const answer = look({ folder, opening: { at: 5, preset: true, pieces: [frame("Instructions:\n\n"), ...(instructions.forFolder(folder) ?? [])] }, told: [{ at: 6, section: "crew_instructions", pieces: [frame("Yours:\n\n"), ...(instructions.common() ?? [])] }] });
+    const answer = look({ folder, opening: { at: 5, preset: true, pieces: [frame("Instructions:\n\n"), ...(instructions.forFolder(folder, "crewmate") ?? [])] }, told: [{ at: 6, section: "crew_instructions", pieces: [frame("Yours:\n\n"), ...(instructions.common() ?? [])] }] });
     expect(answer.opening?.parts.map(({ title }) => title)).toEqual(["Agents/Crew-agent/CLAUDE.md", "Projects/QuizLab/CLAUDE.md"]);
     expect(answer.opening?.keptOut.map(({ file, from }) => [file.shown, from])).toEqual([
       ["CLAUDE.md", "the workspace’s, for every agent in it"],
@@ -85,6 +86,22 @@ describe("what an agent was given", () => {
     writeFileSync(changed, "New.\n");
     const parts = look({ opening: { at: 1, preset: false, pieces } }).opening?.parts ?? [];
     expect(parts.map((part) => [part.text, part.changed ?? false, part.file?.gone])).toEqual([["Same.", false, false], ["Old.", true, false], ["Gone.", false, true]]);
+  });
+
+  it("names a role's file for what it is, and the documents of the brief, a cut one as no changed one", () => {
+    const folder = join(workspace, PROJECT.root);
+    put("Projects/QuizLab/CLAUDE.md", "Use tabs.\n");
+    put("Projects/QuizLab/.crew/roles/crewmate.md", "Run npm test.\n");
+    put("Projects/QuizLab/docs/long.md", "A line of the document.\n".repeat(DOCUMENT_MAX / 20));
+    put("Projects/QuizLab/docs/short.md", "Short.\n");
+    const { forFolder } = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say: () => undefined });
+    const pieces = [...(forFolder(folder, "crewmate") ?? []), ...briefDocuments({ instructions: forFolder }).brief(["docs/long.md", "docs/short.md"], { project: folder, projects: [folder] })];
+    const seen = () => look({ folder, opening: { at: 1, preset: false, pieces } }).opening?.parts.map(({ file, from, changed }) => [file?.shown, from, changed ?? false]);
+    const role = ["Projects/QuizLab/.crew/roles/crewmate.md", "the project’s own for this role, in place of its CLAUDE.md", false];
+    const long = ["Projects/QuizLab/docs/long.md", "a document the task’s brief names", false];
+    expect(seen()).toEqual([role, long, ["Projects/QuizLab/docs/short.md", "a document the task’s brief names", false]]);
+    put("Projects/QuizLab/docs/short.md", "Shorter.\n");
+    expect(seen()?.at(-1)?.[2]).toBe(true);
   });
 
   it("puts the word that GROUP.md was cut after it, and a cut one is no changed one", () => {

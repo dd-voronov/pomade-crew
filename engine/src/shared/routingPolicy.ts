@@ -440,6 +440,12 @@ export const workShapeSchema = z.object({
       model: z.string().optional(),
     })
     .optional(),
+  /**
+   * The files its crewmate must read for this work, as the brief's author
+   * named them: by path in the task's project, or whole in another project
+   * of the group. Empty says it needs none; absent, nobody was asked.
+   */
+  documents: z.array(z.string()).optional(),
   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
   skipped_plan_because: z.string().optional(),
   /**
@@ -601,6 +607,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
   "internal_step",
   "doer",
   "unsafe_data_reader",
+  "documents",
   "skipped_plan_because",
   "result_schema",
   "branch_from",
@@ -699,6 +706,7 @@ export const workShapeAskSchema = workShapeSchema
     internal_step: true,
     doer: true,
     unsafe_data_reader: true,
+    documents: true,
     skipped_plan_because: true,
     result_schema: true,
     branch_from: true,

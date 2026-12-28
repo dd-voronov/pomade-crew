@@ -58,6 +58,7 @@ import {
 import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
 import { type HeldSources, withAskAttribution } from "./askAttribution";
 import type { AskCapture } from "./askCapture";
+import { documentsNotYet } from "./briefDocuments";
 import {
   cancelWhyRefusal,
   clickedMergeCards,
@@ -313,7 +314,12 @@ export function buildFirstmateTools(
       });
       if (!record) return handle;
       const title = servedTaskTitle(record, host.options.tasks.graph, "line");
-      return { ...handle, ...(record.key ? { key: record.key } : {}), title };
+      return {
+        ...handle,
+        ...(record.key ? { key: record.key } : {}),
+        title,
+        documentsNote: documentsNotYet(host.options, record),
+      };
     },
     taskId: (ref) => host.options.tasks.resolve(ref.trim())?.id ?? ref,
     startedFrom: (cardId, taskId, queued) => {

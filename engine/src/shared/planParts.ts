@@ -118,6 +118,8 @@ export const planPartSchema = z.object({
     })
     .optional(),
   needs: z.array(planNeedSchema).max(20),
+  /** The files the part's crewmate must read, as `WorkShape.documents`; a card saved before it was asked for has none. */
+  documents: z.array(z.string()).optional(),
   /**
    * The planner's reason to recommend a careful review of this part: its
    * row's careful tick arrives ticked and marked recommended, with these

@@ -1028,6 +1028,8 @@ export type HostCapabilities = {
   readonly leftOut?: import("./leftOut").LeftOut;
   /** Absent, the agents are served the app's words alone. */
   readonly agentTexts?: HostAgentTexts;
+  /** The documents a brief names, checked and read by the host; absent, no brief is asked for any. */
+  readonly documents?: HostDocuments;
   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
   readonly directions?: import("./knowledge/hostDirections").HostDirections;
   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
@@ -1054,6 +1056,28 @@ export type HostAgentTexts = {
   firstmate?: () => Readonly<Record<string, Given | undefined>>;
   /** A section of every fresh crewmate's brief; undefined adds none. */
   crewmate?: () => Given | undefined;
+};
+
+/** Where the documents of a task may lie: its project's folder, the copy read before it, and the group's projects. */
+export type HostDocumentPlaces = {
+  project: string | null;
+  copy?: string;
+  projects: readonly string[];
+};
+
+/** The documents a brief names (`WorkShape.documents`). Neither may throw. */
+export type HostDocuments = {
+  /**
+   * The names as the record keeps them, or one sentence saying what is wrong.
+   * `notYet`: those not there now, refused unless `mayCome`.
+   */
+  check: (
+    named: readonly string[],
+    places: HostDocumentPlaces,
+    mayCome: boolean,
+  ) => { documents: string[]; notYet: string[] } | { refused: string };
+  /** Their section of a fresh brief: whole, or with `nameOnly` where they lie. */
+  brief: (documents: readonly string[], places: HostDocumentPlaces, nameOnly?: boolean) => Given;
 };
 
 /** A child process the core talks to by messages and may kill at any moment. */

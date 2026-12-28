@@ -12,6 +12,7 @@ import type { TaskPolicyEdits } from "@shared/taskPolicies";
 import { SHORT_TITLE_MAX, SHORT_TITLE_WORDS } from "@shared/taskTitle";
 import { type Static, Type } from "typebox";
 import { seatTool } from "../axi/appToolWords";
+import { documentsUnsaid } from "../orchestrator/briefDocuments";
 import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
 import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
 import { START_DIRECTION_HOLDS } from "../prompts/startDirection";
@@ -111,6 +112,8 @@ export type TaskToolsDelegate = {
     branchFrom?: string;
     /** The tasks whose work it combines, before it starts; empty clears it. */
     mergeFrom?: string[];
+    /** The documents its brief hands over, before it starts. */
+    documents?: string[];
     /** The branch name the first mate wrote, before it starts; empty clears it. */
     branch?: string;
     /** The branch it starts from and its change goes into, checked, before it starts; empty clears it. */
@@ -262,6 +265,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         ...CONSTRAINTS_PARAM,
         description: "As spawn_crewmate's constraints.",
       }),
+      documents: Type.Optional(
+        Type.Array(Type.String(), { description: "As spawn_crewmate's documents." }),
+      ),
       delivery_note: Type.Optional(
         Type.String({ description: "As spawn_crewmate's delivery_note." }),
       ),
@@ -376,6 +382,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         ...(params.result_schema
           ? { result_schema: params.result_schema as Record<string, unknown> }
           : {}),
+        ...(params.documents ? { documents: params.documents } : {}),
         ...(params.branch_from?.trim() ? { branch_from: params.branch_from.trim() } : {}),
         ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
         ...(params.start_at_approval?.trim()
@@ -397,6 +404,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
       });
       const contradicts = answerKindRefusal(intent, params.kind);
       if (contradicts) return { text: `Nothing was filed. ${contradicts}` };
+      // The first mate's own work is briefed to nobody.
+      const unsaid = params.doer ? undefined : documentsUnsaid(params.documents);
+      if (unsaid) return { text: `Nothing was filed. ${unsaid}` };
       const waitsFor =
         params.waits_for === undefined ? undefined : planEventSchema.safeParse(params.waits_for);
       if (waitsFor && !waitsFor.success)
@@ -489,6 +499,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
           description:
             "As spawn_crewmate's shape.internal_step, on open work before start (e.g. unasked filing).",
         }),
+      ),
+      documents: Type.Optional(
+        Type.Array(Type.String(), { description: "As spawn_crewmate's documents, before it starts." }),
       ),
       result_schema: Type.Optional(RESULT_SCHEMA_PARAM),
       branch_from: Type.Optional(Type.String()),
@@ -932,6 +945,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         ...(params.branch_from !== undefined ? { branchFrom: params.branch_from } : {}),
         // An empty list clears it, as an empty branch_from does.
         ...(params.merge_from !== undefined ? { mergeFrom: params.merge_from } : {}),
+        ...(params.documents !== undefined ? { documents: params.documents } : {}),
         ...(params.branch !== undefined ? { branch: params.branch } : {}),
         // A branch already the project's own clears it, so the task follows its project.
         ...(params.into !== undefined ? { into: into ? (into.into ?? "") : params.into } : {}),

@@ -260,6 +260,9 @@ export function workShape(
         : {}),
       ...(internalStep ? { internal_step: true } : {}),
       ...(unsafeDataReader ? { unsafe_data_reader: true } : {}),
+      ...((ask?.documents ?? inherited?.documents)
+        ? { documents: ask?.documents ?? inherited?.documents }
+        : {}),
       ...(folder ? { in_place: { folder } } : {}),
       ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
       escalate_from: escalation.stamp.from,
@@ -287,6 +290,7 @@ export function workShape(
     ...(ask?.internal_step ? { internal_step: true } : {}),
     ...(ask?.doer ? { doer: ask.doer } : {}),
     ...(ask?.unsafe_data_reader ? { unsafe_data_reader: true } : {}),
+    ...(ask?.documents ? { documents: ask.documents } : {}),
     ...(ask?.in_folder ? { in_place: { folder: true as const } } : {}),
     ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
   };

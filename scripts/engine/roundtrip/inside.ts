@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { briefDocuments } from "../../../src/backend/engine/briefDocuments.ts";
 import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
 import { mergeAloneChoice } from "../../../src/backend/engine/mergeAlone.ts";
 import type { AnswerAnswer, CardList, ReadAnswer } from "../../../src/cards/api.ts";
@@ -28,6 +29,8 @@ for (const group of groups) {
   const name = GROUPS[group];
   const git = projectFolder(`Projects/${name}`);
   writeFileSync(join(workspace, `Projects/${name}/CLAUDE.md`), "The project's instructions.\n");
+  writeFileSync(join(workspace, `Projects/${name}/checks.md`), "How the project's checks are run.\n");
+  writeFileSync(join(workspace, `Projects/${name}/.gitignore`), ".crew/\nprivate/\n");
   git("add", "-A");
   git("commit", "--quiet", "--amend", "--no-edit");
   execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remoteOf(group)]);
@@ -43,11 +46,24 @@ writeFileSync(join(workspace, "Apps/pomade-crew/groups/g-one/DIRECTIONS.md"), `-
 writeFileSync(join(workspace, "CLAUDE.md"), "The workspace's instructions.\n@more.md\n");
 writeFileSync(join(workspace, "more.md"), "What the workspace's instructions import.\n");
 const INSTRUCTIONS = ["The crew's own instructions.", "The workspace's instructions.", "What the workspace's instructions import.", "The project's instructions."];
+// One group's project has a file for its crewmates, which git doesn't keep, as its working copies don't have it.
+const ROLE = "The project's words for its crewmates.";
+const roleFile = join(workspace, "Projects/Bakery/.crew/roles/crewmate.md");
+mkdirSync(join(roleFile, ".."), { recursive: true });
+writeFileSync(roleFile, `${ROLE}\n@private/rules.md\n`);
+const RULES = "Rules that git doesn't keep.";
+mkdirSync(join(workspace, "Projects/Bakery/private"), { recursive: true });
+writeFileSync(join(workspace, "Projects/Bakery/private/rules.md"), `${RULES}\n`);
+// Another's first mate names documents: one of the working copy, and one that only the project's folder has.
+const DOCUMENTS = { "How the project's checks are run.": "checks.md", "A plan that git doesn't keep.": "private/plan.md" };
+mkdirSync(join(workspace, "Projects/QuizLab/private"), { recursive: true });
+writeFileSync(join(workspace, "Projects/QuizLab/private/plan.md"), "A plan that git doesn't keep.\n");
+const PROJECTS_OWN = [INSTRUCTIONS[3] ?? "", ROLE, RULES, ...Object.keys(DOCUMENTS)];
 /** Who read which instructions, and on which model each worked. */
 const read = new Set<string>();
 const ranOn = new Set<string>();
 
-const answerOf = crewScript(GROUPS);
+const answerOf = crewScript(GROUPS, undefined, { "g-one": Object.values(DOCUMENTS) });
 /** Who was given what: a group's document in which wording, or the direction. */
 const told = new Set<string>();
 let wording = "first";
@@ -55,7 +71,7 @@ answerBy((request) => {
   const answer = answerOf(request);
   const said = JSON.stringify(request.body);
   for (const group of groups) for (const about of ["first", "second"]) if (said.includes(documentOf(group, about))) told.add(`${answer.role}: ${about} of ${group}`);
-  for (const text of INSTRUCTIONS) if (said.includes(text)) read.add(`${answer.role}: ${text}`);
+  for (const text of [...INSTRUCTIONS, ...PROJECTS_OWN]) if (said.includes(text)) read.add(`${answer.role}: ${text}`);
   ranOn.add(`${answer.role}: ${String((request.body as { model?: unknown }).model)}`);
   if (said.includes(DIRECTION)) told.add(`${answer.role}: direction`);
   return answer;
@@ -72,12 +88,13 @@ const models: EngineModels = {
   room: () => Promise.resolve(room),
   onChange: (hear) => void roomHeard.push(hear),
 };
+const instructions = crewInstructions({ workspace, agentFolder: claudeFolder, say, home }).forFolder;
 const limits: EngineLimit[] = [];
 /** The Owner's choice in g-two's settings: what is rated low merges without them. */
 const mergeAlone = mergeAloneChoice({ workspace, state: join(home, "app-state", "merges"), hasGroup: (group) => Promise.resolve(group in GROUPS), changed: () => {}, say });
 await mergeAlone.handlers[MERGE_ALONE_METHODS.write]?.({ groupId: "g-two", choice: "low" }, { from: "" } as never);
 const engines = await startEngines(groups, (group) => ({ firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }), {
-  agent: { instructions: crewInstructions({ workspace, agentFolder: claudeFolder, say, home }).forFolder, models },
+  agent: { instructions, models, documents: briefDocuments({ instructions }) },
   account: { heard: (limit) => void limits.push(limit), standing: () => [] },
   mergeAlone,
 });
@@ -145,7 +162,10 @@ expect("nothing landed in the project of the group that asks", gitIn.get("g-thre
 expect("every first mate and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
 const directed = [...told].flatMap((each) => (each.endsWith(": direction") ? [each.replace(": direction", "")] : []));
 expect(`the direction in g-one's file reached its first mate and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));
-expect(`every crewmate read all instructions, imports too: ${[...read].join(" ")}`, groups.every((group) => INSTRUCTIONS.every((text) => read.has(`${group} crewmate: ${text}`))));
+expect(`every crewmate read all instructions, imports too: ${[...read].join(" ")}`, groups.every((group) => INSTRUCTIONS.every((text, at) => read.has(`${group} crewmate: ${text}`) === (group !== "g-two" || at < 3))));
+expect("the crewmate of the project with a file for its role read that and what it imports, in place of the project's own, and no other did", [ROLE, RULES].every((text) => groups.every((group) => read.has(`${group} crewmate: ${text}`) === (group === "g-two"))));
+expect("a crewmate was handed the documents its brief names, and no other was", Object.keys(DOCUMENTS).every((text) => groups.every((group) => read.has(`${group} crewmate: ${text}`) === (group === "g-one"))));
+expect("no first mate was given a project's instructions, a role's file or a document", !groups.some((group) => PROJECTS_OWN.some((text) => read.has(`${group} first mate: ${text}`))));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
 await until("the first mate is given the document's new words", 25, () => told.has("g-one first mate: second of g-one"));

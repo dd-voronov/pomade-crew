@@ -92,6 +92,7 @@ export const WORK_TOOL_REQUESTS = {
         shortTitle: z.string().optional(),
         goal: z.string(),
         why: z.string(),
+        documents: z.array(z.string()).optional(),
         blocksMe: z.boolean().optional(),
         testFailure: z.boolean().optional(),
         testPath: z.string().optional(),

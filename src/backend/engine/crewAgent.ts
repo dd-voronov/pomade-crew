@@ -10,14 +10,15 @@ import { ROSTER_EVENTS } from "../../tasks/projectRoster.ts";
 import { AGENTS_READY } from "../provider/ready.ts";
 import { type CrewAccount, crewAccount } from "./account.ts";
 import { AGENT_FOLDER, agentFolder } from "./agentFolder.ts";
+import { briefDocuments } from "./briefDocuments.ts";
 import { crewInstructions } from "./instructions.ts";
 import { crewModels } from "./models.ts";
 
 /** Beside the engines' folders, none of which has a name with a dot in front. */
 const LOGIN_FOLDER = "Apps/pomade-crew/engine/.login";
 
-const FOR_FIRSTMATE = "The instructions of the captain for you: those of Crew's own agent and those of the workspace. Every crewmate reads them too, and those of its project besides. They replace every earlier copy, also one a summary quotes.";
-const FOR_FIRSTMATE_ALONE = "The instructions of the captain for you: those of Crew's own agent alone. Every crewmate reads them too, and those of its project besides. They replace every earlier copy, also one a summary quotes. Instructions of the workspace that you were given before hold no more.";
+const FOR_FIRSTMATE = "The instructions of the captain for you: those of Crew's own agent and those of the workspace. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes.";
+const FOR_FIRSTMATE_ALONE = "The instructions of the captain for you: those of Crew's own agent alone. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes. Instructions of the workspace that you were given before hold no more.";
 
 export type CrewAgentOptions = {
   workspace: string;
@@ -36,7 +37,7 @@ export type CrewAgentOptions = {
 
 export type CrewAgent = {
   /** What each engine is started with. */
-  start: Required<Pick<EngineStart, "instructions" | "models">>;
+  start: Required<Pick<EngineStart, "instructions" | "models" | "documents">>;
   account: Pick<CrewAccount, "heard" | "standing" | "state" | "tryAgain">;
   handlers: CrewAccount["handlers"];
   /** A group's texts with the instructions the first mate reads. */
@@ -65,7 +66,7 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates
   const own = agentFolder({ workspace, host, say });
   const look = (): void => void models.look().catch((error: unknown) => say(`the table of models was not read: ${String(error)}`));
   return {
-    start: { instructions: instructions.forFolder, models },
+    start: { instructions: instructions.forFolder, models, documents: briefDocuments({ instructions: instructions.forFolder }) },
     account,
     handlers: account.handlers,
     withInstructions: ({ firstmate, crewmate }) => ({

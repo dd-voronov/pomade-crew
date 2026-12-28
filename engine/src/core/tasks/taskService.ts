@@ -180,6 +180,8 @@ export type UpdateTaskPatch = {
   branchFrom?: string;
   /** The tasks, by key in order, whose work unstarted work combines, already checked; empty clears it. */
   mergeFrom?: string[];
+  /** The documents unstarted work's brief hands over, already checked. */
+  documents?: string[];
   /** The branch name unstarted work's branch starts with, already checked; empty clears it. */
   branch?: string;
   into?: string; // The branch its work goes into, already checked; empty clears it.

@@ -17,15 +17,21 @@ const otherGroups = (groups: readonly OtherGroup[]): string =>
   `The captain's other groups, each with a first mate of its own: ${groups.map(withProjects).join("; ")}. Asked for work in a project of theirs, say that it belongs to that group and that the first mate of that group does it: the captain asks there. Do not look for its folder, and offer no sign-in. Their tasks, cards and directions are not yours, and you do not see them. A task of yours can wait for one of theirs: name it by its key and its group, such as "KEY-12 of ${groups[0]?.name ?? ""}", in blocked_by, or in link_tasks from with type blocks. It starts once theirs is done, and you hear when it is done or never will be. No task of theirs is yours to change.`;
 const FOR_CREWMATE = "GROUP.md, the document of the group your project is in: what the group is for, how its projects depend on each other, what is agreed for all of them. It holds for your work too. It is the captain's: do not change it, and hand back in your report what should change in it.";
 
-const count = (chars: number): string => chars.toLocaleString("en-US");
+export const count = (chars: number): string => chars.toLocaleString("en-US");
 
-/** The document as far as `DOCUMENT_MAX`, to the end of a line where there is one near, and a word that says it was cut. */
-export function documentPieces(text: string, file: string): EngineGivenPiece[] {
-  const from = { kind: "group", path: file } as const;
-  if (text.length <= DOCUMENT_MAX) return [{ from, text }];
+/** A text as far as `DOCUMENT_MAX`, to the end of a line where there is one near. */
+export function headOf(text: string): string {
+  if (text.length <= DOCUMENT_MAX) return text;
   const lineEnd = text.lastIndexOf("\n", DOCUMENT_MAX);
   // Never half of a character of two units: the engine refuses a text with one.
-  const shown = lineEnd > DOCUMENT_MAX / 2 ? text.slice(0, lineEnd) : text.slice(0, DOCUMENT_MAX).replace(/[\uD800-\uDBFF]$/, "");
+  return lineEnd > DOCUMENT_MAX / 2 ? text.slice(0, lineEnd) : text.slice(0, DOCUMENT_MAX).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+/** The document as far as `headOf` gives it, and a word that says it was cut. */
+export function documentPieces(text: string, file: string): EngineGivenPiece[] {
+  const from = { kind: "group", path: file } as const;
+  const shown = headOf(text);
+  if (shown === text) return [{ from, text }];
   return [{ from, text: shown }, { from: { kind: "frame", after: true }, text: `\n\n[GROUP.md is cut here: it has ${count(text.length)} characters, and only the first ${count(shown.length)} stand above. The whole document is ${file}.]` }];
 }
 

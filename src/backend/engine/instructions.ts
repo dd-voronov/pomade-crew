@@ -3,6 +3,9 @@
 // them so by itself, but it would bring a person's `~/.claude` and a project's settings along, so the engine keeps
 // that off and Crew gives the text, a part for each file. The files are read anew each time.
 //
+// A project may have a file for a role, `.crew/roles/<role>.md`. That role reads it in place of the project's own. The
+// file is taken from the project's own folder, for git doesn't keep `.crew/` and a branch must not change what a role reads.
+//
 // With the Owner's general instructions off (`fileSwitch.ts`) only the files of `Agents/Crew-agent` with all
 // they import and the project's own are given, and of what the project's import only what lies in the project.
 
@@ -10,13 +13,16 @@ import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import type { EngineGivenPiece, EngineInstructionsFile } from "../../engine/contract.ts";
+import type { EngineGivenPiece, EngineInstructionsFile, EngineRole } from "../../engine/contract.ts";
 
 /** A file may import others, and those others again, this many times. */
 export const IMPORT_HOPS = 4;
 
 /** Where a folder keeps its instructions; the first that is there counts. */
 const NAMES = ["CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md"] as const;
+
+/** Where a project keeps a file for each role of the crew. */
+export const ROLES_FOLDER = ".crew/roles";
 
 export type InstructionsOptions = {
   workspace: string;
@@ -32,8 +38,8 @@ export type InstructionsOptions = {
 export type Instructions = {
   /** For who works in no project: the crew's and the workspace's. */
   common: (general?: boolean) => EngineGivenPiece[] | undefined;
-  /** For who works in `cwd`, a project's folder or a working copy of it. */
-  forFolder: (cwd: string) => EngineGivenPiece[] | undefined;
+  /** For who works in `cwd`, a project's folder or a working copy of it, as `role`. */
+  forFolder: (cwd: string, role: EngineRole) => EngineGivenPiece[] | undefined;
 };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -71,7 +77,7 @@ export const textAt = (path: string): string | undefined => {
   return text === undefined || text.includes("\0") ? undefined : text.replace(/^\uFEFF/, "");
 };
 /** Where a file lies, by the names on the disk. */
-const realOf = (path: string): string => tried(() => realpathSync.native(path)) ?? resolve(path);
+export const realOf = (path: string): string => tried(() => realpathSync.native(path)) ?? resolve(path);
 
 /** The path in `folder` of what lies there; undefined for what does not, and for the folder itself. */
 export function wayInto(folder: string, path: string): string | undefined {
@@ -80,7 +86,7 @@ export function wayInto(folder: string, path: string): string | undefined {
 }
 
 /** The project a working copy belongs to; the folder itself when it is no working copy. */
-function projectOf(cwd: string): string {
+export function projectOf(cwd: string): string {
   const link = tried(() => (statSync(join(cwd, ".git")).isFile() ? readFileSync(join(cwd, ".git"), "utf8") : undefined));
   const gitDir = /^gitdir: (.+)$/m.exec(link ?? "")?.[1];
   const at = gitDir === undefined ? -1 : gitDir.lastIndexOf(`${sep}.git${sep}worktrees${sep}`);
@@ -104,42 +110,73 @@ type Place = {
   stand?: string;
   /** Whether a file may be given, by where it lies; absent, any may. */
   may?: (real: string) => boolean;
+  /** The file a role reads here in place of the folder's own. */
+  role?: string;
 };
 type Found = EngineInstructionsFile & { real: string; text: string };
 
 export function crewInstructions({ workspace, agentFolder, general = () => true, say, home = homedir() }: InstructionsOptions): Instructions {
   const missed = new Set<string>();
-  const miss = (what: string): void => {
+  const miss = (what: string, instead = "the crew works without it"): void => {
     if (missed.has(what)) return;
     missed.add(what);
-    say(`${what}; the crew works without it`);
+    say(`${what}; ${instead}`);
   };
 
   /** The files of these places with what they import, each once, in the order they are read. */
-  const gather = (places: readonly Place[], say: (what: string) => void): Found[] => {
+  const gather = (places: readonly Place[], say: (what: string, instead?: string) => void): Found[] => {
     const seen = new Set<string>();
     const all: Found[] = [];
-    const take = (path: string, text: string, hops: number, place: Required<Place>, importedBy?: string): void => {
+    const take = (path: string, text: string, hops: number, place: Place & Required<Pick<Place, "stand" | "may">>, importedBy?: string): void => {
       const real = realOf(path);
       seen.add(real);
       if (text.trim() !== "") all.push({ path, ...(importedBy === undefined ? {} : { importedBy }), real, text: text.trimEnd() });
       if (hops === IMPORT_HOPS) return;
-      const { folder, stand, may } = place;
+      const { folder, stand, may, role } = place;
+      /** A name from `at`: in the working copy, then in the project's own folder. */
+      const from = (at: string, named: string): string[] => {
+        const inside = [folder, stand].map((top) => relative(top, at)).find((way) => !way.startsWith("..") && !isAbsolute(way));
+        return inside === undefined ? [resolve(at, named)] : [...new Set([resolve(folder, inside, named), resolve(stand, inside, named)])];
+      };
       for (const named of importsOf(text)) {
-        const inside = relative(folder, dirname(path));
-        const paths = named.startsWith("~/") ? [join(home, named.slice(2))] : isAbsolute(named) ? [named] : [resolve(dirname(path), named), ...(inside.startsWith("..") ? [] : [resolve(stand, inside, named)])];
-        if (paths.some((each) => seen.has(realOf(each)))) continue;
-        const there = paths.flatMap((each) => {
-          const words = textAt(each);
-          return words === undefined ? [] : [{ path: each, text: words }];
-        });
-        const found = there.find((each) => may(realOf(each.path)));
-        if (found) take(found.path, found.text, hops + 1, place, path);
+        // A role's file lies two folders deep, and names what it brings from the project's folder too.
+        const ways = named.startsWith("~/") ? [[join(home, named.slice(2))]] : isAbsolute(named) ? [[named]] : [from(dirname(path), named), ...(path === role ? [from(folder, named)] : [])];
+        let isThere = false;
+        for (const paths of ways) {
+          if (paths.some((each) => seen.has(realOf(each)))) {
+            isThere = true;
+            break;
+          }
+          const there = paths.flatMap((each) => {
+            const words = textAt(each);
+            return words === undefined ? [] : [{ path: each, text: words }];
+          });
+          isThere ||= there.length > 0;
+          const found = there.find((each) => may(realOf(each.path)));
+          if (!found) continue;
+          take(found.path, found.text, hops + 1, place, path);
+          break;
+        }
         // Any word may follow an @: a name with neither a slash nor a dot is nobody's file.
-        else if (there.length === 0 && /[/.]/.test(named)) say(`${path} imports ${named}, which cannot be read`);
+        if (!isThere && /[/.]/.test(named)) say(`${path} imports ${named}, which cannot be read`);
       }
     };
-    for (const { folder, stand = folder, may = () => true } of places)
+    /** Whether the role's own file is given. One without a word in it would leave the role with no instructions at all. */
+    const takeRole = (place: Parameters<typeof take>[3]): boolean => {
+      const { role, may } = place;
+      if (role === undefined || !tried(() => lstatSync(role))) return false;
+      const text = textAt(role);
+      if (text === undefined || text.trim() === "") {
+        say(`${role} is ${text === undefined ? "there and cannot be read" : "empty"}`, "the project's own instructions are given in its place");
+        return false;
+      }
+      const real = realOf(role);
+      if (!may(real)) return false;
+      if (!seen.has(real)) take(role, text, 0, place);
+      return true;
+    };
+    for (const { folder, stand = folder, may = () => true, role } of places) {
+      if (takeRole({ folder, stand, may, ...(role === undefined ? {} : { role }) })) continue;
       for (const name of NAMES) {
         const path = join(folder, name);
         const text = textAt(path);
@@ -152,6 +189,7 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
         if (!seen.has(real)) take(path, text, 0, { folder, stand, may });
         break;
       }
+    }
     return all;
   };
 
@@ -175,10 +213,10 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
   const crew: Place = { folder: agentFolder };
   return {
     common: (isOn = general()) => given([crew, { folder: workspace }], isOn, [crew]),
-    forFolder(cwd) {
+    forFolder(cwd, role) {
       const project = projectOf(cwd);
       const [copy, main] = [realOf(cwd), realOf(project)];
-      const own: Place = { folder: cwd, stand: project };
+      const own: Place = { folder: cwd, stand: project, role: join(project, ROLES_FOLDER, `${role}.md`) };
       const onTheWay = between(realOf(workspace), main).map((folder) => ({ folder }));
       return given([crew, { folder: workspace }, ...onTheWay, own], general(), [crew, { ...own, may: (real) => [copy, main].some((folder) => wayInto(folder, real) !== undefined) }], ({ real }, reals) => {
         // Where the workspace is the project, its file is there again in the working copy.

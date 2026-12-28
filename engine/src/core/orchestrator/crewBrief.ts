@@ -37,6 +37,7 @@ import type { TaskService } from "../tasks/taskService";
 import { isAncestor, resolveCommit } from "../workspace/changeReading";
 import { checkedOutRefFor, keptRefFor } from "../workspace/workspaceService";
 import { decisionCardsBriefLine } from "./automaticChoice";
+import { documentsSection } from "./briefDocuments";
 import type { CardService } from "./cardService";
 import { otherCheckedOutBranch } from "./checkedOutHead";
 import { programsWithheld } from "./crewmatePrograms";
@@ -682,6 +683,8 @@ export class CrewBrief {
     if (notes) sections.push([notes]);
     const hosts = this.options.hostBriefSection?.();
     if (hosts?.length) sections.push(typeof hosts === "string" ? [hosts] : [...hosts]);
+    const documents = documentsSection(this.options, record);
+    if (documents) sections.push(typeof documents === "string" ? [documents] : [...documents]);
     const knowledge = this.host.knowledgeFor(taskId);
     if (knowledge) {
       // Only how much is saved, never a saved word (docs/knowledge.md,

@@ -9,6 +9,7 @@ export const CONTRACT_FIELDS = [
   "doer",
   "unsafe_data_reader",
   "result_schema",
+  "documents",
   "skipped_plan_because",
   "deliverable",
 ] as const satisfies readonly (keyof WorkShape)[];

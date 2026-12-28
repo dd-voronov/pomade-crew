@@ -134,7 +134,7 @@ describe("FirstmateAgent", () => {
       selfSourceFacts,
       selfSourceFactsAsync: () => readSelfSourceAsync(installed.location),
     });
-    await repos.setup({ kind: "adopt", path: process.cwd() });
+    await repos.setup({ kind: "adopt", path: `${process.cwd()}/..` });
     await agent.converse("how are we doing on quota?");
     expect(session.prompts).toHaveLength(1);
     const turn = session.prompts[0] as string;

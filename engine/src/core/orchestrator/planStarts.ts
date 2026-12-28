@@ -9,6 +9,7 @@ import {
   eventWaitRefusal,
   mergedNeedRefusal,
   missingKindRefusal,
+  partRepoId,
   planChainRefusal,
   type StartedPlan,
   splitPlanDeclaration,
@@ -18,6 +19,7 @@ import {
 import { isWorkWait, momentMissingRefusal, STEP_MOMENT_FIELDS } from "../tasks/sideEffectMoment";
 import { TaskGraphRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
+import { partDocumentsRefusal } from "./briefDocuments";
 import type { CardService } from "./cardService";
 import type { CrewSupervisorOptions, FirstmateHooks } from "./crewSupervisorOptions";
 import type { TaskIntake } from "./intake";
@@ -113,7 +115,8 @@ export function refuseStepsWithoutMoment(
  * card goes up: parts on a task that is no answer, a chain with a cycle or
  * an unresolved reference, a step's `when` on a card that is no plan's, a
  * part that names no kind
- * (`missingKindRefusal`), a review or a merged need on an answer part
+ * (`missingKindRefusal`) or says nothing of its documents
+ * (`partDocumentsRefusal`), a review or a merged need on an answer part
  * (`answerPartRefusal`), a merged need that does not say why
  * (`mergedNeedRefusal`), a part waiting for an outside event Automation
  * cannot watch, or careful review asked in the card's own words where the
@@ -210,6 +213,11 @@ export function checkPlanDeclaration(
     split.chain.stepNeeds,
   );
   if (refusal) throw new CardRefusedError(`Card refused: ${refusal}`, "shape", refusal);
+  const undocumented = partDocumentsRefusal({ repos }, input.planParts, (repo) =>
+    partRepoId(repos, { repo }, tasks.get(taskId)?.repoId ?? undefined),
+  );
+  if (undocumented)
+    throw new CardRefusedError(`Card refused: ${undocumented}`, "shape", undocumented);
   tasks.delivery.validateRequiredActions(taskId, split.actions);
   return unsaidSteps;
 }

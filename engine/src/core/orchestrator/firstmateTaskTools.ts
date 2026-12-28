@@ -17,6 +17,7 @@ import { TaskService } from "../tasks/taskService";
 import { TaskTagRefusal } from "../tasks/taskTags";
 import type { DeliveryNote } from "./answerDelivery";
 import type { AskCapture } from "./askCapture";
+import { checkDocuments, documentsNotYet } from "./briefDocuments";
 import { cancelWhyRefusal, clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
 import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
 import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
@@ -244,7 +245,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
       return {
         taskId: record.id,
         key: record.key,
-        text: `Planned ${record.key} "${record.title}" (task_id ${record.id})${waiting ? ` - ${waiting}` : ""}.${watched ? ` ${watched.text}` : ""}${stop ? ` ${stop.ok ? `Recorded that the captain asked ${record.key} to wait.` : stop.text}` : ""}`,
+        text: `Planned ${record.key} "${record.title}" (task_id ${record.id})${waiting ? ` - ${waiting}` : ""}.${watched ? ` ${watched.text}` : ""}${stop ? ` ${stop.ok ? `Recorded that the captain asked ${record.key} to wait.` : stop.text}` : ""}${documentsNotYet(host.options, record)}`,
       };
     },
     update: async (input) => {
@@ -428,6 +429,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
               ...(input.into !== undefined ? { into: input.into.trim() } : {}),
             };
           })();
+          if (input.documents && (input.project !== undefined || input.repository !== undefined))
+            // i18n-exempt: served to the first mate's tool, never shown to a person
+            throw new TaskGraphRefusal(
+              "documents are read in the project the task is in, so they cannot be set in the same update as a move; move the task first, then set documents.",
+            );
+          const documents = checkDocuments(
+            host.options,
+            input.documents,
+            record.repoId,
+            // Work that waits may name what is yet to be written.
+            (input.startPolicy ?? record.startPolicy) !== "when-ready" ||
+              Boolean(declared?.length) ||
+              tasks.graph.waitingOn(record.id).length > 0,
+          );
+          if ("refused" in documents) throw new TaskGraphRefusal(documents.refused);
           // What updateFields applies first - a reopening, a move to another
           // project or under another parent - lands before where it runs is
           // judged, in one transaction: it is judged, and its words written,
@@ -478,6 +494,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             ...(input.programBound !== undefined ? { programBound: input.programBound } : {}),
             ...(input.basis !== undefined ? { basis: input.basis } : {}),
             ...handOff,
+            ...documents,
             ...(input.startAtApproval !== undefined
               ? { startAtApproval: input.startAtApproval }
               : {}),
@@ -568,7 +585,12 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
               }
               // Last: these are in the host's record, which no rollback here reaches.
               addWaits(waits, record.id, outside);
-              return [...changed, ...outside.map(({ name }) => `waits for ${name}`)];
+              const notYet = documents.documents && documentsNotYet(host.options, now);
+              return [
+                ...changed,
+                ...outside.map(({ name }) => `waits for ${name}`),
+                ...(notYet ? [notYet.trim()] : []),
+              ];
             },
             () => {},
           );

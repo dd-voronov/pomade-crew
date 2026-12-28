@@ -527,6 +527,7 @@ export type PlanPartFiling = {
   shape: {
     basis: string;
     kind: PlanPartKind;
+    documents?: string[];
     needs_merge?: string[];
     /** A part that waits for a tag is filed as a side-effect task with the tag moment. */
     side_effect?: true;
@@ -711,6 +712,7 @@ export function startPlan(
               basis: planId,
               // A part saved before kinds were asked for builds.
               kind: part.kind ?? "implement",
+              ...(part.documents ? { documents: part.documents } : {}),
               ...(merged.length ? { needs_merge: merged } : {}),
               ...(part.moment === "tag" ? sideEffectTagShape(part) : {}),
             },

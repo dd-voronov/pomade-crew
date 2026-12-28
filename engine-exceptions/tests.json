@@ -535,5 +535,54 @@
     "upstream": "    expect(loader.getSystemPrompt()).toContain(\"self-map.json\");\n    expect(loader.getSystemPrompt()).toContain(\"it must not modify that packaged copy\");\n",
     "crew": "",
     "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "Your session carries the repository's instructions - AGENTS.md, or CLAUDE.md where it has none",
+    "crew": "Your session carries the project's instructions - its file for crewmates, or CLAUDE.md where it has none",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "Before anything else, read its instructions not carried here - CONTRIBUTING.md, a CLAUDE.md beside AGENTS.md, and files they point to - and treat their gate as yours, with AGENTS.md, CLAUDE.md and CONTRIBUTING.md in that order of authority; a repository with none has the gate your report names.",
+    "crew": "These instructions and the documents your brief hands over are all there is to read before you start: open a file they only mention, or the rest of one that says it is cut, when your work needs it. Treat the gate they name as yours; a project that names none has the gate your report names.",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.crewmate.test.ts"
+    ],
+    "upstream": "indexOf(\"read its instructions not carried here\")",
+    "crew": "indexOf(\"all there is to read before you start\")",
+    "reason": "Infinitary's test of a text that has an exception."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.context.test.ts"
+    ],
+    "upstream": "path: process.cwd() }",
+    "crew": "path: `${process.cwd()}/..` }",
+    "reason": "Infinitary's tests take the folder they run in for a git project; here that folder lies inside Crew's own.",
+    "times": 4
+  },
+  {
+    "files": [
+      "src/core/orchestrator/firstmateAgent.turns.test.ts"
+    ],
+    "upstream": "path: process.cwd() }",
+    "crew": "path: `${process.cwd()}/..` }",
+    "reason": "Infinitary's tests take the folder they run in for a git project; here that folder lies inside Crew's own."
+  },
+  {
+    "files": [
+      "src/core/pi/repetition.contract.test.ts"
+    ],
+    "upstream": "readFileSync(\"CLAUDE.md\", \"utf8\")",
+    "crew": "readFileSync(\"package.json\", \"utf8\")",
+    "reason": "It reads any other file than the one before, and the engine's folder has no CLAUDE.md."
   }
 ]

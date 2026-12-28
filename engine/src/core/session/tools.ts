@@ -307,6 +307,8 @@ export type FollowupInput = {
   shortTitle?: string;
   goal: string;
   why: string;
+  /** The files the crewmate that takes it must read; empty says none. */
+  documents?: string[];
   /** The crewmate's own task cannot finish until this lands. */
   blocksMe?: boolean;
   /** The follow-up is a test failure, so testPath is required. */

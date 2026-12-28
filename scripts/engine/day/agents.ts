@@ -93,7 +93,7 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
       // A call that is refused each time is a fault of this script, and no reason to go round for ever.
       if (calls.filter(({ input, result }) => input.title === work.title && result !== undefined).length > 2) continue;
       const { title, goal, words, reads } = work;
-      const task = { title, short_title: title.split(" ").slice(0, 3).join(" "), goal, user_words: words, ...(repo ? { repo_id: repo } : {}), ...(ask ? { ask_id: ask } : {}) };
+      const task = { title, short_title: title.split(" ").slice(0, 3).join(" "), goal, user_words: words, documents: [], ...(repo ? { repo_id: repo } : {}), ...(ask ? { ask_id: ask } : {}) };
       const after = work.after?.exec(told)?.[1];
       if (work.after) return { role, call: { name: tool("create_task"), args: { ...task, kind: "implement", start_policy: "when-ready", blocked_by: [after] } } };
       return { role, call: { name: tool("spawn_crewmate"), args: { ...task, ...(reads ? { constraints: [{ kind: "read-only" }] } : { shape: { kind: "implement" } }) } } };

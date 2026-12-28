@@ -78,6 +78,36 @@ test("shows the context, each part under its source, the tools and the files, an
   expect(session.asked.filter(({ method }) => /inside|send|interrupt/.test(method)).map(({ method }) => method)).toEqual(["sessions.inside"]);
 });
 
+test("shows a role's file and the documents of the brief, each as what it is", async ({ open, session }, info) => {
+  const { inside, enter, stage } = open;
+  const part = (path: string, from: string, text: string, after = ""): InsidePart => ({ kind: "file", from, before: "", after, title: path, text, file: { path, projectId: "__workspace__", shown: path, gone: false } });
+  const named = "a document the task’s brief names";
+  const usual = insideOf();
+  session.inside = {
+    ...usual,
+    opening: {
+      ...usual.opening,
+      parts: [
+        part("Projects/QuizLab/.crew/roles/crewmate.md", "the project’s own for this role, in place of its CLAUDE.md", "Run `npm test` before you report."),
+        part("Projects/QuizLab/docs/scores.md", named, "# Scores\n\nA right answer is one point.", "\n\n[docs/scores.md is cut here: it has 31,000 characters.]"),
+      ],
+    },
+  };
+  await enter();
+  const parts = inside.getByRole("region", { name: "Instructions" });
+  await expect(parts.getByRole("button", { name: /crewmate\.md/ })).toContainText("in place of its CLAUDE.md");
+  const scores = parts.getByRole("button", { name: /scores\.md/ });
+  await expect(scores).toContainText(named);
+  await scores.click();
+  await expect(parts.getByRole("heading", { name: "Scores" })).toBeVisible();
+  await expect(parts).toContainText("is cut here");
+  await fits(inside);
+  await shoot(inside, info, "role-and-documents");
+  stage.fake.writeFile("Projects/QuizLab/docs/scores.md", "");
+  await parts.getByRole("button", { name: "Open the file", exact: true }).click();
+  await expect.poll(() => stage.fake.openedTabs).toEqual([{ kind: "file", projectId: "__workspace__", path: "Projects/QuizLab/docs/scores.md" }]);
+});
+
 test("is read again when asked, and what was open stays open", async ({ open, session }) => {
   const { inside, enter } = open;
   await enter();

@@ -46,6 +46,7 @@ import { TaskService } from "../tasks/taskService";
 import type { ReportDeclaration } from "../tasks/taskTurns";
 import { crewmateAnswerAsk } from "./answerDelivery";
 import type { AskEnding } from "./askEnding";
+import { checkDocuments, documentsUnsaid } from "./briefDocuments";
 import { cardEmitter, crewmateCardId } from "./cardEmit";
 import { lineWriterWords } from "./cardMutationText";
 import type { CardService } from "./cardService";
@@ -136,6 +137,17 @@ export class ReportIntake {
     if (shortRefused) throw new Error(`Nothing was filed. ${shortRefused}`);
     if (!goal) throw new Error("goal is required: one sentence saying what done looks like.");
     if (!why) throw new Error("why is required: what you found that makes this follow-up needed.");
+    const unsaid = documentsUnsaid(input.documents);
+    if (unsaid) throw new Error(`Nothing was filed. ${unsaid}`);
+    // A document of its own branch counts: it may be in the project by the time the follow-up starts.
+    const documents = checkDocuments(
+      this.options,
+      input.documents,
+      origin.repoId,
+      false,
+      origin.worktreeDir || undefined,
+    );
+    if ("refused" in documents) throw new Error(`Nothing was filed. ${documents.refused}`);
     const personal = this.host.isPersonalTask(task.id);
     // The follow-up's own posture, never the origin's: an ask made of the
     // origin is not one made of it (FI3-733). It is written again at start.
@@ -169,6 +181,10 @@ export class ReportIntake {
           personal ? this.host.personalFacts() : undefined,
         ),
       ),
+      ...(documents.documents
+        ? // Sorted from this when it starts, as one filed without a shape is.
+          { shape: { kind: "unclear" as const, kind_source: "none" as const, ...documents } }
+        : {}),
       ...(input.blocksMe ? { blocksOrigin: true } : {}),
       ...(input.testFailure ? { testFailure: true } : {}),
       ...(input.testPath ? { testPath: input.testPath } : {}),

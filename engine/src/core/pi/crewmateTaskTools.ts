@@ -10,6 +10,7 @@ import type { WorkTool } from "@shared/workTools";
 import { Type } from "typebox";
 import { type AppToolWordsMode, appTool, appToolWordsMode } from "../axi/appToolWords";
 import { KNOWLEDGE_TOOL, RECORD_KNOWLEDGE_TOOL } from "../knowledge/knowledgeTools";
+import { DOCUMENTS_DESCRIPTION } from "../orchestrator/briefDocuments";
 import { ORDINARY_NOTE_READ_ACK } from "../prompts/cardContract";
 import {
   type CrewmateTool,
@@ -184,6 +185,7 @@ export function fileFollowupToolFor(mode?: AppToolWordsMode) {
         description:
           "What you found, in plain words: the evidence on the current main line, what it breaks and for whom, and what you are unsure of",
       }),
+      documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
       blocks_me: Type.Optional(Type.Boolean()),
       test_failure: Type.Optional(
         Type.Boolean({
@@ -223,6 +225,7 @@ export function fileFollowupToolFor(mode?: AppToolWordsMode) {
               ...(params.short_title !== undefined ? { shortTitle: params.short_title } : {}),
               goal: params.goal,
               why: params.why,
+              ...(params.documents ? { documents: params.documents } : {}),
               ...(params.blocks_me ? { blocksMe: true } : {}),
               ...(params.test_failure ? { testFailure: true } : {}),
               ...(params.test_path ? { testPath: params.test_path } : {}),

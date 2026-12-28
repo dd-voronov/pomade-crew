@@ -556,10 +556,10 @@ describe("buildCrewmateSystemPrompt (contract v2.0: policy only, one note per ba
     for (const backend of ["pi", "claude"] as const) {
       const prompt = buildCrewmateSystemPrompt(backend);
       expect(prompt).toContain(
-        "Your session carries the repository's instructions - AGENTS.md, or CLAUDE.md where it has none - and lists its project skills. Before anything else, read its instructions not carried here - CONTRIBUTING.md, a CLAUDE.md beside AGENTS.md, and files they point to - and treat their gate as yours, with AGENTS.md, CLAUDE.md and CONTRIBUTING.md in that order of authority; a repository with none has the gate your report names. Open a listed skill whenever your work matches its description.",
+        "Your session carries the project's instructions - its file for crewmates, or CLAUDE.md where it has none - and lists its project skills. These instructions and the documents your brief hands over are all there is to read before you start: open a file they only mention, or the rest of one that says it is cut, when your work needs it. Treat the gate they name as yours; a project that names none has the gate your report names. Open a listed skill whenever your work matches its description.",
       );
       // It comes before the self-brief, which is written against it.
-      expect(prompt.indexOf("read its instructions not carried here")).toBeLessThan(
+      expect(prompt.indexOf("all there is to read before you start")).toBeLessThan(
         prompt.indexOf("First brief yourself"),
       );
     }

@@ -1,0 +1,42 @@
+[
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "Your session carries the repository's instructions - AGENTS.md, or CLAUDE.md where it has none",
+    "crew": "Your session carries the project's instructions - its file for crewmates, or CLAUDE.md where it has none",
+    "reason": "A project may have a file for a role, which stands in place of its CLAUDE.md."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "Before anything else, read its instructions not carried here - CONTRIBUTING.md, a CLAUDE.md beside AGENTS.md, and files they point to - and treat their gate as yours, with AGENTS.md, CLAUDE.md and CONTRIBUTING.md in that order of authority; a repository with none has the gate your report names.",
+    "crew": "These instructions and the documents your brief hands over are all there is to read before you start: open a file they only mention, or the rest of one that says it is cut, when your work needs it. Treat the gate they name as yours; a project that names none has the gate your report names.",
+    "reason": "A role reads only what its work needs: Crew hands over its instructions and the documents its brief names, and sends no agent through a list of files first."
+  },
+  {
+    "files": [
+      "src/core/pi/piResources.ts"
+    ],
+    "upstream": "spawn_crewmate starts or queues; no card.",
+    "crew": "spawn_crewmate starts or queues; no card. Its brief names in documents the files the crewmate must read for this work, how the project's checks are run among them, or [] when it needs none: the app hands them over, and nothing starts without that. Never send a reading list just in case; a crewmate opens any other file itself when its work needs it.",
+    "reason": "A brief names the documents its crewmate needs, and Crew starts none without that."
+  },
+  {
+    "files": [
+      "src/core/pi/cardTool.ts"
+    ],
+    "upstream": "repo? (project name, the plan's own when absent), kind (what it delivers",
+    "crew": "repo? (project name, the plan's own when absent), documents: [paths in its project of the files its crewmate must read, how its checks are run among them], [] when it needs none, kind (what it delivers",
+    "reason": "A part of a plan is a brief too, and names its documents."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/planCritiqueWords.ts"
+    ],
+    "upstream": "Read its AGENTS.md first, especially its principles, and docs/principles.md when it exists. You do not",
+    "crew": "Your session carries the project's instructions: judge by them, and open another of its files when the plan rests on it. You do not",
+    "reason": "A role reads only what its work needs: Crew hands over its instructions and the documents its brief names, and sends no agent through a list of files first."
+  }
+]

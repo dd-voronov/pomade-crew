@@ -2,7 +2,7 @@
 // files held against those of now, and Claude Code's count put into shares. It only reads.
 
 import { existsSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 
 import { WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 
@@ -11,8 +11,8 @@ import type { InsideAnswer, InsideContext, InsideFile, InsideKeptOut, InsidePart
 import { CLAUDE_TOOL_WORDS, TOOL_WORDS } from "../../engine/toolWords.ts";
 import type { GroupProject } from "../../groups/api.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
-import { documentPieces } from "./groupTexts.ts";
-import { textAt, wayInto } from "./instructions.ts";
+import { documentPieces, headOf } from "./groupTexts.ts";
+import { ROLES_FOLDER, textAt, wayInto } from "./instructions.ts";
 
 /** The tools whose answers are files. */
 const READING = ["Read", "read_project_file"];
@@ -43,11 +43,13 @@ function filer({ workspace, projects, project }: InsideOptions, folder: string |
 }
 
 /** Whose file of instructions it is. */
-function sourceWords({ path, importedBy }: EngineInstructionsFile, { workspace, projects }: InsideOptions, folder: string | null, fileOf: (path: string) => InsideFile): string {
+function sourceWords({ path, importedBy, inBrief }: EngineInstructionsFile, { workspace, projects }: InsideOptions, folder: string | null, fileOf: (path: string) => InsideFile): string {
+  if (inBrief) return "a document the task’s brief names";
   if (importedBy !== undefined) return `imported by ${fileOf(importedBy).shown}`;
   const at = basename(dirname(path)) === ".claude" ? dirname(dirname(path)) : dirname(path);
   if (at === join(workspace, AGENT_FOLDER)) return "for every agent of the crew";
   if (at === workspace) return "the workspace’s, for every agent in it";
+  if (at.endsWith(`${sep}${ROLES_FOLDER}`)) return "the project’s own for this role, in place of its CLAUDE.md";
   const inProject = (folder !== null && (at === folder || wayInto(folder, at) !== undefined)) || projects.some(({ root }) => at === join(workspace, root));
   return inProject ? "the project’s own" : "a folder’s on the way to the project";
 }
@@ -82,7 +84,7 @@ function partOf({ from, text }: EngineGivenPiece, options: InsideOptions, folder
     case "file": {
       const file = fileOf(from.path);
       const now = textAt(from.path);
-      return as(file.shown, sourceWords(from, options, folder, fileOf), { file, ...(now !== undefined && now.trimEnd() !== text ? { changed: true } : {}) });
+      return as(file.shown, sourceWords(from, options, folder, fileOf), { file, ...(now !== undefined && (from.inBrief ? headOf(now.trimEnd()) : now.trimEnd()) !== text ? { changed: true } : {}) });
     }
   }
 }

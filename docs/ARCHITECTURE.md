@@ -613,6 +613,19 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   the earlier text stays in the conversation until a fold or Start fresh. `instructions.read` and `instructions.set` serve the
   switch, and `instructions.changed` tells the screens and carries nothing. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
   those of `Agents/Crew-agent/settings.json` (patch `H05`).
+- **A project's file for a role:** `.crew/roles/<role>.md` is read in place of the project's `CLAUDE.md` by that role; `crewmate` is
+  the only role an engine asks for (`EngineRole`). It is read from the project's own folder alone, since git doesn't keep `.crew/`
+  and a branch must not change what a role reads. Its imports go by paths from itself and from the project's folder, and take
+  the working copy's version where there is one, so `@CLAUDE.md` is the branch's and `@private/rules.md` the project folder's. When it is
+  empty or can't be read, the project's own `CLAUDE.md` is given, whole, and the log says so once.
+- **Documents of a brief** (`briefDocuments.ts`; patch `H117`): whoever writes a brief names in `documents` the files its crewmate must
+  read, or passes `[]`: the first mate in `spawn_crewmate`, `create_task` and each part of a plan card, a crewmate in `file_followup`.
+  Without that nothing is filed or started. A document lies in the task's project or in another of the group's, links followed;
+  it must be there when the work starts at once, and may come later for work that waits. The brief holds each as it is at the start, the
+  working copy's version before the project folder's, up to 24,000 characters each and 96,000 together; a cut one says at which
+  line the rest begins, and what is not there in full is named with its path. A review has the documents of the work it reads, a part of
+  a program only the paths of those of the task that started it. Tasks the engine files itself and those filed before
+  documents were asked for have none, and start with no word of them. Nothing holds an agent from opening any other file.
 - **Models** (`models.ts`; patch `H07`): the table of Settings, and a row for the first mates (`firstMateModel` in Crew's state)
   that follows Hard until it is saved. A task whose level the first mate does not name has that of its kind: a plan, research,
   a reproduction or a review is Hard, retrieval and a chore Simple, all else Normal, a kind that is unclear too

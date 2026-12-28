@@ -39,6 +39,7 @@ import {
 import { TaskGraphRefusal } from "../tasks/taskGraph";
 import type { SavedOrigin } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
+import { checkDocuments } from "./briefDocuments";
 import type { CardService } from "./cardService";
 import type { InterruptSource, TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -445,6 +446,19 @@ export class TaskIntake {
       boundRepoId,
     );
     if ("refused" in handOff) throw new Error(`${NOTHING_SPAWNED} ${handOff.refused}`);
+    const documents = checkDocuments(
+      this.options,
+      input.shape?.documents,
+      boundRepoId,
+      Boolean(
+        input.startAfter ||
+          input.blockedBy?.length ||
+          input.shape?.branch_from ||
+          input.shape?.merge_from?.length ||
+          input.shape?.basis,
+      ),
+    );
+    if ("refused" in documents) throw new Error(`${NOTHING_SPAWNED} ${documents.refused}`);
     if (handOff.into && placement.personal)
       throw new Error(`${NOTHING_SPAWNED} ${INTO_PERSONAL_REFUSAL}`);
     // The personal workspace's files are the captain's own: a reader runs in
@@ -458,6 +472,7 @@ export class TaskIntake {
         ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
         ...crewStarted,
         ...handOff,
+        ...documents,
         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
       },
       intent,
@@ -603,6 +618,16 @@ export class TaskIntake {
     const title = input.title.trim() || shortTaskTitle(input.intent.goal || "Task");
     const handOff = handOffShape(this.options.tasks, input.shape, placement.repoId);
     if ("refused" in handOff) throw new TaskGraphRefusal(`Nothing was filed. ${handOff.refused}`);
+    // An approved plan's parts (`quiet`) keep what its card named: a file gone since holds up no approval.
+    const documents = quiet
+      ? {}
+      : checkDocuments(
+          this.options,
+          input.shape?.documents,
+          placement.repoId,
+          input.startPolicy !== "when-ready" || Boolean(input.blockedBy?.length || input.gate),
+        );
+    if ("refused" in documents) throw new TaskGraphRefusal(`Nothing was filed. ${documents.refused}`);
     if (handOff.into && placement.personal)
       // i18n-exempt: served to the first mate's tool, never shown to a person
       throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
@@ -661,6 +686,7 @@ export class TaskIntake {
       ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
       ...crewStarted,
       ...handOff,
+      ...documents,
       ...(startAt ? { start_at_approval: startAt } : {}),
       ...(needsMerge.length ? { needs_merge: needsMerge } : {}),
       ...(sideEffect ? { side_effect: true } : {}),

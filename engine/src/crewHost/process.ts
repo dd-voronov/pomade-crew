@@ -13,7 +13,7 @@ export function readyProcess(
   if (instructions)
     nameHostResources({
       instructions: (cwd) => {
-        const content = instructions(cwd);
+        const content = instructions(cwd, "crewmate");
         if (content === undefined) return undefined;
         return typeof content === "string"
           ? { path: cwd, content }

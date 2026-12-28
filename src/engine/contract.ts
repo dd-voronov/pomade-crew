@@ -358,8 +358,10 @@ export type EngineStart = {
   readOnly?: EngineReadOnly;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
   projects?: EngineProjects;
-  /** What a crewmate reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
-  instructions?: (cwd: string) => EngineGiven | undefined;
+  /** What an agent reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
+  instructions?: (cwd: string, role: EngineRole) => EngineGiven | undefined;
+  /** With them a brief names the documents its crewmate needs, or says that there are none; without them nobody asks. */
+  documents?: EngineDocuments;
   /** Without it the engine keeps a table of its own. */
   models?: EngineModels;
   /** Without it the engine shows the account's state in cards of its own. */
@@ -379,6 +381,30 @@ export type EngineStart = {
   programRules?: EngineProgramRules;
   /** The crewmates' web pages; without it they have no browser. */
   browsers?: import("./browsers.ts").EngineBrowsers;
+};
+
+/** Who works in a project, by the name of the role's file. */
+export type EngineRole = "crewmate";
+
+/** Where the documents of a task may lie. */
+export type EngineDocumentPlaces = {
+  /** The task's project, in its own folder; null for a task without one. */
+  project: string | null;
+  /** The working copy that is read before the project's folder. */
+  copy?: string;
+  /** The folders of all the group's projects. */
+  projects: readonly string[];
+};
+
+/** The documents a brief names. */
+export type EngineDocuments = {
+  /**
+   * The names as a task keeps them, or in one sentence what is wrong with one. `notYet`: those that are not there now,
+   * which only `mayCome` lets through, for work that starts after other work.
+   */
+  check: (named: readonly string[], places: EngineDocumentPlaces, mayCome: boolean) => { documents: string[]; notYet: string[] } | { refused: string };
+  /** What stands in the brief: the documents themselves, or with `nameOnly` where they lie. Never throws. */
+  brief: (documents: readonly string[], places: EngineDocumentPlaces, nameOnly?: boolean) => EngineGiven;
 };
 
 /** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */
@@ -477,8 +503,8 @@ export type EngineGivenFrom =
   | { kind: "frame"; after?: true; keptOut?: readonly EngineInstructionsFile[] }
   | ({ kind: "file" } & EngineInstructionsFile)
   | { kind: "group"; path: string };
-/** A file of instructions, and the one that imports it. */
-export type EngineInstructionsFile = { path: string; importedBy?: string };
+/** A file of instructions, and the one that imports it. `inBrief`: a document the task's brief names, not one of instructions. */
+export type EngineInstructionsFile = { path: string; importedBy?: string; inBrief?: true };
 export type EngineGivenPiece = { from: EngineGivenFrom; text: string };
 /** A text for an agent: whole, or in its parts, which the session keeps apart. Joined, they are the text. */
 export type EngineGiven = string | readonly EngineGivenPiece[];

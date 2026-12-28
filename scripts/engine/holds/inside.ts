@@ -58,7 +58,7 @@ api.answer((request, res) => {
     started++;
     const said = JSON.stringify(messages);
     const ask = [...said.matchAll(/([0-9a-f]{8}),\\"20/g)].at(-1)?.[1];
-    return call(start, { title: `Count shelf ${started}`, short_title: `Shelf ${started}`, goal: `Count shelf ${started}.`, user_words: "Count the shelves.", repo_id: /([0-9a-f]{8}),QuizLab/.exec(said)?.[1], ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } });
+    return call(start, { title: `Count shelf ${started}`, short_title: `Shelf ${started}`, goal: `Count shelf ${started}.`, user_words: "Count the shelves.", documents: [], repo_id: /([0-9a-f]{8}),QuizLab/.exec(said)?.[1], ...(ask ? { ask_id: ask } : {}), shape: { kind: "implement" } });
   }
   if (!names.includes("Bash")) return answerText(request, res, "implement");
   asked.crewmate++;

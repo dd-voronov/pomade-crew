@@ -299,7 +299,7 @@ describe("incremental completed-operation repetition", () => {
         await e.work.scan(e.path, e.deliver);
         expect(e.notices).toHaveLength(index === WORKED ? 2 : 1);
       }
-      const changed = [{ type: "text", text: readFileSync("CLAUDE.md", "utf8") }];
+      const changed = [{ type: "text", text: readFileSync("package.json", "utf8") }];
       append(e.path, ...pi("new-content-1", { path: "CONTRIBUTING.md" }, changed));
       await e.work.scan(e.path, e.deliver);
       expect(e.db.prepare("SELECT count FROM task_repetitions").get()).toEqual({ count: 1 });

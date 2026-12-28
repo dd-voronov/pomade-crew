@@ -1,0 +1,1259 @@
+diff --git a/docs/contract.json b/docs/contract.json
+index 535dc06ffcbbe7156dfed95f6be0a94786ccec88..82bc5aa8e3cc0db4e97af97af566ac80d2f7e910 100644
+--- a/docs/contract.json
++++ b/docs/contract.json
+@@ -154418,6 +154418,12 @@
+                             ]
+                           }
+                         },
++                        "documents": {
++                          "type": "array",
++                          "items": {
++                            "type": "string"
++                          }
++                        },
+                         "review": {
+                           "type": "string",
+                           "minLength": 1,
+@@ -154894,6 +154900,12 @@
+                   "why": {
+                     "type": "string"
+                   },
++                  "documents": {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  },
+                   "blocksMe": {
+                     "type": "boolean"
+                   },
+diff --git a/src/core/host.ts b/src/core/host.ts
+index c2ad86fe53f657c364c53bfae8c5906433970fa4..e2e4ca2fc3bde6ea61207773bcce87a0429b1857 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -1028,6 +1028,8 @@ export type HostCapabilities = {
+   readonly leftOut?: import("./leftOut").LeftOut;
+   /** Absent, the agents are served the app's words alone. */
+   readonly agentTexts?: HostAgentTexts;
++  /** The documents a brief names, checked and read by the host; absent, no brief is asked for any. */
++  readonly documents?: HostDocuments;
+   /** Standing directions the host keeps itself; absent, the core keeps them with its knowledge. */
+   readonly directions?: import("./knowledge/hostDirections").HostDirections;
+   /** What it says of a project's folder that has no git repository of its own; absent, adding one starts a repository. */
+@@ -1056,6 +1058,28 @@ export type HostAgentTexts = {
+   crewmate?: () => Given | undefined;
+ };
+ 
++/** Where the documents of a task may lie: its project's folder, the copy read before it, and the group's projects. */
++export type HostDocumentPlaces = {
++  project: string | null;
++  copy?: string;
++  projects: readonly string[];
++};
++
++/** The documents a brief names (`WorkShape.documents`). Neither may throw. */
++export type HostDocuments = {
++  /**
++   * The names as the record keeps them, or one sentence saying what is wrong.
++   * `notYet`: those not there now, refused unless `mayCome`.
++   */
++  check: (
++    named: readonly string[],
++    places: HostDocumentPlaces,
++    mayCome: boolean,
++  ) => { documents: string[]; notYet: string[] } | { refused: string };
++  /** Their section of a fresh brief: whole, or with `nameOnly` where they lie. */
++  brief: (documents: readonly string[], places: HostDocumentPlaces, nameOnly?: boolean) => Given;
++};
++
+ /** A child process the core talks to by messages and may kill at any moment. */
+ export type HostChildProcess = {
+   postMessage: (message: unknown) => void;
+diff --git a/src/core/index.ts b/src/core/index.ts
+index bce2fc645e096d6f76d220881d367d1f6be375f7..d88d791d9a34349be2c99df49c1307d5fb825499 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -20,6 +20,7 @@ import { movePending } from "./homeMove/pendingMove";
+ import { askSignInsAgainAt, homeMoveStaging, outgoingHomeMove } from "./homeMove/wiring";
+ import type { HostCapabilities, HostSecretsRecovery } from "./host";
+ import { nameLeftOut } from "./leftOut";
++import { nameHostDocuments } from "./orchestrator/briefDocuments";
+ import { OwnWindow } from "./ownWindow";
+ import type { AppPaths } from "./paths";
+ import { appPanelGatesOf, appPanelsFor, watchAppPanels } from "./personal/appPanelsServed";
+@@ -120,6 +121,7 @@ function besideRecovery(
+ 
+ export async function startCore(given: HostCapabilities, options: CoreOptions = {}): Promise<Core> {
+   nameLeftOut(given.leftOut);
++  nameHostDocuments(given.documents);
+   const events = new CoreEventBus();
+   const signInReturns = new SignInReturns();
+   const elsewhere = () => options.startedByCommand === true || askedFromAView();
+diff --git a/src/core/orchestrator/briefDocuments.git.test.ts b/src/core/orchestrator/briefDocuments.git.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9425e7fe7470608f80e5cc0e59b68ccbec47380c
+--- /dev/null
++++ b/src/core/orchestrator/briefDocuments.git.test.ts
+@@ -0,0 +1,110 @@
++import { execFileSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { fileURLToPath } from "node:url";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import {
++  bundledRunbooks,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  reportTurn,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
++import { forkChildProcess } from "../sql/forkChildProcess";
++import { nameHostDocuments } from "./briefDocuments";
++
++// Whose documents stand in the brief of work that hangs on other work: a review, on real git, and a
++// part of a program, with the program in a real child process. The host is a stand-in for Crew's.
++
++// This file chains real git and is not about the utility-QoS clamp, so what
++// the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++vi.setConfig({ testTimeout: 40_000 });
++
++beforeEach(() =>
++  nameHostDocuments({
++    check: (named) => ({ documents: [...named], notYet: [] }),
++    brief: (documents, _, nameOnly) =>
++      `HANDED OVER${nameOnly ? " BY NAME" : ""}: ${documents.join(", ") || "none"}`,
++  }),
++);
++afterEach(() => nameHostDocuments(undefined));
++
++const WAIT = { timeout: 20_000, interval: 25 };
++const git = (dir: string, ...args: string[]) =>
++  execFileSync(
++    "git",
++    ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
++    { encoding: "utf8" },
++  ).trim();
++
++async function builder(documents: string[], extras: Parameters<typeof setup>[1] = {}) {
++  const repo = gitRepo();
++  const sessions = [fakeCrewmate(), fakeCrewmate(), fakeCrewmate()];
++  const first = sessions[0] as (typeof sessions)[0];
++  const h = setup(first, { realWorkspace: true, crewmates: sessions.slice(1), ...extras });
++  const { repo: view } = await h.repos.setup({ kind: "adopt", path: repo.dir, name: repo.name });
++  const { taskId, started } = await h.supervisor.intake.commission({
++    title: "Fix the meter",
++    intent: intentOf("fix the meter; use start_program to do this"),
++    repoId: view.id,
++    shape: { rigor_ask: "reviewed", documents },
++  });
++  await started;
++  await tick();
++  return { ...h, repo, sessions, taskId, first };
++}
++
++describe("the documents of", () => {
++  it.each([
++    [undefined, "docs/a.md"],
++    [["docs/b.md"], "docs/b.md"],
++  ])("a review that names %j are %s", async (own, held) => {
++    const h = await builder(["docs/a.md"]);
++    try {
++      const copy = h.tasks.get(h.taskId)?.worktreeDir;
++      if (!copy) throw new Error("no working copy yet");
++      writeFileSync(join(copy, "meter.ts"), "export const read = 1;\n");
++      git(copy, "add", "meter.ts");
++      git(copy, "commit", "-q", "-m", "fix: read the meter");
++      await reportTurn(h.first, h.taskId, "Fixed.");
++      await h.supervisor.intake.commission({
++        title: "Review",
++        intent: intentOf("fix the meter"),
++        shape: { review_of: h.taskId, ...(own ? { documents: own } : {}) },
++      });
++      await vi.waitFor(() => expect(h.sessions[1]?.promptCalls).toHaveLength(1), WAIT);
++      expect(h.sessions[1]?.promptCalls[0]).toContain(`HANDED OVER: ${held}`);
++    } finally {
++      h.repo.dispose();
++    }
++  });
++
++  it("a program's part are those of the task that started the program, by name alone", async () => {
++    const h = await builder(["docs/a.md"], {
++      runbooks: bundledRunbooks(),
++      programProcess: forkChildProcess(
++        fileURLToPath(new URL("../program/programProcess.ts", import.meta.url)),
++      ),
++    });
++    try {
++      await h.specs[0]?.onStartProgram?.({
++        title: "Look at each file",
++        goal: "Each file is looked at.",
++        script: `await task("Look at the meter."); return "looked";`,
++        bound: 1,
++      });
++      await vi.waitFor(() => expect(h.sessions[1]?.promptCalls).toHaveLength(1), WAIT);
++      expect(h.sessions[1]?.promptCalls[0]).toContain("HANDED OVER BY NAME: docs/a.md");
++    } finally {
++      h.repo.dispose();
++    }
++  });
++});
+diff --git a/src/core/orchestrator/briefDocuments.test.ts b/src/core/orchestrator/briefDocuments.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..00f8afb66f8938effdee2c7c68c93365ba6fda8f
+--- /dev/null
++++ b/src/core/orchestrator/briefDocuments.test.ts
+@@ -0,0 +1,223 @@
++/**
++ * The documents a brief names (`briefDocuments.ts`): who is asked for them,
++ * who is not, and whose brief they stand in. The host is a stand-in that
++ * knows which files are there; what it makes of the files is Crew's.
++ */
++import { join } from "node:path";
++import type { WorkShapeAsk } from "@shared/routingPolicy";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { firstmateSeat, toolsCrew } from "../../../tests/helpers/firstmateTools";
++import type { HostDocumentPlaces } from "../host";
++import { seedTask } from "../tasks/seedTask";
++import { seedProject } from "../workspace/seedProject";
++import { nameHostDocuments } from "./briefDocuments";
++import { checkPlanDeclaration } from "./planStarts";
++
++fakeCrewTimersEachTest();
++
++const ASKED = "Name in documents the files its crewmate must read for this work";
++const there = new Set(["docs/a.md", "docs/b.md"]);
++const check = vi.fn((named: readonly string[], _: HostDocumentPlaces, mayCome: boolean) => {
++  const notYet = named.filter((name) => !there.has(name));
++  return notYet.length && !mayCome
++    ? { refused: `${notYet[0]} is not there.` }
++    : { documents: [...named], notYet };
++});
++const brief = vi.fn(
++  (documents: readonly string[], _: HostDocumentPlaces, nameOnly?: boolean) =>
++    `HANDED OVER${nameOnly ? " BY NAME" : ""}: ${documents.join(", ") || "none"}`,
++);
++
++beforeEach(() => {
++  check.mockClear();
++  brief.mockClear();
++  nameHostDocuments({ check, brief });
++});
++afterEach(() => nameHostDocuments(undefined));
++
++const project = (h: Pick<ReturnType<typeof toolsCrew>, "db" | "paths">) =>
++  seedProject(h.db, {
++    id: "meter",
++    name: "meter",
++    path: join(h.paths.fleetDir, "meter"),
++    setupKind: "init",
++  });
++
++describe("the first mate's tools", () => {
++  async function seat() {
++    const crew = toolsCrew();
++    project(crew);
++    const { tools, tasks } = await firstmateSeat(crew);
++    const run = async (name: string, params: Record<string, unknown>) => {
++      const tool = tools.find((each) => each.name === name);
++      if (!tool) throw new Error(`the first mate has no ${name}`);
++      return (await tool.run(params as never)).text;
++    };
++    return { tasks, run };
++  }
++  const ASK = {
++    title: "Fix the meter",
++    goal: "The meter reads right",
++    user_words: "fix the meter",
++    repo_id: "meter",
++  };
++
++  it("start and file nothing on a brief that says nothing of documents, and say in one sentence what to add", async () => {
++    const { tasks, run } = await seat();
++    for (const tool of ["spawn_crewmate", "create_task"]) {
++      const text = await run(tool, ASK);
++      expect(text).toContain(ASKED);
++      expect(text.slice(text.indexOf("Name in"))).toMatch(/^[^.]*\.$/);
++      expect(tasks.list()).toEqual([]);
++    }
++  });
++
++  it("keep what is named, and that nothing is needed", async () => {
++    const { tasks, run } = await seat();
++    await run("create_task", { ...ASK, documents: ["docs/a.md"] });
++    await run("create_task", { ...ASK, title: "Look at the meter", documents: [] });
++    expect(tasks.list().map((row) => row.shape?.documents).sort()).toEqual([[], ["docs/a.md"]]);
++  });
++
++  it("refuse a file that is not there for work that is ready, and only say so for work that waits", async () => {
++    const { tasks, run } = await seat();
++    expect(
++      await run("create_task", {
++        ...ASK,
++        documents: ["gone.md"],
++        start_policy: "when-ready",
++        blocked_by: [],
++      }),
++    ).toContain("Nothing was filed. gone.md is not there.");
++    expect(tasks.list()).toEqual([]);
++    expect(await run("create_task", { ...ASK, documents: ["gone.md"] })).toContain(
++      "Not there yet: gone.md.",
++    );
++    expect(tasks.list()[0]?.shape?.documents).toEqual(["gone.md"]);
++  });
++
++  it("change them before the work starts, and not after", async () => {
++    const { tasks, run } = await seat();
++    await run("create_task", { ...ASK, documents: [] });
++    const row = tasks.list()[0];
++    expect(await run("update_task", { task: row?.key, documents: ["docs/b.md"] })).toContain(
++      "documents docs/b.md",
++    );
++    expect(tasks.get(row?.id ?? "")?.shape?.documents).toEqual(["docs/b.md"]);
++    expect(await run("update_task", { task: row?.key, documents: ["later.md"] })).toContain(
++      "Not there yet: later.md.",
++    );
++    seedTask(tasks, { id: "busy", title: "At work", status: "running" });
++    expect(await run("update_task", { task: "busy", documents: ["docs/b.md"] })).toContain(
++      "only change on open work that has not started",
++    );
++  });
++
++  it("ask nobody where the host hands nothing over", async () => {
++    nameHostDocuments(undefined);
++    const { tasks, run } = await seat();
++    await run("create_task", ASK);
++    expect(tasks.list()).toHaveLength(1);
++  });
++});
++
++describe("the brief", () => {
++  const started = async (shape?: WorkShapeAsk) => {
++    const sessions = [fakeCrewmate(), fakeCrewmate()];
++    const h = setup(sessions[0] as (typeof sessions)[0], { crewmates: sessions.slice(1) });
++    const { taskId } = await h.supervisor.intake.commission({
++      title: "Fix the meter",
++      intent: intentOf("fix the meter"),
++      ...(shape ? { shape } : {}),
++    });
++    await tick();
++    return { ...h, sessions, taskId, text: sessions[0]?.promptCalls[0] ?? "" };
++  };
++
++  it("holds the documents, or that there are none", async () => {
++    expect((await started({ documents: ["docs/a.md"] })).text).toContain("HANDED OVER: docs/a.md");
++    expect((await started({ documents: [] })).text).toContain("HANDED OVER: none");
++  });
++
++  it("says nothing of them for a task on whose record nobody did, and it starts", async () => {
++    const { text } = await started();
++    expect(text).toContain("fix the meter");
++    expect(text).not.toContain("HANDED OVER");
++  });
++
++  it("of a follow-up holds what the crewmate that filed it named", async () => {
++    const h = await started({ documents: [] });
++    const file = (documents?: string[]) =>
++      h.specs[0]?.onFollowup?.({
++        title: "Mend the clock",
++        goal: "The clock runs",
++        why: "It stops",
++        ...(documents ? { documents } : {}),
++      });
++    await expect(Promise.resolve().then(() => file())).rejects.toThrow(ASKED);
++    await expect(Promise.resolve().then(() => file(["gone.md"]))).rejects.toThrow("is not there");
++    await file(["docs/b.md"]);
++    const row = h.tasks.list().find(({ title }) => title === "Mend the clock");
++    await h.supervisor.starts.startQueuedNow(row?.key ?? "");
++    await tick();
++    expect(h.sessions[1]?.promptCalls[0]).toContain("HANDED OVER: docs/b.md");
++  });
++
++  it("of a follow-up filed before anybody was asked goes on with no question", async () => {
++    const h = await started();
++    const { record } = h.tasks.fileFollowup({
++      id: "old",
++      originId: h.taskId,
++      title: "Mend the clock",
++      goal: "The clock runs",
++      why: "It stops",
++      prompt: "Goal: the clock runs",
++    });
++    await h.supervisor.starts.startQueuedNow(record.key);
++    await tick();
++    expect(h.sessions[1]?.promptCalls[0]).toContain("the clock runs");
++    expect(h.sessions[1]?.promptCalls[0]).not.toContain("HANDED OVER");
++  });
++});
++
++describe("a plan card", () => {
++  const declare = (documents?: string[]) => {
++    const h = setup(fakeCrewmate());
++    project(h);
++    const plan = seedTask(h.tasks, {
++      id: "plan",
++      title: "Plan the meter",
++      status: "completed",
++      repoId: "meter",
++      shape: { kind: "plan", deliverable: "answer" },
++    });
++    return () =>
++      checkPlanDeclaration({ tasks: h.tasks, repos: h.repos }, plan.id, true, {
++        body: "<p>The plan.</p>",
++        planParts: [
++          {
++            id: "gauge",
++            title: "Build the gauge",
++            goal: "The gauge shows",
++            kind: "implement",
++            needs: [],
++            ...(documents ? { documents } : {}),
++          },
++        ],
++      });
++  };
++
++  it("is refused while a part says nothing of documents, and may name what another part writes", () => {
++    expect(declare()).toThrow(`part gauge says nothing of documents. ${ASKED}`);
++    expect(declare([])).not.toThrow();
++    expect(declare(["docs/written-by-another-part.md"])).not.toThrow();
++    expect(check.mock.lastCall?.[1].project).toMatch(/meter$/);
++  });
++});
+diff --git a/src/core/orchestrator/briefDocuments.ts b/src/core/orchestrator/briefDocuments.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..16564f98859d0be917c91566de9b38ea0ed232ef
+--- /dev/null
++++ b/src/core/orchestrator/briefDocuments.ts
+@@ -0,0 +1,127 @@
++import { isHostAssessment } from "@shared/planCritique";
++import type { WorkShape } from "@shared/routingPolicy";
++import { seatTool } from "../axi/appToolWords";
++import type { HostDocuments } from "../host";
++import { OwnCoreValue } from "../ownCore";
++import type { Given } from "../session/given";
++import type { TaskRecord } from "../storage/taskRecords";
++import type { TaskService } from "../tasks/taskService";
++import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
++
++/**
++ * The documents a brief names (`WorkShape.documents`). With a host that
++ * hands them over, whoever writes a brief names what its crewmate must read
++ * or says that it needs nothing, and nothing is filed or started without
++ * that. A task filed by the app itself, or before anybody was asked, has
++ * none on its record, and its brief says nothing of them.
++ */
++
++const host = new OwnCoreValue<HostDocuments>();
++
++/** Named once as the core starts (`HostCapabilities.documents`); absent, nobody is asked for documents. */
++export function nameHostDocuments(documents: HostDocuments | undefined): void {
++  host.set(documents);
++}
++
++/** What the tools say of the field. The rule is the first mate's, in its prompt. */
++export const DOCUMENTS_DESCRIPTION =
++  "The files its crewmate must read for this work, each by its path in the project, or by its whole path in another project of the group; [] when it needs none. The app hands them over with the brief.";
++
++/** Why a brief that says nothing of documents is refused, or undefined. */
++export function documentsUnsaid(named: readonly string[] | undefined): string | undefined {
++  return named !== undefined || !host.get()
++    ? undefined
++    : // i18n-exempt: served to the model that writes the brief, never shown to a person
++      "Name in documents the files its crewmate must read for this work, how the project's checks are run among them, or pass [] when it needs none.";
++}
++
++/** The first part of a plan that says nothing of documents, or names one that lies in no project of the group. */
++export function partDocumentsRefusal(
++  options: Pick<CrewSupervisorOptions, "repos">,
++  parts: readonly { id: string; repo?: string | undefined; documents?: string[] | undefined }[],
++  /** The project a part is for. */
++  repoOf: (repo: string | undefined) => string | null | undefined,
++): string | undefined {
++  for (const part of parts) {
++    const unsaid = documentsUnsaid(part.documents);
++    // i18n-exempt: served only to the model that declares the chain
++    if (unsaid) return `part ${part.id} says nothing of documents. ${unsaid}`;
++    const checked = checkDocuments(options, part.documents, repoOf(part.repo) ?? null, true);
++    if ("refused" in checked) return `part ${part.id}: ${checked.refused}`;
++  }
++  return undefined;
++}
++
++function placesOf(
++  { repos }: Pick<CrewSupervisorOptions, "repos">,
++  repoId: string | null,
++  copy?: string,
++) {
++  return {
++    project: (repoId ? repos.get(repoId)?.path : undefined) ?? null,
++    ...(copy ? { copy } : {}),
++    projects: repos.list().map(({ path }) => path),
++  };
++}
++
++/** The names as the record keeps them, or what is wrong with one; nothing where none were given. */
++export function checkDocuments(
++  options: Pick<CrewSupervisorOptions, "repos">,
++  named: readonly string[] | undefined,
++  repoId: string | null,
++  /** The work starts after other work, which may write them. */
++  mayCome: boolean,
++  copy?: string,
++): { documents?: string[] } | { refused: string } {
++  const documents = host.get();
++  if (!named || !documents) return {};
++  const checked = documents.check(named, placesOf(options, repoId, copy), mayCome);
++  return "refused" in checked ? checked : { documents: checked.documents };
++}
++
++/** What the filing's answer adds when a named document is not there yet: a slip in a path shows at once. */
++export function documentsNotYet(
++  options: Pick<CrewSupervisorOptions, "repos">,
++  record: Pick<TaskRecord, "shape" | "repoId"> | undefined,
++): string {
++  const named = record?.shape?.documents;
++  if (!named?.length) return "";
++  const checked = host.get()?.check(named, placesOf(options, record?.repoId ?? null), true);
++  if (!checked || "refused" in checked || !checked.notYet.length) return "";
++  // i18n-exempt: served to the first mate's tool, never shown to a person
++  return ` Not there yet: ${checked.notYet.join(", ")}. The brief takes it as it is when the task starts; if the path is wrong, correct it with ${seatTool("update_task")} documents.`;
++}
++
++/** Whose documents a task reads, and whether whole. A part of a program is only told where they lie: many run at once. */
++function sourceOf(
++  tasks: TaskService,
++  record: TaskRecord,
++): { shape: WorkShape | null | undefined; nameOnly?: true } {
++  const own = record.shape;
++  if (own?.documents) return { shape: own };
++  const parent = record.parentId ? tasks.get(record.parentId) : undefined;
++  // A review judges the work against what its builder was given.
++  if (own?.kind === "review" && !isHostAssessment(own)) return { shape: parent?.shape };
++  if (own?.program_part && parent)
++    return {
++      shape: parent.shape?.documents ? parent.shape : tasks.crewFilingOrigin(parent.id)?.shape,
++      nameOnly: true,
++    };
++  return { shape: undefined };
++}
++
++/** The section of a fresh brief; undefined for a task on whose record nobody said anything of documents. */
++export function documentsSection(
++  options: Pick<CrewSupervisorOptions, "repos" | "tasks">,
++  record: TaskRecord | undefined,
++): Given | undefined {
++  const documents = host.get();
++  if (!record || !documents) return undefined;
++  const { shape, nameOnly } = sourceOf(options.tasks, record);
++  if (!shape?.documents || (nameOnly && !shape.documents.length)) return undefined;
++  return documents.brief(
++    shape.documents,
++    placesOf(options, record.repoId, record.worktreeDir || undefined),
++    nameOnly,
++  );
++}
+diff --git a/src/core/orchestrator/crewBrief.ts b/src/core/orchestrator/crewBrief.ts
+index 000a9bea86ee674f79e1e66b6e9c5a07e65424ab..5c6df7c7f040a8cb1a22d917e547415625fa5430 100644
+--- a/src/core/orchestrator/crewBrief.ts
++++ b/src/core/orchestrator/crewBrief.ts
+@@ -37,6 +37,7 @@ import type { TaskService } from "../tasks/taskService";
+ import { isAncestor, resolveCommit } from "../workspace/changeReading";
+ import { checkedOutRefFor, keptRefFor } from "../workspace/workspaceService";
+ import { decisionCardsBriefLine } from "./automaticChoice";
++import { documentsSection } from "./briefDocuments";
+ import type { CardService } from "./cardService";
+ import { otherCheckedOutBranch } from "./checkedOutHead";
+ import { programsWithheld } from "./crewmatePrograms";
+@@ -682,6 +683,8 @@ export class CrewBrief {
+     if (notes) sections.push([notes]);
+     const hosts = this.options.hostBriefSection?.();
+     if (hosts?.length) sections.push(typeof hosts === "string" ? [hosts] : [...hosts]);
++    const documents = documentsSection(this.options, record);
++    if (documents) sections.push(typeof documents === "string" ? [documents] : [...documents]);
+     const knowledge = this.host.knowledgeFor(taskId);
+     if (knowledge) {
+       // Only how much is saved, never a saved word (docs/knowledge.md,
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index 9e93224cb8dd09f1de1de39916e32e45c624a711..88309607e2439483dd8b105f04d8c9bd2f43b1ca 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -17,6 +17,7 @@ import { TaskService } from "../tasks/taskService";
+ import { TaskTagRefusal } from "../tasks/taskTags";
+ import type { DeliveryNote } from "./answerDelivery";
+ import type { AskCapture } from "./askCapture";
++import { checkDocuments, documentsNotYet } from "./briefDocuments";
+ import { cancelWhyRefusal, clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
+ import { captainWordsIn, SCHEDULED_CITES_DIRECTION } from "./captainOverrides";
+ import { cardHeldStartRefusal, unreadFirstmateChoices } from "./cardHeldStart";
+@@ -244,7 +245,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+       return {
+         taskId: record.id,
+         key: record.key,
+-        text: `Planned ${record.key} "${record.title}" (task_id ${record.id})${waiting ? ` - ${waiting}` : ""}.${watched ? ` ${watched.text}` : ""}${stop ? ` ${stop.ok ? `Recorded that the captain asked ${record.key} to wait.` : stop.text}` : ""}`,
++        text: `Planned ${record.key} "${record.title}" (task_id ${record.id})${waiting ? ` - ${waiting}` : ""}.${watched ? ` ${watched.text}` : ""}${stop ? ` ${stop.ok ? `Recorded that the captain asked ${record.key} to wait.` : stop.text}` : ""}${documentsNotYet(host.options, record)}`,
+       };
+     },
+     update: async (input) => {
+@@ -428,6 +429,21 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+               ...(input.into !== undefined ? { into: input.into.trim() } : {}),
+             };
+           })();
++          if (input.documents && (input.project !== undefined || input.repository !== undefined))
++            // i18n-exempt: served to the first mate's tool, never shown to a person
++            throw new TaskGraphRefusal(
++              "documents are read in the project the task is in, so they cannot be set in the same update as a move; move the task first, then set documents.",
++            );
++          const documents = checkDocuments(
++            host.options,
++            input.documents,
++            record.repoId,
++            // Work that waits may name what is yet to be written.
++            (input.startPolicy ?? record.startPolicy) !== "when-ready" ||
++              Boolean(declared?.length) ||
++              tasks.graph.waitingOn(record.id).length > 0,
++          );
++          if ("refused" in documents) throw new TaskGraphRefusal(documents.refused);
+           // What updateFields applies first - a reopening, a move to another
+           // project or under another parent - lands before where it runs is
+           // judged, in one transaction: it is judged, and its words written,
+@@ -478,6 +494,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+             ...(input.programBound !== undefined ? { programBound: input.programBound } : {}),
+             ...(input.basis !== undefined ? { basis: input.basis } : {}),
+             ...handOff,
++            ...documents,
+             ...(input.startAtApproval !== undefined
+               ? { startAtApproval: input.startAtApproval }
+               : {}),
+@@ -568,7 +585,12 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+               }
+               // Last: these are in the host's record, which no rollback here reaches.
+               addWaits(waits, record.id, outside);
+-              return [...changed, ...outside.map(({ name }) => `waits for ${name}`)];
++              const notYet = documents.documents && documentsNotYet(host.options, now);
++              return [
++                ...changed,
++                ...outside.map(({ name }) => `waits for ${name}`),
++                ...(notYet ? [notYet.trim()] : []),
++              ];
+             },
+             () => {},
+           );
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index e20bc937d847de102c7bdc2ab3404dd3701a4217..33f7f7a7c02cf5fd94612ea2a664e0f12fd67681 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -58,6 +58,7 @@ import {
+ import type { AnswerDeliveryCheck } from "./answerDeliveryCheck";
+ import { type HeldSources, withAskAttribution } from "./askAttribution";
+ import type { AskCapture } from "./askCapture";
++import { documentsNotYet } from "./briefDocuments";
+ import {
+   cancelWhyRefusal,
+   clickedMergeCards,
+@@ -313,7 +314,12 @@ export function buildFirstmateTools(
+       });
+       if (!record) return handle;
+       const title = servedTaskTitle(record, host.options.tasks.graph, "line");
+-      return { ...handle, ...(record.key ? { key: record.key } : {}), title };
++      return {
++        ...handle,
++        ...(record.key ? { key: record.key } : {}),
++        title,
++        documentsNote: documentsNotYet(host.options, record),
++      };
+     },
+     taskId: (ref) => host.options.tasks.resolve(ref.trim())?.id ?? ref,
+     startedFrom: (cardId, taskId, queued) => {
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 418dd315605e327d64afebeb9c9ce556e138f058..fba633686440fa90e3437c4a451ccd58d71690a8 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -39,6 +39,7 @@ import {
+ import { TaskGraphRefusal } from "../tasks/taskGraph";
+ import type { SavedOrigin } from "../tasks/taskOrigin";
+ import { TaskService } from "../tasks/taskService";
++import { checkDocuments } from "./briefDocuments";
+ import type { CardService } from "./cardService";
+ import type { InterruptSource, TaskRuntime } from "./crewRuntime";
+ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+@@ -445,6 +446,19 @@ export class TaskIntake {
+       boundRepoId,
+     );
+     if ("refused" in handOff) throw new Error(`${NOTHING_SPAWNED} ${handOff.refused}`);
++    const documents = checkDocuments(
++      this.options,
++      input.shape?.documents,
++      boundRepoId,
++      Boolean(
++        input.startAfter ||
++          input.blockedBy?.length ||
++          input.shape?.branch_from ||
++          input.shape?.merge_from?.length ||
++          input.shape?.basis,
++      ),
++    );
++    if ("refused" in documents) throw new Error(`${NOTHING_SPAWNED} ${documents.refused}`);
+     if (handOff.into && placement.personal)
+       throw new Error(`${NOTHING_SPAWNED} ${INTO_PERSONAL_REFUSAL}`);
+     // The personal workspace's files are the captain's own: a reader runs in
+@@ -458,6 +472,7 @@ export class TaskIntake {
+         ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
+         ...crewStarted,
+         ...handOff,
++        ...documents,
+         ...(runsOnAsk ? { runs_on_ask: runsOnAsk } : {}),
+       },
+       intent,
+@@ -603,6 +618,16 @@ export class TaskIntake {
+     const title = input.title.trim() || shortTaskTitle(input.intent.goal || "Task");
+     const handOff = handOffShape(this.options.tasks, input.shape, placement.repoId);
+     if ("refused" in handOff) throw new TaskGraphRefusal(`Nothing was filed. ${handOff.refused}`);
++    // An approved plan's parts (`quiet`) keep what its card named: a file gone since holds up no approval.
++    const documents = quiet
++      ? {}
++      : checkDocuments(
++          this.options,
++          input.shape?.documents,
++          placement.repoId,
++          input.startPolicy !== "when-ready" || Boolean(input.blockedBy?.length || input.gate),
++        );
++    if ("refused" in documents) throw new TaskGraphRefusal(`Nothing was filed. ${documents.refused}`);
+     if (handOff.into && placement.personal)
+       // i18n-exempt: served to the first mate's tool, never shown to a person
+       throw new TaskGraphRefusal(`Nothing was filed. ${INTO_PERSONAL_REFUSAL}`);
+@@ -661,6 +686,7 @@ export class TaskIntake {
+       ...(placement.folder?.noGit ? { in_place: FOLDER_ONLY } : {}),
+       ...crewStarted,
+       ...handOff,
++      ...documents,
+       ...(startAt ? { start_at_approval: startAt } : {}),
+       ...(needsMerge.length ? { needs_merge: needsMerge } : {}),
+       ...(sideEffect ? { side_effect: true } : {}),
+diff --git a/src/core/orchestrator/intakeReviews.ts b/src/core/orchestrator/intakeReviews.ts
+index 565aaeba13dc1c24dcf428634359e62607916ae9..4bead17d4257872a9a03af5caf5fb6ea4f01e2b0 100644
+--- a/src/core/orchestrator/intakeReviews.ts
++++ b/src/core/orchestrator/intakeReviews.ts
+@@ -14,6 +14,7 @@ import { expectTaskProject, forgetTaskProject } from "../routing/taskProjects";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import { effectsAwaitingClearance } from "../tasks/liveValidation";
+ import { TaskService } from "../tasks/taskService";
++import { checkDocuments } from "./briefDocuments";
+ import { briefCarriesPictures } from "./crewBrief";
+ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+ import type { TaskIntakeHost } from "./intake";
+@@ -112,6 +113,7 @@ export class IntakeReviews {
+       title: string;
+       intent: SpawnIntent;
+       repoId?: string;
++      shape?: { documents?: string[] };
+       priority?: number;
+       /** The first mate's spawn: answered once the review is recorded (INF-3060). */
+       behind?: boolean;
+@@ -165,6 +167,8 @@ export class IntakeReviews {
+         `review_of ${handle} is on another repository than repo_id "${input.repoId}"; pass the builder's repo_id or omit it.`,
+       );
+     }
++    const documents = checkDocuments(this.options, input.shape?.documents, builder.repoId, false);
++    if ("refused" in documents) throw new Error(`${NOTHING_SPAWNED} ${documents.refused}`);
+     // A review of the same work reads the builder's words when the spawn
+     // carries none (INF-1939 friction 5).
+     const intent: SpawnIntent = {
+@@ -195,6 +199,8 @@ export class IntakeReviews {
+       basis: builder.id,
+       // The model the captain named is pinned, as for any other start.
+       ...(input.named ? { override_model_id: input.named } : {}),
++      // Without documents of its own it reads those of the work it reviews.
++      ...documents,
+     });
+     // Prefer another provider on the builder's computer, never move the
+     // review to another computer just to get a different provider.
+diff --git a/src/core/orchestrator/planStarts.ts b/src/core/orchestrator/planStarts.ts
+index 220bfe5b9a57b891ba19afd020175ed5c4c5009f..d5db7b201d22f29622350d9e990605c2627bcddb 100644
+--- a/src/core/orchestrator/planStarts.ts
++++ b/src/core/orchestrator/planStarts.ts
+@@ -9,6 +9,7 @@ import {
+   eventWaitRefusal,
+   mergedNeedRefusal,
+   missingKindRefusal,
++  partRepoId,
+   planChainRefusal,
+   type StartedPlan,
+   splitPlanDeclaration,
+@@ -18,6 +19,7 @@ import {
+ import { isWorkWait, momentMissingRefusal, STEP_MOMENT_FIELDS } from "../tasks/sideEffectMoment";
+ import { TaskGraphRefusal } from "../tasks/taskGraph";
+ import { TaskService } from "../tasks/taskService";
++import { partDocumentsRefusal } from "./briefDocuments";
+ import type { CardService } from "./cardService";
+ import type { CrewSupervisorOptions, FirstmateHooks } from "./crewSupervisorOptions";
+ import type { TaskIntake } from "./intake";
+@@ -113,7 +115,8 @@ export function refuseStepsWithoutMoment(
+  * card goes up: parts on a task that is no answer, a chain with a cycle or
+  * an unresolved reference, a step's `when` on a card that is no plan's, a
+  * part that names no kind
+- * (`missingKindRefusal`), a review or a merged need on an answer part
++ * (`missingKindRefusal`) or says nothing of its documents
++ * (`partDocumentsRefusal`), a review or a merged need on an answer part
+  * (`answerPartRefusal`), a merged need that does not say why
+  * (`mergedNeedRefusal`), a part waiting for an outside event Automation
+  * cannot watch, or careful review asked in the card's own words where the
+@@ -210,6 +213,11 @@ export function checkPlanDeclaration(
+     split.chain.stepNeeds,
+   );
+   if (refusal) throw new CardRefusedError(`Card refused: ${refusal}`, "shape", refusal);
++  const undocumented = partDocumentsRefusal({ repos }, input.planParts, (repo) =>
++    partRepoId(repos, { repo }, tasks.get(taskId)?.repoId ?? undefined),
++  );
++  if (undocumented)
++    throw new CardRefusedError(`Card refused: ${undocumented}`, "shape", undocumented);
+   tasks.delivery.validateRequiredActions(taskId, split.actions);
+   return unsaidSteps;
+ }
+diff --git a/src/core/orchestrator/reportIntake.ts b/src/core/orchestrator/reportIntake.ts
+index 777014c623378d2c878b26a39271ccebc002cc6a..1c01c72b0150666df7f8b028e91e815c287c5880 100644
+--- a/src/core/orchestrator/reportIntake.ts
++++ b/src/core/orchestrator/reportIntake.ts
+@@ -46,6 +46,7 @@ import { TaskService } from "../tasks/taskService";
+ import type { ReportDeclaration } from "../tasks/taskTurns";
+ import { crewmateAnswerAsk } from "./answerDelivery";
+ import type { AskEnding } from "./askEnding";
++import { checkDocuments, documentsUnsaid } from "./briefDocuments";
+ import { cardEmitter, crewmateCardId } from "./cardEmit";
+ import { lineWriterWords } from "./cardMutationText";
+ import type { CardService } from "./cardService";
+@@ -136,6 +137,17 @@ export class ReportIntake {
+     if (shortRefused) throw new Error(`Nothing was filed. ${shortRefused}`);
+     if (!goal) throw new Error("goal is required: one sentence saying what done looks like.");
+     if (!why) throw new Error("why is required: what you found that makes this follow-up needed.");
++    const unsaid = documentsUnsaid(input.documents);
++    if (unsaid) throw new Error(`Nothing was filed. ${unsaid}`);
++    // A document of its own branch counts: it may be in the project by the time the follow-up starts.
++    const documents = checkDocuments(
++      this.options,
++      input.documents,
++      origin.repoId,
++      false,
++      origin.worktreeDir || undefined,
++    );
++    if ("refused" in documents) throw new Error(`Nothing was filed. ${documents.refused}`);
+     const personal = this.host.isPersonalTask(task.id);
+     // The follow-up's own posture, never the origin's: an ask made of the
+     // origin is not one made of it (FI3-733). It is written again at start.
+@@ -169,6 +181,10 @@ export class ReportIntake {
+           personal ? this.host.personalFacts() : undefined,
+         ),
+       ),
++      ...(documents.documents
++        ? // Sorted from this when it starts, as one filed without a shape is.
++          { shape: { kind: "unclear" as const, kind_source: "none" as const, ...documents } }
++        : {}),
+       ...(input.blocksMe ? { blocksOrigin: true } : {}),
+       ...(input.testFailure ? { testFailure: true } : {}),
+       ...(input.testPath ? { testPath: input.testPath } : {}),
+diff --git a/src/core/orchestrator/workShape.ts b/src/core/orchestrator/workShape.ts
+index 4dc00949d1e27828e2603853aac5f737f4034cf2..5786bd24840755aa095c20f87f71eec8bc32148e 100644
+--- a/src/core/orchestrator/workShape.ts
++++ b/src/core/orchestrator/workShape.ts
+@@ -260,6 +260,9 @@ export function workShape(
+         : {}),
+       ...(internalStep ? { internal_step: true } : {}),
+       ...(unsafeDataReader ? { unsafe_data_reader: true } : {}),
++      ...((ask?.documents ?? inherited?.documents)
++        ? { documents: ask?.documents ?? inherited?.documents }
++        : {}),
+       ...(folder ? { in_place: { folder } } : {}),
+       ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
+       escalate_from: escalation.stamp.from,
+@@ -287,6 +290,7 @@ export function workShape(
+     ...(ask?.internal_step ? { internal_step: true } : {}),
+     ...(ask?.doer ? { doer: ask.doer } : {}),
+     ...(ask?.unsafe_data_reader ? { unsafe_data_reader: true } : {}),
++    ...(ask?.documents ? { documents: ask.documents } : {}),
+     ...(ask?.in_folder ? { in_place: { folder: true as const } } : {}),
+     ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
+   };
+diff --git a/src/core/pi/crewTools.test.ts b/src/core/pi/crewTools.test.ts
+index 2f4c920acef43ad3700863314a22273b1a6d807e..9ab19747a02cdd862a03c62627dcca7ead6643df 100644
+--- a/src/core/pi/crewTools.test.ts
++++ b/src/core/pi/crewTools.test.ts
+@@ -946,9 +946,9 @@ describe("spawn_crewmate's groups (contract v4.12, primitives P7)", () => {
+     return tools.find((tool) => tool.name === "spawn_crewmate")?.parameters as Schema;
+   };
+ 
+-  it("serves twenty-two top-level parameters, the two groups one level deep", () => {
++  it("serves twenty-three top-level parameters, the two groups one level deep", () => {
+     const properties = spawnSchema().properties ?? {};
+-    expect(Object.keys(properties)).toHaveLength(22);
++    expect(Object.keys(properties)).toHaveLength(23);
+     expect(properties.short_title?.type).toBe("string");
+     expect(properties.direction?.type).toBe("string");
+     expect(Object.keys(properties.shape?.properties ?? {})).toEqual([
+diff --git a/src/core/pi/crewTools.ts b/src/core/pi/crewTools.ts
+index f2c81f10ff47d3efd4fd1ad720bffe028c7a8331..cd1b367d12b6773b2a1893649512b9cc493accba 100644
+--- a/src/core/pi/crewTools.ts
++++ b/src/core/pi/crewTools.ts
+@@ -11,6 +11,7 @@ import { seatTool, seatWords } from "../axi/appToolWords";
+ import type { CiReadingFact } from "../orchestrator/ciFact";
+ import type { LaneHold, SteerDelivery } from "../orchestrator/crewRuntime";
+ import { crewHoldWays, type HoldRefusal, renderHold } from "../orchestrator/holds";
++import { DOCUMENTS_DESCRIPTION, documentsUnsaid } from "../orchestrator/briefDocuments";
+ import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
+ import { formatServedLocalTime } from "../prompts/timeZone";
+ import { ownerHoldWords } from "../restartHoldWords";
+@@ -250,6 +251,8 @@ export type CrewDelegate = {
+     /** The record's key and title, which the answer names so the first mate tells the captain the key it was given. */
+     key?: string;
+     title?: string;
++    /** That a document it names is not there yet. */
++    documentsNote?: string;
+   }>;
+   /** The record's id for a task id or key; a ref that names no record comes back as given. */
+   taskId?(ref: string): string;
+@@ -718,6 +721,7 @@ export function createCrewTools(delegate: CrewDelegate) {
+         Type.Boolean({ description: "As above; never for a new game or app" }),
+       ),
+       constraints: CONSTRAINTS_PARAM,
++      documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
+       delivery_note: DELIVERY_NOTE_PARAM,
+       parent: Type.Optional(
+         Type.String({
+@@ -837,6 +841,7 @@ export function createCrewTools(delegate: CrewDelegate) {
+         ...(params.result_schema
+           ? { result_schema: params.result_schema as Record<string, unknown> }
+           : {}),
++        ...(params.documents ? { documents: params.documents } : {}),
+         ...(params.branch_from ? { branch_from: params.branch_from } : {}),
+         ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
+         ...(params.branch ? { branch: params.branch } : {}),
+@@ -855,7 +860,10 @@ export function createCrewTools(delegate: CrewDelegate) {
+         shapeParams.in_folder === true,
+       );
+       if (contradicts) return { text: `${NOTHING_SPAWNED} ${contradicts}` };
+-      const { taskId, crewmate, review, key, title } = await delegate.commission({
++      // A review reads what the work it reviews was given.
++      const unsaid = shape?.review_of ? undefined : documentsUnsaid(params.documents);
++      if (unsaid) return { text: `${NOTHING_SPAWNED} ${unsaid}` };
++      const { taskId, crewmate, review, key, title, documentsNote } = await delegate.commission({
+         title: params.title,
+         ...(params.short_title !== undefined ? { shortTitle: params.short_title } : {}),
+         intent,
+@@ -875,7 +883,7 @@ export function createCrewTools(delegate: CrewDelegate) {
+       const fromCard = params.from_card?.trim();
+       const started = fromCard ? (delegate.startedFrom?.(fromCard, taskId, queued) ?? "") : "";
+       const intoNote = into && "note" in into && into.note ? ` ${into.note}` : "";
+-      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}`;
++      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}${documentsNote ?? ""}`;
+       // A named model routes only when it can serve, so which model took
+       // the task is told once it runs, never the named one on its own
+       // (FI3-444).
+@@ -1231,6 +1239,7 @@ function shapeAskFrom(params: {
+   review_of?: string;
+   skipped_plan_because?: string;
+   result_schema?: Record<string, unknown>;
++  documents?: string[];
+   branch_from?: string;
+   merge_from?: string[];
+   branch?: string;
+@@ -1271,6 +1280,7 @@ function shapeAskFrom(params: {
+       ? { skipped_plan_because: params.skipped_plan_because.trim() }
+       : {}),
+     ...(params.result_schema ? { result_schema: params.result_schema } : {}),
++    ...(params.documents ? { documents: params.documents } : {}),
+     ...(params.branch_from?.trim() ? { branch_from: params.branch_from.trim() } : {}),
+     ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
+     ...(params.branch === undefined ? {} : { branch: params.branch }),
+diff --git a/src/core/pi/crewmateTaskTools.ts b/src/core/pi/crewmateTaskTools.ts
+index 4e1b33734bf51810f8ea476e6a7a36af79190f7e..2c954b518cbe831981e979c6ce672b9cb3905bbc 100644
+--- a/src/core/pi/crewmateTaskTools.ts
++++ b/src/core/pi/crewmateTaskTools.ts
+@@ -10,6 +10,7 @@ import type { WorkTool } from "@shared/workTools";
+ import { Type } from "typebox";
+ import { type AppToolWordsMode, appTool, appToolWordsMode } from "../axi/appToolWords";
+ import { KNOWLEDGE_TOOL, RECORD_KNOWLEDGE_TOOL } from "../knowledge/knowledgeTools";
++import { DOCUMENTS_DESCRIPTION } from "../orchestrator/briefDocuments";
+ import { ORDINARY_NOTE_READ_ACK } from "../prompts/cardContract";
+ import {
+   type CrewmateTool,
+@@ -184,6 +185,7 @@ export function fileFollowupToolFor(mode?: AppToolWordsMode) {
+         description:
+           "What you found, in plain words: the evidence on the current main line, what it breaks and for whom, and what you are unsure of",
+       }),
++      documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
+       blocks_me: Type.Optional(Type.Boolean()),
+       test_failure: Type.Optional(
+         Type.Boolean({
+@@ -223,6 +225,7 @@ export function fileFollowupToolFor(mode?: AppToolWordsMode) {
+               ...(params.short_title !== undefined ? { shortTitle: params.short_title } : {}),
+               goal: params.goal,
+               why: params.why,
++              ...(params.documents ? { documents: params.documents } : {}),
+               ...(params.blocks_me ? { blocksMe: true } : {}),
+               ...(params.test_failure ? { testFailure: true } : {}),
+               ...(params.test_path ? { testPath: params.test_path } : {}),
+diff --git a/src/core/pi/taskTools.ts b/src/core/pi/taskTools.ts
+index 4cc92f7f2e3c7310dee1ccf0a5406634bf0c1ee2..c5ab2525def75da06a00c7ed6af6cbd16fe53292 100644
+--- a/src/core/pi/taskTools.ts
++++ b/src/core/pi/taskTools.ts
+@@ -12,6 +12,7 @@ import type { TaskPolicyEdits } from "@shared/taskPolicies";
+ import { SHORT_TITLE_MAX, SHORT_TITLE_WORDS } from "@shared/taskTitle";
+ import { type Static, Type } from "typebox";
+ import { seatTool } from "../axi/appToolWords";
++import { documentsUnsaid } from "../orchestrator/briefDocuments";
+ import { answerKindRefusal, parseSpawnIntent, type SpawnIntent } from "../orchestrator/intentBrief";
+ import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
+ import { START_DIRECTION_HOLDS } from "../prompts/startDirection";
+@@ -111,6 +112,8 @@ export type TaskToolsDelegate = {
+     branchFrom?: string;
+     /** The tasks whose work it combines, before it starts; empty clears it. */
+     mergeFrom?: string[];
++    /** The documents its brief hands over, before it starts. */
++    documents?: string[];
+     /** The branch name the first mate wrote, before it starts; empty clears it. */
+     branch?: string;
+     /** The branch it starts from and its change goes into, checked, before it starts; empty clears it. */
+@@ -262,6 +265,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
+         ...CONSTRAINTS_PARAM,
+         description: "As spawn_crewmate's constraints.",
+       }),
++      documents: Type.Optional(
++        Type.Array(Type.String(), { description: "As spawn_crewmate's documents." }),
++      ),
+       delivery_note: Type.Optional(
+         Type.String({ description: "As spawn_crewmate's delivery_note." }),
+       ),
+@@ -376,6 +382,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
+         ...(params.result_schema
+           ? { result_schema: params.result_schema as Record<string, unknown> }
+           : {}),
++        ...(params.documents ? { documents: params.documents } : {}),
+         ...(params.branch_from?.trim() ? { branch_from: params.branch_from.trim() } : {}),
+         ...(params.merge_from?.length ? { merge_from: params.merge_from } : {}),
+         ...(params.start_at_approval?.trim()
+@@ -397,6 +404,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
+       });
+       const contradicts = answerKindRefusal(intent, params.kind);
+       if (contradicts) return { text: `Nothing was filed. ${contradicts}` };
++      // The first mate's own work is briefed to nobody.
++      const unsaid = params.doer ? undefined : documentsUnsaid(params.documents);
++      if (unsaid) return { text: `Nothing was filed. ${unsaid}` };
+       const waitsFor =
+         params.waits_for === undefined ? undefined : planEventSchema.safeParse(params.waits_for);
+       if (waitsFor && !waitsFor.success)
+@@ -490,6 +500,9 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
+             "As spawn_crewmate's shape.internal_step, on open work before start (e.g. unasked filing).",
+         }),
+       ),
++      documents: Type.Optional(
++        Type.Array(Type.String(), { description: "As spawn_crewmate's documents, before it starts." }),
++      ),
+       result_schema: Type.Optional(RESULT_SCHEMA_PARAM),
+       branch_from: Type.Optional(Type.String()),
+       merge_from: Type.Optional(Type.Array(Type.String())),
+@@ -932,6 +945,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
+         ...(params.branch_from !== undefined ? { branchFrom: params.branch_from } : {}),
+         // An empty list clears it, as an empty branch_from does.
+         ...(params.merge_from !== undefined ? { mergeFrom: params.merge_from } : {}),
++        ...(params.documents !== undefined ? { documents: params.documents } : {}),
+         ...(params.branch !== undefined ? { branch: params.branch } : {}),
+         // A branch already the project's own clears it, so the task follows its project.
+         ...(params.into !== undefined ? { into: into ? (into.into ?? "") : params.into } : {}),
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index 4e0c4ddc424deb839081e9c2fc0956294a247b18..c00f70868bd3df1952c066a34fd9b2e17f671fb5 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -307,6 +307,8 @@ export type FollowupInput = {
+   shortTitle?: string;
+   goal: string;
+   why: string;
++  /** The files the crewmate that takes it must read; empty says none. */
++  documents?: string[];
+   /** The crewmate's own task cannot finish until this lands. */
+   blocksMe?: boolean;
+   /** The follow-up is a test failure, so testPath is required. */
+diff --git a/src/core/storage/taskOwnedShapeStore.ts b/src/core/storage/taskOwnedShapeStore.ts
+index cf99fe0e62cfde477ac7511d27f5fef3b63f6910..48aa69b858dcbd40deab3f5feca0fc4fb243f12c 100644
+--- a/src/core/storage/taskOwnedShapeStore.ts
++++ b/src/core/storage/taskOwnedShapeStore.ts
+@@ -9,6 +9,7 @@ export const CONTRACT_FIELDS = [
+   "doer",
+   "unsafe_data_reader",
+   "result_schema",
++  "documents",
+   "skipped_plan_because",
+   "deliverable",
+ ] as const satisfies readonly (keyof WorkShape)[];
+diff --git a/src/core/tasks/planChain.ts b/src/core/tasks/planChain.ts
+index 129e9e38a2a6d5e5746511e09c58546b803a7e18..d22367a1eed01a5925241c74d0be80851c6e0f70 100644
+--- a/src/core/tasks/planChain.ts
++++ b/src/core/tasks/planChain.ts
+@@ -527,6 +527,7 @@ export type PlanPartFiling = {
+   shape: {
+     basis: string;
+     kind: PlanPartKind;
++    documents?: string[];
+     needs_merge?: string[];
+     /** A part that waits for a tag is filed as a side-effect task with the tag moment. */
+     side_effect?: true;
+@@ -711,6 +712,7 @@ export function startPlan(
+               basis: planId,
+               // A part saved before kinds were asked for builds.
+               kind: part.kind ?? "implement",
++              ...(part.documents ? { documents: part.documents } : {}),
+               ...(merged.length ? { needs_merge: merged } : {}),
+               ...(part.moment === "tag" ? sideEffectTagShape(part) : {}),
+             },
+diff --git a/src/core/tasks/taskFieldEdits.ts b/src/core/tasks/taskFieldEdits.ts
+index 125df77985441b6afd56fe1a93b6d1fb088e44a3..ebb2fdacbe28adf36e1e54d894eca236124f4315 100644
+--- a/src/core/tasks/taskFieldEdits.ts
++++ b/src/core/tasks/taskFieldEdits.ts
+@@ -216,6 +216,12 @@ export function updateTaskFields(
+         "A result shape, branch_from or branch can only change on open work that has not started.",
+       );
+     }
++    if (patch.documents !== undefined && !unstarted) {
++      // i18n-exempt: served to the first mate's tool, never shown to a person
++      throw new TaskGraphRefusal(
++        "documents go with the brief, so they can only change on open work that has not started; tell a crewmate at work which file to read.",
++      );
++    }
+     if (patch.mergeFrom !== undefined && !unstarted) {
+       // i18n-exempt: served to the first mate's tool, never shown to a person
+       throw new TaskGraphRefusal("merge_from can only change on open work that has not started.");
+@@ -380,6 +386,16 @@ export function updateTaskFields(
+         changes.push(keys.length ? `combines ${keys.join(", ")}` : "merge_from cleared");
+       }
+     }
++    if (patch.documents !== undefined) {
++      // A follow-up filed without a shape is sorted from this one when it starts.
++      update.shape = {
++        ...(update.shape ??
++          record.shape ?? { kind: "unclear" as const, kind_source: "none" as const }),
++        documents: patch.documents,
++      };
++      // i18n-exempt: the update's answer served to the first mate, never shown to a person
++      changes.push(`documents ${patch.documents.length ? patch.documents.join(", ") : "none"}`);
++    }
+     if (patch.startAtApproval !== undefined) {
+       const named = patch.startAtApproval.trim();
+       const prerequisite = named ? service.resolve(named) : undefined;
+diff --git a/src/core/tasks/taskService.ts b/src/core/tasks/taskService.ts
+index 8810ec434d3e9a8368fcbe17c1c970f2a8ac48f3..97a91cd7f39e73c078c8452446a287fc2b8ffe46 100644
+--- a/src/core/tasks/taskService.ts
++++ b/src/core/tasks/taskService.ts
+@@ -180,6 +180,8 @@ export type UpdateTaskPatch = {
+   branchFrom?: string;
+   /** The tasks, by key in order, whose work unstarted work combines, already checked; empty clears it. */
+   mergeFrom?: string[];
++  /** The documents unstarted work's brief hands over, already checked. */
++  documents?: string[];
+   /** The branch name unstarted work's branch starts with, already checked; empty clears it. */
+   branch?: string;
+   into?: string; // The branch its work goes into, already checked; empty clears it.
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 92585f48e5212b2e9cb0e3b08ee65f7b14222671..75e6c17fba298e0116b696422bf3aa0c335827c2 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -50,6 +50,7 @@ export const startEngine: StartEngine = async ({
+   readOnly,
+   projects,
+   instructions,
++  documents,
+   models,
+   account,
+   atWork,
+@@ -109,7 +110,7 @@ export const startEngine: StartEngine = async ({
+       ...(programRules ? { programRules } : {}),
+     });
+     return startCore(
+-      { ...host, agentTexts: texts },
++      { ...host, agentTexts: texts, ...(documents ? { documents } : {}) },
+       { policy: await crewPolicy(dataDir), startedByCommand: true },
+     );
+   });
+diff --git a/src/crewHost/process.ts b/src/crewHost/process.ts
+index 08667a629c0d65e2053e7d010bb7a52342fddd1c..385e863e2137be5b593c632de83471c3ff2c3417 100644
+--- a/src/crewHost/process.ts
++++ b/src/crewHost/process.ts
+@@ -13,7 +13,7 @@ export function readyProcess(
+   if (instructions)
+     nameHostResources({
+       instructions: (cwd) => {
+-        const content = instructions(cwd);
++        const content = instructions(cwd, "crewmate");
+         if (content === undefined) return undefined;
+         return typeof content === "string"
+           ? { path: cwd, content }
+diff --git a/src/shared/planParts.ts b/src/shared/planParts.ts
+index b2c4e8028b4b94d107fd41965b150ddcc963669e..de2331805e06297781b55bd3e8d4d5352a952b4c 100644
+--- a/src/shared/planParts.ts
++++ b/src/shared/planParts.ts
+@@ -118,6 +118,8 @@ export const planPartSchema = z.object({
+     })
+     .optional(),
+   needs: z.array(planNeedSchema).max(20),
++  /** The files the part's crewmate must read, as `WorkShape.documents`; a card saved before it was asked for has none. */
++  documents: z.array(z.string()).optional(),
+   /**
+    * The planner's reason to recommend a careful review of this part: its
+    * row's careful tick arrives ticked and marked recommended, with these
+diff --git a/src/shared/routingPolicy.ts b/src/shared/routingPolicy.ts
+index 2a46c624854c82c5e067924eeb65b39751bbfb4c..8fca9f1dc951b3928342d4664379f53b55395083 100644
+--- a/src/shared/routingPolicy.ts
++++ b/src/shared/routingPolicy.ts
+@@ -440,6 +440,12 @@ export const workShapeSchema = z.object({
+       model: z.string().optional(),
+     })
+     .optional(),
++  /**
++   * The files its crewmate must read for this work, as the brief's author
++   * named them: by path in the task's project, or whole in another project
++   * of the group. Empty says it needs none; absent, nobody was asked.
++   */
++  documents: z.array(z.string()).optional(),
+   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
+   skipped_plan_because: z.string().optional(),
+   /**
+@@ -601,6 +607,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
+   "internal_step",
+   "doer",
+   "unsafe_data_reader",
++  "documents",
+   "skipped_plan_because",
+   "result_schema",
+   "branch_from",
+@@ -699,6 +706,7 @@ export const workShapeAskSchema = workShapeSchema
+     internal_step: true,
+     doer: true,
+     unsafe_data_reader: true,
++    documents: true,
+     skipped_plan_because: true,
+     result_schema: true,
+     branch_from: true,
+diff --git a/src/shared/workTools.ts b/src/shared/workTools.ts
+index 9262eac2911fb92f9552ae4e9e9901af8a47ab77..ef267dda1fc530d2e163df5d7a9cfb50f936cff1 100644
+--- a/src/shared/workTools.ts
++++ b/src/shared/workTools.ts
+@@ -92,6 +92,7 @@ export const WORK_TOOL_REQUESTS = {
+         shortTitle: z.string().optional(),
+         goal: z.string(),
+         why: z.string(),
++        documents: z.array(z.string()).optional(),
+         blocksMe: z.boolean().optional(),
+         testFailure: z.boolean().optional(),
+         testPath: z.string().optional(),

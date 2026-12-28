@@ -81,7 +81,7 @@ it("gives the first mate the common instructions, and a crewmate those of its fo
   expect(group_document).toBe("the group");
   expect(givenText(crew_instructions)).toContain("Write plainly.");
   expect(givenText(crew_instructions)).not.toContain("Run the quiz.");
-  expect(givenText(agent.start.instructions(join(workspace, "Projects/quizlab")))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
+  expect(givenText(agent.start.instructions(join(workspace, "Projects/quizlab"), "crewmate"))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
 });
 
 it("tells a first mate whose workspace's instructions were turned off that an earlier copy holds no more, and gives them back", async () => {

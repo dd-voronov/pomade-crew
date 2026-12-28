@@ -57,7 +57,7 @@ answerBy(({ body }): Answer => {
     const quoted = '(?:\\\\*")?';
     const repo = new RegExp(`([0-9a-f]{8})${quoted},${project}`).exec(said)?.[1];
     const ask = [...said.matchAll(new RegExp(`([0-9a-f]{8})${quoted},\\\\"20`, "g"))].at(-1)?.[1];
-    return { role: "first mate", call: { name: start, args: { title, short_title: title, goal: `${title}.`, user_words: `${title}, please.`, repo_id: repo, ...(ask ? { ask_id: ask } : {}), ...(reads ? { constraints: [{ kind: "read-only" }] } : { shape: { kind: "implement" } }) } } };
+    return { role: "first mate", call: { name: start, args: { title, short_title: title, goal: `${title}.`, user_words: `${title}, please.`, repo_id: repo, documents: [], ...(ask ? { ask_id: ask } : {}), ...(reads ? { constraints: [{ kind: "read-only" }] } : { shape: { kind: "implement" } }) } } };
   }
   if (!tools.includes("Bash")) return { role: "other", say: "implement" };
   const title = Object.keys(WORK).find((each) => said.includes(`${each}, please`)) ?? "";

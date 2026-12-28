@@ -28,6 +28,7 @@ import { CheckWatcher } from "./checkWatch";
 import type { CrewCore } from "./crewCore";
 import { inTaskWords, SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
 import { IDLE_CLIENT_LOOK_MS } from "./crewSessions";
+import { lookAtFolders, owesFolderLook, waitingForTurn } from "./folderTurns";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
@@ -1164,9 +1165,11 @@ export class CrewWatch {
     this.core.cards.fileMissingHostCardTasks();
     // A fix whose return to its reviewer lost its computer goes once it is back.
     void this.core.reviews.resumeLostReturns();
-    // Only a sweep with a move to drive yields here, so one with none keeps its order.
+    // Only a sweep with a move to drive, or a folder to look at, yields here, so one with none keeps its order.
     if (this.core.options.tasks.listWithComputerMove().length > 0)
       await this.core.moves.driveComputerMoves();
+    if (owesFolderLook(this.core)) await lookAtFolders(this.core);
+    for (const taskId of waitingForTurn(this.core)) this.deliverLane(taskId);
     // Its own single flight: a slow answer holds no other sweep's work.
     void this.core.hoursEnd?.sweep();
     this.core.watchDeclaredSteps();

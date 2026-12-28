@@ -225,7 +225,9 @@ export function workShape(
     // with the attempt either.
     const internalStep = ask?.internal_step ?? inherited?.internal_step;
     // So does working in the project's folder (INF-567).
-    const inFolder = ask?.in_folder || isFolderWork(inherited?.in_place);
+    const folder = isFolderWork(inherited?.in_place)
+      ? inherited.in_place.folder
+      : ask?.in_folder;
     // A stronger-model retry of an unsafe data reader reads the same strangers' words.
     const unsafeDataReader = ask?.unsafe_data_reader || inherited?.unsafe_data_reader;
     return {
@@ -258,7 +260,7 @@ export function workShape(
         : {}),
       ...(internalStep ? { internal_step: true } : {}),
       ...(unsafeDataReader ? { unsafe_data_reader: true } : {}),
-      ...(inFolder ? { in_place: { folder: true as const } } : {}),
+      ...(folder ? { in_place: { folder } } : {}),
       ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
       escalate_from: escalation.stamp.from,
       escalation: escalation.stamp,

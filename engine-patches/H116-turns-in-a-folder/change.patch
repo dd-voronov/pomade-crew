@@ -1,0 +1,805 @@
+diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
+index 32d35d4b621365afe1f19a4a0f0a92ec0ad3cbb3..5e37d8d89146ed7a20306ab4cfe3bc01deec4cc1 100644
+--- a/src/core/orchestrator/crewFacts.ts
++++ b/src/core/orchestrator/crewFacts.ts
+@@ -41,6 +41,7 @@ import { costCardId } from "./costLimits";
+ import type { CrewCore } from "./crewCore";
+ import type { LaneHold } from "./crewRuntime";
+ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
++import { heldTurn } from "./folderTurns";
+ import { premiumRetryPossible } from "./holds";
+ import type { AccountServeability } from "./idleLadder";
+ import { blockedText, gateText } from "./intake";
+@@ -705,6 +706,9 @@ export class CrewFacts {
+         this.core.updates.lettingGoThere(this.machineOf(taskId))
+         ? { kind: "update" }
+         : { kind: "out-of-reach" };
++    // It gave its project's folder back, and another task works there now (`folderTurns.ts`).
++    const turn = heldTurn(this.core, taskId);
++    if (turn) return { kind: "folder", key: turn.key || turn.id, title: turn.title };
+     return undefined;
+   }
+ 
+diff --git a/src/core/orchestrator/crewRuntime.ts b/src/core/orchestrator/crewRuntime.ts
+index c6d2d9d48e81c29e389af00cac0a6b72f7be7d57..55c7099cf537494dbfb295fdab82d16f0a1057de 100644
+--- a/src/core/orchestrator/crewRuntime.ts
++++ b/src/core/orchestrator/crewRuntime.ts
+@@ -70,6 +70,8 @@ export type LaneHold =
+   | { kind: "account"; model?: string; limit?: string }
+   | { kind: "update" }
+   | { kind: "out-of-reach" }
++  /** The task that has the project's folder now, which this one gave back (`folderTurns.ts`). */
++  | { kind: "folder"; key: string; title: string }
+   /** Its computer waits for its person's yes (docs/managed-policy.md, "A yes on this computer"). */
+   | { kind: "local-yes"; computer: string }
+   /** The standing directions keep it off its computer now and none they allow can take it (`WorkShape.hours_watch`). */
+diff --git a/src/core/orchestrator/crewSessions.ts b/src/core/orchestrator/crewSessions.ts
+index 688790b4f73786cbb3eae213aa58f7808fce683c..617c9ae2ae6c3dc23ae539f7301608a8e501a4cb 100644
+--- a/src/core/orchestrator/crewSessions.ts
++++ b/src/core/orchestrator/crewSessions.ts
+@@ -6,7 +6,7 @@ import { NO_POLICY } from "@shared/managedPolicy";
+ import { offeringKey, parseOfferingKey } from "@shared/modelSlots";
+ import type { InterruptEventData } from "@shared/provenance";
+ import { catalogEntry, isComingSoonProvider, isProviderOff } from "@shared/providers";
+-import { isFolderRepair } from "@shared/routingPolicy";
++import { folderWorkPath, isFolderRepair, isFolderWork } from "@shared/routingPolicy";
+ import { planOf, type TaskPlan } from "@shared/taskPlan";
+ import { renderKeptAppToolMentions } from "../axi/appToolWords";
+ import { computerBehind, contractChange } from "../connection/contractChanges";
+@@ -899,10 +899,13 @@ export class CrewSessions {
+       throw new ModelWaitError(wait.words, wait.said);
+     }
+     // On a computer that runs work, its working copy is there; this Mac holds none.
+-    // A folder repair that started above its missing folder resumes there (INF-572).
++    // A folder repair that started above its missing folder resumes there (INF-572),
++    // and folder work in the folder it is in.
+     const startedIn = isFolderRepair(record.shape?.in_place)
+       ? record.shape.in_place.started_in
+-      : undefined;
++      : isFolderWork(record.shape?.in_place) && record.repoDir
++        ? folderWorkPath(record.repoDir, record.shape.in_place)
++        : undefined;
+     const cwd =
+       machine === LOCAL_MACHINE_ID
+         ? startedIn || record.worktreeDir || record.repoDir
+diff --git a/src/core/orchestrator/crewTurns.ts b/src/core/orchestrator/crewTurns.ts
+index 401bfbb34c3cd5b05e5031ae48a7a73e98cb347c..5521c7a0961c38642bea0ef799ae8536841c8a8d 100644
+--- a/src/core/orchestrator/crewTurns.ts
++++ b/src/core/orchestrator/crewTurns.ts
+@@ -40,6 +40,7 @@ import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
+ import { isSignInFailure } from "./crewTurnSignIn";
+ import { updatePauseLine } from "./crewUpdates";
+ import { closeOnReport } from "./folderProjectWork";
++import { owesFolderLook, takeFolder } from "./folderTurns";
+ import { HeldWords } from "./heldWords";
+ import { JOB_BOUND_MS } from "./idleLadder";
+ import { frame } from "../session/given";
+@@ -507,6 +508,7 @@ export class CrewTurns {
+   /** Reset every per-turn buffer before either host- or provider-initiated work. */
+   private beginTurn(task: TaskRuntime, inboxIds: number[] = [], continuation = false): void {
+     task.turn.begin(inboxIds, continuation);
++    takeFolder(this.core, task.id);
+     task.currentTurnText = "";
+     task.turnReport = undefined;
+     task.explicitReport = undefined;
+@@ -1427,6 +1429,8 @@ export class CrewTurns {
+     void this.core.settling.kept.runMergeAuthorization(task.id).catch((caught: unknown) => {
+       console.warn("[crew] kept merge could not run:", caught);
+     });
++    // Its project's folder may be free for the next task there (`folderTurns.ts`).
++    if (owesFolderLook(this.core)) void this.core.watch.sweepGates(this.core.now());
+   }
+ 
+   /** The crash holds the boot found, each told to the first mate once (`CrewRenewals.tellCrashHolds`). */
+diff --git a/src/core/orchestrator/crewWatch.ts b/src/core/orchestrator/crewWatch.ts
+index aa61982b02d782cc0ffbb15372e73dadf9e6c370..c4793aa7baaa622461c7696f6675647df5552d07 100644
+--- a/src/core/orchestrator/crewWatch.ts
++++ b/src/core/orchestrator/crewWatch.ts
+@@ -28,6 +28,7 @@ import { CheckWatcher } from "./checkWatch";
+ import type { CrewCore } from "./crewCore";
+ import { inTaskWords, SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
+ import { IDLE_CLIENT_LOOK_MS } from "./crewSessions";
++import { lookAtFolders, owesFolderLook, waitingForTurn } from "./folderTurns";
+ import { JOB_BOUND_MS } from "./idleLadder";
+ import { retireLeftoverBranches } from "./leftoverBranches";
+ import { MainCheckWatcher } from "./mainCheckWake";
+@@ -1164,9 +1165,11 @@ export class CrewWatch {
+     this.core.cards.fileMissingHostCardTasks();
+     // A fix whose return to its reviewer lost its computer goes once it is back.
+     void this.core.reviews.resumeLostReturns();
+-    // Only a sweep with a move to drive yields here, so one with none keeps its order.
++    // Only a sweep with a move to drive, or a folder to look at, yields here, so one with none keeps its order.
+     if (this.core.options.tasks.listWithComputerMove().length > 0)
+       await this.core.moves.driveComputerMoves();
++    if (owesFolderLook(this.core)) await lookAtFolders(this.core);
++    for (const taskId of waitingForTurn(this.core)) this.deliverLane(taskId);
+     // Its own single flight: a slow answer holds no other sweep's work.
+     void this.core.hoursEnd?.sweep();
+     this.core.watchDeclaredSteps();
+diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
+index af3dd6a840c7a5f5dc499f6814dde864b26b9cd5..2ce19a90d2f88bfec1a30635d47e57c2bd2c2893 100644
+--- a/src/core/orchestrator/folderProjectWork.ts
++++ b/src/core/orchestrator/folderProjectWork.ts
+@@ -2,12 +2,14 @@ import { existsSync, realpathSync } from "node:fs";
+ import { dirname } from "node:path";
+ import { type PlacementWait, placementFolderWait } from "@shared/placement";
+ import type { RepoView } from "@shared/repos";
++import { isFolderWork } from "@shared/routingPolicy";
+ import type { TaskShell } from "../session/session";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import type { ReportDeclaration } from "../tasks/taskTurns";
+ import { lockedFolderOf } from "../workspace/readOnlyFolders";
+ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
++import { folderHolder, folderOf, lookAtFolders } from "./folderTurns";
+ import { deliverableOf } from "./workShape";
+ 
+ /**
+@@ -66,6 +68,15 @@ function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord |
+     );
+ }
+ 
++/** The folder a task works in, as its wait names it. */
++function folderName(core: CrewCore, record: TaskRecord): string {
++  const facts = record.shape?.in_place;
++  const name = (record.repoId && core.options.repos.get(record.repoId)?.name) || "its project";
++  return isFolderWork(facts) && facts.folder !== true
++    ? `the folder ${facts.folder} of ${name}`
++    : `the folder of ${name}`;
++}
++
+ /** Files the words a start waits with, said once on the task's feed. */
+ export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
+   const wait: PlacementWait = placementFolderWait(words);
+@@ -87,6 +98,14 @@ export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean,
+  * two starts find the same folder free.
+  */
+ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: boolean): boolean {
++  const turn = folderHolder(core, before);
++  if (turn)
++    return waitFor(
++      core,
++      before,
++      ignoreAsk,
++      `It waits for ${folderName(core, before)}, where one task works at a time: ${turn.key || turn.id} "${turn.title}" has it until it closes, or has reported and left nothing uncommitted there.`,
++    );
+   const repo = readsThere(core, before) ? undefined : folderProjectOf(core, before.id);
+   const holder = repo && holderOf(core, repo, before.id);
+   if (!holder) return false;
+@@ -98,6 +117,17 @@ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk:
+   );
+ }
+ 
++/** The same in a project with git, once git said whose turn there is over (`folderTurns.ts`). */
++async function heldForTurn(
++  core: CrewCore,
++  before: TaskRecord,
++  ignoreAsk: boolean,
++): Promise<boolean> {
++  if (folderOf(core, before) === undefined) return false;
++  await lookAtFolders(core);
++  return heldByFolderTask(core, before, ignoreAsk);
++}
++
+ /**
+  * Whether a start waits for the project's folder: until the person opens it,
+  * for the task that has it, or for whoever the host says works there. A start
+@@ -114,7 +144,7 @@ export async function heldForFolder(
+   if (readsThere(core, before)) return false;
+   const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
+   const repo = folderProjectOf(core, before.id) ?? locked;
+-  if (!repo) return false;
++  if (!repo) return heldForTurn(core, before, ignoreAsk);
+   // A folder that is gone is refused by the start itself, in its own words.
+   if (!existsSync(repo.path)) return false;
+   const rules = core.options.repos.folderRules;
+@@ -126,7 +156,7 @@ export async function heldForFolder(
+     if (asked) throw new Error(words);
+     return waitFor(core, before, ignoreAsk, words);
+   }
+-  if (repo.kind !== "folder") return false;
++  if (repo.kind !== "folder") return heldForTurn(core, before, ignoreAsk);
+   if (heldByFolderTask(core, before, ignoreAsk)) return true;
+   const taken = await rules?.takenBy(repo.path);
+   if (taken === undefined) return false;
+diff --git a/src/core/orchestrator/folderTurns.test.ts b/src/core/orchestrator/folderTurns.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..45e758162e4e0aa5f9d33c0777f848c5d9c5724f
+--- /dev/null
++++ b/src/core/orchestrator/folderTurns.test.ts
+@@ -0,0 +1,253 @@
++/**
++ * Whose turn a project's own folder is, in a project with git (`folderTurns.ts`): a real CrewSupervisor and
++ * RepoRegistry over real folders and real git, each task with a stand-in crewmate of its own.
++ */
++
++import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { workShapeSchema } from "@shared/routingPolicy";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  reboot,
++  setup,
++} from "../../../tests/helpers/crewHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { TaskService } from "../tasks/taskService";
++import { git } from "../workspace/git";
++import { workShape } from "./workShape";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++const WAIT = { timeout: 8_000, interval: 25 };
++
++const newRepo = async (dir: string): Promise<void> => {
++  mkdirSync(dir, { recursive: true });
++  writeFileSync(join(dir, "README.md"), "One line\n");
++  await git(dir, ["init", "-q", "-b", "main"]);
++  await commit(dir);
++};
++const commit = async (dir: string): Promise<void> => {
++  await git(dir, ["add", "."]);
++  await git(dir, ["-c", "user.name=T", "-c", "user.email=t@l", "commit", "-qm", "change"]);
++};
++
++/** The project QuizLab with git, in it the folder `private` with git of its own, which the project leaves out, and the folder `docs`. */
++async function world() {
++  const root = scratchDir("folder-turns-");
++  const folder = join(root, "quizlab");
++  await newRepo(folder);
++  writeFileSync(join(folder, ".gitignore"), "/private/\n");
++  mkdirSync(join(folder, "docs"));
++  writeFileSync(join(folder, "docs/rules.md"), "Rules\n");
++  await commit(folder);
++  await newRepo(join(folder, "private"));
++  const crewmates = Array.from({ length: 6 }, () => fakeCrewmate());
++  const [first, ...others] = crewmates as [(typeof crewmates)[0]];
++  const h = setup(first, { realWorkspace: true, crewmates: others });
++  const { repo } = await h.repos.setup({ kind: "adopt", path: folder });
++  const at = (taskId: string) => h.tasks.get(taskId);
++  /** Files a task that waits for a go, has it work where it is said, and starts it. */
++  const spawn = async (
++    title: string,
++    where: true | string | "worktree" = true,
++    repoId = repo.id,
++  ) => {
++    const { id: taskId } = h.supervisor.intake.plan({
++      title,
++      intent: { goal: title, userWords: title, constraints: [] },
++      repoId,
++      startPolicy: "on-request",
++      ...(where === "worktree" ? {} : { shape: { in_folder: true } }),
++    });
++    if (typeof where === "string" && where !== "worktree")
++      h.tasks.placement.recordShape(
++        taskId,
++        { in_place: { folder: where } },
++        at(taskId)?.difficulty ?? null,
++      );
++    await h.supervisor.starts.dispatchQueuedTask(taskId, { requested: { by: "firstmate" } });
++    return taskId;
++  };
++  const works = (taskId: string) =>
++    vi.waitFor(() => expect(at(taskId)).toMatchObject({ status: "active", activity: "running" }), WAIT);
++  const waitsFor = (taskId: string) => {
++    expect(at(taskId)?.status).toBe("open");
++    return at(taskId)?.shape?.placement_wait?.words;
++  };
++  /** The nth crewmate's turn ends, with a report or without one. */
++  const ends = async (nth: number, taskId: string, words?: string) => {
++    if (words) h.specs[nth]?.onReport?.(words, undefined, { finished: true });
++    crewmates[nth]?.finishPrompt();
++    await vi.waitFor(() => expect(at(taskId)?.activity).toBe("idle"), WAIT);
++  };
++  const sweep = () => h.supervisor.watch.sweepGates(Date.now());
++  const close = (taskId: string) => h.supervisor.settling.settle.settleTask(taskId, "discard", true);
++  return { ...h, crewmate: first, root, folder, repo, crewmates, at, spawn, works, waitsFor, ends, sweep, close };
++}
++
++describe("tasks in the folder of a project with git", { timeout: 60_000 }, () => {
++  beforeEach(() => {
++    vi.useRealTimers();
++  });
++
++  it("run one after the other, and a task in a working copy beside them waits for neither", async () => {
++    const h = await world();
++    const first = await h.spawn("Tidy the docs");
++    await h.works(first);
++    const second = await h.spawn("Sort the notes");
++    expect(h.waitsFor(second)).toContain(`${h.at(first)?.key} "Tidy the docs" has it`);
++    expect(h.waitsFor(second)).toContain("the folder of quizlab");
++    const beside = await h.spawn("Fix the timer", "worktree");
++    await h.works(beside);
++    expect(h.at(beside)?.worktreeDir).not.toBe("");
++    await h.sweep();
++    expect(h.at(second)?.status).toBe("open");
++    await h.close(first);
++    await h.works(second);
++    await h.supervisor.disposeAll();
++  });
++
++  it("lets one of two starts made together have the folder", async () => {
++    const h = await world();
++    const both = await Promise.all([h.spawn("Tidy the docs"), h.spawn("Sort the notes")]);
++    await h.sweep();
++    expect(both.map((id) => h.at(id)?.status).sort()).toEqual(["active", "open"]);
++    await h.supervisor.disposeAll();
++  });
++
++  it("goes on once the first has reported and left nothing uncommitted, not before", async () => {
++    const h = await world();
++    const first = await h.spawn("Tidy the docs");
++    await h.works(first);
++    const second = await h.spawn("Sort the notes");
++    await h.ends(0, first);
++    await h.sweep();
++    expect(h.at(second)?.status).toBe("open");
++
++    await h.supervisor.steer.steerCrewmate(first, "Write the rest");
++    await h.works(first);
++    writeFileSync(join(h.folder, "docs/more.md"), "More\n");
++    await h.ends(0, first, "The docs are tidy.");
++    await h.sweep();
++    expect(h.waitsFor(second)).toContain("nothing uncommitted");
++    await commit(h.folder);
++    await h.sweep();
++    await h.works(second);
++    expect(h.at(first)?.status).toBe("active");
++    await h.supervisor.disposeAll();
++  });
++
++  it("keeps what the first is told meanwhile until the second is done there, and then gives it its turn", async () => {
++    const h = await world();
++    const first = await h.spawn("Tidy the docs");
++    await h.works(first);
++    await h.ends(0, first, "The docs are tidy.");
++    const second = await h.spawn("Sort the notes");
++    await h.works(second);
++
++    await h.supervisor.steer.steerCrewmate(first, "One more page");
++    await h.sweep();
++    expect(h.crewmates[0]?.promptCalls).toHaveLength(1);
++    expect(h.supervisor.facts.laneHold(first)).toMatchObject({ kind: "folder", title: "Sort the notes" });
++    await h.ends(1, second, "The notes are sorted.");
++    await h.sweep();
++    h.supervisor.watch.deliverLane(first);
++    await h.works(first);
++    expect(h.crewmates[0]?.promptCalls.at(-1)).toContain("One more page");
++    // It is the first one's again.
++    await h.supervisor.steer.steerCrewmate(second, "And the old ones");
++    expect(h.supervisor.facts.laneHold(second)).toMatchObject({ title: "Tidy the docs" });
++    const third = await h.spawn("Count the pages");
++    expect(h.waitsFor(third)).toContain("Tidy the docs");
++    await h.supervisor.disposeAll();
++  });
++
++  it("counts a folder inside the other as the same, and two beside each other as two", async () => {
++    const h = await world();
++    const inside = await h.spawn("Write the plan", "private");
++    await h.works(inside);
++    expect(h.sessionSpecs.at(-1)?.cwd).toBe(join(h.folder, "private"));
++    expect(h.crewmates[0]?.promptCalls[0]).toContain(join(h.folder, "private"));
++    const around = await h.spawn("Tidy the docs");
++    expect(h.waitsFor(around)).toContain("Write the plan");
++    const deeper = await h.spawn("Read the plan", "private/plans");
++    expect(h.waitsFor(deeper)).toContain("the folder private/plans of quizlab");
++    const beside = await h.spawn("Fix the rules", "docs");
++    await h.works(beside);
++    // Its own git tells of `private`: the project's does not see that folder.
++    writeFileSync(join(h.folder, "private/plan.md"), "A plan\n");
++    await h.ends(0, inside, "The plan is written.");
++    await h.sweep();
++    expect(h.waitsFor(around)).toBeDefined();
++    await commit(join(h.folder, "private"));
++    await h.close(beside);
++    await h.sweep();
++    await h.works(around);
++    await h.supervisor.disposeAll();
++  });
++
++  it("goes by the real path: a link to the folder is the folder", async () => {
++    const h = await world();
++    symlinkSync(join(h.folder, "docs"), join(h.folder, "pages"));
++    const first = await h.spawn("Fix the rules", "docs");
++    await h.works(first);
++    const second = await h.spawn("Number the pages", "pages");
++    expect(h.waitsFor(second)).toContain("Fix the rules");
++    await h.supervisor.disposeAll();
++  });
++
++  it("does not start in a folder of the project that is not there", async () => {
++    const h = await world();
++    rmSync(join(h.folder, "private"), { recursive: true });
++    const taskId = await h.spawn("Write the plan", "private");
++    await vi.waitFor(() => expect(h.ops.join("\n")).toContain("has no folder private"), WAIT);
++    expect(h.at(taskId)?.status).not.toBe("active");
++    const next = await h.spawn("Tidy the docs");
++    await h.works(next);
++    await h.supervisor.disposeAll();
++  });
++
++  it("is known again after a quit: from the records and git alone", async () => {
++    const h = await world();
++    const first = await h.spawn("Tidy the docs");
++    await h.works(first);
++    const second = await h.spawn("Sort the notes");
++    await h.supervisor.disposeAll();
++    const tasks = new TaskService({ db: h.db, strict: true });
++    const workspace = h.realWorkspace;
++    if (!workspace) throw new Error("this world has a workspace");
++    const again = reboot(
++      { ...h, workspace },
++      async () => h.crewmates[2] ?? h.crewmate,
++      { tasks },
++    );
++    await again.watch.sweepGates(Date.now());
++    expect(tasks.get(second)?.status).toBe("open");
++    await again.settling.settle.settleTask(first, "discard", true);
++    await vi.waitFor(() => expect(tasks.get(second)?.status).toBe("active"), WAIT);
++    await again.disposeAll();
++  });
++});
++
++it("stays with a retry of the task, which starts with a turn of its own to take", () => {
++  const in_place = { folder: "private", gave_back: true };
++  const escalation = { stamp: { from: "t1" }, previous: { shape: { kind: "unclear", in_place } } };
++  expect(workShape({} as never, undefined, escalation as never).in_place).toEqual({
++    folder: "private",
++  });
++});
++
++it("names a folder inside the project alone", () => {
++  const shape = (folder: unknown) =>
++    workShapeSchema.safeParse({ kind: "unclear", in_place: { folder } }).success;
++  expect(["private", "docs/plans", true].map(shape)).toEqual([true, true, true]);
++  expect(["", "/etc", "..", "docs/../..", "./docs", "docs/", false].map(shape)).toEqual(
++    Array.from({ length: 7 }, () => false),
++  );
++});
+diff --git a/src/core/orchestrator/folderTurns.ts b/src/core/orchestrator/folderTurns.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..59934ec8892e199559a12a300f70eba35e68e07b
+--- /dev/null
++++ b/src/core/orchestrator/folderTurns.ts
+@@ -0,0 +1,163 @@
++import { realpathSync } from "node:fs";
++import { basename, dirname, join, sep } from "node:path";
++import { folderWorkPath, isFolderWork } from "@shared/routingPolicy";
++import type { TaskRecord } from "../storage/taskRecords";
++import { git } from "../workspace/git";
++import type { CrewCore } from "./crewCore";
++import { deliverableOf } from "./workShape";
++
++/**
++ * Whose turn a project's own folder is, in a project with git. Tasks that work
++ * in the folder itself (`WorkShape.in_place`) take turns there, also with one
++ * that works in a folder inside it or around it; tasks in working copies of
++ * their own have no part in it. A task has the folder from its start until it
++ * closes, or until it has reported and git has nothing uncommitted there. The
++ * next one that starts puts `gave_back` on its record, and from then on it
++ * waits for its turn too, with what it is told kept on its lane.
++ *
++ * All of it is read from the records, so a quit in the middle leaves nobody
++ * with a folder that is not theirs. What git said is not kept: each start of
++ * the app asks it again.
++ */
++
++/** The path without its links. What is not there yet is found by the folder above it. */
++function realOf(path: string): string {
++  try {
++    return realpathSync.native(path);
++  } catch {
++    const above = dirname(path);
++    return above === path ? path : join(realOf(above), basename(path));
++  }
++}
++
++const isInside = (folder: string, path: string): boolean =>
++  path === folder || path.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
++const overlap = (one: string, other: string): boolean =>
++  isInside(one, other) || isInside(other, one);
++
++const repoOf = (core: CrewCore, record: TaskRecord) =>
++  record.repoId ? core.options.repos.get(record.repoId) : undefined;
++
++/** The real path of the project's folder, or the one inside it, a task works in; undefined for a working copy, and for one that only reads. */
++export function folderOf(core: CrewCore, record: TaskRecord): string | undefined {
++  const facts = record.shape?.in_place;
++  if (record.kind !== "work" || !isFolderWork(facts)) return undefined;
++  const repo = repoOf(core, record);
++  if (!repo || (repo.kind !== "folder" && deliverableOf(record) === "answer")) return undefined;
++  return realOf(folderWorkPath(repo.path, facts));
++}
++
++/** The folder of a task that takes turns by these rules: one in a project with git. */
++const turnFolderOf = (core: CrewCore, record: TaskRecord): string | undefined =>
++  repoOf(core, record)?.kind === "folder" ? undefined : folderOf(core, record);
++
++/**
++ * The tasks git found nothing uncommitted for since their last turn began. A
++ * question that is still out stands here as itself, so that one a turn
++ * overtook is not taken for the answer.
++ */
++const looks = new WeakMap<CrewCore, Map<string, "clean" | object>>();
++function looksOf(core: CrewCore): Map<string, "clean" | object> {
++  const known = looks.get(core) ?? new Map<string, "clean" | object>();
++  looks.set(core, known);
++  return known;
++}
++
++/** Its turn is over, it has reported, and nothing waits to be told it. */
++const rests = (core: CrewCore, { id, activity }: TaskRecord): boolean =>
++  activity === "idle" &&
++  core.tasks.get(id)?.turn.busy !== true &&
++  core.options.tasks.lastReportAt(id) !== undefined &&
++  core.options.hasRunningJobs?.(id) !== true &&
++  core.starts.clientJobStart(id) === undefined &&
++  !core.options.inbox.recipientsWithRows().includes(id);
++
++const gaveBack = ({ shape }: TaskRecord): boolean =>
++  isFolderWork(shape?.in_place) && shape.in_place.gave_back === true;
++const isFree = (core: CrewCore, task: TaskRecord): boolean =>
++  rests(core, task) && looksOf(core).get(task.id) === "clean";
++
++/** The tasks that work in the same folder, one inside it or one around it. */
++function neighbours(core: CrewCore, record: TaskRecord, folder: string): TaskRecord[] {
++  return core.options.tasks.listActive().filter((task) => {
++    if (task.id === record.id) return false;
++    const its = folderOf(core, task);
++    return its !== undefined && overlap(folder, its);
++  });
++}
++
++/** The task that has this one's folder now. Work in a project without git has its own until it closes. */
++export function folderHolder(core: CrewCore, record: TaskRecord): TaskRecord | undefined {
++  const folder = turnFolderOf(core, record);
++  if (folder === undefined) return undefined;
++  return neighbours(core, record, folder).find(
++    (task) =>
++      turnFolderOf(core, task) === undefined || (!gaveBack(task) && !isFree(core, task)),
++  );
++}
++
++/** Who has the folder a started task gave back, and would work in again. */
++export function heldTurn(core: CrewCore, taskId: string): TaskRecord | undefined {
++  const record = core.options.tasks.get(taskId);
++  return record && gaveBack(record) ? folderHolder(core, record) : undefined;
++}
++
++/** The tasks whose turn in the folder they gave back has come, with something to be told. */
++export const waitingForTurn = (core: CrewCore): string[] =>
++  core.options.tasks
++    .listActive()
++    .filter(
++      (task) =>
++        gaveBack(task) &&
++        core.options.inbox.pending(task.id, core.now(), { limit: 1 }).length > 0 &&
++        folderHolder(core, task) === undefined,
++    )
++    .map(({ id }) => id);
++
++const stamp = (core: CrewCore, record: TaskRecord, isBack: boolean): void => {
++  const facts = record.shape?.in_place;
++  if (!isFolderWork(facts) || gaveBack(record) === isBack) return;
++  const { gave_back: _before, ...rest } = facts;
++  core.options.tasks.placement.recordShape(
++    record.id,
++    { in_place: isBack ? { ...rest, gave_back: true } : rest },
++    record.difficulty,
++  );
++};
++
++/** A task starts, or a turn of it does: the folder is its own now, and no longer that of one that is done there. */
++export function takeFolder(core: CrewCore, taskId: string): void {
++  const record = core.options.tasks.get(taskId);
++  const folder = record && turnFolderOf(core, record);
++  if (!record || folder === undefined) return;
++  looksOf(core).delete(taskId);
++  stamp(core, record, false);
++  for (const task of neighbours(core, record, folder))
++    if (turnFolderOf(core, task) !== undefined && isFree(core, task)) stamp(core, task, true);
++}
++
++/** The tasks whose folder git was not asked about since they came to rest. */
++const owed = (core: CrewCore): { id: string; folder: string }[] =>
++  core.options.tasks.listActive().flatMap((task) => {
++    const folder = turnFolderOf(core, task);
++    if (folder === undefined || gaveBack(task) || !rests(core, task)) return [];
++    return looksOf(core).get(task.id) === "clean" ? [] : [{ id: task.id, folder }];
++  });
++export const owesFolderLook = (core: CrewCore): boolean => owed(core).length > 0;
++
++/** Asks git about them. A folder it cannot tell of stays with its task until that closes. */
++export async function lookAtFolders(core: CrewCore): Promise<void> {
++  const known = looksOf(core);
++  await Promise.all(
++    owed(core).map(async ({ id, folder }) => {
++      const asked = {};
++      known.set(id, asked);
++      const left = await git(folder, ["status", "--porcelain", "--", "."], {
++        env: { GIT_OPTIONAL_LOCKS: "0" },
++      }).catch(() => "unknown");
++      if (known.get(id) !== asked) return;
++      if (left === "") known.set(id, "clean");
++      else known.delete(id);
++    }),
++  );
++}
+diff --git a/src/core/orchestrator/inPlaceWork.ts b/src/core/orchestrator/inPlaceWork.ts
+index de8f7b8b77d2cf522f7279c79f5f8cd8e230aa74..d8f6241f25d4dbd50ae199e029f4184b3b88867c 100644
+--- a/src/core/orchestrator/inPlaceWork.ts
++++ b/src/core/orchestrator/inPlaceWork.ts
+@@ -1,5 +1,6 @@
+ import { randomUUID } from "node:crypto";
+ import { existsSync } from "node:fs";
++import { basename } from "node:path";
+ import {
+   type FolderNoticed,
+   type FolderRefreshRefusal,
+@@ -10,6 +11,7 @@ import type { RepoView } from "@shared/repos";
+ import {
+   type InPlaceFacts,
+   type InPlacePull,
++  folderWorkPath,
+   isFolderRepair,
+   isFolderWork,
+   isPullRepair,
+@@ -269,11 +271,17 @@ export class InPlaceWork {
+    * kept on the record so a resume opens there again (INF-572). Each start
+    * opens a new conversation, so it reads the project's folder as it stands
+    * now: one the captain has since named somewhere else, or one that is back,
+-   * is where it starts (INF-757).
++   * is where it starts (INF-757). Folder work starts in the folder inside
++   * the project that it names.
+    */
+   inPlaceDir(taskId: string, folder: string): string {
+     const record = this.options.tasks.get(taskId);
+     const facts = record?.shape?.in_place;
++    if (isFolderWork(facts)) {
++      const at = folderWorkPath(folder, facts);
++      if (!existsSync(at)) throw new Error(`${basename(folder)} has no folder ${facts.folder}.`);
++      return at;
++    }
+     if (!record || !isFolderRepair(facts)) return folder;
+     const { started_in: before, ...rest } = facts;
+     const started_in = existsSync(folder) ? undefined : nearestFolderAbove(folder);
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index 8f4b1dba2761a27cc7236d6167344b914fd14e15..3d98e5cc83064e35fc85bab7828909e9a742f1fa 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -11,6 +11,7 @@ import { catalogEntry } from "@shared/providers";
+ import { opensPullRequest } from "@shared/repos";
+ import {
+   assignedToFirstmate,
++  folderWorkPath,
+   isFolderRepair,
+   isFolderWork,
+   isPullRepair,
+@@ -44,6 +45,7 @@ import type { TaskRuntime } from "./crewRuntime";
+ import { CrewTurn } from "./crewTurn";
+ import { handToFirstmate } from "./firstmateHandoff";
+ import { heldByFolderTask, heldForFolder, stampFolderWork } from "./folderProjectWork";
++import { takeFolder } from "./folderTurns";
+ import type { RunningJob } from "./idleLadder";
+ import { levelGateEnd } from "./intake";
+ import {
+@@ -1136,7 +1138,9 @@ export class CrewStarts {
+     if (shape.in_place && repo) {
+       const where = {
+         project: repo.name,
+-        folder: repo.path,
++        folder: isFolderWork(shape.in_place)
++          ? folderWorkPath(repo.path, shape.in_place)
++          : repo.path,
+         ...(repo.kind === "folder" ? { noGit: true as const } : {}),
+       };
+       // Folder work (INF-567) is the first mate's intent, told the folder.
+@@ -1301,7 +1305,7 @@ export class CrewStarts {
+       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
+       // Nor for one whose source's work is still on its way home.
+       if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
+-      // Nor in a project without git whose folder is closed or taken.
++      // Nor in a project's folder that is closed or taken.
+       if (await heldForFolder(this.core, record, options.requested !== undefined, ignoreAsk))
+         return;
+       const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
+@@ -1494,6 +1498,7 @@ export class CrewStarts {
+         )
+       )
+         return;
++      takeFolder(this.core, taskId);
+       // Kept until its brief is written (`startTask`): any failure before
+       // that, the project's checks included, leaves it for the next start.
+       const captainStart = this.captainStarts.has(taskId);
+diff --git a/src/core/orchestrator/workShape.ts b/src/core/orchestrator/workShape.ts
+index 0c150862f2fa00c2a00588aa1b45a92f735b7a30..4dc00949d1e27828e2603853aac5f737f4034cf2 100644
+--- a/src/core/orchestrator/workShape.ts
++++ b/src/core/orchestrator/workShape.ts
+@@ -225,7 +225,9 @@ export function workShape(
+     // with the attempt either.
+     const internalStep = ask?.internal_step ?? inherited?.internal_step;
+     // So does working in the project's folder (INF-567).
+-    const inFolder = ask?.in_folder || isFolderWork(inherited?.in_place);
++    const folder = isFolderWork(inherited?.in_place)
++      ? inherited.in_place.folder
++      : ask?.in_folder;
+     // A stronger-model retry of an unsafe data reader reads the same strangers' words.
+     const unsafeDataReader = ask?.unsafe_data_reader || inherited?.unsafe_data_reader;
+     return {
+@@ -258,7 +260,7 @@ export function workShape(
+         : {}),
+       ...(internalStep ? { internal_step: true } : {}),
+       ...(unsafeDataReader ? { unsafe_data_reader: true } : {}),
+-      ...(inFolder ? { in_place: { folder: true as const } } : {}),
++      ...(folder ? { in_place: { folder } } : {}),
+       ...(ask?.skipped_plan_because ? { skipped_plan_because: ask.skipped_plan_because } : {}),
+       escalate_from: escalation.stamp.from,
+       escalation: escalation.stamp,
+diff --git a/src/core/pi/crewTools.ts b/src/core/pi/crewTools.ts
+index dea686b338bc40e5ecc304575a71ed43d3b70df2..f2c81f10ff47d3efd4fd1ad720bffe028c7a8331 100644
+--- a/src/core/pi/crewTools.ts
++++ b/src/core/pi/crewTools.ts
+@@ -662,6 +662,8 @@ export function heldSteerText(taskId: string, hold?: LaneHold): string {
+       return `The computer task ${taskId} runs on is being updated, ${kept} once the update is over and it is back. ${tail}`;
+     case "out-of-reach":
+       return `The computer task ${taskId} runs on is out of reach or still catching up, ${kept} once it is back and caught up. ${tail}`;
++    case "folder":
++      return `Task ${taskId} works in its project's folder, where ${hold.key} "${hold.title}" works now, ${kept} once that is done there. ${tail}`;
+     case "local-yes":
+       return `${hold.computer}, where task ${taskId} runs, waits for the person there to say yes, as its administrator's policy asks, ${kept} once they do. ${tail}`;
+     case "hours":
+diff --git a/src/shared/routingPolicy.ts b/src/shared/routingPolicy.ts
+index b0bc405f68d9ab8301205678763c8c004b7f24cb..2a46c624854c82c5e067924eeb65b39751bbfb4c 100644
+--- a/src/shared/routingPolicy.ts
++++ b/src/shared/routingPolicy.ts
+@@ -151,6 +151,13 @@ export const escalationSchema = z.object({
+ });
+ export type Escalation = z.infer<typeof escalationSchema>;
+ 
++/** A path inside a project's folder: neither the folder itself nor a way out of it. */
++const folderInsideSchema = z
++  .string()
++  .refine((path) => path.split("/").every((part) => !["", ".", ".."].includes(part)), {
++    message: "a folder inside the project is named by its path there",
++  });
++
+ /**
+  * Everything the tier decision is made from. The Firstmate supplies only
+  * what it alone can see (`basis`, `premium_ask`, `override_model_id`,
+@@ -529,7 +536,10 @@ export const workShapeSchema = z.object({
+         after_id: z.string(),
+       }),
+       z.object({
+-        folder: z.literal(true),
++        /** The project's own folder, or the one inside it that the work is in, by its path there, such as `private`. */
++        folder: z.union([z.literal(true), folderInsideSchema]),
++        /** It gave the folder back, and waits for its turn there before it works again (`folderTurns.ts`). */
++        gave_back: z.literal(true).optional(),
+         /** The project has no git, so all its work is in its folder, answers too. */
+         only: z.literal(true).optional(),
+       }),
+@@ -550,10 +560,18 @@ export function isFolderRepair(facts: InPlaceWork | undefined): facts is InPlace
+ /** Work the first mate declared works in the project's folder (`WorkShape.in_place`). */
+ export function isFolderWork(
+   facts: InPlaceWork | undefined,
+-): facts is Extract<InPlaceWork, { folder: true }> {
++): facts is Extract<InPlaceWork, { folder: unknown }> {
+   return facts !== undefined && "folder" in facts;
+ }
+ 
++/** The folder that such work is in, under its project's own. */
++export function folderWorkPath(
++  project: string,
++  { folder }: Extract<InPlaceWork, { folder: unknown }>,
++): string {
++  return folder === true ? project : `${project}/${folder}`;
++}
++
+ export function isPullRepair(facts: InPlaceWork | undefined): facts is InPlacePull {
+   return facts !== undefined && "pull" in facts;
+ }

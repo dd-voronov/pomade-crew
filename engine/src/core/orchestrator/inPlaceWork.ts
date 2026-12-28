@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import {
   type FolderNoticed,
   type FolderRefreshRefusal,
@@ -10,6 +11,7 @@ import type { RepoView } from "@shared/repos";
 import {
   type InPlaceFacts,
   type InPlacePull,
+  folderWorkPath,
   isFolderRepair,
   isFolderWork,
   isPullRepair,
@@ -269,11 +271,17 @@ export class InPlaceWork {
    * kept on the record so a resume opens there again (INF-572). Each start
    * opens a new conversation, so it reads the project's folder as it stands
    * now: one the captain has since named somewhere else, or one that is back,
-   * is where it starts (INF-757).
+   * is where it starts (INF-757). Folder work starts in the folder inside
+   * the project that it names.
    */
   inPlaceDir(taskId: string, folder: string): string {
     const record = this.options.tasks.get(taskId);
     const facts = record?.shape?.in_place;
+    if (isFolderWork(facts)) {
+      const at = folderWorkPath(folder, facts);
+      if (!existsSync(at)) throw new Error(`${basename(folder)} has no folder ${facts.folder}.`);
+      return at;
+    }
     if (!record || !isFolderRepair(facts)) return folder;
     const { started_in: before, ...rest } = facts;
     const started_in = existsSync(folder) ? undefined : nearestFolderAbove(folder);

@@ -2,12 +2,14 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { type PlacementWait, placementFolderWait } from "@shared/placement";
 import type { RepoView } from "@shared/repos";
+import { isFolderWork } from "@shared/routingPolicy";
 import type { TaskShell } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { ReportDeclaration } from "../tasks/taskTurns";
 import { lockedFolderOf } from "../workspace/readOnlyFolders";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
+import { folderHolder, folderOf, lookAtFolders } from "./folderTurns";
 import { deliverableOf } from "./workShape";
 
 /**
@@ -66,6 +68,15 @@ function holderOf(core: CrewCore, repo: RepoView, taskId: string): TaskRecord | 
     );
 }
 
+/** The folder a task works in, as its wait names it. */
+function folderName(core: CrewCore, record: TaskRecord): string {
+  const facts = record.shape?.in_place;
+  const name = (record.repoId && core.options.repos.get(record.repoId)?.name) || "its project";
+  return isFolderWork(facts) && facts.folder !== true
+    ? `the folder ${facts.folder} of ${name}`
+    : `the folder of ${name}`;
+}
+
 /** Files the words a start waits with, said once on the task's feed. */
 export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, words: string): true {
   const wait: PlacementWait = placementFolderWait(words);
@@ -87,6 +98,14 @@ export function waitFor(core: CrewCore, before: TaskRecord, ignoreAsk: boolean, 
  * two starts find the same folder free.
  */
 export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: boolean): boolean {
+  const turn = folderHolder(core, before);
+  if (turn)
+    return waitFor(
+      core,
+      before,
+      ignoreAsk,
+      `It waits for ${folderName(core, before)}, where one task works at a time: ${turn.key || turn.id} "${turn.title}" has it until it closes, or has reported and left nothing uncommitted there.`,
+    );
   const repo = readsThere(core, before) ? undefined : folderProjectOf(core, before.id);
   const holder = repo && holderOf(core, repo, before.id);
   if (!holder) return false;
@@ -96,6 +115,17 @@ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: 
     ignoreAsk,
     `It waits for the folder of ${repo.name}, where one task works at a time: ${holder.key || holder.id} "${holder.title}" has it until it closes.`,
   );
+}
+
+/** The same in a project with git, once git said whose turn there is over (`folderTurns.ts`). */
+async function heldForTurn(
+  core: CrewCore,
+  before: TaskRecord,
+  ignoreAsk: boolean,
+): Promise<boolean> {
+  if (folderOf(core, before) === undefined) return false;
+  await lookAtFolders(core);
+  return heldByFolderTask(core, before, ignoreAsk);
 }
 
 /**
@@ -114,7 +144,7 @@ export async function heldForFolder(
   if (readsThere(core, before)) return false;
   const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
   const repo = folderProjectOf(core, before.id) ?? locked;
-  if (!repo) return false;
+  if (!repo) return heldForTurn(core, before, ignoreAsk);
   // A folder that is gone is refused by the start itself, in its own words.
   if (!existsSync(repo.path)) return false;
   const rules = core.options.repos.folderRules;
@@ -126,7 +156,7 @@ export async function heldForFolder(
     if (asked) throw new Error(words);
     return waitFor(core, before, ignoreAsk, words);
   }
-  if (repo.kind !== "folder") return false;
+  if (repo.kind !== "folder") return heldForTurn(core, before, ignoreAsk);
   if (heldByFolderTask(core, before, ignoreAsk)) return true;
   const taken = await rules?.takenBy(repo.path);
   if (taken === undefined) return false;

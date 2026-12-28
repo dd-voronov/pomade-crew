@@ -151,6 +151,13 @@ export const escalationSchema = z.object({
 });
 export type Escalation = z.infer<typeof escalationSchema>;
 
+/** A path inside a project's folder: neither the folder itself nor a way out of it. */
+const folderInsideSchema = z
+  .string()
+  .refine((path) => path.split("/").every((part) => !["", ".", ".."].includes(part)), {
+    message: "a folder inside the project is named by its path there",
+  });
+
 /**
  * Everything the tier decision is made from. The Firstmate supplies only
  * what it alone can see (`basis`, `premium_ask`, `override_model_id`,
@@ -529,7 +536,10 @@ export const workShapeSchema = z.object({
         after_id: z.string(),
       }),
       z.object({
-        folder: z.literal(true),
+        /** The project's own folder, or the one inside it that the work is in, by its path there, such as `private`. */
+        folder: z.union([z.literal(true), folderInsideSchema]),
+        /** It gave the folder back, and waits for its turn there before it works again (`folderTurns.ts`). */
+        gave_back: z.literal(true).optional(),
         /** The project has no git, so all its work is in its folder, answers too. */
         only: z.literal(true).optional(),
       }),
@@ -550,8 +560,16 @@ export function isFolderRepair(facts: InPlaceWork | undefined): facts is InPlace
 /** Work the first mate declared works in the project's folder (`WorkShape.in_place`). */
 export function isFolderWork(
   facts: InPlaceWork | undefined,
-): facts is Extract<InPlaceWork, { folder: true }> {
+): facts is Extract<InPlaceWork, { folder: unknown }> {
   return facts !== undefined && "folder" in facts;
+}
+
+/** The folder that such work is in, under its project's own. */
+export function folderWorkPath(
+  project: string,
+  { folder }: Extract<InPlaceWork, { folder: unknown }>,
+): string {
+  return folder === true ? project : `${project}/${folder}`;
 }
 
 export function isPullRepair(facts: InPlaceWork | undefined): facts is InPlacePull {

@@ -571,6 +571,13 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
 - The engine asks Crew about a project's folder (`folders`): whether it has a git repository of its own, whether the Owner
   opened it, and which agent works there. Without git its tasks work in the folder itself, one at a time (patch `H34`; Crew's
   answers are `src/backend/engine/folders.ts`). Those that only answer a question read there at any time.
+- With git, a task that works in the project's own folder (`in_folder`) takes turns with the others that do (patch `H116`): one
+  in the same folder, in one inside it or in one around it, by the real path. It has the folder until it closes, or until it has
+  reported, its turn is over and git has nothing uncommitted there; the Owner's own uncommitted edits keep it too. Then the next one
+  starts, and what the first is told waits until that one is done there. The words of each wait name who has the folder. Tasks in
+  worktrees and tasks that only answer take no turns. All of it is read from the task records and git, so a quit in the
+  middle leaves nothing taken. A record may name a folder inside the project (`in_place.folder`, such as `private`): the task
+  works there, and that folder's own git is asked. No tool sets it.
 - Which folders the crew only reads (`readOnly`; patch `H36`): [the read-only lock](#the-read-only-lock).
 - Before a version of a task's branch is fixed the engine has Crew look through it (`clearing`; patch `H30`), and it pushes branches
   itself (`pushes`; patch `H31`): [what leaves a branch](#what-leaves-a-branch).

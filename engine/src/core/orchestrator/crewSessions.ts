@@ -6,7 +6,7 @@ import { NO_POLICY } from "@shared/managedPolicy";
 import { offeringKey, parseOfferingKey } from "@shared/modelSlots";
 import type { InterruptEventData } from "@shared/provenance";
 import { catalogEntry, isComingSoonProvider, isProviderOff } from "@shared/providers";
-import { isFolderRepair } from "@shared/routingPolicy";
+import { folderWorkPath, isFolderRepair, isFolderWork } from "@shared/routingPolicy";
 import { planOf, type TaskPlan } from "@shared/taskPlan";
 import { renderKeptAppToolMentions } from "../axi/appToolWords";
 import { computerBehind, contractChange } from "../connection/contractChanges";
@@ -899,10 +899,13 @@ export class CrewSessions {
       throw new ModelWaitError(wait.words, wait.said);
     }
     // On a computer that runs work, its working copy is there; this Mac holds none.
-    // A folder repair that started above its missing folder resumes there (INF-572).
+    // A folder repair that started above its missing folder resumes there (INF-572),
+    // and folder work in the folder it is in.
     const startedIn = isFolderRepair(record.shape?.in_place)
       ? record.shape.in_place.started_in
-      : undefined;
+      : isFolderWork(record.shape?.in_place) && record.repoDir
+        ? folderWorkPath(record.repoDir, record.shape.in_place)
+        : undefined;
     const cwd =
       machine === LOCAL_MACHINE_ID
         ? startedIn || record.worktreeDir || record.repoDir

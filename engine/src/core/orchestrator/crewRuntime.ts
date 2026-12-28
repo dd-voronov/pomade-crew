@@ -70,6 +70,8 @@ export type LaneHold =
   | { kind: "account"; model?: string; limit?: string }
   | { kind: "update" }
   | { kind: "out-of-reach" }
+  /** The task that has the project's folder now, which this one gave back (`folderTurns.ts`). */
+  | { kind: "folder"; key: string; title: string }
   /** Its computer waits for its person's yes (docs/managed-policy.md, "A yes on this computer"). */
   | { kind: "local-yes"; computer: string }
   /** The standing directions keep it off its computer now and none they allow can take it (`WorkShape.hours_watch`). */

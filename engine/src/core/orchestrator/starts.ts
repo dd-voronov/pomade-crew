@@ -11,6 +11,7 @@ import { catalogEntry } from "@shared/providers";
 import { opensPullRequest } from "@shared/repos";
 import {
   assignedToFirstmate,
+  folderWorkPath,
   isFolderRepair,
   isFolderWork,
   isPullRepair,
@@ -44,6 +45,7 @@ import type { TaskRuntime } from "./crewRuntime";
 import { CrewTurn } from "./crewTurn";
 import { handToFirstmate } from "./firstmateHandoff";
 import { heldByFolderTask, heldForFolder, stampFolderWork } from "./folderProjectWork";
+import { takeFolder } from "./folderTurns";
 import type { RunningJob } from "./idleLadder";
 import { levelGateEnd } from "./intake";
 import {
@@ -1136,7 +1138,9 @@ export class CrewStarts {
     if (shape.in_place && repo) {
       const where = {
         project: repo.name,
-        folder: repo.path,
+        folder: isFolderWork(shape.in_place)
+          ? folderWorkPath(repo.path, shape.in_place)
+          : repo.path,
         ...(repo.kind === "folder" ? { noGit: true as const } : {}),
       };
       // Folder work (INF-567) is the first mate's intent, told the folder.
@@ -1301,7 +1305,7 @@ export class CrewStarts {
       if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
       // Nor for one whose source's work is still on its way home.
       if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
-      // Nor in a project without git whose folder is closed or taken.
+      // Nor in a project's folder that is closed or taken.
       if (await heldForFolder(this.core, record, options.requested !== undefined, ignoreAsk))
         return;
       const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
@@ -1494,6 +1498,7 @@ export class CrewStarts {
         )
       )
         return;
+      takeFolder(this.core, taskId);
       // Kept until its brief is written (`startTask`): any failure before
       // that, the project's checks included, leaves it for the next start.
       const captainStart = this.captainStarts.has(taskId);

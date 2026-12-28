@@ -40,6 +40,7 @@ import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
 import { isSignInFailure } from "./crewTurnSignIn";
 import { updatePauseLine } from "./crewUpdates";
 import { closeOnReport } from "./folderProjectWork";
+import { owesFolderLook, takeFolder } from "./folderTurns";
 import { HeldWords } from "./heldWords";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { frame } from "../session/given";
@@ -507,6 +508,7 @@ export class CrewTurns {
   /** Reset every per-turn buffer before either host- or provider-initiated work. */
   private beginTurn(task: TaskRuntime, inboxIds: number[] = [], continuation = false): void {
     task.turn.begin(inboxIds, continuation);
+    takeFolder(this.core, task.id);
     task.currentTurnText = "";
     task.turnReport = undefined;
     task.explicitReport = undefined;
@@ -1427,6 +1429,8 @@ export class CrewTurns {
     void this.core.settling.kept.runMergeAuthorization(task.id).catch((caught: unknown) => {
       console.warn("[crew] kept merge could not run:", caught);
     });
+    // Its project's folder may be free for the next task there (`folderTurns.ts`).
+    if (owesFolderLook(this.core)) void this.core.watch.sweepGates(this.core.now());
   }
 
   /** The crash holds the boot found, each told to the first mate once (`CrewRenewals.tellCrashHolds`). */

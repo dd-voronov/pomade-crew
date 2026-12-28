@@ -41,6 +41,7 @@ import { costCardId } from "./costLimits";
 import type { CrewCore } from "./crewCore";
 import type { LaneHold } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+import { heldTurn } from "./folderTurns";
 import { premiumRetryPossible } from "./holds";
 import type { AccountServeability } from "./idleLadder";
 import { blockedText, gateText } from "./intake";
@@ -705,6 +706,9 @@ export class CrewFacts {
         this.core.updates.lettingGoThere(this.machineOf(taskId))
         ? { kind: "update" }
         : { kind: "out-of-reach" };
+    // It gave its project's folder back, and another task works there now (`folderTurns.ts`).
+    const turn = heldTurn(this.core, taskId);
+    if (turn) return { kind: "folder", key: turn.key || turn.id, title: turn.title };
     return undefined;
   }
 

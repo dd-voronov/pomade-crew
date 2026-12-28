@@ -24,6 +24,7 @@ export function crewHost({
   mergeRules,
   cardChoices,
   outsideWaits,
+  passedRequests,
   crewPlaces,
   limits,
   restartHold,
@@ -49,6 +50,7 @@ export function crewHost({
   mergeRules?: HostCapabilities["mergeRules"];
   cardChoices?: HostCapabilities["cardChoices"];
   outsideWaits?: HostCapabilities["outsideWaits"];
+  passedRequests?: HostCapabilities["passedRequests"];
   crewPlaces?: HostCapabilities["crewPlaces"];
   limits?: HostCapabilities["limits"];
   restartHold?: HostCapabilities["restartHold"];
@@ -82,6 +84,7 @@ export function crewHost({
     ...(mergeRules ? { mergeRules } : {}),
     ...(cardChoices ? { cardChoices } : {}),
     ...(outsideWaits ? { outsideWaits } : {}),
+    ...(passedRequests ? { passedRequests } : {}),
     ...(crewPlaces ? { crewPlaces } : {}),
     ...(limits ? { limits } : {}),
     ...(restartHold ? { restartHold } : {}),

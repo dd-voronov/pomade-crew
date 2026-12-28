@@ -236,7 +236,7 @@ const NEVER_QUOTED = new Set(["tool:settle_task", "tool:interrupt_crewmate", "ho
  * attached it files or starts work, or when it was the message's first task
  * and attached by a card the first mate raised for it or the host's fallback.
  */
-function startedBy(event: TaskEvent): boolean {
+export function startedBy(event: Pick<TaskEvent, "data">): boolean {
   const data = event.data ?? {};
   if (typeof data.starts === "boolean") return data.starts;
   const via = data.via;

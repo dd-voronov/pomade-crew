@@ -1,5 +1,6 @@
 // The switches of the crew in its own sessions that stand in the workspace's `Apps/pomade-crew/settings.json`, on when
-// it says nothing. Each is read whenever it is asked for, so a change needs no restart, by a page or by hand.
+// it says nothing. Each is read whenever it is asked for, so a change needs no restart, by a page or by hand. The First Mate's alone
+// is off when the file says nothing, and is read once, when the backend starts.
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
@@ -25,16 +26,21 @@ type SwitchSettingOptions = {
   say: (words: string) => void;
 };
 
-function switchSetting({ workspace, key, methods, meaning, changed, say }: SwitchSettingOptions): SwitchSetting {
+/** Reads one. `startsAs`: what it is when the file says nothing, or nothing it can make sense of. */
+function reader({ workspace, key, meaning, say, startsAs }: Pick<SwitchSettingOptions, "workspace" | "key" | "meaning" | "say"> & { startsAs: boolean }): () => boolean {
   let said = "";
-  const isOn = (): boolean => {
+  return () => {
     const read = readAppSettings(workspace);
-    const value = "raw" in read ? (read.raw[key] ?? true) : undefined;
+    const value = "raw" in read ? (read.raw[key] ?? startsAs) : undefined;
     const problem = typeof value === "boolean" ? "" : `${APP_SETTINGS}: ${"problem" in read ? read.problem : `"${key}" is ${JSON.stringify(value)}, not true or false`}; ${meaning}`;
     if (problem !== said && problem !== "") say(problem);
     said = problem;
-    return typeof value === "boolean" ? value : true;
+    return typeof value === "boolean" ? value : startsAs;
   };
+}
+
+function switchSetting({ workspace, key, methods, meaning, changed, say }: SwitchSettingOptions): SwitchSetting {
+  const isOn = reader({ workspace, key, meaning, say, startsAs: true });
   const answer = (): Promise<JsonValue> => Promise.resolve({ on: isOn() } satisfies Turned);
   return {
     isOn,
@@ -59,3 +65,6 @@ export const generalSetting = (given: Given): SwitchSetting => switchSetting({ .
 
 /** Whether the Mac is kept awake while the crew works. */
 export const awakeSetting = (given: Given): SwitchSetting => switchSetting({ ...given, key: "keepAwake", methods: KEEP_AWAKE, meaning: "the Mac is kept awake while the crew works" });
+
+/** Whether the workspace's First Mate takes messages. No page turns it. */
+export const firstMateIsOn = ({ workspace, say }: Pick<Given, "workspace" | "say">): boolean => reader({ workspace, say, key: "firstMate", meaning: "the First Mate takes no messages", startsAs: false })();

@@ -19,6 +19,7 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   supervision_log: "reads what the engine noticed about the crew",
   flag_missed_escalation: "notes a task that should have gone to a stronger model",
   flag_duplicate: "notes a card that asked again",
+  send_back_request: "sends back a request that the workspace's First Mate brought and that is another group's; there only while the First Mate takes messages",
   correction_case: "handles an answer that was flagged as corrected",
   app_state: "reads the group's settings, runbooks and usage, and a direction's history",
   app_change: "changes a project, a direction, a runbook, a model; copies a runbook into the Owner's own",

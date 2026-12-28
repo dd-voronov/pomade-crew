@@ -344,6 +344,8 @@ export function setup(
     /** What a restart holds until the captain goes on with it; absent, nothing. */
     restartHold?: ConstructorParameters<typeof FirstmateAgent>[0]["restartHold"];
     servesCutAgain?: true;
+    /** The host's keeping of the messages it brings; absent, there are none. */
+    passedRequests?: ConstructorParameters<typeof FirstmateAgent>[0]["passedRequests"];
     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
     checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
@@ -553,6 +555,7 @@ export function setup(
       ...(knowledge ? { knowledge } : {}),
       ...(options.scheduler ? { scheduler: options.scheduler } : {}),
       ...(options.restartHold ? { restartHold: options.restartHold } : {}),
+      ...(options.passedRequests ? { passedRequests: options.passedRequests } : {}),
       ...(options.servesCutAgain ? { servesCutAgain: true as const } : {}),
       ...(options.forges ? { forges: options.forges } : {}),
       ...(options.platform ? { platform: options.platform } : {}),

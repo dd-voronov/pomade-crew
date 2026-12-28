@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { EngineState } from "../../engine/api.ts";
-import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimit, EngineLooks, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine, WaitingLane } from "../../engine/contract.ts";
+import type { Engine, EngineAtWork, EngineCardChoices, EngineFolders, EngineLimit, EngineLooks, EnginePassedRequests, EngineRunbooks, EngineStart, EngineTexts, LaneHeld, StartEngine, WaitingLane } from "../../engine/contract.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { Group } from "../../groups/api.ts";
 import { DIRECTIONS_FILE, listPathOf } from "../directionLists.ts";
@@ -85,6 +85,8 @@ export type EnginesOptions = {
   textsOf: (groupId: string) => EngineTexts;
   /** Pomade's present run (`runsOf`), known before the first group is. */
   pomadeRun: () => string;
+  /** The requests the workspace's First Mate brings a group; undefined: none can come. */
+  passedOf?: (groupId: string) => EnginePassedRequests | undefined;
   /** What Crew does itself on a press on a group's cards. */
   cardsOf?: (groupId: string) => EngineCardChoices;
   /** A list of standing directions may have changed. */
@@ -169,7 +171,7 @@ const LISTED_MS = 3000;
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, specialists, limits, runbooks, account, mergeAlone, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, passedOf, cardsOf, directionsChanged: tellDirections, folders, projects, agent, specialists, limits, runbooks, account, mergeAlone, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
@@ -293,7 +295,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
         // The group's other projects, what of them is read-only, and what is Crew's or an agent's own.
         closed: () => [...each.group.projects.map((project) => root(project.root)), ...lock.folders().map(({ path }) => path), root("Agents"), root("Apps"), folder],
       });
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions, () => mergeAlone?.of(id) ?? "nothing"), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(specialists ? { specialists: specialists.ofGroup(id, specialistPlaces) } : {}), ...(each.limits ? { limits: each.limits } : {}), ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
+      const passedRequests = passedOf?.(id);
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions, () => mergeAlone?.of(id) ?? "nothing"), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), ...(passedRequests ? { passedRequests } : {}), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(specialists ? { specialists: specialists.ofGroup(id, specialistPlaces) } : {}), ...(each.limits ? { limits: each.limits } : {}), ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
         places.heard(id, now);
         changes.heard(now);
         atWork?.(() => each.group, now);

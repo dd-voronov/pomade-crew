@@ -7,6 +7,10 @@ import type { ProjectIcon } from "pomade-kit/protocol";
 export const FIRST_MATE_METHODS = {
   /** No parameters → `FirstMateAnswer`. */
   read: "firstMate.read",
+  /** `SendRequest` → `SendAnswer`: the Owner's message, for whichever groups it is meant. */
+  send: "firstMate.send",
+  /** `PickRequest` → `PickAnswer`: the Owner names the group. */
+  pick: "firstMate.pick",
   /** `AboutRequest` → `AboutAnswer`: what is written about a group or a project. */
   about: "firstMate.about",
   /** `SetAboutRequest` → `AboutAnswer`: the Owner's own sentence; an empty one takes it away. */
@@ -96,3 +100,10 @@ export type AboutRequest = { groupId: string } | { projectId: string };
 export type SetAboutRequest = AboutRequest & { text: string };
 export type AboutAnswer = { status: "ok"; about: About | null } | /** Pomade has no such top-level group or project. */ { status: "missing" } | { status: "refused"; reason: string };
 export type LookedRequest = { groupId: string };
+
+export type SendRequest = { text: string };
+/** `message`: its id in `FirstMateAnswer`. */
+export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
+/** `request`: the id of a request that asks or is looked for, or of a whole message that nobody could sort yet. */
+export type PickRequest = { request: string; groupId: string };
+export type PickAnswer = { status: "done" } | /** Pomade has no such top-level group. */ { status: "missing" } | { status: "refused"; reason: string };

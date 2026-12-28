@@ -89,7 +89,7 @@ function groupScript(project: string, crewmate: Step[], documents: readonly stri
       started = true;
       const after = /After (\S+ of [\w-]+) is done, add a line/.exec(said)?.[1];
       const repo = new RegExp(`([0-9a-f]{8})${QUOTED},${project}`).exec(said)?.[1];
-      const ask = [...said.matchAll(new RegExp(`([0-9a-f]{8})${QUOTED},\\\\"20`, "g"))].at(-1)?.[1];
+      const ask = [...said.matchAll(new RegExp(`([0-9a-f-]{8,36})${QUOTED},\\\\"20`, "g"))].at(-1)?.[1];
       const task = {
         title: "Add a hello line to the README",
         short_title: "Hello line",

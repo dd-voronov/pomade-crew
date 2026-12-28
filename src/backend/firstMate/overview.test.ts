@@ -38,10 +38,11 @@ async function world(engines: FakeEngine[], { failed = [] as string[], messages 
   const looked = lookedIn(state, () => {}, () => at.now);
   const list = () => Promise.resolve(tree);
   const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, ...(messages ? { messages: { lines: () => messages, problem: () => undefined } } : {}), say: () => {}, now: () => at.now });
-  const methods = firstMateMethods({ host: () => host, list, read, abouts, looked, say: () => {}, settlesMs: 5 });
+  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => ({ status: "done" as const })) };
+  const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
-  return { at, ask, read: () => ask("firstMate.read"), methods, published, state, cards };
+  return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards };
 }
 
 it("shows each group with its cards, the oldest first, and counts the groups that need the Owner", async () => {
@@ -153,4 +154,17 @@ it("tells a burst of changes once", async () => {
   for (let count = 0; count < 20; count += 1) methods.changed();
   await new Promise((resolve) => setTimeout(resolve, 40));
   expect(published).toHaveBeenCalledTimes(1);
+});
+
+it("takes a message as it was written, and the group the Owner names, from Crew alone", async () => {
+  const { ask, mate } = await world([fakeEngine()]);
+  expect(await ask("firstMate.send", { text: " One\n\n  two " })).toEqual({ status: "done", message: "m-1" });
+  expect(mate.send).toHaveBeenCalledWith(" One\n\n  two ");
+  expect(await ask("firstMate.send", { text: " " })).toEqual({ status: "refused", reason: "Write something first." });
+  await expect(ask("firstMate.send", {})).rejects.toThrow("Give a text.");
+  expect(await ask("firstMate.pick", { request: "r", groupId: "g-shop" })).toEqual({ status: "done" });
+  expect(mate.pick).toHaveBeenCalledWith("r", { id: "g-shop", name: "Shop" });
+  expect(await ask("firstMate.pick", { request: "r", groupId: "g-gone" })).toEqual({ status: "missing" });
+  await expect(ask("firstMate.send", { text: "One" }, "pomade-notes")).rejects.toThrow();
+  expect(mate.send).toHaveBeenCalledTimes(2);
 });

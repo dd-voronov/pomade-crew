@@ -101,7 +101,7 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
     ...named("src/core/axi/leadTools.ts", /^ {2}\w+: "([a-z_]+)"/gm),
     ...named("src/core/axi/specialistTools.ts", /^ {2}\w+: "([a-z_]+)"/gm),
     // Their code names them by a constant.
-    "web_search", "generate_image", "read_project_file", "search_project"];
+    "web_search", "generate_image", "send_back_request", "read_project_file", "search_project"];
   expect(listed(tools)).toEqual(has(LEFT_OUT.tools, all));
   const launchers = readdirSync(`${engine}resources/axi-bin`).filter((name) => /^pomade-crew-[a-z]+$/.test(name) && !["pomade-crew-shell", "pomade-crew-captain", "pomade-crew-inbox"].includes(name));
   expect(listed(commands)).toEqual(has(LEFT_OUT.commands, launchers));

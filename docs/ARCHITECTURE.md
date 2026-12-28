@@ -116,7 +116,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/directions/` | what the backend, the command and the UI share about standing directions: the API's types, the form of a list and its lines (`document.ts`), Crew's own words (`words.ts`), the ratings a line names (`ratings.ts`), and the list as an agent is given it (`texts.ts`, Node only) |
 | `src/backend/` | the backend: the card and task files, the cards' pictures, the files the cards name (`fileLinks.ts`, kept beside a card in `<card>.links.json` as project and path, so that a link outlives a moved project and a removed worktree), the indexes, the watches, the notices, the delivery of answers and messages, the starting of a crewmate and the choice of what it runs on (`chooseModel.ts`), its calls and its turns, what holds it and sends it on (`crewmateHolds.ts`, `steerCrewmates.ts`), the states its times are counted from (`crewmateStates.ts`), the Owner's reviews of cards (`cardReviews.ts`), its merge cards (`mergeCards.ts`) and their landing (`landings.ts`, `taskLandings.ts`), here or on GitHub (`pullRequests.ts`), the first mate's calls on tasks (`firstMateCalls.ts`), its merges under a standing direction (`directionMerges.ts`) and the settings it changes (`mateSettings.ts`), the projects it prepares and the Owner's press that creates them (`newProjects.ts`, with the folder's check in `projectFolder.ts`), who makes a call and what it may do (`whoCalls.ts`), the first mates (`mates/`: the sessions and all that goes to them in `mates.ts`, the facts of a turn in `mateFacts.ts`, their cards in `mateCards.ts`, the hooks of a fold in `foldSettings.ts`, which writes `.claude/settings.json` in the group's folder, the past conversations in `conversations.ts`, which keeps them in `conversations/` there, beside `GROUP.md`, `DIRECTIONS.md` and `messages.jsonl`), the groups and what the crew may do in a project (`groups.ts`, `projectAccess.ts`), the queue for the folder of a project without git (`folderQueue.ts`), the standing directions (`directionLists.ts`), who may change them on whose word (`firstMateDirections.ts`, `directionSources.ts`) and how crewmates are given them (`directionDelivery.ts`), what the Agents app is told of the crew's sessions (`provider/`: the facts in `facts.ts`, the sending in `reports.ts`, the sessions no record names any more in `memberSessions.ts`, kept in `member-sessions.json` of the app's state), the API and who may call it |
 | `src/backend/claudeOnce.ts` | one run of Claude Code that answers once and ends, on the login of a given folder: finding the program, its environment, its limit of time, its end with all it started. The summary of a conversation (`mates/summaryRun.ts`) and the First Mate's sorting (`firstMate/router.ts`) use it |
-| `src/backend/firstMate/` | the workspace's First Mate: how all groups stand (`overview.ts`, `looked.ts`, `methods.ts`), what it knows (`knows.ts`), a message in pieces (`segments.ts`), the choice of the group (`router.ts`, `routerTexts.ts`), the record of the requests (`record.ts`) and what works through it (`desk.ts`, over `delivery.ts`) |
+| `src/backend/firstMate/` | the workspace's First Mate: how all groups stand (`overview.ts`, `looked.ts`, `methods.ts`), what it knows (`knows.ts`), a message in pieces (`segments.ts`), the choice of the group (`router.ts`, `routerTexts.ts`), the record of the requests (`record.ts`) and what works through it (`desk.ts`, over `delivery.ts`), all joined in `mate.ts` |
 | `src/command/` | the commands `pomade-crew-card` (`cli.ts`), `pomade-crew` (`crewCli.ts`), `pomade-crew-task` (`taskCli.ts`) and `pomade-crew-fold` (`foldCli.ts`), and what they share |
 | `src/backend/privateCopies/`, `src/backend/privateFiles.ts` | keeps copies of private files out of what lands: which files of a branch, or of its whole history, are copies of files in given folders (`privateCopies.ts`), by content or by git's own measure of likeness (`similarity.ts`); which folders those are for a task (`folders.ts`); Crew's commits that take copies out and put back what the Owner chose (`takeOut.ts`); and `privateFiles.ts`, which does so before a merge card goes up and after its press ([modules/tasks](modules/tasks.md), "Private files"). Text pasted into another file is not seen |
 | `src/backend/github/` | GitHub for a project whose work lands as pull requests, through the person's own `gh` and git (`gitHub.ts` is its door): where the work goes and what the account may do there (`repository.ts`), the branch Crew pushes, one commit a version and never forced (`branch.ts`), the local main compared with GitHub's before a start and moved forward on the Owner's word (`mainBranch.ts`), the pull request opened, read and merged at one version (`pullRequest.ts`), and every refusal with its sentence (`refusals.ts`). It keeps the last version of each branch in the repository's `refs/pomade-crew/`. `src/backend/pullRequests.ts` uses it for a crewmate's merge card and its landing ([modules/tasks](modules/tasks.md), "Pull requests") |
@@ -163,6 +163,8 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 | anything else: another value, a damaged file, a folder that cannot be read | as `"terminals"`, leaves the file as it is, and says why in its log |
 
 Four more keys are the Owner's limits ("The Owner's limits" below): `crewmates`, `taskCostLimit`, `leadCostLimit` and `summaryPoint`.
+`firstMate` says whether the workspace's First Mate takes messages ("The workspace's First Mate" below): `false` without it, and with a value or a
+file that can't be read, which the log says once. It is read once when the backend starts.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
 without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
 `programsWithoutAsking` says whether programs of any size start by themselves ("Programs" below): `false` without it, and with a value or a file that
@@ -434,8 +436,10 @@ it, however many tasks there are.
   each. A group without one has the lines under "What this group is for" of its `GROUP.md`. A file that can't be read is left as it is.
 - `firstMate.changed` carries nothing and says that any of this may be another, once for a burst.
 
-**From a message to a group.** It takes no messages: nothing hands a request over to a group's engine (`Delivery` in `delivery.ts`), `own.ts` makes no
-`desk.ts`, `firstMate.read` says `on: false`, and the API has no method that sends. What stands behind that interface:
+**From a message to a group.** `mate.ts` joins the parts below with the groups' engines. The switch is `firstMate` in
+`Apps/pomade-crew/settings.json`, read once when the backend starts, and off without it; no page of the settings shows it. Off, `firstMate.send` is refused,
+no model runs, `firstMate.read` says `on: false`, and the leaders have no tool and no text of it. A group that still has an open request
+from before has both until it ends; the tool goes at the next start.
 
 - `segments.ts` cuts the message into numbered pieces: at lines, sentences and the pauses inside one. A block of code or a quoted one is one piece.
 - `router.ts` has a model fill in a form: which pieces make a request, and which groups it could be for. The model has no tools and writes no
@@ -449,9 +453,17 @@ it, however many tasks there are.
   about the Owner, when it is there. It opens no file of a project.
 - `record.ts` keeps the messages, the requests and the way of each in `Apps/pomade-crew/engine/.first-mate/.pomade/requests.json`, on this Mac alone. A message
   is in it before `send` answers, and a run's answer is saved in one write. A leg is `sending` until its engine has the message, and is
-  handed over again after a stop under the same `askId`, by which the engine must know it. A damaged file is put aside and named in `problem`.
+  handed over again after a stop under the same `askId`. A damaged file is put aside and named in `problem`.
 - `desk.ts` works through the record, one message at a time in the order they were written. While no model can run, the messages wait and
-  are tried every five minutes and at each `look()`. A request that a group sent back goes to the next one; after two groups the Owner is asked.
+  are tried every five minutes and at each `look()`: at an engine's start, a Continue, another account. `firstMate.pick` is the Owner's own choice for a request that asks.
+- `delivery.ts` gives a request to the group's engine as a message the Owner wrote there, word for word (`sessions.mate.take`, patch `H132`). The
+  engine keeps it under its `askId` and knows it again, so nothing goes twice. While the engine starts or did not start, the request waits
+  and says so. After a restart a request from before it waits for the leader's Continue, or for a newer message to that group.
+- **What became of it** is read from the engine's record: `taken` with the keys of its tasks, or without one when the leader's turn ended with
+  an answer alone; `called-back` when the Owner cancelled it in the group. Tasks that come later are added for a day.
+- **Back.** The leader's context lists such messages under `passed_on`, and it has one tool more, `send_back_request`, with a reason
+  the Owner reads. The engine refuses it for a message the Owner wrote there directly and for one with work under it. The request
+  goes to the next group when the router is sure of it; after two groups the Owner is asked. That leader keeps no open message of it.
 
 ### The Owner's hand on what the agents read
 
@@ -881,7 +893,9 @@ Owner's Merge brings both to main; and a third lead answers one question of its 
 restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
 `claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
-it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. Three more run
+it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it.
+`passed-on` has a leader send back a request of the First Mate's and the next group start work for it, stops Crew between the record and the engine, and
+looks that nothing came twice and that a leader has nothing of it with the switch off. Three more run
 only by name. `files` takes one change to a merge and holds the files Crew writes, and what is inside each session, against what
 the engine did and Claude was sent. `general` holds all that Claude was sent with the general instructions off and on again, and has a
 first mate make a direction from a text it is handed. `work --workspace <folder>` has crewmates write files for five minutes in a workspace

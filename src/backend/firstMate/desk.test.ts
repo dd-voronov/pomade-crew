@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import type { EngineRequest } from "../../engine/contract.ts";
 import { tempFolder } from "../tasks.fixture.ts";
 import type { HandedOver, Handover } from "./delivery.ts";
 import { deskOf } from "./desk.ts";
@@ -11,6 +12,8 @@ const [BAKERY, QUIZ, MONEY] = GROUPS.map(({ id, name }) => ({ id, name })) as [{
 type Sorted = Awaited<ReturnType<Router["sort"]>>;
 const whole = (goes: Goes) => ({ message }: SortAsk): Sorted => ({ ok: true, sorted: { requests: [{ words: message, goes }], answers: [], costUsd: 0.01 } });
 const toBakery = whole({ to: BAKERY, by: "first-mate" });
+
+const TASK = { id: "t-1", key: "BAK-1", title: "Fix the shipping price", began: true };
 
 /** The First Mate over an engine that keeps each `askId` once, as the real one does. `start` is a new process on the same files. */
 function world() {
@@ -25,9 +28,16 @@ function world() {
     /** The process is killed once the engine has a message, before the First Mate hears of it. */
     killed: false,
     signals: [] as AbortSignal[],
+    /** What the engine says of each message, by its text. */
+    became: {} as Record<string, EngineRequest | "gone">,
+    isRunning: true,
+    /** The leader waits since a restart. */
+    isHeld: false,
+    now: undefined as number | undefined,
   };
   const start = () => {
-    const record = requestsIn({ workspace, say: () => {} });
+    const clock = (): number => at.now ?? Date.now();
+    const record = requestsIn({ workspace, say: () => {}, now: clock });
     const desk = deskOf({
       record,
       router: {
@@ -41,15 +51,19 @@ function world() {
       delivery: {
         handOver: (message) => {
           at.handed.push(message);
+          if (at.isHeld && message.isLeft) return Promise.resolve({ waits: "It waits for your Continue." });
           if (at.end === "there" && !engine.has(message.askId)) engine.set(message.askId, message);
           return at.killed ? new Promise(() => {}) : Promise.resolve(at.end);
         },
+        became: (askId) => (at.isRunning ? (at.became[engine.get(askId)?.text ?? ""] ?? { state: "waiting", tasks: [] }) : undefined),
       },
       groups: () => Promise.resolve({ groups: GROUPS, ungrouped: [] }),
       knows: () => Promise.resolve({ groups: [], ungrouped: [] }),
       changed: () => {},
       say: () => {},
       triesAgainMs: 60_000,
+      readsAfterMs: 5,
+      now: clock,
     });
     onTestFinished(desk.stop);
     const send = (text: string): string => {
@@ -215,4 +229,81 @@ it("brings back to the Owner what was with a group that is gone, but not what it
   desk.groupsAre([QUIZ]);
   expect(states()).toEqual(["taken g-bakery", "asks"]);
   expect(desk.lines()[1]?.requests[0]).toMatchObject({ askedWhy: "The group Bakery is gone.", tried: [{ name: "Bakery" }] });
+});
+
+it("shows a request as taken up once work stands under it, and without a key once its turn is over", async () => {
+  const { at, start } = world();
+  const { desk, record, send } = start();
+  const lines = () => desk.lines().map(({ requests: [request] }) => [request?.state, request?.task?.key]);
+  send("Fix the price");
+  send("What is open?");
+  await vi.waitFor(() => expect(record.requests().map(({ legs }) => legs[0]?.state)).toEqual(["there", "there"]));
+  at.became = { "Fix the price": { state: "heard", tasks: [{ ...TASK, status: "active" }] }, "What is open?": { state: "heard", tasks: [] } };
+  desk.heard("g-quiz");
+  desk.heard("g-bakery");
+  await vi.waitFor(() => expect(lines()).toEqual([["taken", "BAK-1"], ["sent", undefined]]));
+  expect(record.requests()[0]?.legs[0]?.tasks).toEqual([TASK]);
+  at.became["What is open?"] = { state: "ended", tasks: [] };
+  desk.heard("g-bakery");
+  await vi.waitFor(() => expect(lines()[1]).toEqual(["taken", undefined]));
+  // The Owner's answer on its card began the task.
+  at.became["What is open?"] = { state: "ended", tasks: [{ ...TASK, key: "BAK-2", status: "open" }] };
+  desk.heard("g-bakery");
+  await vi.waitFor(() => expect(lines()[1]).toEqual(["taken", "BAK-2"]));
+});
+
+it("shows a request the Owner cancelled in the group as called back, and leaves all as it is while the engine is away", async () => {
+  const { at, start } = world();
+  const { desk, send, states } = start();
+  send("One");
+  await vi.waitFor(() => expect(states()).toEqual(["sent g-bakery"]));
+  at.became = { One: "gone" };
+  at.isRunning = false;
+  desk.heard("g-bakery");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(states()).toEqual(["sent g-bakery"]);
+  at.isRunning = true;
+  desk.heard("g-bakery");
+  await vi.waitFor(() => expect(states()).toEqual(["called-back g-bakery"]));
+});
+
+it("marks a request that was left over from before the start, until the Owner writes to that group again", async () => {
+  const { at, engine, start } = world();
+  at.now = 1000;
+  at.end = { waits: "It is starting." };
+  const first = start();
+  first.send("One");
+  await vi.waitFor(() => expect(at.handed).toHaveLength(1));
+  expect(at.handed[0]?.isLeft).toBe(false);
+  first.desk.stop();
+  at.now = 2000;
+  const second = start();
+  second.desk.look();
+  await vi.waitFor(() => expect(at.handed.at(-1)?.isLeft).toBe(true));
+  // The one that waits may go on news of the group alone.
+  const before = at.handed.length;
+  second.desk.heard("g-quiz");
+  second.desk.heard("g-bakery");
+  await vi.waitFor(() => expect(at.handed.length).toBe(before + 1));
+  at.end = "there";
+  at.isHeld = true;
+  second.send("Two");
+  await vi.waitFor(() => expect(second.states()).toEqual(["sent g-bakery", "sent g-bakery"]));
+  expect(texts(engine)).toEqual(["One", "Two"]);
+  expect(at.handed.at(-2)).toMatchObject({ text: "One", isLeft: false });
+});
+
+it("counts the Owner's choice of a group as their word, however old the message is", async () => {
+  const { at, start } = world();
+  at.now = 1000;
+  at.sort = whole({ asks: { likely: [], why: "Which?" } });
+  const first = start();
+  first.send("One");
+  await vi.waitFor(() => expect(first.states()).toEqual(["asks"]));
+  first.desk.stop();
+  at.now = 2000;
+  const second = start();
+  const [request] = second.record.requests();
+  expect(second.desk.pick(request?.id ?? "", QUIZ)).toEqual({ status: "done" });
+  await vi.waitFor(() => expect(at.handed).toMatchObject([{ text: "One", group: QUIZ, isLeft: false }]));
 });

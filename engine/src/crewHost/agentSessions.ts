@@ -22,7 +22,7 @@ import { sentFilesOf } from "@shared/attachments";
 import { FIRSTMATE_SESSION_ID } from "@shared/observe";
 import { userTextOf } from "@shared/servedFrame";
 import { cutText } from "@shared/textCut";
-import type { EngineConversation, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
+import type { EngineConversation, EnginePassed, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
 
 type Entry = Record<string, unknown>;
 type Services = Core["services"];
@@ -121,7 +121,9 @@ export function agentSessions({
 }: Pick<
   Services,
   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
->): Omit<EngineSessions, "inside"> {
+>): Omit<EngineSessions, "inside" | "mate"> & {
+  mate: Omit<EngineSessions["mate"], keyof EnginePassed>;
+} {
   const tails = new TranscriptTails();
   const built = new Map<string, CrewTranscript>();
   const named = new Map<string, { generation: number; conversation: EngineConversation }>();

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import type { JsonValue } from "pomade-kit/protocol";
 
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch.ts";
-import { awakeSetting, generalSetting } from "./fileSwitch.ts";
+import { awakeSetting, firstMateIsOn, generalSetting } from "./fileSwitch.ts";
 import { APP_SETTINGS, writeSessions } from "./sessions.ts";
 
 let workspace = "";
@@ -91,4 +91,17 @@ it("keeps each switch by its own key, and turns one alone", async () => {
   write('{ "keepAwake": 1 }');
   expect(awake.isOn()).toBe(true);
   expect(said).toEqual([expect.stringContaining("the Mac is kept awake while the crew works")]);
+});
+
+it("leaves the First Mate off until the file says true", () => {
+  const isOn = (): boolean => firstMateIsOn({ workspace, say: (words) => void said.push(words) });
+  expect(isOn()).toBe(false);
+  write('{ "sessions": "own" }');
+  expect(isOn()).toBe(false);
+  expect(said).toEqual([]);
+  write('{ "firstMate": "yes" }');
+  expect(isOn()).toBe(false);
+  expect(said).toEqual([expect.stringContaining("the First Mate takes no messages")]);
+  write('{ "firstMate": true }');
+  expect(isOn()).toBe(true);
 });

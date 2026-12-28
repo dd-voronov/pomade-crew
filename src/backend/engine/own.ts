@@ -21,10 +21,12 @@ import { WORK_CHANGED } from "../../engine/workApi.ts";
 import type { Group, GroupList } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
-import { aboutsOf } from "../firstMate/knows.ts";
+import { aboutsOf, knowledgeOf, openWorkOf } from "../firstMate/knows.ts";
 import { lookedIn } from "../firstMate/looked.ts";
 import { firstMateMethods } from "../firstMate/methods.ts";
+import { workspaceMate } from "../firstMate/mate.ts";
 import { overviewOf } from "../firstMate/overview.ts";
+import { modelRuns, routerOf, sortingModels } from "../firstMate/router.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { macClock } from "../macClock.ts";
@@ -36,7 +38,7 @@ import { crewAgent } from "./crewAgent.ts";
 import { enginesOf, STARTED_NEWS } from "./engines.ts";
 import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
-import { awakeSetting, generalSetting } from "./fileSwitch.ts";
+import { awakeSetting, firstMateIsOn, generalSetting } from "./fileSwitch.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { keptWorks } from "./keptWork.ts";
 import { limitSettings } from "./limits.ts";
@@ -125,7 +127,10 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const listed = async (): Promise<GroupList> => groupList(await tree());
   const general = generalSetting({ workspace, changed: turned(GENERAL_INSTRUCTIONS.changed), say });
   const limits = limitSettings({ workspace, changed: turned(LIMITS_CHANGED), say });
-  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged: () => screens.accountChanged(), general: general.isOn, say });
+  const agent = crewAgent({ workspace, openLogin: async () => (await code()).openLogin, host: () => connected, loginReplaced: () => engines.loginReplaced(), crewmates: working.crewmates, accountChanged() {
+    screens.accountChanged();
+    mate.look();
+  }, general: general.isOn, say });
   const mergeAlone = mergeAloneChoice({ workspace, state, hasGroup: async (groupId) => (await listed()).groups.some(({ id }) => id === groupId), changed: turned(MERGE_ALONE_CHANGED), say });
   const runbooks = crewRunbooks({ workspace, ownFolder: `${AGENT_FOLDER}/runbooks`, builtIn: BUILT_IN_RUNBOOKS, ask: (request, args) => engines.ask(request, args), changed: () => void connected?.events.publish(RUNBOOKS_CHANGED, {}).catch((error: unknown) => say(`the runbooks' change was not told: ${String(error)}`)), say });
   const files = ownersFiles({ workspace, git, documents, groups: listed, reread: () => engines.rereadDirections(), accessChanged: () => engines.accessChanged(), say });
@@ -147,7 +152,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     const engine = engines.engineOf(groupId)?.engine;
     if (engine) mates.fresh(groupId, engine.sessions, at);
   }, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), say })), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say })), passedOf: (groupId) => mate.passedOf(groupId), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
     working.heard(group, now);
     reports.look();
   }, started: (groupId, engine) => mates.started(groupId, engine.sessions), news: (groupId, channel, payload) => {
@@ -156,13 +161,25 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     screens.heard(groupId, channel, payload);
     written.heard(groupId, channel, payload);
     reports.heard(groupId, channel, payload);
+    mate.heard(groupId, channel);
     if (channel === STARTED_NEWS) works.started(groupId);
     if (closedTaskNews(engines.running(), groupId, channel, payload)) workChanged();
   }, say });
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, files: sentFiles, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, changed: () => firstMate.changed(), say });
   const abouts = aboutsOf({ workspace, documents, say });
   const looked = lookedIn(state, say);
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: screens.hindrance, abouts, looked, say }), abouts, looked, say });
+  const mate = workspaceMate({
+    workspace,
+    isOn: firstMateIsOn({ workspace, say }),
+    router: routerOf({ ask: modelRuns({ folder: join(state, "first-mate-run"), configDir: join(workspace, AGENT_FOLDER) }), models: sortingModels(() => connected?.state) }),
+    groups: listed,
+    knows: async (groups) => knowledgeOf(groups, abouts, await openWorkOf(engines.running(), screens.cards())),
+    states: engines.states,
+    engineOf: engines.engineOf,
+    changed: () => firstMate.changed(),
+    say,
+  });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, ...(mate.messages ? { messages: mate.messages } : {}), say }), mate, abouts, looked, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));
@@ -184,6 +201,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     await engines.follow(withDocuments(groupsNow));
     followed = true;
     screens.started();
+    mate.groupsAre(groupsNow);
     firstMate.changed();
   };
   const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
@@ -264,6 +282,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     ended.stop();
     files.stop();
     screens.stop();
+    mate.stop();
     firstMate.stop();
     written.stop();
     reports.stop();

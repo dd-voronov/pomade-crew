@@ -6,7 +6,9 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 
-import type { ModelPick } from "../../tasks/models.ts";
+import type { JsonValue } from "pomade-kit/protocol";
+
+import { MODEL_TABLE_KEY, type ModelPick, modelTableOf, WORKSPACE_MATE_MODEL_KEY, workspaceMateCandidates } from "../../tasks/models.ts";
 import { type ClaudeEnd, claudeOf, NO_MODEL, NOT_FOUND, NOT_SERVED, runClaude } from "../claudeOnce.ts";
 import { type Knowledge, shortened } from "./knows.ts";
 import type { GroupName, SortedMessage } from "./record.ts";
@@ -46,6 +48,10 @@ export type Run = { rules: string; text: string; form: object; signal: AbortSign
 /** `form` is absent when it gave none. `none`: no run is possible, for this model alone with `next`. */
 export type RunEnd = { form?: unknown; said: string; costUsd: number } | { none: string; next: boolean };
 export type AskModel = (pick: ModelPick, run: Run) => Promise<RunEnd>;
+
+type Kept = { get: (key: string) => Promise<JsonValue | null | undefined> };
+/** The models a message is sorted with, in order, from what is chosen in Settings. */
+export const sortingModels = (state: () => Kept | undefined) => async (): Promise<readonly ModelPick[]> => workspaceMateCandidates(await state()?.get(WORKSPACE_MATE_MODEL_KEY), modelTableOf(await state()?.get(MODEL_TABLE_KEY)));
 
 /** Runs of Claude Code on the login of `configDir`. `folder` is an empty one, so that no instructions lie on the way to it. */
 export function modelRuns({ folder, configDir, env = process.env, home = homedir(), runMs = RUN_MS, ended }: { folder: string; configDir: string; env?: NodeJS.ProcessEnv; home?: string; runMs?: number; ended?: (end: ClaudeEnd) => void }): AskModel {

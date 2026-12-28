@@ -70,6 +70,7 @@ import {
 } from "./cancelledOnCard";
 import { captainWordsIn, heardDirection, OVERRIDE_REFUSED } from "./captainOverrides";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
+import { createSendBackTool, SEND_BACK_TOOL, sentBackOf, sentBackRefusalText } from "./passedRequests";
 import { ownCardLineWords } from "./cardMutationText";
 import { escapeCardText } from "./cardText";
 import type { DecisionCapture } from "./decisionCapture";
@@ -510,6 +511,7 @@ export function buildFirstmateTools(
   const scheduler = host.options.scheduler;
   const flagMissedEscalation = host.options.flagMissedEscalation;
   const flagDuplicate = host.options.flagDuplicate;
+  const passed = host.options.passedRequests;
   const personalize = host.options.personalize;
   const installPlugin = host.options.installPlugin;
 
@@ -1170,6 +1172,25 @@ export function buildFirstmateTools(
         )
       : []),
     ...projectReads(),
+    ...(passed
+      ? [
+          createSendBackTool({
+            passed,
+            tasks: host.options.tasks,
+            nameRefusal: (id) =>
+              host.holdsWords(id) ? undefined : supervisor.askEnding.nameRefusal(id),
+            sentBack: (id) => {
+              host.options.tasks.capture.markAnswered(id, null);
+              host.noteDelivery(
+                { outcome: "action", kind: "record", tool: SEND_BACK_TOOL },
+                undefined,
+                [id],
+                "named",
+              );
+            },
+          }),
+        ]
+      : []),
   ];
   // The one retry only shows an answer, and nothing more is done for a
   // message the captain took back: every work-changing tool answers with a
@@ -1190,10 +1211,12 @@ export function buildFirstmateTools(
         if (!ANSWER_ONLY_REFUSED_TOOLS.has(tool.name)) return attributed.run(params, signal);
         if (host.delivery.outputOnly)
           return Promise.resolve({ text: seatWords(ANSWER_ONLY_REFUSAL) });
-        const takenBack = takenBackOf(host.options.tasks, creditedAsks(params, host.turn.read));
-        return takenBack
-          ? Promise.resolve({ text: takenBackRefusalText(takenBack) })
-          : attributed.run(params, signal);
+        const credited = creditedAsks(params, host.turn.read);
+        const takenBack = takenBackOf(host.options.tasks, credited);
+        if (takenBack) return Promise.resolve({ text: takenBackRefusalText(takenBack) });
+        const sentBack = sentBackOf(passed, credited);
+        if (sentBack) return Promise.resolve({ text: sentBackRefusalText(sentBack) });
+        return attributed.run(params, signal);
       },
     };
   });

@@ -60,6 +60,7 @@ export type { FirstmateTurn } from "./firstmateTurn";
 import { unstepped } from "../freeze/passSteps";
 import { FIRSTMATE_FAILURE_CARD_ID, FIRSTMATE_SIGN_IN_CARD_ID } from "./hostCards";
 import type { LocalOrchestratorSeat } from "./localOrchestrator";
+import { sentBackOf } from "./passedRequests";
 import type { ProjectFilter } from "./projectFilter";
 import { replyLine, replyWords, startedReply } from "./replyLine";
 import {
@@ -70,7 +71,13 @@ import {
 import { digestEntry, digestFor, keepDigest } from "./seatDigest";
 import { SourceFactsRead } from "./sourceFactsRead";
 import type { TagSuggestionFacts } from "./tagSuggestionNote";
-import { type CancelOutcome, receiptOf, TakeBacks, type UnendedMessage } from "./takeBack";
+import {
+  type CancelOutcome,
+  receiptOf,
+  TakeBacks,
+  type UnendedMessage,
+  withdrawWaiting,
+} from "./takeBack";
 import {
   type ActionAuthority,
   leastAuthority,
@@ -145,6 +152,8 @@ type TurnPayload =
       captainPlace?: CaptainInputPlace;
       /** Spoken on a call (docs/live-voice.md); set only by the call's bridge. */
       spoken?: true;
+      /** The id the host gave the message; one that is saved under it already is not taken again. */
+      askId?: string;
       /** Hears the message's id once it is saved, before anything else runs. */
       onAsk?: (askId: string) => void;
     };
@@ -355,6 +364,7 @@ export class FirstmateAgent {
     options.supervisor.askEnding.carryThreads();
     // A quit mid-turn left asks open; they land now, marked failed. One whose
     // words still wait on the lane stays open for the turn that reads them.
+    this.endSentBack();
     if (options.servesCutAgain) this.parkCut();
     const stranded = options.tasks.capture.listOpenAsks().map((ask) => ask.id);
     this.asks.reconcileStranded(this.delivery.waitingOnLane());
@@ -615,6 +625,8 @@ export class FirstmateAgent {
       this.context.captainFilter = turn.projectFilter ?? undefined;
     const trimmed = text.trim();
     if (!trimmed && !images) return;
+    const askId = typeof turn === "string" ? undefined : turn.askId;
+    if (askId !== undefined && this.options.tasks.capture.getAsk(askId)) return;
     // The captain speaks: what a restart held on this lane goes with their words.
     this.options.restartHold?.release(FIRSTMATE_RECIPIENT);
     // An accepted turn owns copies of its pictures before anything records
@@ -635,6 +647,7 @@ export class FirstmateAgent {
     const stuck =
       correctionOf === undefined && isFeedbackRequest(trimmed) ? this.feedbackStuck() : undefined;
     const ask = this.asks.open({
+      ...(askId === undefined ? {} : { id: askId }),
       text: trimmed,
       ...(typeof turn !== "string" && turn.receipt !== undefined ? { receipt: turn.receipt } : {}),
       captainText: typeof turn === "string" ? undefined : turn.captainText,
@@ -925,6 +938,20 @@ export class FirstmateAgent {
   }
 
   /**
+   * A message the first mate sent back is served no more: not by the retry of
+   * the turn that failed after it, nor at the boot after a stop between the
+   * host's record and this one.
+   */
+  private endSentBack(): void {
+    const { passedRequests, tasks, inbox } = this.options;
+    for (const { id, answeredAt } of tasks.capture.listOpenAsks()) {
+      if (!sentBackOf(passedRequests, [id])) continue;
+      withdrawWaiting(inbox, id);
+      if (answeredAt === null) tasks.capture.markAnswered(id, null);
+    }
+  }
+
+  /**
    * Boot: the captain's messages the last process left open with nothing done
    * or shown for them go back on the lane, oldest first, so a turn of its own
    * serves each one whole. One that something already came of is not served
@@ -934,6 +961,7 @@ export class FirstmateAgent {
     const waiting = new Set(this.delivery.waitingOnLane());
     for (const ask of this.options.tasks.capture.listOpenAsks()) {
       if (waiting.has(ask.id) || ask.takenBackAt !== undefined) continue;
+      if (sentBackOf(this.options.passedRequests, [ask.id])) continue;
       if (ask.taskId !== null || ask.deliveryFacts.entries.length > 0) continue;
       this.park({
         words: ask.text,
@@ -1597,6 +1625,7 @@ export class FirstmateAgent {
       this.options.supervisor.cards.hostCards.clearAuthDecisionCard(FIRSTMATE_SIGN_IN_CARD_ID);
     }
     this.takeBacks.beforeFloor();
+    this.endSentBack();
     // The capture floor (P1): whatever no tool attached lands now - on
     // the hinted task, else as its own question task. A failed turn files
     // too, apart from a message whose words now wait on the lane for a

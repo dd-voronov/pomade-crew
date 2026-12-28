@@ -57,6 +57,22 @@ describe("a group's document for its agents", () => {
     expect(texts().firstmate().other_groups).toContain('"KEY-12 of Shops"');
   });
 
+  it("names the open messages of the workspace's First Mate and the way back, and says nothing of either without it", () => {
+    others = [{ name: "Shops", projects: ["price-tag"] }];
+    const given = { workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => others, say: () => {} };
+    let open: string[] = [];
+    const served = (passed?: { isOn: boolean }) => Object.fromEntries(Object.entries(groupTexts({ ...given, ...(passed ? { passed: { ...passed, ids: () => open } } : {}) }).firstmate()).map(([name, text]) => [name, givenText(text)]));
+    // Off, all is as if there were no First Mate.
+    expect(JSON.stringify(served({ isOn: false }))).toBe(JSON.stringify(served()));
+    expect(JSON.stringify(served())).not.toContain("send_back_request");
+    expect(served({ isOn: true })).not.toHaveProperty("passed_on");
+    expect(served({ isOn: true }).other_groups).toContain("A message that passed_on lists goes back with send_back_request instead.");
+    open = ["ask-1", "ask-2"];
+    expect(served({ isOn: true }).passed_on).toContain("ask-1, ask-2");
+    // What came before it was switched off can still go back.
+    expect(served({ isOn: false }).passed_on).toContain("send_back_request");
+  });
+
   it("is nothing without a file, and with an empty one", () => {
     const { firstmate, crewmate } = texts();
     expect([firstmate().group_document, crewmate()]).toEqual([undefined, undefined]);

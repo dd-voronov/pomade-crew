@@ -20,6 +20,7 @@ import { insideSessions } from "./inside";
 import { crewLimits, loginReplaced } from "./limits";
 import { crewModels } from "./models";
 import { raiseNote } from "./notes";
+import { passedMessages } from "./passed";
 import { crewPages } from "./browserPages";
 import { crewPolicy } from "./policy";
 import { readyProcess } from "./process";
@@ -42,6 +43,7 @@ export const startEngine: StartEngine = async ({
   mergeRules,
   cardChoices,
   outsideWaits,
+  passedRequests,
   crewPlaces,
   limits: ownersLimits,
   restartHold,
@@ -97,6 +99,7 @@ export const startEngine: StartEngine = async ({
       ...(mergeRules ? { mergeRules } : {}),
       ...(cardChoices ? { cardChoices } : {}),
       ...(outsideWaits ? { outsideWaits } : {}),
+      ...(passedRequests ? { passedRequests } : {}),
       ...(crewPlaces ? { crewPlaces } : {}),
       ...(ownersLimits ? { limits: ownersLimits } : {}),
       ...(restartHold ? { restartHold } : {}),
@@ -126,6 +129,7 @@ export const startEngine: StartEngine = async ({
     if (channel === "inf:models:changed") own.run(() => choice?.look());
   });
   const sessions = agentSessions(services);
+  const passed = passedMessages(services, say);
   const within = insideSessions(services);
   const records = crewRecords(services);
   const crew = crewFacts(services);
@@ -160,6 +164,8 @@ export const startEngine: StartEngine = async ({
         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
         fresh: () => own.run(() => sessions.mate.fresh()),
+        take: (message) => own.run(() => passed.take(message)),
+        request: (id) => own.run(() => passed.request(id)),
       },
     },
     cards: {

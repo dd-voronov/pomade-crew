@@ -6,7 +6,7 @@ import type { GroupList } from "../../groups/api.ts";
 import type { MessageLine } from "../../firstMate/api.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Knowledge } from "./knows.ts";
-import { type GroupName, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
+import { type GroupName, type LegTask, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
 import type { Earlier, Question, Router } from "./router.ts";
 
 /** The most the engine takes in one message (`CONVERSE_TEXT_MAX_CHARS`). */
@@ -16,6 +16,10 @@ const TRIES_AGAIN_MS = 5 * 60_000;
 const EARLIER = 6;
 /** After so many groups that sent a request back, the Owner is asked. */
 const TRIED_MOST = 2;
+/** An engine tells of every streamed word; what became of its requests is read this long after the first of it. */
+const READS_AFTER_MS = 300;
+/** A leader may begin a task for a request well after the turn that read it: with the Owner's answer on a card. */
+const READ_FOR_MS = 24 * 60 * 60_000;
 
 export type DeskOptions = {
   record: Requests;
@@ -28,6 +32,7 @@ export type DeskOptions = {
   say: (words: string) => void;
   now?: () => number;
   triesAgainMs?: number;
+  readsAfterMs?: number;
 };
 
 export type Desk = {
@@ -37,6 +42,8 @@ export type Desk = {
   pick: (id: string, group: GroupName) => { status: "done" } | { status: "refused"; reason: string };
   /** The leader sent the request back. */
   sentBack: (askId: string, reason: string) => void;
+  /** Something happened in this group: what waits for it may go, and what is there may have come further. */
+  heard: (groupId: string) => void;
   /** Goes on with all that is open: at the start, and when what it waits for may be there. */
   look: () => void;
   /** These are Pomade's groups now: what was on its way to one that is gone comes back to the Owner. */
@@ -50,7 +57,8 @@ export type Desk = {
 
 const triedOf = ({ legs }: Request): { group: string; name: string; said: string }[] => legs.flatMap(({ state, group, groupName, reason }) => (state === "back" ? [{ group, name: groupName, said: reason ?? "" }] : []));
 
-export function deskOf({ record, router, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS }: DeskOptions): Desk {
+export function deskOf({ record, router, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS, readsAfterMs = READS_AFTER_MS }: DeskOptions): Desk {
+  const startedAt = now();
   const stopping = new AbortController();
   const { signal } = stopping;
   const hasStopped = (): boolean => signal.aborted;
@@ -103,15 +111,20 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
   const handOver = async (): Promise<void> => {
     const legs = record.requests().flatMap((request) => request.legs.flatMap((leg) => (leg.state === "sending" ? [{ request, leg }] : [])));
     const blocked = new Map<string, string>();
+    /** The Owner's last word on where it goes, or on it at all. */
+    const isLeft = ({ request, leg }: (typeof legs)[number]): boolean => (leg.by === "owner" ? leg.at : (record.messages().find(({ id }) => id === request.message)?.at ?? leg.at)) < startedAt;
+    const writtenTo = new Set(legs.filter((each) => !isLeft(each)).map(({ leg }) => leg.group));
+    const presentLeg = (id: string, askId: string): Request["legs"][number] | undefined => record.request(id)?.legs.find((each) => each.askId === askId);
     for (const { request, leg } of legs.sort((a, b) => a.leg.at - b.leg.at)) {
       if (signal.aborted) return;
+      // It may have come back while those before it were handed over.
+      if (presentLeg(request.id, leg.askId)?.state !== "sending") continue;
       let why = blocked.get(leg.group);
       if (why === undefined) {
         try {
-          const end = await delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request) });
+          const end = await delivery.handOver({ askId: leg.askId, group: { id: leg.group, name: leg.groupName }, text: sentText(request), isLeft: !writtenTo.has(leg.group) });
           // It may have moved on by itself meanwhile: the leader can be quicker than this answer.
-          const present = record.request(request.id)?.legs.find(({ askId }) => askId === leg.askId);
-          if (end === "there" && present?.state === "sending") record.leg(leg.askId, { state: "there" });
+          if (end === "there" && presentLeg(request.id, leg.askId)?.state === "sending") record.leg(leg.askId, { state: "there" });
           if (end !== "there") why = end.waits;
         } catch (error) {
           why = `It could not be handed over: ${error instanceof Error ? error.message : String(error)}`;
@@ -132,6 +145,29 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
   let handing: Promise<void> = Promise.resolve();
   const handAll = (): Promise<void> => (handing = handing.then(handOver, handOver));
 
+  /** The legs that are with their leader and may come further. */
+  const withLeaders = (groupId?: string): Request["legs"] =>
+    record.requests().flatMap(({ legs }) => {
+      const last = legs.at(-1);
+      return last && (groupId === undefined || last.group === groupId) && (last.state === "there" || (last.state === "taken" && last.at > now() - READ_FOR_MS)) ? [last] : [];
+    });
+  /** Reads what became of them; the engine knows it, so no leader has to say that it took one. */
+  const follow = (groupId?: string): void => {
+    for (const { askId, group, state, tasks = [] } of withLeaders(groupId)) {
+      const became = delivery.became(askId, group);
+      if (became === undefined) continue;
+      if (became === "gone") {
+        if (state === "there") record.leg(askId, { state: "called-back" });
+        continue;
+      }
+      const now = became.tasks.map(({ id, key, title, began }): LegTask => ({ id, key, title, began }));
+      const isOver = became.state === "ended" || became.state === "failed";
+      if (JSON.stringify(now) !== JSON.stringify(tasks)) record.leg(askId, { state: "taken", tasks: now });
+      else if (state === "there" && isOver) record.leg(askId, { state: "taken" });
+    }
+  };
+  const reading = new Map<string, NodeJS.Timeout>();
+
   const nextToSort = (): Message | undefined => record.messages().find(({ stage }) => stage !== "sorted");
   const nextToFind = (): Request | undefined => record.requests().find((request) => stateOf(request) === "looking");
 
@@ -139,6 +175,7 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
   const round = async (): Promise<string | undefined> => {
     while (!signal.aborted) {
       await handAll();
+      follow();
       // One that came back was written before any that is still to be sorted.
       const request = nextToFind();
       const message = request ? undefined : nextToSort();
@@ -207,6 +244,16 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
       waits.delete(askId);
       look();
     },
+    heard(groupId) {
+      const isSending = (): boolean => record.requests().some(({ legs }) => legs.at(-1)?.state === "sending" && legs.at(-1)?.group === groupId);
+      if (signal.aborted || reading.has(groupId) || (!isSending() && withLeaders(groupId).length === 0)) return;
+      const read = async (): Promise<void> => {
+        reading.delete(groupId);
+        if (isSending()) await handAll();
+        if (!hasStopped()) follow(groupId);
+      };
+      reading.set(groupId, setTimeout(() => void read().catch((error: unknown) => say(`what became of a request was not read: ${String(error)}`)), readsAfterMs));
+    },
     look,
     groupsAre(present) {
       const here = new Set(present.map(({ id }) => id));
@@ -223,6 +270,7 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
     hindrance: () => hindrance,
     stop() {
       clearInterval(timer);
+      for (const timeout of reading.values()) clearTimeout(timeout);
       stopping.abort();
     },
   };

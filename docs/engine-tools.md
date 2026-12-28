@@ -26,6 +26,7 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `supervision_log` | first mate | reads what the engine noticed about the crew |
 | `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
 | `flag_duplicate` | first mate | notes a card that asked again |
+| `send_back_request` | first mate | sends back a request that the workspace's First Mate brought and that is another group's; there only while the First Mate takes messages |
 | `correction_case` | first mate | handles an answer that was flagged as corrected |
 | `app_state` | first mate | reads the group's settings, runbooks and usage, and a direction's history |
 | `app_change` | first mate | changes a project, a direction, a runbook, a model; copies a runbook into the Owner's own |

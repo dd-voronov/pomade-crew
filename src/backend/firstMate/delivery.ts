@@ -1,10 +1,50 @@
-// How a request reaches the leader of a group. The group's engine is behind it.
+// How a request reaches the leader of a group, and what became of it there. The group's engine is behind it.
 
+import type { EngineState } from "../../engine/api.ts";
+import type { Engine, EngineRequest } from "../../engine/contract.ts";
+import { FIRST_MATE } from "../engine/cardShapes.ts";
 import type { GroupName } from "./record.ts";
 
-/** `askId` names the message in that engine for good: handed over again under the same one, it is not a second message. */
-export type Handover = { askId: string; group: GroupName; text: string };
+/**
+ * `askId` names the message in that engine for good: handed over again under the same one, it is not a second message.
+ * `isLeft`: the Owner wrote it before this start of Crew, and nothing to this group since.
+ */
+export type Handover = { askId: string; group: GroupName; text: string; isLeft: boolean };
 /** `waits`: the engine did not get it yet, a sentence for the Owner. */
 export type HandedOver = "there" | { waits: string };
 
-export type Delivery = { handOver: (message: Handover) => Promise<HandedOver> };
+export type Delivery = {
+  handOver: (message: Handover) => Promise<HandedOver>;
+  /** What became of a message that is there; `gone`: the Owner cancelled it in the group. Undefined while its engine does not run. */
+  became: (askId: string, groupId: string) => EngineRequest | "gone" | undefined;
+};
+
+export type DeliveryOptions = {
+  states: () => readonly EngineState[];
+  engineOf: (groupId: string) => { engine: { sessions: { mate: Pick<Engine["sessions"]["mate"], "take" | "request" | "present"> } } } | undefined;
+};
+
+export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
+  /** A message frees a leader that a restart holds, so one from before the restart waits as the leader does. A new leader has nothing to go on with. */
+  const isHeld = (groupId: string): boolean => {
+    const state = states().find((each) => each.groupId === groupId);
+    return state?.status === "running" && state.waiting.some(({ lane }) => lane === FIRST_MATE) && engineOf(groupId)?.engine.sessions.mate.present() !== undefined;
+  };
+  return {
+    async handOver({ askId, group, text, isLeft }) {
+      const mate = engineOf(group.id)?.engine.sessions.mate;
+      if (!mate) {
+        const state = states().find(({ groupId }) => groupId === group.id);
+        return { waits: state?.status === "failed" ? `The sessions of ${group.name} did not start: ${state.reason}` : `The sessions of ${group.name} are starting.` };
+      }
+      if (mate.request(askId)) return "there";
+      if (isLeft && isHeld(group.id)) return { waits: `The first mate of ${group.name} waits for your Continue.` };
+      await mate.take({ id: askId, text });
+      return "there";
+    },
+    became(askId, groupId) {
+      const mate = engineOf(groupId)?.engine.sessions.mate;
+      return mate && (mate.request(askId) ?? "gone");
+    },
+  };
+}

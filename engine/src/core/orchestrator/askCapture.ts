@@ -41,6 +41,8 @@ import type { TaskService } from "../tasks/taskService";
  */
 
 export type OpenTurnAsk = {
+  /** The id the host gave the message; absent, it gets one here. */
+  id?: string;
   text: string;
   receipt?: string;
   captainText?: string | undefined;
@@ -140,7 +142,7 @@ export class AskCapture {
   open(input: OpenTurnAsk): AskRecord {
     const hint = input.hintTaskId && this.tasks.get(input.hintTaskId) ? input.hintTaskId : null;
     const record = this.tasks.capture.openAsk({
-      id: randomUUID().slice(0, 8),
+      id: input.id ?? randomUUID().slice(0, 8),
       text: input.text,
       ...(input.receipt !== undefined ? { receipt: input.receipt } : {}),
       captainText: input.captainText,

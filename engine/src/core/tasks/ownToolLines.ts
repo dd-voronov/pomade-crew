@@ -5,6 +5,7 @@
 export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
   emit_card: "Put up a card",
   close_card: "Took a card down",
+  send_back_request: "Sent a request back, for another group",
   tasks: "Looked at the tasks",
   spawn_crewmate: "Started a crewmate",
   steer_crewmate: "Sent a crewmate a message",

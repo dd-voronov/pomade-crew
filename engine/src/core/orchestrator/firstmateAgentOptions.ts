@@ -64,6 +64,8 @@ export type FirstmateAgentOptions = {
   restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
   /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
   programRules?: import("./programRules").HostProgramRules;
+  /** Messages the host brings from the captain (`HostCapabilities.passedRequests`). */
+  passedRequests?: import("./passedRequests").HostPassedRequests;
   /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
   servesCutAgain?: true;
   /**

@@ -100,6 +100,14 @@ export type EngineOutsideWaits = {
   onEnd: (hear: (end: { taskId: string; task: EngineOutsideTask; gone?: string }) => void) => void;
 };
 
+/** The Owner's messages that Crew brings this group's first mate (`EnginePassed`), and hears back of. */
+export type EnginePassedRequests = {
+  /** `back`: this first mate sent it back. Undefined: the Owner wrote it to the first mate directly. */
+  state: (id: string) => "open" | "back" | undefined;
+  /** Kept once it returns; a throw keeps nothing. */
+  sendBack: (id: string, reason: string) => void;
+};
+
 /** The one limit of crewmates over all groups. */
 export type EngineCrewPlaces = {
   /** Gives the task a place, or says why it waits. A start the Owner pressed always gets one. */
@@ -355,6 +363,8 @@ export type EngineStart = {
   cardChoices?: EngineCardChoices;
   /** Without them a task waits only for tasks of its own group. */
   outsideWaits?: EngineOutsideWaits;
+  /** Without them the first mate has nothing it could send back, and no tool for it. */
+  passedRequests?: EnginePassedRequests;
   /** Without it as many crewmates start as there is work. */
   crewPlaces?: EngineCrewPlaces;
   /** Without them the engine keeps its own. */
@@ -619,6 +629,21 @@ export type EngineWaitingMessage = { id: string; at: number; text: string; cance
 /** `at`: when the Owner answered; `you`: the button's words, with what was written beside it. */
 export type EngineAnswered = { at: number; you: string; text: string };
 
+/** What became of a message Crew brought. `heard`: its turn has not ended; `failed`: it ended with an error. */
+export type EngineRequest = {
+  state: "waiting" | "heard" | "ended" | "failed";
+  /** The work it is about, in the order it came to it. */
+  tasks: { id: string; key: string; title: string; status: EngineTask["status"]; /** The message began it. */ began: boolean }[];
+};
+
+/** The Owner's messages that Crew brings the first mate, each under an id Crew gives it. To the first mate they are the Owner's own. */
+export type EnginePassed = {
+  /** Settles once the engine has saved it, before any turn begins with it; one it has already is not taken twice. Rejects when it has it not. */
+  take: (message: { id: string; text: string }) => Promise<void>;
+  /** Undefined: the engine has no such message, or the Owner cancelled it. */
+  request: (id: string) => EngineRequest | undefined;
+};
+
 export type EngineSessions = {
   /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
   all: () => { id: string; lane: string; past?: true }[];
@@ -649,7 +674,7 @@ export type EngineSessions = {
     picture: (past: string | undefined, ref: string) => { mimeType: string; data: string } | null;
     /** The next turn begins a new conversation, and the present one is past. False in the middle of a turn. */
     fresh: () => Promise<boolean>;
-  };
+  } & EnginePassed;
 };
 
 /** A task as another group's waits see it. */

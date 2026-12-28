@@ -904,6 +904,8 @@ export type HostCapabilities = {
   readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
   /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
   readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+  /** Messages it brings the first mate from the captain, which can go back; absent, there are none. */
+  readonly passedRequests?: import("./orchestrator/passedRequests").HostPassedRequests;
   /** The one limit of crewmates over the person's crews; absent, there is none. */
   readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
   /** Its keeping of the app's cost limit and summary point; absent, the settings keep them. */

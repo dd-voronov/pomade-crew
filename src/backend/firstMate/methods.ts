@@ -2,12 +2,13 @@
 
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
-import { ABOUT_MAX, type AboutAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer } from "../../firstMate/api.ts";
+import { ABOUT_MAX, type AboutAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, type PickAnswer } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { asJson, invalid, neededText, paramsOf, type Params, textOf } from "../params.ts";
 import type { Abouts } from "./knows.ts";
 import type { Looked } from "./looked.ts";
+import type { WorkspaceMate } from "./mate.ts";
 
 /** Much changes in several steps at once. */
 const SETTLES_MS = 150;
@@ -16,6 +17,7 @@ export type FirstMateMethodsOptions = {
   host: () => HostClient | undefined;
   list: () => ReturnType<HostClient["project"]["list"]>;
   read: () => Promise<FirstMateAnswer>;
+  mate: Pick<WorkspaceMate, "send" | "pick">;
   abouts: Abouts;
   looked: Looked;
   say: (words: string) => void;
@@ -29,7 +31,7 @@ export type FirstMateMethods = {
   stop: () => void;
 };
 
-export function firstMateMethods({ host, list, read, abouts, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
+export function firstMateMethods({ host, list, read, mate, abouts, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
   let settling: NodeJS.Timeout | undefined;
   let stopped = false;
   const changed = (): void => {
@@ -54,6 +56,17 @@ export function firstMateMethods({ host, list, read, abouts, looked, say, settle
     handlers: closedToOthers(
       {
         [FIRST_MATE_METHODS.read]: async () => asJson(await read()),
+        // As it was written: spaces and lines too.
+        [FIRST_MATE_METHODS.send]: (raw) => {
+          const { text } = paramsOf(raw);
+          return Promise.resolve(asJson(mate.send(typeof text === "string" ? text : invalid("Give a text."))));
+        },
+        [FIRST_MATE_METHODS.pick]: async (raw) => {
+          const params = paramsOf(raw);
+          const [request, groupId] = [neededText(params, "request"), neededText(params, "groupId")];
+          const group = groupList(await list()).groups.find(({ id }) => id === groupId);
+          return asJson(group ? mate.pick(request, { id: group.id, name: group.name }) : ({ status: "missing" } satisfies PickAnswer));
+        },
         [FIRST_MATE_METHODS.about]: async (raw) => {
           const what = await named(paramsOf(raw));
           return asJson(what ? aboutOf(what) : ({ status: "missing" } satisfies AboutAnswer));

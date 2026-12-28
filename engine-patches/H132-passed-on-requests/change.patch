@@ -1,0 +1,816 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 2035afc78da46550a22fe7614ffe5d28b0a02820..e12a1ddfc5ceb21f5a4bf9127423757edefdb613 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -904,6 +904,8 @@ export type HostCapabilities = {
+   readonly mergeRules?: import("./orchestrator/hostMerges").HostMergeRules;
+   /** Waits on tasks of the person's other crews; absent, a task waits only for this crew's. */
+   readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
++  /** Messages it brings the first mate from the captain, which can go back; absent, there are none. */
++  readonly passedRequests?: import("./orchestrator/passedRequests").HostPassedRequests;
+   /** The one limit of crewmates over the person's crews; absent, there is none. */
+   readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
+   /** Its keeping of the app's cost limit and summary point; absent, the settings keep them. */
+diff --git a/src/core/orchestrator/askCapture.ts b/src/core/orchestrator/askCapture.ts
+index 786cc87bcdc01522d1a4995467975485029467e8..9ecef393bf18dc87524d201bf63b462642d52661 100644
+--- a/src/core/orchestrator/askCapture.ts
++++ b/src/core/orchestrator/askCapture.ts
+@@ -41,6 +41,8 @@ import type { TaskService } from "../tasks/taskService";
+  */
+ 
+ export type OpenTurnAsk = {
++  /** The id the host gave the message; absent, it gets one here. */
++  id?: string;
+   text: string;
+   receipt?: string;
+   captainText?: string | undefined;
+@@ -140,7 +142,7 @@ export class AskCapture {
+   open(input: OpenTurnAsk): AskRecord {
+     const hint = input.hintTaskId && this.tasks.get(input.hintTaskId) ? input.hintTaskId : null;
+     const record = this.tasks.capture.openAsk({
+-      id: randomUUID().slice(0, 8),
++      id: input.id ?? randomUUID().slice(0, 8),
+       text: input.text,
+       ...(input.receipt !== undefined ? { receipt: input.receipt } : {}),
+       captainText: input.captainText,
+diff --git a/src/core/orchestrator/firstmateAgent.ts b/src/core/orchestrator/firstmateAgent.ts
+index 4fbf6e5d9349f067e5187c92689daa1a2e192699..ea8e5822e7ca4c655b90e0c9bb90d2415feb9be8 100644
+--- a/src/core/orchestrator/firstmateAgent.ts
++++ b/src/core/orchestrator/firstmateAgent.ts
+@@ -60,6 +60,7 @@ export type { FirstmateTurn } from "./firstmateTurn";
+ import { unstepped } from "../freeze/passSteps";
+ import { FIRSTMATE_FAILURE_CARD_ID, FIRSTMATE_SIGN_IN_CARD_ID } from "./hostCards";
+ import type { LocalOrchestratorSeat } from "./localOrchestrator";
++import { sentBackOf } from "./passedRequests";
+ import type { ProjectFilter } from "./projectFilter";
+ import { replyLine, replyWords, startedReply } from "./replyLine";
+ import {
+@@ -70,7 +71,13 @@ import {
+ import { digestEntry, digestFor, keepDigest } from "./seatDigest";
+ import { SourceFactsRead } from "./sourceFactsRead";
+ import type { TagSuggestionFacts } from "./tagSuggestionNote";
+-import { type CancelOutcome, receiptOf, TakeBacks, type UnendedMessage } from "./takeBack";
++import {
++  type CancelOutcome,
++  receiptOf,
++  TakeBacks,
++  type UnendedMessage,
++  withdrawWaiting,
++} from "./takeBack";
+ import {
+   type ActionAuthority,
+   leastAuthority,
+@@ -145,6 +152,8 @@ type TurnPayload =
+       captainPlace?: CaptainInputPlace;
+       /** Spoken on a call (docs/live-voice.md); set only by the call's bridge. */
+       spoken?: true;
++      /** The id the host gave the message; one that is saved under it already is not taken again. */
++      askId?: string;
+       /** Hears the message's id once it is saved, before anything else runs. */
+       onAsk?: (askId: string) => void;
+     };
+@@ -355,6 +364,7 @@ export class FirstmateAgent {
+     options.supervisor.askEnding.carryThreads();
+     // A quit mid-turn left asks open; they land now, marked failed. One whose
+     // words still wait on the lane stays open for the turn that reads them.
++    this.endSentBack();
+     if (options.servesCutAgain) this.parkCut();
+     const stranded = options.tasks.capture.listOpenAsks().map((ask) => ask.id);
+     this.asks.reconcileStranded(this.delivery.waitingOnLane());
+@@ -615,6 +625,8 @@ export class FirstmateAgent {
+       this.context.captainFilter = turn.projectFilter ?? undefined;
+     const trimmed = text.trim();
+     if (!trimmed && !images) return;
++    const askId = typeof turn === "string" ? undefined : turn.askId;
++    if (askId !== undefined && this.options.tasks.capture.getAsk(askId)) return;
+     // The captain speaks: what a restart held on this lane goes with their words.
+     this.options.restartHold?.release(FIRSTMATE_RECIPIENT);
+     // An accepted turn owns copies of its pictures before anything records
+@@ -635,6 +647,7 @@ export class FirstmateAgent {
+     const stuck =
+       correctionOf === undefined && isFeedbackRequest(trimmed) ? this.feedbackStuck() : undefined;
+     const ask = this.asks.open({
++      ...(askId === undefined ? {} : { id: askId }),
+       text: trimmed,
+       ...(typeof turn !== "string" && turn.receipt !== undefined ? { receipt: turn.receipt } : {}),
+       captainText: typeof turn === "string" ? undefined : turn.captainText,
+@@ -924,6 +937,20 @@ export class FirstmateAgent {
+     );
+   }
+ 
++  /**
++   * A message the first mate sent back is served no more: not by the retry of
++   * the turn that failed after it, nor at the boot after a stop between the
++   * host's record and this one.
++   */
++  private endSentBack(): void {
++    const { passedRequests, tasks, inbox } = this.options;
++    for (const { id, answeredAt } of tasks.capture.listOpenAsks()) {
++      if (!sentBackOf(passedRequests, [id])) continue;
++      withdrawWaiting(inbox, id);
++      if (answeredAt === null) tasks.capture.markAnswered(id, null);
++    }
++  }
++
+   /**
+    * Boot: the captain's messages the last process left open with nothing done
+    * or shown for them go back on the lane, oldest first, so a turn of its own
+@@ -934,6 +961,7 @@ export class FirstmateAgent {
+     const waiting = new Set(this.delivery.waitingOnLane());
+     for (const ask of this.options.tasks.capture.listOpenAsks()) {
+       if (waiting.has(ask.id) || ask.takenBackAt !== undefined) continue;
++      if (sentBackOf(this.options.passedRequests, [ask.id])) continue;
+       if (ask.taskId !== null || ask.deliveryFacts.entries.length > 0) continue;
+       this.park({
+         words: ask.text,
+@@ -1597,6 +1625,7 @@ export class FirstmateAgent {
+       this.options.supervisor.cards.hostCards.clearAuthDecisionCard(FIRSTMATE_SIGN_IN_CARD_ID);
+     }
+     this.takeBacks.beforeFloor();
++    this.endSentBack();
+     // The capture floor (P1): whatever no tool attached lands now - on
+     // the hinted task, else as its own question task. A failed turn files
+     // too, apart from a message whose words now wait on the lane for a
+diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
+index 26a3361d006d62b76ad279e7de3faa2a90a670fb..4c0416e6255297795b88055ce79a1b4e24f1810f 100644
+--- a/src/core/orchestrator/firstmateAgentOptions.ts
++++ b/src/core/orchestrator/firstmateAgentOptions.ts
+@@ -64,6 +64,8 @@ export type FirstmateAgentOptions = {
+   restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
+   /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
+   programRules?: import("./programRules").HostProgramRules;
++  /** Messages the host brings from the captain (`HostCapabilities.passedRequests`). */
++  passedRequests?: import("./passedRequests").HostPassedRequests;
+   /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
+   servesCutAgain?: true;
+   /**
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index a5f8c1a437a2fb0a33290254d5b77ba7060a8b1b..cdf3740ec489edf44f852ba1e84499ac3e9e8b67 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -70,6 +70,7 @@ import {
+ } from "./cancelledOnCard";
+ import { captainWordsIn, heardDirection, OVERRIDE_REFUSED } from "./captainOverrides";
+ import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
++import { createSendBackTool, SEND_BACK_TOOL, sentBackOf, sentBackRefusalText } from "./passedRequests";
+ import { ownCardLineWords } from "./cardMutationText";
+ import { escapeCardText } from "./cardText";
+ import type { DecisionCapture } from "./decisionCapture";
+@@ -510,6 +511,7 @@ export function buildFirstmateTools(
+   const scheduler = host.options.scheduler;
+   const flagMissedEscalation = host.options.flagMissedEscalation;
+   const flagDuplicate = host.options.flagDuplicate;
++  const passed = host.options.passedRequests;
+   const personalize = host.options.personalize;
+   const installPlugin = host.options.installPlugin;
+ 
+@@ -1170,6 +1172,25 @@ export function buildFirstmateTools(
+         )
+       : []),
+     ...projectReads(),
++    ...(passed
++      ? [
++          createSendBackTool({
++            passed,
++            tasks: host.options.tasks,
++            nameRefusal: (id) =>
++              host.holdsWords(id) ? undefined : supervisor.askEnding.nameRefusal(id),
++            sentBack: (id) => {
++              host.options.tasks.capture.markAnswered(id, null);
++              host.noteDelivery(
++                { outcome: "action", kind: "record", tool: SEND_BACK_TOOL },
++                undefined,
++                [id],
++                "named",
++              );
++            },
++          }),
++        ]
++      : []),
+   ];
+   // The one retry only shows an answer, and nothing more is done for a
+   // message the captain took back: every work-changing tool answers with a
+@@ -1190,10 +1211,12 @@ export function buildFirstmateTools(
+         if (!ANSWER_ONLY_REFUSED_TOOLS.has(tool.name)) return attributed.run(params, signal);
+         if (host.delivery.outputOnly)
+           return Promise.resolve({ text: seatWords(ANSWER_ONLY_REFUSAL) });
+-        const takenBack = takenBackOf(host.options.tasks, creditedAsks(params, host.turn.read));
+-        return takenBack
+-          ? Promise.resolve({ text: takenBackRefusalText(takenBack) })
+-          : attributed.run(params, signal);
++        const credited = creditedAsks(params, host.turn.read);
++        const takenBack = takenBackOf(host.options.tasks, credited);
++        if (takenBack) return Promise.resolve({ text: takenBackRefusalText(takenBack) });
++        const sentBack = sentBackOf(passed, credited);
++        if (sentBack) return Promise.resolve({ text: sentBackRefusalText(sentBack) });
++        return attributed.run(params, signal);
+       },
+     };
+   });
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index a3bdba42e2e7babc2f206808a767d426b3de029a..7c01d395cf04c601672acda80a569055cb526f30 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -207,6 +207,7 @@ export function startHomeFirstmate({
+       appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
+     ...(host.restartHold ? { restartHold: host.restartHold } : {}),
+     ...(host.programRules ? { programRules: host.programRules } : {}),
++    ...(host.passedRequests ? { passedRequests: host.passedRequests } : {}),
+     ...(host.servesCutAgain ? { servesCutAgain: true } : {}),
+     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
+     ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
+diff --git a/src/core/orchestrator/passedRequests.test.ts b/src/core/orchestrator/passedRequests.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ba9018cddbb2deb0b25dc846feeec86741570c9
+--- /dev/null
++++ b/src/core/orchestrator/passedRequests.test.ts
+@@ -0,0 +1,185 @@
++/** Messages the host brings from the captain, and the way back (`passedRequests.ts`). */
++
++import { describe, expect, it, vi } from "vitest";
++import {
++  drained,
++  fakeClockEachTest,
++  setup,
++  tick,
++  toolsOf,
++} from "../../../tests/helpers/firstmateHarness";
++import type { HostPassedRequests } from "./passedRequests";
++
++fakeClockEachTest();
++
++type Fixture = ReturnType<typeof setup>;
++const ID = "7a1c0f3e-0000-4000-8000-000000000001";
++const WORDS = "Fix the shipping price of the bakery’s shop.";
++
++function host(states: Record<string, "open" | "back"> = { [ID]: "open" }) {
++  const kept: [string, string][] = [];
++  const passed: HostPassedRequests = {
++    state: (id) => states[id],
++    sendBack: (id, reason) => {
++      states[id] = "back";
++      kept.push([id, reason]);
++    },
++  };
++  return { passed, kept, states };
++}
++const call = async (f: Fixture, name: string, params: object): Promise<string> => {
++  const tool = f.specs.length > 0 ? toolsOf(f.specs).get(name) : undefined;
++  if (!tool) throw new Error(`no tool ${name}`);
++  return tool.execute("t", params as Record<string, unknown>).then(
++    ({ content }) => content.map(({ text }) => text ?? "").join("\n"),
++    (error: unknown) => (error instanceof Error ? error.message : String(error)),
++  );
++};
++const back = (f: Fixture, reason = "The shop is Bakery’s, and this group is QuizLab.", id = ID) =>
++  call(f, "send_back_request", { ask_id: id, reason });
++const create = (f: Fixture, more: object = {}) =>
++  call(f, "create_task", { title: "Fix the price", goal: "The price is right.", ...more });
++const finish = async (f: Fixture, text = "Done.") => {
++  f.session.emitTurnEnd(text);
++  f.session.resolveNextPrompt();
++  await tick();
++};
++const work = (f: Fixture) => f.tasks.list().filter(({ kind }) => kind === "work");
++const told = (f: Fixture) => [...f.session.prompts, ...f.session.steers].join("\n");
++
++async function reading(options: Parameters<typeof setup>[0] = {}, own = host()) {
++  const f = setup({ silent: true, passedRequests: own.passed, ...options });
++  await f.agent.converse({ text: WORDS, captainText: WORDS, askId: ID });
++  await drained(f.session, 1);
++  return { f, ...own };
++}
++
++describe("a message the host brings", () => {
++  it("is the captain's, under the host's id, and is not taken a second time", async () => {
++    const { f } = await reading();
++    await f.agent.converse({ text: WORDS, askId: ID });
++    await tick();
++    expect(told(f).split(WORDS)).toHaveLength(2);
++    await finish(f);
++    await f.agent.converse({ text: WORDS, askId: ID });
++    expect(f.tasks.capture.listAsks().map(({ id, text }) => [id, text])).toEqual([[ID, WORDS]]);
++  });
++
++  it("known already, frees nothing that a restart holds", async () => {
++    const { f, passed } = await reading();
++    await finish(f);
++    f.agent.dispose();
++    const release = vi.fn();
++    const again = setup({
++      silent: true,
++      db: f.db,
++      passedRequests: passed,
++      restartHold: { holds: () => true, heldAs: () => undefined, release },
++    });
++    await again.agent.converse({ text: WORDS, askId: ID });
++    expect(release).not.toHaveBeenCalled();
++    await again.agent.converse("Go on.");
++    expect(release).toHaveBeenCalledTimes(1);
++  });
++
++  it("goes back once, with its reason, and is answered by that", async () => {
++    const { f, kept } = await reading();
++    expect(await back(f)).toContain("is sent back, and the app takes it to another group");
++    expect(await back(f)).toContain("sent back already");
++    expect(kept).toEqual([[ID, "The shop is Bakery’s, and this group is QuizLab."]]);
++    await finish(f, "");
++    await vi.advanceTimersByTimeAsync(60_000);
++    await tick();
++    // No retry for a missing answer, and no notice.
++    expect(f.session.prompts).toHaveLength(1);
++    expect(f.supervisor.cards.snapshot()).toEqual([]);
++    expect(f.tasks.capture.getAsk(ID)).toMatchObject({ turnState: "closed", delivery: "covered" });
++    expect(work(f)).toEqual([]);
++  });
++
++  it("read in the middle of a turn goes back too, and leaves the other message's work alone", async () => {
++    const own = host();
++    const f = setup({ silent: true, passedRequests: own.passed });
++    await f.agent.converse("Look at the build logs.");
++    await drained(f.session, 1);
++    await f.agent.converse({ text: WORDS, askId: ID });
++    await tick();
++    expect(await back(f)).toContain("is sent back");
++    const direct = f.tasks.capture.listAsks().find(({ id }) => id !== ID)?.id;
++    expect(await create(f, { ask_id: ID })).toContain(`You sent message ${ID} back`);
++    // Left to the turn, the work would be credited to both.
++    expect(await create(f)).toContain(`You sent message ${ID} back`);
++    expect(work(f)).toEqual([]);
++    await create(f, { ask_id: direct });
++    expect(work(f)).toHaveLength(1);
++  });
++
++  it("stays when it has work, until that work is dropped", async () => {
++    const { f, kept } = await reading();
++    await create(f, { ask_id: ID });
++    const [task] = work(f);
++    expect(await back(f)).toContain(`${task?.key} is work for this message`);
++    expect(kept).toEqual([]);
++    f.tasks.close(task?.id ?? "", { status: "dropped", reason: "cancelled", outcome: "A mistake.", actor: "firstmate" } as never);
++    expect(await back(f)).toContain("is sent back");
++  });
++
++  it("is refused for a message of the captain's own, an unknown one, and without a reason", async () => {
++    const own = host({});
++    const { f, kept } = await reading({}, own);
++    expect(await back(f)).toContain("the captain wrote this message to you directly");
++    expect(await back(f, "Why", "nobody")).toContain("Not sent back: ask_id must name an open message");
++    own.states[ID] = "open";
++    expect(await back(f, " ")).toContain("give the reason in one sentence");
++    expect(await back(f, "a".repeat(301))).toContain("give the reason in one sentence");
++    expect(kept).toEqual([]);
++  });
++
++  it("is not sent back when the host could not keep it", async () => {
++    const own = host();
++    own.passed.sendBack = () => {
++      throw new Error("The disk is full.");
++    };
++    const { f } = await reading({}, own);
++    expect(await back(f)).toContain("The disk is full.");
++    expect(f.tasks.capture.getAsk(ID)?.answeredAt).toBeNull();
++  });
++
++  it("is not served again when its turn fails after it went back", async () => {
++    const { f } = await reading();
++    await back(f);
++    f.session.emitTurnFailed("overloaded");
++    f.session.resolveNextPrompt();
++    await tick();
++    await vi.advanceTimersByTimeAsync(10 * 60_000);
++    await tick();
++    expect(told(f).split(WORDS)).toHaveLength(2);
++    expect(f.tasks.capture.listOpenAsks()).toEqual([]);
++  });
++
++  it("is not served again after a stop between the host's record and the engine's", async () => {
++    const { f, passed, states } = await reading({ servesCutAgain: true });
++    f.agent.dispose();
++    states[ID] = "back";
++    const again = setup({ silent: true, db: f.db, servesCutAgain: true, passedRequests: passed });
++    again.agent.pokeInbox();
++    await vi.advanceTimersByTimeAsync(10_000);
++    await tick();
++    expect(told(again)).toBe("");
++    expect(again.tasks.capture.getAsk(ID)).toMatchObject({ turnState: "failed" });
++    expect(again.tasks.capture.getAsk(ID)?.answeredAt).not.toBeNull();
++    expect(again.supervisor.cards.snapshot()).toEqual([]);
++  });
++
++  it("without the host's keeping there is no such tool", async () => {
++    const f = setup({ silent: true });
++    await f.agent.converse(WORDS);
++    await drained(f.session, 1);
++    const plain = [...toolsOf(f.specs).keys()];
++    expect(plain).not.toContain("send_back_request");
++    const { f: given } = await reading();
++    expect([...toolsOf(given.specs).keys()].filter((name) => !plain.includes(name))).toEqual([
++      "send_back_request",
++    ]);
++  });
++});
+diff --git a/src/core/orchestrator/passedRequests.ts b/src/core/orchestrator/passedRequests.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dd35d224c1d10616126709b925408be9fb93c9a9
+--- /dev/null
++++ b/src/core/orchestrator/passedRequests.ts
+@@ -0,0 +1,100 @@
++import { Type } from "typebox";
++import { boundTool } from "../session/tools";
++import type { TaskService } from "../tasks/taskService";
++import { takenBackRefusalText } from "./takeBack";
++
++/**
++ * Messages of the captain's that reach this first mate through the host
++ * (`HostCapabilities.passedRequests`): the captain wrote them once for all
++ * their crews, and the host chose this one. Each is the captain's own message
++ * here, under the id the host gave it. One that belongs to another crew goes
++ * back to the host with `send_back_request`, and nothing more is done for it.
++ */
++export type HostPassedRequests = {
++  /** `back`: this first mate sent it back. Undefined: the captain wrote it here. */
++  state(askId: string): "open" | "back" | undefined;
++  /** Kept by the host once it returns; a throw keeps nothing. */
++  sendBack(askId: string, reason: string): void;
++};
++
++export const SEND_BACK_TOOL = "send_back_request";
++const REASON_MAX = 300;
++
++/** The first of these messages that was sent back. */
++export function sentBackOf(
++  passed: HostPassedRequests | undefined,
++  askIds: Iterable<string>,
++): string | undefined {
++  if (!passed) return undefined;
++  for (const id of askIds) if (passed.state(id) === "back") return id;
++  return undefined;
++}
++
++/** The tool text a call meets when it would be credited to a message that was sent back. */
++export function sentBackRefusalText(askId: string): string {
++  // i18n-exempt: served to the first mate as a refusal, never shown to a person
++  return `You sent message ${askId} back, so this call is refused and nothing happened: another group does it. Work for another message names that message's ask_id; unrelated work sets ask_id to "".`;
++}
++
++/** The work under way or done for a message, by key; what was dropped, and what the message is only tied to, is none. */
++function workFor(tasks: TaskService, askId: string): string[] {
++  const { work, tied } = tasks.capture.askCoverage([askId]);
++  return work
++    .filter(({ id, status }) => !tied.has(id) && status !== "dropped")
++    .filter(({ id }) => tasks.get(id)?.kind === "work")
++    .map(({ id, key }) => key || id);
++}
++
++export type SendBackHost = {
++  passed: HostPassedRequests;
++  tasks: TaskService;
++  /** Why the first mate may not name this message now. */
++  nameRefusal(askId: string): string | undefined;
++  /** The host has it: the message ends here, with this as its answer. */
++  sentBack(askId: string): void;
++};
++
++// i18n-exempt: served to the first mate, never shown to a person
++export function createSendBackTool({ passed, tasks, nameRefusal, sentBack }: SendBackHost) {
++  return boundTool({
++    name: SEND_BACK_TOOL,
++    label: "Send a request back",
++    description:
++      "Send back a message listed in passed_on that belongs to another group. The app takes it to the right group, so do nothing else for it: no task, no card, no request to the captain to ask elsewhere. Not for a message the captain wrote to you directly, nor for one you started work for.",
++    parameters: Type.Object({
++      ask_id: Type.String({ description: "The message's id, as passed_on lists it." }),
++      reason: Type.String({
++        description:
++          "Why it is not your group's, and which group it looks like when you can tell. One plain sentence in the language of the message; the captain reads it.",
++      }),
++    }),
++    run: ({ ask_id: askId, reason: given }) => {
++      const reason = given.trim();
++      const ask = tasks.capture.getAsk(askId);
++      if (ask?.takenBackAt !== undefined) return { text: takenBackRefusalText(askId) };
++      const state = passed.state(askId);
++      if (state === "back")
++        return { text: `Message ${askId} is sent back already. Do nothing more for it.` };
++      const unnamed = nameRefusal(askId);
++      if (unnamed) return { text: `Not sent back: ${unnamed}` };
++      if (state === undefined)
++        return {
++          text: "Not sent back: the captain wrote this message to you directly. Tell them which group it belongs to.",
++        };
++      const work = workFor(tasks, askId);
++      if (work.length > 0)
++        return {
++          text: `Not sent back: ${work.join(", ")} is work for this message, so the message stays with your group. If that work was a mistake, drop it first, then send the message back.`,
++        };
++      if (reason === "" || reason.length > REASON_MAX)
++        return {
++          text: `Not sent back: give the reason in one sentence of at most ${REASON_MAX} characters.`,
++        };
++      passed.sendBack(askId, reason);
++      sentBack(askId);
++      return {
++        text: `Message ${askId} is sent back, and the app takes it to another group. Do nothing more for it and don't tell the captain about it: they see your reason.`,
++      };
++    },
++  });
++}
+diff --git a/src/core/tasks/ownToolLines.ts b/src/core/tasks/ownToolLines.ts
+index 240413fec0e498a600fb20e2c28bd001258cdf2a..05819e72dd2ee43cfb99e458baaad38cd19ffa35 100644
+--- a/src/core/tasks/ownToolLines.ts
++++ b/src/core/tasks/ownToolLines.ts
+@@ -5,6 +5,7 @@
+ export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
+   emit_card: "Put up a card",
+   close_card: "Took a card down",
++  send_back_request: "Sent a request back, for another group",
+   tasks: "Looked at the tasks",
+   spawn_crewmate: "Started a crewmate",
+   steer_crewmate: "Sent a crewmate a message",
+diff --git a/src/core/tasks/taskOrigin.ts b/src/core/tasks/taskOrigin.ts
+index 7a3ad5cfb4a7a20c85feceda890ad5fbe0074b21..46f6c8a87afa62517cead132dd7b9daaca5e3be2 100644
+--- a/src/core/tasks/taskOrigin.ts
++++ b/src/core/tasks/taskOrigin.ts
+@@ -236,7 +236,7 @@ const NEVER_QUOTED = new Set(["tool:settle_task", "tool:interrupt_crewmate", "ho
+  * attached it files or starts work, or when it was the message's first task
+  * and attached by a card the first mate raised for it or the host's fallback.
+  */
+-function startedBy(event: TaskEvent): boolean {
++export function startedBy(event: Pick<TaskEvent, "data">): boolean {
+   const data = event.data ?? {};
+   if (typeof data.starts === "boolean") return data.starts;
+   const via = data.via;
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index 4968a422976b12f2306378adf3b4d0c2a2b3ac3a..73ca41c0a7c4e3564f46f0015ba3bc8c02a36c6d 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -22,7 +22,7 @@ import { sentFilesOf } from "@shared/attachments";
+ import { FIRSTMATE_SESSION_ID } from "@shared/observe";
+ import { userTextOf } from "@shared/servedFrame";
+ import { cutText } from "@shared/textCut";
+-import type { EngineConversation, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
++import type { EngineConversation, EnginePassed, EngineSessions, EngineWaitingMessage } from "../../../src/engine/contract";
+ 
+ type Entry = Record<string, unknown>;
+ type Services = Core["services"];
+@@ -121,7 +121,9 @@ export function agentSessions({
+ }: Pick<
+   Services,
+   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
+->): Omit<EngineSessions, "inside"> {
++>): Omit<EngineSessions, "inside" | "mate"> & {
++  mate: Omit<EngineSessions["mate"], keyof EnginePassed>;
++} {
+   const tails = new TranscriptTails();
+   const built = new Map<string, CrewTranscript>();
+   const named = new Map<string, { generation: number; conversation: EngineConversation }>();
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 4bb0b26f07eff6e417b5243ce32c9884ec65b148..eb2ba636127b72a0bb04d6aa8c024320edba2e3a 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -20,6 +20,7 @@ import { insideSessions } from "./inside";
+ import { crewLimits, loginReplaced } from "./limits";
+ import { crewModels } from "./models";
+ import { raiseNote } from "./notes";
++import { passedMessages } from "./passed";
+ import { crewPages } from "./browserPages";
+ import { crewPolicy } from "./policy";
+ import { readyProcess } from "./process";
+@@ -42,6 +43,7 @@ export const startEngine: StartEngine = async ({
+   mergeRules,
+   cardChoices,
+   outsideWaits,
++  passedRequests,
+   crewPlaces,
+   limits: ownersLimits,
+   restartHold,
+@@ -97,6 +99,7 @@ export const startEngine: StartEngine = async ({
+       ...(mergeRules ? { mergeRules } : {}),
+       ...(cardChoices ? { cardChoices } : {}),
+       ...(outsideWaits ? { outsideWaits } : {}),
++      ...(passedRequests ? { passedRequests } : {}),
+       ...(crewPlaces ? { crewPlaces } : {}),
+       ...(ownersLimits ? { limits: ownersLimits } : {}),
+       ...(restartHold ? { restartHold } : {}),
+@@ -126,6 +129,7 @@ export const startEngine: StartEngine = async ({
+     if (channel === "inf:models:changed") own.run(() => choice?.look());
+   });
+   const sessions = agentSessions(services);
++  const passed = passedMessages(services, say);
+   const within = insideSessions(services);
+   const records = crewRecords(services);
+   const crew = crewFacts(services);
+@@ -160,6 +164,8 @@ export const startEngine: StartEngine = async ({
+         result: (past, ref) => own.run(() => sessions.mate.result(past, ref)),
+         picture: (past, ref) => own.run(() => sessions.mate.picture(past, ref)),
+         fresh: () => own.run(() => sessions.mate.fresh()),
++        take: (message) => own.run(() => passed.take(message)),
++        request: (id) => own.run(() => passed.request(id)),
+       },
+     },
+     cards: {
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index b0a910bb64cf065622851245903f29defde88b9f..816df02db1093228833eaa2fc7e49ea69d35aed6 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -24,6 +24,7 @@ export function crewHost({
+   mergeRules,
+   cardChoices,
+   outsideWaits,
++  passedRequests,
+   crewPlaces,
+   limits,
+   restartHold,
+@@ -49,6 +50,7 @@ export function crewHost({
+   mergeRules?: HostCapabilities["mergeRules"];
+   cardChoices?: HostCapabilities["cardChoices"];
+   outsideWaits?: HostCapabilities["outsideWaits"];
++  passedRequests?: HostCapabilities["passedRequests"];
+   crewPlaces?: HostCapabilities["crewPlaces"];
+   limits?: HostCapabilities["limits"];
+   restartHold?: HostCapabilities["restartHold"];
+@@ -82,6 +84,7 @@ export function crewHost({
+     ...(mergeRules ? { mergeRules } : {}),
+     ...(cardChoices ? { cardChoices } : {}),
+     ...(outsideWaits ? { outsideWaits } : {}),
++    ...(passedRequests ? { passedRequests } : {}),
+     ...(crewPlaces ? { crewPlaces } : {}),
+     ...(limits ? { limits } : {}),
+     ...(restartHold ? { restartHold } : {}),
+diff --git a/src/crewHost/passed.test.ts b/src/crewHost/passed.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b066daf82fe0f71577eee19534a22888c90e29c1
+--- /dev/null
++++ b/src/crewHost/passed.test.ts
+@@ -0,0 +1,69 @@
++import { describe, expect, it, vi } from "vitest";
++import { drained, fakeClockEachTest, setup, tick, toolsOf } from "../../tests/helpers/firstmateHarness";
++import { passedMessages } from "./passed";
++
++fakeClockEachTest();
++
++const ID = "7a1c0f3e-0000-4000-8000-000000000001";
++const LATER = "7a1c0f3e-0000-4000-8000-000000000002";
++const WORDS = "Fix the shipping price.\n\nIt is 0 for every order.";
++
++function world(options: Parameters<typeof setup>[0] = {}) {
++  const f = setup({ silent: true, passedRequests: { state: () => "open", sendBack: () => {} }, ...options });
++  const say = vi.fn();
++  const passed = passedMessages(
++    {
++      firstmate: f.agent,
++      tasks: f.tasks,
++      recordDatabase: f.db,
++      captainPlaces: { sourceComputer: () => undefined },
++    } as unknown as Parameters<typeof passedMessages>[0],
++    say,
++  );
++  return { f, passed, say };
++}
++const create = (f: ReturnType<typeof setup>, askId: string) =>
++  toolsOf(f.specs).get("create_task")?.execute("t", { title: "Fix the price", goal: "It is right.", ask_id: askId });
++
++describe("the captain's messages that Crew brings", () => {
++  it("are taken once, and tell how far each got and what came of it", async () => {
++    const { f, passed } = world();
++    expect(passed.request(ID)).toBeUndefined();
++    await passed.take({ id: ID, text: WORDS });
++    await passed.take({ id: ID, text: WORDS });
++    await drained(f.session, 1);
++    expect(f.tasks.capture.listAsks().map(({ id, text }) => [id, text])).toEqual([[ID, WORDS]]);
++    expect(f.tasks.capture.captainAskText(ID)).toBe(WORDS);
++    expect(passed.request(ID)).toEqual({ state: "heard", tasks: [] });
++    f.session.holdSteers();
++    await passed.take({ id: LATER, text: "And the tax." });
++    await tick();
++    expect(passed.request(LATER)).toEqual({ state: "waiting", tasks: [] });
++    await create(f, ID);
++    const [task] = f.tasks.list().filter(({ kind }) => kind === "work");
++    expect(passed.request(ID)?.tasks).toEqual([
++      { id: task?.id, key: task?.key, title: "Fix the price", status: "open", began: true },
++    ]);
++    // Cancelled in the group's own screen, nothing is left of it.
++    expect(await f.agent.cancelMessage(LATER)).toBe("cancelled");
++    expect(passed.request(LATER)).toBeUndefined();
++    f.session.emitTurnEnd("Filed.");
++    f.session.resolveNextPrompt();
++    await tick();
++    expect(passed.request(ID)?.state).toBe("ended");
++  });
++
++  it("are refused when nothing of them was saved, and only then", async () => {
++    const { f, passed, say } = world();
++    await expect(passed.take({ id: ID, text: "  " })).rejects.toThrow("did not take");
++    vi.spyOn(f.tasks.capture, "openAsk").mockImplementationOnce(() => {
++      throw new Error("The disk is full.");
++    });
++    await expect(passed.take({ id: ID, text: WORDS })).rejects.toThrow("The disk is full.");
++    expect(passed.request(ID)).toBeUndefined();
++    await passed.take({ id: ID, text: WORDS });
++    expect(passed.request(ID)).toBeDefined();
++    await drained(f.session, 1);
++    expect(say).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/crewHost/passed.ts b/src/crewHost/passed.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab642a2affbe81bd6849c31784b7b4cbd4d51a19
+--- /dev/null
++++ b/src/crewHost/passed.ts
+@@ -0,0 +1,74 @@
++import { prepareComposerTurn, WHOLE_FILE_CHARS } from "@core/composerTurn";
++import type { Core } from "@core/index";
++import { prepared } from "@core/storage/statements";
++import { startedBy } from "@core/tasks/taskOrigin";
++import type { EnginePassed, EngineRequest, EngineTask } from "../../../src/engine/contract";
++
++type Row = {
++  id: string;
++  key: string;
++  title: string;
++  status: EngineTask["status"];
++  data: string | null;
++};
++
++/** The captain's messages that Crew brings under an id of its own, and what became of each. */
++export function passedMessages(
++  {
++    firstmate,
++    tasks,
++    captainPlaces,
++    recordDatabase,
++  }: Pick<Core["services"], "firstmate" | "tasks" | "captainPlaces" | "recordDatabase">,
++  say: (words: string) => void,
++): EnginePassed {
++  const has = (id: string) => tasks.capture.getAsk(id) !== undefined;
++
++  /** The work it is about, and whether it began it. */
++  const workOf = (id: string): EngineRequest["tasks"] =>
++    (
++      prepared(
++        recordDatabase,
++        `SELECT t.id, t.key, t.title, t.status, e.data_json AS data
++         FROM task_events e JOIN tasks t ON t.id = e.task_id
++         WHERE e.kind = 'ask' AND e.ref = ? AND t.kind = 'work' ORDER BY e.id`,
++      ).all(id) as Row[]
++    ).flatMap(({ data: saved, key, ...task }) => {
++      const data = saved === null ? {} : (JSON.parse(saved) as Record<string, unknown>);
++      return data.tie === true ? [] : [{ ...task, key: key || task.id, began: startedBy({ data }) }];
++    });
++
++  return {
++    take: ({ id, text }) =>
++      new Promise<void>((resolve, reject) => {
++        if (has(id)) return resolve();
++        const turn = prepareComposerTurn(
++          { text },
++          captainPlaces.sourceComputer(),
++          WHOLE_FILE_CHARS,
++        );
++        // It is taken once it is saved; the turn that reads it can begin much later.
++        firstmate.converse({ ...turn, askId: id, onAsk: () => resolve() }).then(
++          () => (has(id) ? resolve() : reject(new Error("The first mate did not take the message."))),
++          (error: unknown) => {
++            if (!has(id)) return reject(error);
++            say(`a message the first mate has was not begun: ${String(error)}`);
++          },
++        );
++      }),
++    request(id) {
++      const ask = tasks.capture.getAsk(id);
++      if (!ask) return undefined;
++      const unended = firstmate.unendedMessages().find((message) => message.ask.id === id);
++      const state =
++        ask.turnState === "open"
++          ? unended?.waits
++            ? "waiting"
++            : "heard"
++          : ask.turnState === "failed"
++            ? "failed"
++            : "ended";
++      return { state, tasks: workOf(id) };
++    },
++  };
++}
+diff --git a/tests/helpers/firstmateHarness.ts b/tests/helpers/firstmateHarness.ts
+index 2a68ddd891faf91828e40dd9acb5392047f0cee5..7976ad4ad3607ff3ed547829c5c7fdf55a7071de 100644
+--- a/tests/helpers/firstmateHarness.ts
++++ b/tests/helpers/firstmateHarness.ts
+@@ -344,6 +344,8 @@ export function setup(
+     /** What a restart holds until the captain goes on with it; absent, nothing. */
+     restartHold?: ConstructorParameters<typeof FirstmateAgent>[0]["restartHold"];
+     servesCutAgain?: true;
++    /** The host's keeping of the messages it brings; absent, there are none. */
++    passedRequests?: ConstructorParameters<typeof FirstmateAgent>[0]["passedRequests"];
+     selfSourceFacts?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFacts"];
+     selfSourceFactsAsync?: ConstructorParameters<typeof FirstmateAgent>[0]["selfSourceFactsAsync"];
+     checkCi?: ConstructorParameters<typeof CrewSupervisor>[0]["checkCi"];
+@@ -553,6 +555,7 @@ export function setup(
+       ...(knowledge ? { knowledge } : {}),
+       ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+       ...(options.restartHold ? { restartHold: options.restartHold } : {}),
++      ...(options.passedRequests ? { passedRequests: options.passedRequests } : {}),
+       ...(options.servesCutAgain ? { servesCutAgain: true as const } : {}),
+       ...(options.forges ? { forges: options.forges } : {}),
+       ...(options.platform ? { platform: options.platform } : {}),

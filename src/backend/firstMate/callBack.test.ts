@@ -5,8 +5,9 @@ import type { EngineCalledBackTask, EngineRequest } from "../../engine/contract.
 import { tempFolder } from "../tasks.fixture.ts";
 import { deliveryTo } from "./delivery.ts";
 import { deskOf } from "./desk.ts";
-import { type GroupName, requestsIn } from "./record.ts";
+import { requestsIn } from "./record.ts";
 import type { AgainAsk } from "./router.ts";
+import type { GroupName } from "./shapes.ts";
 
 const [SHOP, QUIZ, MONEY] = [{ id: "g-shop", name: "Shop" }, { id: "g-quiz", name: "QuizLab" }, { id: "g-money", name: "Money" }] as const;
 const all = [SHOP, QUIZ, MONEY];
@@ -40,7 +41,7 @@ function world() {
     take: ({ id, text }: { id: string; text: string }) => Promise.resolve(void asks.set(id, { text, isHeard: false, inTurn: false, isBack: false, tasks: [] })),
     request: (id: string): EngineRequest | undefined => {
       const ask = asks.get(id);
-      return ask && { state: !ask.isHeard ? "waiting" : ask.inTurn ? "heard" : "ended", tasks: ask.tasks.map(({ id, key, title, is }) => ({ id, key, title, status: "active", began: is !== "before" })) };
+      return ask && { state: !ask.isHeard ? "waiting" : ask.inTurn ? "heard" : "ended", cards: [], tasks: ask.tasks.map(({ id, key, title, is }) => ({ id, key, title, status: "active", began: is !== "before" })) };
     },
     callBack: async (id: string): Promise<"cancelled" | "undoing"> => {
       if (at.killedAfter === "saved") return new Promise(() => {});
@@ -80,18 +81,19 @@ function world() {
         states: () => all.map(({ id: groupId, name }) => (isUp(groupId) ? { groupId, name, status: "running", waiting: [] } : { groupId, name, status: "failed", reason: "No room." }) as unknown as EngineState),
         engineOf: (id) => {
           const asks = engines.get(id);
-          return asks && isUp(id) ? { engine: { sessions: { mate: mateOf(asks) } } } : undefined;
+          return asks && isUp(id) ? { engine: { ask: () => Promise.resolve(null), sessions: { mate: mateOf(asks) } } } : undefined;
         },
       }),
       groups: () => Promise.resolve({ groups: [], ungrouped: [] }),
       knows: () => Promise.resolve({ groups: [], ungrouped: [] }),
+      waiting: () => new Set(),
       changed: () => {},
       say: () => {},
       readsAfterMs: 5,
       answersAfterMs,
     });
     onTestFinished(desk.stop);
-    return { desk, record, line: () => desk.lines()[0]?.requests[0], id: () => record.requests()[0]?.id ?? "" };
+    return { desk, record, line: () => desk.lines.request(record.requests()[0]?.id ?? ""), id: () => record.requests()[0]?.id ?? "" };
   };
   const asksIn = (group: GroupName): Ask[] => [...(engines.get(group.id)?.values() ?? [])];
   /** A request that the shop's leader heard, with these tasks. */
@@ -114,18 +116,18 @@ it("calls back what no group has: a message that is not sorted, a question, one 
   const message = sent.status === "done" ? sent.message : "";
   expect(await desk.callBack(message)).toEqual({ status: "called-back", left: [] });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(line()).toMatchObject({ words: "Fix the price", state: "called-back", tried: [] });
+  expect(line()).toMatchObject({ words: "Fix the price", state: "called-back", way: [] });
   expect(line()).not.toHaveProperty("to");
   expect(all.flatMap(asksIn)).toEqual([]);
   // Again, by the request it is now, and it may still go to a group.
   expect(await desk.callBack(id())).toEqual({ status: "called-back", left: [] });
   expect(await desk.pick(id(), SHOP)).toEqual({ status: "done" });
-  await vi.waitFor(() => expect(line()).toMatchObject({ state: "sent", to: SHOP.id }));
+  await vi.waitFor(() => expect(line()).toMatchObject({ state: "on-its-way", to: SHOP }));
   desk.sentBack(record.requests()[0]?.legs[0]?.askId ?? "", "Not ours.");
-  await vi.waitFor(() => expect(line()?.state).toBe("asks"));
+  await vi.waitFor(() => expect(line()?.state).toBe("needs-you"));
   expect(await desk.callBack(id())).toEqual({ status: "called-back", left: [] });
-  expect(line()).toMatchObject({ state: "called-back", tried: [{ said: "Not ours." }] });
-  expect(line()).not.toHaveProperty("likely");
+  expect(line()).toMatchObject({ state: "called-back", way: [{ is: "sent-back", said: "Not ours." }], asked: [{ why: "Which?" }] });
+  expect(line()).not.toHaveProperty("asks");
   expect(at.cancelled).toBe(0);
   expect(await desk.callBack("gone")).toMatchObject({ status: "refused" });
 });
@@ -135,14 +137,14 @@ it("takes one the leader has not heard out of its queue, and one it heard withou
   const first = await heard();
   expect(await first.desk.callBack(first.id())).toEqual({ status: "called-back", left: [] });
   expect(first.ask.isBack).toBe(true);
-  expect(first.line()).toMatchObject({ state: "called-back", to: SHOP.id });
+  expect(first.line()).toMatchObject({ state: "called-back", way: [{ to: SHOP.id }] });
   first.desk.send("Fix the tax");
   await vi.waitFor(() => expect(asksIn(SHOP)).toHaveLength(2));
   await vi.waitFor(() => expect(first.record.requests()[1]?.legs[0]?.state).toBe("there"));
   expect(await first.desk.callBack(first.record.requests()[1]?.id ?? "")).toEqual({ status: "called-back", left: [] });
   expect([at.cancelled, asksIn(SHOP).length]).toEqual([1, 1]);
   first.desk.stop();
-  expect(start().desk.lines()[0]?.requests.map(({ state }) => state)).toEqual(["called-back"]);
+  expect(start().desk.lines.lists().requests.slice(-1).map(({ state }) => state)).toEqual(["called-back"]);
 });
 
 it("asks before it closes work, and does nothing until the Owner says so", async () => {
@@ -152,7 +154,7 @@ it("asks before it closes work, and does nothing until the Owner says so", async
   expect(await desk.callBack(id())).toEqual(asks);
   expect(await desk.pick(id(), QUIZ)).toEqual(asks);
   expect([ask.isBack, at.stopped]).toEqual([false, []]);
-  expect(line()?.state).toBe("sent");
+  expect(line()?.state).toBe("on-its-way");
   expect(await desk.callBack(id(), true)).toEqual({ status: "called-back", left: ["SHOP-2 “Fix the price” was there before this request, so it goes on."] });
   expect([ask.isBack, at.stopped]).toEqual([true, ["SHOP-1"]]);
 });
@@ -172,7 +174,7 @@ it("needs no word of the Owner where nothing would be closed, and says what it l
       "A-5 “Prices” was finished already.",
     ],
   });
-  expect(line()?.left).toHaveLength(5);
+  expect(line()?.way[0]?.left).toHaveLength(5);
   expect(at.stopped).toEqual([]);
 });
 
@@ -235,7 +237,7 @@ it("closes a task too that the leader's turn begins while it is called back", as
   ask.inTurn = false;
   await vi.waitFor(() => expect(line()).not.toHaveProperty("callingBack"));
   expect(at.stopped).toEqual(["SHOP-1", "SHOP-2"]);
-  expect(line()).not.toHaveProperty("left");
+  expect(line()?.way[0]).not.toHaveProperty("left");
 });
 
 it("closes one that came while the others were being closed", async () => {
@@ -251,11 +253,11 @@ it("asks about a task that began at the very moment of the press, which the Owne
   const { desk, id, line } = await heard();
   at.atPress = (ask) => void ask.tasks.push(PRICE);
   expect(await desk.pick(id(), QUIZ)).toEqual({ status: "asks", tasks: [{ id: "t-1", key: "SHOP-1", title: "Fix the price" }] });
-  expect(line()).toMatchObject({ state: "taken", task: { key: "SHOP-1" } });
+  expect(line()).toMatchObject({ state: "in-work", task: { key: "SHOP-1" } });
   expect([at.stopped, asksIn(QUIZ)]).toEqual([[], []]);
   expect(await desk.pick(id(), QUIZ, true)).toEqual({ status: "done" });
   expect(at.stopped).toEqual(["SHOP-1"]);
-  await vi.waitFor(() => expect(line()).toMatchObject({ state: "sent", to: QUIZ.id }));
+  await vi.waitFor(() => expect(line()).toMatchObject({ state: "on-its-way", to: QUIZ }));
 });
 
 it("asks while the leader's turn still runs, and goes on with the Owner's yes", async () => {
@@ -278,7 +280,7 @@ it("sends one elsewhere at once when its group's engine is away, and takes out l
   await vi.waitFor(() => expect(line()?.waits).toContain("No room."));
   expect(await desk.callBack(id())).toEqual({ status: "called-back", left: [] });
   expect(await desk.pick(id(), QUIZ)).toEqual({ status: "done" });
-  await vi.waitFor(() => expect(line()).toMatchObject({ state: "sent", to: QUIZ.id }));
+  await vi.waitFor(() => expect(line()).toMatchObject({ state: "on-its-way", to: QUIZ }));
   // A stop came between the engine and the record: the shop has it after all.
   const askId = record.requests()[0]?.legs[0]?.askId ?? "";
   engines.get(SHOP.id)?.set(askId, { text: "Fix the price", isHeard: false, inTurn: false, isBack: false, tasks: [] });
@@ -306,11 +308,11 @@ it("ends with its group, and says that nothing was stopped there", async () => {
   const { at, heard } = world();
   const { desk, id, line } = await heard([PRICE]);
   desk.heard(SHOP.id);
-  await vi.waitFor(() => expect(line()?.state).toBe("taken"));
+  await vi.waitFor(() => expect(line()?.state).toBe("in-work"));
   at.away.add(SHOP.id);
   await desk.pick(id(), QUIZ, true);
   desk.groupsAre([QUIZ, MONEY]);
-  await vi.waitFor(() => expect(line()).toMatchObject({ state: "sent", to: QUIZ.id, left: ["The group Shop is gone, so nothing was stopped there."] }));
+  await vi.waitFor(() => expect(line()).toMatchObject({ state: "on-its-way", to: QUIZ, way: [{ left: ["The group Shop is gone, so nothing was stopped there."] }, {}] }));
 });
 
 it("calls back one part of a message and leaves the other", async () => {
@@ -320,7 +322,7 @@ it("calls back one part of a message and leaves the other", async () => {
   desk.send("Part");
   await vi.waitFor(() => expect(record.requests().map(({ legs }) => legs[0]?.state)).toEqual(["there", "there"]));
   await desk.callBack(record.requests()[0]?.id ?? "");
-  expect(desk.lines()[0]?.requests.map(({ state }) => state)).toEqual(["called-back", "sent"]);
+  expect(desk.lines.lists().requests.map(({ state }) => state)).toEqual(["on-its-way", "called-back"]);
   expect([asksIn(SHOP).length, asksIn(QUIZ).length]).toEqual([0, 1]);
 });
 
@@ -337,7 +339,7 @@ it("does not go back by itself to a group the Owner took it from, nor count that
   expect(record.requests()[0]?.legs[0]?.state).toBe("called-back");
   at.again = MONEY;
   desk.sentBack(record.requests()[0]?.legs[1]?.askId ?? "", "Not ours.");
-  await vi.waitFor(() => expect(line()).toMatchObject({ state: "sent", to: MONEY.id }));
+  await vi.waitFor(() => expect(line()).toMatchObject({ state: "on-its-way", to: MONEY }));
   expect(at.tried[0]?.map(({ group }) => group)).toEqual([QUIZ.id, SHOP.id]);
 });
 

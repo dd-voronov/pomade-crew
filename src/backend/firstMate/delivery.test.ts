@@ -11,12 +11,12 @@ const running = (...lanes: string[]): EngineState => ({ groupId: SHOP.id, name: 
 function world(state: EngineState | undefined, { isNew = false } = {}) {
   const had = new Map<string, EngineRequest>();
   const take = vi.fn(({ id }: { id: string }) => {
-    had.set(id, { state: "waiting", tasks: [] });
+    had.set(id, { state: "waiting", cards: [], tasks: [] });
     return Promise.resolve();
   });
   const at = { state };
   const mate = { take, request: (id: string) => had.get(id), present: () => (isNew ? undefined : "session-1"), callBack: () => Promise.resolve("cancelled" as const), calledBack: () => [], stopWork: () => Promise.resolve() };
-  const delivery = deliveryTo({ states: () => (at.state ? [at.state] : []), engineOf: () => (at.state?.status === "running" ? { engine: { sessions: { mate } } } : undefined) });
+  const delivery = deliveryTo({ states: () => (at.state ? [at.state] : []), engineOf: () => (at.state?.status === "running" ? { engine: { ask: () => Promise.resolve({ outcomeSummary: "Done well." }), sessions: { mate } } } : undefined) });
   return { at, take, had, delivery };
 }
 
@@ -36,17 +36,19 @@ it("says why one is not there yet, and what of it is known meanwhile", async () 
   at.state = { groupId: SHOP.id, name: SHOP.name, status: "failed", reason: "No room." };
   expect(await delivery.handOver(message)).toEqual({ waits: "The sessions of Shop did not start: No room." });
   expect(delivery.became("a-1", SHOP.id)).toBeUndefined();
+  expect(await delivery.outcomeOf("t-1", SHOP.id)).toBeUndefined();
   at.state = running();
   expect(delivery.became("a-1", SHOP.id)).toBe("gone");
+  expect(await delivery.outcomeOf("t-1", SHOP.id)).toBe("Done well.");
   expect(take).not.toHaveBeenCalled();
   expect(await delivery.handOver(message)).toBe("there");
-  expect(delivery.became("a-1", SHOP.id)).toEqual({ state: "waiting", tasks: [] });
+  expect(delivery.became("a-1", SHOP.id)).toEqual({ state: "waiting", cards: [], tasks: [] });
 });
 
 it("keeps one that a restart left over until its leader goes on, but not from a leader that has begun nothing", async () => {
   const left = { ...message, isLeft: true };
   const { at, delivery, take } = world(running("firstmate", "t-1"));
-  expect(await delivery.handOver(left)).toEqual({ waits: "The first mate of Shop waits for your Continue." });
+  expect(await delivery.handOver(left)).toEqual({ waits: "The Group Leader of Shop waits for your Continue." });
   expect(take).not.toHaveBeenCalled();
   at.state = running("t-1");
   expect(await delivery.handOver(left)).toBe("there");

@@ -16,6 +16,7 @@ function world(options: Parameters<typeof setup>[0] = {}) {
       firstmate: f.agent,
       tasks: f.tasks,
       recordDatabase: f.db,
+      supervisor: f.supervisor,
       captainPlaces: { sourceComputer: () => undefined },
     } as unknown as Parameters<typeof passedMessages>[0],
     say,
@@ -34,11 +35,11 @@ describe("the captain's messages that Crew brings", () => {
     await drained(f.session, 1);
     expect(f.tasks.capture.listAsks().map(({ id, text }) => [id, text])).toEqual([[ID, WORDS]]);
     expect(f.tasks.capture.captainAskText(ID)).toBe(WORDS);
-    expect(passed.request(ID)).toEqual({ state: "heard", tasks: [] });
+    expect(passed.request(ID)).toEqual({ state: "heard", tasks: [], cards: [] });
     f.session.holdSteers();
     await passed.take({ id: LATER, text: "And the tax." });
     await tick();
-    expect(passed.request(LATER)).toEqual({ state: "waiting", tasks: [] });
+    expect(passed.request(LATER)).toEqual({ state: "waiting", tasks: [], cards: [] });
     await create(f, ID);
     const [task] = f.tasks.list().filter(({ kind }) => kind === "work");
     expect(passed.request(ID)?.tasks).toEqual([
@@ -65,5 +66,42 @@ describe("the captain's messages that Crew brings", () => {
     expect(passed.request(ID)).toBeDefined();
     await drained(f.session, 1);
     expect(say).not.toHaveBeenCalled();
+  });
+
+  const show = async (f: ReturnType<typeof setup>, title: string, params: object = {}): Promise<string> => {
+    const answer = await toolsOf(f.specs)
+      .get("emit_card")
+      ?.execute("t", { title, body: `<p>${title}</p>`, actions: [{ id: "yes", label: "Yes", default: true }, { id: "no", label: "No" }], ...params });
+    return /\((card-fm-[^)]+)\)/.exec(answer?.content[0]?.text ?? "")?.[1] ?? "";
+  };
+
+  it("tell which open cards are about them, by the message a card names", async () => {
+    const { f, passed } = world();
+    await passed.take({ id: ID, text: WORDS });
+    await drained(f.session, 1);
+    await passed.take({ id: LATER, text: "And the tax." });
+    await tick();
+    const mine = await show(f, "Which price?", { ask_id: ID });
+    await show(f, "Something else", { ask_id: "" });
+    expect(mine).not.toBe("");
+    expect([passed.request(ID)?.cards, passed.request(LATER)?.cards]).toEqual([[mine], []]);
+  });
+
+  it("tell of the card that came of the captain's choice on one of theirs", async () => {
+    const { f, passed } = world();
+    await passed.take({ id: ID, text: WORDS });
+    await drained(f.session, 1);
+    const first = await show(f, "Which price?");
+    f.session.emitTurnEnd("Asked.");
+    f.session.resolveNextPrompt();
+    await tick();
+    expect(passed.request(ID)).toEqual({ state: "ended", tasks: [], cards: [first] });
+    f.supervisor.cardActions.act(first, "yes");
+    await tick();
+    expect(passed.request(ID)?.cards).toEqual([]);
+    const second = await show(f, "From when on?");
+    expect(second).not.toBe("");
+    expect(f.tasks.capture.savedOrigin(f.tasks.capture.taskForCard(second)?.id ?? "")).toMatchObject({ kind: "chose", cardId: first });
+    expect(passed.request(ID)?.cards).toEqual([second]);
   });
 });

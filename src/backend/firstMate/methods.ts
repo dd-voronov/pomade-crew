@@ -2,7 +2,7 @@
 
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
-import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type SendAnswer } from "../../firstMate/api.ts";
+import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, type ConversationAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type RequestAnswer, type SendAnswer, type SendDraftAnswer } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { pickIn } from "../../tasks/models.ts";
 import { closedToOthers } from "../closedToOthers.ts";
@@ -20,7 +20,7 @@ export type FirstMateMethodsOptions = {
   host: () => HostClient | undefined;
   list: () => ReturnType<HostClient["project"]["list"]>;
   read: () => Promise<FirstMateAnswer>;
-  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack">;
+  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "kept">;
   abouts: Abouts;
   documents: MateDocuments;
   choices: Pick<MateChoices, "read" | "set">;
@@ -45,6 +45,9 @@ function stopsWork({ stopWork = false }: Params): boolean {
   return typeof stopWork === "boolean" ? stopWork : invalid("stopWork is not true or false.");
 }
 
+/** As it was written: spaces and lines too. */
+const writtenIn = ({ text }: Params): string => (typeof text === "string" ? text : invalid("Give a text."));
+
 export function firstMateMethods({ host, list, read, mate, abouts, documents, choices, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
   let settling: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -56,6 +59,12 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
     }, settlesMs);
   };
 
+  /** The top-level group that the Owner names, when Pomade has it. */
+  const groupIn = async (params: Params): Promise<{ id: string; name: string } | undefined> => {
+    const groupId = neededText(params, "groupId");
+    const group = groupList(await list()).groups.find(({ id }) => id === groupId);
+    return group && { id: group.id, name: group.name };
+  };
   /** The one it is about, when Pomade has it. */
   const named = async (params: Params): Promise<{ kind: "groups" | "projects"; id: string } | undefined> => {
     const [groupId, projectId] = [textOf(params, "groupId"), textOf(params, "projectId")];
@@ -70,22 +79,43 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
     handlers: closedToOthers(
       {
         [FIRST_MATE_METHODS.read]: async () => asJson(await read()),
-        // As it was written: spaces and lines too.
         [FIRST_MATE_METHODS.send]: (raw) => {
-          const { text, files = [] } = paramsOf(raw);
+          const params = paramsOf(raw);
+          const { files = [] } = params;
           if (!Array.isArray(files)) return invalid("files is not a list.");
           if (files.length > 0) return Promise.resolve(asJson({ status: "refused", reason: "The First Mate cannot pass files on. Send the message with its files to the group itself." } satisfies SendAnswer));
-          return Promise.resolve(asJson(mate.send(typeof text === "string" ? text : invalid("Give a text."))));
+          return Promise.resolve(asJson(mate.send(writtenIn(params), textOf(params, "conversation"))));
         },
         [FIRST_MATE_METHODS.pick]: async (raw) => {
           const params = paramsOf(raw);
-          const [request, groupId] = [neededText(params, "request"), neededText(params, "groupId")];
-          const group = groupList(await list()).groups.find(({ id }) => id === groupId);
-          return asJson(group ? await mate.pick(request, { id: group.id, name: group.name }, stopsWork(params)) : ({ status: "missing" } satisfies PickAnswer));
+          const [request, group] = [neededText(params, "request"), await groupIn(params)];
+          return asJson(group ? await mate.pick(request, group, stopsWork(params)) : ({ status: "missing" } satisfies PickAnswer));
         },
         [FIRST_MATE_METHODS.callBack]: async (raw) => {
           const params = paramsOf(raw);
           return asJson((await mate.callBack(neededText(params, "request"), stopsWork(params))) satisfies CallBackAnswer);
+        },
+        [FIRST_MATE_METHODS.request]: (raw) => {
+          const request = mate.kept?.request(neededText(paramsOf(raw), "id"));
+          return Promise.resolve(asJson((request ? { status: "ok", request } : { status: "missing" }) satisfies RequestAnswer));
+        },
+        [FIRST_MATE_METHODS.conversation]: (raw) => {
+          const conversation = mate.kept?.conversation(neededText(paramsOf(raw), "id"));
+          return Promise.resolve(asJson((conversation ? { status: "ok", conversation } : { status: "missing" }) satisfies ConversationAnswer));
+        },
+        [FIRST_MATE_METHODS.find]: (raw) => Promise.resolve(asJson(mate.kept?.find(writtenIn(paramsOf(raw))) ?? { requests: [], conversations: [] })),
+        [FIRST_MATE_METHODS.draft]: (raw) => Promise.resolve(asJson(mate.draft(neededText(paramsOf(raw), "conversation")))),
+        [FIRST_MATE_METHODS.dropDraft]: (raw) => Promise.resolve(asJson(mate.dropDraft(neededText(paramsOf(raw), "conversation")))),
+        [FIRST_MATE_METHODS.sendDraft]: async (raw) => {
+          const params = paramsOf(raw);
+          const [conversation, draft, text] = [neededText(params, "conversation"), neededText(params, "draft"), writtenIn(params)];
+          const group = await groupIn(params);
+          return asJson((group ? mate.sendDraft(conversation, draft, text, group) : { status: "missing" }) satisfies SendDraftAnswer);
+        },
+        [FIRST_MATE_METHODS.switch]: async (raw) => {
+          const params = paramsOf(raw);
+          const { to } = params;
+          return asJson(await mate.switchTo(neededText(params, "id"), to === "request" || to === "conversation" ? to : invalid("to is neither request nor conversation."), stopsWork(params)));
         },
         [FIRST_MATE_METHODS.about]: async (raw) => {
           const what = await named(paramsOf(raw));
@@ -121,7 +151,7 @@ export function firstMateMethods({ host, list, read, mate, abouts, documents, ch
           return asJson(answer);
         },
         [FIRST_MATE_METHODS.looked]: (raw) => {
-          looked.note(neededText(paramsOf(raw), "groupId"));
+          looked.note(textOf(paramsOf(raw), "groupId"));
           changed();
           return Promise.resolve(null);
         },

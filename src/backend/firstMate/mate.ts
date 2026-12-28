@@ -7,10 +7,15 @@ import { FAILED_NEWS, HOLDS_NEWS, STARTED_NEWS } from "../engine/engines.ts";
 import { deliveryTo, type DeliveryOptions } from "./delivery.ts";
 import type { Answerer } from "./answer.ts";
 import { type Desk, deskOf, type DeskOptions } from "./desk.ts";
-import { type Leg, requestsIn } from "./record.ts";
+import type { Lines } from "./lines.ts";
+import { lookedUp, type Mention, mentionsIn, sameNumber } from "./mentions.ts";
+import { requestsIn } from "./record.ts";
 import type { Router } from "./router.ts";
+import { type Leg, sentText } from "./shapes.ts";
 
 const OFF = "The First Mate is switched off.";
+/** The most a leader is given to read beside one request. */
+const BESIDE_MAX = 8000;
 /** What says that something may go now that could not. */
 const GOES_ON: readonly string[] = [STARTED_NEWS, HOLDS_NEWS, FAILED_NEWS];
 
@@ -21,31 +26,44 @@ export type WorkspaceMateOptions = DeliveryOptions & {
   answerer: Answerer;
   groups: () => Promise<GroupList>;
   knows: DeskOptions["knows"];
+  waiting: DeskOptions["waiting"];
   changed: () => void;
   say: (words: string) => void;
 };
 
-export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "look" | "groupsAre" | "stop"> & {
+export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "look" | "groupsAre" | "stop"> & {
   isOn: boolean;
-  /** For `firstMate.read`; undefined while it is off. */
-  messages: { lines: Desk["lines"]; problem: () => string | undefined } | undefined;
+  /** What it keeps, for the screens; undefined while it is off. */
+  kept: (Lines & { problem: () => string | undefined }) | undefined;
   hindrance: () => string | undefined;
   /** For a group's engine as it starts; undefined when no request can come to it. */
   passedOf: (groupId: string) => EnginePassedRequests | undefined;
   /** The messages a group's leader is told came this way: those it has not taken up yet. */
   openIn: (groupId: string) => string[];
+  /** What those messages mention, and the conversations they were written in, for the leader to know; "" without any. */
+  besideIn: (groupId: string) => string;
   /** What an engine told (`EnginesOptions.news`). */
   heard: (groupId: string, channel: string) => void;
 };
 
-export function workspaceMate({ workspace, isOn, router, answerer, groups, knows, states, engineOf, changed, say }: WorkspaceMateOptions): WorkspaceMate {
+export function workspaceMate({ workspace, isOn, router, answerer, groups, knows, waiting, states, engineOf, changed, say }: WorkspaceMateOptions): WorkspaceMate {
   const record = requestsIn({ workspace, changed, say });
   const none = (): Promise<{ ok: false; why: string }> => Promise.resolve({ ok: false, why: OFF });
   const off: Router & Answerer = { sort: none, again: none, answer: none };
-  const desk = deskOf({ record, router: isOn ? router : off, answerer: isOn ? answerer : off, delivery: deliveryTo({ states, engineOf }), groups, knows, changed, say });
+  const desk = deskOf({ record, router: isOn ? router : off, answerer: isOn ? answerer : off, delivery: deliveryTo({ states, engineOf }), groups, knows, waiting, changed, say });
   const legsIn = (groupId: string): Leg[] => record.requests().flatMap(({ legs }) => legs.filter(({ group }) => group === groupId));
   const isCalledBack = ({ state }: Leg): boolean => state === "calling-back" || state === "called-back";
   const isOpen = ({ state }: Leg): boolean => state === "sending" || state === "there";
+
+  const beside = (askId: string): string => {
+    const request = record.requests().find(({ legs }) => legs.some((leg) => leg.askId === askId));
+    if (!request) return "";
+    const from: Mention[] = request.from ? [{ kind: "conversation", number: request.from.number }] : [];
+    const mentions = [...from, ...mentionsIn(sentText(request)).filter((each) => !sameNumber(each, "request", request) && !from.some((other) => sameNumber(each, "conversation", other)))];
+    return mentions.length === 0 ? "" : `Beside message ${askId}:\n${lookedUp(record, mentions, BESIDE_MAX, "First Mate")}`;
+  };
+  const openIn = (groupId: string): string[] => legsIn(groupId).filter(isOpen).map(({ askId }) => askId);
+  const isOff: { status: "refused"; reason: string } = { status: "refused", reason: OFF };
 
   const passed = (groupId: string): EnginePassedRequests => ({
     state(id) {
@@ -60,13 +78,18 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
   return {
     ...desk,
     isOn,
-    send: (text) => (isOn ? desk.send(text) : { status: "refused", reason: OFF }),
-    pick: (...given) => (isOn ? desk.pick(...given) : Promise.resolve({ status: "refused", reason: OFF })),
-    callBack: (...given) => (isOn ? desk.callBack(...given) : Promise.resolve({ status: "refused", reason: OFF })),
-    messages: isOn ? { lines: desk.lines, problem: record.problem } : undefined,
+    send: (...given) => (isOn ? desk.send(...given) : isOff),
+    pick: (...given) => (isOn ? desk.pick(...given) : Promise.resolve(isOff)),
+    callBack: (...given) => (isOn ? desk.callBack(...given) : Promise.resolve(isOff)),
+    switchTo: (...given) => (isOn ? desk.switchTo(...given) : Promise.resolve(isOff)),
+    draft: (...given) => (isOn ? desk.draft(...given) : isOff),
+    sendDraft: (...given) => (isOn ? desk.sendDraft(...given) : isOff),
+    dropDraft: (...given) => (isOn ? desk.dropDraft(...given) : isOff),
+    kept: isOn ? { ...desk.lines, problem: record.problem } : undefined,
     hindrance: () => (isOn ? desk.hindrance() : undefined),
     passedOf: (groupId) => (isOn || legsIn(groupId).some((leg) => isOpen(leg) || leg.state === "calling-back") ? passed(groupId) : undefined),
-    openIn: (groupId) => legsIn(groupId).filter(isOpen).map(({ askId }) => askId),
+    openIn,
+    besideIn: (groupId) => openIn(groupId).map(beside).filter((text) => text !== "").join("\n\n"),
     heard(groupId, channel) {
       if (GOES_ON.includes(channel)) desk.look();
       else desk.heard(groupId);

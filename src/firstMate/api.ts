@@ -1,6 +1,6 @@
 // What Crew's backend answers about the workspace's First Mate (the manifest's `api`): the one above the groups, which
-// takes what the Owner writes to the first mate of the right group, and shows how all groups stand. Types and names
-// only, so any side may read it. The first mate of one group is its leader here.
+// takes what the Owner writes to the Group Leader of the right group or talks it over with them, and shows how all groups
+// stand. Types and names only, so any side may read it. A Group Leader is the leader here.
 
 import type { ProjectIcon } from "pomade-kit/protocol";
 
@@ -9,8 +9,22 @@ import type { ModelPick } from "../tasks/models.ts";
 export const FIRST_MATE_METHODS = {
   /** No parameters → `FirstMateAnswer`. */
   read: "firstMate.read",
-  /** `SendRequest` → `SendAnswer`: the Owner's message, for whichever groups it is meant. */
+  /** `SendRequest` → `SendAnswer`: the Owner's message, for whichever groups it is meant, or in a conversation. */
   send: "firstMate.send",
+  /** `OneRequest` → `RequestAnswer`: a request whole. */
+  request: "firstMate.request",
+  /** `OneRequest` → `ConversationAnswer`: a conversation whole. */
+  conversation: "firstMate.conversation",
+  /** `FindRequest` → `FindAnswer`: requests and conversations by their number or by words in them. */
+  find: "firstMate.find",
+  /** `DraftRequest` → `DoneAnswer`: the First Mate is to write a request that follows from the conversation. */
+  draft: "firstMate.draft",
+  /** `SendDraftRequest` → `SendDraftAnswer`: the draft goes out as the Owner left it, once however often it is sent. */
+  sendDraft: "firstMate.sendDraft",
+  /** `DraftRequest` → `DoneAnswer`: the draft goes, sent nowhere. */
+  dropDraft: "firstMate.dropDraft",
+  /** `SwitchRequest` → `SwitchAnswer`: a request becomes a conversation, or a conversation a request; also the answer to which of the two a message is. */
+  switch: "firstMate.switch",
   /** `PickRequest` → `PickAnswer`: the Owner names the group, also in place of the one that has it. */
   pick: "firstMate.pick",
   /** `CallBackRequest` → `CallBackAnswer`: the Owner takes a request back, however far it has got. */
@@ -27,7 +41,7 @@ export const FIRST_MATE_METHODS = {
   settings: "firstMate.settings",
   /** `SetMateSettingsRequest` → `SetMateSettingsAnswer`: what is not named stays. */
   setSettings: "firstMate.setSettings",
-  /** `LookedRequest` → null: the Owner has the group's screen in front, so what finished there is seen. */
+  /** `LookedRequest` → null: the Owner has the group's screen in front, so what finished there is seen; without a group, the First Mate's own. */
   looked: "firstMate.looked",
 } as const;
 
@@ -48,12 +62,17 @@ export type FirstMateAnswer = {
   hindrance?: string;
   /** What of its own files could not be read, a sentence. */
   problem?: string;
-  /** The number on its line: the groups that need the Owner, and one for each request it asks about. */
+  /** The number on its line: the groups that need the Owner, and one for each question of its own. */
   number: number;
   /** In Pomade's order. */
   groups: GroupLine[];
-  /** Those that are open, and those of the last 24 hours; the newest last. */
-  messages: MessageLine[];
+  /** Messages that are neither a request nor a conversation yet, and a greeting with its reply until the next message. The newest first, as the two lists below. */
+  sorting: SortingLine[];
+  /** All that are open and the latest of the others; `find` has every one. */
+  requests: RequestLine[];
+  conversations: ConversationLine[];
+  /** When the Owner last had the First Mate's own screen in front. */
+  lookedAt: number;
 };
 
 /** `own`: the Owner's sentence in Crew's file. `group-document`: the first lines of the group's `GROUP.md`. */
@@ -79,49 +98,100 @@ export type GroupLine = {
   finished: { task: string; key: string; title: string; at: number }[];
 };
 
-export type MessageLine = {
+/** `number` is the one the Owner reads and writes: `R-12` for a request, `C-5` for a conversation. */
+export type Ref = { id: string; number: number };
+
+export type SortingLine = {
   id: string;
   at: number;
+  /** With `asks`, only the part that is unclear. */
   text: string;
-  /** `waits`: nobody could sort it yet; `why` says so. */
-  stage: "sorting" | "sorted" | "waits";
+  /** `waits`: nobody could sort it yet. `asks`: the Owner says by `switch` whether it is a request or a conversation. `replied`: a greeting. */
+  stage: "sorting" | "waits" | "asks" | "replied";
+  /** Why it waits, or what is unclear. */
   why?: string;
-  /** What it answered itself: this part went to no group. */
   reply?: string;
-  /** It still looks for that answer. */
-  answering?: true;
-  /** The documents it changed, as the Owner asked. */
-  changed?: MateDocument[];
-  requests: RequestLine[];
 };
 
-export type RequestLine = {
-  id: string;
-  /** The Owner's own, character for character. */
-  words: string;
+export type RequestLine = Ref & {
+  /** The id of the message it was in. */
+  message?: string;
   at: number;
-  /** `looking`: a group sent it back, and the next one is looked for. */
-  state: "looking" | "asks" | "sent" | "taken" | "called-back";
-  /** The id of the group it is with. */
-  to?: string;
+  /** Its first words. */
+  words: string;
+  /** `needs-you`: it asks for its group, or a card of one of its tasks waits. */
+  state: "on-its-way" | "in-work" | "needs-you" | "done" | "called-back";
+  /** The group it is with; `name` as it was when it went there. */
+  to?: { id: string; name: string };
   task?: { id: string; key: string };
   /** Why it has not reached the leader yet. */
   waits?: string;
-  /** With `asks`: the groups it is likely for, by id, and what is unclear. */
-  likely?: string[];
-  askedWhy?: string;
-  /** The groups that sent it back, the oldest first; `name` as it was then. */
-  tried: { to: string; name: string; at: number; said: string }[];
-  /** With `called-back`: the group is not done with it yet, or its sessions have to start first. `next`: the id of the group it goes to then. */
-  callingBack?: { next?: string };
-  /** What calling it back could not undo, a sentence each. */
-  left?: string[];
+  /** Which group is it for: those it is likely for, by id, and what is unclear. */
+  asks?: { likely: string[]; why: string };
+  /** The group is not done with it yet, or its sessions have to start first. `next`: the id of the group it goes to then. */
+  callingBack?: { next?: string; becomes?: "conversation" };
+  /** The conversation it was written in, and the one it was switched to. */
+  from?: Ref;
+  became?: Ref;
 };
+export type RequestWhole = Omit<RequestLine, "words"> & {
+  /** The Owner's own, character for character. */
+  words: string;
+  /** The groups it went to, the oldest first. `said`: why the group sent it back. `left`: what calling it back could not undo, a sentence each. */
+  way: { to: string; name: string; by: "first-mate" | "owner"; at: number; endedAt?: number; is: "with" | "sent-back" | "called-back"; said?: string; left?: string[] }[];
+  /** What the First Mate asked the Owner about it. `answer`: the group they chose, and their words if they wrote any. */
+  asked: { why: string; at: number; answer?: { at: number; to?: string; words?: string } }[];
+  /** `outcome`: how it ended, in the crew's words. */
+  tasks: { id: string; key: string; title: string; groupId: string; status: "open" | "active" | "done" | "dropped"; outcome?: string }[];
+};
+
+export type ConversationLine = Ref & {
+  /** The id of the message it began with. */
+  message?: string;
+  /** The First Mate's title; the first words until there is one. */
+  title: string;
+  /** Of the Owner's last message in it. */
+  at: number;
+  /** A reply is still looked for. */
+  answering?: true;
+  /** A draft waits to be sent. */
+  draft?: true;
+  /** Those that were written in it. */
+  requests: Ref[];
+};
+export type ConversationWhole = Omit<ConversationLine, "draft"> & {
+  /** The oldest first. `changed`: the documents it changed, as the Owner asked. */
+  messages: { id: string; at: number; text: string; reply?: string; changed?: MateDocument[] }[];
+  /** `text` is empty when the First Mate could not write one; `groupId` is absent when it is not sure of the group. */
+  draft?: { id: string; text: string; groupId?: string };
+  /** A draft the Owner asked for by `draft` is still being written. */
+  drafting?: true;
+};
+
+export type OneRequest = { id: string };
+export type RequestAnswer = { status: "ok"; request: RequestWhole } | { status: "missing" };
+export type ConversationAnswer = { status: "ok"; conversation: ConversationWhole } | { status: "missing" };
+/** Blank: the latest. */
+export type FindRequest = { text: string };
+export type FindAnswer = { requests: RequestLine[]; conversations: ConversationLine[] };
+
+export type DoneAnswer = { status: "done" } | { status: "refused"; reason: string };
+export type DraftRequest = { conversation: string };
+/** `draft`: the id of the draft the Owner had in front. */
+export type SendDraftRequest = { conversation: string; draft: string; text: string; groupId: string };
+/** `request`: its id. */
+export type SendDraftAnswer = { status: "done"; request: string } | /** Pomade has no such top-level group. */ { status: "missing" } | { status: "refused"; reason: string };
+
+export type SwitchTo = "request" | "conversation";
+/** `id`: of a request, of a conversation, or of a message in `sorting`. A request is called back first; `stopWork` is as in `CallBackRequest`. */
+export type SwitchRequest = { id: string; to: SwitchTo; stopWork?: boolean };
+/** `id`: of what it is now. `left` is as in `CallBackAnswer`, and so is `calling-back`: the conversation begins once the group is done with it. */
+export type SwitchAnswer = { status: "done"; id: string; left?: string[] } | { status: "calling-back" } | StopsWork | { status: "refused"; reason: string };
 
 export type AboutRequest = { groupId: string } | { projectId: string };
 export type SetAboutRequest = AboutRequest & { text: string };
 export type AboutAnswer = { status: "ok"; about: About | null } | /** Pomade has no such top-level group or project. */ { status: "missing" } | { status: "refused"; reason: string };
-export type LookedRequest = { groupId: string };
+export type LookedRequest = { groupId?: string };
 
 export type MateDocumentRequest = { name: MateDocument };
 /** `version` is that of the text the writer has read; null when there was no document. */
@@ -141,8 +211,8 @@ export type SetMateSettingsRequest = { model?: ModelPick | null; instructions?: 
 export type SetMateSettingsAnswer = { status: "ok"; settings: MateSettings } | { status: "refused"; reason: string };
 
 /** `files`: a message with files is refused, for no way leads them to a group's leader. */
-export type SendRequest = { text: string; files?: { id: string; name: string }[] };
-/** `message`: its id in `FirstMateAnswer`. */
+export type SendRequest = { text: string; /** The id of the one it is written in; it is not sorted then. */ conversation?: string; files?: { id: string; name: string }[] };
+/** `message`: its id in `sorting`, then in the lines of what it became; or among the conversation's messages. */
 export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
 /**
  * `request`: the id of a request, or of a whole message that nobody could sort yet. One that a group has is called back from it first.

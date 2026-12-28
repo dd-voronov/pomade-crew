@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Knowledge } from "./knows.ts";
 import { routerOf, type SortAsk } from "./router.ts";
 import type { AskModel, Run, RunEnd } from "./runs.ts";
+import { cut } from "./segments.ts";
 
 const KNOWS: Knowledge = {
   owner: "Nora bakes.",
@@ -27,7 +28,7 @@ function world(...ends: (object | RunEnd)[]) {
     return Promise.resolve("none" in end || "said" in end ? (end as RunEnd) : { form: end, said: "", costUsd: 0.01 });
   };
   const router = routerOf({ ask, models: () => Promise.resolve(PICKS) });
-  const sort = (more: Partial<SortAsk> = {}) => router.sort({ message: TEXT, knows: KNOWS, earlier: [], questions: [], ...more }, signal);
+  const sort = (more: Partial<SortAsk> = {}) => router.sort({ message: TEXT, knows: KNOWS, latest: [], questions: [], mentioned: "", ...more }, signal);
   return { runs, router, sort };
 }
 const request = (pieces: number[], groups: string[], why = "It is theirs.") => ({ pieces, groups, why });
@@ -72,7 +73,7 @@ describe("a message", () => {
 
   it("may be for the First Mate itself, in part", async () => {
     const { sort } = world({ requests: [request([1], ["g1"])], forMe: { pieces: [2, 3], reply: "QuizLab (g2) has it." } }, { requests: [request([1, 2, 3], ["g1"])], forMe: { pieces: [2], reply: "Noted." } });
-    expect(await sort()).toMatchObject({ sorted: { requests: [{ words: "The till is off by a cent." }], toMe: ["Add a sound to the quiz, because nobody looks at the clock."], reply: "QuizLab has it." } });
+    expect(await sort()).toMatchObject({ sorted: { requests: [{ words: "The till is off by a cent." }], reply: "QuizLab has it." } });
     // What a group hears anyway needs no word of the First Mate's.
     expect(await sort()).toMatchObject({ sorted: { requests: [{ words: TEXT }] } });
     expect((await world({ requests: [request([1, 2, 3], ["g1"])], forMe: { pieces: [2], reply: "Noted." } }).sort()) as object).not.toHaveProperty("sorted.reply");
@@ -82,15 +83,14 @@ describe("a message", () => {
     expect(runs).toHaveLength(1);
   });
 
-  it("leaves a question to the run that finds answers, with the documents the Owner wants changed", async () => {
+  it("begins a conversation with a question, with the documents the Owner wants changed", async () => {
     const mine = (more: object) => ({ requests: [request([1], ["g1"])], forMe: { pieces: [2, 3], ...more } });
     const { sort, runs } = world(mine({ question: true, reply: "I only pass on." }), mine({ question: false, changes: ["CAPTAIN.md", "notes.md"] }), mine({ question: false }), mine({ question: false, reply: "Noted." }));
     const asked = await sort();
-    expect(asked).toMatchObject({ sorted: { toMe: ["Add a sound to the quiz, because nobody looks at the clock."] } });
+    expect(asked).toMatchObject({ sorted: { requests: [{ words: "The till is off by a cent." }], talk: { words: "Add a sound to the quiz, because nobody looks at the clock.", changes: [] } } });
     expect(asked).not.toHaveProperty("sorted.reply");
-    expect(asked).not.toHaveProperty("sorted.changes");
     const changes = await sort();
-    expect(changes).toMatchObject({ sorted: { changes: ["CAPTAIN.md"] } });
+    expect(changes).toMatchObject({ sorted: { talk: { changes: ["CAPTAIN.md"] } } });
     expect(changes).not.toHaveProperty("sorted.reply");
     // Without a question it has to say something.
     expect(await sort()).toMatchObject({ sorted: { reply: "Noted." } });
@@ -107,6 +107,26 @@ describe("a message", () => {
     const { sort } = world({ requests: [request([2], ["g1"])], forMe: { pieces: [1], reply: "A heading." } });
     const end = await sort({ message: "Tomatoes: when do we plant them?" });
     expect(end).toEqual({ ok: true, sorted: { requests: [{ words: "Tomatoes: when do we plant them?", goes: { to: { id: "id-bakery", name: "Bakery" }, by: "first-mate" } }], answers: [], costUsd: 0.01 } });
+  });
+
+  it("asks which of the two a sentence is that the form makes a request and a talk of", async () => {
+    const both = { requests: [request([1, 2], ["g1"])], forMe: { pieces: [3], question: true } };
+    const end = await world(both).sort();
+    expect(end).toMatchObject({ sorted: { requests: [{ words: "The till is off by a cent." }], unsure: { words: "Add a sound to the quiz, because nobody looks at the clock.", why: "Should a group do this, or do we talk about it first?" } } });
+    expect(end).not.toHaveProperty("sorted.talk");
+    expect(await world({ requests: [request([1], ["g1"]), { ...request([2, 3], ["g2"]), open: true }] }).sort()).toMatchObject({ sorted: { requests: [{ words: "The till is off by a cent." }], unsure: { words: "Add a sound to the quiz, because nobody looks at the clock." } } });
+  });
+
+  it.each(["Maybe we should make the button blue, it is hard to see.", "The button is hard to see, what do you think?", "Может, сделаем кнопку синей, а то её не видно?", "Что ты думаешь, не сделать ли кнопку синей?", "Может быть, нам стоит сделать кнопку синей."])("always talks about what the Owner thinks aloud, whatever the form says: %s", async (idea) => {
+    const message = `Count the till. ${idea}`;
+    const pieces = cut(message).map((_, at) => at + 1);
+    expect(await world({ requests: [request(pieces, ["g1"])] }).sort({ message })).toEqual({ ok: true, sorted: { requests: [{ words: "Count the till.", goes: { to: { id: "id-bakery", name: "Bakery" }, by: "first-mate" } }], answers: [], talk: { words: idea, changes: [] }, costUsd: 0.01 } });
+  });
+
+  it("is sorted with the requests before it and with what it mentions", async () => {
+    const { sort, runs } = world({ requests: [request([1, 2, 3], ["g1"])] });
+    await sort({ latest: ['R-1 "Fix the till": Bakery'], mentioned: "> R-1, a request" });
+    expect(runs[0]?.text).toContain('<requests_before>\nR-1 "Fix the till": Bakery\n</requests_before>\n\n<mentioned>\n> R-1, a request\n</mentioned>');
   });
 
   it("answers an open question with the pieces the Owner answered in", async () => {
@@ -161,7 +181,7 @@ it("makes no run where there is no group", async () => {
 });
 
 describe("a request that was sent back", () => {
-  const again = (router: ReturnType<typeof world>["router"], groups = ["id-bakery"]) => router.again({ words: TEXT, knows: KNOWS, tried: groups.map((group) => ({ group, name: "Bakery", said: "We have no quiz." })) }, signal);
+  const again = (router: ReturnType<typeof world>["router"], groups = ["id-bakery"]) => router.again({ words: TEXT, knows: KNOWS, mentioned: "", tried: groups.map((group) => ({ group, name: "Bakery", said: "We have no quiz." })) }, signal);
   it("goes to another group, or the Owner is asked", async () => {
     const { router, runs } = world({ groups: ["g1"], why: "Theirs." }, { groups: ["g1", "g2"], why: "Either." }, { groups: ["g3"] }, { groups: ["g3"] });
     expect(await again(router)).toMatchObject({ ok: true, to: { id: "id-quiz", name: "QuizLab" } });

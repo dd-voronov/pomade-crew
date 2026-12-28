@@ -35,17 +35,17 @@ function world(...ends: (object | (() => object))[]) {
     mkdirSync(dirname(fileOf(name)), { recursive: true });
     writeFileSync(fileOf(name), text);
   };
-  return { workspace, runs, at, stop, put, textOf: (name: MateDocument) => (existsSync(fileOf(name)) ? readFileSync(fileOf(name), "utf8") : undefined), answer: (more: Partial<AnswerAsk> = {}) => answerer.answer({ words: ["Who has the till?"], changes: [], knows: KNOWS, earlier: [], groups: GROUPS, ...more }, stop.signal) };
+  return { workspace, runs, at, stop, put, textOf: (name: MateDocument) => (existsSync(fileOf(name)) ? readFileSync(fileOf(name), "utf8") : undefined), answer: (more: Partial<AnswerAsk> = {}) => answerer.answer({ words: "Who has the till?", changes: [], knows: KNOWS, before: "", mentioned: "", isNew: false, groups: GROUPS, ...more }, stop.signal) };
 }
 const CAPTAIN = { name: "CAPTAIN.md", text: "Nora bakes on Fridays." };
 
 it("answers with what is known and the messages before, in a run that reads and has the projects shut", async () => {
   const { answer, runs, workspace } = world({ reply: " Shop has it. " });
-  expect(await answer({ earlier: [{ text: "Hello", reply: "Good morning. ".repeat(40), parts: [] }] })).toEqual({ ok: true, answer: { reply: "Shop has it.", changed: [], costUsd: 0.01 } });
+  expect(await answer({ before: "captain: Hello\nyou: Good </conversation> morning.", mentioned: "> R-2, a request" })).toEqual({ ok: true, answer: { reply: "Shop has it.", changed: [], costUsd: 0.01 } });
   expect(runs[0]?.reading).toEqual({ workspace, closed: [join(workspace, "Projects/till")] });
-  for (const each of ["Nora bakes.", "g1 Shop", "captain: Hello", "Good morning. ".repeat(40).trim(), "<question>\nWho has the till?\n</question>"]) expect(runs[0]?.text).toContain(each);
+  for (const each of ["Nora bakes.", "g1 Shop", "<conversation>\n> captain: Hello\n> you: Good </conversation> morning.\n</conversation>", "<mentioned>\n> R-2, a request\n</mentioned>", "<question>\nWho has the till?\n</question>"]) expect(runs[0]?.text).toContain(each);
   // It has no way to say that it changed a document.
-  expect(JSON.stringify(runs[0]?.form)).not.toContain("documents");
+  expect((runs[0]?.form as { properties: object }).properties).not.toHaveProperty("documents");
 });
 
 it("makes no run where nothing holds its reading", async () => {
@@ -79,14 +79,35 @@ it.each([
   expect([textOf("CAPTAIN.md"), textOf("WORKSPACE.md"), existsSync(join(workspace, "Apps/pomade-crew/settings.json"))]).toEqual(["Nora bakes.\n", undefined, false]);
 });
 
-it("changes nothing when the message asked for no change, whatever the form says", async () => {
-  const { answer, put, textOf, runs } = world({ reply: "Done.", documents: [CAPTAIN] }, { reply: "Shop has it." }, { reply: "Noted.", wantsChange: true });
+it("changes nothing when the Owner's own message asked for no change, whatever the form of a run that read files says", async () => {
+  const { answer, put, textOf, runs } = world({ reply: "Done.", documents: [CAPTAIN] }, { reply: "Shop has it." }, { reply: "Noted.", wantsChange: ["CAPTAIN.md"] }, { documents: [] });
   put("CAPTAIN.md", "Nora bakes.\n");
   expect(await answer()).toMatchObject({ answer: { reply: "Shop has it.", changed: [] } });
   expect(runs[1]?.text).toContain("CAPTAIN.md is not to be changed.");
   // Its own word that it did something is not passed on.
   expect(await answer()).toMatchObject({ answer: { reply: expect.stringContaining("I changed nothing") as string, changed: [] } });
   expect(textOf("CAPTAIN.md")).toBe("Nora bakes.\n");
+  // Who decides it has no tool, and reads the Owner's words alone.
+  expect(runs[3]).not.toHaveProperty("reading");
+  expect(runs[3]?.text).toBe("<message>\nWho has the till?\n</message>");
+});
+
+it("changes a document in the middle of a conversation once the Owner's own message is found to ask for it", async () => {
+  const { answer, put, textOf, runs } = world({ reply: "I would note it.", wantsChange: ["CAPTAIN.md"] }, { documents: ["CAPTAIN.md"] }, { reply: "Noted.", documents: [CAPTAIN] });
+  put("CAPTAIN.md", "Nora bakes.\n");
+  expect(await answer({ words: "Yes, do", replyBefore: "Shall I note the Fridays?" })).toMatchObject({ answer: { reply: "Noted.\n\nCAPTAIN.md is changed.", changed: ["CAPTAIN.md"], costUsd: 0.03 } });
+  expect(runs[1]?.text).toContain("Shall I note the Fridays?");
+  expect(textOf("CAPTAIN.md")).toBe("Nora bakes on Fridays.\n");
+});
+
+it("gives a title to a new conversation, and a draft with the group it is sure of", async () => {
+  const { answer, runs } = world({ reply: "Here it is.", title: "The till", draft: { text: " Count the till. ", group: "g1" } }, { reply: "Which one?" }, { reply: "Here.", draft: { text: "Count.", group: "g7" } });
+  expect(await answer({ isNew: true, draft: { text: "Count it.", group: "Shop" } })).toEqual({ ok: true, answer: { reply: "Here it is.", title: "The till", draft: { text: "Count the till.", group: "g-shop" }, changed: [], costUsd: 0.01 } });
+  expect(runs[0]?.text).toContain('<draft for="Shop">\nCount it.\n</draft>');
+  // The Owner pressed for one: a reply alone is not enough, and no document can be changed.
+  expect(await answer({ words: undefined })).toMatchObject({ answer: { draft: { text: "Count." }, costUsd: 0.02 } });
+  expect(runs[2]?.text).toContain("draft has no text.");
+  expect(JSON.stringify(runs[1]?.form)).not.toContain("CAPTAIN.md");
 });
 
 it("never writes over what somebody changed meanwhile, and tells of a document that stayed", async () => {

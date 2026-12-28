@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 
 import { tempFolder } from "../tasks.fixture.ts";
-import { type Goes, messageLines, type Requests, requestsIn, sentText, stateOf } from "./record.ts";
+import { type Requests, requestsIn } from "./record.ts";
+import { type Goes, sentText, stageOf } from "./shapes.ts";
 
 const DAY = 24 * 60 * 60_000;
 const BAKERY = { id: "g-bakery", name: "Bakery" };
@@ -27,7 +28,7 @@ it("has a message on the disk before anything is done with it, and the same afte
   expect(again.messages()).toMatchObject([{ id, text: "  The till is off. ", stage: "sorting" }]);
   sortedTo(again, id, to(BAKERY), { asks: { likely: ["g-quiz"], why: "Which?" } });
   expect(open().requests()).toEqual(again.requests());
-  expect(open().requests().map(stateOf)).toEqual(["sent", "asks"]);
+  expect(open().requests().map(stageOf)).toEqual(["sent", "asks"]);
   // No git takes it in, whatever stands beside it.
   expect(readFileSync(join(workspace, "Apps/pomade-crew/engine/.first-mate/.gitignore"), "utf8")).toBe("*\n");
   expect(existsSync(`${file}.tmp`)).toBe(false);
@@ -41,11 +42,11 @@ it("takes one answer for a message: a second one changes nothing", () => {
   sortedTo(record, id, to(QUIZ));
   record.waits(id, "Too late.");
   expect(record.requests()).toEqual([before]);
-  expect(record.messages()).toMatchObject([{ stage: "sorted" }]);
+  expect(record.messages()).toEqual([]);
 });
 
 it("keeps the whole way of a request, its cost and the Owner's reply", () => {
-  const { open, at } = world();
+  const { open, at, file } = world();
   const record = open();
   const { id } = record.add("Fix the timer");
   sortedTo(record, id, to(BAKERY));
@@ -54,57 +55,84 @@ it("keeps the whole way of a request, its cost and the Owner's reply", () => {
   record.leg(first, { state: "there" });
   at.now += 5;
   record.leg(first, { state: "back", reason: "We have no timer." });
-  expect(stateOf(request())).toBe("looking");
+  expect(stageOf(request())).toBe("looking");
   record.goesOn(request().id, { asks: { likely: ["g-quiz"], why: "Which timer?" } }, { costUsd: 0.02 });
-  expect(stateOf(request())).toBe("asks");
+  expect(stageOf(request())).toBe("asks");
   const answer = record.add("The quiz's, of course");
   record.sorted(answer.id, { requests: [], answers: [{ request: request().id, to: QUIZ, added: "The quiz's, of course" }], costUsd: 0.01 });
-  expect(request()).not.toHaveProperty("ask");
+  expect(request().asked).toMatchObject([{ why: "Which timer?", over: { to: "QuizLab", words: "The quiz's, of course" } }]);
   expect(sentText(request())).toBe("Part 0\n\nThe quiz's, of course");
   const second = request().legs[1]!.askId;
   expect(second).not.toBe(first);
-  record.leg(second, { state: "taken", tasks: [{ id: "t-1", key: "QUIZ-1", title: "Old", began: false }, { id: "t-2", key: "QUIZ-2", title: "Timer", began: true }] });
+  record.leg(second, { state: "taken", tasks: [{ id: "t-1", key: "QUIZ-1", title: "Old", began: false, status: "done" }, { id: "t-2", key: "QUIZ-2", title: "Timer", began: true, status: "active" }] });
   record.leg("unknown", { state: "back" });
   expect(open().request(request().id)?.legs).toMatchObject([{ group: "g-bakery", state: "back", reason: "We have no timer.", endedAt: 10 * DAY + 5 }, { group: "g-quiz", by: "owner", state: "taken" }]);
-  expect(record.messages()[0]?.costUsd).toBe(0.03);
-  expect(messageLines(record, at.now, () => undefined)[0]?.requests).toMatchObject([{ state: "taken", to: "g-quiz", task: { id: "t-2", key: "QUIZ-2" }, tried: [{ to: "g-bakery", name: "Bakery", said: "We have no timer." }] }]);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ costUsd: 0.04 });
 });
 
-it("shows what is open, what waits and why, and the last day", () => {
-  const { open, at } = world();
-  const record = open();
-  const old = record.add("Old and done");
-  const stuck = record.add("Old and on its way");
-  sortedTo(record, old.id, to(BAKERY));
-  record.leg(record.requests()[0]!.legs[0]!.askId, { state: "taken" });
-  sortedTo(record, stuck.id, to(QUIZ));
-  at.now += DAY + 1;
-  const fresh = record.add("Hello");
-  record.waits(fresh.id, "Claude is signed out.");
-  expect(messageLines(record, at.now, () => "Its engine starts.")).toEqual([
-    { id: stuck.id, at: 10 * DAY, text: "Old and on its way", stage: "sorted", requests: [{ id: record.requests()[1]!.id, words: "Part 0", at: 10 * DAY, state: "sent", to: "g-quiz", waits: "Its engine starts.", tried: [] }] },
-    { id: fresh.id, at: at.now, text: "Hello", stage: "waits", why: "Claude is signed out.", requests: [] },
-  ]);
+it("gives a message in parts to requests, a conversation and the Owner, in one write", () => {
+  const record = world().open();
+  const { id } = record.add("Fix it. Why blue? And red?");
+  record.sorted(id, { requests: [{ words: "Fix it.", goes: to(BAKERY) }], answers: [], talk: { words: "Why blue?", changes: [] }, unsure: { words: "And red?", why: "Now?" }, costUsd: 0 });
+  expect(record.requests()).toMatchObject([{ number: 1, message: id, words: "Fix it." }]);
+  expect(record.conversations()).toMatchObject([{ number: 1, message: id, talks: [{ text: "Why blue?" }] }]);
+  expect(record.messages()).toMatchObject([{ id, stage: "asks", text: "And red?", why: "Now?" }]);
+  // Nobody sorts it again: the Owner says what it is.
+  record.sorted(id, { requests: [{ words: "And red?", goes: to(BAKERY) }], answers: [], costUsd: 0 });
+  record.waits(id, "Signed out.");
+  expect(record.messages()).toMatchObject([{ stage: "asks" }]);
+  expect(record.decides(id, "conversation")).toMatchObject({ number: 2 });
+  expect([record.messages().length, record.requests().length, record.conversations().length]).toEqual([0, 1, 2]);
 });
 
-it("forgets what is settled after 30 days, and beyond 500 messages, and nothing that is open", () => {
+it("makes one conversation of a request, however often it is told to", () => {
+  const record = world().open();
+  sortedTo(record, record.add("Blue?").id, { asks: { likely: [], why: "Which?" } });
+  const id = record.requests()[0]?.id ?? "";
+  const first = record.becomesConversation(id);
+  expect(first).toMatchObject({ number: 1 });
+  expect(record.becomesConversation(id)).toEqual(first);
+  expect(record.conversations()).toHaveLength(1);
+});
+
+it("keeps a greeting with its reply until the next message", () => {
+  const record = world().open();
+  record.sorted(record.add("Thanks!").id, { requests: [], answers: [], reply: "Gladly.", costUsd: 0 });
+  expect(record.messages()).toMatchObject([{ text: "Thanks!", stage: "replied", reply: "Gladly." }]);
+  record.add("Fix it");
+  expect(record.messages()).toMatchObject([{ text: "Fix it" }]);
+});
+
+it("forgets what is over after 30 days, and beyond 500 of each kind, nothing that is open, and gives no number twice", () => {
   const { open, at } = world();
   const record = open();
-  const asked = record.add("Open");
-  sortedTo(record, asked.id, { asks: { likely: [], why: "Which?" } });
-  const done = record.add("Done");
-  sortedTo(record, done.id, to(BAKERY));
-  record.calledBack(record.requests()[1]!.legs[0]!.askId, ["SHOP-1 is on main."]);
+  sortedTo(record, record.add("Open").id, { asks: { likely: [], why: "Which?" } });
+  sortedTo(record, record.add("Late").id, to(BAKERY));
+  sortedTo(record, record.add("Done").id, to(BAKERY));
+  const [, late, done] = record.requests().map(({ legs }) => legs[0]?.askId ?? "");
+  record.calledBack(done!, ["SHOP-1 is on main."]);
+  const talk = (words: string): string => {
+    const { id } = record.decides(record.add(words).id, "conversation");
+    return id;
+  };
+  const answer = (id: string, more: object = {}): void => record.answered(id, record.conversation(id)!.talks[0]!.id, { reply: "Yes.", changed: [], costUsd: 0, ...more });
+  talk("Waits for its reply");
+  answer(talk("Holds a draft"), { draft: { text: "Bake." } });
+  answer(talk("Over"));
   at.now += 30 * DAY + 1;
-  record.add("New");
-  expect(record.messages().map(({ text }) => text)).toEqual(["Open", "New"]);
-  expect(record.requests().map(({ message }) => message)).toEqual([asked.id]);
-  for (let count = 0; count < 505; count += 1) record.sorted(record.add(`Thanks ${count}`).id, { requests: [], answers: [], toMe: ["Thanks"], reply: "Gladly.", costUsd: 0 });
-  expect(record.messages()).toHaveLength(500);
-  expect(record.messages().slice(0, 3).map(({ text }) => text)).toEqual(["Open", "New", "Thanks 7"]);
-});
+  // It took its group a month.
+  record.leg(late!, { state: "taken", turn: "ended", tasks: [] });
+  sortedTo(record, record.add("New").id, to(BAKERY));
+  expect(record.requests().map(({ number }) => number)).toEqual([1, 2, 4]);
+  expect(record.conversations().map(({ talks }) => talks[0]?.text)).toEqual(["Waits for its reply", "Holds a draft"]);
+  for (let count = 0; count < 505; count += 1) record.closes(record.add(`No ${count}`).id);
+  expect(record.requests()).toHaveLength(500);
+  expect(record.requests().slice(0, 3).map(({ number }) => number)).toEqual([1, 4, 12]);
+  const again = open();
+  expect(again.decides(again.add("One more").id, {}).number).toBe(510);
+}, 30_000);
 
-it.each(["{", '{"format":2,"messages":[],"requests":[]}', '{"format":1,"messages":[{"id":1}],"requests":[]}', '{"format":1,"messages":[],"requests":[{"id":"r","message":"m","words":"w","legs":[{}]}]}'])("puts a damaged file aside and says so: %s", (text) => {
+it.each(["{", '{"format":2,"messages":[],"requests":[]}', '{"format":1,"messages":[{"id":1}],"requests":[],"conversations":[],"numbers":{"requests":0,"conversations":0},"costUsd":0}', '{"format":1,"messages":[],"requests":[{"id":"r","number":1,"words":"w","legs":[{}],"asked":[]}],"conversations":[],"numbers":{"requests":1,"conversations":0},"costUsd":0}'])("puts a damaged file aside and says so: %s", (text) => {
   const { open, file, said } = world();
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);

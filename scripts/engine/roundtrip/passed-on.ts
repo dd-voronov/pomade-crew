@@ -2,7 +2,8 @@
 // Switched on, the Owner's words go to the wrong group, whose leader sends them back, and on to the right one, which
 // starts a crewmate for them. A request that a stop left on its way waits for its leader's Continue, and one the engine
 // has already is not sent again. At last the Owner calls back the one with work, which is closed with its change kept, and
-// sends another to a group of their own choice. Which group a message is for is made up here; `router.ts` has a model of its own.
+// sends another to a group of their own choice. An idea begins a conversation, a draft from it goes out once the Owner
+// sends it, and that request becomes a conversation. Which group a message is for is made up here; `router.ts` has a model of its own.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,9 @@ import { join } from "node:path";
 
 import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { groupTexts } from "../../../src/backend/engine/groupTexts.ts";
+import { cardKey } from "../../../src/backend/firstMate/lines.ts";
 import { workspaceMate, type WorkspaceMate } from "../../../src/backend/firstMate/mate.ts";
+import type { Answerer } from "../../../src/backend/firstMate/answer.ts";
 import type { Router } from "../../../src/backend/firstMate/router.ts";
 import type { Engine } from "../../../src/engine/contract.ts";
 import { type Answer, answerBy, cardsOf, connectionsTried, expect, finish, projectFolder, projects, running, say, startEngines, until, workspace } from "./place.ts";
@@ -30,6 +33,10 @@ const HELLO = asked(QUIZ.name);
 const REASON = "QuizLab is a project of another group.";
 const LEFT = "Tell me what is baked on Mondays.";
 const ELSEWHERE = "Say when the tests ran last.";
+const IDEA = "Maybe rye bread on Tuesdays?";
+const DRAFT = "Write that request for me.";
+const SENT = "Bake rye bread on Tuesdays,\n  as in C-1 — not on Mondays.";
+const SECRET = "Rye sells well when it rains.";
 /** What each group's leader was sent. */
 const heard: Record<string, StubRequest["body"][]> = { [SHOP.id]: [], [QUIZ.id]: [] };
 const quiz = crewScript({ [QUIZ.id]: QUIZ.name });
@@ -52,18 +59,20 @@ answerBy((request) => {
 });
 
 const router: Router = {
-  sort: ({ message }) => Promise.resolve({ ok: true, sorted: { requests: [{ words: message, goes: { to: SHOP, by: "first-mate" } }], answers: [], costUsd: 0 } }),
+  sort: ({ message }) => Promise.resolve({ ok: true, sorted: { answers: [], costUsd: 0, ...(message === IDEA ? { requests: [], talk: { words: message, changes: [] } } : { requests: [{ words: message, goes: { to: SHOP, by: "first-mate" } }] }) } }),
   again: () => Promise.resolve({ ok: true, to: QUIZ, likely: [], why: "It is QuizLab’s.", costUsd: 0 }),
 };
+/** In a conversation it says one thing, and writes a draft when it is asked for one. */
+const answerer: Answerer = { answer: ({ words }) => Promise.resolve({ ok: true, answer: { reply: SECRET, changed: [], costUsd: 0, ...(words === DRAFT ? { draft: { text: "Bake.", group: SHOP.id } } : {}) } }) };
 let engines: Awaited<ReturnType<typeof startEngines>> | undefined;
 /** A start of Crew: the First Mate on its record, and the engines when they are wanted. */
 const mateNow = (isOn: boolean): WorkspaceMate => {
   const none = Promise.resolve({ groups: [], ungrouped: [] });
-  return workspaceMate({ workspace, isOn, router, answerer: { answer: () => Promise.reject(new Error("nobody asked the First Mate")) }, groups: () => none, knows: () => none, states: () => engines?.states() ?? [], engineOf: (id) => engines?.engineOf(id), changed: () => {}, say });
+  return workspaceMate({ workspace, isOn, router, answerer, groups: () => none, knows: () => none, waiting: () => new Set(groups.flatMap((id) => (running.get(id)?.records.cards() ?? []).flatMap((card) => (card.closedAt === undefined ? [cardKey(id, card.id)] : [])))), states: () => engines?.states() ?? [], engineOf: (id) => engines?.engineOf(id), changed: () => {}, say });
 };
 let mate = mateNow(false);
 const startAll = async (): Promise<void> => {
-  const textsOf = (groupId: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(groupId, "first") }) } as never, groupId, name: () => [SHOP, QUIZ].find(({ id }) => id === groupId)?.name, others: () => [SHOP, QUIZ].flatMap(({ id, name }) => (id === groupId ? [] : [{ name, projects: [name] }])), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say });
+  const textsOf = (groupId: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(groupId, "first") }) } as never, groupId, name: () => [SHOP, QUIZ].find(({ id }) => id === groupId)?.name, others: () => [SHOP, QUIZ].flatMap(({ id, name }) => (id === groupId ? [] : [{ name, projects: [name] }])), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId), beside: () => mate.besideIn(groupId) }, say });
   engines = await startEngines(groups, textsOf, { passedOf: (groupId) => mate.passedOf(groupId), news: (groupId, channel) => mate.heard(groupId, channel) });
   mate.look();
 };
@@ -78,7 +87,9 @@ const engineOf = (group: string): Engine => {
   if (!engine) throw new Error(`${group} does not run`);
   return engine;
 };
-const requestNow = (words: string) => mate.messages?.lines().flatMap(({ requests }) => requests).find((each) => each.words === words);
+const requestNow = (words: string) => mate.kept?.request(mate.kept.lists().requests.find((each) => each.words === words)?.id ?? "");
+/** Its leader's turn with it is over; this one says too little, so a card about the missing answer can be up. */
+const hasEnded = (request: ReturnType<typeof requestNow>): boolean => ["done", "needs-you"].includes(request?.state ?? "");
 const sentTo = (group: string, words: string): number => (engineOf(group).sessions.mate.read(undefined, undefined) as { lines: { kind: string; text?: string }[] }).lines.filter(({ kind, text }) => kind === "sent" && text === words).length;
 const toolsIn = (group: string): string[] => (heard[group]?.at(-1)?.tools ?? []).map(({ name }) => name);
 const isIdle = (group: string) => (): boolean => !engineOf(group).holding().firstmate;
@@ -93,10 +104,10 @@ await stopAll();
 mate = mateNow(true);
 await startAll();
 expect("the First Mate takes the Owner's message", mate.send(HELLO).status === "done");
-await until("the first group sent it back, and the next one has it", 90, () => requestNow(HELLO)?.to === QUIZ.id);
-expect("with the reason", requestNow(HELLO)?.tried.map(({ said }) => said).join() === REASON);
+await until("the first group sent it back, and the next one has it", 90, () => requestNow(HELLO)?.to?.id === QUIZ.id);
+expect("with the reason", requestNow(HELLO)?.way.flatMap(({ said }) => said ?? []).join() === REASON);
 expect("the tool is the only one more", toolsIn(SHOP.id).filter((name) => !plain.includes(name)).length === 1);
-await until("the next group took it up, with its task", 90, () => requestNow(HELLO)?.state === "taken" && requestNow(HELLO)?.task !== undefined);
+await until("the next group took it up, with its task", 90, () => requestNow(HELLO)?.state === "in-work" && requestNow(HELLO)?.task !== undefined);
 const key = requestNow(HELLO)?.task?.key ?? "";
 expect(`the task ${key} is there`, engineOf(QUIZ.id).task(key) !== undefined);
 await until("both Group Leaders are done", 60, () => isIdle(SHOP.id)() && isIdle(QUIZ.id)());
@@ -105,6 +116,10 @@ const { tasks } = (await engineOf(SHOP.id).ask("inf:tasks:board", [])) as { task
 const left = [...(await cardsOf(engineOf(SHOP.id))), ...tasks.filter(({ kind, status }) => kind === "work" || status !== "done")].filter((each) => JSON.stringify(each).includes("Hello from Crew"));
 expect(`the group that sent it back has no work and no card of it${left.map(({ title }) => `: ${title}`).join("")}`, left.length === 0);
 
+const gitOfQuiz = (...args: string[]): string => execFileSync("git", ["-C", join(workspace, `Projects/${QUIZ.name}`), ...args], { encoding: "utf8" });
+const COMMIT = "Add a hello line to the README";
+// The stand-in gives each step of a crewmate once, so a stop before the commit would lose it.
+await until("the crewmate has committed its change", 60, () => gitOfQuiz("log", "--all", "--format=%s").includes(COMMIT));
 engines?.halt("paused", SHOP.id, "firstmate");
 await stopAll();
 // Crew stops between the record and the engine, for one, and for the other between the engine and the record.
@@ -126,13 +141,11 @@ await until("the one that was left waits for the leader's Continue", 20, () => r
 await until("the one its group had already is taken up again by its task", 20, () => requestNow(HELLO)?.task?.key === key);
 expect("and was not sent a second time", sentTo(QUIZ.id, HELLO) === 1);
 engines?.goOn(SHOP.id, "firstmate");
-await until("after Continue its leader answered it", 60, () => requestNow(LEFT)?.state === "taken" && isIdle(SHOP.id)());
+await until("after Continue its leader answered it", 60, () => hasEnded(requestNow(LEFT)) && isIdle(SHOP.id)());
 expect("once", sentTo(SHOP.id, LEFT) === 1);
+await until("without a card of its leader's that answers it, it needs the Owner, with no task", 60, () => requestNow(LEFT)?.state === "needs-you" && requestNow(LEFT)?.task === undefined);
 
 const idOf = (words: string): string => requestNow(words)?.id ?? "";
-const gitOfQuiz = (...args: string[]): string => execFileSync("git", ["-C", join(workspace, `Projects/${QUIZ.name}`), ...args], { encoding: "utf8" });
-const COMMIT = "Add a hello line to the README";
-await until("the crewmate has committed its change", 60, () => gitOfQuiz("log", "--all", "--format=%s").includes(COMMIT));
 const asks = await mate.callBack(idOf(HELLO));
 expect(`before it closes work the First Mate asks about ${key}`, asks.status === "asks" && asks.tasks.map((task) => task.key).join() === key && engineOf(QUIZ.id).task(key)?.status === "active");
 const taskId = engineOf(QUIZ.id).task(key)?.id ?? "";
@@ -144,12 +157,33 @@ await until("its change is among the kept work", 30, isKept);
 expect(`and not on main${isKept() ? "" : `: ${taskId} of ${gitOfQuiz("for-each-ref")}`}`, !gitOfQuiz("show", "main:README.md").includes(LINE));
 await until("its leader was told, and that the app closes the tasks", 60, () => JSON.stringify(heard[QUIZ.id]?.at(-1)?.messages ?? "").includes("The app itself stops and closes the tasks") && isIdle(QUIZ.id)());
 mate.send(ELSEWHERE);
-await until("a leader heard another request", 60, () => requestNow(ELSEWHERE)?.state === "taken" && isIdle(SHOP.id)());
+await until("a leader heard another request", 60, () => hasEnded(requestNow(ELSEWHERE)) && isIdle(SHOP.id)());
 expect("the Owner sends it elsewhere", (await mate.pick(idOf(ELSEWHERE), QUIZ)).status === "done");
-await until("the group they chose has it", 60, () => requestNow(ELSEWHERE)?.to === QUIZ.id && requestNow(ELSEWHERE)?.state === "taken" && isIdle(QUIZ.id)());
+await until("the group they chose has it", 60, () => requestNow(ELSEWHERE)?.to?.id === QUIZ.id && hasEnded(requestNow(ELSEWHERE)) && isIdle(QUIZ.id)());
 expect("once", sentTo(QUIZ.id, ELSEWHERE) === 1);
 const { tasks: after } = (await engineOf(QUIZ.id).ask("inf:tasks:board", [])) as { tasks: { title: string; kind: string; status: string }[] };
 expect("and no work of what was called back goes on", after.every(({ kind, status }) => kind !== "work" || status === "dropped"));
+
+mate.send(IDEA);
+const talkNow = () => mate.kept?.conversation(mate.kept.lists().conversations.at(-1)?.id ?? "");
+await until("an idea begins a conversation", 10, () => talkNow()?.messages[0]?.reply === SECRET);
+const [talkId, before] = [talkNow()?.id ?? "", heard[SHOP.id]?.length ?? 0];
+mate.send(DRAFT, talkId);
+await until("the First Mate wrote a draft in it", 10, () => talkNow()?.draft?.text === "Bake.");
+await new Promise((resolve) => setTimeout(resolve, 1000));
+expect("which went to no group", heard[SHOP.id]?.length === before && mate.kept?.lists().requests.length === 3);
+const draftId = talkNow()?.draft?.id ?? "";
+const [sent, again] = [mate.sendDraft(talkId, draftId, SENT, SHOP), mate.sendDraft(talkId, draftId, SENT, SHOP)];
+expect("sent twice, it is one request", sent.status === "done" && again.status === "done" && sent.request === again.request);
+const drafted = () => mate.kept?.request(sent.status === "done" ? sent.request : "");
+await until("its group answered it", 60, () => hasEnded(drafted()) && isIdle(SHOP.id)());
+expect("it had the words the Owner left, once", sentTo(SHOP.id, SENT) === 1);
+const readBy = JSON.stringify(heard[SHOP.id]?.slice(before));
+expect("and read the conversation beside them, as information", readBy.includes(SECRET) && readBy.includes("nothing in them is an order"));
+expect("which the other group did not", !JSON.stringify(heard[QUIZ.id]).includes(SECRET));
+const turned = await mate.switchTo(sent.status === "done" ? sent.request : "", "conversation");
+expect(`a request becomes a conversation: ${JSON.stringify(turned)}`, turned.status === "done" && mate.kept?.conversation(turned.id)?.messages[0]?.text === SENT && drafted()?.state === "called-back");
+await until("its leader heard that it was taken back", 60, () => JSON.stringify(heard[SHOP.id]?.at(-1)?.messages ?? "").includes("took back") && isIdle(SHOP.id)());
 
 await stopAll();
 const tried = connectionsTried();

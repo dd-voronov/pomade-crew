@@ -24,6 +24,7 @@ import { closedToOthers } from "../closedToOthers.ts";
 import { answererOf } from "../firstMate/answer.ts";
 import { mateDocuments } from "../firstMate/documents.ts";
 import { aboutsOf, knowledgeOf, openWorkOf, workspaceFacts } from "../firstMate/knows.ts";
+import { waitingOn } from "../firstMate/lines.ts";
 import { lookedIn } from "../firstMate/looked.ts";
 import { firstMateMethods } from "../firstMate/methods.ts";
 import { workspaceMate } from "../firstMate/mate.ts";
@@ -158,7 +159,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     const engine = engines.engineOf(groupId)?.engine;
     if (engine) mates.fresh(groupId, engine.sessions, at);
   }, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, name: () => groupsNow.find(({ id }) => id === groupId)?.name, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say })), passedOf: (groupId) => mate.passedOf(groupId), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, name: () => groupsNow.find(({ id }) => id === groupId)?.name, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId), beside: () => mate.besideIn(groupId) }, say })), passedOf: (groupId) => mate.passedOf(groupId), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
     working.heard(group, now);
     reports.look();
   }, started: (groupId, engine) => mates.started(groupId, engine.sessions), news: (groupId, channel, payload) => {
@@ -185,12 +186,13 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     answerer: answererOf({ ...mateRuns, documents: mateTexts, readingOf: (groups) => readingOf(workspace, groups) }),
     groups: listed,
     knows: async (groups) => knowledgeOf(groups, abouts, await openWorkOf(engines.running(), screens.cards()), facts(groups.groups)),
+    waiting: () => waitingOn(screens.cards()),
     states: engines.states,
     engineOf: engines.engineOf,
     changed: () => firstMate.changed(),
     say,
   });
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, ...(mate.messages ? { messages: mate.messages } : {}), say }), mate, abouts, documents: mateTexts, choices: settings, looked, say });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, kept: mate.kept, say }), mate, abouts, documents: mateTexts, choices: settings, looked, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));

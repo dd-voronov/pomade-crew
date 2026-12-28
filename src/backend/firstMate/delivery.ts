@@ -3,7 +3,8 @@
 import type { EngineState } from "../../engine/api.ts";
 import type { Engine, EngineCalledBackTask, EngineRequest } from "../../engine/contract.ts";
 import { GROUP_LEADER } from "../engine/cardShapes.ts";
-import type { GroupName } from "./record.ts";
+import type { EngineTaskWhole } from "../engine/taskShapes.ts";
+import type { GroupName } from "./shapes.ts";
 
 /**
  * `askId` names the message in that engine for good: handed over again under the same one, it is not a second message.
@@ -17,6 +18,8 @@ export type Delivery = {
   handOver: (message: Handover) => Promise<HandedOver>;
   /** What became of a message that is there; `gone`: the Owner cancelled it in the group. Undefined while its engine does not run. */
   became: (askId: string, groupId: string) => EngineRequest | "gone" | undefined;
+  /** How a closed task ended, in the crew's words, "" without any; undefined while its engine does not run. */
+  outcomeOf: (taskId: string, groupId: string) => Promise<string | undefined>;
   /** What calling a message back makes of each task it is about; undefined while its engine does not run. */
   tasksOf: (askId: string, groupId: string) => EngineCalledBackTask[] | undefined;
   /**
@@ -28,7 +31,7 @@ export type Delivery = {
 
 export type DeliveryOptions = {
   states: () => readonly EngineState[];
-  engineOf: (groupId: string) => { engine: { sessions: { mate: Pick<Engine["sessions"]["mate"], "take" | "request" | "present" | "callBack" | "calledBack" | "stopWork"> } } } | undefined;
+  engineOf: (groupId: string) => { engine: Pick<Engine, "ask"> & { sessions: { mate: Pick<Engine["sessions"]["mate"], "take" | "request" | "present" | "callBack" | "calledBack" | "stopWork"> } } } | undefined;
 };
 
 export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
@@ -46,13 +49,17 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
         return { waits: state?.status === "failed" ? `The sessions of ${group.name} did not start: ${state.reason}` : `The sessions of ${group.name} are starting.` };
       }
       if (mate.request(askId)) return "there";
-      if (isLeft && isHeld(group.id)) return { waits: `The first mate of ${group.name} waits for your Continue.` };
+      if (isLeft && isHeld(group.id)) return { waits: `The Group Leader of ${group.name} waits for your Continue.` };
       await mate.take({ id: askId, text });
       return "there";
     },
     became(askId, groupId) {
       const mate = mateOf(groupId);
       return mate && (mate.request(askId) ?? "gone");
+    },
+    async outcomeOf(taskId, groupId) {
+      const engine = engineOf(groupId)?.engine;
+      return engine && (((await engine.ask("inf:tasks:detail", [taskId])) as Pick<EngineTaskWhole, "outcomeSummary"> | null)?.outcomeSummary ?? "");
     },
     tasksOf: (askId, groupId) => mateOf(groupId)?.calledBack(askId),
     async callBack(askId, groupId, stopWork) {

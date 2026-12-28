@@ -1,26 +1,29 @@
-// Finds the group a message of the Owner's is for. A model fills in a form, once for each message: which numbered
-// pieces of it make a request, and which groups that request may be for. It has no tools, keeps no conversation and
-// writes no word that reaches a group. Everything that follows from the form is code: one group named, the request goes
-// there; none or several, the Owner is asked.
+// Tells what a new message of the Owner's is: requests for groups, or a conversation with the First Mate. A model fills
+// in a form, once for each message: which numbered pieces of it make a request, and which groups that request may be for.
+// It has no tools, keeps no conversation and writes no word that reaches a group. Everything that follows from the form is
+// code: one group named, the request goes there; none or several, the Owner is asked. What the form makes both a request
+// and a talk of goes nowhere: the Owner is asked which of the two it is.
 
 import { MATE_DOCUMENTS } from "../../firstMate/api.ts";
 import { type Knowledge, shortened } from "./knows.ts";
-import type { GroupName, SortedMessage } from "./record.ts";
 import { againText, RULES, RULES_AGAIN, sortText } from "./routerTexts.ts";
 import { type AskModel, type Checked, filled, form, isObject, list, listIn, type Models, type Routed, type Run, text, textsIn, wordIn } from "./runs.ts";
 import { cut, piecesOf as cutPieces, wordsOf } from "./segments.ts";
+import type { GroupName, SortedMessage } from "./shapes.ts";
 
 const REPLY_MAX = 200;
 const WHY_MAX = 200;
 const GAVE_UP = "I could not tell which group this is for.";
+const WHICH = "Should a group do this, or do we talk about it first?";
+/** Words that always open a conversation, whatever the model makes of them: with them the Owner thinks aloud. */
+const THINKS_ALOUD = /\b(what do you think|what would you say|maybe (we|i) (should|could)|perhaps (we|i) (should|could))\b|(?<!\p{L})(что (ты |вы )?(об этом |насч[её]т этого )?думае(шь|те)|как (ты |вы )?думае(шь|те)|(может|может быть),? (нам|мне|стоит|лучше|сделаем|сделать))(?!\p{L})/iu;
 
-/** A message before this one, and where its parts went. */
-export type Earlier = { text: string; reply?: string; parts: { words: string; to?: string; state: string }[] };
 /** A request the Owner was asked about. `likely`: the ids of groups. */
 export type Question = { id: string; words: string; likely: readonly string[]; why: string };
-export type SortAsk = { message: string; knows: Knowledge; earlier: readonly Earlier[]; questions: readonly Question[] };
-/** A request that groups sent back. */
-export type AgainAsk = { words: string; knows: Knowledge; tried: readonly { group: string; name: string; said: string }[] };
+/** `latest`: the requests before this message, a line each. `mentioned`: what stands behind the numbers in it, "" without any. */
+export type SortAsk = { message: string; knows: Knowledge; latest: readonly string[]; questions: readonly Question[]; mentioned: string };
+/** One request that is for a group. `tried`: those that sent it back, or that the Owner took it from. */
+export type AgainAsk = { words: string; knows: Knowledge; mentioned: string; tried: readonly { group: string; name: string; said: string }[] };
 
 export type AgainAnswer = { to?: GroupName; likely: string[]; why: string; costUsd: number };
 
@@ -43,11 +46,11 @@ function sortForm(pieces: number, groups: readonly string[], questions: readonly
     {
       // Asked for whenever there are questions, or the model leaves an answer among the requests.
       ...(questions.length > 0 ? { answers: list(form({ question: { type: "string", enum: questions }, group, pieces: numbers }), { description: "The open questions this message answers, or none" }) } : {}),
-      requests: list(form({ pieces: numbers, why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the message"), groups: list(group, { description: "One when it is certain. When it is not, every group whose project could be meant. Empty when it could be any group" }) })),
+      requests: list(form({ pieces: numbers, open: { type: "boolean", description: "True only when you can't tell whether the captain wants it done or only thinks aloud. False for all other requests, also when the group is unclear" }, why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the message"), groups: list(group, { description: "One when it is certain. When it is not, every group whose project could be meant. Empty when it could be any group" }) })),
       forMe: form(
         {
           pieces: numbers,
-          question: { type: "boolean", description: "True when it wants an answer, or one of your documents changed. False for a greeting or thanks" },
+          question: { type: "boolean", description: "True for a question, an idea, a thought, or when one of your documents is to be changed. False for a greeting or thanks" },
           changes: list({ type: "string", enum: MATE_DOCUMENTS }, { description: "The documents the captain asks you to change, or none" }),
           reply: text("Only when question is false: at most 200 characters, in the language of the message"),
         },
@@ -72,6 +75,7 @@ export function checkSorted(given: unknown, { message, knows: { groups }, questi
   const pieces = whole.map(({ text }) => text);
   const groupOf = (handle: string): GroupName | undefined => groups.find((_, at) => handleOf("g", at) === handle);
   const used = new Set<number>();
+  const sentenceText = (piece: number): string => whole.filter(({ sentence }) => sentence === whole[piece - 1]?.sentence).map(({ text }) => text).join("");
   const problems: string[] = [];
   const piecesOf = (value: unknown, what: string): number[] => {
     const numbers = numbersIn(value);
@@ -86,31 +90,47 @@ export function checkSorted(given: unknown, { message, knows: { groups }, questi
     return group ? [{ id: group.id, name: group.name }] : [];
   };
 
-  const parts = listIn(given, "requests").map(({ pieces: numbers, groups: handles, why }) => ({ numbers: piecesOf(numbers, "A request"), groups: [...new Set(textsIn(handles))].flatMap(known), why: shortened(named(wordIn(why), groups), WHY_MAX) }));
+  const asked = listIn(given, "requests").map(({ pieces: numbers, open, groups: handles, why }) => ({ isOpen: open === true, numbers: piecesOf(numbers, "A request"), groups: [...new Set(textsIn(handles))].flatMap(known), why: shortened(named(wordIn(why), groups), WHY_MAX) }));
+  /** The pieces that answer a question: they are on their way with its request. */
+  const answering = new Set<number>();
   const answers = listIn(given, "answers").flatMap(({ question, group, pieces: numbers }) => {
-    const asked = questions.find((_, at) => handleOf("q", at) === question);
-    if (!asked) problems.push(`There is no open question ${wordIn(question)}.`);
+    const open = questions.find((_, at) => handleOf("q", at) === question);
+    if (!open) problems.push(`There is no open question ${wordIn(question)}.`);
     const [to] = known(wordIn(group));
     const added = piecesOf(numbers, "An answer");
-    return asked && to ? [{ request: asked.id, to, added: wordsOf(pieces, added) }] : [];
+    for (const each of added) answering.add(each);
+    return open && to ? [{ request: open.id, to, added: wordsOf(pieces, added) }] : [];
   });
   if (new Set(answers.map(({ request }) => request)).size < answers.length) problems.push("A question has two answers.");
   const forMe = isObject(given) && isObject(given.forMe) ? given.forMe : undefined;
-  const taken = new Set(used);
   const sentenceOf = (piece: number): number | undefined => whole[piece - 1]?.sentence;
-  const mine = (forMe ? piecesOf(forMe.pieces, "forMe") : []).filter((each) => {
-    // What a group or the captain hears of anyway needs no word on it.
-    if (taken.has(each)) return false;
-    // No sentence is divided between a group and the First Mate: "Tomatoes: when do we plant them?" is of no use without its beginning.
+  /** All pieces of the sentences these are in, but those that answer a question. */
+  const wholeSentences = (numbers: readonly number[]): number[] => {
+    const sentences = new Set(numbers.map(sentenceOf));
+    return pieces.flatMap((_, at) => (sentences.has(sentenceOf(at + 1)) && !answering.has(at + 1) ? [at + 1] : []));
+  };
+  const changes = MATE_DOCUMENTS.filter((name) => textsIn(forMe?.changes).includes(name));
+  const isTalk = forMe?.question === true || changes.length > 0;
+  const forMate = forMe ? piecesOf(forMe.pieces, "forMe").filter((each) => !answering.has(each)) : [];
+  const aloud = wholeSentences(pieces.flatMap((_, at) => (THINKS_ALOUD.test(sentenceText(at + 1)) ? [at + 1] : [])));
+  const inRequests = new Set(asked.flatMap(({ numbers }) => numbers).filter((each) => !aloud.includes(each)));
+  // A sentence that is both a request and a talk is the Owner's to decide: work that goes off unasked is the worse mistake.
+  const both = isTalk ? wholeSentences(forMate).filter((each) => !aloud.includes(each) && wholeSentences([each]).some((other) => inRequests.has(other))) : [];
+  const unsure = new Set([...both, ...wholeSentences(asked.flatMap(({ isOpen, numbers }) => (isOpen ? numbers : [])))].filter((each) => !aloud.includes(each)));
+  const parts = asked.flatMap((part) => {
+    const numbers = part.numbers.filter((each) => !aloud.includes(each) && !unsure.has(each));
+    return numbers.length > 0 || part.numbers.length === 0 ? [{ ...part, numbers }] : [];
+  });
+  const talk = [...new Set([...aloud, ...(isTalk ? forMate : [])])].filter((each) => !unsure.has(each));
+  // A greeting that a group hears anyway needs no word on it, and no sentence is divided between a group and the First Mate.
+  const greeting = (isTalk ? [] : forMate).filter((each) => {
+    if (aloud.includes(each) || unsure.has(each) || inRequests.has(each)) return false;
     const same = parts.filter(({ numbers }) => numbers.some((piece) => sentenceOf(piece) === sentenceOf(each)));
     for (const { numbers } of same) numbers.push(each);
     return same.length === 0;
   });
   const reply = named(wordIn(forMe?.reply), groups);
-  const changes = MATE_DOCUMENTS.filter((name) => textsIn(forMe?.changes).includes(name));
-  // It is answered by a run that may look into the workspace (`answer.ts`).
-  const isQuestion = forMe?.question === true || changes.length > 0;
-  if (mine.length > 0 && !isQuestion && reply === "") problems.push("forMe has no reply.");
+  if (greeting.length > 0 && reply === "") problems.push("forMe has no reply.");
   const left = pieces.flatMap((_, at) => (used.has(at + 1) ? [] : [at + 1]));
   if (left.length > 0) problems.push(`Nothing has the ${left.length === 1 ? "piece" : "pieces"} ${left.join(", ")}. Each piece belongs somewhere.`);
   if (problems.length > 0) return { refused: [...new Set(problems)].join(" ") };
@@ -128,7 +148,9 @@ export function checkSorted(given: unknown, { message, knows: { groups }, questi
     value: {
       requests: requests.sort((a, b) => a.first - b.first).map(({ request }) => request),
       answers,
-      ...(mine.length > 0 ? { toMe: [wordsOf(pieces, mine)], ...(isQuestion ? {} : { reply: shortened(reply, REPLY_MAX) }), ...(changes.length > 0 ? { changes } : {}) } : {}),
+      ...(talk.length > 0 ? { talk: { words: wordsOf(pieces, talk), changes } } : {}),
+      ...(unsure.size > 0 ? { unsure: { words: wordsOf(pieces, [...unsure]), why: WHICH } } : {}),
+      ...(greeting.length > 0 ? { reply: shortened(reply, REPLY_MAX) } : {}),
     },
   };
 }
@@ -145,11 +167,11 @@ export function routerOf(runs: { ask: AskModel; models: Models }): Router {
       if (!end.ok) return end;
       return { ok: true, sorted: end.value ? { ...end.value, costUsd: end.costUsd } : toOwner(GAVE_UP, end.costUsd) };
     },
-    async again({ words, knows, tried }, signal) {
+    async again({ words, knows, mentioned, tried }, signal) {
       const left = { ...knows, groups: knows.groups.filter(({ id }) => tried.every(({ group }) => group !== id)) };
-      if (left.groups.length === 0) return { ok: true, likely: [], why: "No other group is left that could take it.", costUsd: 0 };
+      if (left.groups.length === 0) return { ok: true, likely: [], why: tried.length === 0 ? "There is no group yet that could take it." : "No other group is left that could take it.", costUsd: 0 };
       const handles = left.groups.map((_, at) => handleOf("g", at));
-      const run: Run = { rules: RULES_AGAIN, text: againText({ words, knows: left, tried }), form: form({ why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the request"), groups: list({ type: "string", enum: handles }) }), signal };
+      const run: Run = { rules: RULES_AGAIN, text: againText({ words, knows: left, mentioned, tried }), form: form({ why: text("What decides the group, or what is unclear. One short sentence to the captain as \"you\", in the language of the request"), groups: list({ type: "string", enum: handles }) }), signal };
       const end = await filled(runs, run, (given) => {
         const handles = [...new Set(textsIn(isObject(given) ? given.groups : undefined))];
         const groups = handles.flatMap((handle) => left.groups.filter((_, at) => handleOf("g", at) === handle));

@@ -7,8 +7,8 @@ import type { EngineRequest } from "../../engine/contract.ts";
 import { STARTED_NEWS } from "../engine/engines.ts";
 import { tempFolder } from "../tasks.fixture.ts";
 import { workspaceMate } from "./mate.ts";
-import type { GroupName } from "./record.ts";
 import type { Router } from "./router.ts";
+import type { GroupName } from "./shapes.ts";
 
 const [SHOP, QUIZ, MONEY] = [{ id: "g-shop", name: "Shop" }, { id: "g-quiz", name: "QuizLab" }, { id: "g-money", name: "Money" }] as const;
 const all = [SHOP, QUIZ, MONEY];
@@ -37,12 +37,13 @@ function world() {
       answerer: { answer: () => Promise.reject(new Error("nobody asked it")) },
       groups: () => Promise.resolve({ groups: [], ungrouped: [] }),
       knows: () => Promise.resolve({ groups: [], ungrouped: [] }),
+      waiting: () => new Set(),
       states: () => all.map(({ id: groupId, name }) => (at.isUp ? { groupId, name, status: "running", waiting: [] } : { groupId, name, status: "starting" }) as unknown as EngineState),
       engineOf: (groupId) => {
         const asks = had.get(groupId);
         if (!at.isUp || !asks) return undefined;
-        const request = (id: string): EngineRequest | undefined => (asks.has(id) ? { state: "heard", tasks: [] } : undefined);
-        return { engine: { sessions: { mate: { take: ({ id, text }) => Promise.resolve(void asks.set(id, text)), request, present: () => "s", callBack: (id) => (asks.delete(id), at.isStuck ? new Promise(() => {}) : Promise.resolve("cancelled" as const)), calledBack: () => [], stopWork: () => Promise.resolve() } } } };
+        const request = (id: string): EngineRequest | undefined => (asks.has(id) ? { state: "waiting", cards: [], tasks: [] } : undefined);
+        return { engine: { ask: () => Promise.resolve(null), sessions: { mate: { take: ({ id, text }) => Promise.resolve(void asks.set(id, text)), request, present: () => "s", callBack: (id) => (asks.delete(id), at.isStuck ? new Promise(() => {}) : Promise.resolve("cancelled" as const)), calledBack: () => [], stopWork: () => Promise.resolve() } } } };
       },
       changed: () => {},
       say: () => {},
@@ -54,13 +55,13 @@ function world() {
   return { workspace, at, had, start, idIn };
 }
 type Mate = ReturnType<ReturnType<typeof world>["start"]>;
-const lineOf = (mate: Mate) => mate.messages?.lines()[0]?.requests[0];
+const lineOf = (mate: Mate) => mate.kept?.request(mate.kept.lists().requests[0]?.id ?? "");
 
 it("takes a request from group to group with the reasons, and asks the Owner after two", async () => {
   const { at, had, start, idIn } = world();
   const mate = start();
   mate.send("Fix the price");
-  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "sent", to: SHOP.id }));
+  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "on-its-way", to: SHOP }));
   const first = idIn(SHOP);
   await vi.waitFor(() => expect(mate.passedOf(SHOP.id)?.state(first)).toBe("open"));
   expect(mate.openIn(SHOP.id)).toEqual([first]);
@@ -70,10 +71,10 @@ it("takes a request from group to group with the reasons, and asks the Owner aft
   mate.passedOf(SHOP.id)?.sendBack(first, "We sell nothing.");
   expect(mate.passedOf(SHOP.id)?.state(first)).toBe("back");
   expect(mate.openIn(SHOP.id)).toEqual([]);
-  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "sent", to: QUIZ.id, tried: [{ name: "Shop", said: "We sell nothing." }] }));
+  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "on-its-way", to: QUIZ, way: [{ name: "Shop", said: "We sell nothing." }, {}] }));
   await vi.waitFor(() => expect(had.get(QUIZ.id)?.size).toBe(1));
   mate.passedOf(QUIZ.id)?.sendBack(idIn(QUIZ), "Not a quiz.");
-  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "asks", askedWhy: "Shop and QuizLab sent it back." }));
+  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "needs-you", asks: { why: "Shop and QuizLab sent it back." } }));
   expect(at.tried).toEqual([["Shop: We sell nothing."]]);
   void mate.pick(lineOf(mate)?.id ?? "", MONEY);
   await vi.waitFor(() => expect([...(had.get(MONEY.id)?.values() ?? [])]).toEqual(["Fix the price"]));
@@ -86,7 +87,7 @@ it("asks the Owner when it is not sure of the next group", async () => {
   mate.send("Fix the price");
   await vi.waitFor(() => expect(idIn(SHOP)).not.toBe(""));
   mate.passedOf(SHOP.id)?.sendBack(idIn(SHOP), "We sell nothing.");
-  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "asks", askedWhy: "It could be any." }));
+  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "needs-you", asks: { why: "It could be any." } }));
 });
 
 it("sends what waited for an engine once it has started", async () => {
@@ -94,7 +95,7 @@ it("sends what waited for an engine once it has started", async () => {
   at.isUp = false;
   const mate = start();
   mate.send("Fix the price");
-  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "sent", waits: "The sessions of Shop are starting." }));
+  await vi.waitFor(() => expect(lineOf(mate)).toMatchObject({ state: "on-its-way", waits: "The sessions of Shop are starting." }));
   at.isUp = true;
   mate.heard(SHOP.id, STARTED_NEWS);
   await vi.waitFor(() => expect(had.get(SHOP.id)?.size).toBe(1));
@@ -105,11 +106,13 @@ it("switched off takes nothing, asks no model, tells no group of it and writes n
   const { workspace, at, start } = world();
   const mate = start(false);
   expect(mate.send("Fix the price")).toEqual({ status: "refused", reason: "The First Mate is switched off." });
+  const off = { status: "refused", reason: "The First Mate is switched off." };
+  expect([mate.draft("c"), mate.dropDraft("c"), mate.sendDraft("c", "d", "Fix it", SHOP), await mate.switchTo("c", "request")]).toEqual([off, off, off, off]);
   mate.look();
   mate.groupsAre(all);
   mate.heard(SHOP.id, STARTED_NEWS);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect([mate.messages, mate.hindrance(), mate.passedOf(SHOP.id), mate.openIn(SHOP.id), at.runs]).toEqual([undefined, undefined, undefined, [], 0]);
+  expect([mate.kept, mate.hindrance(), mate.passedOf(SHOP.id), mate.openIn(SHOP.id), mate.besideIn(SHOP.id), at.runs]).toEqual([undefined, undefined, undefined, [], "", 0]);
   expect(existsSync(join(workspace, "Apps"))).toBe(false);
   expect(readdirSync(workspace)).toEqual([]);
 });

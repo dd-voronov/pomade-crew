@@ -7,7 +7,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { APP_ID } from "../../app.ts";
 import type { EngineCrewFacts } from "../../engine/contract.ts";
 import type { EngineState } from "../../engine/api.ts";
-import type { AboutAnswer, FirstMateAnswer, MateDocumentAnswer, MateSettings, MessageLine, RequestLine } from "../../firstMate/api.ts";
+import type { AboutAnswer, FirstMateAnswer, MateDocumentAnswer, MateSettings, RequestLine } from "../../firstMate/api.ts";
 import { testPomade } from "../cards.fixture.ts";
 import { AT, FEE, fakeEngine, type FakeEngine, MERGE, PLAN, SHIPPING } from "../engine/engineCards.fixture.ts";
 import { groupCards } from "../engine/groupCards.ts";
@@ -15,6 +15,7 @@ import { groupDocuments } from "../groupDocuments.ts";
 import { tempFolder } from "../tasks.fixture.ts";
 import { mateDocuments } from "./documents.ts";
 import { aboutsOf } from "./knows.ts";
+import type { Lists } from "./lines.ts";
 import { lookedIn } from "./looked.ts";
 import { firstMateMethods } from "./methods.ts";
 import { overviewOf } from "./overview.ts";
@@ -24,7 +25,7 @@ const HOUR = 60 * 60_000;
 const fact = (id: string, more: Partial<EngineCrewFacts> = {}): [string, EngineCrewFacts] => [id, { id, key: id.toUpperCase(), title: `Title of ${id}`, status: "active", createdAt: AT, startedAt: AT, cost: { ownUsd: 0, totalUsd: 0, limitUsd: null }, ...more }];
 const row = (id: string, more: Partial<typeof SHIPPING> = {}): typeof SHIPPING => ({ ...SHIPPING, id, key: id.toUpperCase(), title: `Title of ${id}`, ...more });
 
-async function world(engines: FakeEngine[], { failed = [] as string[], messages }: { failed?: string[]; messages?: MessageLine[] } = {}) {
+async function world(engines: FakeEngine[], { failed = [] as string[], lists }: { failed?: string[]; lists?: Lists } = {}) {
   const [workspace, state] = [tempFolder(), tempFolder()];
   const { host } = await testPomade();
   const published = vi.spyOn(host.events, "publish").mockResolvedValue(undefined as never);
@@ -44,8 +45,8 @@ async function world(engines: FakeEngine[], { failed = [] as string[], messages 
   const kept = new Map<string, unknown>();
   const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), say: () => {} });
   const list = () => Promise.resolve(tree);
-  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, ...(messages ? { messages: { lines: () => messages, problem: () => undefined } } : {}), say: () => {}, now: () => at.now });
-  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })) };
+  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, kept: lists && { lists: () => lists, problem: () => undefined }, say: () => {}, now: () => at.now });
+  const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: undefined };
   const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
@@ -57,7 +58,7 @@ it("shows each group with its cards, the oldest first, and counts the groups tha
   shop.open = [MERGE, { ...FEE, createdAt: AT - HOUR }, { ...PLAN, createdAt: AT + HOUR }] as typeof shop.open;
   const { read, at } = await world([shop, fakeEngine("g-quiz", "QuizLab")], { failed: ["g-money"] });
   const answer = await read();
-  expect(answer).toMatchObject({ on: false, number: 1, messages: [] });
+  expect(answer).toMatchObject({ on: false, number: 1, sorting: [], requests: [], conversations: [], lookedAt: AT });
   expect(answer.groups.map(({ id, engine, reason, leader }) => [id, engine, reason, leader])).toEqual([["g-shop", "running", undefined, true], ["g-quiz", "running", undefined, true], ["g-money", "failed", "No room.", false]]);
   expect(answer.groups[0]).toMatchObject({ name: "Shop", icon: { kind: "emoji" }, about: null, projects: [{ id: "p-shop", name: "Shop", icon: null, about: null }], working: [], finished: [] });
   expect(answer.groups[0]?.cards).toEqual([
@@ -70,10 +71,10 @@ it("shows each group with its cards, the oldest first, and counts the groups tha
   expect(await read()).toMatchObject({ hindrance: "signed out", number: 1 });
 });
 
-it("counts each request the Owner is asked about, once messages are taken", async () => {
-  const asks: RequestLine = { id: "r", words: "w", at: 1, state: "asks", tried: [] };
-  const { read } = await world([fakeEngine()], { messages: [{ id: "m", at: 1, text: "w", stage: "sorted", requests: [asks, { ...asks, id: "r2" }, { ...asks, id: "r3", state: "sent" }] }] });
-  expect(await read()).toMatchObject({ on: true, number: 2, messages: [{ id: "m" }] });
+it("counts each question to the Owner once, and not a card of a request again beside its group", async () => {
+  const asks: RequestLine = { id: "r", number: 3, words: "w", at: 1, state: "needs-you", asks: { likely: [], why: "Which?" } };
+  const { read } = await world([fakeEngine()], { lists: { sorting: [{ id: "m", at: 1, text: "w", stage: "asks" }, { id: "n", at: 1, text: "w", stage: "sorting" }], requests: [asks, { id: "r3", number: 2, words: "w", at: 1, state: "needs-you" }], conversations: [] } });
+  expect(await read()).toMatchObject({ on: true, number: 2, requests: [{ id: "r" }, { id: "r3" }] });
 });
 
 it("lists what goes on: a lead for its whole crew, nothing that only helps, nobody who waits for the Owner or a leader", async () => {
@@ -124,6 +125,11 @@ it("has what finished since the last look, or since the first start, also after 
   expect(await finished()).toEqual(["second"]);
   expect(lookedIn(state, () => {}).at("g-shop")).toBe(AT + 1);
   expect(lookedIn(state, () => {}).at("g-other")).toBe(AT);
+  // Without a group it is the First Mate's own screen.
+  at.now = AT + 7;
+  await ask("firstMate.looked");
+  expect((await read()).lookedAt).toBe(AT + 7);
+  expect(await finished()).toEqual(["second"]);
 });
 
 it("reads ten groups in one pass: one request for each, and none for a task", async () => {
@@ -166,7 +172,9 @@ it("tells a burst of changes once", async () => {
 it("takes a message as it was written, and the group the Owner names, from Crew alone", async () => {
   const { ask, mate } = await world([fakeEngine()]);
   expect(await ask("firstMate.send", { text: " One\n\n  two " })).toEqual({ status: "done", message: "m-1" });
-  expect(mate.send).toHaveBeenCalledWith(" One\n\n  two ");
+  expect(mate.send).toHaveBeenCalledWith(" One\n\n  two ", undefined);
+  await ask("firstMate.send", { text: "Two", conversation: "c" });
+  expect(mate.send).toHaveBeenLastCalledWith("Two", "c");
   expect(await ask("firstMate.send", { text: " " })).toEqual({ status: "refused", reason: "Write something first." });
   await expect(ask("firstMate.send", {})).rejects.toThrow("Give a text.");
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-shop" })).toEqual({ status: "done" });
@@ -180,7 +188,22 @@ it("takes a message as it was written, and the group the Owner names, from Crew 
   await expect(ask("firstMate.callBack", { request: "r", stopWork: "yes" })).rejects.toThrow("stopWork is not true or false");
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-gone" })).toEqual({ status: "missing" });
   await expect(ask("firstMate.send", { text: "One" }, "pomade-notes")).rejects.toThrow();
-  expect(mate.send).toHaveBeenCalledTimes(2);
+  expect(mate.send).toHaveBeenCalledTimes(3);
+});
+
+it("passes on what the Owner does with conversations and drafts, and says when there is no such thing", async () => {
+  const { ask, mate } = await world([fakeEngine()]);
+  expect(await ask("firstMate.switch", { id: "r", to: "conversation", stopWork: true })).toEqual({ status: "done", id: "c-1" });
+  expect(mate.switchTo).toHaveBeenCalledWith("r", "conversation", true);
+  await expect(ask("firstMate.switch", { id: "r", to: "card" })).rejects.toThrow("to is neither request nor conversation");
+  expect(await ask("firstMate.draft", { conversation: "c" })).toEqual({ status: "done" });
+  expect(await ask("firstMate.dropDraft", { conversation: "c" })).toEqual({ status: "done" });
+  const sent = { conversation: "c", draft: "d", text: " Fix\n it ", groupId: "g-shop" };
+  expect(await ask("firstMate.sendDraft", sent)).toEqual({ status: "done", request: "r-1" });
+  expect(mate.sendDraft).toHaveBeenCalledWith("c", "d", " Fix\n it ", { id: "g-shop", name: "Shop" });
+  expect(await ask("firstMate.sendDraft", { ...sent, groupId: "g-gone" })).toEqual({ status: "missing" });
+  expect([await ask("firstMate.request", { id: "r" }), await ask("firstMate.conversation", { id: "c" }), await ask("firstMate.find", { text: "" })]).toEqual([{ status: "missing" }, { status: "missing" }, { requests: [], conversations: [] }]);
+  for (const method of ["request", "conversation", "find", "draft", "sendDraft", "dropDraft", "switch"]) await expect(ask(`firstMate.${method}`, sent, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
 });
 
 it("refuses files in words, and the message with them", async () => {

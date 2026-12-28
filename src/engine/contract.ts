@@ -634,6 +634,11 @@ export type EngineRequest = {
   state: "waiting" | "heard" | "ended" | "failed";
   /** The work it is about, in the order it came to it. */
   tasks: { id: string; key: string; title: string; status: EngineTask["status"]; /** The message began it. */ began: boolean }[];
+  /**
+   * The ids of the open cards the Owner sees for it: those the Group Leader put up for this message or after the Owner's choice on one of
+   * them, those of the work it is about, and Crew's own notice that it has no answer.
+   */
+  cards: string[];
 };
 
 /**

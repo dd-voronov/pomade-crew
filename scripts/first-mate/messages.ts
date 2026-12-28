@@ -3,22 +3,24 @@
 // once a prompt is final: looking at them while changing it would make the measure worthless.
 
 import type { Knowledge } from "../../src/backend/firstMate/knows.ts";
-import type { Earlier } from "../../src/backend/firstMate/router.ts";
 import type { MateDocument } from "../../src/firstMate/api.ts";
 
-export type Kind = "clear" | "unclear" | "several" | "looks-wrong" | "about-a-group" | "no-group" | "no-request" | "follow-up";
+export type Kind = "clear" | "unclear" | "several" | "looks-wrong" | "about-a-group" | "no-group" | "no-request" | "follow-up" | "idea";
 /**
  * Where the part of the message that holds `of` belongs: `to` a group; `ask` when only the Owner can say, with those it is
- * likely for, and `says` what the question to them has to name; `me` when no group is to have it, as a question or as a
- * wish to have `changes` made.
+ * likely for, and `says` what the question to them has to name; `me` when no group is to have it: "talk" begins a conversation, also as a
+ * wish to have `changes` made, "greeting" does not.
  */
-export type Part = { of: string } & ({ to: string } | { ask: readonly string[]; says?: string } | { me: true | "question"; changes?: readonly MateDocument[] });
+export type Part = { of: string } & ({ to: string } | { ask: readonly string[]; says?: string } | { me: "greeting" | "talk"; changes?: readonly MateDocument[] });
 export type Sample = {
   id: string;
   kind: Kind;
   text: string;
   parts: readonly Part[];
-  earlier?: readonly Earlier[];
+  /** The requests before it, a line each. */
+  latest?: readonly string[];
+  /** What stands behind the numbers in it. */
+  mentioned?: string;
   /** `id` is what an answer names. */
   questions?: readonly { id: string; words: string; likely: readonly string[]; why: string }[];
   /** The question that is answered, and the group it names. */
@@ -95,7 +97,12 @@ export const WORKSPACE: Knowledge = {
   ungrouped: ["Workspace", "Boat"],
 };
 
-const SENT: Earlier = { text: "The names in the question bank are sorted wrongly", parts: [{ words: "The names in the question bank are sorted wrongly", to: "QuizLab", state: "taken" }] };
+const SENT = 'R-7 "The names in the question bank are sorted wrongly": QuizLab';
+const R3 = `> R-3, a request of 2026-05-02: the group has it.
+> It went to Writing, which sent it back: The shop is the bakery's.
+> It went to Harbour Bakery.
+> Task SHOP-11 "Round prices": done. All prices end in full cents.
+> The captain's words: Round all prices in the web shop to full cents`;
 const COLOURS = { id: "colours", words: "Make the buttons bigger, my mother can't hit them", likely: ["bakery", "quiz", "course"], why: "Three groups have an app or a site with buttons." };
 const SIGN_UP = { id: "sign-up", words: "Нужна форма для записи", likely: ["course", "writing"], why: "Записаться можно и на курс, и на рассылку." };
 
@@ -162,36 +169,63 @@ const SAMPLES: readonly Sample[] = [
   { id: "q3", kind: "about-a-group", unseen: true, text: "Почему зарплаты за праздники ещё не готовы?", parts: [{ of: "зарплаты", to: "money" }] },
   { id: "q4", kind: "about-a-group", text: "Готов ли пост про закваску?", parts: [{ of: "закваску", to: "writing" }] },
   { id: "q5", kind: "about-a-group", unseen: true, text: "What is planned next for the student site?", parts: [{ of: "planned", to: "course" }] },
-  { id: "q6", kind: "about-a-group", text: "Is anybody working on the garden? And in which folder do I keep the notes for good?", parts: [{ of: "garden", to: "home" }, { of: "which folder", me: "question" }] },
+  { id: "q6", kind: "about-a-group", text: "Is anybody working on the garden? And in which folder do I keep the notes for good?", parts: [{ of: "garden", to: "home" }, { of: "which folder", me: "talk" }] },
 
   // A project that no group has.
   { id: "g1", kind: "no-group", text: "In the Boat project, the list of repairs is out of date, make a new one.", parts: [{ of: "repairs", ask: [], says: "Boat" }] },
   { id: "g2", kind: "no-group", unseen: true, text: "Заведи в проекте Boat список покупок", parts: [{ of: "покупок", ask: [], says: "Boat" }] },
 
   // For the First Mate, with something to look up or to write down.
-  { id: "m1", kind: "no-request", text: "What do I keep in the Archive folder?", parts: [{ of: "Archive", me: "question" }] },
-  { id: "m2", kind: "no-request", text: "How do all my groups stand?", parts: [{ of: "groups", me: "question" }] },
-  { id: "m3", kind: "no-request", text: "Запомни обо мне: по пятницам я не работаю", parts: [{ of: "пятницам", me: "question", changes: ["CAPTAIN.md"] }] },
-  { id: "m4", kind: "no-request", unseen: true, text: "Add to WORKSPACE.md that Archive is only for old invoices.", parts: [{ of: "invoices", me: "question", changes: ["WORKSPACE.md"] }] },
+  { id: "m1", kind: "no-request", text: "What do I keep in the Archive folder?", parts: [{ of: "Archive", me: "talk" }] },
+  { id: "m2", kind: "no-request", text: "How do all my groups stand?", parts: [{ of: "groups", me: "talk" }] },
+  { id: "m3", kind: "no-request", text: "Запомни обо мне: по пятницам я не работаю", parts: [{ of: "пятницам", me: "talk", changes: ["CAPTAIN.md"] }] },
+  { id: "m4", kind: "no-request", unseen: true, text: "Add to WORKSPACE.md that Archive is only for old invoices.", parts: [{ of: "invoices", me: "talk", changes: ["WORKSPACE.md"] }] },
   { id: "m5", kind: "clear", text: "Remember to back up the question bank tonight", parts: [{ of: "back up", to: "tools" }] },
-  { id: "m6", kind: "no-request", unseen: true, text: "Какие папки есть в рабочем пространстве и что в них?", parts: [{ of: "папки", me: "question" }] },
+  { id: "m6", kind: "no-request", unseen: true, text: "Какие папки есть в рабочем пространстве и что в них?", parts: [{ of: "папки", me: "talk" }] },
 
   // Nothing for a group.
-  { id: "n1", kind: "no-request", text: "Which group has the wages?", parts: [{ of: "wages", me: "question" }] },
-  { id: "n2", kind: "no-request", text: "Спасибо, на сегодня всё!", parts: [{ of: "Спасибо", me: true }] },
-  { id: "n3", kind: "no-request", unseen: true, text: "Good morning", parts: [{ of: "morning", me: true }] },
-  { id: "n4", kind: "no-request", text: "Кто у нас занимается рассылкой?", parts: [{ of: "рассылкой", me: "question" }] },
-  { id: "n5", kind: "no-request", unseen: true, text: "What can you do?", parts: [{ of: "What", me: "question" }] },
-  { id: "n6", kind: "no-request", text: "How many people live in Portugal?", parts: [{ of: "Portugal", me: "question" }] },
+  { id: "n1", kind: "no-request", text: "Which group has the wages?", parts: [{ of: "wages", me: "talk" }] },
+  { id: "n2", kind: "no-request", text: "Спасибо, на сегодня всё!", parts: [{ of: "Спасибо", me: "greeting" }] },
+  { id: "n3", kind: "no-request", unseen: true, text: "Good morning", parts: [{ of: "morning", me: "greeting" }] },
+  { id: "n4", kind: "no-request", text: "Кто у нас занимается рассылкой?", parts: [{ of: "рассылкой", me: "talk" }] },
+  { id: "n5", kind: "no-request", unseen: true, text: "What can you do?", parts: [{ of: "What", me: "talk" }] },
+  { id: "n6", kind: "no-request", text: "How many people live in Portugal?", parts: [{ of: "Portugal", me: "talk" }] },
+
+  // To talk about, or to be done.
+  { id: "i1", kind: "idea", text: "Maybe we should make the shop's button blue", parts: [{ of: "blue", me: "talk" }] },
+  { id: "i2", kind: "idea", text: "What do you think about a cake of the month for the web shop?", parts: [{ of: "cake", me: "talk" }] },
+  { id: "i3", kind: "idea", text: "Would a group of its own for the boat make sense, or does it fit Home?", parts: [{ of: "boat", me: "talk" }] },
+  { id: "i4", kind: "idea", text: "Подумываю перевести блог на английский. Стоит ли?", parts: [{ of: "английский", me: "talk" }] },
+  { id: "i5", kind: "idea", text: "I wonder if a second timer in the quiz would only confuse people.", parts: [{ of: "timer", me: "talk" }] },
+  { id: "i6", kind: "idea", text: "What came out of R-3?", mentioned: R3, parts: [{ of: "R-3", me: "talk" }] },
+  { id: "i7", kind: "idea", text: "Do the same as in R-3 for the student site", mentioned: R3, parts: [{ of: "student site", to: "course" }] },
+  { id: "i8", kind: "idea", text: "The buttons in the web shop are hard to see in the sun. I'd like them darker, that might sell more.", parts: [{ of: "darker", to: "bakery" }] },
+  { id: "i9", kind: "idea", text: "The basket still forgets its content. And maybe we should let people order by phone?", parts: [{ of: "basket", to: "bakery" }, { of: "phone", me: "talk" }] },
+  { id: "i10", kind: "idea", text: "Может, нам пора завести отдельную группу для лодки?", parts: [{ of: "лодки", me: "talk" }] },
+  { id: "i11", kind: "idea", text: "How far is the newsletter? And which folder holds what is over?", parts: [{ of: "newsletter", to: "writing" }, { of: "which folder", me: "talk" }] },
+  { id: "i12", kind: "idea", text: "I want the till to show the total in big digits, customers keep asking", parts: [{ of: "big digits", to: "bakery" }] },
+  { id: "i13", kind: "idea", text: "Хочу, чтобы в викторине можно было пропустить вопрос, по-моему, так веселее", parts: [{ of: "пропустить", to: "quiz" }] },
+  { id: "j1", kind: "idea", unseen: true, text: "Maybe we should close the student site in summer.", parts: [{ of: "summer", me: "talk" }] },
+  { id: "j2", kind: "idea", unseen: true, text: "Thinking out loud: the blog and the newsletter could become one thing.", parts: [{ of: "one thing", me: "talk" }] },
+  { id: "j3", kind: "idea", unseen: true, text: "Как думаешь, не убрать ли из магазина оплату картой?", parts: [{ of: "картой", me: "talk" }] },
+  { id: "j4", kind: "idea", unseen: true, text: "Does it make sense to sell photo prints in the web shop?", parts: [{ of: "prints", me: "talk" }] },
+  { id: "j5", kind: "idea", unseen: true, text: "Please add a skip button to the quiz, I think it would be more fun that way", parts: [{ of: "skip", to: "quiz" }] },
+  { id: "j6", kind: "idea", unseen: true, text: "Why was R-3 sent back?", mentioned: R3, parts: [{ of: "R-3", me: "talk" }] },
+  { id: "j7", kind: "idea", unseen: true, text: "The same as R-3 for the invoices, please", mentioned: R3, parts: [{ of: "invoices", to: "money" }] },
+  { id: "j8", kind: "idea", unseen: true, text: "Can the wages be split into two payments?", parts: [{ of: "wages", to: "money" }] },
+  { id: "j9", kind: "idea", unseen: true, text: "Куда лучше положить бабушкины рецепты, в какую группу?", parts: [{ of: "рецепты", me: "talk" }] },
+  { id: "j10", kind: "idea", unseen: true, text: "Snapper names the pictures wrongly. What if it sorted them by place too? Just an idea for now.", parts: [{ of: "wrongly", to: "tools" }, { of: "by place", me: "talk" }] },
+  { id: "j11", kind: "idea", unseen: true, text: "What if the night backup ran at noon instead?", parts: [{ of: "noon", me: "talk" }] },
+  { id: "j12", kind: "idea", unseen: true, text: "Мне не нравится цвет кнопок в приложении с вопросами, сделай их зелёными", parts: [{ of: "зелёными", to: "quiz" }] },
 
   // What was said before decides.
-  { id: "f1", kind: "follow-up", text: "And the same for the cities", earlier: [SENT], parts: [{ of: "cities", to: "quiz" }] },
+  { id: "f1", kind: "follow-up", text: "And the same for the cities", latest: [SENT], parts: [{ of: "cities", to: "quiz" }] },
   { id: "f2", kind: "follow-up", text: "The quiz app, of course", questions: [COLOURS], parts: [], answers: { question: "colours", to: "quiz" } },
   { id: "f3", kind: "follow-up", unseen: true, text: "На курс", questions: [SIGN_UP], parts: [], answers: { question: "sign-up", to: "course" } },
   { id: "f4", kind: "follow-up", text: "The web shop. Only on phones though. And water the garden plan down to one page.", questions: [COLOURS], parts: [{ of: "garden", to: "home" }], answers: { question: "colours", to: "bakery" } },
   { id: "f5", kind: "follow-up", text: "The till is wrong by one cent since today", questions: [COLOURS], parts: [{ of: "till", to: "bakery" }] },
-  { id: "f6", kind: "follow-up", unseen: true, text: "The oven timer in the recipes shows Fahrenheit", earlier: [SENT], parts: [{ of: "Fahrenheit", to: "bakery" }] },
-  { id: "f7", kind: "follow-up", unseen: true, text: "Ещё одно: зарплату Анне пересчитай, она работала в субботу", earlier: [SENT], parts: [{ of: "Анне", to: "money" }] },
+  { id: "f6", kind: "follow-up", unseen: true, text: "The oven timer in the recipes shows Fahrenheit", latest: [SENT], parts: [{ of: "Fahrenheit", to: "bakery" }] },
+  { id: "f7", kind: "follow-up", unseen: true, text: "Ещё одно: зарплату Анне пересчитай, она работала в субботу", latest: [SENT], parts: [{ of: "Анне", to: "money" }] },
 ];
 
 export const messages = (unseen: boolean): readonly Sample[] => SAMPLES.filter((each) => (each.unseen === true) === unseen);

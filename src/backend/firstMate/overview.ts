@@ -5,13 +5,14 @@ import type { ProjectListResult } from "pomade-kit/protocol";
 
 import { isOfCrew, isWaiting } from "../../cards/ofCrew.ts";
 import type { EngineState } from "../../engine/api.ts";
-import type { FirstMateAnswer, GroupLine, MessageLine } from "../../firstMate/api.ts";
+import type { FirstMateAnswer, GroupLine } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import type { OwnShown } from "../engine/cardShapes.ts";
 import type { RunningGroup } from "../engine/engines.ts";
 import { goingOn } from "../engine/leadShapes.ts";
 import type { EngineTask } from "../engine/taskShapes.ts";
 import type { Abouts } from "./knows.ts";
+import type { Lists } from "./lines.ts";
 import type { Looked } from "./looked.ts";
 
 export type OverviewOptions = {
@@ -25,15 +26,15 @@ export type OverviewOptions = {
   hindrance: () => string | undefined;
   abouts: Pick<Abouts, "group" | "project">;
   looked: Looked;
-  /** The Owner's messages, once the First Mate takes any. */
-  messages?: { lines: () => MessageLine[]; problem: () => string | undefined };
+  /** Requests and conversations, once the First Mate takes messages. */
+  kept?: { lists: () => Lists; problem: () => string | undefined } | undefined;
   say: (words: string) => void;
   now?: () => number;
 };
 
 type Work = Pick<GroupLine, "working" | "finished" | "leader">;
 
-export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, messages, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
+export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, kept, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
   const workOf = async ({ group, engine, projectOf, waiting }: RunningGroup): Promise<Work> => {
     const { tasks: board } = (await engine.ask("inf:tasks:board", [])) as { tasks: EngineTask[] };
     const facts = engine.crew();
@@ -85,15 +86,16 @@ export function overviewOf({ list, states, running, cards, hindrance, abouts, lo
         ...works.get(id),
       };
     });
-    const lines = messages?.lines() ?? [];
-    const [hinders, problem] = [hindrance(), messages?.problem()];
+    const lists = kept?.lists() ?? { sorting: [], requests: [], conversations: [] };
+    const [hinders, problem] = [hindrance(), kept?.problem()];
     return {
-      on: messages !== undefined,
+      on: kept !== undefined,
       ...(hinders === undefined ? {} : { hindrance: hinders }),
       ...(problem === undefined ? {} : { problem }),
-      number: groups.filter((group) => group.cards.length > 0).length + lines.flatMap(({ requests }) => requests).filter(({ state }) => state === "asks").length,
+      number: groups.filter((group) => group.cards.length > 0).length + lists.requests.filter(({ asks }) => asks).length + lists.sorting.filter(({ stage }) => stage === "asks").length,
       groups,
-      messages: lines,
+      ...lists,
+      lookedAt: looked.own(),
     };
   };
 }

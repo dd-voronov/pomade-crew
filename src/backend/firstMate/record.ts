@@ -1,7 +1,8 @@
-// The First Mate's record: the Owner's messages, the requests they hold, and the way each request went from group to
-// group. It is written whole before anything else happens, so a stop at any moment loses no message and sends none
-// twice: a message without its answer is sorted again, and a leg that is `sending` is handed over again under the same
-// `askId`, by which the group's engine knows a message it already has.
+// The First Mate's record: the Owner's messages until they are sorted, the requests with the way of each from group to
+// group, and the conversations. It is written whole before anything else happens, so a stop at any moment loses no
+// message and sends none twice: a message without its answer is sorted again, a conversation without a reply gets it,
+// and a leg that is `sending` is handed over again under the same `askId`, by which the group's engine knows a message it
+// already has.
 //
 // The file stays on this Mac, in the engines' folder that git leaves out: a second Mac with it would send all again.
 
@@ -9,157 +10,104 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { MateDocument, MessageLine, RequestLine } from "../../firstMate/api.ts";
+import type { Ref } from "../../firstMate/api.ts";
 import { ENGINES_FOLDER } from "../engine/offWay.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
+import { type Answered, type Conversation, type Draft, type Goes, type GroupName, isDone, isOver, isUnanswered, type Leg, type Message, questionOf, refOf, type Request, type SortedMessage, stageOf } from "./shapes.ts";
 
 /** Beside the engines' folders, none of which has a name with a dot in front. */
 const FOLDER = `${ENGINES_FOLDER}/.first-mate`;
 const REQUESTS_FILE = `${FOLDER}/.pomade/requests.json`;
 const FORMAT = 1;
-const DAY_MS = 24 * 60 * 60_000;
-const KEPT_MS = 30 * DAY_MS;
-const KEPT_MESSAGES = 500;
-
-export type Message = {
-  id: string;
-  at: number;
-  text: string;
-  /** `waits`: no model could sort it; `why` says so. */
-  stage: MessageLine["stage"];
-  why?: string;
-  /** The parts meant for the First Mate itself. Without a `reply` it still has to find one. */
-  toMe?: string[];
-  reply?: string;
-  /** The documents the Owner asks it to change, and those it did. */
-  changes?: MateDocument[];
-  changed?: MateDocument[];
-  /** Of all runs for it and its requests, by list prices. */
-  costUsd?: number;
-};
-
-export type LegTask = { id: string; key: string; title: string; /** Whether the request began it. */ began: boolean };
-
-/** One group a request went to. */
-export type Leg = {
-  group: string;
-  /** As it was then: a group may be gone. */
-  groupName: string;
-  /** Who chose the group. */
-  by: "first-mate" | "owner";
-  /** The id of the message in that group's engine. */
-  askId: string;
-  at: number;
-  state: "sending" | "there" | "taken" | "back" | "calling-back" | "called-back";
-  tasks?: LegTask[];
-  /** Why the group sent it back. */
-  reason?: string;
-  endedAt?: number;
-  /** With `calling-back`: the Owner knows that the tasks it began are closed. */
-  stopWork?: boolean;
-  /** With `calling-back`: it was `sending` until then, so its engine need not have it. */
-  unsent?: boolean;
-  /** With `calling-back`: where the Owner sends it once this leg has ended, and when they said so. */
-  next?: { to: GroupName; at: number };
-  /** What calling back could not undo. */
-  left?: string[];
-};
-
-export type Request = {
-  id: string;
-  message: string;
-  words: string;
-  /** The oldest first. */
-  legs: Leg[];
-  /** It asks the Owner: the groups it is likely for, and what is unclear. */
-  ask?: { likely: string[]; why: string; at: number };
-  /** The Owner's replies to such questions, sent along under the words. */
-  added?: string[];
-  /** When the Owner called it back while it was with no group. */
-  calledBack?: number;
-};
-
-export type GroupName = { id: string; name: string };
-/** Where a request goes: to one group, or to the Owner with a question. */
-export type Goes = { to: GroupName; by: Leg["by"] } | { asks: { likely: string[]; why: string } };
-/** What became of a message, saved in one write. `toMe` without a `reply` is a question, or a wish to have `changes` made. */
-export type SortedMessage = { requests: { words: string; goes: Goes }[]; answers: { request: string; to: GroupName; added: string }[]; toMe?: string[]; reply?: string; changes?: MateDocument[]; costUsd: number };
-/** The First Mate's own answer. */
-export type Answered = { reply: string; changed: MateDocument[]; costUsd: number };
-
-export type RequestState = RequestLine["state"];
-
-/** What the screens call its state. */
-export function stateOf({ ask, legs, calledBack }: Pick<Request, "ask" | "legs" | "calledBack">): RequestState {
-  if (calledBack !== undefined) return "called-back";
-  if (ask) return "asks";
-  switch (legs.at(-1)?.state) {
-    case "sending":
-    case "there":
-      return "sent";
-    case "taken":
-      return "taken";
-    case "calling-back":
-    case "called-back":
-      return "called-back";
-    case "back":
-    case undefined:
-      return "looking";
-  }
-}
-
-/** What a group is sent: the Owner's words, and under them what they answered. */
-export const sentText = ({ words, added = [] }: Pick<Request, "words" | "added">): string => [words, ...added].join("\n\n");
+const KEPT_MS = 30 * 24 * 60 * 60_000;
+/** Of the requests, and of the conversations. */
+const KEPT_MOST = 500;
 
 export type Requests = {
-  /** The oldest first. */
+  /** Those that are not sorted, and the last greeting; the oldest first, as the other two. */
   messages: () => readonly Message[];
   requests: () => readonly Request[];
+  conversations: () => readonly Conversation[];
   request: (id: string) => Request | undefined;
+  conversation: (id: string) => Conversation | undefined;
   /** What of the file could not be read, a sentence. */
   problem: () => string | undefined;
   add: (text: string) => Message;
   /** No model could sort it now. */
   waits: (message: string, why: string) => void;
-  /** Nothing is changed of a message that was sorted before. */
+  /** Nothing is changed when the message was sorted before, or the Owner said themself what it is. */
   sorted: (message: string, to: SortedMessage) => void;
-  /** Nothing is changed of a message that has a reply. */
-  answered: (message: string, answer: Answered) => void;
+  /** The Owner says what a message is: a conversation, or a request, for this group or for one that is still to be found. */
+  decides: (message: string, as: "conversation" | { goes?: Goes }) => Ref;
+
+  /** The Owner writes in a conversation: the id of what they wrote; undefined when there is no such conversation. */
+  talks: (conversation: string, text: string) => string | undefined;
+  /** Nothing is changed of what has a reply. A draft takes the place of the one before. */
+  answered: (conversation: string, talk: string, answer: Answered) => void;
+  wantsDraft: (conversation: string) => void;
+  /** Nothing is changed when the Owner wants none any more. */
+  drafted: (conversation: string, draft: Omit<Draft, "id">, costUsd: number) => void;
+  dropsDraft: (conversation: string) => void;
+  /** The request it makes, the same one for the same draft; undefined when it is not the conversation's draft now. */
+  sendsDraft: (conversation: string, draft: string, words: string, to: GroupName) => Request | undefined;
+  /** The conversation's first words become a request, and the conversation goes. */
+  becomesRequest: (conversation: string) => Ref | undefined;
+  /** A request that is with no group becomes a conversation; one that did already stays that. */
+  becomesConversation: (request: string) => Ref | undefined;
+
   /** Another leg begins, or the Owner is asked; a question that was open is answered. `ends`: why the last leg comes back in the same write. */
   goesOn: (request: string, goes: Goes, more?: { costUsd?: number; ends?: string }) => void;
   /** A leg moves on. An unknown `askId` changes nothing. */
-  leg: (askId: string, change: Partial<Pick<Leg, "state" | "tasks" | "reason">>) => void;
+  leg: (askId: string, change: Partial<Pick<Leg, "state" | "turn" | "tasks" | "cards" | "reason">>) => void;
   /** The Owner calls back what no group has: a request that asks or is looked for, or a whole message that is not sorted. */
   closes: (id: string) => void;
-  /** The Owner calls this leg back; `next` is where it goes then. Of two such words the later one says where to, and a yes to closing its tasks stands. */
-  callsBack: (askId: string, how: { stopWork: boolean; next?: GroupName }) => void;
-  /** The leg has ended, and the next one the Owner chose begins in the same write. */
+  /** The Owner calls this leg back; `next` is what they make of it then. Of two such words the later one says what, and a yes to closing its tasks stands. */
+  callsBack: (askId: string, how: { stopWork: boolean; next?: { to?: GroupName } }) => void;
+  /** The leg has ended, and what the Owner made of it begins in the same write. */
   calledBack: (askId: string, left: string[]) => void;
-  /** The next leg begins, though this one has not ended: nobody waits for an engine that is away. */
+  /** What comes next begins, though this leg has not ended: nobody waits for an engine that is away. */
   sendsNext: (askId: string) => void;
   /** Work turned up that the Owner was not asked about: the group keeps the request. */
-  staysWith: (askId: string, tasks: LegTask[]) => void;
+  staysWith: (askId: string) => void;
 };
 
 export type RequestsOptions = { workspace: string; changed?: () => void; say: (words: string) => void; now?: () => number };
 
-type Saved = { messages: Message[]; requests: Request[] };
-
-/** Nothing is on its way, asked, looked for or being called back any more. */
-const isSettled = (request: Request): boolean => ["taken", "called-back"].includes(stateOf(request)) && request.legs.every(({ state }) => state !== "calling-back");
-
-/** The First Mate has to answer a part of it. */
-export const isUnanswered = ({ stage, toMe, reply }: Message): boolean => stage === "sorted" && toMe !== undefined && reply === undefined;
+type Saved = {
+  messages: Message[];
+  requests: Request[];
+  conversations: Conversation[];
+  /** The last ones given out: a number is never given twice, also when its request is long gone. */
+  numbers: { requests: number; conversations: number };
+  /** Of all its runs, by list prices. */
+  costUsd: number;
+};
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 function savedIn(text: string): Saved {
   const read: unknown = JSON.parse(text);
-  if (!isObject(read) || read.format !== FORMAT || !Array.isArray(read.messages) || !Array.isArray(read.requests)) throw new Error("it is not a record of this version");
-  const isMessage = (each: unknown): boolean => isObject(each) && typeof each.id === "string" && typeof each.at === "number" && typeof each.text === "string" && typeof each.stage === "string";
-  const isLeg = (each: unknown): boolean => isObject(each) && typeof each.group === "string" && typeof each.askId === "string" && typeof each.state === "string";
-  const isRequest = (each: unknown): boolean => isObject(each) && typeof each.id === "string" && typeof each.message === "string" && typeof each.words === "string" && Array.isArray(each.legs) && each.legs.every(isLeg);
-  if (!read.messages.every(isMessage) || !read.requests.every(isRequest)) throw new Error("a part of it is damaged");
-  return { messages: read.messages as Message[], requests: read.requests as Request[] };
+  if (!isObject(read) || read.format !== FORMAT || !isObject(read.numbers) || typeof read.costUsd !== "number") throw new Error("it is not a record of this version");
+  const { messages, requests, conversations, numbers } = read;
+  const areAll = (list: unknown, is: (each: Record<string, unknown>) => boolean): boolean => Array.isArray(list) && list.every((each) => isObject(each) && is(each));
+  const areTexts = (...values: unknown[]): boolean => values.every((value) => typeof value === "string");
+  const isWhole =
+    areAll(messages, ({ id, at, text, stage }) => areTexts(id, text, stage) && typeof at === "number") &&
+    areAll(requests, ({ id, number, words, legs, asked }) => areTexts(id, words) && Number.isInteger(number) && areAll(legs, ({ group, askId, state }) => areTexts(group, askId, state)) && areAll(asked, ({ why, likely }) => areTexts(why) && Array.isArray(likely))) &&
+    areAll(conversations, ({ id, number, talks }) => areTexts(id) && Number.isInteger(number) && areAll(talks, ({ id, text, at }) => areTexts(id, text) && typeof at === "number") && (talks as unknown[]).length > 0) &&
+    Number.isInteger(numbers.requests) &&
+    Number.isInteger(numbers.conversations);
+  if (!isWhole) throw new Error("a part of it is damaged");
+  return read as unknown as Saved;
+}
+
+/** Without those that are over and older than a time, or one too many; `all` has the oldest first. */
+function thinned<T>(all: readonly T[], isOpen: (each: T) => boolean, lastOf: (each: T) => number, since: number): T[] {
+  let over = all.length - KEPT_MOST;
+  return all.filter((each) => {
+    if (isOpen(each) || (over <= 0 && lastOf(each) >= since)) return true;
+    over -= 1;
+    return false;
+  });
 }
 
 export function requestsIn({ workspace, changed = () => {}, say, now = Date.now }: RequestsOptions): Requests {
@@ -167,7 +115,7 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
   let problem: string | undefined;
   /** The file is there and can be neither read nor moved: nothing is written over it. */
   let isStuck = false;
-  let saved: Saved = { messages: [], requests: [] };
+  let saved: Saved = { messages: [], requests: [], conversations: [], numbers: { requests: 0, conversations: 0 }, costUsd: 0 };
   try {
     const text = whenThere(() => readFileSync(file, "utf8"));
     if (text !== undefined) saved = savedIn(text);
@@ -185,18 +133,11 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
     }
   }
 
-  const withoutOld = ({ messages, requests }: Saved): Saved => {
-    const isOver = (message: Message): boolean => message.stage === "sorted" && !isUnanswered(message) && requests.every((request) => request.message !== message.id || isSettled(request));
-    let over = messages.length - KEPT_MESSAGES;
-    const gone = new Set(
-      messages.flatMap((message) => {
-        if (!isOver(message) || (over <= 0 && message.at >= now() - KEPT_MS)) return [];
-        over -= 1;
-        return [message.id];
-      }),
-    );
-    return { messages: messages.filter(({ id }) => !gone.has(id)), requests: requests.filter(({ message }) => !gone.has(message)) };
-  };
+  const withoutOld = ({ requests, conversations, ...others }: Saved): Saved => ({
+    ...others,
+    requests: thinned(requests, (request) => !isOver(request), ({ at, calledBack = 0, legs }) => Math.max(at, calledBack, legs.at(-1)?.endedAt ?? legs.at(-1)?.at ?? 0), now() - KEPT_MS),
+    conversations: thinned(conversations, ({ talks, draft, wantsDraft }) => talks.some(isUnanswered) || draft !== undefined || wantsDraft === true, ({ talks }) => talks.at(-1)?.at ?? 0, now() - KEPT_MS),
+  });
   /** What `edit` makes of a copy is written, and holds from then on: a write that fails changes nothing. */
   const change = <T>(edit: (draft: Saved) => T): T => {
     if (isStuck) throw new Error(problem);
@@ -211,103 +152,183 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
     return answer;
   };
 
-  const goes = (request: Request, where: Goes, at = now()): void => {
+  const addCost = (draft: Saved, costUsd = 0): void => void (draft.costUsd = Number((draft.costUsd + costUsd).toFixed(6)));
+  const begins = (draft: Saved, { text, ...more }: { text: string } & Partial<Pick<Conversation, "message">>, talk: Partial<Conversation["talks"][number]> = {}): Ref => {
+    draft.numbers.conversations += 1;
+    const conversation: Conversation = { id: randomUUID(), number: draft.numbers.conversations, ...more, talks: [{ id: randomUUID(), at: now(), text, ...talk }] };
+    draft.conversations.push(conversation);
+    return refOf(conversation);
+  };
+  const makes = (draft: Saved, given: Pick<Request, "words" | "at"> & Partial<Pick<Request, "message" | "from" | "draft">>): Request => {
+    draft.numbers.requests += 1;
+    const request: Request = { id: randomUUID(), number: draft.numbers.requests, ...given, legs: [], asked: [] };
+    draft.requests.push(request);
+    return request;
+  };
+  const withMessage = (message: string | undefined): { message?: string } => (message === undefined ? {} : { message });
+
+  const goes = (request: Request, where: Goes, { at = now(), words }: { at?: number; words?: string } = {}): void => {
     delete request.calledBack;
-    if ("asks" in where) request.ask = { ...where.asks, at: now() };
-    else {
-      delete request.ask;
-      request.legs.push({ group: where.to.id, groupName: where.to.name, by: where.by, askId: randomUUID(), at, state: "sending" });
-    }
+    const question = questionOf(request);
+    if (question) question.over = { at: now(), ...("to" in where ? { to: where.to.name } : {}), ...(words === undefined ? {} : { words }) };
+    if ("asks" in where) request.asked.push({ ...where.asks, at: now() });
+    else request.legs.push({ group: where.to.id, groupName: where.to.name, by: where.by, askId: randomUUID(), at, state: "sending" });
+  };
+  /** The Owner takes it back while it is with no group. */
+  const ends = (request: Request): void => {
+    const question = questionOf(request);
+    if (question) question.over = { at: now() };
+    if (stageOf(request) !== "called-back") request.calledBack = now();
+  };
+  const toConversation = (draft: Saved, request: Request): Ref => {
+    request.became ??= begins(draft, { text: request.words, ...withMessage(request.message) });
+    return request.became;
   };
   /** Its time is that of the Owner's word: after a restart it waits as what was written before does. */
-  const goesNext = (leg: Leg, request: Request): void => {
+  const goesNext = (leg: Leg, request: Request, draft: Saved): void => {
     const { next } = leg;
     delete leg.next;
-    if (next) goes(request, { to: next.to, by: "owner" }, next.at);
+    if (next?.to) goes(request, { to: next.to, by: "owner" }, { at: next.at });
+    else if (next) toConversation(draft, request);
   };
   /** Edits the leg in the draft. An unknown `askId` changes nothing. */
-  const changeLeg = (askId: string, edit: (leg: Leg, request: Request) => void): void => {
+  const changeLeg = (askId: string, edit: (leg: Leg, request: Request, draft: Saved) => void): void => {
     if (!saved.requests.some(({ legs }) => legs.some((each) => each.askId === askId))) return;
     change((draft) => {
-      for (const request of draft.requests) for (const leg of request.legs) if (leg.askId === askId) return edit(leg, request);
+      for (const request of draft.requests) for (const leg of request.legs) if (leg.askId === askId) return edit(leg, request, draft);
     });
   };
-  const addCost = (draft: Saved, id: string, costUsd: number | undefined): void => {
-    const message = draft.messages.find((each) => each.id === id);
-    if (message && costUsd) message.costUsd = Number(((message.costUsd ?? 0) + costUsd).toFixed(6));
+  /** Edits the conversation in the draft, when there is one the edit is for. */
+  const changeTalks = <T>(id: string, isFor: (conversation: Conversation) => boolean, edit: (conversation: Conversation, draft: Saved) => T): T | undefined => {
+    if (!saved.conversations.some((each) => each.id === id && isFor(each))) return undefined;
+    return change((draft) => {
+      const conversation = draft.conversations.find((each) => each.id === id);
+      return conversation && edit(conversation, draft);
+    });
   };
+  const putDraft = (conversation: Conversation, draft: Omit<Draft, "id">): void => void (conversation.draft = { id: randomUUID(), ...draft });
+  const messageNow = (id: string): Message | undefined => saved.messages.find((each) => each.id === id);
 
   return {
     messages: () => saved.messages,
     requests: () => saved.requests,
+    conversations: () => saved.conversations,
     request: (id) => saved.requests.find((each) => each.id === id),
+    conversation: (id) => saved.conversations.find((each) => each.id === id),
     problem: () => problem,
-    add: (words) =>
+    add: (text) =>
       change((draft) => {
-        const message: Message = { id: randomUUID(), at: now(), text: words, stage: "sorting" };
-        draft.messages.push(message);
+        const message: Message = { id: randomUUID(), at: now(), text, stage: "sorting" };
+        draft.messages = [...draft.messages.filter(({ stage }) => stage !== "replied"), message];
         return message;
       }),
     waits(id, why) {
-      const { stage, why: before } = saved.messages.find((each) => each.id === id) ?? { stage: "sorted" };
-      if (stage === "sorted" || (stage === "waits" && before === why)) return;
+      const message = messageNow(id);
+      if (!message || !(message.stage === "sorting" || (message.stage === "waits" && message.why !== why))) return;
       change((draft) => Object.assign(draft.messages.find((each) => each.id === id) ?? {}, { stage: "waits", why }));
     },
-    sorted(id, { requests, answers, toMe, reply, changes, costUsd }) {
-      if ((saved.messages.find((each) => each.id === id)?.stage ?? "sorted") === "sorted") return;
+    sorted(id, { requests, answers, talk, unsure, reply, costUsd }) {
+      if (!["sorting", "waits"].includes(messageNow(id)?.stage ?? "")) return;
+      change((draft) => {
+        const { at } = draft.messages.find((each) => each.id === id) ?? { at: now() };
+        const said = reply === undefined ? {} : { reply };
+        const left: Message[] = unsure ? [{ id, at, text: unsure.words, stage: "asks", why: unsure.why, ...said }] : reply === undefined ? [] : [{ id, at, text: messageNow(id)?.text ?? "", stage: "replied", ...said }];
+        draft.messages = draft.messages.flatMap((each) => (each.id === id ? left : [each]));
+        addCost(draft, costUsd);
+        for (const { request, to, added } of answers) {
+          const asks = draft.requests.find((each) => each.id === request && questionOf(each));
+          if (asks) goes(asks, { to, by: "owner" }, { words: added });
+        }
+        for (const { words, goes: where } of requests) goes(makes(draft, { message: id, at, words }), where);
+        if (talk) begins(draft, { message: id, text: talk.words }, { at, ...(talk.changes.length > 0 ? { changes: talk.changes } : {}) });
+      });
+    },
+    decides: (id, as) =>
       change((draft) => {
         const message = draft.messages.find((each) => each.id === id);
-        if (!message) return;
-        delete message.why;
-        Object.assign(message, { stage: "sorted" }, toMe ? { toMe } : {}, reply === undefined ? {} : { reply }, changes ? { changes } : {});
-        addCost(draft, id, costUsd);
-        for (const { request, to, added } of answers) {
-          const asked = draft.requests.find((each) => each.id === request && each.ask);
-          if (!asked) continue;
-          asked.added = [...(asked.added ?? []), added];
-          goes(asked, { to, by: "owner" });
-        }
-        for (const { words, goes: where } of requests) {
-          const request: Request = { id: randomUUID(), message: id, words, legs: [] };
-          goes(request, where);
-          draft.requests.push(request);
-        }
+        if (!message) throw new Error("the message is not there any more");
+        draft.messages = draft.messages.filter((each) => each !== message);
+        if (as === "conversation") return begins(draft, { message: id, text: message.text.trim() }, { at: message.at });
+        const request = makes(draft, { message: id, at: message.at, words: message.text.trim() });
+        if (as.goes) goes(request, as.goes);
+        return refOf(request);
+      }),
+
+    talks: (id, text) =>
+      changeTalks(id, () => true, ({ talks }) => {
+        const talk = { id: randomUUID(), at: now(), text };
+        talks.push(talk);
+        return talk.id;
+      }),
+    answered: (id, talk, { reply, changed, title, draft: written, costUsd }) =>
+      void changeTalks(id, ({ talks }) => talks.some((each) => each.id === talk && isUnanswered(each)), (conversation, draft) => {
+        Object.assign(conversation.talks.find((each) => each.id === talk) ?? {}, { reply }, changed.length > 0 ? { changed } : {});
+        if (title !== undefined) conversation.title ??= title;
+        if (written) putDraft(conversation, written);
+        addCost(draft, costUsd);
+      }),
+    wantsDraft: (id) => void changeTalks(id, () => true, (conversation) => void (conversation.wantsDraft = true)),
+    drafted: (id, written, costUsd) =>
+      void changeTalks(id, ({ wantsDraft }) => wantsDraft === true, (conversation, draft) => {
+        delete conversation.wantsDraft;
+        putDraft(conversation, written);
+        addCost(draft, costUsd);
+      }),
+    dropsDraft: (id) =>
+      void changeTalks(id, ({ draft, wantsDraft }) => draft !== undefined || wantsDraft === true, (conversation) => {
+        delete conversation.draft;
+        delete conversation.wantsDraft;
+      }),
+    sendsDraft(id, written, words, to) {
+      const sent = saved.requests.find(({ draft }) => draft === written);
+      if (sent) return sent;
+      return changeTalks(id, ({ draft }) => draft?.id === written, (conversation, draft) => {
+        delete conversation.draft;
+        const request = makes(draft, { at: now(), words, from: refOf(conversation), draft: written });
+        goes(request, { to, by: "owner" });
+        return request;
       });
     },
-    answered(id, { reply, changed, costUsd }) {
-      if (!saved.messages.some((each) => each.id === id && isUnanswered(each))) return;
-      change((draft) => {
-        Object.assign(draft.messages.find((each) => each.id === id) ?? {}, { reply }, changed.length > 0 ? { changed } : {});
-        addCost(draft, id, costUsd);
+    becomesRequest: (id) =>
+      changeTalks(id, () => true, (conversation, draft) => {
+        draft.conversations = draft.conversations.filter((each) => each !== conversation);
+        for (const request of draft.requests) if (request.became?.id === id) delete request.became;
+        const [first] = conversation.talks;
+        return refOf(makes(draft, { at: first?.at ?? now(), words: first?.text.trim() ?? "", ...withMessage(conversation.message) }));
+      }),
+    becomesConversation(id) {
+      const request = saved.requests.find((each) => each.id === id);
+      if (!request || request.became) return request?.became;
+      return change((draft) => {
+        const own = draft.requests.find((each) => each.id === id);
+        if (!own) return undefined;
+        ends(own);
+        return toConversation(draft, own);
       });
     },
-    goesOn(id, where, { costUsd, ends } = {}) {
+
+    goesOn(id, where, { costUsd, ends: why } = {}) {
       change((draft) => {
         const request = draft.requests.find((each) => each.id === id);
         if (!request) return;
-        addCost(draft, request.message, costUsd);
+        addCost(draft, costUsd);
         const last = request.legs.at(-1);
-        if (last && ends !== undefined) Object.assign(last, { state: "back", reason: ends, endedAt: now() });
+        if (last && why !== undefined) Object.assign(last, { state: "back", reason: why, endedAt: now() });
         goes(request, where);
       });
     },
     leg: (askId, to) =>
       changeLeg(askId, (leg) => {
-        const ends = (to.state === "back" || to.state === "called-back") && leg.endedAt === undefined;
-        Object.assign(leg, to, ends ? { endedAt: now() } : {});
+        Object.assign(leg, to);
+        if (leg.state !== "back" && leg.state !== "called-back" && !isDone(leg)) delete leg.endedAt;
+        else leg.endedAt ??= now();
       }),
     closes(id) {
       change((draft) => {
-        const message = draft.messages.find((each) => each.id === id && each.stage !== "sorted");
-        if (message) {
-          message.stage = "sorted";
-          delete message.why;
-          draft.requests.push({ id: randomUUID(), message: id, words: message.text.trim(), legs: [], calledBack: now() });
-        }
-        const request = draft.requests.find((each) => each.id === id);
-        if (!request) return;
-        delete request.ask;
-        request.calledBack = now();
+        const message = draft.messages.find((each) => each.id === id);
+        draft.messages = draft.messages.filter((each) => each !== message);
+        const request = message ? makes(draft, { message: id, at: message.at, words: message.text.trim() }) : draft.requests.find((each) => each.id === id);
+        if (request) ends(request);
       });
     },
     callsBack: (askId, { stopWork, next }) =>
@@ -315,55 +336,22 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
         if (leg.state === "sending") leg.unsent = true;
         leg.state = "calling-back";
         if (stopWork) leg.stopWork = true;
-        if (next) leg.next = { to: next, at: now() };
+        if (next) leg.next = { ...next, at: now() };
         else delete leg.next;
       }),
     calledBack: (askId, left) =>
-      changeLeg(askId, (leg, request) => {
+      changeLeg(askId, (leg, request, draft) => {
         delete leg.stopWork;
         delete leg.unsent;
         Object.assign(leg, { state: "called-back", endedAt: now() }, left.length > 0 ? { left } : {});
-        goesNext(leg, request);
+        goesNext(leg, request, draft);
       }),
     sendsNext: (askId) => changeLeg(askId, goesNext),
-    staysWith: (askId, tasks) =>
+    staysWith: (askId) =>
       changeLeg(askId, (leg) => {
         delete leg.unsent;
         delete leg.next;
-        Object.assign(leg, { state: "taken", tasks });
+        leg.state = "there";
       }),
   };
-}
-
-/** The messages for the screen: those with something open, and those of the last 24 hours. `waits` says why a leg has not reached its leader. */
-export function messageLines({ messages, requests }: Pick<Requests, "messages" | "requests">, now: number, waits: (askId: string) => string | undefined): MessageLine[] {
-  const lineOf = (request: Request): RequestLine => {
-    const { id, words, legs, ask, calledBack } = request;
-    const state = stateOf(request);
-    const last = legs.at(-1);
-    const isWith = last !== undefined && last.state !== "back" && calledBack === undefined;
-    // The one it began says more of it than one it only told something.
-    const task = isWith ? (last.tasks?.find(({ began }) => began) ?? last.tasks?.[0]) : undefined;
-    const left = legs.flatMap((leg) => leg.left ?? []);
-    const why = last?.state === "sending" ? waits(last.askId) : undefined;
-    return {
-      id,
-      words,
-      at: calledBack ?? last?.at ?? ask?.at ?? 0,
-      state,
-      ...(isWith ? { to: last.group } : {}),
-      ...(task ? { task: { id: task.id, key: task.key } } : {}),
-      ...(state === "sent" && why !== undefined ? { waits: why } : {}),
-      ...(ask ? { likely: ask.likely, askedWhy: ask.why } : {}),
-      tried: legs.flatMap((leg) => (leg.state === "back" ? [{ to: leg.group, name: leg.groupName, at: leg.endedAt ?? leg.at, said: leg.reason ?? "" }] : [])),
-      ...(last?.state === "calling-back" ? { callingBack: last.next ? { next: last.next.to.id } : {} } : {}),
-      ...(left.length > 0 ? { left } : {}),
-    };
-  };
-  return messages().flatMap((message): MessageLine[] => {
-    const own = requests().filter((each) => each.message === message.id);
-    if (message.at < now - DAY_MS && message.stage === "sorted" && !isUnanswered(message) && own.every(isSettled)) return [];
-    const { id, at, text, stage, why, reply, changed } = message;
-    return [{ id, at, text, stage, ...(why === undefined ? {} : { why }), ...(reply === undefined ? {} : { reply }), ...(isUnanswered(message) ? { answering: true } : {}), ...(changed ? { changed } : {}), requests: own.map(lineOf) }];
-  });
 }

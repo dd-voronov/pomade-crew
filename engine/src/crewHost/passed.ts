@@ -1,8 +1,10 @@
 import { prepareComposerTurn, WHOLE_FILE_CHARS } from "@core/composerTurn";
 import type { Core } from "@core/index";
+import { onStage } from "@shared/cards";
 import { crewOf, isLead } from "@core/orchestrator/chain";
 import { deliverableOf } from "@core/orchestrator/workShape";
 import { prepared } from "@core/storage/statements";
+import type { AskRecord } from "@core/storage/askStore";
 import type { TaskRecord } from "@core/storage/taskRecords";
 import { startedBy } from "@core/tasks/taskOrigin";
 import { TaskService } from "@core/tasks/taskService";
@@ -51,6 +53,35 @@ export function passedMessages(
       const data = saved === null ? {} : (JSON.parse(saved) as Record<string, unknown>);
       return data.tie === true ? [] : [{ ...task, key: key || task.id, began: startedBy({ data }) }];
     });
+
+  /**
+   * The open cards that are about it, by what the record ties to it and never by words or times alone: a card shown for it, one of its
+   * work, one that came of its work's report or of the captain's choice on such a card, and the notice that it has no answer.
+   */
+  const cardsOf = (ask: AskRecord, work: EngineRequest["tasks"]): string[] => {
+    const shown = new Map(
+      ask.deliveryFacts.entries.flatMap((entry) =>
+        entry.outcome === "action" && entry.kind === "card" && entry.ref ? [[entry.ref, entry.at] as const] : [],
+      ),
+    );
+    const isWork = (taskId: string | undefined) => work.some(({ id }) => id === taskId);
+    const cameOf = (cardId: string, seen: ReadonlySet<string>): boolean => {
+      const filed = tasks.capture.taskForCard(cardId);
+      const origin = filed && tasks.capture.savedOrigin(filed.id);
+      if (origin?.kind === "report") return isWork(origin.taskId);
+      if (origin?.kind !== "chose" || seen.has(origin.cardId)) return false;
+      return shown.has(origin.cardId) || isWork(tasks.capture.taskForCard(origin.cardId)?.id) || cameOf(origin.cardId, new Set([...seen, origin.cardId]));
+    };
+    return supervisor.cards
+      .snapshot()
+      .filter(onStage)
+      .filter(
+        ({ id, taskId, createdAt }) =>
+          // Its id may have been that of an earlier card, which is closed.
+          (shown.get(id) ?? 0) >= createdAt || isWork(taskId) || id === ask.noticeCardId || cameOf(id, new Set([id])),
+      )
+      .map(({ id }) => id);
+  };
 
   /** Something of it is on the main branch. A merge that leaves its task open writes no event of its own, but its change has a receipt. */
   const isLanded = ({ id, shape, delivery, closedReason }: TaskRecord): boolean =>
@@ -139,7 +170,8 @@ export function passedMessages(
       const isOpen = ask.turnState === "open" || firstmate.holdsCalledBack(id);
       const ended = ask.turnState === "failed" ? "failed" : "ended";
       const state = !isOpen ? ended : unended?.waits ? "waiting" : "heard";
-      return { state, tasks: workOf(id) };
+      const work = workOf(id);
+      return { state, tasks: work, cards: cardsOf(ask, work) };
     },
   };
 }

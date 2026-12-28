@@ -627,6 +627,30 @@ export type EngineCards = {
   sent: (id: string, line?: number) => string[];
 };
 
+/** How a task stands to the others of its group: who leads it, whom it leads, and what it costs with all under it. */
+export type EngineCrewFacts = {
+  id: string;
+  key: string;
+  title: string;
+  status: "open" | "active" | "done" | "dropped";
+  createdAt: number;
+  startedAt: number | null;
+  /** The team lead over it. */
+  lead?: string;
+  /** It is no crewmate's task of its own: a program, one of its parts, or a review, for the work of `task`. */
+  helps?: { task: string; as: "program" | "part" | "review" };
+  /** The steps of its plan, without those it skipped; `now` is the short name of the present one. */
+  plan?: { done: number; of: number; now?: string };
+  /** Only a team lead has it, also when nobody is in it: the tasks it gave out, closed ones too, in the order they started. */
+  crew?: string[];
+  /** The programs it started that have not ended. `parts`: those filed so far. */
+  programs?: { id: string; name: string; parts: number; done: number }[];
+  /** For one of a lead's crew that is not closed: the last sentence it wrote. */
+  said?: string;
+  /** In dollars by list prices. `totalUsd` has all under it, and is what `limitUsd` is held against. `heldBy`: the task whose limit was reached, itself or one above it. */
+  cost: { ownUsd: number; totalUsd: number; limitUsd: number | null; heldBy?: string };
+};
+
 /** A task as it is saved, for its files. A field that is not set is absent; paths are absolute. */
 export type EngineTaskRecord = {
   id: string;
@@ -686,6 +710,8 @@ export type Engine = {
   /** Read this moment, with no wait in between. */
   holding: () => EngineHolding;
   records: EngineRecords;
+  /** Of every task on the board, with those above and under it, by id. With `also`, of that one and its own too, however long ago it closed. */
+  crew: (also?: string) => ReadonlyMap<string, EngineCrewFacts>;
   /** The group's task of this id or key. */
   task: (ref: string) => EngineTask | undefined;
   sessions: EngineSessions;

@@ -10,6 +10,7 @@ import type { StartEngine } from "../../../src/engine/contract";
 import { agentSessions } from "./agentSessions";
 import { tellAtWork } from "./atWork";
 import { closedCards } from "./closedCards";
+import { crewFacts } from "./crewFacts";
 import { sentCopies } from "./sentCopies";
 import { firstStart } from "./firstStart";
 import { holdingNow } from "./holding";
@@ -125,6 +126,7 @@ export const startEngine: StartEngine = async ({
   const sessions = agentSessions(services);
   const within = insideSessions(services);
   const records = crewRecords(services);
+  const crew = crewFacts(services);
   const closed = closedCards(
     services.recordDatabase,
     (id) => services.tasks.get(id),
@@ -163,6 +165,7 @@ export const startEngine: StartEngine = async ({
       whole: (id) => own.run(() => closed.whole(id)),
       sent: (id, line) => own.run(() => sentCopies(services.recordDatabase, id, line)),
     },
+    crew: (also) => own.run(() => crew(also)),
     records: {
       tasks: () => own.run(() => records.tasks()),
       task: (id) => own.run(() => records.task(id)),

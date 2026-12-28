@@ -13,6 +13,7 @@ import {
   BOARD_RECENT_MS,
   diffTaskBoards,
   type ProjectView,
+  type TaskActionLine,
   type TaskBoard,
   type TaskBoardRead,
   type TaskDetail,
@@ -515,6 +516,11 @@ export class TaskProtocol {
     return found.map((record) =>
       viewOf(this.options, record, graph, tiers, this.liveFacts(record)),
     );
+  }
+
+  /** The last sentence the task's crewmate wrote, as `detail` has it. */
+  saidOf(record: TaskRecord): TaskActionLine | null {
+    return this.options.said?.(record) ?? null;
   }
 
   /** One record in full, for its record card (`taskDetail.ts`). */

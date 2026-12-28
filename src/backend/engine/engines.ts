@@ -57,7 +57,7 @@ type Kept = { group: Group; directions: GroupDirections; projects?: { list: Grou
 /** A group whose engine runs, for what the screens show of it. */
 export type RunningGroup = {
   group: Group;
-  engine: Pick<Engine, "ask" | "cards" | "holding" | "records" | "sessions">;
+  engine: Pick<Engine, "ask" | "cards" | "crew" | "holding" | "records" | "sessions">;
   /** The lanes that wait for the Owner. */
   waiting: () => WaitingLane[];
   /** Pomade's id of one of the engine's projects. */

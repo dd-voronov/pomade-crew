@@ -3,10 +3,11 @@
 
 import type { HeldState } from "../../tasks/held.ts";
 import type { Level } from "../../tasks/models.ts";
-import type { CrewmateActivity, HistoryLine, ScreenTask, ScreenTaskRead, Step, TaskStatus } from "../../tasks/onScreen.ts";
+import type { CrewmateActivity, HistoryLine, ScreenTask, ScreenTaskRead, Step, TaskInCrew, TaskStatus } from "../../tasks/onScreen.ts";
 import type { TaskTimes } from "../../tasks/times.ts";
 import type { WaitingLane } from "../../engine/contract.ts";
 import { untilClock } from "../macClock.ts";
+import type { CrewShown } from "./leadShapes.ts";
 
 type Wait = { kind: "dependency" | "checks" | "run" | "job" | "allowance" | "start" | "decision" | "backlog"; label: string; next?: { kind: string; at: number } };
 
@@ -25,6 +26,10 @@ export type EngineTask = {
   blockedBy: string[];
   startAttempt?: { phase: string; since: number };
   startNotice?: { reason: string };
+  /** Its card that waits for the Owner's decision. */
+  waitingCardId?: string | null;
+  /** Since when a task that had started lies in the backlog again. */
+  backlogSince?: number;
   queueWait?: { line: string };
   tier: Level | null;
   /** With the provider before it: `anthropic-claude/claude-opus-5-6`. */
@@ -92,13 +97,17 @@ const modelOf = ({ model }: EngineTask): string | null => model && model.slice(m
 
 const ACTIVITY: Record<NonNullable<EngineTask["activity"]>, CrewmateActivity> = { starting: "working", running: "working", idle: "idle", interrupted: "closed" };
 
+export const isAtWork = ({ activity }: Pick<EngineTask, "activity">): boolean => activity === "running" || activity === "starting";
+
+/** What it does now, waits for or said last. The step it named is a better word for its work than a sentence out of the middle of it. */
+export const doingWords = (task: Pick<EngineTask, "activity" | "waits" | "outcomeSummary">, step: string | undefined, said: string | undefined, now: number): string | undefined =>
+  isAtWork(task) ? (step ?? said) : (waitWords(task.waits ?? [], now) ?? task.outcomeSummary ?? said);
+
 /** Its steps and what it said or waits for last, as the lines of a history. */
-function historyOf({ plan, said, outcomeSummary, activity, waits = [], startedAt, updatedAt }: EngineTaskWhole, now: number): HistoryLine[] {
+function historyOf(task: EngineTaskWhole, now: number): HistoryLine[] {
+  const { plan, said, startedAt, updatedAt } = task;
   if (startedAt === null) return [];
-  const atWork = activity === "running" || activity === "starting";
-  const step = plan?.items.find(({ state }) => state === "current")?.short;
-  // The step it named is a better word for its work than a sentence out of the middle of it.
-  const doing = atWork ? (step ?? said?.text) : (waitWords(waits, now) ?? outcomeSummary ?? said?.text);
+  const doing = doingWords(task, plan?.items.find(({ state }) => state === "current")?.short, said?.text, now);
   return [
     { at: startedAt, kind: "started" },
     ...(plan || doing !== undefined ? [{ at: updatedAt, kind: "progress" as const, text: doing ?? "", ...(plan ? { plan: plan.items.map(({ label, state }) => ({ label, state })) } : {}) }] : []),
@@ -114,7 +123,7 @@ function timesOf({ startedAt, closedAt, time }: EngineTaskWhole, now: number): T
   return { startedAt, closedAt, turnaround, parts, unrecorded: since("nothing-recorded"), reviewing: null };
 }
 
-export function screenTask(task: EngineTaskWhole, projectId: string): ScreenTask {
+export function screenTask(task: EngineTaskWhole, projectId: string, inCrew: TaskInCrew = {}): ScreenTask {
   const { id, key, title, status, tier, startPolicy, startedAt, createdAt, intent, reasoning } = task;
   const model = modelOf(task);
   return {
@@ -130,20 +139,22 @@ export function screenTask(task: EngineTaskWhole, projectId: string): ScreenTask
     ...(startedAt === null ? {} : { crewmate: {} }),
     ...(startPolicy === "when-ready" ? { startPolicy } : {}),
     createdAt,
+    ...inCrew,
   };
 }
 
-export function screenRead(task: EngineTaskWhole, projectId: string, waiting: WaitingLane | undefined, now: number): Extract<ScreenTaskRead, { status: "ok" }> {
+export function screenRead(task: EngineTaskWhole, projectId: string, waiting: WaitingLane | undefined, now: number, { crew, ...inCrew }: CrewShown = {}): Extract<ScreenTaskRead, { status: "ok" }> {
   const queued = queuedWords(task);
   const isActive = task.status === "active";
   return {
     status: "ok",
-    task: screenTask(task, projectId),
+    task: screenTask(task, projectId, inCrew),
     ...(isActive ? { crewmate: task.activity === null ? "closed" : ACTIVITY[task.activity] } : {}),
     ...(isActive && waiting ? { held: { state: heldOf(waiting), since: task.updatedAt } } : {}),
     ...(queued === undefined ? {} : { queued }),
     history: historyOf(task, now),
     times: timesOf(task, now),
     session: { context: null, costUsd: task.cost?.usd ?? null, model: modelOf(task), effort: task.reasoning?.level ?? null },
+    ...(crew ? { crew } : {}),
   };
 }

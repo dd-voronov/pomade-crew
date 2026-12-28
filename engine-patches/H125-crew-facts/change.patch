@@ -1,0 +1,463 @@
+diff --git a/src/core/tasks/taskProtocol.ts b/src/core/tasks/taskProtocol.ts
+index 7279bbdeb439d8a086d4ecb9fd920be3f87ecbeb..8e0a4c74bb6fc914eda29ae341a30c6494e991cd 100644
+--- a/src/core/tasks/taskProtocol.ts
++++ b/src/core/tasks/taskProtocol.ts
+@@ -13,6 +13,7 @@ import {
+   BOARD_RECENT_MS,
+   diffTaskBoards,
+   type ProjectView,
++  type TaskActionLine,
+   type TaskBoard,
+   type TaskBoardRead,
+   type TaskDetail,
+@@ -517,6 +518,11 @@ export class TaskProtocol {
+     );
+   }
+ 
++  /** The last sentence the task's crewmate wrote, as `detail` has it. */
++  saidOf(record: TaskRecord): TaskActionLine | null {
++    return this.options.said?.(record) ?? null;
++  }
++
+   /** One record in full, for its record card (`taskDetail.ts`). */
+   detail(id: string): TaskDetail {
+     return taskDetailOf(this.options, id, (record) => this.liveFacts(record));
+diff --git a/src/crewHost/crewFacts.test.ts b/src/crewHost/crewFacts.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c33854a11f87fb61c66805429a3f88cb1348c505
+--- /dev/null
++++ b/src/crewHost/crewFacts.test.ts
+@@ -0,0 +1,171 @@
++/** What the screens are told of leads and costs, held against the engine's own rules for each. */
++import { crewOf, leadOf } from "@core/orchestrator/chain";
++import { CostLimitStore } from "@core/storage/costLimitStore";
++import { UsageStore } from "@core/storage/usageStore";
++import { seedTask } from "@core/tasks/seedTask";
++import { TaskService } from "@core/tasks/taskService";
++import type { PlanItem } from "@shared/taskPlan";
++import type { WorkShape } from "@shared/routingPolicy";
++import { expect, it, vi } from "vitest";
++import { freshDatabase } from "../../tests/helpers/database";
++import { crewFacts } from "./crewFacts";
++
++const SHAPE: WorkShape = { kind: "research", kind_source: "none" };
++const REVIEW: WorkShape = { kind: "review", kind_source: "host:review" };
++const LEAD: WorkShape = { ...SHAPE, role: "lead" };
++const PROGRAM: WorkShape = { ...SHAPE, program: { script: "return 1;", bound: 6 } };
++const PART: WorkShape = { ...SHAPE, program_part: { call: 0, hash: "h", label: "one" } };
++const LIMITS = { task: { usd: 50 }, lead: { usd: 200 } };
++
++/**
++ * A lead with two crewmates, one of them with a program of three parts and a
++ * review; a review of the lead's own; and a task beside them.
++ */
++function world() {
++  const db = freshDatabase();
++  const tasks = new TaskService({ db, strict: true });
++  const usage = new UsageStore(db);
++  const costs = new CostLimitStore(db);
++  let at = Date.now();
++  const add = (
++    id: string,
++    shape: WorkShape = SHAPE,
++    parentId?: string,
++    status: "running" | "queued" = "running",
++  ) =>
++    seedTask(tasks, { id, title: `Do ${id}`, status, shape, ...(parentId ? { parentId } : {}) });
++  add("lead", LEAD);
++  add("fees", SHAPE, "lead");
++  add("taxes", SHAPE, "lead");
++  add("program", PROGRAM, undefined, "queued");
++  tasks.graph.link("program", "fees", "discovered-from", "crewmate");
++  for (const id of ["part-1", "part-2", "part-3"]) add(id, PART, "program");
++  add("read-fees", REVIEW, "fees");
++  add("read-lead", REVIEW, "lead");
++  add("alone");
++  const spend = (taskId: string, cost: number) =>
++    usage.record({
++      taskId,
++      model: { provider: "anthropic", id: "claude-opus-5-5" },
++      usage: { input: 10, output: 1, cost },
++      at: (at += 1),
++    });
++  const plan = (taskId: string, ...states: PlanItem["state"][]) =>
++    tasks.noteProgress(
++      taskId,
++      "Going on",
++      "crewmate",
++      states.map((state, i) => ({ label: `Step ${i}`, short: `S${i}`, state })),
++    );
++  const said = vi.fn((record: { id: string }) => ({ at: 1, text: `I am ${record.id}.` }));
++  const settings = { getTaskCostLimit: (of: "lead" | "task" = "task") => LIMITS[of] };
++  let time = Date.now();
++  const services = { recordDatabase: db, tasks, settings, taskProtocol: { saidOf: said } };
++  const read = crewFacts(services as never, () => time);
++  const close = (id: string) =>
++    tasks.close(id, { status: "done", reason: "answered", actor: "host" });
++  const later = (ms: number) => {
++    time += ms;
++  };
++  return { db, tasks, costs, spend, plan, said, read, close, later };
++}
++
++it("says who leads whom, and what only helps with another's work", () => {
++  const { tasks, read, close } = world();
++  close("taxes");
++  const facts = read();
++  expect(facts.get("lead")).toMatchObject({ crew: ["fees", "taxes"], title: "Do lead" });
++  expect(facts.get("lead")).not.toHaveProperty("lead");
++  expect(facts.get("taxes")).toMatchObject({ status: "done", lead: "lead" });
++  expect(facts.get("program")?.helps).toEqual({ task: "fees", as: "program" });
++  expect(facts.get("part-2")?.helps).toEqual({ task: "fees", as: "part" });
++  expect(facts.get("read-fees")?.helps).toEqual({ task: "fees", as: "review" });
++  expect(facts.get("read-lead")?.helps).toEqual({ task: "lead", as: "review" });
++  for (const field of ["helps", "lead", "crew"])
++    expect(facts.get("alone")).not.toHaveProperty(field);
++  for (const [id, { lead }] of facts) expect([id, lead]).toEqual([id, leadOf(tasks, id)?.id]);
++  const crew = crewOf(tasks, "lead").map(({ id }) => id);
++  expect(crew).toEqual(expect.arrayContaining(facts.get("lead")?.crew ?? []));
++});
++
++it("sums what each costs with all under it, and names its limit, as the limit itself does", () => {
++  const { tasks, costs, spend, read } = world();
++  spend("lead", 1);
++  spend("fees", 2);
++  spend("part-1", 4);
++  spend("read-fees", 8);
++  spend("read-lead", 16);
++  spend("alone", 32);
++  costs.setLimit("task", "fees", { usd: 75 }, 1);
++  costs.placeHold({ taskId: "fees", limitUsd: 10, spentUsd: 14, at: 1 });
++  const facts = read();
++  expect(facts.get("lead")?.cost).toEqual({ ownUsd: 1, totalUsd: 31, limitUsd: 200 });
++  const held = { limitUsd: 75, heldBy: "fees" };
++  expect(facts.get("fees")?.cost).toEqual({ ownUsd: 2, totalUsd: 14, ...held });
++  expect(facts.get("part-1")?.cost).toEqual({ ownUsd: 4, totalUsd: 4, ...held });
++  expect(facts.get("taxes")?.cost).toEqual({ ownUsd: 0, totalUsd: 0, limitUsd: 50 });
++  for (const [id, { cost }] of facts) {
++    expect([id, cost.totalUsd]).toEqual([id, costs.familySpend(id).usd]);
++    const { limit } = costs.followed(id, { project: null, app: (owner) => LIMITS[owner] });
++    expect([id, { usd: cost.limitUsd }]).toEqual([id, limit]);
++  }
++  costs.setLimit("task", "lead", { none: true }, 2);
++  expect(tasks.get("lead")).toBeDefined();
++  expect(read().get("lead")?.cost.limitUsd).toBeNull();
++  expect(read().get("taxes")?.cost.limitUsd).toBe(50);
++});
++
++it("tells a running program by its name and its parts, and no more once it ended", () => {
++  const { tasks, read, close } = world();
++  close("part-1");
++  tasks.close("part-2", { status: "dropped", reason: "cancelled", actor: "host" });
++  expect(read().get("fees")?.programs).toEqual([
++    { id: "program", name: "Do program", parts: 3, done: 1 },
++  ]);
++  expect(read().get("lead")).not.toHaveProperty("programs");
++  close("part-3");
++  close("program");
++  expect(read().get("fees")).not.toHaveProperty("programs");
++});
++
++it("counts the steps of the newest plan without those that were skipped", () => {
++  const { plan, read } = world();
++  expect(read().get("lead")).not.toHaveProperty("plan");
++  plan("lead", "current", "next");
++  plan("lead", "done", "skipped", "current", "next");
++  expect(read().get("lead")?.plan).toEqual({ done: 1, of: 3, now: "S2" });
++});
++
++it("gives a task that closed long ago when it is asked for", () => {
++  const { read, close, tasks, later } = world();
++  close("alone");
++  expect(read().has("alone")).toBe(true);
++  later(8 * 86_400_000);
++  expect(read().has("alone")).toBe(false);
++  expect(read("alone").get("alone")).toMatchObject({ status: "done" });
++  expect(read("nobody").has("nobody")).toBe(false);
++  for (const id of ["part-1", "part-2", "part-3", "program", "read-fees"]) close(id);
++  for (const id of ["fees", "taxes", "read-lead"]) close(id);
++  tasks.close("lead", { status: "done", reason: "answered", actor: "host" });
++  later(8 * 86_400_000);
++  expect(read().size).toBe(0);
++  expect(read("lead").get("lead")?.crew).toEqual(["fees", "taxes"]);
++});
++
++it("reads all of it once for the many tasks of a screen, and anew after a change", () => {
++  const { db, read, said, spend, later } = world();
++  const prepare = vi.spyOn(db, "prepare");
++  const first = read();
++  const reads = prepare.mock.calls.length;
++  for (const id of first.keys()) expect(read(id)).toBe(first);
++  expect(prepare.mock.calls.length - reads).toBeLessThanOrEqual(1);
++  // Only of a lead's crew at work, whose lines its popup has.
++  expect(said.mock.calls.map(([{ id }]) => id).sort()).toEqual(["fees", "taxes"]);
++  expect(first.get("fees")?.said).toBe("I am fees.");
++  spend("alone", 3);
++  const second = read();
++  expect(second).not.toBe(first);
++  expect(second.get("alone")?.cost.ownUsd).toBe(3);
++  later(1000);
++  expect(read()).not.toBe(second);
++});
+diff --git a/src/crewHost/crewFacts.ts b/src/crewHost/crewFacts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38b9fa2eb9
+--- /dev/null
++++ b/src/crewHost/crewFacts.ts
+@@ -0,0 +1,228 @@
++import type { Core } from "@core/index";
++import { type CostLimitScope, followedLimit } from "@core/storage/costLimitStore";
++import type { AppDatabase } from "@core/storage/db";
++import { prepared } from "@core/storage/statements";
++import {
++  COST_STANDING,
++  type CostStanding,
++  costLineBy,
++  STANDS_UNDER,
++} from "@core/storage/taskChain";
++import { type CostLimit, costLimitSchema, limitUsd } from "@shared/costLimit";
++import { planCounts, planOf } from "@shared/taskPlan";
++import { BOARD_RECENT_MS } from "@shared/tasks";
++import type { EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
++
++/**
++ * What was read is given again for this long while nothing was written: a
++ * session's last words and the host's limits are no rows.
++ */
++const HOLDS_MS = 1000;
++
++type Row = CostStanding & {
++  id: string;
++  key: string;
++  title: string;
++  kind: string;
++  status: EngineTask["status"];
++  repo: string | null;
++  createdAt: number;
++  startedAt: number | null;
++  usd: number;
++  /** The newest note of its progress that has a plan. */
++  noteKind: string | null;
++  noteAt: number | null;
++  noteData: string | null;
++};
++
++const isClosed = ({ status }: Row): boolean => status === "done" || status === "dropped";
++
++/**
++ * Every task that is not closed or closed after `since`, `also` whenever it
++ * closed, all that stands above these and all that ever stood under any of
++ * them, in one read.
++ */
++function rowsOf(db: AppDatabase, also: string | undefined, since: number): Row[] {
++  return prepared(
++    db,
++    `WITH RECURSIVE up(id) AS (
++       SELECT id FROM tasks WHERE status IN ('open', 'active') OR id = @also
++         OR (status IN ('done', 'dropped') AND closed_at >= @since)
++       UNION SELECT ${STANDS_UNDER} FROM up JOIN tasks t ON t.id = up.id
++     ), family(id) AS (
++       SELECT id FROM up
++       UNION SELECT t.id FROM family JOIN tasks t ON t.id IN (
++         SELECT id FROM tasks WHERE parent_id = family.id
++         UNION SELECT from_id FROM task_links WHERE to_id = family.id AND type = 'discovered-from'
++       ) AND ${STANDS_UNDER} = family.id
++     ), note(task, event) AS (
++       SELECT id, (SELECT e.id FROM task_events e
++         WHERE e.task_id = family.id AND e.kind IN ('progress', 'compacted')
++           AND json_type(e.data_json, '$.plan') = 'array'
++         ORDER BY e.at DESC, e.id DESC LIMIT 1)
++       FROM family
++     )
++     SELECT t.id, t.key, t.title, t.kind, t.status, t.repo_id AS repo, t.created_at AS createdAt,
++            t.started_at AS startedAt, ${COST_STANDING},
++            (SELECT COALESCE(SUM(CASE WHEN cost > 0 THEN cost END), 0)
++             FROM usage_events WHERE task_id = t.id) AS usd,
++            e.kind AS noteKind, e.at AS noteAt, e.data_json AS noteData
++     FROM note JOIN tasks t ON t.id = note.task LEFT JOIN task_events e ON e.id = note.event
++     ORDER BY COALESCE(t.started_at, t.created_at), t.created_at, t.id`,
++  ).all({ also: also ?? null, since }) as Row[];
++}
++
++function planIn({ noteKind, noteAt, noteData }: Row): EngineCrewFacts["plan"] {
++  if (noteKind === null || noteAt === null || noteData === null) return undefined;
++  const plan = planOf([{ kind: noteKind, at: noteAt, data: JSON.parse(noteData) }]);
++  if (!plan) return undefined;
++  const { done, total, current } = planCounts(plan.items);
++  return { done, of: total, ...(current ? { now: current.short } : {}) };
++}
++
++/** The answers the captain gave for these tasks and their projects. */
++function answersFor(
++  db: AppDatabase,
++  owners: Readonly<Record<CostLimitScope, readonly string[]>>,
++): (scope: CostLimitScope, id: string) => CostLimit | undefined {
++  const rows = prepared(
++    db,
++    `SELECT scope, owner_id AS id, limit_json AS value FROM cost_limits
++     WHERE scope = 'task' AND owner_id IN (SELECT value FROM json_each(@task))
++     UNION ALL SELECT scope, owner_id, limit_json FROM cost_limits
++     WHERE scope = 'project' AND owner_id IN (SELECT value FROM json_each(@project))`,
++  ).all({ task: JSON.stringify(owners.task), project: JSON.stringify(owners.project) });
++  const kept = new Map<string, CostLimit>();
++  for (const { scope, id, value } of rows as { scope: string; id: string; value: string }[]) {
++    const limit = costLimitSchema.safeParse(JSON.parse(value));
++    if (limit.success) kept.set(`${scope} ${id}`, limit.data);
++  }
++  return (scope, id) => kept.get(`${scope} ${id}`);
++}
++
++function readAll(
++  { recordDatabase: db, tasks, taskProtocol, settings }: Services,
++  also: string | undefined,
++  since: number,
++): Map<string, EngineCrewFacts> {
++  const rows = new Map(rowsOf(db, also, since).map((row) => [row.id, row]));
++  const ids = [...rows.keys()];
++  const project = [...new Set([...rows.values()].flatMap(({ repo }) => repo ?? []))];
++  const answerOf = answersFor(db, { task: ids, project });
++  const holds = new Set(
++    prepared(db, "SELECT task_id FROM cost_holds WHERE task_id IN (SELECT value FROM json_each(?))")
++      .pluck()
++      .all(JSON.stringify(ids)) as string[],
++  );
++  const app = { task: settings.getTaskCostLimit(), lead: settings.getTaskCostLimit("lead") };
++  const below = new Map<string, Row[]>();
++  for (const row of rows.values())
++    if (row.above) below.set(row.above, [...(below.get(row.above) ?? []), row]);
++
++  /** The row and those above it, nearest first. */
++  const upFrom = (row: Row): Row[] => {
++    const found: Row[] = [];
++    for (let at: Row | undefined = row; at && !found.includes(at); at = rows.get(at.above ?? ""))
++      found.push(at);
++    return found;
++  };
++  /** The row and all under it. */
++  const familyOf = (row: Row): Row[] => {
++    const found = new Set([row]);
++    for (const each of found) for (const next of below.get(each.id) ?? []) found.add(next);
++    return [...found];
++  };
++  /** As `leadOf`: a review stands with the work it reads. */
++  const leadOver = (row: Row): string | undefined =>
++    upFrom(row)
++      .slice(row.helps === "review" ? 2 : 1)
++      .find((each) => each.lead && !isClosed(each))?.id;
++  /** As `CostLimits.limitFor`. */
++  const limitOf = (row: Row): number | null => {
++    const { ids, owner } = costLineBy((id) => rows.get(id), row.id);
++    const answer = ids.flatMap((id) => answerOf("task", id) ?? [])[0];
++    const project = row.repo ? answerOf("project", row.repo) : undefined;
++    return limitUsd(followedLimit(owner, answer, { project, app: (of) => app[of] }).limit);
++  };
++  const programsOf = (row: Row): NonNullable<EngineCrewFacts["programs"]> =>
++    (below.get(row.id) ?? [])
++      .filter((each) => each.helps === "program" && !isClosed(each))
++      .map(({ id, title }) => {
++        const parts = (below.get(id) ?? []).filter(({ helps }) => helps === "part");
++        const done = parts.filter(({ status }) => status === "done").length;
++        return { id, name: title, parts: parts.length, done };
++      });
++
++  const factsOf = (row: Row): EngineCrewFacts => {
++    const { id, key, title, status, createdAt, startedAt, helps, usd } = row;
++    const up = upFrom(row);
++    const lead = leadOver(row);
++    const worksFor = up.find((each) => !each.helps);
++    const heldBy = up.find((each) => !isClosed(each) && holds.has(each.id))?.id;
++    const plan = planIn(row);
++    const programs = programsOf(row);
++    const crew = row.lead
++      ? familyOf(row).filter((each) => each !== row && !each.helps && each.kind === "work")
++      : undefined;
++    const record = lead && !helps && !isClosed(row) ? tasks.get(id) : undefined;
++    const said = record && taskProtocol.saidOf(record)?.text;
++    return {
++      id,
++      key,
++      title,
++      status,
++      createdAt,
++      startedAt,
++      ...(lead ? { lead } : {}),
++      ...(helps && worksFor ? { helps: { task: worksFor.id, as: helps } } : {}),
++      ...(plan ? { plan } : {}),
++      ...(crew
++        ? {
++            crew: crew
++              .sort(
++                (a, b) =>
++                  (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) ||
++                  a.createdAt - b.createdAt,
++              )
++              .map((each) => each.id),
++          }
++        : {}),
++      ...(programs.length > 0 ? { programs } : {}),
++      ...(said ? { said } : {}),
++      cost: {
++        ownUsd: usd,
++        totalUsd: familyOf(row).reduce((sum, each) => sum + each.usd, 0),
++        limitUsd: limitOf(row),
++        ...(heldBy ? { heldBy } : {}),
++      },
++    };
++  };
++  const work = [...rows.values()].filter(({ kind }) => kind === "work");
++  return new Map(work.map((row) => [row.id, factsOf(row)]));
++}
++
++type Services = Pick<Core["services"], "recordDatabase" | "tasks" | "settings"> & {
++  taskProtocol: Pick<Core["services"]["taskProtocol"], "saidOf">;
++};
++
++/**
++ * How the group's tasks stand to each other: leads and their crews, programs,
++ * plans and what each costs with all under it. The screens ask for each task
++ * they draw, so all of it is read at once and given again until something is
++ * written.
++ */
++export function crewFacts(
++  services: Services,
++  now: () => number = Date.now,
++): (also?: string) => ReadonlyMap<string, EngineCrewFacts> {
++  const { recordDatabase } = services;
++  let kept: { at: number; writes: number; facts: Map<string, EngineCrewFacts> } | undefined;
++  return (also) => {
++    const since = now() - BOARD_RECENT_MS;
++    const writes = prepared(recordDatabase, "SELECT total_changes()").pluck().get() as number;
++    if (!kept || kept.writes !== writes || now() - kept.at >= HOLDS_MS)
++      kept = { at: now(), writes, facts: readAll(services, undefined, since) };
++    if (also === undefined || kept.facts.has(also)) return kept.facts;
++    return readAll(services, also, since);
++  };
++}
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 223b850a7ffe2e4b9fd532e3dce5cc8b5d923476..0c33977b1fa3b0cd1a3689d104999df2f9882c6f 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -10,6 +10,7 @@ import type { StartEngine } from "../../../src/engine/contract";
+ import { agentSessions } from "./agentSessions";
+ import { tellAtWork } from "./atWork";
+ import { closedCards } from "./closedCards";
++import { crewFacts } from "./crewFacts";
+ import { sentCopies } from "./sentCopies";
+ import { firstStart } from "./firstStart";
+ import { holdingNow } from "./holding";
+@@ -125,6 +126,7 @@ export const startEngine: StartEngine = async ({
+   const sessions = agentSessions(services);
+   const within = insideSessions(services);
+   const records = crewRecords(services);
++  const crew = crewFacts(services);
+   const closed = closedCards(
+     services.recordDatabase,
+     (id) => services.tasks.get(id),
+@@ -163,6 +165,7 @@ export const startEngine: StartEngine = async ({
+       whole: (id) => own.run(() => closed.whole(id)),
+       sent: (id, line) => own.run(() => sentCopies(services.recordDatabase, id, line)),
+     },
++    crew: (also) => own.run(() => crew(also)),
+     records: {
+       tasks: () => own.run(() => records.tasks()),
+       task: (id) => own.run(() => records.task(id)),

@@ -8,6 +8,7 @@ import type { LaneHeld } from "../../engine/contract.ts";
 import { SCREEN_METHODS, type ScreenContinue, type ScreenContinueAll, type ScreenPause, type ScreenStop, type ScreenTaskList, type ScreenTaskRead, type TaskStatus } from "../../tasks/onScreen.ts";
 import { FIRST_MATE } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
+import { crewShown } from "./leadShapes.ts";
 import { type EngineTask, type EngineTaskWhole, screenRead } from "./taskShapes.ts";
 
 const STATES: readonly unknown[] = ["open", "active", "done", "dropped"] satisfies TaskStatus[];
@@ -68,7 +69,11 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
       const { group, projectId } = found;
       const whole = await wholeOf(group, found.task.id);
       if (!whole) return answer({ status: "missing" });
-      return answer(screenRead(whole, projectId, group.waiting().find(({ lane }) => lane === whole.id), now()) satisfies ScreenTaskRead);
+      const facts = group.engine.crew(whole.id);
+      const waiting = group.waiting();
+      const at = now();
+      const shown = await crewShown(facts.get(whole.id), async () => ({ facts, waiting, now: at, board: (await boardOf(group)).map(({ task }) => task) }));
+      return answer(screenRead(whole, projectId, waiting.find(({ lane }) => lane === whole.id), at, shown) satisfies ScreenTaskRead);
     },
     [SCREEN_METHODS.pause]: halted("paused"),
     [SCREEN_METHODS.stop]: halted("stopped"),

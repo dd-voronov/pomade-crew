@@ -2,7 +2,7 @@
 // read these too (`engine/src/crewHost/answers.test.ts`), so an upgrade that changes a shape is seen.
 
 import type { AccountState } from "../../engine/api.ts";
-import type { Engine, EngineCardTask, EngineClosedCard, LaneHeld, WaitingLane } from "../../engine/contract.ts";
+import type { Engine, EngineCardTask, EngineClosedCard, EngineCrewFacts, LaneHeld, WaitingLane } from "../../engine/contract.ts";
 import type { LeftOutFile } from "../../engine/workApi.ts";
 import type { EngineCard, EngineMessage, EnginePast } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
@@ -147,6 +147,8 @@ export type FakeEngine = {
   leftOut: LeftOutFile[];
   /** The board; each task whole. */
   board: EngineTaskWhole[];
+  /** How its tasks stand to each other, by id. */
+  crew: Map<string, EngineCrewFacts>;
   /** What the Owner held or sent on: the lane, or `undefined` for the group. */
   held: [LaneHeld | "on", string | undefined][];
   account: AccountState;
@@ -168,6 +170,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
     sent: {},
     leftOut: [],
     board: [],
+    crew: new Map(),
     held: [],
     account: SIGNED_IN,
     asked: [],
@@ -197,6 +200,7 @@ export function fakeEngine(groupId = "g-shop", name = "Shop"): FakeEngine {
         },
         records: NO_RECORDS,
         holding: () => NOBODY,
+        crew: () => fake.crew,
         // Its first mate is in a conversation.
         sessions: { ...NO_SESSIONS, mate: { ...NO_SESSIONS.mate, present: () => "own-1" } },
       },

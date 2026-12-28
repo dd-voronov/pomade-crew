@@ -28,7 +28,48 @@ export type HistoryLine =
       kind: "started" | "queued" | "message" | "followup" | "filed" | "landed" | "discarded" | "closed" | "continued" | "broken" | "cut-off" | "created" | "changed" | "not-started" | "settled";
     };
 
-export type ScreenTask = {
+/**
+ * What a team lead or one of its crew does now. `paused`: the Owner paused or stopped it, or it was cut off (`held` says
+ * which); a lead's crew is held with it. `at-limit`: what it may cost is spent, its own or its lead's. `waits`: for
+ * something that goes on by itself, such as its program or its checks. `idle`: its turn is over and nothing of its is under way.
+ * `backlog`: it was put back there, as by "Stop here" at a cost limit. Nothing gives `waits-for-test` yet: a lead whose
+ * work is merged and waits for the Owner's own test.
+ */
+export type CrewUnitState = "queued" | "working" | "waits-for-crew" | "waits" | "needs-you" | "paused" | "at-limit" | "waits-for-test" | "idle" | "backlog" | "done" | "dropped";
+
+/** One of a lead's crew. Those that finished stay in the list as `done` or `dropped`, however long ago; `size` leaves them out. */
+export type CrewMember = {
+  id: string;
+  key: string;
+  title: string;
+  state: CrewUnitState;
+  /** What it does now, waits for or said last, in a line. */
+  line?: string;
+  plan?: { done: number; of: number };
+  programs?: TaskProgram[];
+  costUsd: number;
+};
+
+/** A program that runs for a task. `parts`: those it has filed so far; it may file more. */
+export type TaskProgram = { id: string; name: string; parts: number; done: number };
+
+/** What only Crew's own sessions tell of a task; a field that doesn't apply is absent. */
+export type TaskInCrew = {
+  role?: "lead";
+  /** The id of the team lead over it. */
+  lead?: string;
+  /** It is a program, one of its parts, or a review, for the work of `task`, and no unit of the crew by itself. */
+  helps?: { task: string; as: "program" | "part" | "review" };
+  /** Steps of its plan; those it skipped don't count. */
+  plan?: { done: number; of: number };
+  programs?: TaskProgram[];
+  /** By list prices. `totalUsd` has everything under it and is what `limitUsd` is held against; null is no limit. */
+  cost?: { ownUsd: number; totalUsd: number; limitUsd: number | null };
+  /** A lead's. `size`: its crewmates that are not closed, those that wait to start too; of them `atWork` and `needYou`. No review, program or part counts. */
+  team?: { state: CrewUnitState; size: number; atWork: number; needYou: number; done: number };
+};
+
+export type ScreenTask = TaskInCrew & {
   id: string;
   projectId: string;
   key: string;
@@ -57,7 +98,7 @@ type Refused = { status: "refused"; refusal: string };
 export type ScreenTaskRequest = { projectId?: string; task: string };
 export type ScreenTaskRead =
   /** `queued`: why it waits for its project's folder, a sentence. `session`: of one of Crew's own; another's is the Agents app's to tell. */
-  | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null; session?: SessionFacts }
+  | { status: "ok"; task: ScreenTask; crewmate?: CrewmateActivity; held?: Held; queued?: string; history: HistoryLine[]; times: TaskTimes | null; session?: SessionFacts; /** A team lead's, in the order they started. */ crew?: CrewMember[] }
   /** `off`: the way the crew does not work now has it; for sessions of Crew's own, may have it. */
   | (NotRead & { off?: Sessions });
 /** What is known of a crewmate's session; each is null when it is not. */

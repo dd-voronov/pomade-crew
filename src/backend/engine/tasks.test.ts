@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { APP_ID } from "../../app.ts";
+import type { EngineCrewFacts } from "../../engine/contract.ts";
 import type { ScreenTaskRead } from "../../tasks/onScreen.ts";
 import { AT, fakeEngine, SHIPPING } from "./engineCards.fixture.ts";
 import { taskMethods } from "./taskMethods.ts";
@@ -89,4 +90,82 @@ it("Continue all names the one it left out", async () => {
   expect(await ask("tasks.continueAll", { group: "g-shop" })).toEqual({ status: "done", left: [{ key: "SHOP-9", reason: "SHOP-9 was left out: Crew stopped twice while it was at work. Send it on by itself." }] });
   expect(engine.held).toEqual([["on", undefined]]);
   expect(await ask("tasks.continueAll", { group: "g-else" })).toMatchObject({ status: "refused" });
+});
+
+/** A lead with three crewmates and one that finished; `fees` runs a program. */
+function team() {
+  const world = crew(
+    { ...SHIPPING, id: "lead", key: "SHOP-1", activity: "idle", waits: [] },
+    { ...SHIPPING, id: "fees", key: "SHOP-2", waits: [] },
+    { ...SHIPPING, id: "taxes", key: "SHOP-3", activity: "idle", waits: [{ kind: "checks", label: "Checks" }] },
+    { ...SHIPPING, id: "later", key: "SHOP-4", status: "open", activity: null, startedAt: null, blockedBy: ["SHOP-3"] },
+  );
+  const facts = (id: string, more: Partial<EngineCrewFacts> = {}): void => {
+    world.engine.tasks[id] = { key: id, title: `Do ${id}`, project: "r-shop", closed: false, works: false };
+    world.engine.crew.set(id, { id, key: id, title: `Do ${id}`, status: "active", createdAt: 1, startedAt: 2, ...(id === "lead" ? {} : { lead: "lead" }), cost: { ownUsd: 1, totalUsd: 2, limitUsd: 50 }, ...more });
+  };
+  facts("lead", { crew: ["old", "fees", "taxes", "later"], plan: { done: 1, of: 4 }, cost: { ownUsd: 1, totalUsd: 9, limitUsd: 200 } });
+  facts("old", { status: "done" });
+  facts("fees", { plan: { done: 2, of: 3, now: "Two fees" }, programs: [{ id: "p", name: "Read all", parts: 6, done: 4 }], said: "I look." });
+  facts("taxes");
+  facts("later", { status: "open", startedAt: null });
+  const change = (id: string, more: object): void => void Object.assign(world.engine.board.find((task) => task.id === id) ?? {}, more);
+  const state = async () => (await world.read("lead")).task.team?.state;
+  return { ...world, facts, change, state };
+}
+
+it("tells of a team lead its crew, each with its state and its line, and what it costs of its limit", async () => {
+  const { read } = team();
+  const { task, crew: members } = await read("lead");
+  expect(task).toMatchObject({ role: "lead", plan: { done: 1, of: 4 }, cost: { ownUsd: 1, totalUsd: 9, limitUsd: 200 } });
+  expect(task).not.toHaveProperty("lead", expect.anything());
+  expect(task.team).toEqual({ state: "waits-for-crew", size: 3, atWork: 1, needYou: 0, done: 1 });
+  expect(members).toEqual([
+    { id: "old", key: "old", title: "Do old", state: "done", costUsd: 2 },
+    { id: "fees", key: "fees", title: "Do fees", state: "working", line: "Two fees", plan: { done: 2, of: 3 }, programs: [{ id: "p", name: "Read all", parts: 6, done: 4 }], costUsd: 2 },
+    { id: "taxes", key: "taxes", title: "Do taxes", state: "waits", line: "waits for its checks", costUsd: 2 },
+    { id: "later", key: "later", title: "Do later", state: "queued", line: "starts once SHOP-3 is done", costUsd: 2 },
+  ]);
+});
+
+it("tells of one of its crew who leads it and which program it runs", async () => {
+  const { task, crew: members } = await team().read("fees");
+  expect(task).toMatchObject({ lead: "lead", programs: [{ name: "Read all", parts: 6, done: 4 }], cost: { totalUsd: 2, limitUsd: 50 } });
+  expect(task).not.toHaveProperty("role");
+  expect(task).not.toHaveProperty("team");
+  expect(members).toBeUndefined();
+});
+
+it("has one state for a team lead", async () => {
+  const { engine, facts, change, state } = team();
+  const spent = { ownUsd: 1, totalUsd: 200, limitUsd: 200, heldBy: "lead" };
+  change("lead", { waitingCardId: "c1" });
+  expect(await state()).toBe("needs-you");
+  change("lead", { waitingCardId: null, activity: "running" });
+  expect(await state()).toBe("working");
+  facts("lead", { crew: ["fees"], cost: spent });
+  expect(await state()).toBe("at-limit");
+  engine.waiting = [{ lane: "lead", crashed: false, held: "paused" }];
+  expect(await state()).toBe("paused");
+  engine.waiting = [];
+  facts("lead", { crew: ["old"] });
+  change("lead", { activity: "idle" });
+  expect(await state()).toBe("idle");
+});
+
+it("counts who needs the Owner, and once what the lead's own limit holds", async () => {
+  const { read, facts, change } = team();
+  change("taxes", { waits: [], waitingCardId: "c1" });
+  facts("fees", { cost: { ownUsd: 50, totalUsd: 50, limitUsd: 50, heldBy: "fees" } });
+  expect((await read("lead")).task.team).toMatchObject({ state: "waits-for-crew", atWork: 0, needYou: 2 });
+  facts("fees", { cost: { ownUsd: 50, totalUsd: 50, limitUsd: 50, heldBy: "lead" } });
+  expect((await read("lead")).task.team).toMatchObject({ needYou: 1 });
+});
+
+it("asks the engine's board only for a team lead", async () => {
+  const { engine, read } = team();
+  await read("fees");
+  expect(engine.asked.map(([request]) => request)).not.toContain("inf:tasks:board");
+  await read("lead");
+  expect(engine.asked.filter(([request]) => request === "inf:tasks:board")).toHaveLength(1);
 });

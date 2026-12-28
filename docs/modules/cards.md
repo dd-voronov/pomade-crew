@@ -343,6 +343,18 @@ Infinitary's rules:
   ticks its defaults too.
 - **`data-inf-current`** is tagged "As built". **`data-inf-write-in`** opens a field of 500 characters, sent as
   `written`.
+- **The chart of options** (`optionsChart.ts`) stands in the place of a question's options where the author weighed them in a
+  `<table data-inf-tradeoff>`. The options themselves, label and control, move into its tiles, so all that is said here
+  holds in it, and the keyboard goes through them in the author's order. The table is folded under it, "Why, as a table". The
+  chart has three forms, chosen again when the width changes:
+  - *plane*, for two headings: the first up, the second across, three levels each;
+  - *figures*, for three to eight: a figure with a corner a heading on every tile, in rows of two or more;
+  - *lines*, where those have no room (a card under about 400 px, a word wider than its tile, more than six lines of words): each
+    option over the whole width, its levels as bars under its words.
+
+  A screen reader gets each option's levels and the author's words on them as its description. A table that does not stand for
+  every option of exactly one question, one by one, draws nothing: the options and the table stay as written. So it does with
+  words between two options, a level left out, or fewer than two headings.
 - **Filling in.** `fill` puts a draft, or a card's saved answers, back into the controls; an answered card's are
   locked.
 
@@ -531,6 +543,7 @@ is closed are not told: a frame reads when it connects.
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
 | `e2e/card-foot.spec.ts` | the lines the foot's buttons stand in, in the column and beside a terminal, for one to four buttons; the outline of a part, by its pixels |
 | `e2e/card-parts.spec.ts` | an engine's plan with its ticks and every state of its critique; the count of a card's questions and its arrows; what the user asked, and the model; the keys of the buttons; wide and narrow, light and dark |
+| `e2e/options-chart.spec.ts` | the chart in its three forms, its options answered by hand and by keyboard, after a new version and a reload, a comment on one, and the tables that draw nothing; wide and narrow, light and dark |
 | `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
@@ -552,7 +565,7 @@ is closed are not told: a frame reads when it connects.
   only the button of a crewmate's answer note.
 - **An attached file cannot be viewed.**
 - **Not in the body, of what Infinitary has:** an author's scripts, `data-inf-action` and `data-inf-draft`
-  buttons, the Copy button of a `data-inf-copy` block, keys that move between questions, charts of tradeoffs,
+  buttons, the Copy button of a `data-inf-copy` block, keys that move between questions,
   `inf.stage`, `data-inf-check-all`.
 - **Pictures by address:** an `<img>` that names `https:` or `file:` is taken and shows nothing. So does a font
   file a style sheet names: the text falls back to another typeface.

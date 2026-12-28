@@ -173,6 +173,10 @@ A card can ask questions in its body. Pick an option, or pick **Something else**
 | **Default**, with a blue ring | this is what the agent gets if you leave the question alone |
 | **As built** | how it works today |
 
+Where the agent weighed the options, they stand on a chart, and you pick one by a press on it. With two qualities the best
+option for both is in the upper right corner. With more, each option has a figure of its own, or bars on a narrow card: the bigger,
+the better. **Why, as a table** opens the reasons, and so does the pointer over an option.
+
 Under **Anything to add?** the card counts its questions, such as **1 of 3 picked · 2 defaults**: you answered one, and the
 other two go with their default. **‹** and **›** beside it take you from question to question, and a press on the count takes you to the next
 one you have not picked.

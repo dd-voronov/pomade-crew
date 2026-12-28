@@ -40,7 +40,7 @@ export default defineConfig({
     { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "both-ways", testMatch: "both-ways.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "theme", testMatch: "theme.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
-    { name: "own-cards", testMatch: ["own-cards.spec.ts", "card-parts.spec.ts", "own-crew.spec.ts", "own-pages.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "own-cards", testMatch: ["own-cards.spec.ts", "card-parts.spec.ts", "options-chart.spec.ts", "own-crew.spec.ts", "own-pages.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [
     {

@@ -7,6 +7,7 @@
 import tokens from "pomade-kit/tokens.css?raw";
 
 import { ENGINE_PARTS } from "./engineParts";
+import { OPTIONS_CHART } from "./optionsChart";
 
 /** Infinitary's token names, which the card guide tells authors to draw with, as Pomade's tokens. */
 const AUTHOR_TOKENS = `
@@ -212,4 +213,4 @@ const AFTER_MERGE = `
   [data-crew-lead="captain"] { color: var(--warning-text); }
 `;
 
-export const BODY_STYLE = [tokens, AUTHOR_TOKENS, MARKUP, QUESTIONS, AFTER_MERGE, ENGINE_PARTS].join("\n");
+export const BODY_STYLE = [tokens, AUTHOR_TOKENS, MARKUP, QUESTIONS, OPTIONS_CHART, AFTER_MERGE, ENGINE_PARTS].join("\n");

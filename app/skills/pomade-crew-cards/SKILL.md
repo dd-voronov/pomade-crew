@@ -125,8 +125,11 @@ The rules are written for a crewmate, an agent that Crew runs itself. Follow the
   more room, and never makes a card narrower.
 - **Not in a body here:** an inline `<script>` never runs, so nothing that needs `inf.action`,
   `inf.stage` or a control that redraws works; the markup alone must say everything. Buttons with
-  `data-inf-draft` or `data-inf-action` do nothing. A `data-inf-copy` block has no Copy button, and a
-  `data-inf-tradeoff` table stays a table, with no chart. Font files are not loaded.
+  `data-inf-draft` or `data-inf-action` do nothing. A `data-inf-copy` block has no Copy button.
+  Font files are not loaded.
+- **A `data-inf-tradeoff` table** stands for the options of its question: the user picks on the chart. It needs a row for
+  every option except the one with `data-inf-write-in`, and nothing written between the options. Otherwise the options and the table are
+  shown as they are.
 - **Files:** name a file as its path from the workspace's folder, in `<code>` in the body and in backticks in a
   reply: `<code>Projects/bakery/docs/ovens.md</code>`, not `<a href="…">`. Crew looks the path up once, when the card
   goes up, and the user opens the file from the card. For a path no file has, the command's answer says so, and

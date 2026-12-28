@@ -8,6 +8,7 @@ import type { CardAnswer } from "pomade-kit/cards";
 import type { PageTheme } from "../../core/theme";
 
 import type { QuestionCounts } from "../questionWords";
+import { OPTIONS_CHART_SCRIPT } from "./optionsChart";
 import { QUESTIONS_SCRIPT } from "./questions";
 
 /** The body's questions as they are answered now. */
@@ -82,13 +83,16 @@ export const BRIDGE_SCRIPT = `(() => {
   };
   if (root.dataset.crewTheme) wear(JSON.parse(root.dataset.crewTheme));
 ${QUESTIONS_SCRIPT}
+${OPTIONS_CHART_SCRIPT}
   addEventListener("DOMContentLoaded", () => {
+    drawCharts();
     startQuestions();
     if (locked) {
       fill(JSON.parse(root.dataset.crewPicks || "[]"));
       for (const control of document.querySelectorAll("input, select, textarea, button")) control.disabled = true;
     }
     for (const picture of document.querySelectorAll("img[data-crew-picture]")) if (!inControl(picture)) picture.tabIndex = 0;
+    layCharts();
     const size = () => send({ type: "size", height: Math.ceil(document.body.getBoundingClientRect().height) });
     new ResizeObserver(size).observe(document.body);
     size();
@@ -175,4 +179,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-l99PjokjNzOMVaJysNHNtm/sCuINM9oKqyI40ZwoBTQ=";
+export const BRIDGE_HASH = "sha256-NtlaEyCKu0mkdTEtWys96JrGVYKqJAznUz1rosj7pak=";

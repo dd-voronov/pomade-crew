@@ -69,6 +69,8 @@ export type EngineMergeRules = {
   asks: (merge: EngineMerge) => EngineMergeRefused | undefined;
   /** The standing direction the first mate names for this merge, by the engine's name of it: what it says now, or why the merge is the Owner's. */
   permits: (merge: EngineMerge, directionId: string) => { direction: { id: string; revision: number; words: string } } | EngineMergeRefused;
+  /** Whether the Owner chose for the group that this merge into main needs no press of theirs. `asks` still goes before it. */
+  alone: (merge: EngineMerge) => boolean;
 };
 /** The same reason twice: for the Owner's card, and for an agent. */
 export type EngineMergeRefused = { card: string; agent: string };

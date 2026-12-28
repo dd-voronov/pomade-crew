@@ -24,6 +24,7 @@ import { type FolderChanges, folderChanges } from "./folderChanges.ts";
 import { groupLinks } from "./groupLinks.ts";
 import { engineLanding } from "./landing.ts";
 import { limitSetting, type LimitSettings } from "./limits.ts";
+import type { MergeAloneChoice } from "./mergeAlone.ts";
 import { mergeRules } from "./mergeRules.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
 import { ENGINES_FOLDER } from "./offWay.ts";
@@ -103,6 +104,8 @@ export type EnginesOptions = {
   started?: (groupId: string, engine: Pick<Engine, "sessions">) => Promise<void>;
   /** The one account: hears what any group's session was told, and says what stands for an engine that starts. */
   account?: { heard: (limit: EngineLimit) => void; standing: () => EngineLimit[] };
+  /** What each group merges into main without the Owner; without it, nothing. */
+  mergeAlone?: Pick<MergeAloneChoice, "of" | "files">;
   /** The crewmates' web pages. */
   browsers?: Pick<CrewBrowsers, "ofGroup" | "stopped" | "gone">;
   /** Hears who works in a group, and `undefined` once its engine ended. */
@@ -159,7 +162,7 @@ const LISTED_MS = 3000;
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, limits, runbooks, account, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, limits, runbooks, account, mergeAlone, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
@@ -264,7 +267,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       const told = (words: string): void => say(`${name}: ${words}`);
       const hold = groupHold({ file: join(dataDir, HOLD_FILE), pomadeRun: pomadeRun(), say: told });
       const clearing = (each.clearing = engineClearing({ state: join(dataDir, "left-out"), workspace, git }));
-      const lock = (each.lock = readOnlyLock({ workspace, engineFolder: folder, state: join(dataDir, "read-only"), projects: () => each.group.projects, git, opened: () => places.look(id), say: told }));
+      const lock = (each.lock = readOnlyLock({ workspace, engineFolder: folder, state: join(dataDir, "read-only"), closed: mergeAlone?.files(id) ?? [], projects: () => each.group.projects, git, opened: () => places.look(id), say: told }));
       // Before anybody works.
       await lock.refresh();
       const nameOf = (path: string): string => each.group.projects.find(({ root }) => realOf(join(workspace, root)) === realOf(path))?.name ?? basename(path);
@@ -275,7 +278,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
       if (limits) each.limits = limits.forEngine(() => each.group.name);
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(each.limits ? { limits: each.limits } : {}), ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions, () => mergeAlone?.of(id) ?? "nothing"), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(each.limits ? { limits: each.limits } : {}), ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
         places.heard(id, now);
         changes.heard(now);
         atWork?.(() => each.group, now);

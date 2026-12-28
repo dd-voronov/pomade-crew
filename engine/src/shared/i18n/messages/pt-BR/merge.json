@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "{change} enviada para revisão no {place}.",
   "mergeSetByFirstMate": "Definido pelo seu imediato para esta tarefa.",
   "mergeSetInProject": "Definido nos ajustes deste projeto.",
+  "mergeSetForGroup": "Definido para este grupo.",
   "mergeStartHoldChanged": "Sua diretriz {id} mudou ou foi retirada depois que esta tarefa começou, então esta mesclagem pergunta a você.",
   "mergeStartHoldRisk": "As classificações de risco desta mudança não atendem à regra de risco da sua diretriz {id}, então esta mesclagem pergunta a você.",
   "mergeStartHoldUnread": "O modelo de decisão não tem uma leitura de risco clara da sua diretriz {id}, então esta mesclagem pergunta a você.",

@@ -225,11 +225,13 @@ const MERGE_LINE = new RegExp(`${MERGE_LINE_OPEN}[\\s\\S]*?</p>`);
 const MERGE_SETTING_SAID = {
   task: said("mergeSetByFirstMate"),
   project: said("mergeSetInProject"),
+  group: said("mergeSetForGroup"),
 } as const;
 
 export const MERGE_SETTING_WORDS = {
   task: englishOf(MERGE_SETTING_SAID.task),
   project: englishOf(MERGE_SETTING_SAID.project),
+  group: englishOf(MERGE_SETTING_SAID.group),
 } as const;
 
 export const MERGES_NEXT_WORDS = englishOf(said("mergesNext"));
@@ -245,6 +247,11 @@ export function pendingMergeLine(
   start?: Pick<StartDirection, "id" | "item">,
 ): string {
   return `${MERGE_LINE_OPEN}${saidMark(said("mergesOnItsOwn"), "strong")} · ${saidMark(said("mergesNext"))}<br>${saidMark(direction ? said("mergeDirectionSource", { id: `d:${direction.id}`, words: direction.words }) : start ? startSetSaid(start) : MERGE_SETTING_SAID[source], "span", 'class="inf-muted"')}</p>`;
+}
+
+/** The note of a merge only the host's choice for its work let through, where no card of the task tells it. */
+export function mergedAloneBody(title: string, line: Parameters<typeof mergedLine>[0]): string {
+  return `${mergedLine(line)}<p>${escapeCardText(title)}</p><p class="inf-muted">${saidMark(MERGE_SETTING_SAID.group)}</p>`;
 }
 
 /** The direction and item a task's merging by itself was set from as it started (INF-15301). */

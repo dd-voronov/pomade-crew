@@ -25,6 +25,11 @@ export type HostMergeRules = {
     merge: HostMerge,
     directionId: string,
   ) => { direction: { id: string; revision: number; words: string } } | HostMergeRefused;
+  /**
+   * Whether the captain chose, for all work this host runs, that this merge into the project's branch needs no click
+   * of theirs. Read where neither the task nor its project is set to merge on its own; `asks` still goes before it.
+   */
+  alone?: (merge: HostMerge) => boolean;
 };
 export type HostMergeRefused = { card: string; agent: string };
 

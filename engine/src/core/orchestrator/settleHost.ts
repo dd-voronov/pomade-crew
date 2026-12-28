@@ -21,6 +21,7 @@ import type { AskEnding } from "./askEnding";
 import type { CardService } from "./cardService";
 import type { MergeBoundary, MergeGuard, PrOutcome } from "./changeMerge";
 import type { MergedStory } from "./mergedStory";
+import type { MergeScope } from "./settleRefusals";
 import type { GuidanceUnfit, TypedWake } from "./wakes";
 
 /**
@@ -292,7 +293,7 @@ export type SettleServiceHost = {
   isPersonalTask(taskId: string): boolean;
   deliverableOf(record: TaskRecord): Deliverable;
   taskDelivery(taskId: string): RepoDelivery | undefined;
-  taskAutonomy(taskId: string): boolean;
+  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean;
   mergeDecision?: import("./mergeDirections").MergeDirections["current"];
   /** The host's rules, asked at each look of the merge gate. */
   mergeRules?: import("./hostMerges").HostMergeRules;

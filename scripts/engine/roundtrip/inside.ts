@@ -1,16 +1,18 @@
 // The round trip itself, in the box: Crew's own manager runs three groups' engines side by side from the built files.
-// In each the Owner asks for a change, which a crewmate commits; one is merged, and one group gets a new
-// project of Pomade's. The crewmates' model is used up at first, and each agent's instructions and model are looked at. Talks to the engines as Crew's backend does, through their contract.
+// In each the Owner asks for a change, which a crewmate commits; one is merged by their press, one without it, as they
+// chose for its group, and the third group gets a new project of Pomade's. The crewmates' model is used up at first, and each agent's instructions and model are looked at. Talks to the engines as Crew's backend does, through their contract.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
+import { mergeAloneChoice } from "../../../src/backend/engine/mergeAlone.ts";
 import type { AnswerAnswer, CardList, ReadAnswer } from "../../../src/cards/api.ts";
 import type { MateAnswer } from "../../../src/mates/api.ts";
 import type { ScreenTaskList, ScreenTaskRead } from "../../../src/tasks/onScreen.ts";
 import type { Engine, EngineLimit, EngineModels, EngineRoom } from "../../../src/engine/contract.ts";
+import { MERGE_ALONE_METHODS } from "../../../src/engine/mergeAlone.ts";
 import { answerBy, api, cardsOf, claudeFolder, connectionsTried, engineCode, expect, finish, home, megabytes, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { screensOf } from "./screens.ts";
 import { asked, crewScript, documentOf, LINE, WANTS_PROJECT } from "./script.ts";
@@ -71,9 +73,13 @@ const models: EngineModels = {
   onChange: (hear) => void roomHeard.push(hear),
 };
 const limits: EngineLimit[] = [];
+/** The Owner's choice in g-two's settings: what is rated low merges without them. */
+const mergeAlone = mergeAloneChoice({ workspace, state: join(home, "app-state", "merges"), hasGroup: (group) => Promise.resolve(group in GROUPS), changed: () => {}, say });
+await mergeAlone.handlers[MERGE_ALONE_METHODS.write]?.({ groupId: "g-two", choice: "low" }, { from: "" } as never);
 const engines = await startEngines(groups, (group) => ({ firstmate: () => ({ group_document: documentOf(group, wording) }), crewmate: () => documentOf(group, wording) }), {
   agent: { instructions: crewInstructions({ workspace, agentFolder: claudeFolder, say, home }).forFolder, models },
   account: { heard: (limit) => void limits.push(limit), standing: () => [] },
+  mergeAlone,
 });
 const engineOf = (group: string): Engine => {
   const engine = running.get(group);
@@ -91,8 +97,9 @@ room = { used: [] };
 for (const hear of roomHeard) hear();
 // The engine starts work that found room again in its look at the queue, once a minute.
 const branchesOf = (group: string): string[] => (gitIn.get(group)?.("for-each-ref", "--format=%(refname)", "refs/heads") ?? "").split("\n").filter((ref) => ref !== "refs/heads/main");
-await until("once there is room, each crewmate committed its line on its own branch", 120, () => groups.every((group) => branchesOf(group).some((ref) => gitIn.get(group)?.("show", `${ref}:README.md`) === `# ${GROUPS[group]}\n${LINE}`)));
-for (const group of groups) {
+const hasLine = (group: keyof typeof GROUPS, ref: string): boolean => gitIn.get(group)?.("show", `${ref}:README.md`) === `# ${GROUPS[group]}\n${LINE}`;
+await until("once there is room, each crewmate committed its line on its own branch", 120, () => groups.every((group) => [...branchesOf(group), ...(group === "g-two" ? ["main"] : [])].some((ref) => hasLine(group, ref))));
+for (const group of ["g-one", "g-three"] as const) {
   const at = join(workspace, "Apps/pomade-crew/engine", group);
   const copies = join(at, ".pomade/worktrees");
   const [task = ""] = existsSync(join(copies, "tasks")) ? readdirSync(join(copies, "tasks")) : [];
@@ -101,7 +108,12 @@ for (const group of groups) {
 
 const one = engineOf("g-one");
 const git = gitIn.get("g-one") ?? (() => "");
-await until("the crewmate's merge card is up in each and can be answered", 40, async () => (await Promise.all(groups.map((group) => readyCard(engineOf(group), /merge/i)))).every(Boolean));
+await until("the crewmate's merge card is up in two and can be answered", 40, async () => (await Promise.all(["g-one", "g-three"].map((group) => readyCard(engineOf(group), /merge/i)))).every(Boolean));
+if (await until("in the third main has the line without a press", 40, () => hasLine("g-two", "main"))) {
+  await until("its task is closed", 10, () => engineOf("g-two").facts().openTasks === 0);
+  const told = (await cardsOf(engineOf("g-two"))).filter(({ body }) => body.includes("Merged on its own at"));
+  expect("one card there tells the Owner, with no button to press", told.length === 1 && told[0]?.actions.length === 0);
+}
 expect("local work was sent nowhere", groups.every((group) => inRemote(group, "for-each-ref", "--format=%(refname)") === "refs/heads/main" && inRemote(group, "rev-list", "--count", "main") === "1"));
 const merge = await readyCard(one, /merge/i);
 if (merge) {
@@ -129,7 +141,7 @@ if (merge) {
   screens.stop();
   await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
-expect("nothing landed in the other groups' projects", ["g-two", "g-three"].every((group) => gitIn.get(group)?.("rev-list", "--count", "main") === "1"));
+expect("nothing landed in the project of the group that asks", gitIn.get("g-three")?.("rev-list", "--count", "main") === "1");
 expect("every first mate and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
 const directed = [...told].flatMap((each) => (each.endsWith(": direction") ? [each.replace(": direction", "")] : []));
 expect(`the direction in g-one's file reached its first mate and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));

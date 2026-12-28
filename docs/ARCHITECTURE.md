@@ -119,7 +119,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `scripts/build.mjs` | builds `dist/`: the UI, the backend and the commands as one file each, and the engine; checks the manifest |
 | `engine/`, `engine-exceptions/`, `engine-patches/`, `scripts/engine/` | the engine, made by a script; the texts Crew says otherwise; Crew's other differences from Infinitary's files; the script and the commands around it ("The engine" below) |
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`, `limits.ts`; `sessionApi.ts` and `insideApi.ts` for the session view; `toolWords.ts`, what each tool is for) |
-| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`, `inside.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
+| `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`, `inside.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what merges without the Owner (`mergeRules.ts`, `mergeAlone.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their first mates ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
 | `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a first mate's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
@@ -181,6 +181,7 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 |---|---|
 | groups and their projects | Pomade |
 | `GROUP.md`; the standing directions, Crew's record of what the Owner approved, and suggestions they refused | `groups/`, `DIRECTIONS.md` and `directions/` in `Apps/pomade-crew/` |
+| what a group merges without the Owner; only `own` reads it | `groups/<id>/settings.json` in `Apps/pomade-crew/`, with Crew's record in the app's state |
 | whether a project is open for the crew | `Apps/pomade-crew/access/` |
 | which kept work was brought back or deleted; only `own` reads it | `Apps/pomade-crew/kept-work/` |
 | a project's delivery and rigor | its `.crew/settings.json`; an engine's own list follows it and changes it ("Its projects") |
@@ -353,9 +354,10 @@ them.
 
 ### Merges and the standing directions
 
-Nobody's press is needed when a project merges automatically, when the Owner let one task merge on its own, or when a direction
-of theirs covers the merge. Each of the three passes `src/backend/engine/mergeRules.ts` first (patch `H16`), at every look until
-the merge is sent. The merge is the Owner's, and the card says why, when
+Nobody's press is needed when a project merges automatically, when the Owner let one task merge on its own, when a direction
+of theirs covers the merge, or when they chose so for the whole group (below). Each of the four passes
+`src/backend/engine/mergeRules.ts` first (patch `H16`), at every look until the merge is sent. The merge is the Owner's, and the
+card says why, when
 
 - the lists of directions, or Crew's record of them, cannot be read;
 - a direction that holds there says to ask first, unless the Owner said of this one task that it merges on its own;
@@ -365,6 +367,23 @@ the merge is sent. The merge is the Owner's, and the card says why, when
 For a merge under a direction the first mate names the direction (`settle_task`'s `direction`), and code checks it: the line is
 one the Owner approved, it reaches the project, it is about merging without asking, and the ratings it names hold. A line that
 was reworded or taken away since stops a merge that still waits. No model decides whether a direction covers a merge.
+
+**The choice for a group** (`mergeAlone.ts` in `src/backend/engine/`, patch `H115`) is what merges into main without the Owner:
+`nothing`, which is so until they choose, `low`, which is what the merge's own card rates low on every risk, or `everything`.
+
+- It counts where neither the task nor its project says that it merges on its own, and only for a task's own change into its
+  project's branch. A task the first mate or the Owner set to ask still asks. A project that asks before merging is no
+  different from one that says nothing, so there the choice of the group counts.
+- It is `mergeAlone` in the group's `groups/<id>/settings.json`. Agents can write in the workspace, so the word there counts
+  only while Crew's record of what the Owner chose, `merge-alone.json` in the app's state on this Mac, says the same. The record
+  is written by `engine.mergeAlone.write` alone, which no other app may call. On another Mac, and after an edit by hand, the
+  Owner chooses again. Agents' file tools are refused both files. The shell of an agent is stopped there only while a project of the
+  group is read-only, since the sandbox is on only then.
+- Whatever is not understood, or cannot be read, is `nothing`.
+- `engine.mergeAlone.read` answers what counts now, and in `problem` why that is not what the file says.
+- A merge card that is up keeps its button when the choice is widened. A merge that waits is not sent once it is narrowed.
+- The Owner is told of each such merge on a card without buttons: the merge card itself, or a note of its own when the first
+  mate merged with no card of the task up.
 
 ### Between groups
 

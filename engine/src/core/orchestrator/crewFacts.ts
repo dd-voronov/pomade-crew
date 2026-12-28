@@ -50,6 +50,7 @@ import { candidateFrameBytes, overFrame, type Remark } from "./promptContext";
 import { type LaneRest, longChecksWake, quietRow, restingNotedLine } from "./restingBuilder";
 import { reviewCoversHead, reviewPassesUnpushed } from "./reviewCarry";
 import { grownFromRecord } from "./reviewHistory";
+import { type MergeScope, mergesByHostsChoice } from "./settleRefusals";
 import { describeStatus } from "./settleService";
 import {
   type GuidanceUnfit,
@@ -852,12 +853,15 @@ export class CrewFacts {
    * Whether this task's green work may be merged without the captain: its
    * own ask, else the repository's standing flag (`autonomyFor`). The one
    * reader for the settle refusal, `crew_status` and the fact strip, so
-   * none of the three can disagree with another.
+   * none of the three can disagree with another. Where neither says so, the
+   * host's own choice for all its work decides (`mergesByHostsChoice`), on
+   * the merge `scope` names or the task's newest.
    */
-  taskAutonomy(taskId: string): boolean {
+  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean {
     const record = this.core.options.tasks.get(taskId);
-    if (!record) return false;
-    return this.core.options.tasks.policiesOf(record)?.autonomy.value ?? false;
+    const autonomy = record && this.core.options.tasks.policiesOf(record)?.autonomy;
+    if (!autonomy) return false;
+    return autonomy.value || mergesByHostsChoice(this.core.options, record, scope);
   }
 
   premiumCanServe(): boolean {

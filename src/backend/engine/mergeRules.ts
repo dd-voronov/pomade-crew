@@ -1,8 +1,10 @@
 // The rules of a merge that nobody pressed, for one group's engine: the project merges automatically, or the first mate
-// merges. The Owner's standing directions may take it back to them, and lists that cannot be read take back every one.
+// merges, or the Owner chose what the group merges into main without them. Their standing directions may take it back to them, and lists that cannot be read take back every one.
 // Code reads the words (`src/directions/ratings.ts`), and what it cannot read asks.
 
 import type { EngineMerge, EngineMergeRefused, EngineMergeRules } from "../../engine/contract.ts";
+import type { MergeAlone } from "../../engine/mergeAlone.ts";
+import { RISK_DIMENSIONS } from "../../process/ported/shared/risk.ts";
 import { asksFirst, ratingNames, type Ratings, ratingsIn, READABLE_RATINGS, speaksOfMerges, unmetIn } from "../../directions/ratings.ts";
 import { shownId } from "../../directions/texts.ts";
 import type { GroupDirections, NamedLine } from "./directions.ts";
@@ -40,7 +42,8 @@ function notUnder({ line, name, direction }: NamedLine, { project, ratings = {} 
   return above.length > 0 ? `${its} is not met: ${above.map((each) => `${ratingNames([each])} is rated ${ratings[each]?.level ?? "high"}`).join(", ")}.` : undefined;
 }
 
-export function mergeRules(directions: Pick<GroupDirections, "lines">): EngineMergeRules {
+/** `choice` is the Owner's for the group, read at every look. */
+export function mergeRules(directions: Pick<GroupDirections, "lines">, choice: () => MergeAlone = () => "nothing"): EngineMergeRules {
   /** The lines now, or why the merge is the Owner's while they cannot be read. */
   const read = (): readonly NamedLine[] | EngineMergeRefused => {
     try {
@@ -68,6 +71,10 @@ export function mergeRules(directions: Pick<GroupDirections, "lines">): EngineMe
       if ("card" in lines) return lines;
       // What they said of this one task goes before a line for all.
       return merge.chosen ? undefined : askedIn(lines, merge);
+    },
+    alone({ ratings }) {
+      const now = choice();
+      return now === "everything" || (now === "low" && RISK_DIMENSIONS.every((dimension) => ratings?.[dimension]?.level === "low"));
     },
     permits(merge, directionId) {
       const lines = read();

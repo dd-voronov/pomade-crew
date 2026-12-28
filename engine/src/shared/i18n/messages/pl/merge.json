@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "Wysłano {change} do recenzji – {place}.",
   "mergeSetByFirstMate": "Ustawione przez twojego pierwszego oficera dla tego zadania.",
   "mergeSetInProject": "Ustawione w ustawieniach tego projektu.",
+  "mergeSetForGroup": "Ustawione dla tej grupy.",
   "mergeStartHoldChanged": "Twoja wytyczna {id} zmieniła się lub została wycofana po starcie tego zadania, więc to scalenie pyta ciebie.",
   "mergeStartHoldRisk": "Oceny ryzyka tej zmiany nie spełniają reguły ryzyka z twojej wytycznej {id}, więc to scalenie pyta ciebie.",
   "mergeStartHoldUnread": "Model decyzji nie ma jasnego odczytu ryzyka z twojej wytycznej {id}, więc to scalenie pyta ciebie.",

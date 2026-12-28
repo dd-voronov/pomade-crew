@@ -5,6 +5,7 @@ import { inLanguage } from "@shared/i18n/current";
 import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
 import { opensPullRequest } from "@shared/repos";
 import { MERGE_WORDS, mergeWordsFor } from "@shared/vocabulary";
+import { goesIntoOwnBranch } from "@shared/workingBranch";
 import { seatTool, seatWords } from "../axi/appToolWords";
 import { signInRefusal } from "../forge";
 import { answerAsks } from "../storage/decisionStore";
@@ -50,6 +51,44 @@ export function hostMergeOf(
     ...(ratings ? { ratings } : {}),
     chosen: chosenByCaptain(host.tasks.policiesOf(record)?.autonomy),
   };
+}
+
+/**
+ * Whether the host's choice for all its work lets this merge through without
+ * the captain (`HostMergeRules.alone`). It is for a task's own change into its
+ * project's branch: one into another branch, or another pull request the task
+ * reads, is not that. What was said of the task itself goes before it.
+ */
+export function mergesByHostsChoice(
+  host: Pick<RefusalHost, "tasks" | "repos" | "mergeRules">,
+  record: TaskRecord,
+  scope?: Pick<MergeScope, "risk" | "review">,
+): boolean {
+  if (!host.mergeRules?.alone || scope?.review || currentReview(record)) return false;
+  if (host.tasks.policiesOf(record)?.autonomy.source !== "project") return false;
+  const repo = record.repoId ? host.repos.get(record.repoId) : undefined;
+  if (!repo || goesIntoOwnBranch(record, repo)) return false;
+  return host.mergeRules.alone(hostMergeOf(host, record, scope));
+}
+
+/**
+ * Whether a merge that went through without the captain had only the host's
+ * choice for it: no setting of the task or its project, no direction and no
+ * words of the captain's.
+ */
+export function hadOnlyHostsChoice(
+  host: RefusalHost,
+  record: TaskRecord,
+  actor: MergeActor,
+  direction?: unknown,
+): boolean {
+  return (
+    actor !== "captain" &&
+    !direction &&
+    host.mergeRules?.alone !== undefined &&
+    host.tasks.policiesOf(record)?.autonomy.value === false &&
+    !(actor === "firstmate" && wordsPassAsking(host, record))
+  );
 }
 
 /**
@@ -329,7 +368,19 @@ export function mergeGate(
     decision.choice === `merge:d:${decision.direction.id}` &&
     scope?.decision === decision.row;
   const asks = asksFirst ?? open?.asksFirst ?? (ask ? `d:${ask}` : undefined);
-  const permitted = typeof scope?.decision === "number" ? grant : host.taskAutonomy(record.id);
+  // The ratings are those of the card whose merge this is: a newer card of the task may rate another change.
+  const shown = open && host.cards.get(open.cardId);
+  const permitted =
+    typeof scope?.decision === "number"
+      ? grant
+      : host.taskAutonomy(record.id, {
+          review: scope?.review,
+          ...(scope && "risk" in scope
+            ? { risk: scope.risk }
+            : shown
+              ? { risk: shown.risk?.declared }
+              : {}),
+        });
   // A direction named for this merge was held against the rules as the answer was read.
   const rule = grant ? undefined : hostAsks(host, record, scope);
   if (!hold && !asks && !rule && !open?.held && permitted) return undefined;

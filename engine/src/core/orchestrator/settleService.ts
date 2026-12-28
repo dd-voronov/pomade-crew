@@ -37,6 +37,7 @@ export { settleFeedLine, settleFeedSaid } from "./settleReports";
 
 import {
   closeGateRefusal,
+  hadOnlyHostsChoice,
   type MergeActor,
   type MergeScope,
   mergeGate,
@@ -363,6 +364,7 @@ export class SettleService {
         landed,
         landClickedByCaptain(actor, direction, record.pendingSettle),
       );
+      const byChoice = hadOnlyHostsChoice(this.host, record, actor, direction);
       this.host.broadcastEvent({ type: "task_landed", taskId, title: record.title, mode });
       // A question still open on the task keeps it open past the merge (INF-2525).
       const stillOpen = await this.stillOpen(record, undefined, after);
@@ -391,12 +393,14 @@ export class SettleService {
           stillOpen,
         };
         this.finishContinued(taskId, undefined, continued, actor);
+        if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
         return continued;
       }
       await this.closing.closeTask(taskId, {
         status: "done",
         reason: "landed",
         actor: closeActor(actor),
+        ...(byChoice ? { byHostsChoice: true as const } : {}),
         delivery: {
           landedMode: mode,
           ...(storyHead ? { landedHead: storyHead } : {}),
@@ -489,6 +493,8 @@ export class SettleService {
     // Something else on the task is still open (INF-2525): the merge went
     // through and the task stays, for its crewmate to judge what is next.
     const merged = record.delivery?.prNumber;
+    const byChoice =
+      !result.receipt?.already && hadOnlyHostsChoice(this.host, record, actor, direction);
     const stillOpen = await this.stillOpen(record, merged, after);
     if (stillOpen) {
       const head = result.receipt?.head ?? record.delivery?.headSha;
@@ -503,9 +509,10 @@ export class SettleService {
       });
       const continued = { ...result, continued: true, stillOpen };
       this.finishContinued(taskId, undefined, continued, actor);
+      if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
       return continued;
     }
-    return this.closeMerged(record, closeActor(actor), result);
+    return this.closeMerged(record, closeActor(actor), result, undefined, byChoice);
   }
 
   /**
@@ -857,13 +864,14 @@ export class SettleService {
   /**
    * A merged task's close: the record, the managed checkout, and the gates
    * it releases. `data` is more for the close to record, such as a done
-   * close's delivery facts.
+   * close's delivery facts; `byHostsChoice` is `TaskClose`'s.
    */
   async closeMerged(
     record: TaskRecord,
     actor: TaskClose["actor"],
     result: PrOutcome,
     data?: Record<string, unknown>,
+    byHostsChoice = false,
   ): Promise<SettleOutcome> {
     const taskId = record.id;
     const delivery = this.host.tasks.get(taskId)?.delivery ?? record.delivery;
@@ -878,6 +886,7 @@ export class SettleService {
         status: "done",
         reason: "merged",
         actor,
+        ...(byHostsChoice ? { byHostsChoice } : {}),
         text: result.text,
         // Activity's line for the merge: the change and where it went in,
         // never its address (INF-1845).

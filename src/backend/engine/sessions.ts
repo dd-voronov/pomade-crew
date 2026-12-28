@@ -12,15 +12,17 @@ import { whenThere, writeWhole } from "../taskFiles.ts";
 
 export const APP_SETTINGS = "Apps/pomade-crew/settings.json";
 
-/** The file's settings, none when it is missing; or why it cannot be used. */
-export function readAppSettings(workspace: string): { raw: Record<string, unknown> } | { problem: string } {
+/** The settings in a file of the workspace, none when it is missing; or why it cannot be used. */
+export function readSettings(workspace: string, path: string): { raw: Record<string, unknown> } | { problem: string } {
   try {
-    const raw: unknown = JSON.parse(whenThere(() => readFileSync(join(workspace, APP_SETTINGS), "utf8")) ?? "{}");
+    const raw: unknown = JSON.parse(whenThere(() => readFileSync(join(workspace, path), "utf8")) ?? "{}");
     return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? { raw: raw as Record<string, unknown> } : { problem: "it is not a JSON object" };
   } catch (error) {
     return { problem: `it cannot be read: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
+
+export const readAppSettings = (workspace: string): ReturnType<typeof readSettings> => readSettings(workspace, APP_SETTINGS);
 
 /**
  * Whether Crew was never used in the workspace: its folder there is missing, or empty as Pomade may have made it. What
@@ -74,9 +76,9 @@ export function sessionsAtStart(workspace: string, say: (words: string) => void)
  * Sets one key and leaves the rest of the file as the Owner wrote it. A reader sees the old file or the new one, never
  * a part. Why it was not written: a file that cannot be read is the Owner's to mend.
  */
-export function writeAppSetting(workspace: string, key: string, value: string | boolean | number): { problem: string } | undefined {
-  const file = join(workspace, APP_SETTINGS);
-  const read = readAppSettings(workspace);
+export function writeSetting(workspace: string, path: string, key: string, value: string | boolean | number): { problem: string } | undefined {
+  const file = join(workspace, path);
+  const read = readSettings(workspace, path);
   if ("problem" in read) return read;
   const wanted = { ...read.raw, [key]: value };
   const text = whenThere(() => readFileSync(file, "utf8")) ?? "";
@@ -94,6 +96,8 @@ export function writeAppSetting(workspace: string, key: string, value: string | 
   writeWhole(file, isIt(changed) ? changed : `${JSON.stringify(wanted, null, 2)}\n`);
   return undefined;
 }
+
+export const writeAppSetting = (workspace: string, key: string, value: string | boolean | number): { problem: string } | undefined => writeSetting(workspace, APP_SETTINGS, key, value);
 
 export const writeSessions = (workspace: string, sessions: Sessions): { problem: string } | undefined => writeAppSetting(workspace, "sessions", sessions);
 

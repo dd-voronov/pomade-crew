@@ -30,6 +30,8 @@ import {
   closedLine,
   closedWithoutClick,
   closingNoteTitle,
+  hasMergeLine,
+  mergedAloneBody,
   mergedLine,
   mergedSource,
   mergePendingCardId,
@@ -63,6 +65,8 @@ export type TaskClose = {
    * and the answer task it signed off (`DeclaredCloses.closeAnsweredTask`).
    */
   actor: "captain" | "firstmate" | "crewmate" | "host";
+  /** Its merge had only the host's choice for it (`hadOnlyHostsChoice`), so a card tells the captain of it. */
+  byHostsChoice?: true;
   text?: string;
   /** Delivery facts learned by the close; a live close carries its posture. */
   delivery?: {
@@ -86,6 +90,16 @@ export type TaskClose = {
    */
   removeKept?: boolean;
 };
+
+/** The task's change as a card's merge line names it. */
+function changeOf(record: TaskRecord): { label: string; url?: string } | undefined {
+  const { delivery } = record;
+  const label =
+    delivery?.prNumber !== undefined
+      ? `PR ${changeName(record, delivery.prNumber)}`
+      : delivery?.changeLabel;
+  return label ? { label, ...(delivery?.prUrl ? { url: delivery.prUrl } : {}) } : undefined;
+}
 
 type ClosingReason = TaskClose["reason"] | "failed";
 
@@ -289,6 +303,35 @@ export class TaskClosing {
   }
 
   /**
+   * A merge only the host's choice let through is told on a card, whatever
+   * else keeps a close quiet: the captain neither pressed it nor asked for
+   * it. A card of the task that says it merged is enough; without one a note
+   * of the app's own goes up.
+   */
+  tellAloneMerge(taskId: string, line: { sentence?: string; continues?: boolean }): void {
+    const record = this.host.tasks.get(taskId);
+    if (!record) return;
+    const title = closingNoteTitle(record.key || record.id, "merged");
+    const told = [...this.host.cards.values()].some(
+      (card) => card.taskId === taskId && (hasMergeLine(card.body) || card.title === title),
+    );
+    if (told) return;
+    const change = changeOf(record);
+    this.host.cards.addFirstmateCard({
+      title,
+      body: mergedAloneBody(record.title, {
+        at: this.host.now(),
+        onItsOwn: true,
+        ...(change ? { change } : {}),
+        ...line,
+      }),
+      actions: [],
+      taskId,
+      aboutTask: true,
+    });
+  }
+
+  /**
    * A card of the closed task still up for the captain, revised with what
    * became of its work: on a merge the merge line - when, its pull request
    * and the first mate's sentence (INF-1219) - else the close line.
@@ -302,10 +345,7 @@ export class TaskClosing {
   ): void {
     const current = this.host.tasks.get(record.id) ?? record;
     const delivery = current.delivery;
-    const label =
-      delivery?.prNumber !== undefined
-        ? `PR ${changeName(current, delivery.prNumber)}`
-        : delivery?.changeLabel;
+    const change = changeOf(current);
     const body =
       outcome === "merged"
         ? withMergeLine(
@@ -322,9 +362,7 @@ export class TaskClosing {
                     card.id,
                   )
                 : {}),
-              ...(label
-                ? { change: { label, ...(delivery?.prUrl ? { url: delivery.prUrl } : {}) } }
-                : {}),
+              ...(change ? { change } : {}),
               ...(sentence ? { sentence } : {}),
             }),
           )
@@ -500,6 +538,7 @@ export class TaskClosing {
       });
       if (record && record.status !== "done" && record.status !== "dropped") {
         this.placeOutcome(record, close.reason, close.actor, sentence);
+        if (close.byHostsChoice) this.tellAloneMerge(taskId, { ...(sentence ? { sentence } : {}) });
       }
       // A kept note still waiting on the crewmate shows now, once the close
       // is recorded: a story note's merged line is already drawn from the

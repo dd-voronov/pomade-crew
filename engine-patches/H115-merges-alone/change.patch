@@ -1,0 +1,872 @@
+diff --git a/src/core/orchestrator/crewFacts.ts b/src/core/orchestrator/crewFacts.ts
+index 98bf381949f9290aae7bbd4e2a4f541bb1c1b5ae..32d35d4b621365afe1f19a4a0f0a92ec0ad3cbb3 100644
+--- a/src/core/orchestrator/crewFacts.ts
++++ b/src/core/orchestrator/crewFacts.ts
+@@ -50,6 +50,7 @@ import { candidateFrameBytes, overFrame, type Remark } from "./promptContext";
+ import { type LaneRest, longChecksWake, quietRow, restingNotedLine } from "./restingBuilder";
+ import { reviewCoversHead, reviewPassesUnpushed } from "./reviewCarry";
+ import { grownFromRecord } from "./reviewHistory";
++import { type MergeScope, mergesByHostsChoice } from "./settleRefusals";
+ import { describeStatus } from "./settleService";
+ import {
+   type GuidanceUnfit,
+@@ -852,12 +853,15 @@ export class CrewFacts {
+    * Whether this task's green work may be merged without the captain: its
+    * own ask, else the repository's standing flag (`autonomyFor`). The one
+    * reader for the settle refusal, `crew_status` and the fact strip, so
+-   * none of the three can disagree with another.
++   * none of the three can disagree with another. Where neither says so, the
++   * host's own choice for all its work decides (`mergesByHostsChoice`), on
++   * the merge `scope` names or the task's newest.
+    */
+-  taskAutonomy(taskId: string): boolean {
++  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean {
+     const record = this.core.options.tasks.get(taskId);
+-    if (!record) return false;
+-    return this.core.options.tasks.policiesOf(record)?.autonomy.value ?? false;
++    const autonomy = record && this.core.options.tasks.policiesOf(record)?.autonomy;
++    if (!autonomy) return false;
++    return autonomy.value || mergesByHostsChoice(this.core.options, record, scope);
+   }
+ 
+   premiumCanServe(): boolean {
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 777b50ee1bc9ea7e4ad0cf12141880693b7da959..92b56b16a1ac5e57775f116ca6e227555a69b884 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -668,7 +668,7 @@ export class CrewSupervisor {
+       isPersonalTask: (taskId) => this.facts.isPersonalTask(taskId),
+       deliverableOf,
+       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
+-      taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
++      taskAutonomy: (taskId, scope) => this.facts.taskAutonomy(taskId, scope),
+       mergeDecision: (record, review, head) =>
+         merges?.current(record, review, head),
+       ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
+@@ -771,7 +771,7 @@ export class CrewSupervisor {
+       settling: this.settling,
+       cardPlace: (taskId) => this.placement.cardPlace(taskId),
+       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
+-      taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
++      taskAutonomy: (taskId, scope) => this.facts.taskAutonomy(taskId, scope),
+       isPersonalTask: (taskId) => this.facts.isPersonalTask(taskId),
+       worksInPlace: (taskId) => this.facts.worksInPlace(taskId),
+       mergeModeFor: (taskId) => this.cardActions.merges.mergeModeFor(taskId),
+diff --git a/src/core/orchestrator/crewmateCards.ts b/src/core/orchestrator/crewmateCards.ts
+index a51a73deaaac8fe08089e459faff94e3f7e15aa3..2cd0409d3910c864033053e888e65a4641d10593 100644
+--- a/src/core/orchestrator/crewmateCards.ts
++++ b/src/core/orchestrator/crewmateCards.ts
+@@ -158,7 +158,7 @@ export type CrewmateCardsHost = PlanEventCheck & {
+   /** A task's delivery posture: the merge mode a settle resolves to. */
+   taskDelivery(taskId: string): RepoDelivery | undefined;
+   /** Whether a task merges on its own. */
+-  taskAutonomy(taskId: string): boolean;
++  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean;
+   /** Whether a task builds in place on the personal workspace. */
+   isPersonalTask(taskId: string): boolean;
+   /** Whether the host filed a task to work in place in its project's folder. */
+@@ -1019,7 +1019,9 @@ export class CrewmateCards {
+         );
+       // A merge the host's rules took from the app says why on its card.
+       const ruled =
+-        !!declaredMerge && !appMerges && this.host.taskAutonomy(task.id)
++        !!declaredMerge &&
++        !appMerges &&
++        this.host.taskAutonomy(task.id, { review: declaredMerge.review, risk: riskDeclaration })
+           ? hostAsks(this.options, current, { risk: riskDeclaration })
+           : undefined;
+       // An unsure answer tells the captain nothing they can act on, so the
+@@ -1350,7 +1352,7 @@ export class CrewmateCards {
+     this.host.cards.put({
+       ...card,
+       actions: [],
+-      body: `${pendingMergeLine(autonomy?.source ?? "project", direction, autonomy?.source === "task" ? autonomy.direction : undefined)}${card.body}`,
++      body: `${pendingMergeLine(autonomy?.value === false ? "group" : (autonomy?.source ?? "project"), direction, autonomy?.source === "task" ? autonomy.direction : undefined)}${card.body}`,
+     });
+   }
+ 
+diff --git a/src/core/orchestrator/hostMerges.ts b/src/core/orchestrator/hostMerges.ts
+index 266f48aedf9240ad502e2e50a0386fc1f78ad0be..c3b9d9cad25fb305099878dcbc18b9654f715bd9 100644
+--- a/src/core/orchestrator/hostMerges.ts
++++ b/src/core/orchestrator/hostMerges.ts
+@@ -25,6 +25,11 @@ export type HostMergeRules = {
+     merge: HostMerge,
+     directionId: string,
+   ) => { direction: { id: string; revision: number; words: string } } | HostMergeRefused;
++  /**
++   * Whether the captain chose, for all work this host runs, that this merge into the project's branch needs no click
++   * of theirs. Read where neither the task nor its project is set to merge on its own; `asks` still goes before it.
++   */
++  alone?: (merge: HostMerge) => boolean;
+ };
+ export type HostMergeRefused = { card: string; agent: string };
+ 
+diff --git a/src/core/orchestrator/hostsChoice.test.ts b/src/core/orchestrator/hostsChoice.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b9d38957f287ede77c1aa2562f0a4f663e406fc
+--- /dev/null
++++ b/src/core/orchestrator/hostsChoice.test.ts
+@@ -0,0 +1,277 @@
++/**
++ * What the captain chose for all work of one host to merge without them (`HostMergeRules.alone`), behind the one merge
++ * gate: the rules of Crew's backend (`src/backend/engine/mergeRules.ts`) over a real CrewSupervisor and change
++ * delivery. The stand-in GitHub counts what was merged; the last cases land a real branch of a project without a host.
++ */
++import { execFileSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { pathToFileURL } from "node:url";
++import type { RiskDeclaration } from "@shared/cards";
++import { beforeAll, describe, expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { APPROVED, approved, editPolicies, gitRepo } from "../../../tests/helpers/crewHarnessGit";
++import type { HostMergeRules } from "./hostMerges";
++import { mergesByHostsChoice } from "./settleRefusals";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++type Choice = "nothing" | "low" | "everything";
++type Line = { name: string; line: object; direction: object };
++
++// Read by Node itself: Crew's code is no part of the engine's type check or bundle.
++let mergeRules: (directions: { lines: () => Line[] }, choice: () => Choice) => HostMergeRules;
++beforeAll(async () => {
++  const path = join(import.meta.dirname, "../../../../src/backend/engine/mergeRules.ts");
++  ({ mergeRules } = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
++    mergeRules: typeof mergeRules;
++  });
++});
++
++/** The rules with a choice and directions that a test changes as it goes. */
++function chosen(choice: Choice, directions: string[] | "unreadable" = []) {
++  const now = { choice, directions };
++  const lines = (): Line[] => {
++    if (now.directions === "unreadable") throw new Error("the disk is away");
++    return now.directions.map((text, at) => ({
++      name: `d${at}`,
++      line: { heard: { from: "turn" } },
++      direction: { text, reach: { to: "group" }, revision: 1, isNew: false },
++    }));
++  };
++  return { now, rules: mergeRules({ lines }, () => now.choice) };
++}
++
++const LOW = Object.fromEntries(
++  ["blast", "behavior", "undo", "evidence", "sensitivity", "novelty", "deps"].map((name) => [
++    name,
++    { level: "low", why: "small" },
++  ]),
++) as RiskDeclaration;
++const MEDIUM: RiskDeclaration = { ...LOW, deps: { level: "medium", why: "a new package" } };
++const RATINGS = {
++  low: LOW,
++  "one medium": MEDIUM,
++  none: undefined,
++};
++
++const TITLE = "Ready to merge the meter";
++type Harness = Awaited<ReturnType<typeof approved>>;
++
++/** The project asks before merging, and its crewmate shows a merge card with these ratings. */
++async function shown(at: ReturnType<typeof chosen>, risk: RiskDeclaration | undefined) {
++  const h = await asking(at);
++  h.supervisor.closeCard(h.card.id, { kind: "crewmate", taskId: h.taskId }, "replaced");
++  await h.supervisor.steer.steerCrewmate(h.taskId, "show the merge card again");
++  await rate(h, risk);
++  h.crewmate.finishPrompt();
++  await tick();
++  return { h, card: () => cardOf(h) };
++}
++/** Its crewmate's first merge card is up, unrated, from before the choice. */
++async function asking(at: ReturnType<typeof chosen>) {
++  const { choice } = at.now;
++  at.now.choice = "nothing";
++  const h = await approved({ mergeRules: at.rules });
++  at.now.choice = choice;
++  return h;
++}
++const cardOf = (h: Harness) => h.cards().find(({ title }) => title === TITLE);
++/** The merge card as its crewmate emits it, with ratings. */
++const rate = (h: Harness, risk: RiskDeclaration | undefined, title = TITLE) =>
++  h.emit(title, risk);
++const gate = (h: Harness, actor: "app" | "firstmate" = "firstmate") => {
++  const record = h.tasks.get(h.taskId);
++  if (!record) throw new Error("no task");
++  return h.supervisor.settling.settle.mergeRefusal(record, "merge-pr", actor)?.text;
++};
++const offersMerge = (card: ReturnType<typeof cardOf>) =>
++  card?.actions.some(({ effect }) => effect?.kind === "merge") ?? false;
++
++describe("the choice for all work, on a project that asks before merging", () => {
++  const ask = ["Ask me first before you merge."];
++  it.each([
++    ["nothing", "low", [], false],
++    ["low", "low", [], true],
++    ["low", "one medium", [], false],
++    ["low", "none", [], false],
++    ["low", "low", ask, false],
++    ["low", "low", "unreadable", false],
++    ["everything", "low", [], true],
++    ["everything", "one medium", [], true],
++    ["everything", "none", [], true],
++    ["everything", "low", ask, false],
++    ["everything", "none", "unreadable", false],
++  ] as const)("%s, rated %s, with the directions %j: merges %s", async (choice, rated, directions, merges) => {
++    const at = chosen(choice, directions === "unreadable" ? directions : [...directions]);
++    const { h, card } = await shown(at, RATINGS[rated]);
++    if (merges) await vi.waitFor(() => expect(h.forge.merges).toEqual([APPROVED]));
++    else {
++      expect(offersMerge(card())).toBe(true);
++      expect(gate(h)).toContain("is not yours to do");
++      expect(h.forge.merges).toEqual([]);
++    }
++    await h.supervisor.disposeAll();
++  });
++
++  it("tells the captain on the card that took no press of theirs", async () => {
++    const { h, card } = await shown(chosen("low"), LOW);
++    await vi.waitFor(() => expect(h.forge.merges).toEqual([APPROVED]));
++    await vi.waitFor(() => expect(h.tasks.get(h.taskId)?.status).toBe("done"));
++    expect(card()?.actions).toEqual([]);
++    expect(card()?.body).toContain("Merged on its own at");
++    expect(h.cards().filter(({ taskId }) => taskId === h.taskId)).toHaveLength(1);
++    await h.supervisor.disposeAll();
++  });
++
++  it("says on the waiting card where that was set", async () => {
++    const at = chosen("low");
++    const h = await asking(at);
++    const held = h.supervisor.settling.locks.claim(h.taskId, "merge-pr");
++    await rate(h, LOW);
++    const card = [...h.supervisor.cards.values()].find(({ title }) => title === TITLE);
++    expect(card?.actions).toEqual([]);
++    expect(card?.body).toContain("Set for this group.");
++    held.release();
++    await h.supervisor.disposeAll();
++  });
++});
++
++describe("what was said of the task itself", () => {
++  it("goes before the choice, both ways", async () => {
++    const at = chosen("everything");
++    const h = await asking(at);
++    expect(gate(h)).toBeUndefined();
++    await editPolicies(h, { autonomy: false });
++    expect(gate(h)).toContain("autonomy is off for this task");
++    at.now.choice = "nothing";
++    h.tasks.updateFields(h.taskId, { policies: { autonomy: true } }, "firstmate");
++    expect(gate(h)).toBeUndefined();
++    await h.supervisor.disposeAll();
++  });
++
++  it("is only for work that goes into the project's branch", async () => {
++    const { rules } = chosen("everything");
++    const h = await asking(chosen("nothing"));
++    const record = h.tasks.get(h.taskId);
++    if (!record) throw new Error("no task");
++    const host = { tasks: h.tasks, repos: h.repos, mergeRules: rules };
++    const into = (branch?: string) => ({
++      ...record,
++      shape: { kind: "fix" as const, ...(branch ? { into: branch } : {}) },
++    });
++    expect(mergesByHostsChoice(host, into())).toBe(true);
++    expect(mergesByHostsChoice(host, into("release"))).toBe(false);
++    expect(mergesByHostsChoice(host, into(), { review: "another pull request" })).toBe(false);
++    expect(mergesByHostsChoice({ ...host, mergeRules: undefined }, into())).toBe(false);
++    await h.supervisor.disposeAll();
++  });
++});
++
++describe("a choice that changes while a merge card is up", () => {
++  it("leaves the card its button, and lets the first mate's merge through from then on", async () => {
++    const at = chosen("nothing");
++    const { h, card } = await shown(at, LOW);
++    expect(gate(h)).toContain("is not yours to do");
++    at.now.choice = "low";
++    expect(offersMerge(card())).toBe(true);
++    expect(gate(h)).toBeUndefined();
++    await h.supervisor.disposeAll();
++  });
++
++  it("stops a merge that waits, once it is nothing", async () => {
++    const at = chosen("everything");
++    const h = await asking(at);
++    const held = h.supervisor.settling.locks.claim(h.taskId, "merge-pr");
++    await rate(h, undefined);
++    expect(h.authorization()).toMatchObject({ status: "standing", issuer: "autonomy" });
++    at.now.choice = "nothing";
++    held.release();
++    await h.supervisor.settling.kept.runMergeAuthorization(h.taskId);
++    await vi.waitFor(() => expect(h.authorization()?.status).toBe("revoked"));
++    expect(h.forge.merges).toEqual([]);
++    await h.supervisor.disposeAll();
++  });
++
++  it("reads the ratings of the card that asks, not those of the one before", async () => {
++    const at = chosen("nothing");
++    const { h, card } = await shown(at, LOW);
++    at.now.choice = "low";
++    await h.supervisor.steer.steerCrewmate(h.taskId, "one more thing");
++    await rate(h, MEDIUM);
++    expect(offersMerge(card())).toBe(true);
++    expect(h.forge.merges).toEqual([]);
++    await h.supervisor.disposeAll();
++  });
++});
++
++const git = (dir: string, ...args: string[]): string =>
++  execFileSync(
++    "git",
++    ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", ...args],
++    { encoding: "utf8" },
++  ).trim();
++
++/** A task of a project without a host, its commit made and its turn over, and no card of it shown. */
++async function quiet(at: ReturnType<typeof chosen>) {
++  const crewmate = fakeCrewmate();
++  const h = setup(crewmate, { realWorkspace: true, mergeRules: at.rules });
++  const project = gitRepo("tides");
++  const { repo } = await h.repos.setup({ kind: "adopt", path: project.dir, name: "tides" });
++  h.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
++  const { taskId, started } = await h.supervisor.intake.commission({
++    title: "Chart the tides",
++    intent: intentOf("chart the tides"),
++    repoId: repo.id,
++  });
++  await started;
++  await tick();
++  const worktree = h.tasks.get(taskId)?.worktreeDir;
++  if (!worktree) throw new Error("The task started with no working copy.");
++  writeFileSync(join(worktree, "tides.md"), "High tide at noon.\n");
++  git(worktree, "add", "-A");
++  git(worktree, "commit", "-q", "-m", "docs: chart the tides");
++  crewmate.finishPrompt();
++  await tick();
++  const notes = () => h.supervisor.cards.snapshot().filter((card) => card.taskId === taskId);
++  return { h, taskId, notes, land: () => h.supervisor.settling.settle.settleTask(taskId, "land") };
++}
++
++describe("a merge of the first mate's with no card of the task up", () => {
++  it("is told on a note of its own", async () => {
++    const { h, notes, land } = await quiet(chosen("everything"));
++    expect(await land()).toContain('Merged "Chart the tides" into main.');
++    expect(notes()).toEqual([
++      expect.objectContaining({ title: expect.stringContaining("merged"), actions: [] }),
++    ]);
++    expect(notes()[0]?.body).toContain("Merged on its own at");
++    expect(notes()[0]?.body).toContain("Chart the tides");
++    expect(notes()[0]?.body).toContain("Set for this group.");
++    await h.supervisor.disposeAll();
++  });
++
++  it("is told on none where the project itself merges on its own", async () => {
++    const { h, notes, land } = await quiet(chosen("everything"));
++    h.repos.configure(h.repos.list()[0]?.id ?? "", { autonomy: true });
++    expect(await land()).toContain("Merged");
++    expect(notes()).toEqual([]);
++    await h.supervisor.disposeAll();
++  });
++
++  it("is refused where nothing was rated and only the low merge", async () => {
++    const { h, taskId, land } = await quiet(chosen("low"));
++    expect(await land()).toContain("is not yours to do");
++    expect(h.tasks.get(taskId)?.status).not.toBe("done");
++    await h.supervisor.disposeAll();
++  });
++});
+diff --git a/src/core/orchestrator/settleHost.ts b/src/core/orchestrator/settleHost.ts
+index 2ac8934c1676c5676fe74c3415a8fd88e4fe6804..048618c61743e23c0471d9527de89a7996387470 100644
+--- a/src/core/orchestrator/settleHost.ts
++++ b/src/core/orchestrator/settleHost.ts
+@@ -21,6 +21,7 @@ import type { AskEnding } from "./askEnding";
+ import type { CardService } from "./cardService";
+ import type { MergeBoundary, MergeGuard, PrOutcome } from "./changeMerge";
+ import type { MergedStory } from "./mergedStory";
++import type { MergeScope } from "./settleRefusals";
+ import type { GuidanceUnfit, TypedWake } from "./wakes";
+ 
+ /**
+@@ -292,7 +293,7 @@ export type SettleServiceHost = {
+   isPersonalTask(taskId: string): boolean;
+   deliverableOf(record: TaskRecord): Deliverable;
+   taskDelivery(taskId: string): RepoDelivery | undefined;
+-  taskAutonomy(taskId: string): boolean;
++  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean;
+   mergeDecision?: import("./mergeDirections").MergeDirections["current"];
+   /** The host's rules, asked at each look of the merge gate. */
+   mergeRules?: import("./hostMerges").HostMergeRules;
+diff --git a/src/core/orchestrator/settleRefusals.ts b/src/core/orchestrator/settleRefusals.ts
+index 3ac944f028abf4cb3ea4fd44c7df16f2652fe42b..bc2c3545373af8e2ba69c15b38055051e6a5fd77 100644
+--- a/src/core/orchestrator/settleRefusals.ts
++++ b/src/core/orchestrator/settleRefusals.ts
+@@ -5,6 +5,7 @@ import { inLanguage } from "@shared/i18n/current";
+ import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
+ import { opensPullRequest } from "@shared/repos";
+ import { MERGE_WORDS, mergeWordsFor } from "@shared/vocabulary";
++import { goesIntoOwnBranch } from "@shared/workingBranch";
+ import { seatTool, seatWords } from "../axi/appToolWords";
+ import { signInRefusal } from "../forge";
+ import { answerAsks } from "../storage/decisionStore";
+@@ -52,6 +53,44 @@ export function hostMergeOf(
+   };
+ }
+ 
++/**
++ * Whether the host's choice for all its work lets this merge through without
++ * the captain (`HostMergeRules.alone`). It is for a task's own change into its
++ * project's branch: one into another branch, or another pull request the task
++ * reads, is not that. What was said of the task itself goes before it.
++ */
++export function mergesByHostsChoice(
++  host: Pick<RefusalHost, "tasks" | "repos" | "mergeRules">,
++  record: TaskRecord,
++  scope?: Pick<MergeScope, "risk" | "review">,
++): boolean {
++  if (!host.mergeRules?.alone || scope?.review || currentReview(record)) return false;
++  if (host.tasks.policiesOf(record)?.autonomy.source !== "project") return false;
++  const repo = record.repoId ? host.repos.get(record.repoId) : undefined;
++  if (!repo || goesIntoOwnBranch(record, repo)) return false;
++  return host.mergeRules.alone(hostMergeOf(host, record, scope));
++}
++
++/**
++ * Whether a merge that went through without the captain had only the host's
++ * choice for it: no setting of the task or its project, no direction and no
++ * words of the captain's.
++ */
++export function hadOnlyHostsChoice(
++  host: RefusalHost,
++  record: TaskRecord,
++  actor: MergeActor,
++  direction?: unknown,
++): boolean {
++  return (
++    actor !== "captain" &&
++    !direction &&
++    host.mergeRules?.alone !== undefined &&
++    host.tasks.policiesOf(record)?.autonomy.value === false &&
++    !(actor === "firstmate" && wordsPassAsking(host, record))
++  );
++}
++
+ /**
+  * Why the host's rules leave this merge to the captain (`HostMergeRules`). A
+  * task a direction set to merge on its own does so only while that direction
+@@ -329,7 +368,19 @@ export function mergeGate(
+     decision.choice === `merge:d:${decision.direction.id}` &&
+     scope?.decision === decision.row;
+   const asks = asksFirst ?? open?.asksFirst ?? (ask ? `d:${ask}` : undefined);
+-  const permitted = typeof scope?.decision === "number" ? grant : host.taskAutonomy(record.id);
++  // The ratings are those of the card whose merge this is: a newer card of the task may rate another change.
++  const shown = open && host.cards.get(open.cardId);
++  const permitted =
++    typeof scope?.decision === "number"
++      ? grant
++      : host.taskAutonomy(record.id, {
++          review: scope?.review,
++          ...(scope && "risk" in scope
++            ? { risk: scope.risk }
++            : shown
++              ? { risk: shown.risk?.declared }
++              : {}),
++        });
+   // A direction named for this merge was held against the rules as the answer was read.
+   const rule = grant ? undefined : hostAsks(host, record, scope);
+   if (!hold && !asks && !rule && !open?.held && permitted) return undefined;
+diff --git a/src/core/orchestrator/settleService.ts b/src/core/orchestrator/settleService.ts
+index c7854c21c9e8e4fc5b2e1616e4f6bb4ff411f098..1a5eab10032afdb10819e1fcb6e303d9cd124af2 100644
+--- a/src/core/orchestrator/settleService.ts
++++ b/src/core/orchestrator/settleService.ts
+@@ -37,6 +37,7 @@ export { settleFeedLine, settleFeedSaid } from "./settleReports";
+ 
+ import {
+   closeGateRefusal,
++  hadOnlyHostsChoice,
+   type MergeActor,
+   type MergeScope,
+   mergeGate,
+@@ -363,6 +364,7 @@ export class SettleService {
+         landed,
+         landClickedByCaptain(actor, direction, record.pendingSettle),
+       );
++      const byChoice = hadOnlyHostsChoice(this.host, record, actor, direction);
+       this.host.broadcastEvent({ type: "task_landed", taskId, title: record.title, mode });
+       // A question still open on the task keeps it open past the merge (INF-2525).
+       const stillOpen = await this.stillOpen(record, undefined, after);
+@@ -391,12 +393,14 @@ export class SettleService {
+           stillOpen,
+         };
+         this.finishContinued(taskId, undefined, continued, actor);
++        if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
+         return continued;
+       }
+       await this.closing.closeTask(taskId, {
+         status: "done",
+         reason: "landed",
+         actor: closeActor(actor),
++        ...(byChoice ? { byHostsChoice: true as const } : {}),
+         delivery: {
+           landedMode: mode,
+           ...(storyHead ? { landedHead: storyHead } : {}),
+@@ -489,6 +493,8 @@ export class SettleService {
+     // Something else on the task is still open (INF-2525): the merge went
+     // through and the task stays, for its crewmate to judge what is next.
+     const merged = record.delivery?.prNumber;
++    const byChoice =
++      !result.receipt?.already && hadOnlyHostsChoice(this.host, record, actor, direction);
+     const stillOpen = await this.stillOpen(record, merged, after);
+     if (stillOpen) {
+       const head = result.receipt?.head ?? record.delivery?.headSha;
+@@ -503,9 +509,10 @@ export class SettleService {
+       });
+       const continued = { ...result, continued: true, stillOpen };
+       this.finishContinued(taskId, undefined, continued, actor);
++      if (byChoice) this.closing.tellAloneMerge(taskId, { continues: true });
+       return continued;
+     }
+-    return this.closeMerged(record, closeActor(actor), result);
++    return this.closeMerged(record, closeActor(actor), result, undefined, byChoice);
+   }
+ 
+   /**
+@@ -857,13 +864,14 @@ export class SettleService {
+   /**
+    * A merged task's close: the record, the managed checkout, and the gates
+    * it releases. `data` is more for the close to record, such as a done
+-   * close's delivery facts.
++   * close's delivery facts; `byHostsChoice` is `TaskClose`'s.
+    */
+   async closeMerged(
+     record: TaskRecord,
+     actor: TaskClose["actor"],
+     result: PrOutcome,
+     data?: Record<string, unknown>,
++    byHostsChoice = false,
+   ): Promise<SettleOutcome> {
+     const taskId = record.id;
+     const delivery = this.host.tasks.get(taskId)?.delivery ?? record.delivery;
+@@ -878,6 +886,7 @@ export class SettleService {
+         status: "done",
+         reason: "merged",
+         actor,
++        ...(byHostsChoice ? { byHostsChoice } : {}),
+         text: result.text,
+         // Activity's line for the merge: the change and where it went in,
+         // never its address (INF-1845).
+diff --git a/src/core/orchestrator/settleWords.ts b/src/core/orchestrator/settleWords.ts
+index 5cf1aaa16486a6f9752ba6abba7744cc93b2ad4c..c7ff134fadcdb21d55c62316cc44f022e6e13631 100644
+--- a/src/core/orchestrator/settleWords.ts
++++ b/src/core/orchestrator/settleWords.ts
+@@ -225,11 +225,13 @@ const MERGE_LINE = new RegExp(`${MERGE_LINE_OPEN}[\\s\\S]*?</p>`);
+ const MERGE_SETTING_SAID = {
+   task: said("mergeSetByFirstMate"),
+   project: said("mergeSetInProject"),
++  group: said("mergeSetForGroup"),
+ } as const;
+ 
+ export const MERGE_SETTING_WORDS = {
+   task: englishOf(MERGE_SETTING_SAID.task),
+   project: englishOf(MERGE_SETTING_SAID.project),
++  group: englishOf(MERGE_SETTING_SAID.group),
+ } as const;
+ 
+ export const MERGES_NEXT_WORDS = englishOf(said("mergesNext"));
+@@ -247,6 +249,11 @@ export function pendingMergeLine(
+   return `${MERGE_LINE_OPEN}${saidMark(said("mergesOnItsOwn"), "strong")} · ${saidMark(said("mergesNext"))}<br>${saidMark(direction ? said("mergeDirectionSource", { id: `d:${direction.id}`, words: direction.words }) : start ? startSetSaid(start) : MERGE_SETTING_SAID[source], "span", 'class="inf-muted"')}</p>`;
+ }
+ 
++/** The note of a merge only the host's choice for its work let through, where no card of the task tells it. */
++export function mergedAloneBody(title: string, line: Parameters<typeof mergedLine>[0]): string {
++  return `${mergedLine(line)}<p>${escapeCardText(title)}</p><p class="inf-muted">${saidMark(MERGE_SETTING_SAID.group)}</p>`;
++}
++
+ /** The direction and item a task's merging by itself was set from as it started (INF-15301). */
+ function startSetSaid(start: Pick<StartDirection, "id" | "item">) {
+   return start.item
+diff --git a/src/core/orchestrator/taskClose.ts b/src/core/orchestrator/taskClose.ts
+index e09a830b99fc1cbb9394fa33ad6eba3574cc2c79..419dd7a29b0de90d25c1f5e0fc4678f2d005027f 100644
+--- a/src/core/orchestrator/taskClose.ts
++++ b/src/core/orchestrator/taskClose.ts
+@@ -30,6 +30,8 @@ import {
+   closedLine,
+   closedWithoutClick,
+   closingNoteTitle,
++  hasMergeLine,
++  mergedAloneBody,
+   mergedLine,
+   mergedSource,
+   mergePendingCardId,
+@@ -63,6 +65,8 @@ export type TaskClose = {
+    * and the answer task it signed off (`DeclaredCloses.closeAnsweredTask`).
+    */
+   actor: "captain" | "firstmate" | "crewmate" | "host";
++  /** Its merge had only the host's choice for it (`hadOnlyHostsChoice`), so a card tells the captain of it. */
++  byHostsChoice?: true;
+   text?: string;
+   /** Delivery facts learned by the close; a live close carries its posture. */
+   delivery?: {
+@@ -87,6 +91,16 @@ export type TaskClose = {
+   removeKept?: boolean;
+ };
+ 
++/** The task's change as a card's merge line names it. */
++function changeOf(record: TaskRecord): { label: string; url?: string } | undefined {
++  const { delivery } = record;
++  const label =
++    delivery?.prNumber !== undefined
++      ? `PR ${changeName(record, delivery.prNumber)}`
++      : delivery?.changeLabel;
++  return label ? { label, ...(delivery?.prUrl ? { url: delivery.prUrl } : {}) } : undefined;
++}
++
+ type ClosingReason = TaskClose["reason"] | "failed";
+ 
+ type MergedClose = "merged" | "landed";
+@@ -288,6 +302,35 @@ export class TaskClosing {
+     });
+   }
+ 
++  /**
++   * A merge only the host's choice let through is told on a card, whatever
++   * else keeps a close quiet: the captain neither pressed it nor asked for
++   * it. A card of the task that says it merged is enough; without one a note
++   * of the app's own goes up.
++   */
++  tellAloneMerge(taskId: string, line: { sentence?: string; continues?: boolean }): void {
++    const record = this.host.tasks.get(taskId);
++    if (!record) return;
++    const title = closingNoteTitle(record.key || record.id, "merged");
++    const told = [...this.host.cards.values()].some(
++      (card) => card.taskId === taskId && (hasMergeLine(card.body) || card.title === title),
++    );
++    if (told) return;
++    const change = changeOf(record);
++    this.host.cards.addFirstmateCard({
++      title,
++      body: mergedAloneBody(record.title, {
++        at: this.host.now(),
++        onItsOwn: true,
++        ...(change ? { change } : {}),
++        ...line,
++      }),
++      actions: [],
++      taskId,
++      aboutTask: true,
++    });
++  }
++
+   /**
+    * A card of the closed task still up for the captain, revised with what
+    * became of its work: on a merge the merge line - when, its pull request
+@@ -302,10 +345,7 @@ export class TaskClosing {
+   ): void {
+     const current = this.host.tasks.get(record.id) ?? record;
+     const delivery = current.delivery;
+-    const label =
+-      delivery?.prNumber !== undefined
+-        ? `PR ${changeName(current, delivery.prNumber)}`
+-        : delivery?.changeLabel;
++    const change = changeOf(current);
+     const body =
+       outcome === "merged"
+         ? withMergeLine(
+@@ -322,9 +362,7 @@ export class TaskClosing {
+                     card.id,
+                   )
+                 : {}),
+-              ...(label
+-                ? { change: { label, ...(delivery?.prUrl ? { url: delivery.prUrl } : {}) } }
+-                : {}),
++              ...(change ? { change } : {}),
+               ...(sentence ? { sentence } : {}),
+             }),
+           )
+@@ -500,6 +538,7 @@ export class TaskClosing {
+       });
+       if (record && record.status !== "done" && record.status !== "dropped") {
+         this.placeOutcome(record, close.reason, close.actor, sentence);
++        if (close.byHostsChoice) this.tellAloneMerge(taskId, { ...(sentence ? { sentence } : {}) });
+       }
+       // A kept note still waiting on the crewmate shows now, once the close
+       // is recorded: a story note's merged line is already drawn from the
+diff --git a/src/shared/i18n/messages/ar/merge.json b/src/shared/i18n/messages/ar/merge.json
+index cff1043efb1584694f1fae925fc4ebb5866d5af0..c5d351e59aaa24d4e317f2c905adf8944cbf965b 100644
+--- a/src/shared/i18n/messages/ar/merge.json
++++ b/src/shared/i18n/messages/ar/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "أُرسل {change} للمراجعة على {place}.",
+   "mergeSetByFirstMate": "ضبطه نائب القبطان لهذه المهمة.",
+   "mergeSetInProject": "مضبوط في إعدادات هذا المشروع.",
++  "mergeSetForGroup": "مضبوط لهذه المجموعة.",
+   "mergeStartHoldChanged": "تغيّر توجيهك {id} أو سُحب بعد بدء هذه المهمة، لذلك يسألك هذا الدمج.",
+   "mergeStartHoldRisk": "لا تستوفي تقييمات مخاطر هذا التغيير قاعدة المخاطر في توجيهك {id}، لذلك يسألك هذا الدمج.",
+   "mergeStartHoldUnread": "ليس لدى نموذج القرار قراءة واضحة للمخاطر في توجيهك {id}، لذلك يسألك هذا الدمج.",
+diff --git a/src/shared/i18n/messages/de/merge.json b/src/shared/i18n/messages/de/merge.json
+index 1aebd05a374f97fa695d3767df7a82aec0d88e1d..77cef2ccb7eb1e300e83cf61f4d8d868aabd65a7 100644
+--- a/src/shared/i18n/messages/de/merge.json
++++ b/src/shared/i18n/messages/de/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{change} auf {place} zum Review gesendet.",
+   "mergeSetByFirstMate": "Von deinem ersten Offizier für diese Aufgabe festgelegt.",
+   "mergeSetInProject": "In den Einstellungen dieses Projekts festgelegt.",
++  "mergeSetForGroup": "Für diese Gruppe festgelegt.",
+   "mergeStartHoldChanged": "Deine Anweisung {id} wurde nach dem Start dieser Aufgabe geändert oder zurückgezogen, daher fragt diese Zusammenführung dich.",
+   "mergeStartHoldRisk": "Die Risikobewertungen dieser Änderung erfüllen die Risikoregel deiner Anweisung {id} nicht, daher fragt diese Zusammenführung dich.",
+   "mergeStartHoldUnread": "Das Entscheidungsmodell hat keine klare Risikolesart deiner Anweisung {id}, daher fragt diese Zusammenführung dich.",
+diff --git a/src/shared/i18n/messages/en/merge.json b/src/shared/i18n/messages/en/merge.json
+index 40e0b801f7ecd2eb813d9ef7cdf179a68611a6b4..06f0db3d6cfc22f53131a429da5b35f44bc2c684 100644
+--- a/src/shared/i18n/messages/en/merge.json
++++ b/src/shared/i18n/messages/en/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "Sent {change} for review on {place}.",
+   "mergeSetByFirstMate": "Set by your first mate for this task.",
+   "mergeSetInProject": "Set in this project's settings.",
++  "mergeSetForGroup": "Set for this group.",
+   "mergeStartHoldChanged": "Your direction {id} changed or was retired after this task started, so this merge asks you.",
+   "mergeStartHoldRisk": "This change's risk ratings do not meet the risk rule in your direction {id}, so this merge asks you.",
+   "mergeStartHoldUnread": "The decision model has no clear risk reading of your direction {id}, so this merge asks you.",
+diff --git a/src/shared/i18n/messages/es/merge.json b/src/shared/i18n/messages/es/merge.json
+index e4982c62ed17d83dfc478749d1525b958b15212a..4830bbaf054bde1180c39473fe4bb0a8b9319a8f 100644
+--- a/src/shared/i18n/messages/es/merge.json
++++ b/src/shared/i18n/messages/es/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "Se envió {change} a revisión en {place}.",
+   "mergeSetByFirstMate": "Lo configuró tu primer oficial para esta tarea.",
+   "mergeSetInProject": "Se configura en los ajustes de este proyecto.",
++  "mergeSetForGroup": "Se configura para este grupo.",
+   "mergeStartHoldChanged": "Tu directriz {id} cambió o se retiró después de empezar esta tarea, así que esta fusión te pregunta.",
+   "mergeStartHoldRisk": "Las calificaciones de riesgo de este cambio no cumplen la regla de riesgo de tu directriz {id}, así que esta fusión te pregunta.",
+   "mergeStartHoldUnread": "El modelo de decisión no tiene una lectura de riesgo clara de tu directriz {id}, así que esta fusión te pregunta.",
+diff --git a/src/shared/i18n/messages/fr/merge.json b/src/shared/i18n/messages/fr/merge.json
+index fe6e62967a0b16e693147e0ed17a6f9cb95f3365..93036df4fc2250cee2bf28df53190f9d07e7bd68 100644
+--- a/src/shared/i18n/messages/fr/merge.json
++++ b/src/shared/i18n/messages/fr/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{change} envoyée en revue sur {place}.",
+   "mergeSetByFirstMate": "Défini par votre second pour cette tâche.",
+   "mergeSetInProject": "Défini dans les réglages de ce projet.",
++  "mergeSetForGroup": "Défini pour ce groupe.",
+   "mergeStartHoldChanged": "Votre directive {id} a été modifiée ou retirée après le démarrage de cette tâche : cette fusion vous est donc demandée.",
+   "mergeStartHoldRisk": "Les notes de risque de ce changement ne respectent pas la règle de risque de votre directive {id} : cette fusion vous est donc demandée.",
+   "mergeStartHoldUnread": "Le modèle de décision n’a pas de lecture claire du risque dans votre directive {id} : cette fusion vous est donc demandée.",
+diff --git a/src/shared/i18n/messages/ja/merge.json b/src/shared/i18n/messages/ja/merge.json
+index 2904803d072f48702b82fd69f0cc30dab68d90ac..a90cdbef2acd318c08f87b9558b9a3d25ec19246 100644
+--- a/src/shared/i18n/messages/ja/merge.json
++++ b/src/shared/i18n/messages/ja/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{place} で {change} をレビューに送りました。",
+   "mergeSetByFirstMate": "このタスクのために一等航海士が設定しました。",
+   "mergeSetInProject": "このプロジェクトの設定で決まっています。",
++  "mergeSetForGroup": "このグループの設定で決まっています。",
+   "mergeStartHoldChanged": "このタスクの開始後に指示 {id} が変更または廃止されたため、このマージはあなたに確認します。",
+   "mergeStartHoldRisk": "この変更のリスク評価が指示 {id} のリスク条件を満たさないため、このマージはあなたに確認します。",
+   "mergeStartHoldUnread": "判断モデルが指示 {id} のリスク評価を明確に読み取れていないため、このマージはあなたに確認します。",
+diff --git a/src/shared/i18n/messages/ko/merge.json b/src/shared/i18n/messages/ko/merge.json
+index 6050f90185e4b40d109e6349ee39dafe30299410..1232671820fe4b6a8b9478795e496bcbf266880c 100644
+--- a/src/shared/i18n/messages/ko/merge.json
++++ b/src/shared/i18n/messages/ko/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{place}에서 {change}의 검토를 요청했어요.",
+   "mergeSetByFirstMate": "일등항해사가 이 작업에 맞춰 정했어요.",
+   "mergeSetInProject": "이 프로젝트의 설정에서 정했어요.",
++  "mergeSetForGroup": "이 그룹의 설정에서 정했어요.",
+   "mergeStartHoldChanged": "이 작업이 시작된 뒤 지침 {id}이 바뀌거나 폐기되어 이 병합은 직접 확인을 요청합니다.",
+   "mergeStartHoldRisk": "이 변경의 위험도 등급이 지침 {id}의 위험도 규칙을 충족하지 않아 이 병합은 직접 확인을 요청합니다.",
+   "mergeStartHoldUnread": "결정 모델이 지침 {id}의 위험도 기준을 분명히 읽지 못해 이 병합은 직접 확인을 요청합니다.",
+diff --git a/src/shared/i18n/messages/pl/merge.json b/src/shared/i18n/messages/pl/merge.json
+index 249e7abc768808f5374a4f04db8d6a75130428e9..c83e5555812cfecf4e99aa9b4e5c37123bbc1885 100644
+--- a/src/shared/i18n/messages/pl/merge.json
++++ b/src/shared/i18n/messages/pl/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "Wysłano {change} do recenzji – {place}.",
+   "mergeSetByFirstMate": "Ustawione przez twojego pierwszego oficera dla tego zadania.",
+   "mergeSetInProject": "Ustawione w ustawieniach tego projektu.",
++  "mergeSetForGroup": "Ustawione dla tej grupy.",
+   "mergeStartHoldChanged": "Twoja wytyczna {id} zmieniła się lub została wycofana po starcie tego zadania, więc to scalenie pyta ciebie.",
+   "mergeStartHoldRisk": "Oceny ryzyka tej zmiany nie spełniają reguły ryzyka z twojej wytycznej {id}, więc to scalenie pyta ciebie.",
+   "mergeStartHoldUnread": "Model decyzji nie ma jasnego odczytu ryzyka z twojej wytycznej {id}, więc to scalenie pyta ciebie.",
+diff --git a/src/shared/i18n/messages/pt-BR/merge.json b/src/shared/i18n/messages/pt-BR/merge.json
+index 24c7ce338eaf272e007aed2481a0f7a6c282f093..fb601be3d6cf2a8c97a9b74ff0b140f5f58a9d19 100644
+--- a/src/shared/i18n/messages/pt-BR/merge.json
++++ b/src/shared/i18n/messages/pt-BR/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{change} enviada para revisão no {place}.",
+   "mergeSetByFirstMate": "Definido pelo seu imediato para esta tarefa.",
+   "mergeSetInProject": "Definido nos ajustes deste projeto.",
++  "mergeSetForGroup": "Definido para este grupo.",
+   "mergeStartHoldChanged": "Sua diretriz {id} mudou ou foi retirada depois que esta tarefa começou, então esta mesclagem pergunta a você.",
+   "mergeStartHoldRisk": "As classificações de risco desta mudança não atendem à regra de risco da sua diretriz {id}, então esta mesclagem pergunta a você.",
+   "mergeStartHoldUnread": "O modelo de decisão não tem uma leitura de risco clara da sua diretriz {id}, então esta mesclagem pergunta a você.",
+diff --git a/src/shared/i18n/messages/ru/merge.json b/src/shared/i18n/messages/ru/merge.json
+index 21999d7247dcc8f87241fa0f6d1f5fc4944f5fd5..015c90568570c7426e91fd2478c011760c634ecd 100644
+--- a/src/shared/i18n/messages/ru/merge.json
++++ b/src/shared/i18n/messages/ru/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "{change} отправлен на ревью на {place}.",
+   "mergeSetByFirstMate": "Задано вашим старпомом для этой задачи.",
+   "mergeSetInProject": "Задано в настройках этого проекта.",
++  "mergeSetForGroup": "Задано для этой группы.",
+   "mergeStartHoldChanged": "Ваше указание {id} изменилось или было отозвано после запуска этой задачи, поэтому это слияние спрашивает вас.",
+   "mergeStartHoldRisk": "Оценки риска этого изменения не соответствуют правилу риска в вашем указании {id}, поэтому это слияние спрашивает вас.",
+   "mergeStartHoldUnread": "У модели принятия решений нет ясной оценки риска в вашем указании {id}, поэтому это слияние спрашивает вас.",
+diff --git a/src/shared/i18n/messages/vi/merge.json b/src/shared/i18n/messages/vi/merge.json
+index 6fb53e76847fb4c1e952850b5d4e21dad6153dbe..2007a7af3bd667204809c4938c828bcd74c2510a 100644
+--- a/src/shared/i18n/messages/vi/merge.json
++++ b/src/shared/i18n/messages/vi/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "Đã gửi {change} đi rà soát trên {place}.",
+   "mergeSetByFirstMate": "Do thuyền phó của bạn đặt cho tác vụ này.",
+   "mergeSetInProject": "Được đặt trong cài đặt của dự án này.",
++  "mergeSetForGroup": "Được đặt cho nhóm này.",
+   "mergeStartHoldChanged": "Chỉ dẫn {id} của bạn đã thay đổi hoặc bị rút lại sau khi tác vụ này bắt đầu, nên lần hợp nhất này hỏi bạn.",
+   "mergeStartHoldRisk": "Mức đánh giá rủi ro của thay đổi này không đáp ứng quy tắc rủi ro trong chỉ dẫn {id} của bạn, nên lần hợp nhất này hỏi bạn.",
+   "mergeStartHoldUnread": "Mô hình quyết định chưa đọc rõ mức rủi ro trong chỉ dẫn {id} của bạn, nên lần hợp nhất này hỏi bạn.",
+diff --git a/src/shared/i18n/messages/zh-Hans/merge.json b/src/shared/i18n/messages/zh-Hans/merge.json
+index 3a967300bf74ddb740540130737559fba11d7d39..c097554bf071b3ebe97ae8570ac532e25f99f7ca 100644
+--- a/src/shared/i18n/messages/zh-Hans/merge.json
++++ b/src/shared/i18n/messages/zh-Hans/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "已在 {place} 将 {change} 送去审查。",
+   "mergeSetByFirstMate": "由你的大副为此任务设置。",
+   "mergeSetInProject": "在此项目的设置中设定。",
++  "mergeSetForGroup": "在此群组的设置中设定。",
+   "mergeStartHoldChanged": "你的指示 {id} 在此任务开始后被修改或撤销，因此此次合并需要询问你。",
+   "mergeStartHoldRisk": "此变更的风险评级不满足你的指示 {id} 中的风险规则，因此此次合并需要询问你。",
+   "mergeStartHoldUnread": "决策模型对你的指示 {id} 没有明确的风险解读，因此此次合并需要询问你。",
+diff --git a/src/shared/i18n/messages/zh-Hant/merge.json b/src/shared/i18n/messages/zh-Hant/merge.json
+index 8a2c8145138ac424b81f729f86936d157ab45ae2..91f49367539f239f3c6126bd064a272f0c773619 100644
+--- a/src/shared/i18n/messages/zh-Hant/merge.json
++++ b/src/shared/i18n/messages/zh-Hant/merge.json
+@@ -55,6 +55,7 @@
+   "mergeSentForReviewUnnamed": "已在 {place} 將 {change} 送交審查。",
+   "mergeSetByFirstMate": "由你的大副為這項任務設定。",
+   "mergeSetInProject": "依這個專案的設定。",
++  "mergeSetForGroup": "依這個群組的設定。",
+   "mergeStartHoldChanged": "你的指示 {id} 在這項任務開始後被修改或撤銷，因此這次合併需要詢問你。",
+   "mergeStartHoldRisk": "這項變更的風險評級不符合你的指示 {id} 中的風險規則，因此這次合併需要詢問你。",
+   "mergeStartHoldUnread": "決策模型對你的指示 {id} 沒有明確的風險解讀，因此這次合併需要詢問你。",
+diff --git a/tests/helpers/crewHarnessGit.ts b/tests/helpers/crewHarnessGit.ts
+index ac6b5878ce2729396bc0b41d23f03e465664d4eb..79582d636ac81b2bda0c346fef93c5f101609d5f 100644
+--- a/tests/helpers/crewHarnessGit.ts
++++ b/tests/helpers/crewHarnessGit.ts
+@@ -465,8 +465,9 @@ export async function approved(
+     branch: harness.tasks.get(taskId)?.branch ?? "",
+     forge,
+   });
+-  const emit = (title: string) =>
++  const emit = (title: string, riskDeclaration?: import("@shared/cards").RiskDeclaration) =>
+     harness.specs[0]?.onCard?.({
++      ...(riskDeclaration ? { riskDeclaration } : {}),
+       ...(presentationRevision === undefined ? {} : { presentationRevision }),
+       requiredActions: where.requiredActions ?? [],
+       title,

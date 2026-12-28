@@ -153,7 +153,7 @@ export const running = new Map<string, Engine>();
 export const engineCode = async (): Promise<EngineCode> => (await import(pathToFileURL(join(built, "entry.mjs")).href)) as EngineCode;
 
 /** Starts Crew's engines for these groups, each with its projects of `projects`, and lets all that waits go on. */
-export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts, crew: Pick<EnginesOptions, "agent" | "account" | "news" | "runbooks" | "folders"> = {}) {
+export async function startEngines(groups: readonly string[], textsOf: (group: string) => EngineTexts, crew: Pick<EnginesOptions, "agent" | "account" | "news" | "runbooks" | "folders" | "mergeAlone"> = {}) {
   const { startEngine } = await engineCode();
   say(`the engine's code is loaded; ${megabytes(process.memoryUsage().rss)} MB`);
   const list = (): GroupList => ({ groups: groups.map((id) => ({ id, name: id, projects: projects.filter(({ groupId }) => groupId === id).map(({ id: projectId, name, root }) => ({ id: projectId, name, root })) })), ungrouped: [] });

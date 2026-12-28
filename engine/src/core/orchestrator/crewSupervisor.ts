@@ -668,7 +668,7 @@ export class CrewSupervisor {
       isPersonalTask: (taskId) => this.facts.isPersonalTask(taskId),
       deliverableOf,
       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
-      taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
+      taskAutonomy: (taskId, scope) => this.facts.taskAutonomy(taskId, scope),
       mergeDecision: (record, review, head) =>
         merges?.current(record, review, head),
       ...(options.mergeRules ? { mergeRules: options.mergeRules } : {}),
@@ -771,7 +771,7 @@ export class CrewSupervisor {
       settling: this.settling,
       cardPlace: (taskId) => this.placement.cardPlace(taskId),
       taskDelivery: (taskId) => this.facts.taskDelivery(taskId),
-      taskAutonomy: (taskId) => this.facts.taskAutonomy(taskId),
+      taskAutonomy: (taskId, scope) => this.facts.taskAutonomy(taskId, scope),
       isPersonalTask: (taskId) => this.facts.isPersonalTask(taskId),
       worksInPlace: (taskId) => this.facts.worksInPlace(taskId),
       mergeModeFor: (taskId) => this.cardActions.merges.mergeModeFor(taskId),

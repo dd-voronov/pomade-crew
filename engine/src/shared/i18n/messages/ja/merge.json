@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "{place} で {change} をレビューに送りました。",
   "mergeSetByFirstMate": "このタスクのために一等航海士が設定しました。",
   "mergeSetInProject": "このプロジェクトの設定で決まっています。",
+  "mergeSetForGroup": "このグループの設定で決まっています。",
   "mergeStartHoldChanged": "このタスクの開始後に指示 {id} が変更または廃止されたため、このマージはあなたに確認します。",
   "mergeStartHoldRisk": "この変更のリスク評価が指示 {id} のリスク条件を満たさないため、このマージはあなたに確認します。",
   "mergeStartHoldUnread": "判断モデルが指示 {id} のリスク評価を明確に読み取れていないため、このマージはあなたに確認します。",

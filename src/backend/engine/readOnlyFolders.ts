@@ -43,6 +43,8 @@ export type ReadOnlyLockOptions = {
   engineFolder: string;
   /** The folder of the profiles, in the engine's data. */
   state: string;
+  /** Files that hold other choices of the Owner's for the group. */
+  closed?: readonly string[];
   projects: () => readonly GroupProject[];
   git: Pick<Git, "repoProblem">;
   /** A project that was locked is open for work: tasks may wait for it. */
@@ -106,7 +108,7 @@ export function sandboxProfile(folders: readonly LockedFolder[], own: readonly s
   ].join("\n");
 }
 
-export function readOnlyLock({ workspace, engineFolder, state, projects, git, opened, say, platform = process.platform }: ReadOnlyLockOptions): ReadOnlyLock {
+export function readOnlyLock({ workspace, engineFolder, state, closed = [], projects, git, opened, say, platform = process.platform }: ReadOnlyLockOptions): ReadOnlyLock {
   let locked: LockedFolder[] = [];
   let browsers = new Set<string>();
   let retry: NodeJS.Timeout | undefined;
@@ -114,7 +116,7 @@ export function readOnlyLock({ workspace, engineFolder, state, projects, git, op
   const folderOf = ({ root }: Pick<GroupProject, "root">): string => realOf(join(workspace, root));
   const fileOf = (project: GroupProject | undefined): string => join(state, project ? `${ownerFolderOf(project.id)}.sb` : NO_PROJECT);
   /** Crew's own choices and profiles: whoever wrote them would open the folders. */
-  const own = [accessFolderOf(workspace), state].map(realOf);
+  const own = [accessFolderOf(workspace), state, ...closed].map(realOf);
 
   const write = (): void => {
     mkdirSync(state, { recursive: true });

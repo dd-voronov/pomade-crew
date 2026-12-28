@@ -45,6 +45,15 @@ async function world() {
 
 const onMac = process.platform === "darwin" ? describe : describe.skip;
 
+test("no agent's file tools write a file with a choice of the Owner's, there or not", async () => {
+  const { root, group, git, state } = await world();
+  const settings = join(root, "Apps/pomade-crew/groups/g-quiz/settings.json");
+  const lock = readOnlyLock({ workspace: root, engineFolder: join(root, "engine-data"), state, closed: [settings], projects: () => group.projects, git, say: () => {} });
+  await lock.refresh();
+  expect(lock.lockOf(settings)).toBe(settings);
+  expect(lock.lockOf(join(root, "Apps/pomade-crew/groups/g-quiz/GROUP.md"))).toBeUndefined();
+});
+
 onMac("the shell lock", () => {
   test("a command reads there and changes nothing: not by a link, a program it starts, a rename or a removal", async () => {
     const { root, shell, worktree } = await world();

@@ -465,8 +465,9 @@ export async function approved(
     branch: harness.tasks.get(taskId)?.branch ?? "",
     forge,
   });
-  const emit = (title: string) =>
+  const emit = (title: string, riskDeclaration?: import("@shared/cards").RiskDeclaration) =>
     harness.specs[0]?.onCard?.({
+      ...(riskDeclaration ? { riskDeclaration } : {}),
       ...(presentationRevision === undefined ? {} : { presentationRevision }),
       requiredActions: where.requiredActions ?? [],
       title,

@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "已在 {place} 将 {change} 送去审查。",
   "mergeSetByFirstMate": "由你的大副为此任务设置。",
   "mergeSetInProject": "在此项目的设置中设定。",
+  "mergeSetForGroup": "在此群组的设置中设定。",
   "mergeStartHoldChanged": "你的指示 {id} 在此任务开始后被修改或撤销，因此此次合并需要询问你。",
   "mergeStartHoldRisk": "此变更的风险评级不满足你的指示 {id} 中的风险规则，因此此次合并需要询问你。",
   "mergeStartHoldUnread": "决策模型对你的指示 {id} 没有明确的风险解读，因此此次合并需要询问你。",

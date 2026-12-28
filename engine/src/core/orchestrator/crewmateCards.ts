@@ -158,7 +158,7 @@ export type CrewmateCardsHost = PlanEventCheck & {
   /** A task's delivery posture: the merge mode a settle resolves to. */
   taskDelivery(taskId: string): RepoDelivery | undefined;
   /** Whether a task merges on its own. */
-  taskAutonomy(taskId: string): boolean;
+  taskAutonomy(taskId: string, scope?: Pick<MergeScope, "risk" | "review">): boolean;
   /** Whether a task builds in place on the personal workspace. */
   isPersonalTask(taskId: string): boolean;
   /** Whether the host filed a task to work in place in its project's folder. */
@@ -1019,7 +1019,9 @@ export class CrewmateCards {
         );
       // A merge the host's rules took from the app says why on its card.
       const ruled =
-        !!declaredMerge && !appMerges && this.host.taskAutonomy(task.id)
+        !!declaredMerge &&
+        !appMerges &&
+        this.host.taskAutonomy(task.id, { review: declaredMerge.review, risk: riskDeclaration })
           ? hostAsks(this.options, current, { risk: riskDeclaration })
           : undefined;
       // An unsure answer tells the captain nothing they can act on, so the
@@ -1350,7 +1352,7 @@ export class CrewmateCards {
     this.host.cards.put({
       ...card,
       actions: [],
-      body: `${pendingMergeLine(autonomy?.source ?? "project", direction, autonomy?.source === "task" ? autonomy.direction : undefined)}${card.body}`,
+      body: `${pendingMergeLine(autonomy?.value === false ? "group" : (autonomy?.source ?? "project"), direction, autonomy?.source === "task" ? autonomy.direction : undefined)}${card.body}`,
     });
   }
 

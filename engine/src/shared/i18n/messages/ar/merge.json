@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "أُرسل {change} للمراجعة على {place}.",
   "mergeSetByFirstMate": "ضبطه نائب القبطان لهذه المهمة.",
   "mergeSetInProject": "مضبوط في إعدادات هذا المشروع.",
+  "mergeSetForGroup": "مضبوط لهذه المجموعة.",
   "mergeStartHoldChanged": "تغيّر توجيهك {id} أو سُحب بعد بدء هذه المهمة، لذلك يسألك هذا الدمج.",
   "mergeStartHoldRisk": "لا تستوفي تقييمات مخاطر هذا التغيير قاعدة المخاطر في توجيهك {id}، لذلك يسألك هذا الدمج.",
   "mergeStartHoldUnread": "ليس لدى نموذج القرار قراءة واضحة للمخاطر في توجيهك {id}، لذلك يسألك هذا الدمج.",

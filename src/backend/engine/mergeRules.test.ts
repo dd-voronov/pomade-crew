@@ -25,12 +25,13 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(workspace, { recursive: true, force: true }));
 
+const project = (): string => join(workspace, "apps/quizlab");
 const fileOf = (list: string | null = GROUP.id): string => join(workspace, listPathOf(list));
 const write = (line: string, list?: string | null): void => {
   mkdirSync(dirname(fileOf(list)), { recursive: true });
   writeFileSync(fileOf(list), `- ${line}\n`);
 };
-const asked = (merge: Partial<EngineMerge> = {}): string | undefined => rules.asks({ project: join(workspace, "apps/quizlab"), chosen: false, ...merge })?.card;
+const asked = (merge: Partial<EngineMerge> = {}): string | undefined => rules.asks({ project: project(), chosen: false, ...merge })?.card;
 
 describe("a merge nobody pressed", () => {
   it.each([
@@ -88,7 +89,6 @@ describe("a merge nobody pressed", () => {
 });
 
 describe("a merge the first mate names a direction for", () => {
-  const project = (): string => join(workspace, "apps/quizlab");
   /** A line saved with the Owner's words, or as the first mate's own idea; gives the engine's name of it. */
   const saved = (text: string, { isHeard = true, reach = { to: "group" } as EngineReach } = {}): string => {
     const made = directions.change({ op: "add", text, reach, reason: "less asking", ...(isHeard ? { heard: { from: "turn" } } : {}) });
@@ -153,5 +153,45 @@ describe("a merge the first mate names a direction for", () => {
     chmodSync(fileOf(null), 0);
     expect(under(id)).toContain("cannot be read now");
     chmodSync(fileOf(null), 0o600);
+  });
+});
+
+describe("what the group merges without the Owner", () => {
+  const { undo: _undo, ...withoutUndo } = RATED;
+  const RATINGS: Record<string, EngineMerge["ratings"]> = {
+    "all low": RATED,
+    "one medium": { ...RATED, deps: { level: "medium", why: "a new package" } },
+    "one high": { ...RATED, undo: { level: "high", why: "sends mail" } },
+    "one missing": withoutUndo,
+    none: undefined,
+  };
+  it.each([
+    ["nothing", []],
+    ["low", ["all low"]],
+    ["everything", Object.keys(RATINGS)],
+  ] as const)("chosen %s, is let through with the ratings: %j", (choice, through) => {
+    const { alone } = mergeRules(directions, () => choice);
+    const passed = Object.entries(RATINGS).flatMap(([name, ratings]) => (alone({ project: project(), chosen: false, ...(ratings ? { ratings } : {}) }) ? [name] : []));
+    expect(passed).toEqual(through);
+  });
+
+  it("is read at every look, and is nothing without a choice", () => {
+    let choice: "nothing" | "everything" = "everything";
+    const { alone } = mergeRules(directions, () => choice);
+    const merge = { project: project(), chosen: false, ratings: RATED };
+    expect(alone(merge)).toBe(true);
+    choice = "nothing";
+    expect(alone(merge)).toBe(false);
+    expect(rules.alone(merge)).toBe(false);
+  });
+
+  it("takes nothing from a direction that asks, and from lists that cannot be read", () => {
+    rules = mergeRules(directions, () => "everything");
+    expect(asked({ ratings: RATED })).toBeUndefined();
+    write("Ask me before you merge.");
+    expect(asked({ ratings: RATED })).toContain("leaves this merge to you");
+    chmodSync(fileOf(), 0);
+    expect(asked({ ratings: RATED })).toContain("cannot be read now");
+    chmodSync(fileOf(), 0o600);
   });
 });

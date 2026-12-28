@@ -55,6 +55,7 @@
   "mergeSentForReviewUnnamed": "Se envió {change} a revisión en {place}.",
   "mergeSetByFirstMate": "Lo configuró tu primer oficial para esta tarea.",
   "mergeSetInProject": "Se configura en los ajustes de este proyecto.",
+  "mergeSetForGroup": "Se configura para este grupo.",
   "mergeStartHoldChanged": "Tu directriz {id} cambió o se retiró después de empezar esta tarea, así que esta fusión te pregunta.",
   "mergeStartHoldRisk": "Las calificaciones de riesgo de este cambio no cumplen la regla de riesgo de tu directriz {id}, así que esta fusión te pregunta.",
   "mergeStartHoldUnread": "El modelo de decisión no tiene una lectura de riesgo clara de tu directriz {id}, así que esta fusión te pregunta.",

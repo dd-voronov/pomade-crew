@@ -353,7 +353,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         Type.Boolean({ description: "As spawn_crewmate's shape.unsafe_data_reader." }),
       ),
       role: Type.Optional(
-        stringEnum(["lead"], { description: "As spawn_crewmate's shape.role." }),
+        stringEnum(["lead", "alone"], { description: "As spawn_crewmate's shape.role." }),
       ),
       branch: Type.Optional(Type.String({ description: "As spawn_crewmate's branch." })),
       into: Type.Optional(Type.String({ description: "As spawn_crewmate's into." })),

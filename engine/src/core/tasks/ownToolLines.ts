@@ -44,6 +44,8 @@ export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
   start_specialist: "Started a specialist",
   show_result: "Showed its result",
   run_outside: "Ran what the captain allowed",
+  show_test_card: "Asked you to test its work",
+  finish_work: "Ended its task",
   prepare_change: "Wrote what its change is about",
   show_merge_card: "Put up its merge card",
   open_change: "Opened its pull request",

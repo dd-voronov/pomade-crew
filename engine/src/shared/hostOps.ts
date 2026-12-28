@@ -56,7 +56,11 @@ export const FSEVENTSD_AUTO_RESTART_OP = "restart-fseventsd-automatic" as const;
 /** Removes a Mac's automatic restart job once Computer cleanup is off. */
 export const FSEVENTSD_AUTO_OFF_OP = "turn-off-fseventsd-automatic" as const;
 
+/** The captain has tested what a team lead merged (`arg` = the lead's task id; `src/core/orchestrator/leadEnd.ts`). */
+export const OWNER_TESTED_OP = "owner-tested" as const;
+
 export const HOST_OPS = [
+  OWNER_TESTED_OP,
   FSEVENTSD_RESTART_OP,
   FSEVENTSD_AUTO_RESTART_OP,
   FSEVENTSD_AUTO_OFF_OP,

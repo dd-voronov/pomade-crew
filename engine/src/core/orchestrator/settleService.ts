@@ -15,7 +15,7 @@ import type { DirectionApproval, TaskRecord } from "../storage/taskRecords";
 import { failedStartOf } from "../tasks/roomRetry";
 import type { SettleRefusal } from "../tasks/taskGraph";
 import { TaskService } from "../tasks/taskService";
-import { leadOf } from "./chain";
+import { isLead, leadOf, leadStays } from "./chain";
 import { type MergeGuard, mergedNote, mergedReceipt, type PrOutcome } from "./changeMerge";
 import { afterMergeWords } from "./deliveryWakes";
 import type { KeptApproval } from "./keptApproval";
@@ -528,13 +528,15 @@ export class SettleService {
    * crewmate's or the first mate's, or another of its pull requests that
    * is open or could not be read. Undefined when nothing is, and the merge
    * may close the task. A merge card that declared the task continues
-   * past its merge keeps it open by that declaration alone (INF-2744).
+   * past its merge keeps it open by that declaration alone (INF-2744). No
+   * merge closes a team lead's task: the lead ends it itself (`LeadEnd`).
    */
   async stillOpen(
     record: TaskRecord,
     merged: number | undefined,
     after?: "close" | "continue",
   ): Promise<string | undefined> {
+    if (isLead(record)) return leadStays(record);
     if (after === "continue") return "its merge card said the task continues after this merge";
     const question = [...this.host.cards.values()].find(
       (card) => asksAbout(card, record.id, this.host.tasks) && keepsTaskOpen(card),
@@ -595,7 +597,7 @@ export class SettleService {
       });
       // Another of its pull requests still open keeps the task open (INF-2525).
       const other = await this.otherOpenChange(current, pull.number);
-      const closes = this.closeDeclaredBy(current, pull);
+      const closes = isLead(current) ? undefined : this.closeDeclaredBy(current, pull);
       if (other !== undefined || !closes || this.closeWaits(current, "merge-pr")) {
         // The app's own merge of this version already woke the crewmate
         // once with what keeps the task open (#2127). Read again here, it
@@ -605,6 +607,7 @@ export class SettleService {
           return true;
         const once = `external-merge:${pull.number}:${pull.headSha}`;
         if (!this.host.inbox.woken(taskId, once)) {
+          this.leadMerged(taskId);
           // A merge card the card calls would refuse (INF-3799): the wake
           // asks for the merge's report instead, as check_change does.
           const story = closes ? undefined : this.host.mergedStory?.(taskId, pull);
@@ -617,6 +620,7 @@ export class SettleService {
               )
                 ? { contribution: true }
                 : {}),
+              ...(isLead(current) ? { stays: leadStays(this.host.tasks.get(taskId) ?? current) } : {}),
               change: changeName(current, pull.number),
               head: pull.headSha,
               // What already declared this merge closes the task (INF-3799):
@@ -1038,6 +1042,14 @@ export class SettleService {
       : "parts of it are still open";
   }
 
+  /** A team lead's own work reached the main branch: what comes next is the captain's test (`LeadEnd`). */
+  private leadMerged(taskId: string): void {
+    const { placement, delivery } = this.host.tasks;
+    if (!isLead(this.host.tasks.get(taskId))) return;
+    const story = delivery.changePresentation(taskId)?.revisions.at(-1)?.revision;
+    placement.setLeadEnd(taskId, { merged: this.host.now(), story });
+  }
+
   /**
    * A merge that leaves its task open: its approval spent, its required
    * actions and after-merge steps started, and its line on the task.
@@ -1077,6 +1089,7 @@ export class SettleService {
           actor === undefined ? undefined : closeActor(actor),
         );
         this.host.tasks.delivery.activateFirstmateSteps(taskId);
+        if (!review) this.leadMerged(taskId);
         this.host.tasks.note(taskId, result.text, mergedNote(result));
       },
       () => {},

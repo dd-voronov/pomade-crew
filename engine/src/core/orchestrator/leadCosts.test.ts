@@ -205,3 +205,16 @@ it("what a lead starts for its own work has the lead's amount, and what its crew
   expect(h.limit("of-crewmate-part")).toMatchObject({ limit: { usd: 25 }, source: "task" });
   await h.supervisor.disposeAll();
 });
+
+it("a lead's amount holds through its test and its closing work, for all it cost from the start", async () => {
+  const h = await crewed();
+  await h.spend(h.leadId, 30);
+  h.tasks.placement.setLeadEnd(h.leadId, { merged: 1 });
+  h.tasks.placement.setLeadEnd(h.leadId, { tested: 2 });
+  await h.spend(h.leadId, 19);
+  expect(h.held(h.leadId)).toBeUndefined();
+  await h.spend(h.leadId, 2);
+  expect(h.held(h.leadId)).toBe(h.leadId);
+  expect(h.card(h.leadId)?.body).toContain("have spent about $51 together");
+  await h.supervisor.disposeAll();
+});

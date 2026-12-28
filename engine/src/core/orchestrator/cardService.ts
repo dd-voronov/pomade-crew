@@ -204,6 +204,7 @@ export class CardService {
       takeDown: (id, reason) => this.takeDown(id, reason),
     });
     const stack: CardStack = {
+      leadDecides: (card) => this.releases.leadDecides(card),
       cards: this.cards,
       stage: this.stage,
       evidence: this.evidence,

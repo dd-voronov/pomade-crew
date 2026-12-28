@@ -197,3 +197,37 @@ export const TELL_FIRST_MATE_TOOL = crewmateTool({
       text: await callWithSignal(lead.tellFirstmate, [{ text: params.text }], signal),
     })),
 });
+
+export const SHOW_TEST_CARD_TOOL = crewmateTool({
+  name: LEAD_TOOLS.showTestCard,
+  label: "Show test card",
+  description:
+    "Ask the captain to test what you merged, once it is on the main branch and your crew is closed. The app adds the one button, which says that it is tested and done. Words under the card are a fault to repair: answer them, merge the repair, and show the card again. A task with nothing to merge gets it once you reported it finished.",
+  parameters: Type.Object({
+    title: Type.String({ description: "What to test, in a few words." }),
+    body: Type.String({
+      description:
+        "The card's HTML, as emit_card's body: what is new, the steps to try it and what should happen at each, and what you could not test yourself.",
+    }),
+  }),
+  bind: ({ lead }) =>
+    lead &&
+    (async (params, signal) => ({
+      text: await callWithSignal(lead.showTestCard, [{ title: params.title, body: params.body }], signal),
+    })),
+});
+
+export const FINISH_WORK_TOOL = crewmateTool({
+  name: LEAD_TOOLS.finish,
+  label: "Finish work",
+  description:
+    "End your own task: the captain pressed that it is tested, the project's closing work is done and merged, and your crew is closed. The task closes as this turn ends, and your conversation with it.",
+  parameters: Type.Object({
+    summary: Type.String({ description: "What came of the task, in two or three sentences, for the first mate and the record." }),
+  }),
+  bind: ({ lead }) =>
+    lead &&
+    (async (params, signal) => ({
+      text: await callWithSignal(lead.finish, [{ summary: params.summary }], signal),
+    })),
+});

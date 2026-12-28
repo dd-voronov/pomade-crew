@@ -13,6 +13,7 @@ import { formatDurationShort } from "@shared/quotaSignals";
 import type { WorkWait } from "@shared/recovery";
 import type { CrewStop } from "@shared/tasks";
 import { type AppToolWordsMode, appTool, seatTool } from "../axi/appToolWords";
+import { LEAD_TOOLS } from "../axi/leadTools";
 import { mergeWaitWords } from "../batches/lineBehind";
 import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
 import { type UnstartedReview, unstartedReviewWords } from "./carefulReview";
@@ -47,6 +48,8 @@ export type IdleFacts =
       merge?: true;
       /** Where the task's kept merge stopped, when the nudge is not about a thread (`keptMergeStop`, INF-12323). */
       stop?: KeptMergeStop;
+      /** What a team lead whose work is merged does next (`leadNext`). */
+      lead?: "test" | "finish";
     }
   | {
       /** Rung 2 (and its repeat): an idle crewmate nobody is moving. */
@@ -242,6 +245,14 @@ function idleAnswerNudgeText(mode?: AppToolWordsMode): string {
 }
 
 export const IDLE_ANSWER_NUDGE_TEXT = idleAnswerNudgeText("tools");
+
+/** The nudge to a team lead whose work is merged: it owes the captain a test card, or its own end. */
+function idleLeadNudgeText(next: "test" | "finish"): string {
+  // i18n-exempt: served to a team lead's model
+  return next === "test"
+    ? `${IDLE_OPENING} Your work is merged, and the captain has not been asked to test it. Close what is left of your crew and ask them with ${LEAD_TOOLS.showTestCard}, or go on with what is not done yet.`
+    : `${IDLE_OPENING} The captain has tested your work. Finish the closing work, then end your task with ${LEAD_TOOLS.finish}.`;
+}
 
 /**
  * The nudge while a note is up on the task (FI3-438). A note does not hold
@@ -441,6 +452,7 @@ export function idleNudge(
   answer = false,
   merge = false,
   stop?: KeptMergeStop,
+  lead?: "test" | "finish",
 ): TypedWake {
   return {
     facts: {
@@ -452,6 +464,7 @@ export function idleNudge(
       ...(!thread && stop ? { stop } : {}),
       ...(step && !thread ? { step: true as const } : {}),
       ...(answer && !step && !thread ? { answer: true as const } : {}),
+      ...(lead && !thread ? { lead } : {}),
     },
   };
 }
@@ -503,6 +516,7 @@ export function finishedOpenWake(
 export const IDLE_WORDS: KindWords<IdleFacts> = {
   "idle-nudge": (facts) => {
     if (facts.thread) return idleThreadNudgeText(facts.waiting, facts.merge === true);
+    if (facts.lead) return idleLeadNudgeText(facts.lead);
     if (facts.note)
       return idleNoteNudgeText(facts.note, facts.step === true, facts.answer, facts.stop);
     const stop = facts.stop ? ` ${keptMergeStopWords(facts.stop)}` : "";

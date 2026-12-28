@@ -69,6 +69,7 @@ import { IntegrationAsks } from "./integrationAsks";
 import { oldestBoundJob } from "./jobWakes";
 import { LeadCards } from "./leadCards";
 import { endWithLeads } from "./leadCrew";
+import { LeadEnd } from "./leadEnd";
 import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
 import { NamedMerges } from "./namedMerges";
@@ -169,6 +170,7 @@ export class CrewSupervisor {
   /** The turns the captain's own pause or stop ends (`RestartHold`). */
   readonly halts: CaptainHalts;
   readonly leadCards: LeadCards;
+  readonly leadEnd: LeadEnd;
   /** The crew a restart or an update cut, watched until each carries on or stops. */
   private readonly restarts: RestartWatch;
   private readonly placedSessions: CrewSessionPlacement;
@@ -364,6 +366,9 @@ export class CrewSupervisor {
       get leadCards() {
         return supervisor.leadCards;
       },
+      get leadEnd() {
+        return supervisor.leadEnd;
+      },
       get overrides() {
         return supervisor.overrides;
       },
@@ -430,6 +435,7 @@ export class CrewSupervisor {
     );
     this.halts = new CaptainHalts(core);
     this.leadCards = new LeadCards(core);
+    this.leadEnd = new LeadEnd(core);
     this.costLimits = new CostLimits(options, {
       now: this.now,
       runtimes: () => this.tasks.values(),
@@ -804,6 +810,7 @@ export class CrewSupervisor {
       validationHead: (record) => this.reportIntake.validationHead(record),
       keepOffer: (taskId, offers, offer) => this.keepOffer(taskId, offers, offer),
       eventRefusal: (event) => this.holdRules.eventRefusal(event),
+      leadEnd: this.leadEnd,
       notifyOp: (wake, origin, ref) => this.hooks.notifyOp(wake, origin, ref),
     });
     this.integrationAsks = new IntegrationAsks(options, {
@@ -1073,6 +1080,7 @@ export class CrewSupervisor {
       for (const record of this.options.tasks.listLive())
         this.integrationAsks.showWaiting(record.id, true);
       this.crewsEnd.atStart();
+      this.leadEnd.atStart();
       const ready = this.untold ?? [];
       this.untold = undefined;
       for (const card of ready) this.tellLeadOfCard(card);

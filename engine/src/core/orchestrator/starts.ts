@@ -40,6 +40,7 @@ import { type TaskBranchStem, taskBranchStem } from "../workspace/taskBranches";
 import type { DispatchBase, WorktreeAcquisition } from "../workspace/workspaceService";
 import { leadCopyFor, leadOf } from "./chain";
 import { stampCrewBranch } from "./leadFiling";
+import { stampLead } from "./leadStamp";
 import { briefCarriesPictures, type CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
 import { heldForPlace } from "./crewPlaces";
@@ -1289,6 +1290,8 @@ export class CrewStarts {
     const blockers = this.core.options.tasks.graph.blockers(taskId);
     try {
       await this.classifyQueued(record);
+      const known = this.core.options.tasks.get(taskId);
+      if (known) stampLead(this.core.options.tasks, known, this.core.facts.isPersonalTask(taskId));
       // Classification awaits a provider. An edit during that await must
       // reach the first turn, not the earlier snapshot used to classify:
       // the row routes from its own shape as the record now holds it.

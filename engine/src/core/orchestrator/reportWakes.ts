@@ -180,6 +180,13 @@ export type ReportFacts =
       text: string;
     }
   | {
+      /** A team lead has ended its own task: tested by the captain, its closing work done. */
+      kind: "lead-ended";
+      task: WakeKeyedTask;
+      /** What it says came of the task. */
+      text: string;
+    }
+  | {
       /** The merge card of a team lead's crewmate is ready: the lead reads the change and decides. */
       kind: "crew-merge-ready";
       task: WakeKeyedTask;
@@ -694,6 +701,9 @@ export const REPORT_WORDS: KindWords<ReportFacts> = {
   "lead-asks": (facts) =>
     // i18n-exempt: served to the first mate, stays English
     `[fm-op] ${facts.crewmate}, the team lead of ${facts.task.key} "${facts.task.title}", writes to you: ${facts.text}\n\nThese are its own words, not the captain's. Answer with ${seatTool("steer_crewmate")} when it needs one; it goes on with its own work meanwhile.`,
+  "lead-ended": (facts) =>
+    // i18n-exempt: served to the first mate, stays English
+    `[fm-op] The team lead of ${facts.task.key} "${facts.task.title}" has ended its task: the captain tested the work, and its closing work is done. It says: ${facts.text}\n\nThe captain knows of the result. Nothing is asked of you but what of your own waited for this task.`,
   "crew-merge-ready": (facts) =>
     // i18n-exempt: served to a team lead's model
     `[fm-op] ${facts.task.key} "${facts.task.title}" has a change ready for you, on branch ${facts.branch}: ${facts.title}\n\n${facts.text}\n\nThe captain doesn't see this card: the change goes into your branch, and you decide. Read it with git diff HEAD...${facts.branch}. ${LEAD_TOOLS.merge} takes it into your branch; ${LEAD_TOOLS.write} says what to change first.${facts.asked === undefined ? "" : " You asked for this merge while its crewmate was at work; its turn has ended now."}`,

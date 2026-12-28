@@ -956,6 +956,8 @@ export const cardMutationSchema = z.object({
   clarification: z.literal(true).optional(),
   unchanged: z.array(z.string()).optional(),
   display: z.enum(["available", "held"]),
+  /** The card is its team lead's to answer, so the captain does not see it. */
+  forLead: z.literal(true).optional(),
   responseId: z.string().optional(),
   refusal: z.string().optional(),
   /** The same operation identity answered its earlier result. */

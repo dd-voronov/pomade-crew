@@ -35,6 +35,10 @@ type State = {
   leftOut?: (LeftOut & { owed?: true })[];
   /** What the Owner lets land. `owed`: it is not on the branch again yet. `lands`: the branch brings it to main, as of the last look. */
   putBack?: (LeftOut & { owed: boolean; lands: boolean })[];
+  /** The team lead's branch it goes into. */
+  into?: string;
+  /** For a team lead's branch: what the Owner let land with its crew's work, taken over once, so that their later word on this branch holds. */
+  ofCrew?: FileVersion[];
 };
 type FileVersion = { path: string; hash: string };
 
@@ -84,11 +88,9 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
     mkdirSync(state, { recursive: true });
     writeWhole(fileOf(kept.repo, kept.branch), `${JSON.stringify(kept)}\n`);
   };
-  const statesOf = (task: string): State[] =>
-    (whenThere(() => readdirSync(state)) ?? [])
-      .filter((name) => name.endsWith(".json"))
-      .flatMap((name) => readFile(join(state, name)) ?? [])
-      .filter((each) => each.task === task);
+  const states = (): State[] =>
+    (whenThere(() => readdirSync(state)) ?? []).filter((name) => name.endsWith(".json")).flatMap((name) => readFile(join(state, name)) ?? []);
+  const statesOf = (task: string): State[] => states().filter((each) => each.task === task);
 
   const foldersOf = (repo: string, task: string) => privateFoldersOf(workspace, { id: task, repoDir: relative(workspace, repo) });
   const line = async (worktree: string, ...args: string[]): Promise<string> => (await ask(worktree, args)).toString().trim();
@@ -133,12 +135,31 @@ export function engineClearing({ state, workspace, git }: EngineClearingOptions)
     await line(worktree, "update-ref", "-m", "crew: one commit without private files", `refs/heads/${branch}`, made, head);
   };
 
+  /** What the Owner put back on a crewmate's branch may land with the lead's too, which that work goes into. */
+  const withCrews = (known: State): State => {
+    const { ofCrew = [], leftOut = [], putBack = [] } = known;
+    const isNew = (file: FileVersion): boolean => ![...ofCrew, ...putBack].some((each) => isSame(each, file));
+    const theirs = states()
+      .filter(({ repo, into }) => repo === known.repo && into === known.branch)
+      .flatMap((state) => state.putBack ?? [])
+      .filter((file, at, all) => !file.owed && file.lands && isNew(file) && all.findIndex((each) => isSame(each, file)) === at);
+    if (theirs.length === 0) return known;
+    return {
+      ...known,
+      leftOut: leftOut.filter((each) => !theirs.some((other) => isSame(other, each))),
+      putBack: [...putBack, ...theirs],
+      ofCrew: [...ofCrew, ...theirs.map(({ path, hash }) => ({ path, hash }))],
+    };
+  };
+
   const looked = new Map<string, { head: string; at: number; words: string | undefined }>();
 
   const clear = async (work: EngineBranch): Promise<string | undefined> => {
     const { taskId, repoDir: repo, worktreeDir: worktree, branch } = work;
-    const read = (): State => readFile(fileOf(repo, branch)) ?? { task: taskId, repo, branch };
-    let known = read();
+    const { into } = work;
+    const read = (): State => ({ ...(readFile(fileOf(repo, branch)) ?? { task: taskId, repo, branch }), ...(into === undefined ? {} : { into }) });
+    let known = withCrews(read());
+    if (known.ofCrew !== undefined) put(known);
     let head = await commitOf(worktree, "HEAD");
     const owed = (known.putBack ?? []).filter((each) => each.owed);
     const before = looked.get(fileOf(repo, branch));

@@ -253,6 +253,8 @@ export type CrewDelegate = {
     title?: string;
     /** That a document it names is not there yet. */
     documentsNote?: string;
+    /** That it runs as a team lead, and which leads its project has (`leadNote`). */
+    leadNote?: string;
   }>;
   /** The record's id for a task id or key; a ref that names no record comes back as given. */
   taskId?(ref: string): string;
@@ -468,7 +470,7 @@ const SHAPE_FIELD_RULES = {
     "Task whose committed work an independent reviewer checks read-only; its fields: the delivery guide. On a planning task it critiques the ready plan card instead.",
   repairs_batch:
     "True only on the one task you start to repair a project's held batch, as its wake says.",
-  role: "lead only when the user asks for a team lead: a crewmate that may start crewmates of its own and hears their reports itself. Set at filing alone; omit it for every other task.",
+  role: "Leave it out: a change you rate high or premium runs as a team lead by itself, a crewmate that may start crewmates of its own, hears their reports itself and stays until the user has tested its work. lead asks for one at any other difficulty, or for research that is worth a crew; alone says that a hard change needs none. The user's words on it come before your judgment. Set at filing alone.",
 } as const satisfies Record<keyof typeof SHAPE_FIELDS, string>;
 
 /** What each wait in spawn_crewmate's `start_after` group means, on the group (v4.13). */
@@ -760,7 +762,7 @@ export function createCrewTools(delegate: CrewDelegate) {
             skipped_plan_because: Type.Optional(Type.String()),
             review_of: Type.Optional(Type.String()),
             repairs_batch: Type.Optional(Type.Boolean()),
-            role: Type.Optional(stringEnum(["lead"])),
+            role: Type.Optional(stringEnum(["lead", "alone"])),
           },
           { description: SHAPE_GROUP_DESCRIPTION },
         ),
@@ -866,7 +868,7 @@ export function createCrewTools(delegate: CrewDelegate) {
       // A review reads what the work it reviews was given.
       const unsaid = shape?.review_of ? undefined : documentsUnsaid(params.documents);
       if (unsaid) return { text: `${NOTHING_SPAWNED} ${unsaid}` };
-      const { taskId, crewmate, review, key, title, documentsNote } = await delegate.commission({
+      const { taskId, crewmate, review, key, title, documentsNote, leadNote } = await delegate.commission({
         title: params.title,
         ...(params.short_title !== undefined ? { shortTitle: params.short_title } : {}),
         intent,
@@ -886,7 +888,7 @@ export function createCrewTools(delegate: CrewDelegate) {
       const fromCard = params.from_card?.trim();
       const started = fromCard ? (delegate.startedFrom?.(fromCard, taskId, queued) ?? "") : "";
       const intoNote = into && "note" in into && into.note ? ` ${into.note}` : "";
-      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}${documentsNote ?? ""}`;
+      const line = `${started}${repairsBatch ? await batchRepairLine(delegate, taskId) : ""}${intoNote}${documentsNote ?? ""}${leadNote ?? ""}`;
       // A named model routes only when it can serve, so which model took
       // the task is told once it runs, never the named one on its own
       // (FI3-444).
@@ -1247,7 +1249,7 @@ function shapeAskFrom(params: {
   merge_from?: string[];
   branch?: string;
   into?: string;
-  role?: "lead";
+  role?: "lead" | "alone";
 }): WorkShapeAsk | undefined {
   const basis = params.basis?.trim();
   const override = params.override_model_id?.trim();

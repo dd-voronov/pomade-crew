@@ -226,8 +226,12 @@ export class ChangePresentations {
             !current.publication.retryOpening
           )
             throw new Error("Reconcile the uncertain story write before preparing a replacement.");
-          const prior = current?.revisions.at(-1);
           const task = this.options.tasks.get(taskId);
+          const newest = current?.revisions.at(-1);
+          // A team lead goes on after its merge: what it changes next is a change of
+          // its own, which starts from the merged version and shows its own evidence.
+          const isMerged = newest !== undefined && newest.revision === task?.shape?.lead_end?.story;
+          const prior = isMerged ? undefined : newest;
           // A story kept for the task's own local merge never left this computer,
           // so once the task's delivery reaches where that project lives, the next
           // revision is prepared there; from then on that host's project holds.

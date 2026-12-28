@@ -1,5 +1,6 @@
 /** What the screens are told of leads and costs, held against the engine's own rules for each. */
 import { crewOf, leadOf } from "@core/orchestrator/chain";
+import { CardStore } from "@core/storage/cardStore";
 import { CostLimitStore } from "@core/storage/costLimitStore";
 import { UsageStore } from "@core/storage/usageStore";
 import { seedTask } from "@core/tasks/seedTask";
@@ -168,4 +169,31 @@ it("reads all of it once for the many tasks of a screen, and anew after a change
   expect(second.get("alone")?.cost.ownUsd).toBe(3);
   later(1000);
   expect(read()).not.toBe(second);
+});
+
+it("says of a lead whose test card is up that it waits for the captain's test, but not once they wrote there", () => {
+  const { db, read, later } = world();
+  const cards = new CardStore(db);
+  const card = {
+    id: "card-lead-tested",
+    taskId: "lead",
+    author: "crewmate" as const,
+    priority: 2 as const,
+    title: "Try the fees",
+    meta: "Do lead",
+    body: "<p>Open them.</p>",
+    status: "ready" as const,
+    createdAt: 1,
+    actions: [{ id: "tested", label: "Tested", effect: { kind: "host" as const, op: "owner-tested" as const, arg: "lead" } }],
+  };
+  const waits = () => {
+    later(60_000);
+    return read().get("lead")?.waitsForTest;
+  };
+  expect(waits()).toBeUndefined();
+  cards.upsert(card);
+  expect(waits()).toBe(true);
+  expect(read().get("fees")).not.toHaveProperty("waitsForTest");
+  cards.upsert({ ...card, awaiting: "answer" });
+  expect(waits()).toBeUndefined();
 });

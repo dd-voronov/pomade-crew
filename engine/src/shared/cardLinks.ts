@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Card } from "./cards";
+import { OWNER_TESTED_OP } from "./hostOps";
 import { SHARED_NAME_MAX } from "./share/sharedCard";
 
 /**
@@ -217,6 +218,7 @@ const UNSHAREABLE_HOST_OPS: ReadonlySet<string> = new Set([
   "turn-on-event-screen",
   "confirm-required-action",
   "answer-run-card",
+  OWNER_TESTED_OP,
 ]);
 
 /**

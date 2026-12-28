@@ -9,6 +9,7 @@ import {
   STANDS_UNDER,
 } from "@core/storage/taskChain";
 import { type CostLimit, costLimitSchema, limitUsd } from "@shared/costLimit";
+import { OWNER_TESTED_OP } from "@shared/hostOps";
 import { planCounts, planOf } from "@shared/taskPlan";
 import { BOARD_RECENT_MS } from "@shared/tasks";
 import type { EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
@@ -114,6 +115,17 @@ function readAll(
       .pluck()
       .all(JSON.stringify(ids)) as string[],
   );
+  // A card the captain wrote under is its lead's to answer, and nothing to test meanwhile.
+  const tested = new Set(
+    prepared(
+      db,
+      `SELECT c.task_id FROM cards c, json_each(c.actions_json) a
+       WHERE c.resolved_at IS NULL AND c.awaiting IS NOT 'answer'
+         AND json_extract(a.value, '$.effect.op') = '${OWNER_TESTED_OP}'`,
+    )
+      .pluck()
+      .all() as string[],
+  );
   const app = { task: settings.getTaskCostLimit(), lead: settings.getTaskCostLimit("lead") };
   const below = new Map<string, Row[]>();
   for (const row of rows.values())
@@ -188,6 +200,7 @@ function readAll(
           }
         : {}),
       ...(programs.length > 0 ? { programs } : {}),
+      ...(row.lead && !isClosed(row) && tested.has(id) ? { waitsForTest: true as const } : {}),
       ...(said ? { said } : {}),
       cost: {
         ownUsd: usd,

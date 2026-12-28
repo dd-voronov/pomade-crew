@@ -49,6 +49,8 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `start_specialist` | first mate, team lead | starts one of the Owner's specialists on a task; only while there is one |
 | `show_result` | specialist | puts up the card that ends its task when the Owner accepts the result |
 | `run_outside` | specialist | runs one command outside its place, once, after the Owner's yes to exactly that |
+| `show_test_card` | team lead | asks the Owner to test what it merged, on a card whose one button says that it is done |
+| `finish_work` | team lead | ends its own task, after the Owner's press and the closing work |
 | `prepare_change` | crewmate with a change | writes what its change is about |
 | `show_merge_card` | crewmate with a change | pushes its branch where the project has a pull request, and puts up its merge card |
 | `open_change` | crewmate with a pull request | pushes its branch and opens the pull request |

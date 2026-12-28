@@ -35,6 +35,7 @@ describe("the app's Decline", () => {
     ["a note", { author: "crewmate", actions: [] }],
     ["a decision with its own way to say no", { author: "crewmate", actions: [BUY, { id: "no", label: "No", declines: true }] }],
     ["a merge card", { author: "crewmate", actions: [{ id: "merge", label: "Merge", effect: { kind: "merge", after: "close" } }] }],
+    ["a team lead's test card", { author: "crewmate", actions: [{ id: "tested", label: "I have tested it, it is done", default: true, effect: { kind: "host", op: "owner-tested", arg: "t-1" } as never }] }],
     ["the app's own question", { author: "host", actions: [BUY] }],
   ])("is not added to %s", (_name, card) => {
     expect(declineButtonOf(card)).toBeUndefined();

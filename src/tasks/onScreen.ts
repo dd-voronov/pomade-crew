@@ -32,8 +32,8 @@ export type HistoryLine =
  * What a team lead or one of its crew does now. `paused`: the Owner paused or stopped it, or it was cut off (`held` says
  * which); a lead's crew is held with it. `at-limit`: what it may cost is spent, its own or its lead's. `waits`: for
  * something that goes on by itself, such as its program or its checks. `idle`: its turn is over and nothing of its is under way.
- * `backlog`: it was put back there, as by "Stop here" at a cost limit. Nothing gives `waits-for-test` yet: a lead whose
- * work is merged and waits for the Owner's own test.
+ * `backlog`: it was put back there, as by "Stop here" at a cost limit. `waits-for-test`: a lead whose
+ * work is merged, and whose card asks the Owner to test it.
  */
 export type CrewUnitState = "queued" | "working" | "waits-for-crew" | "waits" | "needs-you" | "paused" | "at-limit" | "waits-for-test" | "idle" | "backlog" | "done" | "dropped";
 

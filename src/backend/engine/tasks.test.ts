@@ -151,6 +151,10 @@ it("has one state for a team lead", async () => {
   facts("lead", { crew: ["old"] });
   change("lead", { activity: "idle" });
   expect(await state()).toBe("idle");
+  // Its test card is no question like another: nothing is stuck while the Owner tests.
+  facts("lead", { crew: ["old"], waitsForTest: true });
+  change("lead", { waitingCardId: "c2" });
+  expect(await state()).toBe("waits-for-test");
 });
 
 it("counts who needs the Owner, and once what the lead's own limit holds", async () => {

@@ -2,7 +2,9 @@
 // crewmates and ends its turn, which gives them the place; Crew quits while the second is at work; after the start both
 // reports have reached the lead and none the first mate, the lead closes its crew and reports, and the first mate hears it.
 // Then a lead whose task is a change starts two crewmates on one line. It merges the first, meets a conflict with the second,
-// has it settled, merges it too, and shows the whole on its own merge card, whose Merge the Owner presses.
+// has it settled, merges it too, and shows the whole on its own merge card, whose Merge the Owner presses. It stays: the Owner
+// finds a fault in words under its test card, it repairs that and asks again, the press starts its closing work, whose
+// document has a merge card of its own, and then it ends its task.
 // Then a crewmate of a third lead asks twice: the lead answers the first question and passes the second on to the Owner, whose
 // answer goes to the crewmate.
 
@@ -108,7 +110,29 @@ function changeLead(said: string, tools: readonly string[]): Step {
   // Each word of its card is one try: a merge while the crewmate still works is refused, and the card is told again.
   const tries = did.filter((each) => each === "merge pounds again").length;
   if (!isMerged("pounds")) return cards("pounds") < 2 + tries ? { say: "I wait for the conflict to be settled." } : once("merge pounds again", merge("pounds"));
-  return changes("whole", "cat price.md && printf 'Checked\\n' > checked.md")[nextOf("lead's card")] ?? { say: "Done." };
+  return changes("whole", "cat price.md && printf 'Checked\\n' > checked.md")[nextOf("lead's card")] ?? afterMerge(said, tool);
+}
+
+const TEST = { title: "Try the prices", body: "<p>Open the prices. Each stands on a line of its own.</p>" };
+const FAULT = "The check says nothing about the pounds.";
+const ENDS = "Every price stands in one file.";
+const isOnMain = (file: string, words: string): boolean => git("log", "--format=%h", "-S", words, "main", "--", file) !== "";
+
+/** What follows the Owner's Merge: a test card, a repair on their words, and after their press the closing work and the end. */
+function afterMerge(said: string, tool: (name: string) => string): Step {
+  const ask = (round: string): Step | undefined => (nextOf(`test ${round}`) === 0 ? { call: { name: tool("show_test_card"), args: TEST } } : undefined);
+  const isPressed = said.includes("that they have tested the work and it is done");
+  if (isPressed && isOnMain("docs/prices.md", "in one file")) return nextOf("finish") === 0 ? { call: { name: tool("finish_work"), args: { summary: ENDS } } } : { say: "Good-bye." };
+  if (isPressed) return changes("closing", "mkdir -p docs && printf 'All prices are in one file.\\n' > docs/prices.md")[nextOf("closing")] ?? { say: "Its card is up." };
+  if (isOnMain("checked.md", "pounds too")) return ask("again") ?? { say: "They test it once more." };
+  if (said.includes(FAULT)) {
+    const card = /card-[0-9a-f]+-tested/.exec(said)?.[0] ?? "none";
+    const early = nextOf("early") === 0 ? { call: { name: tool("finish_work"), args: { summary: "Too early." } } } : undefined;
+    const repair = [{ call: { name: tool("reply"), args: { card_id: card, text: "It will." } } }, ...changes("repair", "printf 'Checked, the pounds too\\n' > checked.md")];
+    return early ?? repair[nextOf("repair")] ?? { say: "The repair is up." };
+  }
+  if (isOnMain("checked.md", "Checked")) return ask("first") ?? { say: "They test it now." };
+  return { say: "Done." };
 }
 
 /** A crewmate that writes its price, and settles the conflict when its lead asks. */
@@ -250,7 +274,7 @@ expect("each by its own call", closed.size === pieces.length);
 await until("the first mate hears the lead's report", 60, () => (heard.get("first mate") ?? "").includes("The fees and the taxes are looked over."));
 const mate = heard.get("first mate") ?? "";
 expect("and no report of the lead's crew", pieces.every((piece) => !mate.includes(FOUND[piece])));
-expect("no crewmate is served a lead's tool", pieces.every((piece) => !(served.get(piece) ?? []).some((name) => /start_crewmate|my_crew|tell_first_mate/.test(name))));
+expect("no crewmate is served a lead's tool", pieces.every((piece) => !(served.get(piece) ?? []).some((name) => /start_crewmate|my_crew|tell_first_mate|show_test_card|finish_work/.test(name))));
 expect("the lead alone reads the project's file for team leads", (heard.get("lead") ?? "").includes(ROLE) && pieces.every((piece) => !(heard.get(piece) ?? "").includes(ROLE)));
 expect("its crew knows whom it works for", pieces.every((piece) => (heard.get(piece) ?? "").includes("You work for a team lead")));
 
@@ -268,6 +292,27 @@ if (merge) await engine().ask("inf:cards:act", [merge.card.id, merge.action, "ch
 await until("the Owner's Merge brings the whole to main", 120, () => git("rev-parse", "main") !== before);
 expect("as one commit", git("rev-list", "--count", `${before}..main`) === "1");
 expect("with both changes in it", git("show", "main:price.md") === "The price in euros\nThe price in pounds");
+const mover = (): string => factsOf("Move the prices")?.status ?? "gone";
+const TESTED = /I have tested it, it is done/;
+await until("the lead stays and asks the Owner to test it", 120, async () => (await readyCard(engine(), TESTED)) !== undefined);
+await until("the screens are told that it waits for the test", 30, () => factsOf("Move the prices")?.waitsForTest === true);
+const firstTest = await readyCard(engine(), TESTED);
+await engine().ask("inf:cards:reply", [firstTest?.card.id ?? "", FAULT]);
+await until("the Owner's words bring a repair with a merge card of its own", 180, async () => (await readyCard(engine(), /merge/i)) !== undefined);
+expect("before the press it can't end", told().includes("Your task stays open. ") && mover() === "active");
+const repair = await readyCard(engine(), /merge/i);
+if (repair) await engine().ask("inf:cards:act", [repair.card.id, repair.action, "chrome"]);
+await until("once that is merged it asks again, on a new card", 180, async () => ![undefined, firstTest?.card.id].includes((await readyCard(engine(), TESTED))?.card.id));
+const test = await readyCard(engine(), TESTED);
+const press = (): Promise<unknown> => engine().ask("inf:cards:act", [test?.card.id ?? "", test?.action ?? "", "chrome"]);
+await press();
+await press().catch(() => undefined);
+await until("the press starts the closing work, whose card names its document", 180, async () => (await readyCard(engine(), /merge/i))?.card.body.includes("<li><code>docs/prices.md</code></li>") === true);
+const closing = await readyCard(engine(), /merge/i);
+if (closing) await engine().ask("inf:cards:act", [closing.card.id, closing.action, "chrome"]);
+await until("then the lead ends its task", 180, () => !["active", "open"].includes(mover()));
+expect("as done", mover() === "done" || mover() === "gone");
+await until("and the first mate hears what came of it", 60, () => (heard.get("first mate") ?? "").includes(ENDS));
 
 await engine().ask("inf:converse", [WANTS_ROUNDING]);
 const asked = (): string => heard.get("asked lead") ?? "";

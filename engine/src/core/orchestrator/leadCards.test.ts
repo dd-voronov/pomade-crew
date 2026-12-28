@@ -18,6 +18,7 @@ import { onStage } from "@shared/cards";
 import { CardStore } from "../storage/cardStore";
 import { InboxStore } from "../storage/inboxStore";
 import { TaskService } from "../tasks/taskService";
+import { cardMutationText } from "./cardMutationText";
 import type { CrewSupervisor } from "./crewSupervisor";
 import { LEAD_ANSWER_MS } from "./leadCards";
 
@@ -139,6 +140,26 @@ it("an answer in words alone closes the card too, and another lead's card is out
   expect(h.heardBy(h.mate)).toContain("Ask the bank first.");
   expect(h.supervisor.cards.get(card.id)).toBeUndefined();
   expect(h.tasks.get(h.id)?.status).toBe("active");
+});
+
+it("who writes on a card that waits for a lead is told so, and of the captain once the lead passed it on", async () => {
+  const h = await led();
+  const card = await h.ask();
+  const reader = { actor: "crewmate", taskId: (await h.start("Read the taxes")).id } as const;
+  const write = () => h.supervisor.cards.replyAs(reader, { cardId: card.id, text: "The taxes have two." });
+  const revise = (body: string) =>
+    h.supervisor.cards.contribute(
+      reader,
+      { id: card.id, title: card.title, body, actions: ACTIONS },
+      { expectedRevision: h.supervisor.cards.cardRead(card.id)?.revision, reason: "The taxes" } as never,
+    );
+  expect(cardMutationText(write())).toContain("The card is its team lead's to answer, not the captain's.");
+  const revised = cardMutationText(revise("<p>Three of them have three decimals.</p>"));
+  expect(revised).toContain("which sees the new version when your turn ends");
+  expect(revised).not.toContain("The captain");
+  await h.tools.raiseCard({ card: card.id, note: "It changes what clients pay." });
+  expect(cardMutationText(write())).not.toContain("team lead's to answer");
+  await h.supervisor.disposeAll();
 });
 
 it("a card passed on is the captain's, whose answer goes to the crewmate and in copy to the lead", async () => {

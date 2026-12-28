@@ -2,15 +2,16 @@
 // agents put up in Crew's card files. A call that names a card goes to the side that has it, and neither side ever
 // writes into the other.
 
-import { existsSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 import { type CardAnswered, type CardOwner, mergeEffectOf } from "pomade-kit/cards";
 import type { ApiHandler } from "pomade-kit/sdk";
-import type { JsonValue } from "pomade-kit/protocol";
+import { isPomadeFolderPath, type JsonValue } from "pomade-kit/protocol";
 
-import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardLine, type CardList, type CommentAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer, type SentAnswer } from "../../cards/api.ts";
+import { type AnswerAnswer, CARD_METHODS, type CardDelivery, type CardLanding, type CardFileLink, type CardLine, type CardList, type CommentAnswer, type FileAnswer, type OpenAgentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer, type ReviewAnswer, type SentAnswer } from "../../cards/api.ts";
 import { type CardNote, COMMENT_MAX, notesText } from "../../cards/notes.ts";
+import { decodeEntities } from "../../cards/htmlTags.ts";
 import { groupOfScope } from "../../cards/ofCrew.ts";
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import type { SessionFile } from "../../engine/sessionApi.ts";
@@ -75,6 +76,15 @@ function changedWords({ own: { news } }: OwnShown): string {
   if (news?.is !== "changed" || news.rewritten) return "The card was rewritten while you looked at it. Read it, then press again.";
   const parts = [...(news.added > 0 ? [`${news.added} new`] : []), ...(news.removed > 0 ? [`${news.removed} removed`] : [])].join(", ");
   return `The card changed while you looked at it${parts === "" ? "" : ` (parts: ${parts})`}. Read what is marked, then press again.`;
+}
+
+const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
+/** The documents a team lead's closing work changes, by the names its merge card has for them (the engine's `documentsStrip`): from the project's folder. */
+function documentsOf({ card: { body } }: OwnShown["saved"]): string[] {
+  // The strip stands after what the card's author wrote.
+  const at = body.lastIndexOf("<section data-crew-documents>");
+  return at < 0 ? [] : [...body.slice(at).matchAll(/<code>([^<]*)<\/code>/g)].map(([, name = ""]) => decodeEntities(name));
 }
 
 /** `pullRequest`: of the card's task, when it has one; its work landed on GitHub and not on the Owner's main. */
@@ -161,6 +171,22 @@ export function cardMethods({ ordinary, cards, presses, files, account, workspac
     return { status: "answered", saved, ...(leads ? { opens: "settings" } : {}), ...(asWords ? { asWords } : {}), ...(action?.critique ? { critique: true } : {}) };
   };
 
+  /** Where a document is: in the lead's own copy while there is one, since it is not in the project's folder before the merge. Undefined for one outside the workspace. */
+  const placeOf = (group: RunningGroup, { row }: OwnShown, name: string): { path: string; there: boolean } | undefined => {
+    const { worktreeDir, repoDir } = (row.taskId === null ? undefined : group.engine.records.task(row.taskId)) ?? {};
+    const inside = (folder: string | undefined): string[] => {
+      const path = folder === undefined ? undefined : relative(workspace, join(folder, name));
+      return path === undefined || path === ".." || path.startsWith(`..${sep}`) ? [] : [path];
+    };
+    // Pomade opens nothing in the workspace's own `.pomade`.
+    const places = [...inside(worktreeDir).filter((path) => !isPomadeFolderPath(path)), ...inside(repoDir)];
+    const there = places.find((path) => isFile(join(workspace, path)));
+    const path = there ?? places.at(-1);
+    return path === undefined ? undefined : { path, there: there !== undefined };
+  };
+  const linksOf = (group: RunningGroup, shown: OwnShown): CardFileLink[] =>
+    documentsOf(shown.saved).map((name) => ({ name, paths: [placeOf(group, shown, name)?.path ?? name] }));
+
   return {
     ...ordinary,
     [CARD_METHODS.list]: async (raw, context) => answer(await listed(paramsOf(raw), CARD_METHODS.list, raw, context, () => true)),
@@ -190,7 +216,7 @@ export function cardMethods({ ordinary, cards, presses, files, account, workspac
         thread,
         agent: null,
         pictures: picturesOf(saved.card, group.data),
-        links: [],
+        links: linksOf(group, shown),
         delivery,
         landing: landingOf(shown, closed, row.taskId === null ? undefined : group.engine.records.task(row.taskId)?.pullRequest?.number),
         leftOut: shown.leftOut,
@@ -256,7 +282,13 @@ export function cardMethods({ ordinary, cards, presses, files, account, workspac
       return answer({ status: "ok", type: contentType, base64: data });
     }),
 
-    [CARD_METHODS.file]: either(CARD_METHODS.file, () => Promise.resolve(asJson({ status: "missing" }))),
+    [CARD_METHODS.file]: either(CARD_METHODS.file, ({ link, at }, { group, shown }) => {
+      const name = typeof link === "number" && at === 0 ? documentsOf(shown.saved)[link] : undefined;
+      const place = name === undefined ? undefined : placeOf(group, shown, name);
+      const { owner } = shown.row;
+      const found: FileAnswer = place?.there && owner?.kind === "project" ? { status: "ok", path: place.path, projectId: owner.id } : { status: "missing" };
+      return Promise.resolve(asJson(found));
+    }),
 
     [CARD_METHODS.sent]: either(CARD_METHODS.sent, (params, { group, shown }) => {
       const { line } = params;

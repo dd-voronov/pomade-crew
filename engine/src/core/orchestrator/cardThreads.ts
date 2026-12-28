@@ -1375,6 +1375,7 @@ export class CardThreads {
       ...(card.offerId ? { revision: card.offerId } : {}),
       contributor,
       display: "available",
+      ...(this.stack.leadDecides(card) ? { forLead: true as const } : {}),
     };
   }
 

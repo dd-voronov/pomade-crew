@@ -47,6 +47,18 @@ export type LeadFacts =
       /** The captain paused or stopped a team lead, and its whole crew with it. */
       kind: "lead-halted";
       as: CaptainHeld;
+    }
+  | {
+      /** The captain pressed on a team lead's test card that its work is tested. */
+      kind: "owner-tested";
+      card: string;
+      /** Their words with the press; empty, they wrote none. */
+      text: string;
+    }
+  | {
+      /** A team lead asked to end, and something came between. */
+      kind: "lead-stays";
+      why: string;
     };
 
 function crewCardWords(facts: Extract<LeadFacts, { kind: "crew-card" }>): string {
@@ -77,6 +89,15 @@ function ownerWroteWords(facts: Extract<LeadFacts, { kind: "owner-wrote" }>): st
   ].join("\n\n");
 }
 
+function ownerTestedWords(facts: Extract<LeadFacts, { kind: "owner-tested" }>): string {
+  // i18n-exempt: served to a team lead's model
+  return [
+    `[fm-op] The captain pressed on your card "${facts.card}" that they have tested the work and it is done${facts.text ? ". Their words with it:" : "."}`,
+    ...(facts.text ? [facts.text, "What asks for a change in these words comes first: make it, merge it, and ask them to test again."] : []),
+    `Now do the project's closing work: what its instructions ask for once work is done, such as its ticket, its documents and its backlog. What you change in files gets a merge card of its own, as any change does; documents alone need no new test. With nothing to change, or once it is merged, end your task with ${LEAD_TOOLS.finish}.`,
+  ].join("\n\n");
+}
+
 export const LEAD_WAKE_WORDS: KindWords<LeadFacts> = {
   "crew-card": crewCardWords,
   "owner-wrote": ownerWroteWords,
@@ -91,4 +112,8 @@ export const LEAD_WAKE_WORDS: KindWords<LeadFacts> = {
   "lead-halted": (facts) =>
     // i18n-exempt: served to a team lead's model
     `The captain ${facts.as} you and your whole crew${facts.as === "paused" ? ", each after the step it was on" : ", each in the middle of its turn"}. All of you waited for the captain's word, and you have it now: what they write to you comes first, and without a word of theirs you go on as before. A crewmate the captain ${facts.as === "paused" ? "paused" : "paused or stopped"} by itself still waits for them; ${LEAD_TOOLS.crew} shows which.`,
+  "owner-tested": ownerTestedWords,
+  "lead-stays": (facts) =>
+    // i18n-exempt: served to a team lead's model
+    `[fm-op] Your task did not close as your turn ended. ${facts.why} Call ${LEAD_TOOLS.finish} again once that is done.`,
 };

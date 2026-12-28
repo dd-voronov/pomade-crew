@@ -40,9 +40,11 @@ export function cardMutationText(mutation: CardMutation): string {
         reference,
         mutation.unchanged?.length ? `Kept as they were: ${mutation.unchanged.join(", ")}.` : "",
         lineWords(mutation),
-        mutation.display === "held"
-          ? "The captain sees the new version when your turn ends."
-          : "The captain can see it now.",
+        mutation.forLead
+          ? "The card is its team lead's to answer, which sees the new version when your turn ends."
+          : mutation.display === "held"
+            ? "The captain sees the new version when your turn ends."
+            : "The captain can see it now.",
       ]);
     case "reply-only":
       return tail([
@@ -71,6 +73,7 @@ export function lineWriterWords(line: CardMessage): string {
 
 export function heldLineWords(mutation: CardMutation): string {
   // i18n-exempt: a receipt served only to the agent that wrote the line
+  if (mutation.forLead) return " The card is its team lead's to answer, not the captain's.";
   return mutation.display === "held"
     ? " The captain cannot see your line until the card shows on their stack."
     : "";

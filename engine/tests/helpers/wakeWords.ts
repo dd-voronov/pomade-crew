@@ -76,6 +76,7 @@ export type FirstmateWakeKind =
   | "build-row-filed"
   | "report"
   | "lead-asks"
+  | "lead-ended"
   | "crew-merge-ready"
   | "review-orphan"
   | "review-unstated"
@@ -258,6 +259,9 @@ const UNKNOWN_WAKE = "a wake this version cannot word";
 const NEVER_OF_A_CREW: ReadonlySet<string> = new Set([
   "crew-news",
   "lead-asks",
+  "lead-ended",
+  "lead-stays",
+  "owner-tested",
   "lead-halted",
   "seat-moved",
   "taken-back",

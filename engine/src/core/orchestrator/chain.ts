@@ -1,5 +1,6 @@
 import type { Card } from "@shared/cards";
 import { mergeActionsOf } from "@shared/mergeHeld";
+import { LEAD_TOOLS } from "../axi/leadTools";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
@@ -14,6 +15,21 @@ import type { LeadBranches, LeadCopy } from "../workspace/leadCopyLand";
 
 export function isLead(record: TaskRecord | undefined): boolean {
   return record?.shape?.role === "lead";
+}
+
+/** The next step of a team lead that has nothing under way, once its work reached the main branch. */
+export function leadNext(record: TaskRecord | undefined): "test" | "finish" | undefined {
+  if (!isLead(record)) return undefined;
+  const { merged, tested } = record?.shape?.lead_end ?? {};
+  return tested !== undefined ? "finish" : merged !== undefined ? "test" : undefined;
+}
+
+/** Why a merge leaves a team lead's task open, in words the lead reads. */
+export function leadStays(record: TaskRecord): string {
+  // i18n-exempt: served to a team lead's model
+  return leadNext(record) === "finish"
+    ? `the captain has tested the work and you end it yourself: once nothing of the closing work is left, ${LEAD_TOOLS.finish} ends your task`
+    : `the captain tests what you merged before you end: look that it works where it landed, close what is left of your crew, then ask them with ${LEAD_TOOLS.showTestCard}`;
 }
 
 /**

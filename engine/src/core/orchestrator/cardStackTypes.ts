@@ -165,6 +165,8 @@ export type CardServiceHost = {
  * the way every other write does.
  */
 export type CardStack = {
+  /** Whether the card is its team lead's to answer, not the captain's. */
+  leadDecides(card: Card): boolean;
   cards: Map<string, Card>;
   stage: CardStage;
   evidence: CardEvidence;

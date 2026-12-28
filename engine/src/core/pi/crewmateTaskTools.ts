@@ -38,9 +38,11 @@ import { READER_USE_INTEGRATION_TOOL, readerIntegrationsToolFor } from "./integr
 import {
   ANSWER_CARD_TOOL,
   CLOSE_CREWMATE_TOOL,
+  FINISH_WORK_TOOL,
   MERGE_CREWMATE_TOOL,
   MY_CREW_TOOL,
   RAISE_CARD_TOOL,
+  SHOW_TEST_CARD_TOOL,
   START_CREWMATE_TOOL,
   STOP_CREWMATE_TOOL,
   TELL_FIRST_MATE_TOOL,
@@ -764,6 +766,8 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
     START_SPECIALIST_TOOL,
     SHOW_RESULT_TOOL,
     RUN_OUTSIDE_TOOL,
+    SHOW_TEST_CARD_TOOL,
+    FINISH_WORK_TOOL,
   ] as const satisfies readonly CrewmateTool[];
 }
 
@@ -801,6 +805,8 @@ export const HOME_ONLY_TOOLS = {
   start_specialist: LEADS_AT_HOME,
   show_result: SPECIALISTS_AT_HOME,
   run_outside: SPECIALISTS_AT_HOME,
+  show_test_card: LEADS_AT_HOME,
+  finish_work: LEADS_AT_HOME,
 } as const satisfies Partial<Record<CrewmateToolName, string>>;
 
 /**

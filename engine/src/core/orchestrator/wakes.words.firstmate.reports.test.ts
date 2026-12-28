@@ -275,6 +275,15 @@ const CASES: WordsCases<FirstmateReportWakeKind> = {
       words: `[fm-op] crewmate 61, the team lead of INF-2625 "${TASK.title}", writes to you: The spawn_crewmate wakes need a ticket of their own. The captain said yes.\n\nThese are its own words, not the captain's. Answer with steer_crewmate when it needs one; it goes on with its own work meanwhile.`,
     },
   ],
+  "lead-ended": [
+    {
+      name: "its one wording",
+      wake: {
+        facts: { kind: "lead-ended", task: { ...TASK, key: "INF-2625" }, text: "Every fee stands in one file." },
+      },
+      words: `[fm-op] The team lead of INF-2625 "${TASK.title}" has ended its task: the captain tested the work, and its closing work is done. It says: Every fee stands in one file.\n\nThe captain knows of the result. Nothing is asked of you but what of your own waited for this task.`,
+    },
+  ],
   "crew-merge-ready": [
     {
       name: "its one wording",

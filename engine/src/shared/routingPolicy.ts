@@ -450,9 +450,11 @@ export const workShapeSchema = z.object({
    * `lead`: this task's agent leads a crew of its own, the tasks that stand
    * under it (`src/core/orchestrator/chain.ts`), and hears what they report.
    * Named as the task is filed and never after, since the tools and
-   * instructions of an open conversation would not follow.
+   * instructions of an open conversation would not follow. A change that was
+   * rated hard gets it by itself as it starts (`leadStamp.ts`); `alone` says
+   * that it should not.
    */
-  role: z.literal("lead").optional(),
+  role: z.enum(["lead", "alone"]).optional(),
   /**
    * The specialist this task's agent is, by the name of its folder
    * (`src/core/orchestrator/specialists.ts`): it reads its own instructions
@@ -460,6 +462,20 @@ export const workShapeSchema = z.object({
    * as the task is filed and never after, as `role` is.
    */
   specialist: z.string().min(1).optional(),
+  /**
+   * How far a team lead is after its merge (`leadEnd.ts`), by the host alone:
+   * when its work last reached the main branch and the newest story revision
+   * of what did, when the captain said they tested it, and the words it ends
+   * with once it asked to end.
+   */
+  lead_end: z
+    .object({
+      merged: z.number().optional(),
+      story: z.number().optional(),
+      tested: z.number().optional(),
+      finish: z.string().optional(),
+    })
+    .optional(),
   /** Firstmate's stated reason for skipping a plan; the host does not judge it. */
   skipped_plan_because: z.string().optional(),
   /**
@@ -669,6 +685,7 @@ export const HOST_KEPT_SHAPE_FIELDS = [
   "program_part",
   "built_on",
   "review_model",
+  "lead_end",
 ] as const satisfies readonly (keyof WorkShape)[];
 
 /** Derived at every read and never stored. */

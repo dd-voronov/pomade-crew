@@ -11,8 +11,8 @@
 //   programs a crewmate's program: 9 parts wait for the Owner's yes, take their turns at the one place there is and go on
 //           after a restart without doing any of it twice; and one of 8 parts, stopped at the limit of what it costs with
 //           its starter (roundtrip/programs.ts)
-//   lead    a team lead starts two crewmates at the one place there is, hears both over a restart, closes them and reports
-//           (roundtrip/lead.ts)
+//   lead    a team lead starts two crewmates at the one place there is, hears both over a restart, closes them and reports; another
+//           has its work merged, repaired after the Owner's test, and ends after their press (roundtrip/lead.ts)
 //   specialist  a specialist made up for the box is started by the first mate and by a team lead, asks before it sends
 //           something out, and closes on the Owner's Accept (roundtrip/specialist.ts)
 //   fresh   a first mate's conversation ends and is put away, and nothing of it reaches the next one (roundtrip/fresh.ts)

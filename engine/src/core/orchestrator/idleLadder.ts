@@ -20,7 +20,7 @@ import {
   refusedReviewStart,
   type UnstartedReview,
 } from "./carefulReview";
-import { crewOf, isLead, superiorOf } from "./chain";
+import { crewOf, isLead, leadNext, superiorOf } from "./chain";
 import type { TaskRuntime } from "./crewRuntime";
 import type { HeldMergeFact } from "./heldMergeWake";
 import { crewHoldWays, idleStallWays } from "./holds";
@@ -777,6 +777,7 @@ export class IdleLadder {
       deliversAnswer(record),
       false,
       stoppedKeptMerge(record?.delivery),
+      leadNext(record),
     );
   }
 
@@ -1307,6 +1308,7 @@ export class IdleLadder {
       deliversAnswer(record),
       waiting.some((card) => this.host.ownMergeCard?.(card.id) !== undefined),
       stoppedKeptMerge(record.delivery),
+      leadNext(record),
     );
     this.host.tasks.turns.recordRecovery(record.id, { rung: 1, count: 0, at: now });
     this.host.recordSort(

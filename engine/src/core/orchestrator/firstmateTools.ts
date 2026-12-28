@@ -71,6 +71,7 @@ import {
 import { captainWordsIn, heardDirection, OVERRIDE_REFUSED } from "./captainOverrides";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
 import { createSendBackTool, SEND_BACK_TOOL, sentBackOf, sentBackRefusalText } from "./passedRequests";
+import { leadNote } from "./leadStamp";
 import { ownCardLineWords } from "./cardMutationText";
 import { escapeCardText } from "./cardText";
 import type { DecisionCapture } from "./decisionCapture";
@@ -323,6 +324,7 @@ export function buildFirstmateTools(
         ...(record.key ? { key: record.key } : {}),
         title,
         documentsNote: documentsNotYet(host.options, record),
+        leadNote: leadNote(host.options.tasks, record, supervisor.facts.isPersonalTask(record.id)),
       };
     },
     taskId: (ref) => host.options.tasks.resolve(ref.trim())?.id ?? ref,

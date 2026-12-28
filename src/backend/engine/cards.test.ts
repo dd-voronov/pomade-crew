@@ -402,6 +402,29 @@ describe("files under a card", () => {
     await expect(where("44")).rejects.toThrow("line is not a number");
   });
 
+  it("named as what a team lead's closing work changes open from its copy, and later from the project", async () => {
+    const strip = "<section data-crew-documents><p>Documents this changes:</p><ul><li><code>docs/fees &amp; taxes.md</code></li><li><code>README.md</code></li></ul></section>";
+    shop.open = [{ ...MERGE, taskId: "t-1", body: `<p>See <code>src/a.ts</code>.</p>${strip}` }];
+    shop.tasks["t-1"] = { key: "SHOP-1", title: "Fees", project: "r-shop", closed: false, works: false };
+    shop.running.engine.records = { ...shop.running.engine.records, task: () => ({ repoDir: join(tmp, "shop"), worktreeDir: join(tmp, "Apps/copies/t-1") }) as EngineTaskRecord };
+    const own = join(tmp, "Apps/copies/t-1/docs");
+    mkdirSync(own, { recursive: true });
+    mkdirSync(join(tmp, "shop"));
+    writeFileSync(join(own, "fees & taxes.md"), "Fees\n");
+    writeFileSync(join(tmp, "shop/README.md"), "Shop\n");
+    expect((await read(MERGE.id)).links).toEqual([
+      { name: "docs/fees & taxes.md", paths: ["Apps/copies/t-1/docs/fees & taxes.md"] },
+      { name: "README.md", paths: ["shop/README.md"] },
+    ]);
+    const open = (link: number, at = 0) => call(CARD_METHODS.file, { cardId: MERGE.id, link, at });
+    expect(await open(0)).toEqual({ status: "ok", path: "Apps/copies/t-1/docs/fees & taxes.md", projectId: "p-shop" });
+    expect(await open(1)).toEqual({ status: "ok", path: "shop/README.md", projectId: "p-shop" });
+    rmSync(join(tmp, "Apps"), { recursive: true });
+    expect(await open(0)).toEqual({ status: "missing" });
+    expect(await open(2)).toEqual({ status: "missing" });
+    expect(await open(0, 1)).toEqual({ status: "missing" });
+  });
+
   it("that went with an answer stand on the closed card", async () => {
     answerFee(shop);
     const [closed] = shop.closed;

@@ -97,6 +97,8 @@ import type { SettleOwners } from "./settleOwners";
 import type { SettleOutcome } from "./settleHost";
 import { hostAsks, type MergeScope, openCurrentMerge } from "./settleRefusals";
 import { contributionStatusLine, pendingMergeLine } from "./settleWords";
+import { crewOf, isLead } from "./chain";
+import { documentsStrip, type LeadEnd } from "./leadEnd";
 import { seenBefore, sinceSeenNotice, sinceSeenSection } from "./sinceSeen";
 import { stepsMomentUnsaidWake } from "./startWakes";
 import {
@@ -171,6 +173,8 @@ export type CrewmateCardsHost = PlanEventCheck & {
   validationHead(record: TaskRecord): Promise<string>;
   /** One card's completion offer, replacing that card's earlier entry. */
   keepOffer(taskId: string, offers: readonly CompletionOffer[], offer: CompletionOffer): void;
+  /** What a team lead's own merge card does to the captain's test of its work. */
+  leadEnd: Pick<LeadEnd, "closingDocuments" | "mergeShown">;
   /** Tell the first mate (`FirstmateHooks.notifyOp`). */
   notifyOp: FirstmateHooks["notifyOp"];
 };
@@ -340,6 +344,7 @@ export class CrewmateCards {
       this.recordCardRefusal(task, { title, ...cardRefusalOf(refused) });
       return stop("checks", refused.message, "crewmate");
     };
+    const leads = isLead(this.options.tasks.get(task.id));
     // A version the captain's approval already covers takes no new card
     // (INF-4018): the answer says so, and nothing is recorded as refused.
     const covered = this.coveredMergeRefusal(task.id, undefined, walk.ready.head);
@@ -390,7 +395,8 @@ export class CrewmateCards {
       default: true,
       effect: {
         kind: "merge",
-        after: request.after ?? "close",
+        // No merge closes a team lead's task (`LeadEnd`).
+        after: leads ? "continue" : (request.after ?? "close"),
         ...(request.asksFirst?.trim() ? { asks_first: request.asksFirst } : {}),
       },
     });
@@ -569,10 +575,19 @@ export class CrewmateCards {
     task: TaskRuntime,
     input: DeclaredCardInput & { selectedRequest?: number },
     checkedHead?: string,
-    presentationChecked?: { revision: number; head: string },
+    presentationChecked?: { revision: number; head: string; documents?: string[] },
   ): string | Promise<string> {
     const stopped = allowsStop(input, () => this.options.tasks.timeline(task.id));
     const asked = mergeOf(input.actions);
+    const crew =
+      asked && !asked.review && isLead(this.options.tasks.get(task.id))
+        ? crewOf(this.options.tasks, task.id).filter((member) => !TaskService.isClosed(member))
+        : [];
+    if (crew.length > 0) {
+      // i18n-exempt: served to a team lead's model
+      const why = `Still open in your crew: ${crew.map((member) => `${member.key || member.id} "${member.title}"`).join(", ")}. The captain merges the whole of your task, so close each of them first.`;
+      throw new CardRefusedError(`Card refused: ${why}`, "other", why);
+    }
     // The version a card shows: its saved story's, once the story is read
     // (the call that names a presentation comes back here with it).
     const covered =
@@ -641,6 +656,7 @@ export class CrewmateCards {
             ? undefined
             : await followBase(this.options.tasks, task.id, head, this.options.repos);
           if (behind) throw new Error(`Card refused: ${behind}.`);
+          const documents = record && (await this.host.leadEnd.closingDocuments(record, head));
           const { presentationRevision: _revision, selectedRequest: _selected, ...rest } = input;
           return await this.addCrewmateCard(
             task,
@@ -657,6 +673,7 @@ export class CrewmateCards {
             {
               revision: shownRevision ?? revision,
               head,
+              ...(documents ? { documents } : {}),
             },
           );
         } catch (caught) {
@@ -946,7 +963,8 @@ export class CrewmateCards {
           )
         : "") +
       (input.standing ? standingStrip(input.standing.covers) : "") +
-      (input.allows ? yesStrip(shown.actions, input.allows, stopped) : "");
+      (input.allows ? yesStrip(shown.actions, input.allows, stopped) : "") +
+      (presentationChecked?.documents ? documentsStrip(presentationChecked.documents) : "");
     // What changed since the captain's last merge card (INF-3715): the app
     // hands the crewmate the facts in the answer, and draws its label naming
     // the captain's last act there, with the crewmate's own summary under
@@ -1150,6 +1168,8 @@ export class CrewmateCards {
         ) {
           this.showMerging(task.id, shownCard, grant);
         }
+        if (!declaredMerge.review)
+          stepsWords += this.host.leadEnd.mergeShown(task.id, presentationChecked?.documents);
       } else
         stepsWords = stepsAnswerWords(
           card.requiredActions ?? [],

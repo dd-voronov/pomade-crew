@@ -148,6 +148,8 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string 
   },
   show_result: { params: { title: "21%", body: "<p>21%, by the law.</p>" }, callback: "specialist.showResult" },
   run_outside: { params: { command: "true", why: "To try it." }, callback: "specialist.runOutside" },
+  show_test_card: { params: { title: "Try the fees", body: "<p>Open them.</p>" }, callback: "lead.showTestCard" },
+  finish_work: { params: { summary: "Every fee stands in one file." }, callback: "lead.finish" },
   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },
   report: {
     params: { text: "Done and verified", summary: "The search reads keys." },

@@ -272,7 +272,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 
 | Methods | Answered by | From |
 |---|---|---|
-| `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), its closed ones (patch `H60`; a request to sign in that was taken back is not listed, and is read by its id), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
+| `cards.*` | `cardMethods.ts` | the open cards of every engine (`groupCards.ts`, read again at each piece of news), the documents that a team lead's closing work changes as links (`cards.read` and `cards.file`: from the lead's copy while it is there, then from the project), its closed ones (patch `H60`; a request to sign in that was taken back is not listed, and is read by its id), Crew's own store for the cards of ordinary agents (`ordinaryCards.ts`), and the two cards on the account (`accountCards.ts`) |
 | `tasks.list`, `read`, `pause`, `stop`, `continue`, `continueAll` | `taskMethods.ts` | the engine's board and task, and what waits (`restartHolds.ts`); `read` also how the task stands in its group (`leadShapes.ts`), below |
 | `mates.read`, `send`, `fold` | `mateMethods.ts` | the engine's last exchange, of the present conversation alone (`ownMates.ts` has when the one before ended), the Owner's last answer on a card with the first mate's words to it (patch `H99-what-came-of-an-answer`), and the messages that wait |
 | `mates.past`, `fresh` | `sessionView.ts` | the engine's conversations; those written down with `terminals` are not among them |
@@ -280,7 +280,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 | `groups.*`, `directions.list`, `keep`, `dismiss`, `delete`, `edit`, `move` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
 | `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's first mate has tools of its own for the last three |
 
-**A lead, its crew and a program, as `tasks.read` tells them.** All these fields are optional (`TaskInCrew` in `src/tasks/onScreen.ts`), and one that doesn't apply is absent. On `task`: `role` (`"lead"`), `lead` (the id of the lead over it), `helps` (it is a program, a part of one or a review for the work of another task), `plan` (`done` of `of` steps), `programs` (those that run for it: `name`, `parts` filed so far, `done`), `cost` (`totalUsd` with everything under it, against `limitUsd`; null is no limit), and for a lead `team`: its one `state`, the `size` of its crew without those that finished, how many are `atWork`, `needYou` and `done`. The read of a lead also has `crew`: each crewmate's `state`, its `line`, plan, programs and cost, in the order they started. Those that finished stay in it as `done` or `dropped`. The states are `CrewUnitState`; `waits-for-test` is there for a lead whose merged work waits for the Owner's own test, and nothing gives it yet. The engine reads all of this for its whole board at once (`Engine.crew`, `engine/src/crewHost/crewFacts.ts`) and gives it again until something is written, for a second at most, so a screen that reads every task costs one read. How much one task costs and what its limit is come from the same rule as the limit itself (`costLineBy`).
+**A lead, its crew and a program, as `tasks.read` tells them.** All these fields are optional (`TaskInCrew` in `src/tasks/onScreen.ts`), and one that doesn't apply is absent. On `task`: `role` (`"lead"`), `lead` (the id of the lead over it), `helps` (it is a program, a part of one or a review for the work of another task), `plan` (`done` of `of` steps), `programs` (those that run for it: `name`, `parts` filed so far, `done`), `cost` (`totalUsd` with everything under it, against `limitUsd`; null is no limit), and for a lead `team`: its one `state`, the `size` of its crew without those that finished, how many are `atWork`, `needYou` and `done`. The read of a lead also has `crew`: each crewmate's `state`, its `line`, plan, programs and cost, in the order they started. Those that finished stay in it as `done` or `dropped`. The states are `CrewUnitState`; `waits-for-test` is a lead whose card asks the Owner to test what it merged; once they wrote under that card it is the lead's turn. The engine reads all of this for its whole board at once (`Engine.crew`, `engine/src/crewHost/crewFacts.ts`) and gives it again until something is written, for a second at most, so a screen that reads every task costs one read. How much one task costs and what its limit is come from the same rule as the limit itself (`costLineBy`).
 
 `cardShapes.ts` and `taskShapes.ts` turn an engine's card and task into Crew's; nothing else of the backend knows the engine's
 form. The two stores never write into each other: a list joins them, a card's id says whose it is, and an agent's command sees
@@ -724,12 +724,17 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
   page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it, without the moment at which a first mate reads its part.
   While no engine runs, `runbooks.list` answers null.
-- **Team leads** (`leadCrew.ts`, `chain.ts`, `crewRouting.ts`; patches `H121` and `H122`): a task filed with the role `lead`, which the first
-  mate sets only when the Owner asks for a team lead, has a crew of its own. The role is fixed at filing.
+- **Team leads** (`leadCrew.ts`, `chain.ts`, `crewRouting.ts`; patches `H121` and `H122`): a task with the role `lead` has a crew of its own.
+  - A change that was rated hard gets the role by itself as it first starts, once its kind is known (`needsLead` in `leadStamp.ts`; patch
+    `H133`). Rated means that somebody said so: the first mate, or the Owner by a level or by Premium; research is hard by its kind alone,
+    and that counts for nothing. A review, a program and its parts, work in a shared folder or in a project without git, a crewmate of a lead and the
+    next attempt at a task that had no lead never get it. The first mate can file any other task with `lead`, or a hard one with
+    `alone`; it is told that the Owner's words on it come first. The answer of `spawn_crewmate` says that a hard task runs as a lead, and names
+    the leads still at that project. Nothing changes the role of a task that has started.
   - Who stands above a task is asked in one place, `STANDS_UNDER` in `storage/taskChain.ts`: its parent, or the task that started its
     program. The cost limit, Pause, Stop, Continue and the routing of news all read it, so holding a lead holds its crew, their
     programs and the parts. There is one level: a lead has no lead under it.
-  - Its nine tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
+  - Its eleven tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
     place, and a report wakes it.
   - Every wake about a task of its crew goes to the lead, in words that name only the lead's tools (`leadWords.ts`), and to the
     first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate.
@@ -753,6 +758,17 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
     copy goes forward to it. The lead's uncommitted changes stop it. The ref `refs/infinitary/merging/<task>` marks one that is being written, by which
     the next start finishes what a quit cut off, or names the files that somebody changed since.
   - What a lead writes is never the Owner's word.
+  - No merge closes a lead. `leadEnd.ts` (patch `H133`) has what follows, on the record as `lead_end`: when its work was `merged`, when the Owner
+    `tested` it, and the words it `finish`es with. `show_test_card` puts up the card with the one button "I have tested it, it is done", which only
+    the app adds and only the Owner presses; it has no Decline. It takes merged work, or a finished report when nothing was to merge, and no open
+    crew, open merge or commit that is not on main. While that card is up the lead is idle: it takes no place, and nothing nudges it or calls it stuck.
+  - Words under the test card are answered there first. The merge card of the repair takes the test card down, and a new one follows the merge.
+    Its change story starts from the merged version (`changePresentations.ts`): `lead_end` keeps the revision of the `story` that was merged.
+  - The press is written with the lead's wake in one step, so a quit loses neither, and a second press finds no card. It starts the closing work
+    that the project's instructions ask for. Whether a change is only that is read from its files (`isDocument`): documents get a merge card
+    that lists them, and anything else makes the Owner's test due again.
+  - `finish_work` ends the lead as its turn ends, or at the next start after a quit. It is refused before the press and in all the cases above. The first
+    mate hears of the end, and can't close a lead that waits for its test without the Owner's word.
   - The crew closes with its lead, however that closes, and what it worked on is saved; what a quit left open closes at the next start.
 - **Programs** (`programRules.ts`; patch `H100`): a crewmate splits its work into many parts alike, by a script the engine runs, each
   part a task with a crewmate of its own. Only a crewmate of a project with git can start one, and only while the runbook Programs is on.
@@ -827,6 +843,7 @@ the engine as `landing`; patch `H29`).
   branch that is pushed has none in an earlier commit either: its unsent commits become one. What cannot be looked through goes
   nowhere. The landing looks once more and refuses. A branch of a team lead's crew is compared with the lead's and brings it no such
   commit; the lead's own can't become one commit while open work of its crew stands on it, and the lead is told so. The state is in `left-out/` of the engine's data, a file for each branch.
+  What the Owner put back on a crewmate's branch stays on the lead's as well, once it is merged there, until they take it back on the lead's card.
 - **The Owner's choice about them:** the merge card lists the copies under "LEFT OUT". `work.putBack` is the word that one lands,
   `work.leaveOut` takes it back. Either is written down at once and holds from the branch's next version on: Crew asks the crewmate,
   in the Owner's name, for the card anew. Until then the file `waits`, and that version's Merge is off: on the screen, and in
@@ -911,7 +928,8 @@ which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `lead` has a team lead start two crewmates at a limit of one agent, quits in the middle, and looks that
 both reports reach the lead and none the first mate; then a lead merges the changes of two crewmates, one after a conflict, and the
-Owner's Merge brings both to main; and a third lead answers one question of its crewmate and passes one on to the Owner. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
+Owner's Merge brings both to main, which it stays after: words under its test card bring a repair and a second test, the press a commit of documents with a merge
+card of its own, and then it ends; and a third lead answers one question of its crewmate and passes one on to the Owner. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
 restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
 `claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs

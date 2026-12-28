@@ -12,6 +12,7 @@ import {
   FSEVENTSD_AUTO_OFF_OP,
   FSEVENTSD_AUTO_RESTART_OP,
   FSEVENTSD_RESTART_OP,
+  OWNER_TESTED_OP,
 } from "@shared/hostOps";
 import * as m from "@shared/i18n/messages.generated";
 import { said, saidLine } from "@shared/i18n/said";
@@ -274,6 +275,28 @@ export class HostOps {
     this.projectSetup = handler;
   }
 
+  /** What waits on a task's lane starts its turn, in the conversation it has open or in the one it reopens. */
+  private deliverLane(taskId: string): void {
+    const task = this.core.tasks.get(taskId);
+    if (task?.session && !task.turn.closing) {
+      this.core.turns.deliverPendingToTask(task);
+      return;
+    }
+    const now = this.core.options.tasks.get(taskId);
+    if (
+      now &&
+      TaskService.isResumable(now) &&
+      now.sessionFile &&
+      !this.core.facts.laneHeld(taskId)
+    )
+      void this.core.sessions
+        .resumeTask(taskId)
+        .then((resumed) => this.core.turns.deliverPendingToTask(resumed))
+        .catch(() => {
+          // The row is durable; the tick sweep retries the resume.
+        });
+  }
+
   /**
    * The host cards' own operations, keyed on the declared op. `answers` are
    * what the captain's click carried from the card's own questions.
@@ -288,6 +311,10 @@ export class HostOps {
         return {};
       case FSEVENTSD_AUTO_OFF_OP:
         void this.fseventsdOff?.start(effect.arg);
+        return {};
+      case OWNER_TESTED_OP:
+        // Written as its card closed (`LeadEnd.tested`); its lead's turn starts now.
+        if (effect.arg) this.deliverLane(effect.arg);
         return {};
       case "secrets-decision":
         // A use card's rows are read off the click's answers (docs/secrets.md, "Uses that wait together").
@@ -863,24 +890,7 @@ export class HostOps {
     this.core.steer.announceReach(record.id);
     const line = this.core.options.inbox.enqueue(record.id, backlogLeftLine(actor, basis));
     this.core.facts.admit(record.id, line);
-    const task = this.core.tasks.get(record.id);
-    if (task?.session && !task.turn.closing) {
-      this.core.turns.deliverPendingToTask(task);
-    } else {
-      const now = this.core.options.tasks.get(record.id);
-      if (
-        now &&
-        TaskService.isResumable(now) &&
-        now.sessionFile &&
-        !this.core.facts.laneHeld(record.id)
-      )
-        void this.core.sessions
-          .resumeTask(record.id)
-          .then((resumed) => this.core.turns.deliverPendingToTask(resumed))
-          .catch(() => {
-            // The row is durable; the tick sweep retries the resume.
-          });
-    }
+    this.deliverLane(record.id);
     if (isLead(record))
       for (const member of crewInBacklogWith(this.core.options.tasks, record.id))
         this.startFromBacklog(member, actor, undefined, undefined, undefined, undefined, true);

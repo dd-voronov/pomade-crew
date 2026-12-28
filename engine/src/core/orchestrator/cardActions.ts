@@ -28,6 +28,7 @@ import {
 import { readyPresentation } from "@shared/changePresentation";
 import { isFeedbackRequest } from "@shared/feedback";
 import { choiceWords } from "@shared/holds";
+import { OWNER_TESTED_OP } from "@shared/hostOps";
 import * as m from "@shared/i18n/messages.generated";
 import { notAllowedAsks, unreadableRowAnswers } from "@shared/integrations";
 import type { InvokeRequest } from "@shared/ipc";
@@ -819,6 +820,20 @@ export class CardActions {
         throw new CardChoiceUnavailableError("action-changed");
       }
     }
+    // A team lead's test card: only the captain's press on the card as it stands says that the work is tested.
+    const testing = effect?.kind === "host" && effect.op === OWNER_TESTED_OP;
+    if (testing) {
+      const gesture = submission === undefined ? undefined : gestureSchema.safeParse(submission);
+      if (
+        !captains ||
+        !this.core.leadEnd.mayPress(card, effect.arg) ||
+        (gesture &&
+          (!gesture.success || gesture.data.remounted || gesture.data.offerId !== card.offerId))
+      ) {
+        this.core.cards.showOpenCard(card.id);
+        throw new CardChoiceUnavailableError("action-changed");
+      }
+    }
     const carryOffer =
       captains && merge && card.taskId
         ? () => {
@@ -1059,6 +1074,7 @@ export class CardActions {
               ...(allowanceOffer.gate ? { gate: allowanceOffer.gate } : {}),
             });
           carryOffer?.();
+          if (testing) this.core.leadEnd.tested(card, anythingElseOf(answers));
           if (card.taskId && associated?.delivery?.captainAction) {
             if (effect?.kind === "host" && effect.op === "confirm-required-action") {
               const [id, generation] = (effect.arg ?? "").split(":");
@@ -1235,7 +1251,10 @@ export class CardActions {
       );
       return {};
     }
-    if (effect) tellFirstmate();
+    // The words with a test card's press are in its lead's wake, and the lead reads what came with them.
+    if (testing && card.taskId) {
+      if (kept) this.steerChoice(card.taskId, card, hand, choice, undefined, kept);
+    } else if (effect) tellFirstmate();
     switch (effect?.kind) {
       case "settle": {
         // Host-owned teardown: the host runs it instead of steering the

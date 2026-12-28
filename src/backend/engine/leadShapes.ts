@@ -19,6 +19,7 @@ function stateOf({ facts, row, isHeld }: Known): CrewUnitState {
   if (facts.status === "open") return "queued";
   if (row?.backlogSince !== undefined) return "backlog";
   if (row && isAtWork(row)) return "working";
+  if (facts.waitsForTest) return "waits-for-test";
   if (row?.waitingCardId) return "needs-you";
   const waits = row?.waits?.some(({ kind }) => kind !== "decision" && kind !== "backlog") ?? false;
   return waits || facts.programs ? "waits" : "idle";

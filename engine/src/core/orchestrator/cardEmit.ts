@@ -82,6 +82,8 @@ type EmitContext = {
    * refusal would leave it no way to ask one again on purpose.
    */
   asksAgain?: false;
+  /** The app added the card's button itself (`leadEnd.ts`). */
+  appButton?: true;
   mintId: () => string;
   resolveId: (stableId: string) => string;
 };
@@ -108,6 +110,8 @@ export class CardEmits {
     model?: string,
     place?: string,
     asksAgain = true,
+    /** Its button is one the app added, so it may carry the app's own effect. */
+    appButton = false,
   ): string {
     // An independent reviewer's decision is its Review finding card
     // (INF-4338's direction D): the app labels it and draws the builder's
@@ -127,6 +131,7 @@ export class CardEmits {
       ...(model ? { model } : {}),
       ...(place ? { place } : {}),
       ...(asksAgain ? {} : { asksAgain: false as const }),
+      ...(appButton ? { appButton: true as const } : {}),
       mintId: () => {
         this.cardSeq += 1;
         return `card-${taskId}-${this.cardSeq}`;
@@ -314,7 +319,7 @@ export class CardEmits {
     // its task or the button can settle nothing. Each lint already refuses
     // both with corrective text; this is the last line behind them.
     const hostEffect = input.actions.find((action) => action.effect?.kind === "host");
-    if (hostEffect) {
+    if (hostEffect && !context.appButton) {
       throw new Error(
         `Action "${hostEffect.id}" carries a host effect, which only the app's own cards may.`,
       );

@@ -727,6 +727,8 @@ export type EngineCrewFacts = {
   crew?: string[];
   /** The programs it started that have not ended. `parts`: those filed so far. */
   programs?: { id: string; name: string; parts: number; done: number }[];
+  /** Only for a team lead: its work is merged, and its card asks the Owner to test it. */
+  waitsForTest?: true;
   /** For one of a lead's crew that is not closed: the last sentence it wrote. */
   said?: string;
   /** In dollars by list prices. `totalUsd` has all under it, and is what `limitUsd` is held against. `heldBy`: the task whose limit was reached, itself or one above it. */

@@ -74,6 +74,8 @@ export function crewmateToolDelegate(): Required<
       raiseCard: answer("lead.raiseCard", "raised"),
       crew: () => answer("lead.crew", "no crew")(),
       tellFirstmate: answer("lead.tellFirstmate", "told"),
+      showTestCard: answer("lead.showTestCard", "shown"),
+      finish: answer("lead.finish", "finished"),
     },
     onStartSpecialist: answer("onStartSpecialist", "specialist started"),
     specialist: {

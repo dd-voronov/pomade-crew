@@ -285,6 +285,36 @@ test("work of a team lead's crew is compared with the lead's branch, and brings 
   expect(run(["ls-tree", "-r", "--name-only", head()]).split("\n")).toEqual(["plan.md", "quiz.md", "sound.md", "timer.md"]);
 });
 
+test("what the Owner put back on a crewmate's branch stays on its lead's, until they take that back there", async () => {
+  const { start, commit, work, run, worktree, head } = await world();
+  run(["branch", "fm/lead", "main"]);
+  const lead = join(worktree, "..", "lead");
+  run(["worktree", "add", "-q", lead, "fm/lead"]);
+  const leads = { ...work, taskId: "lead", worktreeDir: lead, branch: "fm/lead" };
+  const onLead = (): string[] => run(["ls-tree", "-r", "--name-only", "fm/lead"]).split("\n");
+  commit({ "docs/plan.md": note("the plan"), "sound.md": "Tock\n" });
+  const clearing = start();
+  const crews = { ...work, into: "fm/lead" };
+  await clearing.clear(crews);
+  const [file] = clearing.leftOut(TASK);
+  if (!file) throw new Error("nothing was left out");
+  clearing.putBack(TASK, [file]);
+  await clearing.clear(crews);
+  run(["merge", "-q", "--no-edit", head()], lead);
+  expect(await clearing.clear(leads)).toBeUndefined();
+  expect(onLead()).toContain("docs/plan.md");
+  const land = { repoDir: work.repoDir, branch: "fm/lead", head: run(["rev-parse", "fm/lead"]) };
+  expect(await clearing.refusal(land)).toBeUndefined();
+  // The lead's own card shows it as the Owner's choice, and their word there holds.
+  const [shown] = clearing.leftOut("lead");
+  expect(shown).toMatchObject({ path: "docs/plan.md", back: true });
+  if (shown) clearing.leaveOut("lead", [shown]);
+  await start().clear(leads);
+  expect(onLead()).not.toContain("docs/plan.md");
+  await start().clear(leads);
+  expect(clearing.leftOut("lead")).toMatchObject([{ path: "docs/plan.md", back: false }]);
+});
+
 test("a branch that a crew stands on keeps its commits, and says so before it is sent", async () => {
   const { start, commit, work, head } = await world();
   commit({ "docs/plan.md": note("the plan") });

@@ -27,6 +27,7 @@ import type { InPlaceWork } from "./inPlaceWork";
 import type { TaskIntake } from "./intake";
 import type { IntegrationAsks } from "./integrationAsks";
 import type { LeadCards } from "./leadCards";
+import type { LeadEnd } from "./leadEnd";
 import type { ReportIntake } from "./reportIntake";
 import type { WakeOpenReview } from "./reportWakes";
 import type { RestartWatch } from "./restartWatch";
@@ -85,6 +86,7 @@ export type CrewCore = {
   readonly integrationAsks: IntegrationAsks;
   readonly ladder: IdleLadder;
   readonly leadCards: LeadCards;
+  readonly leadEnd: LeadEnd;
   readonly moves: TaskMoves;
   readonly hoursEnd: HoursEnd | undefined;
   readonly halts: CaptainHalts;

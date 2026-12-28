@@ -46,6 +46,8 @@ export class LeadCrew {
       raiseCard: (input) => this.core.leadCards.raise(this.lead(task.id), input),
       crew: () => this.crew(task.id),
       tellFirstmate: (input) => this.tellFirstmate(task, input),
+      showTestCard: (input) => this.core.leadEnd.showTest(task, input),
+      finish: (input) => this.core.leadEnd.finish(task, input),
     };
   }
 

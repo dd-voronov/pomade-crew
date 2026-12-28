@@ -40,11 +40,12 @@ describe("a story's Before base is a commit its version starts from", () => {
     at.readHead.mockResolvedValue(head);
     // A full id written by hand from the short one: its first nine characters are right.
     const mistyped = `${base.slice(0, 9)}d4047fd3ac4bba3b5a73cc21b3e2e85`;
-    const story = (from: string): StagedChangePresentation => {
+    const story = (from: string, version: string): StagedChangePresentation => {
       const { taskId, revision, destination, ...rest } = storyFixture();
-      return { ...rest, title: "fix: make the change", base: from, head };
+      return { ...rest, title: "fix: make the change", base: from, head: version };
     };
-    const prepare = (from: string) => at.service.publication.prepareStory("ab12cd34", story(from));
+    const prepare = (from: string, version = head) =>
+      at.service.publication.prepareStory("ab12cd34", story(from, version));
     const kept = () => at.tasks.delivery.changePresentation("ab12cd34", "fm/task-ab12cd34");
     return { at, run, base, head, mistyped, prepare, kept };
   }
@@ -89,5 +90,19 @@ describe("a story's Before base is a commit its version starts from", () => {
       said: expect.stringContaining(`Keep the original Before base ${base}`),
     });
     expect(kept()?.revisions.at(-1)).toMatchObject({ revision: 2, base });
+  });
+
+  it("lets what a team lead changes after its merge start from the merged version, and keeps that base from then on", async () => {
+    const { at, run, base, head, prepare, kept } = await project();
+    expect(await prepare(base)).toMatchObject({ revision: 1 });
+    // Nothing is merged: the first base holds.
+    expect(await prepare(head)).toMatchObject({ said: expect.stringContaining(`Keep the original Before base ${base}`) });
+    at.tasks.placement.setLeadEnd("ab12cd34", { merged: 1, story: 1 });
+    run("commit", "--allow-empty", "-m", "fix: the repair");
+    const repair = run("rev-parse", "HEAD");
+    at.readHead.mockResolvedValue(repair);
+    expect(await prepare(head, repair)).toMatchObject({ revision: 2 });
+    expect(kept()?.revisions.at(-1)).toMatchObject({ base: head });
+    expect(await prepare(base, repair)).toMatchObject({ said: expect.stringContaining(`Keep the original Before base ${head}`) });
   });
 });

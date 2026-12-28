@@ -533,6 +533,31 @@ export class TaskPlacement {
     run();
   }
 
+  /** The task runs as a team lead (`leadStamp.ts`). */
+  setLead(id: string): void {
+    const run = this.writer.write(() => {
+      const shape = this.writer.mustGet(id).shape ?? { kind: "unclear" as const };
+      this.writer.patch(id, { shape: { ...shape, role: "lead" }, updatedAt: this.writer.now() });
+    });
+    run();
+  }
+
+  /** How far a team lead is after its merge (`leadEnd.ts`): the fields given change, and one given as undefined goes. */
+  setLeadEnd(
+    id: string,
+    change: { merged?: number | undefined; story?: number | undefined; tested?: number | undefined; finish?: string | undefined },
+  ): void {
+    const run = this.writer.write(() => {
+      const shape = this.writer.mustGet(id).shape ?? { kind: "unclear" as const };
+      const kept = Object.entries({ ...shape.lead_end, ...change }).filter(([, value]) => value !== undefined);
+      this.writer.patch(id, {
+        shape: { ...shape, lead_end: Object.fromEntries(kept) },
+        updatedAt: this.writer.now(),
+      });
+    });
+    run();
+  }
+
   /**
    * The latest Automatic wait, on the record rather than in process memory,
    * so a restart keeps the words and does not say the line again. Not the

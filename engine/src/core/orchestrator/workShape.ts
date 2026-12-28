@@ -260,7 +260,7 @@ export function workShape(
         : {}),
       ...(internalStep ? { internal_step: true } : {}),
       ...(unsafeDataReader ? { unsafe_data_reader: true } : {}),
-      ...((ask?.role ?? inherited?.role) ? { role: "lead" as const } : {}),
+      ...((ask?.role ?? inherited?.role) ? { role: ask?.role ?? inherited?.role } : {}),
       ...((ask?.documents ?? inherited?.documents)
         ? { documents: ask?.documents ?? inherited?.documents }
         : {}),

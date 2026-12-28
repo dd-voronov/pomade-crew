@@ -16,6 +16,7 @@ import { cardEmitter } from "./cardEmit";
 import type { DeclaredCloses } from "./declaredCloses";
 import { gateOwnerWords } from "./gateOwner";
 import { ownWork } from "./reviewCopy";
+import { leadNext } from "./chain";
 import type { SettleServiceHost } from "./settleHost";
 import type { SettleLocks } from "./settleLocks";
 import { describeStatus, type SettleService } from "./settleService";
@@ -300,6 +301,12 @@ export class DoneClose {
       return {
         ok: false,
         text: `${decision} ${seatWords(softHoldWords("decisions", "firstmate"))}`,
+      };
+    if (leadNext(record) === "test" && why !== "carried_on" && !passes("decisions"))
+      return {
+        ok: false,
+        // i18n-exempt: served to the first mate as the close's refusal, never shown to a person
+        text: `its team lead's work is merged, and the captain has not said yet that they tested it. The lead asks them on its test card, does the closing work after their press and ends the task itself. ${seatWords(softHoldWords("decisions", "firstmate"))}`,
       };
     // A part of its own that carries the work on, at any depth, holds
     // nothing; its open siblings still hold the first mate's own close.

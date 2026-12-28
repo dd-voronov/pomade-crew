@@ -29,6 +29,7 @@ import { savedShortTitle, shortTitleRefusal, taskTitleRefusal } from "@shared/ta
 import { cutText } from "@shared/textCut";
 import { parseWithZodRefusal } from "@shared/zodRefusal";
 import { appTool, keepAppToolMentions } from "../axi/appToolWords";
+import { LEAD_TOOLS } from "../axi/leadTools";
 import { crewmateCardPicturesDir } from "../paths";
 import {
   verifyKeptValidationEvidence,
@@ -50,7 +51,7 @@ import { checkDocuments, documentsUnsaid } from "./briefDocuments";
 import { cardEmitter, crewmateCardId } from "./cardEmit";
 import { lineWriterWords } from "./cardMutationText";
 import type { CardService } from "./cardService";
-import { leadOf } from "./chain";
+import { isLead, leadOf } from "./chain";
 import { checkedOutHead, otherCheckedOutBranch } from "./checkedOutHead";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -693,7 +694,12 @@ export class ReportIntake {
           : `${reviewers ? "A card about your task is still open, so finished does not close your task while it is up." : decision ? "A card of yours is still open, so finished does not close your task while it is up." : "A card of yours is still open, so finished does not close your task while it is up; the first mate reads a finish once, not after every reply."} ${ORDINARY_NOTE_READ_ACK} When the captain reads your note, the first mate is woken to close your task and no new turn starts for you. A decision waits for its choice; Done receipts a marked answer note or its record.`,
       );
     } else if (declaration?.finished) {
-      receipt.push("The first mate hears it when this turn ends and closes your task.");
+      receipt.push(
+        // A team lead's result is tested before its task ends (`leadEnd.ts`).
+        isLead(this.options.tasks.get(task.id))
+          ? `The first mate hears it when this turn ends and closes your task, unless you ask the captain to test it now with ${LEAD_TOOLS.showTestCard}: then it stays yours until you end it.`
+          : "The first mate hears it when this turn ends and closes your task.",
+      );
     } else if (!declaration?.wait && this.options.tasks.get(task.id)?.shape?.internal_step) {
       receipt.push(
         "Your internal step's report is handed to the first mate when this turn ends, unless a card, pending reply, or continuing work holds its turn.",

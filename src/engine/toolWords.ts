@@ -42,6 +42,8 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   start_specialist: "starts one of the Owner's specialists on a task; only while there is one",
   show_result: "puts up the card that ends its task when the Owner accepts the result",
   run_outside: "runs one command outside its place, once, after the Owner's yes to exactly that",
+  show_test_card: "asks the Owner to test what it merged, on a card whose one button says that it is done",
+  finish_work: "ends its own task, after the Owner's press and the closing work",
   prepare_change: "writes what its change is about",
   show_merge_card: "pushes its branch where the project has a pull request, and puts up its merge card",
   open_change: "pushes its branch and opens the pull request",

@@ -104,6 +104,28 @@ const CASES: WordsCases<LeadWakeKind> = {
         "The captain stopped you and your whole crew, each in the middle of its turn. All of you waited for the captain's word, and you have it now: what they write to you comes first, and without a word of theirs you go on as before. A crewmate the captain paused or stopped by itself still waits for them; my_crew shows which.",
     },
   ],
+  "owner-tested": [
+    {
+      name: "with no words",
+      wake: { facts: { kind: "owner-tested", card: "Try the fees", text: "" } },
+      words:
+        "[fm-op] The captain pressed on your card \"Try the fees\" that they have tested the work and it is done.\n\nNow do the project's closing work: what its instructions ask for once work is done, such as its ticket, its documents and its backlog. What you change in files gets a merge card of its own, as any change does; documents alone need no new test. With nothing to change, or once it is merged, end your task with finish_work.",
+    },
+    {
+      name: "with words",
+      wake: { facts: { kind: "owner-tested", card: "Try the fees", text: "Name them in the changelog." } },
+      words:
+        "[fm-op] The captain pressed on your card \"Try the fees\" that they have tested the work and it is done. Their words with it:\n\nName them in the changelog.\n\nWhat asks for a change in these words comes first: make it, merge it, and ask them to test again.\n\nNow do the project's closing work: what its instructions ask for once work is done, such as its ticket, its documents and its backlog. What you change in files gets a merge card of its own, as any change does; documents alone need no new test. With nothing to change, or once it is merged, end your task with finish_work.",
+    },
+  ],
+  "lead-stays": [
+    {
+      name: "its one wording",
+      wake: { facts: { kind: "lead-stays", why: "Your merge card is still up." } },
+      words:
+        "[fm-op] Your task did not close as your turn ended. Your merge card is still up. Call finish_work again once that is done.",
+    },
+  ],
 };
 
 pinWakeWords("a team lead's wakes, word for word", CASES);

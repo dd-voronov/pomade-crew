@@ -232,6 +232,8 @@ export type DeliveryFacts =
        */
       closes?: "card" | "approval";
       issuer?: MergeIssuer;
+      /** The task is a team lead's, which no merge closes: what the lead does next, as a clause (`leadStays`). */
+      stays?: string;
       /**
        * Why the merged pull request has no merge card, when nothing declared
        * the close (INF-3799): the words check_change gives, so the crewmate
@@ -1424,6 +1426,8 @@ export const DELIVERY_WORDS: KindWords<DeliveryFacts> = {
   "external-merge": (facts) =>
     facts.contribution
       ? `The maintainers merged ${facts.change} at ${facts.head}. Update its contribution note without merge actions. Report the confirmed outcome and any remaining work; never offer a merge or mark their queue.`
+      : facts.stays
+        ? `The project's host confirms ${facts.change} merged at ${facts.head}. Your task stays open: ${facts.stays}. Put up no merge card for that change.`
       : facts.closes
         ? `The project's host confirms ${facts.change} merged at ${facts.head}, and ${facts.closes === "approval" ? `${approvalOwner(facts.issuer)} kept merge approval` : "your open merge card"} already says this merge closes the task: put up no ${facts.closes === "card" ? "other " : ""}merge card. ${facts.open ? `This task remains open because ${facts.open}. ` : ""}Finish any remaining work; once your turn ends with nothing else open on the task, the app closes it as merged. Do not ask for a discard.`
         : facts.refused
